@@ -1,0 +1,19 @@
+# SYNTHETIC SAMPLE for tests and local dev. NOT clinical guidance: codes are made up and
+# max_daily_mg values are test fixtures, not pharmacist-reviewed limits. Shaped like an
+# NRCeS CDCI / SNOMED CT India generic export. The owner replaces it with the real file.
+cdci_code,salt_name,drug_classes,max_daily_mg
+SAMPLE-0001,Paracetamol,analgesics;antipyretics,4000
+SAMPLE-0002,Ibuprofen,nsaids;analgesics,2400
+SAMPLE-0003,Diclofenac,nsaids,150
+SAMPLE-0004,Amoxicillin,penicillins,
+SAMPLE-0005,Clavulanic Acid,penicillins;beta-lactamase inhibitors,
+SAMPLE-0006,Azithromycin,macrolides,
+SAMPLE-0007,Cefixime,cephalosporins,
+SAMPLE-0008,Pantoprazole,proton pump inhibitors,80
+SAMPLE-0009,Domperidone,prokinetics,30
+SAMPLE-0010,Telmisartan,angiotensin receptor blockers,80
+SAMPLE-0011,Hydrochlorothiazide,thiazides;sulfonamides,50
+SAMPLE-0012,Metformin,biguanides,2550
+SAMPLE-0013,Glimepiride,sulfonylureas;sulfonamides,8
+SAMPLE-0014,Cetirizine,antihistamines,10
+SAMPLE-0015,Testazepam,benzodiazepines,

@@ -1,0 +1,18 @@
+// @clinic-os/safety: deterministic clinical-safety checks (T-008, AGENTS A1.3, D-006, D-015).
+// Pure TypeScript. No LLM, no network, no clock. Rule values come from the curated drug master
+// tables (packages/db), never from a model.
+export {
+  checkAllergies,
+  checkDuplicateSalts,
+  checkMaxDailyDose,
+  checkPediatricWeight,
+  checkSchedules,
+  hasBlockingAlert,
+  isPediatricLiquid,
+  normalizeTerm,
+  PEDIATRIC_AGE_YEARS,
+  runSafetyChecks,
+  SEVERITY,
+} from './checks';
+export { adminsPerDay } from './frequency';
+export type * from './types';

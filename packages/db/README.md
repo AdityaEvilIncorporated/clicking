@@ -38,3 +38,11 @@ pnpm --filter @clinic-os/db seed        # synthetic only
 pnpm --filter @clinic-os/db dev-roles   # local logins for clinic_app / clinic_auth
 pnpm test:db                            # recreates clinic_os_test, migrates, runs *.db.test.ts
 ```
+
+## Drug master (T-008, migration 0005)
+- `salts` (NRCeS CDCI-style generics: classes, adult `max_daily_mg`) and `allergy_groups` (allergen → classes/salts): global, read by any signed-in user, written by a super admin or the importer.
+- `drugs_master` rows carry `ingredients` (`[{salt, strength_mg}]`, CHECKed), `drug_classes`, and generated matcher keys `brand_key` (`app.drug_key`) and `brand_phonetic` (`app.drug_phonetic`, Double Metaphone). One brand per clinic (`clinic_id NULL` = global).
+- `alias_phonetics.dmetaphone` must equal `app.drug_phonetic(alias)` (CHECK).
+- `doctor_formulary` is clinic-scoped; writes must point at a drug the clinic can see and an active member doctor.
+- `src/drugs`: `matchDrug` (formulary → exact → pg_trgm → dmetaphone + aliases, composite score, GREEN/AMBER/RED), `addCustomBrand` (owner/doctor only, `source = 'custom'`), `recordFormularyUse`, `loadSafetyRules` + `toSafetyMed` for `@clinic-os/safety`.
+- Data: `pnpm --filter @clinic-os/drug-import run import` (synthetic samples; see tools/drug-import/README.md).

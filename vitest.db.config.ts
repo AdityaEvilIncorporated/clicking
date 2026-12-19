@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // The global setup recreates the throwaway `clinic_os_test` database, migrates and seeds it.
 export default defineConfig({
   test: {
-    include: ['{apps,packages,docks}/**/*.db.test.ts'],
+    include: ['{apps,packages,docks,tools}/**/*.db.test.ts'],
     exclude: ['**/node_modules/**', '**/dist/**'],
     environment: 'node',
     globalSetup: ['packages/db/test/global-setup.ts'],
