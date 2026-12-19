@@ -4,8 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-019 — AI residency guard (AI_MODE, dev-key block, India-only providers, egress allowlist) — owner: cc — M — plan v4 (D-027)
-- T-018 — Control plane + per-clinic patient DB router — owner: cc — L — plan v4 (D-024); parallel with T-015 (paths split in task)
 
 ## Blocked (waiting on dependencies)
 - T-010 — Admin core b1–b4 — owner: agy — L — needs T-003, T-006
@@ -16,6 +14,8 @@
 - T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: cc — M — needs T-015, T-018
 
 ## In progress
+- T-018 — Control plane + per-clinic patient DB router — owner: cc — L — plan v4 (D-024); parallel with T-015 (paths split in task) — dispatched to CC 2026-12-20 02:55 IST
+- T-019 — AI residency guard (AI_MODE, dev-key block, India-only providers, egress allowlist) — owner: cc — M — plan v4 (D-027) — dispatched to CC 2026-12-20 02:55 IST
 - T-015 — Move infra to the zero-card stack (D-018/D-023; + GPG backups of both DBs, D-025) — owner: cc — L — dispatched to CC 2026-12-20 02:22 IST
 - T-009 — Auth, roles, onboarding (a1) — owner: agy — M — claimed by AGY 2026-12-20 01:17 IST (`agy/T-009-auth`)
 
