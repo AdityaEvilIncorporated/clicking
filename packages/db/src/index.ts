@@ -1,9 +1,9 @@
 // @clinic-os/db: Postgres 16 schema, migrations, RLS context helpers (T-005).
-// Data stays in India (AGENTS.md A1): Oracle Cloud ap-mumbai-1 / ap-hyderabad-1.
+// Data stays in India (AGENTS.md A1, D-019): managed Postgres in Mumbai via DATABASE_URL.
 
 export const DB_PACKAGE = '@clinic-os/db' as const;
 
-/** Postgres major version used locally (docker-compose.dev.yml) and in production (infra/oracle-docker). */
+/** Postgres major version used locally (docker-compose.dev.yml) and in production (D-018). */
 export const POSTGRES_MAJOR = 16 as const;
 
 /** Local dev connection string from docker-compose.dev.yml (owner role). Dev-only placeholder, not a secret. */

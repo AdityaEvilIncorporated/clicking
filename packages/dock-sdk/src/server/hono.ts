@@ -1,4 +1,4 @@
-import { withClinic, type Db, type Tx } from '@clinic-os/db';
+import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
 import type { DockManifest, Entitlement } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';

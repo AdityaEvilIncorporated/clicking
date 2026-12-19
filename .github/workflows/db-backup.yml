@@ -1,0 +1,181 @@
+name: DB backup
+
+# T-015 (D-025, D-030): every 6 hours, pg_dump the control-plane DB and the shared patient DB as
+# backup_reader, GPG-encrypt to the owner's PUBLIC key (BACKUP_GPG_PUBLIC_KEY; the private key is
+# offline with the owner, CI never holds one) and upload to gs://$GCS_BUCKET/backups/{control,patient}/.
+# Monthly restore test: (a) the newest real backup per DB is fresh (≤ 13 h), its sha256 matches
+# and it is encrypted to the owner's key; (b) a live round trip per DB with a throwaway key pair
+# generated in CI: dump → encrypt → decrypt → restore into a scratch Postgres → checks.
+# Secrets by name only. A missing secret skips that part with a notice instead of failing.
+# Schedules only run from the default branch (main). Owner restore: docs/BACKUPS.md.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *' # backup: 00:17, 06:17, 12:17, 18:17 UTC
+    - cron: '43 3 1 * *' # restore test: 1st of the month, 09:13 IST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        options: [backup, restore-test]
+        default: backup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  PG_CLIENT_IMAGE: postgres:16.11-alpine
+
+jobs:
+  backup:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '17 */6 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'backup')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [control, patient]
+    env:
+      DB_NAME: ${{ matrix.db }}
+      BACKUP_DATABASE_URL: ${{ matrix.db == 'control' && secrets.BACKUP_CONTROL_DATABASE_URL || secrets.BACKUP_PATIENT_DATABASE_URL }}
+      BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+    steps:
+      - name: Check secrets (skip with a notice if any is missing)
+        id: secrets
+        run: |
+          url_name="BACKUP_${DB_NAME^^}_DATABASE_URL"
+          missing=()
+          [ -n "$BACKUP_DATABASE_URL" ] || missing+=("$url_name")
+          for n in BACKUP_GPG_PUBLIC_KEY GCP_SA_KEY_JSON GCS_BUCKET; do
+            [ -n "${!n}" ] || missing+=("$n")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=${DB_NAME} DB backup skipped::Missing secrets: ${missing[*]}. See .collab/ACCOUNTS.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Bucket is in asia-south1 (D-019)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          loc=$(gcloud storage buckets describe "gs://$GCS_BUCKET" --format='value(location)')
+          [ "${loc^^}" = ASIA-SOUTH1 ] || { echo "::error::bucket location is $loc, not ASIA-SOUTH1"; exit 1; }
+
+      - name: pg_dump + encrypt to the owner's public key + verify
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          echo "BACKUP_FILE=$RUNNER_TEMP/clinic-os-$DB_NAME-$stamp.dump.gpg" >> "$GITHUB_ENV"
+          infra/backup/pg-backup.sh "$RUNNER_TEMP/clinic-os-$DB_NAME-$stamp.dump.gpg"
+
+      - name: Upload to GCS
+        if: steps.secrets.outputs.ready == 'true'
+        run: gcloud storage cp "$BACKUP_FILE" "$BACKUP_FILE.sha256" "gs://$GCS_BUCKET/backups/$DB_NAME/"
+
+      - name: Remove local files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/clinic-os-*.dump.gpg*
+
+  restore-test:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '43 3 1 * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'restore-test')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [control, patient]
+    services:
+      scratch:
+        image: postgres:16.11-alpine
+        env:
+          POSTGRES_PASSWORD: scratch_only_not_secret
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DB_NAME: ${{ matrix.db }}
+      BACKUP_DATABASE_URL: ${{ matrix.db == 'control' && secrets.BACKUP_CONTROL_DATABASE_URL || secrets.BACKUP_PATIENT_DATABASE_URL }}
+      BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+      RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
+      # The newest backup must be younger than this (catches a stopped backup schedule).
+      MAX_BACKUP_AGE_HOURS: '13'
+    steps:
+      - name: Check secrets (skip parts with a notice)
+        id: secrets
+        run: |
+          url_name="BACKUP_${DB_NAME^^}_DATABASE_URL"
+          if [ -n "$BACKUP_GPG_PUBLIC_KEY" ] && [ -n "$GCP_SA_KEY_JSON" ] && [ -n "$GCS_BUCKET" ]; then
+            echo "stored=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=${DB_NAME}: stored-backup check skipped::Needs BACKUP_GPG_PUBLIC_KEY, GCP_SA_KEY_JSON and GCS_BUCKET. See .collab/ACCOUNTS.md."
+            echo "stored=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$BACKUP_DATABASE_URL" ]; then
+            echo "live=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=${DB_NAME}: live round trip skipped::Missing secret ${url_name}. See .collab/ACCOUNTS.md."
+            echo "live=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.stored == 'true' || steps.secrets.outputs.live == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.stored == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.stored == 'true'
+
+      # (a) The real backups can't be decrypted here (the private key is offline), so check what
+      # can be checked without it: freshness, integrity and recipient.
+      - name: Newest stored backup is fresh, intact and encrypted to the owner's key
+        if: steps.secrets.outputs.stored == 'true'
+        run: |
+          latest=$(gcloud storage ls "gs://$GCS_BUCKET/backups/$DB_NAME/clinic-os-$DB_NAME-*.dump.gpg" | sort | tail -1)
+          [ -n "$latest" ] || { echo "::error::no backups in gs://$GCS_BUCKET/backups/$DB_NAME/"; exit 1; }
+          stamp=$(basename "$latest" | sed -E 's/^clinic-os-[a-z]+-([0-9]{8}T[0-9]{6}Z)\.dump\.gpg$/\1/')
+          ts=$(echo "$stamp" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6/')
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$ts" +%s) ) / 3600 ))
+          echo "newest backup: $(basename "$latest") (${age_h} h old)"
+          [ "$age_h" -le "$MAX_BACKUP_AGE_HOURS" ] || { echo "::error::newest $DB_NAME backup is ${age_h} h old"; exit 1; }
+          gcloud storage cp "$latest" "$latest.sha256" "$RUNNER_TEMP/"
+          infra/backup/verify-backup.sh "$RUNNER_TEMP/$(basename "$latest")"
+
+      # (b) Live round trip with a throwaway key pair generated in CI (never the owner's key).
+      - name: Live round trip (dump as backup_reader → encrypt → decrypt → restore → checks)
+        if: steps.secrets.outputs.live == 'true'
+        env:
+          SOURCE_URL: ${{ env.BACKUP_DATABASE_URL }}
+        run: infra/backup/ci-roundtrip.sh
+
+      - name: Remove local files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/clinic-os-*.dump.gpg*

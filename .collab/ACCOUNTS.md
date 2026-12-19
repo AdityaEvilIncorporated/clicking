@@ -15,3 +15,9 @@
 | NRCeS / SNOMED CT India | drug master | T-008 import | no | — | — | ⏳ register |
 | Azure OpenAI centralindia / AWS Bedrock India | India-only fallbacks | later, optional | check | AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | secrets | later |
 | ~~Oracle Cloud, Cloudflare R2~~ | removed (D-023) | — | — | — | — | ❌ |
+
+Backups (T-015, D-025, D-030):
+- `backup_reader` role in `cos-control` and `cos-patients`: owner runs `infra/backup/create-backup-role.sql` in each, sets the password with `\password backup_reader`, and stores the URLs (with `?sslmode=require`) as GitHub secrets **BACKUP_CONTROL_DATABASE_URL** and **BACKUP_PATIENT_DATABASE_URL**. Never in Worker/app env.
+- `BACKUP_GPG_PUBLIC_KEY` (GitHub secret): armored public key only. Keep the private key and its passphrase offline; restore with `infra/backup/owner-restore.sh` (docs/BACKUPS.md).
+- `GCS_BUCKET` must be in **asia-south1**; backups land in `backups/control/` and `backups/patient/`. Service account: `roles/storage.objectAdmin` on that bucket only. Add a lifecycle rule for `backups/` (e.g. delete after 30 days).
+- `keepalive.yml` pings `CONTROL_DATABASE_URL`, `DEFAULT_PATIENT_DATABASE_URL` and Upstash daily (GitHub secrets). All backup/keepalive jobs skip with a notice until their secrets exist, and only run on schedule from `main`.

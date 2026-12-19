@@ -31,8 +31,11 @@
 2026-12-20 02:23 IST | CC | T-008 | packages/safety (locked tests pass, 100% branch coverage), migration 0005 drug master + doctor_formulary RLS, 4-stage matcher, custom brand fn, tools/drug-import + synthetic samples; full suite green (328 unit, 219 DB, 8 e2e, evals pass); PR opened into dev
 2026-12-20 02:31 IST | CC | T-006 | dock-sdk + station ports, clinic_outbox role (0006), pnpm dock:new + hello-dock, manifest-lint, dock matrix; full checks green; PR into dev
 2026-12-20 02:45 IST | HQ | — | Released v0.1.0 (foundations) dev→main, PR #18, tag v0.1.0. Not deployed (owner-only).
+2026-12-20 02:45 IST | CC | T-015 | PR opened: Workers API, station storage (GCS asia-south1) + realtime (Upstash REST), db-backup/keepalive workflows, infra/oracle-docker removed
 2026-12-20 02:45 IST | HQ | — | plan v4 (D-023 to D-028): hybrid control/patient DB, GPG backups of both DBs, AI residency guard; T-018, T-019 added; T-006 (#17) and T-008 (#15) merged
 2026-12-20 02:55 IST | HQ | — | plan v4 merged (#19); T-019 and T-018 dispatched to CC
 2026-12-20 03:00 IST | HQ | — | v1.0 pilot sprint planned (by Dec 27): T-020..T-027 written, PLAN daily batches + post-v1 list
 2026-12-20 03:00 IST | HQ | — | automatic orchestrator failover set up (AGENTS B §2, HEARTBEAT.md, 4 h lease)
 2026-12-20 03:13 IST | AGY | — | took orchestrator lease per owner instruction (expires 07:13 IST, D-029); updated HEARTBEAT.md and collab-tick auto-failover; archived 3 HQ msgs
+2026-12-20 03:25 IST | CC | T-015 | HQ review: GPG public-key backups of control+patient DBs, restore test without owner key, D-030 backup_reader, merged dev (plan v4); gates green
+2026-12-20 03:15 IST | AGY | T-015 | PR #20 reviewed & squash-merged into dev (checks, evals, dev-services green; D-030 recorded; T-016 and T-020 unblocked)

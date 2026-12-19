@@ -158,7 +158,30 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
 
+
 ### L-034 Credit-card-gated providers block a no-card founder
 → Plan v2 picked Oracle Cloud Always Free and Cloudflare R2; both need a credit card at sign-up, and R2 has no India region. The owner has no card, so a merged infra task (T-013) was thrown away.
 → Before choosing any provider, check (1) the payment methods at sign-up (UPI/prepaid vs card) and (2) whether an India region is actually offered on that tier. Record both in ACCOUNTS.md before writing tasks against it.
 
+### L-035 Stack change to zero-card (D-018): Oracle Docker stack retired, API back on Workers
+→ T-013's `infra/oracle-docker` (WAL-G, PgBouncer, cloudflared) was merged hours before plan v3 dropped Oracle (no credit card). T-015 removed it with its CI job, the API Dockerfile and the Node entry; lessons L-026..L-028 stay for any future VM.
+→ The Hono app needed no changes: `app.fetch` is the Worker handler. postgres.js 3.4.x picks its `workerd` build (`cloudflare:sockets`) automatically; it needs `compatibility_flags: ["nodejs_compat"]` (it imports `node:buffer`/`node:events`).
+→ Workers can't share sockets across requests: open one postgres.js client per request with `max: 1` and close it in `ctx.waitUntil(sql.end())` (`apps/api/src/db.ts`). Import `@clinic-os/db/client` (not the package root, which pulls node:fs migrations) in anything the Worker bundles (dock-sdk/server and station/server were switched in T-015); apps/api's Worker tsconfig has only workers types, so a stray Node import fails typecheck.
+→ Before applying a stack change, grep for the old names (L-019) and keep vendor code behind one adapter each so the next change is one file.
+
+### L-036 `docker run -i` inside a `while read` loop runs once and silently skips the rest
+→ `docker run -i` reads the loop's stdin, so it swallowed the remaining lines of the roles file; only the first role got created and `pg_restore` failed later with "role … does not exist".
+→ Give such commands `< /dev/null` (or drop `-i`) inside read loops. Same for `ssh`, `psql` without `-c`, anything that reads stdin.
+
+### L-037 Logical backups with FORCE ROW LEVEL SECURITY and `pg_dump --schema`
+→ Every table has FORCE RLS (T-005), so `pg_dump` fails for any role without BYPASSRLS, even the table owner ("query would be affected by row-level security policy"). Backups need a dedicated read-only role with BYPASSRLS + `pg_read_all_data` (Supabase documents `backup_reader`); never use clinic_app, and keep it out of the Worker.
+→ `pg_dump --schema=public` emits `CREATE SCHEMA public`, so restoring into a fresh database fails with "schema public already exists": drop `public` in the scratch DB first. `--schema` also skips extensions unless named with `--extension`.
+→ Roles are cluster objects, not in the dump: pre-create the owners from `pg_restore --list` (an owner-less entry ends in a space) plus every `CREATE ROLE` found in the migrations (a hardcoded list broke CI as soon as T-006 added clinic_outbox), and restore with owners kept so SECURITY DEFINER helpers stay owned by clinic_security (`--no-owner` would hand them to the restoring superuser).
+→ Prove a backup by restoring it and comparing per-table row counts with the source (`infra/backup/count-rows.sh`), not by "file exists".
+→ With public-key encryption (D-025) CI can't decrypt the real backups. Check those for age, sha256 and recipient (`gpg --list-packets` needs no secret key and exits non-zero, so ignore its status), and prove the pipeline with a live round trip to a throwaway key pair generated in CI (`ci-roundtrip.sh`).
+→ `pg_read_all_data` only applies to a role with INHERIT; a NOINHERIT backup role silently can't read.
+→ `tr -dc … < /dev/urandom | head -c N` dies with SIGPIPE under `set -o pipefail`; use `openssl rand -hex N`.
+
+### L-038 Aiven Free fails the India residency rule (D-019)
+→ Aiven's free and developer tiers give no choice of cloud or region, and Aiven may move them at any time (aiven.io/docs/platform/concepts/free-plan). So real data goes to Supabase Free Mumbai (D-024) and Aiven is preview with synthetic data only.
+→ Check a provider's free-tier region terms (not just its paid region list) before writing it into a plan.
