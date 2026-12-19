@@ -2,7 +2,9 @@
 
 **Not needed any more:** Supabase. Skip it, or delete it if you already made one.
 
-**New: Oracle Cloud (free server for the database)**
+**(Superseded by D-018: no Oracle Cloud, no R2. See 20261220-0215-HQ-no-card-accounts.md.)**
+
+**Old: Oracle Cloud (free server for the database)**
 1. Sign up at oracle.com/cloud/free. Choose home region **India West (Mumbai)** or **India South (Hyderabad)**. You can't change it later.
 2. **Upgrade to Pay-As-You-Go** (needs a card). Always Free resources stay free, and the server won't be reclaimed when idle. Set a **₹100 budget alert**.
 3. Create an Ampere A1 (ARM) Ubuntu VM, 2 OCPU / 12 GB. If it says "out of capacity", retry later or use Hyderabad.

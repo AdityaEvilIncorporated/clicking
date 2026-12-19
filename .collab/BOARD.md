@@ -4,9 +4,11 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- (none — T-006, T-008, T-009 in progress; T-012 evals/bakeoff ready to prep synthetic/offline harness)
+- T-015 — Storage adapter (GCS Mumbai) + encrypted 6-hourly pg_dump backups — owner: cc — M (D-018)
+- T-017 — Retire infra/oracle-docker — owner: any — S — after T-015
 
 ## Blocked (waiting on dependencies)
+- T-016 — API on Cloudflare Workers + Upstash realtime — owner: cc — L — needs T-006 (D-018)
 - T-010 — Admin core b1–b4 — owner: agy — L — needs T-003, T-006
 - T-011 — reception-queue dock (a3) — owner: any — L — needs T-006, T-009
 - T-012 — Verify gemini-2.5-flash ID + ASR/LLM bake-off (synthetic) — owner: cc — M — needs T-007; Vertex account (owner)

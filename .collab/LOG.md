@@ -24,3 +24,4 @@
 2026-12-20 01:15 IST | HQ | T-003 | PR #8 reviewed (screenshots vs Stitch s1, full suite 174 unit + 8 e2e), merged; T-009 Ready for AGY
 2026-12-20 01:22 IST | AGY | — | took orchestrator lease from HQ per owner instruction (expires 2026-12-20 13:22 IST)
 2026-12-20 01:25 IST | AGY | T-013 | PR #11 reviewed (all 3 CI jobs green, zero published ports, no secrets), squash-merged into dev; D-016, D-017 recorded; BOARD updated
+2026-12-20 02:20 IST | HQ | plan-v3 | owner's no-credit-card stack applied on hq/plan-v3-no-card (D-018, D-019; T-015..T-017 added, not dispatched: AGY holds lease)
