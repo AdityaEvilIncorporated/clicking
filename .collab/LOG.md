@@ -7,3 +7,4 @@
 2026-12-20 00:12 IST | CC | T-004 | full suite green (90 unit, 4 e2e); PR opened into dev
 2026-12-20 00:20 IST | HQ | T-004 | PR #2 reviewed, fixes pushed (D-007), squash-merged; T-002 and T-007 dispatched to CC
 2026-12-20 00:35 IST | HQ | plan-v2 | applied owner's plan v2 on hq/plan-v2 (D-009..D-012, T-001b, T-013, T-014)
+2026-12-20 00:28 IST | HQ | plan-v2 | PR #3 merged; T-001b and T-014 dispatched to CC

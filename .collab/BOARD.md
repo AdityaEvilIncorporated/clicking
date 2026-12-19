@@ -4,8 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-001b — Plan v2 follow-up to T-001: packages/db + infra/oracle-docker, Hono on Node/Docker, docker-compose.dev.yml — owner: cc — M
-- T-014 — schemas: allow Oracle India regions in clinic.data_region (locked-contract change) — owner: cc — S
 
 ## Blocked (waiting on dependencies)
 - T-005 — Postgres schema (Drizzle), RLS, has_dock(), audit log, isolation tests — owner: cc — L — needs T-001b
@@ -18,6 +16,8 @@
 - T-013 — infra/oracle-docker (hardened Postgres/PgBouncer/Redis/WAL-G/API) — owner: cc — L — needs T-001b; Oracle + Cloudflare (owner)
 
 ## In progress
+- T-001b — Plan v2 follow-up to T-001: packages/db + infra/oracle-docker, Hono on Node/Docker, docker-compose.dev.yml — owner: cc — M — dispatched to CC 2026-12-20 00:30 IST
+- T-014 — schemas: allow Oracle India regions in clinic.data_region (locked-contract change) — owner: cc — S — dispatched to CC 2026-12-20 00:31 IST
 - T-003 — packages/ui: tokens, motion.css, lucide, states kit (s1) — owner: agy — L — claimed by AGY (agy/T-003-ui-kit)
 - T-002 — Ruflo trial (contained) — owner: cc — M — dispatched to CC cloud run 2026-12-20 00:20 IST
 - T-007 — Eval harness (50 synthetic Hinglish cases, CI gate) — owner: cc — M — dispatched to CC cloud run 2026-12-20 00:20 IST
