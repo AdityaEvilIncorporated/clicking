@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-19 by CC (T-001: monorepo skeleton, tooling, CI)
+updated: 2026-12-20 by HQ (T-001 merged; HQ re-ran full checks on a fresh clone)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -24,7 +24,7 @@ updated: 2026-12-19 by CC (T-001: monorepo skeleton, tooling, CI)
 ## Features
 | Feature | State | Last verified | By | Notes |
 |---|---|---|---|---|
-| Monorepo + CI | WORKS (local); CI first runs on the T-001 PR | 2026-12-19 | CC | typecheck, lint + dock-isolation fixture test, 14 unit tests, 4 e2e smoke tests pass locally |
+| Monorepo + CI | WORKS (local + CI green on PR #1) | 2026-12-19 | CC | typecheck, lint + dock-isolation fixture test, 14 unit tests, 4 e2e smoke tests pass locally |
 | Apps hello pages (web, admin, public, api) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 
 ## Environments
