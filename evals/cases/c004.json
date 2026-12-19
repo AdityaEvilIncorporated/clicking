@@ -1,0 +1,82 @@
+{
+  "id": "c004",
+  "synthetic": true,
+  "title": "Hypertension review, continue medicines",
+  "specialty": "cardio-diabetes",
+  "tags": ["continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "BP aaj 132 by 84 hai, achha control mein hai."
+    },
+    {
+      "speaker": "patient",
+      "text": "Main Telma 40 aur Ecosprin 75 le raha hoon."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Telma 40 ek goli subah, chalu rakho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ecosprin 75 ek goli dopahar khane ke baad, woh bhi continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Namak kam rakho, roz aadha ghanta walk karo. Teen mahine baad dikhana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [
+      {
+        "text": "Hypertension, controlled",
+        "certainty": "confirmed",
+        "source_quote": "achha control mein hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Low salt diet",
+        "source_quote": "Namak kam rakho"
+      },
+      {
+        "text": "Walk 30 minutes daily",
+        "source_quote": "roz aadha ghanta walk karo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 90,
+      "condition": null,
+      "source_quote": "Teen mahine baad dikhana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Telma 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "in the morning",
+        "source_quote": "Telma 40 ek goli subah, chalu rakho",
+        "confidence": null
+      },
+      {
+        "brand": "Ecosprin 75",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "after lunch",
+        "source_quote": "Ecosprin 75 ek goli dopahar khane ke baad, woh bhi continue",
+        "confidence": null
+      }
+    ]
+  }
+}

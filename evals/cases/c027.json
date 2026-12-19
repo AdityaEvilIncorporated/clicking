@@ -1,0 +1,75 @@
+{
+  "id": "c027",
+  "synthetic": true,
+  "title": "Knee pain with fever, Dolo plus Zerodol P",
+  "specialty": "ortho",
+  "tags": ["fdc-duplicate"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Ghutne mein sujan aur dard, halka bukhar bhi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Zerodol P ek goli din mein do baar khane ke baad, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Bukhar ke liye Dolo 650 ek goli din mein teen baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ghutne ka X-ray karwa lo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Knee swelling and pain with mild fever",
+        "source_quote": "Ghutne mein sujan aur dard, halka bukhar bhi",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "Knee X-ray",
+        "source_quote": "Ghutne ka X-ray karwa lo"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Zerodol P",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Zerodol P ek goli din mein do baar khane ke baad, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo 650 ek goli din mein teen baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

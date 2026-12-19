@@ -1,0 +1,80 @@
+{
+  "id": "c002",
+  "synthetic": true,
+  "title": "Acidity and heartburn",
+  "specialty": "gastro",
+  "tags": ["routine", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Khana khane ke baad seene mein jalan hoti hai, khatti dakar aati hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Kab se hai yeh?"
+    },
+    {
+      "speaker": "patient",
+      "text": "Do hafte se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Pan-D ek goli subah khali pet, do hafte tak."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Aur Digene syrup do chammach jab jalan ho tab."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Mirch masala aur chai kam karo, raat ko der se mat khao."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Heartburn after meals for 2 weeks",
+        "source_quote": "Khana khane ke baad seene mein jalan hoti hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Reduce spicy food and tea; avoid late dinners",
+        "source_quote": "Mirch masala aur chai kam karo, raat ko der se mat khao"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Pan-D",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 2,
+          "unit": "weeks"
+        },
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Pan-D ek goli subah khali pet, do hafte tak",
+        "confidence": null
+      },
+      {
+        "brand": "Digene",
+        "generic_salt": null,
+        "dose": "2 teaspoons",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "when there is burning",
+        "source_quote": "Digene syrup do chammach jab jalan ho tab",
+        "confidence": null
+      }
+    ]
+  }
+}

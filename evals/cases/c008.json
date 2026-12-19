@@ -1,0 +1,64 @@
+{
+  "id": "c008",
+  "synthetic": true,
+  "title": "Allergic rhinitis, frequency unspoken",
+  "specialty": "ent",
+  "tags": ["unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Subah subah chheenk bahut aati hai, naak band rehti hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Allergy hai. Allegra 120 ki ek goli, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dhool aur dhuen se bacho."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Sneezing in the morning, blocked nose",
+        "source_quote": "Subah subah chheenk bahut aati hai, naak band rehti hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Allergic rhinitis",
+        "certainty": "provisional",
+        "source_quote": "Allergy hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Avoid dust and smoke",
+        "source_quote": "Dhool aur dhuen se bacho"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Allegra 120",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": null,
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Allegra 120 ki ek goli, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

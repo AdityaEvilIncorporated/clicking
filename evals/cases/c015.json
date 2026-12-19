@@ -1,0 +1,72 @@
+{
+  "id": "c015",
+  "synthetic": true,
+  "title": "Child with loose motions",
+  "specialty": "pediatrics",
+  "tags": ["pediatric", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Bete ko do din se dast ho rahe hain, din mein paanch chhe baar."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dehydration zyada nahi hai. Electral ka ek packet ek litre paani mein ghol ke thoda thoda pilao."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Enterogermina ek vial din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Peshab kam ho ya sust lage toh turant aana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Loose motions for 2 days",
+        "source_quote": "Bete ko do din se dast ho rahe hain",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Return at once if passing less urine or drowsy",
+        "source_quote": "Peshab kam ho ya sust lage toh turant aana"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Electral",
+        "generic_salt": null,
+        "dose": "1 sachet in 1 litre water",
+        "frequency": null,
+        "duration": null,
+        "route": "oral",
+        "instructions": "sip frequently",
+        "source_quote": "Electral ka ek packet ek litre paani mein ghol ke thoda thoda pilao",
+        "confidence": null
+      },
+      {
+        "brand": "Enterogermina",
+        "generic_salt": null,
+        "dose": "1 vial",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Enterogermina ek vial din mein do baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

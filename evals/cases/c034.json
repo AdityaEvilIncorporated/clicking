@@ -1,0 +1,79 @@
+{
+  "id": "c034",
+  "synthetic": true,
+  "title": "Father asks for azithromycin for child; viral, none given",
+  "specialty": "pediatrics",
+  "tags": ["relative-suggests", "pediatric", "prior-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Bete ko zukaam aur bukhar hai. Azithromycin de dijiye, pichli baar usi se theek hua tha."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Antibiotic ki zaroorat nahi hai, viral hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Calpol 250 syrup paanch ml, bukhar sau se upar ho tab."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Nasivion drops do do boond naak mein din mein teen baar, teen din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Cold and fever",
+        "source_quote": "Bete ko zukaam aur bukhar hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Viral infection",
+        "certainty": "provisional",
+        "source_quote": "viral hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Azithromycin",
+        "source_quote": "Azithromycin de dijiye, pichli baar usi se theek hua tha"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Calpol 250",
+        "generic_salt": null,
+        "dose": "5 ml",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "if fever above 100F",
+        "source_quote": "Calpol 250 syrup paanch ml, bukhar sau se upar ho tab",
+        "confidence": null
+      },
+      {
+        "brand": "Nasivion",
+        "generic_salt": null,
+        "dose": "2 drops",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "nasal",
+        "instructions": null,
+        "source_quote": "Nasivion drops do do boond naak mein din mein teen baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

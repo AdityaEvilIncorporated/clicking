@@ -1,0 +1,55 @@
+{
+  "id": "c022",
+  "synthetic": true,
+  "title": "Recording cut off mid-prescription",
+  "specialty": "ent",
+  "tags": ["noisy-audio"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kaan mein dard hai teen din se, raat ko zyada."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Kaan ka parda laal hai, infection hai. Augmentin 625 Duo ek goli din mein do baar, paanch din, aur"
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Ear pain for 3 days",
+        "source_quote": "Kaan mein dard hai teen din se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Ear infection",
+        "certainty": "confirmed",
+        "source_quote": "infection hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "incomplete",
+    "medications": [
+      {
+        "brand": "Augmentin 625 Duo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Augmentin 625 Duo ek goli din mein do baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

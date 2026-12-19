@@ -1,0 +1,81 @@
+{
+  "id": "c001",
+  "synthetic": true,
+  "title": "Adult viral fever",
+  "specialty": "gp",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Haan bataiye, kya takleef hai?"
+    },
+    {
+      "speaker": "patient",
+      "text": "Doctor sahab, teen din se bukhar hai aur badan dard ho raha hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Theek hai, chest clear hai. Viral fever lag raha hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dolo 650 ek goli din mein teen baar khane ke baad, teen din ke liye."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Paani zyada piyo. Teen din baad dikhana agar bukhar na utre."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Fever for 3 days",
+        "source_quote": "teen din se bukhar hai",
+        "confidence": null
+      },
+      {
+        "text": "Body ache",
+        "source_quote": "badan dard ho raha hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Viral fever",
+        "certainty": "provisional",
+        "source_quote": "Viral fever lag raha hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Drink plenty of fluids",
+        "source_quote": "Paani zyada piyo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 3,
+      "condition": "if fever does not subside",
+      "source_quote": "Teen din baad dikhana agar bukhar na utre"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Dolo 650 ek goli din mein teen baar khane ke baad, teen din ke liye",
+        "confidence": null
+      }
+    ]
+  }
+}

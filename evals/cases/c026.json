@@ -1,0 +1,100 @@
+{
+  "id": "c026",
+  "synthetic": true,
+  "title": "Low back pain",
+  "specialty": "ortho",
+  "tags": ["routine", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kamar mein dard hai, jhukne mein dikkat."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Muscle spasm hai. Zerodol SP ek goli din mein do baar khane ke baad, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Volini gel din mein teen baar lagana, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Shelcal 500 ek goli roz, ek mahina."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Bhaari saaman mat uthana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Low back pain",
+        "source_quote": "Kamar mein dard hai, jhukne mein dikkat",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Muscle spasm",
+        "certainty": "confirmed",
+        "source_quote": "Muscle spasm hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Avoid lifting heavy weights",
+        "source_quote": "Bhaari saaman mat uthana"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Zerodol SP",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Zerodol SP ek goli din mein do baar khane ke baad, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Volini",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "topical",
+        "instructions": null,
+        "source_quote": "Volini gel din mein teen baar lagana, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Shelcal 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Shelcal 500 ek goli roz, ek mahina",
+        "confidence": null
+      }
+    ]
+  }
+}

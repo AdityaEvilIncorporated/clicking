@@ -1,0 +1,82 @@
+{
+  "id": "c016",
+  "synthetic": true,
+  "title": "Fungal infection of groin",
+  "specialty": "derm",
+  "tags": ["routine", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Jaangh mein khujli hai, laal daag hain, ek mahine se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Fungal infection hai. Candid B cream din mein do baar lagana, do hafte."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Forcan 150 ek goli hafte mein ek baar, do hafte."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sooti kapde pehno, jagah sukhi rakho."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Itchy red patches in groin for a month",
+        "source_quote": "Jaangh mein khujli hai, laal daag hain, ek mahine se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Fungal infection",
+        "certainty": "confirmed",
+        "source_quote": "Fungal infection hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Wear cotton clothes, keep area dry",
+        "source_quote": "Sooti kapde pehno, jagah sukhi rakho"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Candid B",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": "BD",
+        "duration": {
+          "value": 2,
+          "unit": "weeks"
+        },
+        "route": "topical",
+        "instructions": null,
+        "source_quote": "Candid B cream din mein do baar lagana, do hafte",
+        "confidence": null
+      },
+      {
+        "brand": "Forcan 150",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "WEEKLY",
+        "duration": {
+          "value": 2,
+          "unit": "weeks"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Forcan 150 ek goli hafte mein ek baar, do hafte",
+        "confidence": null
+      }
+    ]
+  }
+}

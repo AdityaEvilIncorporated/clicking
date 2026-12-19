@@ -1,0 +1,52 @@
+{
+  "id": "c023",
+  "synthetic": true,
+  "title": "Hypothyroid follow-up",
+  "specialty": "gp",
+  "tags": ["continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "TSH 6.8 aaya hai, thoda dose badhate hain."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Thyronorm 50 ek goli subah khali pet, chalu rakhna."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Chhe hafte baad TSH dobara."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "TSH",
+        "source_quote": "Chhe hafte baad TSH dobara"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 42,
+      "condition": null,
+      "source_quote": "Chhe hafte baad TSH dobara"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Thyronorm 50",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Thyronorm 50 ek goli subah khali pet, chalu rakhna",
+        "confidence": null
+      }
+    ]
+  }
+}

@@ -20,7 +20,7 @@ pnpm e2e         # playwright: one smoke test per app (web 5173, admin 5174, pub
 One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
 
 ## Other commands
-- `pnpm evals`: scribe eval gate (stub until T-007). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
+- `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
 - `pnpm dock:new <id>`: dock generator (stub until T-006, exits 1).
 - `pnpm format` / `pnpm format:check`: Prettier (not a CI gate yet).
 - Run one app: `pnpm --filter @clinic-os/app-web dev` (or `app-admin`, `app-public`, `app-api`).

@@ -15,7 +15,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "e2e": "playwright test",
-    "evals": "node tools/evals-stub.mjs",
+    "evals": "pnpm --filter @clinic-os/evals run evals",
     "dock:new": "node tools/create-dock/index.mjs"
   },
   "prettier": "@clinic-os/config/prettier",
