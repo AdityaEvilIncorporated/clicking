@@ -306,6 +306,11 @@ describe('clinic_auth (Better Auth) role', () => {
         `INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, now() + interval '1 day')`,
         [w.a.ownerId, `test-token-${w.a.ownerId}`],
       ),
+      twoFactor: await attempt(
+        q,
+        `INSERT INTO two_factors (user_id, secret, backup_codes) VALUES ($1, 'sec', '[]')`,
+        [w.a.ownerId],
+      ),
       patients: await attempt(q, 'SELECT * FROM patients'),
       clinics: await attempt(q, 'SELECT * FROM clinics'),
       superAdmin: await attempt(q, 'UPDATE users SET is_super_admin = true WHERE id = $1', [
@@ -318,9 +323,47 @@ describe('clinic_auth (Better Auth) role', () => {
     }));
     expect(res.users.ok).toBe(true);
     expect(res.session.ok).toBe(true);
+    expect(res.twoFactor.ok).toBe(true);
     expect(res.patients.code).toBe('42501');
     expect(res.clinics.code).toBe('42501');
     expect(res.superAdmin.code).toBe('42501');
     expect(res.insertAdmin.code).toBe('42501');
+  });
+});
+
+describe('self-onboarding create_clinic_with_owner()', () => {
+  it('refuses unauthenticated callers and creates clinic + owner membership when authenticated', async () => {
+    const unauth = await asRole(app, {}, (q) =>
+      attempt(
+        q,
+        `SELECT app.create_clinic_with_owner('Test Unauth', 'test-unauth-clinic') AS id`,
+      ),
+    );
+    expect(unauth.ok).toBe(false);
+    expect(unauth.code).toBe('42501');
+
+    const clinicId = await asRole(app, { userId: w.outsiderId }, async (q) => {
+      const [row] = await q<{ id: string }[]>`
+        SELECT app.create_clinic_with_owner(
+          'Test Self Onboard Clinic',
+          ${`test-self-${w.outsiderId.slice(0, 8)}`},
+          'Bengaluru',
+          'Karnataka',
+          'ap-mumbai-1',
+          'solo',
+          '+919000077777'
+        ) AS id`;
+      return row?.id ?? '';
+    });
+    expect(clinicId).toMatch(/^[0-9a-f-]{36}$/);
+
+    const visible = await asRole(app, { userId: w.outsiderId, clinicId }, async (q) => ({
+      clinics: await q<{ id: string; name: string }[]>`SELECT id, name FROM clinics WHERE id = ${clinicId}`,
+      memberships: await q<{ role: string }[]>`SELECT role FROM clinic_memberships WHERE clinic_id = ${clinicId}`,
+      settings: await q<{ practice_type: string; phone: string | null }[]>`SELECT practice_type, phone FROM clinic_settings WHERE clinic_id = ${clinicId}`,
+    }));
+    expect(visible.clinics).toHaveLength(1);
+    expect(visible.memberships[0]?.role).toBe('owner');
+    expect(visible.settings[0]?.practice_type).toBe('solo');
   });
 });

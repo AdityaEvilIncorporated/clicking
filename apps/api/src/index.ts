@@ -1,8 +1,7 @@
-import { Hono } from 'hono';
+import { createApiApp } from './auth-routes';
 
-export const app = new Hono();
+export { createApiApp, resolveRuntimeFromEnv, type ApiRuntime, type CreateApiAppOptions } from './auth-routes';
 
-app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
-app.get('/health', (c) => c.json({ ok: true }));
+export const app = createApiApp();
 
 export default app;

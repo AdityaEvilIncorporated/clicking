@@ -10,7 +10,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clinic-os/schemas": "workspace:*",
     "@clinic-os/ui": "workspace:*",
+    "better-auth": "1.7.31",
+    "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

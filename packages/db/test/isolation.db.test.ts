@@ -107,6 +107,14 @@ const CLINIC_TABLES: TableCase[] = [
     touch: 'active',
   },
   {
+    table: 'clinic_settings',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'practice_type'],
+      vals: [x.b.clinicId, 'solo'],
+    }),
+    touch: 'practice_type',
+  },
+  {
     table: 'clinic_subscriptions',
     insertB: (x) => ({
       cols: ['clinic_id', 'plan_id', 'status'],

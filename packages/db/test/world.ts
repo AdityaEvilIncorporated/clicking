@@ -62,6 +62,9 @@ async function makeClinic(o: Sql, tag: string, n: number): Promise<ClinicWorld> 
   await o`INSERT INTO clinic_memberships (clinic_id, user_id, role, doctor_profile) VALUES
           (${c.clinicId}, ${c.ownerId}, 'owner', NULL),
           (${c.clinicId}, ${c.doctorId}, 'doctor', ${o.json(doctorProfile)})`;
+  await o`INSERT INTO clinic_settings (clinic_id, practice_type, phone, letterhead)
+          VALUES (${c.clinicId}, 'solo', ${`+9190000${String(80000 + n).slice(-5)}`},
+                  ${o.json({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 })})`;
   await o`INSERT INTO clinic_subscriptions (clinic_id, plan_id, status)
           VALUES (${c.clinicId}, ${SEED_IDS.planMvp}, 'active')`;
   await o`INSERT INTO patients (id, clinic_id, phone, full_name, age_years, sex)

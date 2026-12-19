@@ -4,12 +4,22 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./auth": "./src/auth/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@clinic-os/config": "workspace:*"
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8"
+  },
+  "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "@clinic-os/schemas": "workspace:*",
+    "better-auth": "1.7.31",
+    "drizzle-orm": "0.45.4",
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
   }
 }

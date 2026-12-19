@@ -8,9 +8,15 @@ RUN corepack enable
 # Workspace manifests first so the install layer caches.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/config/package.json packages/config/
+COPY packages/schemas/package.json packages/schemas/
+COPY packages/db/package.json packages/db/
+COPY packages/station/package.json packages/station/
 COPY apps/api/package.json apps/api/
 RUN pnpm install --frozen-lockfile --filter @clinic-os/app-api...
 COPY packages/config packages/config
+COPY packages/schemas packages/schemas
+COPY packages/db packages/db
+COPY packages/station packages/station
 COPY apps/api apps/api
 # Bundles hono + @hono/node-server into one file, so the runtime needs no node_modules.
 RUN pnpm --filter @clinic-os/app-api build

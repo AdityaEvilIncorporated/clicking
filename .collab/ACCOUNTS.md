@@ -7,7 +7,7 @@
 | **Upstash Redis Free** (region Mumbai) | realtime / cache | T-015 | no | UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN (or REDIS_URL) | GitHub + Worker secrets | ⏳ |
 | **Cloudflare** (Pages + Workers, free) | frontends + API | T-017 | no | CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID | GitHub secrets | ⏳ |
 | **Google Cloud India, UPI prepaid** (Country India, INR, Manual Payments) | Vertex AI asia-south1 + GCS asia-south1 (files + encrypted backups) | T-012/T-015 | no (UPI) | GCP_PROJECT_ID, GCP_SA_KEY_JSON, GCS_BUCKET, BACKUP_ENCRYPTION_KEY | GitHub secrets + Worker secrets | ⏳ |
-| Better Auth | auth (no account) | T-009 | — | BETTER_AUTH_SECRET | Worker + GitHub secrets | — |
+| Better Auth | auth (no account) | T-009 | — | BETTER_AUTH_SECRET, AUTH_DATABASE_URL | Worker + GitHub secrets | ✅ |
 | Meta WhatsApp Cloud API | Rx delivery + OTP | M3 | no (UPI/NetBanking) | WA_PHONE_NUMBER_ID, WA_ACCESS_TOKEN | secrets | ⏳ start verification |
 | NRCeS / SNOMED CT India | drug master | T-008 | no | — | — | ⏳ register |
 | Azure OpenAI centralindia / AWS Bedrock India | fallbacks | later, optional | yes | — | — | later |

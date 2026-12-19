@@ -37,6 +37,7 @@ const clinicId = () =>
     .notNull()
     .references(() => clinics.id);
 
+export const PRACTICE_TYPES = ['solo', 'polyclinic', 'specialty'] as const;
 export const DATA_REGIONS = ['ap-mumbai-1', 'ap-hyderabad-1'] as const;
 export const DRUG_SCHEDULES = ['H', 'H1', 'X'] as const;
 export const DRUG_SOURCES = ['cdci', 'snomed_ct_india', 'brand_csv', 'custom'] as const;
@@ -53,6 +54,7 @@ export const users = pgTable('users', {
   full_name: text('full_name').notNull(),
   image: text('image'),
   is_super_admin: boolean('is_super_admin').notNull().default(false),
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -97,6 +99,18 @@ export const verifications = pgTable('verifications', {
   updated_at: updatedAt(),
 });
 
+export const twoFactors = pgTable('two_factors', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backup_codes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failed_verification_count: integer('failed_verification_count').notNull().default(0),
+  locked_until: tz('locked_until'),
+});
+
 // ───────────── Clinics and people ─────────────
 
 export const clinics = pgTable('clinics', {
@@ -110,6 +124,23 @@ export const clinics = pgTable('clinics', {
     .default('Asia/Kolkata'),
   data_region: text('data_region', { enum: DATA_REGIONS }).notNull(),
   created_at: createdAt(),
+});
+
+export const clinicSettings = pgTable('clinic_settings', {
+  clinic_id: clinicId().primaryKey(),
+  practice_type: text('practice_type', { enum: PRACTICE_TYPES }).notNull().default('solo'),
+  phone: text('phone'),
+  letterhead: jsonb('letterhead')
+    .$type<{
+      mode: 'blank' | 'preprinted';
+      paper_size: 'A4' | 'A5';
+      top_margin_mm: number;
+      bottom_margin_mm: number;
+    }>()
+    .notNull()
+    .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  owner_doctor_profile: jsonb('owner_doctor_profile'),
+  updated_at: updatedAt(),
 });
 
 export const clinicMemberships = pgTable('clinic_memberships', {
@@ -348,7 +379,9 @@ export const tables = {
   sessions,
   accounts,
   verifications,
+  two_factors: twoFactors,
   clinics,
+  clinic_settings: clinicSettings,
   clinic_memberships: clinicMemberships,
   patients,
   consents,
