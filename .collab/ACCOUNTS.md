@@ -1,19 +1,23 @@
-# Accounts and services (NO SECRETS HERE). Plan v3, zero credit card (D-018)
+# Accounts and services (NO SECRETS HERE). Plan v4, no credit card anywhere (D-023 to D-027)
 
 | Service | Purpose | Needed by | Card? | Secret env var name(s) | Stored in | State |
 |---|---|---|---|---|---|---|
-| GitHub | code, CI, backups runner | — | no | — | — | ✅ |
-| **Aiven Free PostgreSQL** (India region only, else Supabase Free Mumbai as plain Postgres, D-019) | production DB (+ a second free DB for preview) | T-015/T-017 | no | DATABASE_URL (clinic_app role), PREVIEW_DATABASE_URL, BACKUP_DATABASE_URL (read-only backup role with BYPASSRLS + pg_read_all_data; FORCE RLS blocks even the owner; see T-015 report) | Worker secrets (DATABASE_URL); GitHub secrets (DATABASE_URL for keepalive, BACKUP_DATABASE_URL) | ⏳ |
-| **Upstash Redis Free** (region Mumbai) | realtime / cache | T-015 | no | UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN (REST API; adapter is fetch-based, T-015) | GitHub (keepalive) + Worker secrets | ⏳ |
+| GitHub | code, CI, backup runner | — | no | — | — | ✅ |
+| **Supabase Free, South Asia (Mumbai)** project `cos-control` | control plane DB (zero PHI), plain Postgres only | T-018/T-017 | no | CONTROL_DATABASE_URL | GitHub + Worker secrets | ⏳ |
+| **Supabase Free, South Asia (Mumbai)** project `cos-patients` | shared patient DB | T-018/T-017 | no | DEFAULT_PATIENT_DATABASE_URL | GitHub + Worker secrets | ⏳ |
+| **Aiven Free PostgreSQL** `cos-db-preview` (Asia Pacific) | preview/test DB, synthetic data only | T-017 | no | PREVIEW_DATABASE_URL | GitHub secrets | ⏳ |
+| **Upstash Redis Free** (Mumbai, ap-south-1) | realtime | T-015/T-016 | no | UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN | GitHub + Worker secrets | ⏳ |
 | **Cloudflare** (Pages + Workers, free) | frontends + API | T-017 | no | CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID | GitHub secrets | ⏳ |
-| **Google Cloud India, UPI prepaid** (Country India, INR, Manual Payments) | Vertex AI asia-south1 + GCS asia-south1 (files + encrypted backups) | T-012/T-015 | no (UPI) | GCP_PROJECT_ID, GCP_SA_KEY_JSON, GCS_BUCKET (files), GCS_BACKUP_BUCKET (encrypted dumps), BACKUP_ENCRYPTION_KEY (gpg passphrase; keep an offline copy) | Worker secrets (GCP_SA_KEY_JSON, GCS_BUCKET); GitHub secrets (GCP_SA_KEY_JSON, GCS_BACKUP_BUCKET, BACKUP_ENCRYPTION_KEY) | ⏳ |
-| Better Auth | auth (no account) | T-009 | — | BETTER_AUTH_SECRET | Worker + GitHub secrets | — |
-| Meta WhatsApp Cloud API | Rx delivery + OTP | M3 | no (UPI/NetBanking) | WA_PHONE_NUMBER_ID, WA_ACCESS_TOKEN | secrets | ⏳ start verification |
-| NRCeS / SNOMED CT India | drug master | T-008 | no | — | — | ⏳ register |
-| Azure OpenAI centralindia / AWS Bedrock India | fallbacks | later, optional | yes | — | — | later |
-| ~~Oracle Cloud, Cloudflare R2~~ | dropped by D-018 | — | — | — | — | ❌ |
+| **Google Cloud India, UPI prepaid** (Country India, INR, Manual Payments; AI Pro credits; ₹800 budget alert) | Vertex AI asia-south1 + GCS asia-south1 (signatures, Rx PDFs, backups) | T-012/T-015/T-019 | no (UPI) | GCP_PROJECT_ID, GCP_SA_KEY_JSON, GCS_BUCKET, VERTEX_MODEL_ID | GitHub + Worker secrets | ⏳ |
+| Owner-generated keys (no account) | patient_db_url encryption, backup encryption, auth | T-018/T-015/T-009 | — | CLINIC_DB_ENCRYPTION_KEY, BACKUP_GPG_PUBLIC_KEY, BETTER_AUTH_SECRET, BETTER_AUTH_URL | GitHub + Worker secrets (GPG private key offline with owner) | ⏳ |
+| Google AI Studio (dev only) | `AI_MODE=dev_synthetic`, synthetic audio only | T-019 | no | GEMINI_DEV_SYNTHETIC_API_KEY | local .env / GitHub secret (never Worker prod) | optional |
+| Meta WhatsApp Cloud API | Rx delivery + OTP (after `wa.me` pilot week 1) | M3 | no (UPI/NetBanking) | WA_PHONE_NUMBER_ID, WA_ACCESS_TOKEN | secrets | ⏳ start verification |
+| NRCeS / SNOMED CT India | drug master | T-008 import | no | — | — | ⏳ register |
+| Azure OpenAI centralindia / AWS Bedrock India | India-only fallbacks | later, optional | check | AZURE_OPENAI_ENDPOINT, AZURE_OPENAI_KEY, AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY | secrets | later |
+| ~~Oracle Cloud, Cloudflare R2~~ | removed (D-023) | — | — | — | — | ❌ |
 
-Notes (T-015):
-- Both buckets must be created in **asia-south1** (single region). The storage adapter and the backup workflow refuse any other location.
-- Service account for GCS: `roles/storage.objectAdmin` on the two buckets only (not project-wide). Backups bucket: add a lifecycle rule (e.g. delete after 30 days) for retention.
-- `db-backup.yml` and `keepalive.yml` skip with a notice until these secrets exist; they only run on schedule from `main`.
+Backups (T-015, D-025, D-029):
+- `backup_reader` role in `cos-control` and `cos-patients`: owner runs `infra/backup/create-backup-role.sql` in each, sets the password with `\password backup_reader`, and stores the URLs (with `?sslmode=require`) as GitHub secrets **BACKUP_CONTROL_DATABASE_URL** and **BACKUP_PATIENT_DATABASE_URL**. Never in Worker/app env.
+- `BACKUP_GPG_PUBLIC_KEY` (GitHub secret): armored public key only. Keep the private key and its passphrase offline; restore with `infra/backup/owner-restore.sh` (docs/BACKUPS.md).
+- `GCS_BUCKET` must be in **asia-south1**; backups land in `backups/control/` and `backups/patient/`. Service account: `roles/storage.objectAdmin` on that bucket only. Add a lifecycle rule for `backups/` (e.g. delete after 30 days).
+- `keepalive.yml` pings `CONTROL_DATABASE_URL`, `DEFAULT_PATIENT_DATABASE_URL` and Upstash daily (GitHub secrets). All backup/keepalive jobs skip with a notice until their secrets exist, and only run on schedule from `main`.

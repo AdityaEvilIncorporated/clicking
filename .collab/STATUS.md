@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 03:00 IST by CC (T-015 zero-card infra, PR to dev; rebased on T-006/T-008/v0.1.0)
+updated: 2026-12-20 03:20 IST by CC (T-015: plan v4 backups, merged dev incl. PR 19)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -43,25 +43,26 @@ updated: 2026-12-20 03:00 IST by CC (T-015 zero-card infra, PR to dev; rebased o
 | `@clinic-os/station/realtime` Redis client (Upstash REST + memory) | WORKS (unit + real Redis via REST proxy) | 2026-12-20 | CC | T-015. Fan-out design is T-016. UNTESTED against real Upstash (no account yet) |
 | Local Postgres 16 + Redis + REST proxy (`docker-compose.dev.yml`) | WORKS | 2026-12-20 | CC | `up -d --wait` → all healthy; CI job `dev-services` checks it. Dev-only placeholder credentials |
 | `@clinic-os/db` schema + RLS | WORKS (merged, PR #9; CI job) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security + clinic_outbox (T-006, 0005), `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Prod role logins/migrate scripts went with infra/oracle-docker (T-015); redo for the managed DB in T-017 |
-| Dock framework (`@clinic-os/dock-sdk`, station ports, `pnpm dock:new`, manifest-lint, dock matrix) | WORKS (local, PR open) | 2026-12-20 | CC | six ports: requireDock/checkMeter (Hono), DockRoute/DockSlot (React.lazy), capability registry, event_outbox publish + dispatcher as `clinic_outbox`, settings + meters, DB entitlements via has_dock(). Sample `hello-dock` (generated): route 403 without the entitlement, page chunk only loads when on (unit, matrix, e2e, vite build chunk). Dock migrations apply after core (`migrateAll`). Not wired yet: real auth (T-009 sets `c.var.clinic`), `/api/docks` in the web app (uses dev-only `?docks=`), dispatcher runtime (no worker/cron yet) |
+| Dock framework (`@clinic-os/dock-sdk`, station ports, `pnpm dock:new`, manifest-lint, dock matrix) | WORKS (merged, PR #17) | 2026-12-20 | CC | six ports: requireDock/checkMeter (Hono), DockRoute/DockSlot (React.lazy), capability registry, event_outbox publish + dispatcher as `clinic_outbox`, settings + meters, DB entitlements via has_dock(). Sample `hello-dock` (generated): route 403 without the entitlement, page chunk only loads when on (unit, matrix, e2e, vite build chunk). Dock migrations apply after core (`migrateAll`). Not wired yet: real auth (T-009 sets `c.var.clinic`), `/api/docks` in the web app (uses dev-only `?docks=`), dispatcher runtime (no worker/cron yet) |
 | Drug master + matcher + safety checks (T-008) | WORKS (merged, PR #15) | 2026-12-20 | CC | `@clinic-os/safety` `runSafetyChecks` (allergy, duplicate salt, Schedule H1/X, max daily dose, paediatric weight): pure TS, locked tests pass, 100% branch coverage. Migration 0005: `salts`, `allergy_groups`, `doctor_formulary` (RLS), ingredients/classes/matcher keys on `drugs_master`. `matchDrug` (formulary → exact → pg_trgm → dmetaphone + aliases), `addCustomBrand`, `loadSafetyRules` in `@clinic-os/db`. `pnpm --filter @clinic-os/drug-import run import` loads **synthetic sample** CSVs only; real CDCI file + pharmacist-reviewed brand CSV and max-dose table still needed (owner). No HTTP route yet (needs T-009 auth) |
 | `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (merged, PR #8) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
-| Encrypted backups (`db-backup.yml` 6-hourly + monthly restore test; `keepalive.yml` daily) | WORKS (scripts, local + CI round trip) | 2026-12-20 | CC | T-015. CI dumps the seeded DB, encrypts, restores into a fresh PG16, row counts match, forced RLS intact, wrong key fails. Workflows skip with a notice until secrets exist; schedules run only from `main`. Needs a BYPASSRLS read-only backup role (open) |
+| Encrypted backups of control + patient DB (`db-backup.yml` 6-hourly + monthly restore test; `keepalive.yml` daily) | WORKS (scripts, local + CI round trip) | 2026-12-20 | CC | T-015, D-025, D-029. GPG public-key only (owner's private key offline). CI: `backup_reader` from `create-backup-role.sql` is read-only and dumps past FORCE RLS; throwaway key pair round trip restores into a fresh PG16 with identical row counts; wrong key/recipient rejected. Monthly test checks real backups' age/sha256/recipient (can't decrypt) + live round trip. `owner-restore.sh` tested (exec mode). Skips with a notice until secrets exist; schedules run only from `main`. UNTESTED against Supabase/GCS |
 | ~~`infra/oracle-docker`~~ | REMOVED (T-015, D-018) | 2026-12-20 | CC | lessons kept (L-026..L-028) |
 
 ## Environments
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres 127.0.0.1:5432, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
-| preview (CF Pages + Workers) | — | dev | not set up (T-017; waits for owner's Cloudflare, DB, Upstash, GCP) |
-| production | — | main | not set up |
+| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (Asia Pacific, synthetic data only) | dev | not set up (T-015, T-017; waits for owner accounts) |
+| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | not set up; deploy is owner-only (D-020) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |
 |---|---|---|
-| Postgres | **Supabase Free, Mumbai (ap-south-1)**, plain `DATABASE_URL`, anon/public API revoked | Aiven Free does NOT qualify: its free/developer tiers give no region choice and Aiven may move them (aiven.io/docs/platform/concepts/free-plan). Not provisioned yet (owner) |
+| Postgres (prod) | **Supabase Free, Mumbai (ap-south-1)**: `cos-control` + `cos-patients` (D-024), plain Postgres | Not provisioned yet (owner) |
+| Postgres (preview) | Aiven Free `cos-db-preview`, Asia Pacific, synthetic only (D-024) | Aiven free tiers give no region choice and may move (aiven.io/docs/platform/concepts/free-plan), so never real data there |
 | Redis | Upstash, Mumbai (ap-south-1), single region | Listed in Upstash regions; free-tier Mumbai to confirm at sign-up |
-| Files + backups | GCS asia-south1 (two buckets: files, backups) | Adapter and backup workflow refuse other locations |
+| Files + backups | GCS asia-south1, one bucket `GCS_BUCKET` (backups under `backups/{control,patient}/`) | Adapter and backup workflow refuse other locations |
 | API compute | Cloudflare Workers, placement hint `aws:ap-south-1` | Placement hints: whether the Free plan honours them is not documented |
 | AI | Vertex asia-south1 | T-012 |
 

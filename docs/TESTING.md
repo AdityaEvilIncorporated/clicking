@@ -47,8 +47,8 @@ pnpm --filter @clinic-os/db seed          # synthetic seed
 - Set `WRANGLER_SEND_METRICS=false` (L-022).
 
 ## Backups (T-015)
-- `infra/backup/pg-backup.sh` (encrypted pg_dump), `pg-restore-check.sh` (restore into a loopback scratch Postgres + checks), `count-rows.sh`. Workflows: `.github/workflows/db-backup.yml` (6-hourly + monthly restore test), `keepalive.yml` (daily ping).
-- Local round trip: see the "Backup → encrypted file → restore round trip" step in `.github/workflows/ci.yml` (needs Docker, gpg).
+- Scripts in `infra/backup/`, workflows `db-backup.yml` and `keepalive.yml`; setup and owner restore in `docs/BACKUPS.md`.
+- Local round trip (needs Docker + gpg; dev stack up and migrated): run `create-backup-role.sql` in the dev DB, set a throwaway password, start a scratch Postgres on 127.0.0.1:5433, then `SOURCE_URL=<backup_reader URL> COUNT_URL=<dev URL> RESTORE_ADMIN_URL=<scratch URL> infra/backup/ci-roundtrip.sh` (exactly what CI's `dev-services` job does).
 
 ## Other commands
 - `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
