@@ -4,7 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-001 — Monorepo skeleton, tooling and CI — owner: cc — size: L
 
 ## Blocked (waiting on dependencies)
 - T-002 — Ruflo trial (contained) — owner: cc — M — needs T-001
@@ -20,6 +19,7 @@
 - T-012 — ASR/LLM bake-off script (synthetic clips) — owner: cc — M — needs T-007; Vertex account (owner)
 
 ## In progress
+- T-001 — Monorepo skeleton, tooling and CI — owner: cc — L — dispatched to CC cloud run 2026-12-19 23:50 IST
 
 ## Review
 
