@@ -1,6 +1,6 @@
 # Orchestrator lease
 
-holder: HQ
-since: 2026-12-20 02:30 IST
-expires: 2026-12-20 07:35 IST
-reason: owner instruction: Claude (HQ) has full control; AGY is a worker and backup (D-021)
+holder: AGY
+since: 2026-12-20 03:13 IST
+expires: 2026-12-20 07:13 IST
+reason: owner instruction ("take the lease and work"); 4h self-renewing lease per D-029
