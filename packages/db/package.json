@@ -7,9 +7,19 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "migrate": "tsx src/cli.ts migrate",
+    "seed": "tsx src/cli.ts seed",
+    "dev-roles": "tsx src/cli.ts dev-roles"
   },
   "devDependencies": {
-    "@clinic-os/config": "workspace:*"
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16"
+  },
+  "dependencies": {
+    "@clinic-os/schemas": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "postgres": "3.4.11"
   }
 }

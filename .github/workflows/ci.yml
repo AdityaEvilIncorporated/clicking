@@ -58,12 +58,22 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # Local Postgres 16 + Redis from docker-compose.dev.yml (T-001b). T-005's DB tests will run here.
+  # Local Postgres 16 + Redis from docker-compose.dev.yml (T-001b), plus the DB/RLS tests (T-005).
   dev-services:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
 
       - name: Start Postgres + Redis (waits for healthchecks)
         run: docker compose -f docker-compose.dev.yml up -d --wait
@@ -78,6 +88,17 @@ jobs:
           done
           docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -tAc 'select version()' | grep 'PostgreSQL 16'
           docker compose -f docker-compose.dev.yml exec -T redis redis-cli ping | grep PONG
+
+      - name: Migrations apply to the dev database (and are idempotent)
+        run: |
+          pnpm --filter @clinic-os/db run migrate
+          pnpm --filter @clinic-os/db run migrate | grep 'migrations applied: none'
+          pnpm --filter @clinic-os/db run seed
+
+      # Recreates the throwaway clinic_os_test database: cross-clinic isolation on every
+      # clinic-scoped table, dk_ table without the dock, app-role escapes, append-only audit_logs.
+      - name: DB tests (RLS isolation, has_dock, audit log, schema drift)
+        run: pnpm test:db
 
       - name: Build API Docker image
         run: docker build -f apps/api/Dockerfile -t clinic-os-api:ci .
