@@ -158,3 +158,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
 
+### L-034 Credit-card-gated providers block a no-card founder
+→ Plan v2 picked Oracle Cloud Always Free and Cloudflare R2; both need a credit card at sign-up, and R2 has no India region. The owner has no card, so a merged infra task (T-013) was thrown away.
+→ Before choosing any provider, check (1) the payment methods at sign-up (UPI/prepaid vs card) and (2) whether an India region is actually offered on that tier. Record both in ACCOUNTS.md before writing tasks against it.
+

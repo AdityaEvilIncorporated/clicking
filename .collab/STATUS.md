@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 by HQ (T-008 merged #15; T-006 PR merged with dev)
+updated: 2026-12-20 by HQ (plan v4: hybrid DB topology, AI residency guard, D-023 to D-028)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -41,17 +41,17 @@ updated: 2026-12-20 by HQ (T-008 merged #15; T-006 PR merged with dev)
 | Node API (`GET /`, `/health`) + Docker image | WORKS (merged, PR #7) | 2026-12-20 | CC | e2e runs the built bundle on Node; image built and `/health` healthy as non-root `node` user on amd64. arm64 build not run yet (no native deps) |
 | Local Postgres 16 + Redis (`docker-compose.dev.yml`) | WORKS (merged, PR #7) | 2026-12-20 | CC | `up -d --wait` → both healthy; CI job `dev-services` checks it. Dev-only placeholder credentials |
 | `@clinic-os/db` schema + RLS | WORKS (merged, PR #9; CI job) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security + clinic_outbox (T-006, 0005), `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Prod role logins + migrate step merged in T-013 (`infra/oracle-docker/scripts/sync-roles.sh`, `migrate.sh`) |
-| Dock framework (`@clinic-os/dock-sdk`, station ports, `pnpm dock:new`, manifest-lint, dock matrix) | WORKS (local, PR open) | 2026-12-20 | CC | six ports: requireDock/checkMeter (Hono), DockRoute/DockSlot (React.lazy), capability registry, event_outbox publish + dispatcher as `clinic_outbox`, settings + meters, DB entitlements via has_dock(). Sample `hello-dock` (generated): route 403 without the entitlement, page chunk only loads when on (unit, matrix, e2e, vite build chunk). Dock migrations apply after core (`migrateAll`). Not wired yet: real auth (T-009 sets `c.var.clinic`), `/api/docks` in the web app (uses dev-only `?docks=`), dispatcher runtime (no worker/cron yet) |
+| Dock framework (`@clinic-os/dock-sdk`, station ports, `pnpm dock:new`, manifest-lint, dock matrix) | WORKS (merged, PR #17) | 2026-12-20 | CC | six ports: requireDock/checkMeter (Hono), DockRoute/DockSlot (React.lazy), capability registry, event_outbox publish + dispatcher as `clinic_outbox`, settings + meters, DB entitlements via has_dock(). Sample `hello-dock` (generated): route 403 without the entitlement, page chunk only loads when on (unit, matrix, e2e, vite build chunk). Dock migrations apply after core (`migrateAll`). Not wired yet: real auth (T-009 sets `c.var.clinic`), `/api/docks` in the web app (uses dev-only `?docks=`), dispatcher runtime (no worker/cron yet) |
 | Drug master + matcher + safety checks (T-008) | WORKS (merged, PR #15) | 2026-12-20 | CC | `@clinic-os/safety` `runSafetyChecks` (allergy, duplicate salt, Schedule H1/X, max daily dose, paediatric weight): pure TS, locked tests pass, 100% branch coverage. Migration 0005: `salts`, `allergy_groups`, `doctor_formulary` (RLS), ingredients/classes/matcher keys on `drugs_master`. `matchDrug` (formulary → exact → pg_trgm → dmetaphone + aliases), `addCustomBrand`, `loadSafetyRules` in `@clinic-os/db`. `pnpm --filter @clinic-os/drug-import run import` loads **synthetic sample** CSVs only; real CDCI file + pharmacist-reviewed brand CSV and max-dose table still needed (owner). No HTTP route yet (needs T-009 auth) |
 | `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (merged, PR #8) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
-| Prod stack `infra/oracle-docker` (compose, bootstrap, runbook, backups) | WORKS (merged, PR #11; CI `oracle-stack` green) | 2026-12-20 | CC | `scripts/ci-check.sh` passes on amd64 + arm64 image build in CI: all healthy, no published ports, backend internal, T-005 migrations, clinic_app/clinic_auth via PgBouncer with SET LOCAL, Redis auth, WAL-G encrypted backups + restore drill PASS. UNTESTED on real Oracle VM/R2/Tunnel (awaits owner accounts) |
+| Prod stack `infra/oracle-docker` (compose, bootstrap, runbook, backups) | SUPERSEDED (D-023; T-015 removes it) | 2026-12-20 | CC | `scripts/ci-check.sh` passes on amd64 + arm64 image build in CI: all healthy, no published ports, backend internal, T-005 migrations, clinic_app/clinic_auth via PgBouncer with SET LOCAL, Redis auth, WAL-G encrypted backups + restore drill PASS. UNTESTED on real Oracle VM/R2/Tunnel (awaits owner accounts) |
 
 ## Environments
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (Node), Postgres 127.0.0.1:5432, Redis 127.0.0.1:6379 | dev | works |
-| preview (CF Pages + Oracle API) | — | dev | not set up (IaC ready: infra/oracle-docker/RUNBOOK.md; waits for owner's Oracle VM + Cloudflare) |
-| production | — | main | not set up |
+| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (Asia Pacific, synthetic data only) | dev | not set up (T-015, T-017; waits for owner accounts) |
+| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | not set up; deploy is owner-only (D-020) |
 
 ## Known broken right now
 (none)
