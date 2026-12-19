@@ -3,6 +3,8 @@
 import path from 'node:path';
 
 const DOCK_PKG = /^@clinic-os\/dock-([^/]+)/;
+// @clinic-os/dock-sdk is the shared SDK every dock may import, not a dock.
+const SHARED_DOCK_PKGS = new Set(['sdk']);
 
 /**
  * Returns the dock id when `relPath` (relative to the repo root, posix) is inside docks/<id>/.
@@ -24,7 +26,7 @@ export function dockOf(relPath) {
  */
 export function targetDock(specifier, fromFileAbs, root) {
   const pkg = DOCK_PKG.exec(specifier);
-  if (pkg?.[1]) return pkg[1];
+  if (pkg?.[1]) return SHARED_DOCK_PKGS.has(pkg[1]) ? null : pkg[1];
   let abs = null;
   if (specifier.startsWith('.')) abs = path.resolve(path.dirname(fromFileAbs), specifier);
   else if (specifier.startsWith('/')) abs = specifier;
