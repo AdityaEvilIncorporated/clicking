@@ -1,0 +1,7 @@
+/* Self-hosted offline-safe fonts — Latin subsets only, zero Google Fonts CDN */
+@import '@fontsource/inter/latin-400.css';
+@import '@fontsource/inter/latin-500.css';
+@import '@fontsource/inter/latin-600.css';
+@import '@fontsource/inter/latin-700.css';
+@import '@fontsource/source-code-pro/latin-500.css';
+@import '@fontsource/source-code-pro/latin-600.css';
