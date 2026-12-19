@@ -4,7 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-015 — Move infra to the zero-card stack (plan v3, D-018) — owner: cc — L
 
 ## Blocked (waiting on dependencies)
 - T-010 — Admin core b1–b4 — owner: agy — L — needs T-003, T-006
@@ -15,6 +14,7 @@
 - T-017 — Preview deploys + owner-only production deploy workflow — owner: cc — M — needs T-015
 
 ## In progress
+- T-015 — Move infra to the zero-card stack (plan v3, D-018) — owner: cc — L — dispatched to CC 2026-12-20 02:22 IST
 - T-006 — dock-sdk, `pnpm dock:new`, manifest-lint, dock-matrix-test — owner: cc — L — dispatched to CC 2026-12-20 01:15 IST
 - T-008 — Drug master + matcher + deterministic safety checks — owner: cc — L — locked tests: tests/locked/T-008 — dispatched to CC 2026-12-20 01:14 IST
 - T-009 — Auth, roles, onboarding (a1) — owner: agy — M — claimed by AGY 2026-12-20 01:17 IST (`agy/T-009-auth`)
