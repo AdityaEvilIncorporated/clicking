@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 by HQ (T-001 merged; HQ re-ran full checks on a fresh clone)
+updated: 2026-12-20 by CC (T-004 PR: packages/schemas Zod contracts)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -15,6 +15,7 @@ updated: 2026-12-20 by HQ (T-001 merged; HQ re-ran full checks on a fresh clone)
 | Hono | 5.0.3 | apps/api on Workers |
 | Wrangler | 4.176.0 | `wrangler dev` for local API + e2e |
 | Supabase CLI | not installed | T-005 adds it |
+| Zod | 4.6.7 (exact) | `@clinic-os/schemas` only |
 
 ## Commands (exact list in docs/TESTING.md)
 - install: `pnpm install --frozen-lockfile`
@@ -25,6 +26,7 @@ updated: 2026-12-20 by HQ (T-001 merged; HQ re-ran full checks on a fresh clone)
 | Feature | State | Last verified | By | Notes |
 |---|---|---|---|---|
 | Monorepo + CI | WORKS (local + CI green on PR #1) | 2026-12-19 | CC | typecheck, lint + dock-isolation fixture test, 14 unit tests, 4 e2e smoke tests pass locally |
+| Zod contracts (`@clinic-os/schemas`) | WORKS (local, PR open) | 2026-12-20 | CC | 77 tests; RxDraft vs ApprovableRx null-dose gate, outbox events, dock manifest, entitlements |
 | Apps hello pages (web, admin, public, api) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 
 ## Environments

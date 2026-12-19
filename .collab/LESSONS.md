@@ -77,3 +77,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → The dock-isolation fixtures contain deliberate violations, so a plain `eslint .` would always fail.
 → They live in `packages/config/eslint/fixtures/` (ignored in the shared config) and are linted by `dock-isolation.test.ts` with `cwd` = fixture folder, so `docks/` paths resolve as in the real repo.
 → `pnpm lint` runs both. Add new fixtures there, never under the real `docks/`.
+
+### L-018 Lint fails on test helpers: unused `_x` in rest-destructuring, `!`, dynamic `delete`
+→ The shared ESLint config errors on `const { a: _a, ...rest } = obj` (no-unused-vars), non-null assertions, and `delete obj[key]` (no-dynamic-delete).
+→ To test a missing key, use a helper: `Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key))`. Name fixtures as constants instead of indexing arrays with `!`.
+→ Run `pnpm lint` on new test files before the full suite.
