@@ -21,6 +21,26 @@ No Supabase/Firebase SDKs anywhere. Oracle Cloud, Cloudflare R2 and WAL-G are re
 ## Architecture
 "Main Station + Docks" modular monolith (MASTER-PLAN §6): `packages/station` kernel, 20 docks in `docks/<id>`, six ports (event_outbox, DockSlot, /api/d/<dock>, dk_<dock>_* tables with RLS has_dock(), capability registry, settings + meters). No cross-dock imports.
 
+## v1.0 pilot sprint (owner goal: pilot-ready by 2026-12-27, ambient scribe = launch feature)
+Scribe goes live per clinic only when evals on the owner's clips show 0% hallucinated doses and ≥ 92% drug F1 (T-021 gate). Quick Dictation + Repeat Last Rx are the fallbacks. CC = scribe path + infra; AGY = reception, admin, patients/settings, fee-tally in parallel.
+
+| Day | Date | CC (cloud runs) | AGY | Owner |
+|---|---|---|---|---|
+| 1 | Sat Dec 20 | T-019 AI guard, T-018 DB router, T-015 fixes → merge | T-009 auth | accounts + secrets (msgs/to-owner), record 30 synthetic Hinglish clips |
+| 2 | Sun Dec 21 | T-012 model ID + bake-off on owner clips, T-020 capture/VAD/wipe, T-021 extraction starts, T-016, T-017 | T-011 reception a3 (+ consent) | review gold labels for the clips |
+| 3 | Mon Dec 22 | T-021, T-022 consult a2 | T-011, T-010 admin, T-026 patients/settings | — |
+| 4 | Tue Dec 23 | T-022, T-023 fallbacks, T-024 PDF/print/wa.me | T-010, T-026, a2 screenshot check | letterhead + signature sample |
+| 5 | Wed Dec 24 | integration, live eval on owner clips → scribe gate | T-027 fee-tally | pilot agreement + consent flow confirmed |
+| 6 | Thu Dec 25 | T-025 hardening, offline drill, preview E2E | fixes | shadow run on preview |
+| 7 | Fri–Sun Dec 26–27 | fixes, v1.0.0 release PR + tag | fixes | production deploy (D-020) |
+
+## After v1.0 (MASTER-PLAN milestones)
+- **M3 leftovers:** templates-formulary a5, full bilingual-rx, vitals-panel dock, Meta WhatsApp Cloud API (replaces wa.me), SOS max-dose rule, alias learning from doctor corrections.
+- **M4 hardening:** admin b5 plans/catalog + b6 system/drug master/AI ops, dock store a10, owner overview a9, shell docks, signed RLS context before clinic #2 (D-014), BYO patient-DB onboarding UI, real drug master (NRCeS + pharmacist CSV), restore drill with the owner's key.
+- **V1 docks:** tv-board c3, qr-checkin c4, appointments a7 + booking c5, billing, followup-reminders, paper-rx-scan; public landing c1.
+- **V2–V3:** mini-pharmacy + lab-lite a8, analytics, multi-location, abdm/patient-portal/teleconsult/specialty-pack shells.
+- **M5:** Go/No-Go (≥ 70% daily use, ≥ 75% Rx approved with ≤ 2 edits, 0 unflagged hallucinations, < 25 s Finish→Approve), then clinics #2–#10; paid Postgres with PITR at 15–20 clinics.
+
 ## Milestones (maps to the MASTER-PLAN 10-week roadmap)
 | M | Weeks | Engineering (agents) | Owner (human) |
 |---|---|---|---|
