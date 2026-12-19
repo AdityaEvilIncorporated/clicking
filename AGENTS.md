@@ -28,10 +28,13 @@ Read this whole file at the start of every session, before touching code.
    - **5-Minute Audio Wipe:** Never persist raw patient audio long-term. Process ephemerally and delete within 5 minutes of consultation finish.
    - **Zero PII/Audio Logging:** Never log patient names, phone numbers, transcripts, prescriptions, or audio buffers to console, Sentry, or Worker traces.
 
-4. **India Data Residency & Under-₹1,000 Stack Discipline:**
-   - All production data & AI inference MUST stay in **Mumbai (`ap-south-1` / `asia-south1`)** with Zero Data Retention (Supabase Mumbai, Vertex AI Mumbai `Gemini 2.5 Flash Native Audio`, Cloudflare Pages/Workers + R2, Direct Meta WhatsApp Cloud API).
-   - Never send real patient data to Google AI Studio Free Tier (synthetic test audio only!).
-   - **Cloudflare Workers CPU Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser**, never on Workers, to stay well inside the free-tier 10ms CPU cap.
+4. **India Data Residency & Zero-Lock-In Stack Discipline:**
+   - **Vendor-Agnostic Rule (Swappable in 15 Mins):** NEVER import proprietary Supabase/Firebase/AWS DB or Auth SDKs. Use 100% standard **PostgreSQL 16 via `DATABASE_URL`** (Drizzle ORM / `postgres.js`), **Better Auth** (Email/WhatsApp OTP + Admin TOTP 2FA), **SSE + Redis Pub/Sub** (`packages/station/realtime`), and standard **S3-compatible client** (`@aws-sdk/client-s3` → Cloudflare R2 Free).
+   - **Oracle Cloud Always Free (India — Mumbai `ap-mumbai-1` / Hyderabad `ap-hyderabad-1`):** Hosts Dockerized Postgres 16 + PgBouncer + Redis + **WAL-G continuous encrypted PITR backups to Cloudflare R2** (₹0 forever for 10–100+ clinics; upgrade OCI account to PAYG so Oracle never reclaims idle VMs).
+   - **Zero Public DB Exposure:** NEVER expose Postgres `5432` or Redis `6379` publicly; bind internally and route external traffic only via Cloudflare Tunnel / Caddy HTTPS (`443`).
+   - **India-Only AI Inference (Zero Data Retention):** Primary = **Vertex AI Mumbai (`asia-south1`) standard multimodal `gemini-2.5-flash` (`generateContent` with audio bytes — NOT retired `gemini-live-2.5-flash-native-audio`)**; Fallback ASR = **Azure OpenAI `centralindia`** (`gpt-4o-transcribe`); Fallback LLM = **AWS Bedrock India (`in.anthropic.claude-*`, `ap-south-1`/`ap-south-2`)**. Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, Google AI Studio Free) are **strictly synthetic/eval-only** and blocked in production.
+   - **Testing Gate:** T-001 (monorepo scaffolding) has no locked tests; automated unit, RLS isolation, and dock-matrix tests start from **T-004**.
+   - **Browser Compute Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser**.
    - Never scrape 1mg/PharmEasy for the drug master. Use NRCeS CDCI / SNOMED CT India + pharmacist-reviewed brand CSV.
 
 ---
@@ -47,7 +50,7 @@ Read this whole file at the start of every session, before touching code.
 
 ## A3. Multi-Agent GitHub Workflow (Claude Code + Antigravity)
 
-- **Contract-First Locking:** Merge changes to `packages/schemas/`, `packages/ui/`, and `supabase/migrations/` into `dev` before starting parallel dock branches.
+- **Contract-First Locking:** Merge changes to `packages/schemas/`, `packages/db/`, and `packages/ui/` into `dev` before starting parallel dock branches.
 - **1 Dock = 1 Branch = 1 PR:** Keep work cleanly separated by dock folder so Claude Code and Antigravity work in parallel without merge conflicts.
 - **Verification Split:** Every PR must pass `pnpm typecheck`, `pnpm lint` (incl. dock-isolation rule), RLS isolation tests, dock combination matrix tests, and (for scribe changes) `evals/` with **0% hallucinated doses & ≥ 92% drug F1**. Antigravity runs browser visual & offline E2E verification against `designs/stitch/`.
 - Secrets live strictly in environment variables (`.env.local` / Cloudflare secrets), never committed.

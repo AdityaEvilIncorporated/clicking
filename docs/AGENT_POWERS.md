@@ -62,7 +62,7 @@ Allowed when a task needs it. Rules:
 
 **Useful MCP servers** (add when needed, from the vendor's official docs):
 - GitHub (PRs and issues)
-- Your database host (e.g. Supabase or Neon) for migrations and queries
+- A Postgres MCP pointed at the local dev database (never production) for migrations and queries
 - Playwright/browser for UI checks
 - The docs servers of your frameworks
 
