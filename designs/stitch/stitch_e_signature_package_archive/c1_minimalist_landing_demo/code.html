@@ -1,0 +1,258 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C1 Clinic OS — Talk Naturally. Rx in 10 Seconds.</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Minimalist Public Header -->
+  <header class="h-[60px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Clinic OS</span>
+    </div>
+    <div class="flex items-center gap-gutter-lg">
+      <a href="#pricing" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Pricing</a>
+      <a href="#privacy" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Privacy</a>
+      <button type="button" class="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm">Book WhatsApp Demo</button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl mx-auto w-full px-gutter-xl py-section flex flex-col gap-section">
+    <!-- Spacious Hero + Live Hinglish-to-Rx Demo -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+      <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+        <h1 class="font-headline text-display-lg text-light-on-surface">Talk naturally. Prescription printed &amp; on WhatsApp in 10 seconds.</h1>
+        <p class="font-body text-body-md text-light-on-surface-variant">Calm, modular clinic software built for Indian OPD doctors. No hospital ERP bloat—enable only the docks your clinic needs.</p>
+        <div class="flex flex-wrap items-center gap-gutter-md">
+          <button type="button" class="min-h-[48px] px-gutter-xl rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Try Live Hinglish Demo</button>
+          <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Starts at ₹1,499/mo · 3-min setup</span>
+        </div>
+      </div>
+
+      <div class="lg:col-span-6 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md">
+        <div class="p-gutter-md rounded bg-ai-indigo-bg border border-ai-indigo/20 flex items-start gap-gutter-sm">
+          <span class="material-symbols-outlined text-ai-indigo text-[20px] mt-0.5" aria-hidden="true">mic</span>
+          <p class="font-body text-body-sm text-light-on-surface">“Ramesh ji ko 3 din se bukhar aur khansi hai. Dolo 650 subah-dopahar-raat 5 din, aur Azee 500 roz ek baar 3 din khane ke baad.”</p>
+        </div>
+        <div class="border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-sm">
+            <span class="font-label text-label-lg text-light-on-surface">Ramesh Verma · 48M</span>
+            <span class="font-label text-label-sm text-safety-green">Verified · Ready to Print</span>
+          </div>
+          <div class="font-body text-body-sm text-light-on-surface flex flex-col gap-gutter-xs tabular-nums">
+            <p><strong>1. Dolo 650</strong> (Paracetamol 650mg) · 1-1-1 · After food · 5 days</p>
+            <p><strong>2. Azee 500</strong> (Azithromycin 500mg) · 1-0-0 · After food · 3 days</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Toggle Only What You Need Configurator -->
+    <section class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+      <div class="flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h2 class="font-headline text-headline-md text-light-on-surface">Toggle Only What You Need</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Start as a solo doctor, dock Reception, Pharmacy, or Lab later.</p>
+        </div>
+        <span id="calc-price" class="font-headline text-headline-md text-light-primary tabular-nums">₹2,499 / mo</span>
+      </div>
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-gutter-sm">
+        <label class="p-gutter-md rounded border border-light-primary bg-light-primary-container/30 flex items-center gap-gutter-sm cursor-pointer">
+          <input type="checkbox" checked disabled class="rounded text-light-primary">
+          <span class="font-label text-label-sm text-light-on-surface">AI Scribe (Core)</span>
+        </label>
+        <label class="p-gutter-md rounded border border-light-outline-variant flex items-center gap-gutter-sm cursor-pointer">
+          <input type="checkbox" checked onchange="recalc()" class="dock-opt rounded text-light-primary" data-price="1000">
+          <span class="font-label text-label-sm text-light-on-surface">Reception Queue</span>
+        </label>
+        <label class="p-gutter-md rounded border border-light-outline-variant flex items-center gap-gutter-sm cursor-pointer">
+          <input type="checkbox" onchange="recalc()" class="dock-opt rounded text-light-primary" data-price="600">
+          <span class="font-label text-label-sm text-light-on-surface">Mini Pharmacy</span>
+        </label>
+        <label class="p-gutter-md rounded border border-light-outline-variant flex items-center gap-gutter-sm cursor-pointer">
+          <input type="checkbox" onchange="recalc()" class="dock-opt rounded text-light-primary" data-price="500">
+          <span class="font-label text-label-sm text-light-on-surface">Lab Lite</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Privacy Strip -->
+    <section id="privacy" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+      <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg">
+        <h3 class="font-title text-title-md text-light-on-surface">5-Min Audio Auto-Wipe</h3>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">Consultation audio is processed and permanently deleted within 5 minutes.</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg">
+        <h3 class="font-title text-title-md text-light-on-surface">Mumbai (ap-south-1) Hosted</h3>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">100% India data residency, DPDP compliant, encrypted at rest.</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg">
+        <h3 class="font-title text-title-md text-light-on-surface">Doctor Always Approves</h3>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">AI never signs or sends a prescription without your 1-click sign-off.</p>
+      </div>
+    </section>
+
+    <!-- Clear ₹/mo Pricing -->
+    <section id="pricing" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+      <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-sm">
+        <h3 class="font-title text-title-md text-light-on-surface">Starter</h3>
+        <p class="font-headline text-headline-lg text-light-on-surface">₹1,499<span class="font-body text-body-sm text-light-on-surface-variant">/mo</span></p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Solo Doctor · 300 AI consults · WhatsApp Rx</p>
+      </div>
+      <div class="bg-light-surface border-2 border-light-primary rounded-lg p-gutter-xl flex flex-col gap-gutter-sm">
+        <h3 class="font-title text-title-md text-light-primary">Growth</h3>
+        <p class="font-headline text-headline-lg text-light-on-surface">₹2,499<span class="font-body text-body-sm text-light-on-surface-variant">/mo</span></p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Up to 3 Doctors · Reception Queue · 600 AI consults</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-sm">
+        <h3 class="font-title text-title-md text-light-on-surface">Pro</h3>
+        <p class="font-headline text-headline-lg text-light-on-surface">₹4,999<span class="font-body text-body-sm text-light-on-surface-variant">/mo</span></p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Multi-Doctor Polyclinic · Pharmacy + Lab + TV Board</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function recalc() {
+      let total = 1499;
+      document.querySelectorAll('.dock-opt:checked').forEach(el => {
+        total += parseInt(el.dataset.price, 10);
+      });
+      document.getElementById('calc-price').textContent = '₹' + total.toLocaleString('en-IN') + ' / mo';
+    }
+  </script>
+
+
+</body></html>

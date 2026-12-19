@@ -1,0 +1,216 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A6 Billing &amp; Day Close — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Arogya Care · Billing</span>
+    </div>
+    <button type="button" class="min-h-[36px] px-gutter-md rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container">Export CSV</button>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <nav aria-label="Reception" class="w-16 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0">
+      <a href="#front-desk" title="Front Desk" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-[22px]" aria-hidden="true">desk</span></a>
+      <a href="#patients" title="Patients" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span></a>
+      <a href="#billing" title="Billing" aria-current="page" class="w-11 h-11 rounded flex items-center justify-center bg-light-primary-container text-light-on-primary-container"><span class="material-symbols-outlined text-[22px]" aria-hidden="true">receipt_long</span></a>
+      <a href="#settings" title="Settings" class="mt-auto w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"><span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span></a>
+    </nav>
+
+    <main class="flex-1 p-gutter-xl max-w-5xl mx-auto w-full flex flex-col gap-gutter-lg">
+      <!-- Minimalist Top Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md tabular-nums">
+        <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Total Today</span>
+          <p class="font-headline text-headline-md text-light-on-surface mt-gutter-xs">₹18,500</p>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
+          <span class="font-label text-label-sm text-light-on-surface-variant">UPI</span>
+          <p class="font-headline text-headline-md text-safety-green mt-gutter-xs">₹12,000</p>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Cash</span>
+          <p class="font-headline text-headline-md text-light-on-surface mt-gutter-xs">₹5,500</p>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Pending</span>
+          <p class="font-headline text-headline-md text-safety-amber mt-gutter-xs">₹1,000</p>
+        </div>
+      </div>
+
+      <!-- Clean Daily Ledger -->
+      <section class="bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-light-outline-variant">
+              <th class="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant">Token</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Patient</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Items</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Amount</th>
+              <th class="py-gutter-md px-gutter-lg text-right font-label text-label-sm text-light-on-surface-variant">Mode</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant tabular-nums">
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">A-14</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">Ramesh Verma</td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface-variant">OPD Consult</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">₹500</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">UPI</span></td>
+            </tr>
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">A-15</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">Sunita Deshmukh</td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface-variant">OPD Consult + ECG</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">₹800</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Cash</span></td>
+            </tr>
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">A-16</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">Kabir Joshi</td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface-variant">OPD Consult</td>
+              <td class="py-gutter-md px-gutter-md font-label text-label-lg">₹500</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><button type="button" class="px-gutter-sm py-gutter-xs rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">Collect ₹500</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

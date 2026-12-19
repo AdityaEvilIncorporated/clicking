@@ -1,0 +1,298 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A11 Settings, Letterhead &amp; Audit — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Arogya Care · Settings</span>
+    </div>
+    <button type="button" class="min-h-[36px] px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm">Save Changes</button>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <nav aria-label="Clinic navigation" class="w-16 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0">
+      <a href="#consult" title="Consult" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">stethoscope</span>
+      </a>
+      <a href="#patients" title="Patients" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+      </a>
+      <a href="#settings" title="Settings" aria-current="page" class="mt-auto w-11 h-11 rounded flex items-center justify-center bg-light-primary-container text-light-on-primary-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+      </a>
+    </nav>
+
+    <div class="flex-1 max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12">
+      <!-- Clean Left Sub-Menu -->
+      <aside class="lg:col-span-3 border-r border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-xs">
+        <button type="button" onclick="showSetTab(&#39;letterhead&#39;)" id="nav-letterhead" class="min-h-[44px] px-gutter-md rounded text-left bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Letterhead Calibrator</button>
+        <button type="button" onclick="showSetTab(&#39;clinic&#39;)" id="nav-clinic" class="min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Clinic &amp; Branches</button>
+        <button type="button" onclick="showSetTab(&#39;doctor&#39;)" id="nav-doctor" class="min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Doctor Profile &amp; Signature</button>
+        <button type="button" onclick="showSetTab(&#39;team&#39;)" id="nav-team" class="min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Team &amp; Roles</button>
+        <button type="button" onclick="showSetTab(&#39;audit&#39;)" id="nav-audit" class="min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Audit Log</button>
+        <button type="button" onclick="showSetTab(&#39;privacy&#39;)" id="nav-privacy" class="min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Offline Sync &amp; Privacy</button>
+      </aside>
+
+      <!-- Main Settings Content -->
+      <main class="lg:col-span-9 p-gutter-xl">
+        <!-- Letterhead Calibrator -->
+        <section id="set-letterhead" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-xl items-start">
+          <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-lg">
+            <div>
+              <h1 class="font-headline text-headline-md text-light-on-surface">Letterhead Calibrator</h1>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Align printed prescriptions with your clinic&#39;s pre-printed paper.</p>
+            </div>
+
+            <div class="flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant">Paper Mode</span>
+              <div class="grid grid-cols-2 gap-gutter-sm">
+                <button type="button" class="min-h-[44px] rounded bg-light-primary-container text-light-on-primary-container border border-light-primary font-label text-label-sm">Pre-Printed</button>
+                <button type="button" class="min-h-[44px] rounded border border-light-outline-variant text-light-on-surface font-label text-label-sm">Blank A4</button>
+              </div>
+            </div>
+
+            <label class="flex flex-col gap-gutter-xs tabular-nums">
+              <div class="flex justify-between font-label text-label-sm">
+                <span class="text-light-on-surface-variant">Top Header Margin</span>
+                <span id="val-top" class="text-light-on-surface">42 mm</span>
+              </div>
+              <input type="range" min="15" max="80" value="42" oninput="updateMargin(&#39;top&#39;, this.value)" class="accent-light-primary">
+            </label>
+
+            <label class="flex flex-col gap-gutter-xs tabular-nums">
+              <div class="flex justify-between font-label text-label-sm">
+                <span class="text-light-on-surface-variant">Left Margin</span>
+                <span id="val-left" class="text-light-on-surface">16 mm</span>
+              </div>
+              <input type="range" min="8" max="40" value="16" oninput="updateMargin(&#39;left&#39;, this.value)" class="accent-light-primary">
+            </label>
+
+            <button type="button" class="min-h-[44px] w-full rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container">Test Print</button>
+          </div>
+
+          <!-- Live Paper Margin Preview -->
+          <div class="bg-light-surface border border-light-outline-variant rounded-lg aspect-[210/297] p-gutter-lg flex flex-col justify-between">
+            <div id="preview-sheet" class="border border-dashed border-light-primary/60 rounded p-gutter-md flex-1 flex flex-col justify-between" style="margin-top: 42px; margin-left: 16px;">
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">Ramesh Verma · 48M</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">19 Dec 2026 · BP 140/90</p>
+                <div class="mt-gutter-md pt-gutter-md border-t border-light-outline-variant font-body text-body-sm text-light-on-surface">
+                  1. Dolo 650 · 1-1-1 · After food · 5 days
+                </div>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface-variant text-right">Dr. Ananya Sharma (NMC-48291)</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Audit Log -->
+        <section id="set-audit" hidden class="flex flex-col gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Audit Log</h1>
+          <div class="bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+                  <th class="py-gutter-sm px-gutter-lg">Timestamp</th>
+                  <th class="py-gutter-sm px-gutter-md">Actor</th>
+                  <th class="py-gutter-sm px-gutter-lg">Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
+                <tr>
+                  <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">19 Dec, 11:04 AM</td>
+                  <td class="py-gutter-md px-gutter-md">Dr. Ananya Sharma</td>
+                  <td class="py-gutter-md px-gutter-lg">Signed Rx #RX-2048 for Ramesh Verma</td>
+                </tr>
+                <tr>
+                  <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">19 Dec, 10:48 AM</td>
+                  <td class="py-gutter-md px-gutter-md">Priya Nair</td>
+                  <td class="py-gutter-md px-gutter-lg">Collected ₹500 UPI (Token A-14)</td>
+                </tr>
+                <tr>
+                  <td class="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant">18 Dec, 06:15 PM</td>
+                  <td class="py-gutter-md px-gutter-md">System</td>
+                  <td class="py-gutter-md px-gutter-lg">Auto-wiped 42 consultation audio buffers (5m DPDP policy)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Placeholder clean panels for other sub-items -->
+        <section id="set-clinic" hidden class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Clinic &amp; Branches</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Arogya Care Clinic · Indiranagar, Bengaluru · 2 active branches.</p>
+        </section>
+        <section id="set-doctor" hidden class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Doctor Profile &amp; Signature</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Dr. Ananya Sharma · MBBS, MD (General Medicine) · NMC Reg: 48291.</p>
+        </section>
+        <section id="set-team" hidden class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Team &amp; Roles</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant">2 Doctors · 2 Reception Staff · 1 Pharmacist.</p>
+        </section>
+        <section id="set-privacy" hidden class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Offline Sync &amp; Privacy</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Mumbai (ap-south-1) hosting · 5-minute consultation audio auto-wipe enabled.</p>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const tabs = ['letterhead', 'clinic', 'doctor', 'team', 'audit', 'privacy'];
+    function showSetTab(t) {
+      tabs.forEach(id => {
+        document.getElementById('set-' + id).hidden = id !== t;
+        document.getElementById('nav-' + id).className = id === t
+          ? 'min-h-[44px] px-gutter-md rounded text-left bg-light-primary-container text-light-on-primary-container font-label text-label-sm'
+          : 'min-h-[44px] px-gutter-md rounded text-left text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm';
+      });
+    }
+    function updateMargin(side, val) {
+      document.getElementById('val-' + side).textContent = val + ' mm';
+      const sheet = document.getElementById('preview-sheet');
+      if (side === 'top') sheet.style.marginTop = val + 'px';
+      if (side === 'left') sheet.style.marginLeft = val + 'px';
+    }
+  </script>
+
+
+</body></html>

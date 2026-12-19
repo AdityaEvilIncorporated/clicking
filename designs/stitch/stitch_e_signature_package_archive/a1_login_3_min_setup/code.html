@@ -1,0 +1,395 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>O2 60-Second Onboarding — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Ultra-Quiet Top Bar with Step Progress -->
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Clinic OS</span>
+    </div>
+
+    <div class="flex items-center gap-gutter-md">
+      <div class="inline-flex items-center gap-gutter-xs" role="tablist" aria-label="Onboarding steps">
+        <button type="button" onclick="goStep(0)" id="nav-0" class="px-gutter-sm py-gutter-xs rounded font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container">OTP Login</button>
+        <button type="button" onclick="goStep(1)" id="nav-1" class="px-gutter-sm py-gutter-xs rounded font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container">1. Clinic</button>
+        <button type="button" onclick="goStep(2)" id="nav-2" class="px-gutter-sm py-gutter-xs rounded font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container">2. Doctor</button>
+        <button type="button" onclick="goStep(3)" id="nav-3" class="px-gutter-sm py-gutter-xs rounded font-label text-label-sm bg-light-primary-container text-light-on-primary-container">3. Letterhead</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Step Progress Bar -->
+  <div class="h-1 bg-light-surface-container w-full">
+    <div id="progress-fill" class="h-full bg-light-primary transition-all duration-150" style="width: 100%;"></div>
+  </div>
+
+  <!-- STEP 0: Luminous Split OTP Login -->
+  <main id="step-0" hidden class="flex-1 flex items-center justify-center p-gutter-xl">
+    <div class="w-full max-w-4xl bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-2" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div class="bg-light-surface-container-low border-r border-light-outline-variant p-10 flex flex-col justify-between gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-primary">Clinic OS</span>
+          <h1 class="font-headline text-headline-lg text-light-on-surface">Calm, 60-second clinic setup.</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant">Start writing clean prescriptions immediately. Add reception, pharmacy, or lab docks whenever you&#39;re ready.</p>
+        </div>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Audio auto-deleted in 5 minutes · Hosted in India</p>
+      </div>
+      <div class="p-10 flex flex-col justify-center gap-gutter-lg">
+        <h2 class="font-headline text-headline-md text-light-on-surface">Sign in</h2>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Mobile Number</span>
+          <div class="flex items-center border border-light-outline-variant rounded-lg overflow-hidden focus-within:border-light-primary">
+            <span class="px-gutter-md py-gutter-sm bg-light-surface-container-low font-mono text-mono-sm text-light-on-surface-variant border-r border-light-outline-variant">+91</span>
+            <input type="tel" value="98201 44120" class="flex-1 min-h-[44px] px-gutter-md border-0 focus:ring-0 font-body text-body-md tabular-nums">
+          </div>
+        </label>
+        <div class="grid grid-cols-6 gap-gutter-xs tabular-nums">
+          <input type="text" maxlength="1" value="4" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+          <input type="text" maxlength="1" value="8" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+          <input type="text" maxlength="1" value="2" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+          <input type="text" maxlength="1" value="9" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+          <input type="text" maxlength="1" value="1" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+          <input type="text" maxlength="1" value="0" class="min-h-[44px] text-center rounded-lg border border-light-outline-variant font-mono text-title-md">
+        </div>
+        <button type="button" onclick="goStep(1)" class="min-h-[44px] w-full rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Continue →</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- STEP 1: Your Clinic (15s) -->
+  <main id="step-1" hidden class="flex-1 flex items-center justify-center p-gutter-xl">
+    <div class="w-full max-w-xl bg-light-surface border border-light-outline-variant rounded-xl p-10 flex flex-col gap-gutter-xl" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <span class="font-label text-label-sm text-light-primary">Step 1 of 3</span>
+        <h1 class="font-headline text-headline-lg text-light-on-surface mt-gutter-xs">Tell us about your clinic</h1>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Clinic Name</span>
+          <input type="text" value="Arogya Care Clinic" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-body text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">City</span>
+          <input type="text" value="Bengaluru" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-body text-body-md">
+        </label>
+      </div>
+      <div class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Practice Type</span>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+          <button type="button" class="p-gutter-md rounded-lg border-2 border-light-primary bg-light-primary-container/25 text-left">
+            <p class="font-label text-label-lg text-light-on-surface">Solo Doctor</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">1 consultation room</p>
+          </button>
+          <button type="button" class="p-gutter-md rounded-lg border border-light-outline-variant text-left hover:border-light-primary">
+            <p class="font-label text-label-lg text-light-on-surface">Polyclinic</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">2–5 doctors</p>
+          </button>
+          <button type="button" class="p-gutter-md rounded-lg border border-light-outline-variant text-left hover:border-light-primary">
+            <p class="font-label text-label-lg text-light-on-surface">Specialty</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Focused OPD</p>
+          </button>
+        </div>
+      </div>
+      <div class="flex justify-end pt-gutter-md border-t border-light-outline-variant">
+        <button type="button" onclick="goStep(2)" class="min-h-[44px] px-gutter-xl rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Continue →</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- STEP 2: Doctor Credentials (20s) -->
+  <main id="step-2" hidden class="flex-1 flex items-center justify-center p-gutter-xl">
+    <div class="w-full max-w-xl bg-light-surface border border-light-outline-variant rounded-xl p-10 flex flex-col gap-gutter-xl" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <span class="font-label text-label-sm text-light-primary">Step 2 of 3</span>
+        <h1 class="font-headline text-headline-lg text-light-on-surface mt-gutter-xs">Doctor credentials</h1>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+        <label class="flex flex-col gap-gutter-xs sm:col-span-2">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Full Name</span>
+          <input type="text" value="Dr. Ananya Sharma" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-body text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Qualifications</span>
+          <input type="text" value="MBBS, MD" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-body text-body-md">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">NMC / State Reg No.</span>
+          <input type="text" value="KMC-48291" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-mono text-mono-sm">
+        </label>
+      </div>
+      <div class="border border-dashed border-light-outline-variant rounded-lg p-gutter-lg flex items-center justify-between bg-light-surface-container-low">
+        <div>
+          <p class="font-label text-label-lg text-light-on-surface">Signature</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Dr. Ananya Sharma (Vector ready)</p>
+        </div>
+        <button type="button" class="min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface">Draw / Upload</button>
+      </div>
+      <div class="flex items-center justify-between pt-gutter-md border-t border-light-outline-variant">
+        <button type="button" onclick="goStep(1)" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface">← Back</button>
+        <button type="button" onclick="goStep(3)" class="min-h-[44px] px-gutter-xl rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Preview Prescription →</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- STEP 3 (DEFAULT HERO): Live Prescription Preview & Stationery (25s) -->
+  <main id="step-3" class="flex-1 max-w-6xl mx-auto w-full p-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+    <!-- Left Controls -->
+    <section class="lg:col-span-5 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-xl" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <span class="font-label text-label-sm text-light-primary">Step 3 of 3</span>
+        <h1 class="font-headline text-headline-lg text-light-on-surface mt-gutter-xs">Your prescription stationery</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">Tune spacing once. You can adjust this anytime in Settings.</p>
+      </div>
+
+      <div class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Paper Format</span>
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <button type="button" id="mode-blank" onclick="setPaperMode(&#39;blank&#39;)" class="min-h-[44px] px-gutter-md rounded-lg border-2 border-light-primary bg-light-primary-container/25 font-label text-label-sm text-light-on-surface">Blank A4 / A5</button>
+          <button type="button" id="mode-pre" onclick="setPaperMode(&#39;pre&#39;)" class="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface-variant">Pre-Printed Letterhead</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-gutter-md tabular-nums">
+        <label class="flex flex-col gap-gutter-xs">
+          <div class="flex justify-between font-label text-label-sm">
+            <span class="text-light-on-surface-variant">Top Spacing</span>
+            <span id="lbl-top" class="text-light-on-surface">28 mm</span>
+          </div>
+          <input type="range" min="12" max="64" value="28" oninput="setTop(this.value)" class="accent-light-primary">
+        </label>
+        <label class="flex flex-col gap-gutter-xs">
+          <div class="flex justify-between font-label text-label-sm">
+            <span class="text-light-on-surface-variant">Bottom Signature Margin</span>
+            <span id="lbl-bot" class="text-light-on-surface">24 mm</span>
+          </div>
+          <input type="range" min="12" max="48" value="24" oninput="setBot(this.value)" class="accent-light-primary">
+        </label>
+      </div>
+
+      <div class="flex items-center justify-between pt-gutter-md border-t border-light-outline-variant">
+        <button type="button" class="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Test Print</button>
+        <button type="button" class="min-h-[44px] px-gutter-xl rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Open My Clinic →</button>
+      </div>
+    </section>
+
+    <!-- Right Live A4 Prescription Preview -->
+    <section class="lg:col-span-7 bg-light-surface-container rounded-xl p-gutter-xl flex justify-center border border-light-outline-variant">
+      <div id="rx-paper" class="w-full max-w-lg bg-light-surface border border-light-outline-variant rounded-lg p-8 flex flex-col justify-between min-h-[540px]" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04); padding-top: 28px; padding-bottom: 24px;">
+        <div class="flex flex-col gap-gutter-lg">
+          <!-- Clinic Header (Hidden when Pre-Printed) -->
+          <div id="rx-header" class="border-b border-light-outline-variant pb-gutter-md flex items-start justify-between">
+            <div>
+              <h2 class="font-headline text-title-md text-light-on-surface">Arogya Care Clinic</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Indiranagar, Bengaluru · +91 98201 44120</p>
+            </div>
+            <div class="text-right">
+              <p class="font-label text-label-lg text-light-on-surface">Dr. Ananya Sharma</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">MBBS, MD · KMC-48291</p>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-body-sm text-light-on-surface-variant border-b border-light-outline-variant pb-gutter-sm tabular-nums">
+            <span class="font-label text-light-on-surface">Ramesh Verma · 48M</span>
+            <span>19 Dec 2026</span>
+          </div>
+
+          <div class="flex flex-col gap-gutter-md">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Rx</p>
+            <div class="flex items-baseline justify-between gap-gutter-md border-b border-light-outline-variant/60 pb-gutter-sm tabular-nums">
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">1. Dolo 650 Tab</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Paracetamol 650 mg</p>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface whitespace-nowrap">1-1-1 · After food · 5 days</p>
+            </div>
+            <div class="flex items-baseline justify-between gap-gutter-md border-b border-light-outline-variant/60 pb-gutter-sm tabular-nums">
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">2. Azee 500 Tab</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Azithromycin 500 mg</p>
+              </div>
+              <p class="font-body text-body-sm text-light-on-surface whitespace-nowrap">1-0-0 · After food · 3 days</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-gutter-lg border-t border-light-outline-variant flex items-end justify-between">
+          <span class="font-body text-body-sm text-light-on-surface-variant">Review after 5 days</span>
+          <div class="text-right">
+            <p class="font-title text-title-md text-light-primary italic">Ananya Sharma</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Dr. Ananya Sharma</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const widths = { 0: '15%', 1: '35%', 2: '70%', 3: '100%' };
+    function goStep(n) {
+      [0, 1, 2, 3].forEach(i => {
+        document.getElementById('step-' + i).hidden = i !== n;
+        document.getElementById('nav-' + i).className = i === n
+          ? 'px-gutter-sm py-gutter-xs rounded font-label text-label-sm bg-light-primary-container text-light-on-primary-container'
+          : 'px-gutter-sm py-gutter-xs rounded font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container';
+      });
+      document.getElementById('progress-fill').style.width = widths[n];
+    }
+    function setPaperMode(mode) {
+      const isBlank = mode === 'blank';
+      document.getElementById('rx-header').hidden = !isBlank;
+      document.getElementById('mode-blank').className = isBlank
+        ? 'min-h-[44px] px-gutter-md rounded-lg border-2 border-light-primary bg-light-primary-container/25 font-label text-label-sm text-light-on-surface'
+        : 'min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface-variant';
+      document.getElementById('mode-pre').className = !isBlank
+        ? 'min-h-[44px] px-gutter-md rounded-lg border-2 border-light-primary bg-light-primary-container/25 font-label text-label-sm text-light-on-surface'
+        : 'min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface-variant';
+    }
+    function setTop(v) {
+      document.getElementById('lbl-top').textContent = v + ' mm';
+      document.getElementById('rx-paper').style.paddingTop = v + 'px';
+    }
+    function setBot(v) {
+      document.getElementById('lbl-bot').textContent = v + ' mm';
+      document.getElementById('rx-paper').style.paddingBottom = v + 'px';
+    }
+  </script>
+
+
+</body></html>

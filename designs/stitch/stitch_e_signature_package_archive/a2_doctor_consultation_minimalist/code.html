@@ -1,0 +1,479 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A2 Doctor Consultation (Minimalist) — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Ultra-Quiet 52px Top Bar -->
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between gap-gutter-lg sticky top-0 z-30">
+    <div class="flex items-center gap-gutter-lg">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+        <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Arogya Care</span>
+      </div>
+
+      <!-- Clean Queue (3) Dropdown -->
+      <div class="relative">
+        <button type="button" onclick="toggleMenu(&#39;queue-dropdown&#39;)" class="inline-flex items-center gap-gutter-xs h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container-low font-label text-label-sm text-light-on-surface transition-colors duration-state-change">
+          <span>Queue (3)</span>
+          <span class="material-symbols-outlined text-[16px] text-light-outline" aria-hidden="true">expand_more</span>
+        </button>
+
+        <div id="queue-dropdown" hidden class="absolute left-0 top-11 w-64 bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xs z-40">
+          <div class="px-gutter-sm py-gutter-xs rounded bg-light-primary-container text-light-on-primary-container flex items-center justify-between">
+            <span class="font-label text-label-sm">Ramesh Verma · 48M</span>
+            <span class="font-mono text-mono-sm tabular-nums">Now</span>
+          </div>
+          <button type="button" class="w-full text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container flex items-center justify-between font-body text-body-sm text-light-on-surface">
+            <span>Sunita Deshmukh · 58F</span>
+            <span class="font-mono text-mono-sm text-light-outline tabular-nums">12m</span>
+          </button>
+          <button type="button" class="w-full text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container flex items-center justify-between font-body text-body-sm text-light-on-surface">
+            <span>Kabir Joshi · 8M</span>
+            <span class="font-mono text-mono-sm text-light-outline tabular-nums">18m</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-gutter-md">
+      <button type="button" class="inline-flex items-center gap-gutter-sm h-9 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-outline hover:border-light-primary font-body text-body-sm">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">search</span>
+        <span>Search patient...</span>
+        <span class="font-mono text-mono-sm text-light-outline ml-gutter-sm">⌘K</span>
+      </button>
+
+      <div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm" title="Dr. Ananya Sharma">AS</div>
+    </div>
+  </header>
+
+  <!-- 2 Clean Columns: 55% Form on Left, 45% Live Prescription Paper on Right -->
+  <main class="flex-1 grid grid-cols-1 lg:grid-cols-[55fr_45fr] min-h-0">
+
+    <!-- LEFT PANE (55%): Calm, Spacious Clinical Form -->
+    <section aria-label="Consultation notes and prescription" class="bg-light-background flex flex-col justify-between min-w-0 border-r border-light-outline-variant">
+      <div class="p-gutter-xl flex flex-col gap-gutter-xl max-w-3xl w-full mx-auto">
+
+        <!-- Single Quiet Top Row: Patient + Allergy + Vitals + Recording Controls -->
+        <div class="flex items-center justify-between gap-gutter-sm pb-gutter-md border-b border-light-outline-variant">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <h1 class="font-headline text-title-md text-light-on-surface whitespace-nowrap" data-design-text-token="title-md">Ramesh Verma · 48M</h1>
+            <span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm whitespace-nowrap">Penicillin</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">BP 140/90 · 100.2°F · 72kg</span>
+          </div>
+
+          <div class="flex items-center gap-gutter-xs relative shrink-0">
+            <button type="button" class="inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-md rounded-full bg-ai-indigo text-light-on-secondary font-label text-label-sm hover:opacity-95 transition-opacity duration-state-change">
+              <span class="w-2 h-2 rounded-full bg-light-on-secondary"></span>
+              <span>Start Recording</span>
+            </button>
+
+            <button type="button" title="Quick Dictate" aria-label="Quick Dictate" class="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+            </button>
+
+            <button type="button" onclick="toggleMenu(&#39;more-menu&#39;)" title="More actions" aria-label="More actions" class="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container">
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">more_horiz</span>
+            </button>
+
+            <div id="more-menu" hidden class="absolute right-0 top-12 w-48 bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xs z-30">
+              <button type="button" class="w-full text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">Repeat Last Rx</button>
+              <button type="button" class="w-full text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">Apply Template</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clean Plain White Text Boxes (Complaints + Diagnosis) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-lg">
+          <div class="relative">
+            <label class="bg-light-surface border border-light-outline-variant focus-within:border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Complaints</span>
+              <input id="input-complaints" type="text" value="Fever, dry cough x 3 days" onfocus="document.getElementById(&#39;complaints-suggest&#39;).hidden = false" onblur="setTimeout(() =&gt; document.getElementById(&#39;complaints-suggest&#39;).hidden = true, 150)" oninput="syncPreview()" class="w-full border-0 p-0 focus:ring-0 font-body text-body-md text-light-on-surface">
+            </label>
+            <div id="complaints-suggest" hidden class="absolute left-0 right-0 top-full mt-gutter-xs bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xs z-20 flex flex-wrap gap-gutter-xs">
+              <button type="button" onclick="appendComplaint(&#39;Body ache&#39;)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container font-label text-label-sm text-light-on-surface hover:bg-light-primary-container">+ Body ache</button>
+              <button type="button" onclick="appendComplaint(&#39;Cold&#39;)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container font-label text-label-sm text-light-on-surface hover:bg-light-primary-container">+ Cold</button>
+              <button type="button" onclick="appendComplaint(&#39;Sore throat&#39;)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container font-label text-label-sm text-light-on-surface hover:bg-light-primary-container">+ Sore throat</button>
+            </div>
+          </div>
+
+          <label class="bg-light-surface border border-light-outline-variant focus-within:border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Diagnosis</span>
+            <input id="input-diagnosis" type="text" value="Acute Viral Fever" oninput="syncPreview()" class="w-full border-0 p-0 focus:ring-0 font-body text-body-md text-light-on-surface">
+          </label>
+        </div>
+
+        <!-- Crisp, Airy 1-Row-Per-Medicine Table -->
+        <section aria-label="Medications" class="bg-light-surface border border-light-outline-variant rounded-lg overflow-visible">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-light-outline-variant">
+                <th class="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant">Medicine</th>
+                <th class="py-gutter-md px-gutter-sm font-label text-label-sm text-light-on-surface-variant w-32">Frequency</th>
+                <th class="py-gutter-md px-gutter-sm font-label text-label-sm text-light-on-surface-variant w-32">Timing</th>
+                <th class="py-gutter-md px-gutter-sm font-label text-label-sm text-light-on-surface-variant w-20">Days</th>
+                <th class="py-gutter-md px-gutter-md w-10"><span class="sr-only">Remove</span></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-variant">
+              <!-- Row 1: Verified (Silence = verified, completely plain & clean) -->
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <div class="font-label text-label-lg text-light-on-surface">Dolo 650 Tab</div>
+                  <div class="font-body text-body-sm text-light-on-surface-variant">Paracetamol 650 mg</div>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">1-1-1 ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">After food ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">5d ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-md text-right">
+                  <button type="button" aria-label="Remove Dolo 650" class="text-light-outline hover:text-light-on-surface font-body text-body-md">×</button>
+                </td>
+              </tr>
+
+              <!-- Row 2: Fuzzy Match (Subtle amber underline on name only) -->
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <div class="font-label text-label-lg text-light-on-surface underline decoration-safety-amber decoration-2 underline-offset-4">Azee 500 Tab</div>
+                  <div class="font-body text-body-sm text-light-on-surface-variant">Azithromycin 500 mg</div>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">1-0-0 ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">After food ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">3d ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-md text-right">
+                  <button type="button" aria-label="Remove Azee 500" class="text-light-outline hover:text-light-on-surface font-body text-body-md">×</button>
+                </td>
+              </tr>
+
+              <!-- Row 3: Missing Dose (Subtle soft-red outline on Select dose cell ONLY) -->
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <div class="font-label text-label-lg text-light-on-surface">Montair LC Tab</div>
+                  <div class="font-body text-body-sm text-light-on-surface-variant">Montelukast 10 mg + Levocetirizine 5 mg</div>
+                </td>
+                <td class="py-gutter-md px-gutter-sm relative">
+                  <button id="montair-freq-btn" type="button" onclick="toggleMenu(&#39;montair-popover&#39;)" class="min-h-[36px] px-gutter-sm rounded border border-safety-red bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm tabular-nums whitespace-nowrap">
+                    Select dose ▾
+                  </button>
+
+                  <!-- Quick 1-Click Popover -->
+                  <div id="montair-popover" hidden class="absolute left-gutter-sm top-14 w-36 bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xs z-30 flex flex-col">
+                    <button type="button" onclick="selectMontairDose(&#39;0-0-1&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">0-0-1 (Night)</button>
+                    <button type="button" onclick="selectMontairDose(&#39;1-0-1&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">1-0-1</button>
+                    <button type="button" onclick="selectMontairDose(&#39;SOS&#39;)" class="text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">SOS</button>
+                  </div>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface">After food ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-sm">
+                  <button type="button" class="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums">5d ▾</button>
+                </td>
+                <td class="py-gutter-md px-gutter-md text-right">
+                  <button type="button" aria-label="Remove Montair LC" class="text-light-outline hover:text-light-on-surface font-body text-body-md">×</button>
+                </td>
+              </tr>
+
+              <!-- Empty Typeahead Row -->
+              <tr>
+                <td colspan="5" class="py-gutter-md px-gutter-lg">
+                  <input type="text" placeholder="Add medicine..." class="w-full border-0 p-0 focus:ring-0 font-body text-body-md text-light-on-surface placeholder:text-light-outline">
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+
+        <!-- Clean Plain White Text Boxes: Tests, Advice, Follow-Up -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-lg">
+          <label class="bg-light-surface border border-light-outline-variant focus-within:border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Tests</span>
+            <input type="text" value="CBC if fever &gt; 5 days" class="w-full border-0 p-0 focus:ring-0 font-body text-body-sm text-light-on-surface">
+          </label>
+
+          <label class="bg-light-surface border border-light-outline-variant focus-within:border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Advice</span>
+            <input id="input-advice" type="text" value="Steam inhalation, stay hydrated" oninput="syncPreview()" class="w-full border-0 p-0 focus:ring-0 font-body text-body-sm text-light-on-surface">
+          </label>
+
+          <label class="bg-light-surface border border-light-outline-variant focus-within:border-light-primary rounded-lg p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Follow-Up</span>
+            <input id="input-followup" type="text" value="After 3 days" oninput="syncPreview()" class="w-full border-0 p-0 focus:ring-0 font-body text-body-sm text-light-on-surface">
+          </label>
+        </div>
+
+      </div>
+
+      <!-- Quiet Bottom Footer: Save draft + ONE Solid Clinical Teal Button -->
+      <footer class="bg-light-surface border-t border-light-outline-variant px-gutter-xl py-gutter-md flex items-center justify-end gap-gutter-lg sticky bottom-0 z-20">
+        <button type="button" class="font-label text-label-lg text-light-on-surface-variant hover:text-light-on-surface">Save draft</button>
+        <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-gutter-xl py-gutter-sm rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg transition-colors duration-state-change">
+          Approve, Print &amp; Send
+        </button>
+      </footer>
+    </section>
+
+    <!-- RIGHT PANE (45%): Spacious English-Only A4 Prescription Paper -->
+    <aside aria-label="Live prescription preview" class="bg-light-surface-container p-gutter-xl flex flex-col gap-gutter-lg overflow-y-auto">
+      <div class="max-w-xl w-full mx-auto flex items-center justify-between">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Prescription Preview</span>
+        <select aria-label="Prescription language" class="h-8 pl-gutter-sm pr-gutter-xl rounded border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+          <option selected>English</option>
+          <option>Hindi</option>
+        </select>
+      </div>
+
+      <!-- Premium A4 Prescription Sheet with Generous White Margins -->
+      <article class="max-w-xl w-full mx-auto bg-light-surface border border-light-outline-variant rounded-lg p-10 flex flex-col gap-gutter-xl">
+        <!-- Clinic & Doctor Header -->
+        <header class="border-b border-light-outline-variant pb-gutter-lg flex items-start justify-between gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <h2 class="font-headline text-headline-md text-light-primary">Arogya Care Clinic</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Dr. Ananya Sharma · MBBS, MD (General Medicine)</p>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">MMC Reg: 2018/04/1942</p>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">19 Dec 2026</span>
+        </header>
+
+        <!-- Patient & Diagnosis Summary -->
+        <div class="flex items-baseline justify-between gap-gutter-lg pb-gutter-md border-b border-light-outline-variant">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-title text-title-md text-light-on-surface">Ramesh Verma · 48M</span>
+            <span id="preview-complaints" class="font-body text-body-sm text-light-on-surface-variant">C/o: Fever, dry cough x 3 days</span>
+          </div>
+          <span id="preview-dx" class="font-label text-label-lg text-light-on-surface">Dx: Acute Viral Fever</span>
+        </div>
+
+        <!-- Clean English-Only Rx List -->
+        <div class="flex flex-col gap-gutter-lg">
+          <span class="font-label text-label-sm text-light-on-surface-variant tracking-wide">Rx</span>
+
+          <div class="flex items-baseline justify-between gap-gutter-md">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">1. Dolo 650 Tab</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Paracetamol 650 mg</p>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface tabular-nums">1-1-1 · After food · 5 days</span>
+          </div>
+
+          <div class="flex items-baseline justify-between gap-gutter-md">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">2. Azee 500 Tab</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Azithromycin 500 mg</p>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface tabular-nums">1-0-0 · After food · 3 days</span>
+          </div>
+
+          <div class="flex items-baseline justify-between gap-gutter-md">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">3. Montair LC Tab</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Montelukast 10 mg + Levocetirizine 5 mg</p>
+            </div>
+            <span id="preview-montair" class="font-body text-body-sm text-safety-red tabular-nums">Dose pending · After food · 5 days</span>
+          </div>
+        </div>
+
+        <!-- Advice & Follow-Up -->
+        <div class="pt-gutter-lg border-t border-light-outline-variant flex flex-col gap-gutter-sm">
+          <p class="font-body text-body-sm text-light-on-surface">
+            <span class="font-label text-label-sm text-light-on-surface-variant mr-gutter-sm">Advice:</span>
+            <span id="preview-advice">Steam inhalation, stay hydrated</span>
+          </p>
+          <p class="font-body text-body-sm text-light-on-surface">
+            <span class="font-label text-label-sm text-light-on-surface-variant mr-gutter-sm">Follow-Up:</span>
+            <span id="preview-followup">After 3 days</span>
+          </p>
+        </div>
+
+        <!-- Signature Footer -->
+        <footer class="pt-gutter-xl flex items-end justify-end">
+          <div class="text-right">
+            <p class="font-label text-label-lg text-light-on-surface">Dr. Ananya Sharma</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Signature</p>
+          </div>
+        </footer>
+      </article>
+    </aside>
+
+  </main>
+
+  <script>
+    function toggleMenu(id) {
+      const el = document.getElementById(id);
+      el.hidden = !el.hidden;
+    }
+
+    function appendComplaint(text) {
+      const input = document.getElementById('input-complaints');
+      if (!input.value.includes(text)) {
+        input.value = input.value ? input.value + ', ' + text : text;
+      }
+      syncPreview();
+    }
+
+    function syncPreview() {
+      document.getElementById('preview-complaints').textContent = 'C/o: ' + document.getElementById('input-complaints').value;
+      document.getElementById('preview-dx').textContent = 'Dx: ' + document.getElementById('input-diagnosis').value;
+      document.getElementById('preview-advice').textContent = document.getElementById('input-advice').value;
+      document.getElementById('preview-followup').textContent = document.getElementById('input-followup').value;
+    }
+
+    function selectMontairDose(freq) {
+      const btn = document.getElementById('montair-freq-btn');
+      btn.textContent = freq + ' ▾';
+      btn.className = 'min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums';
+      document.getElementById('montair-popover').hidden = true;
+
+      const preview = document.getElementById('preview-montair');
+      preview.className = 'font-body text-body-sm text-light-on-surface tabular-nums';
+      preview.textContent = freq + ' · After food · 5 days';
+    }
+  </script>
+
+
+</body></html>

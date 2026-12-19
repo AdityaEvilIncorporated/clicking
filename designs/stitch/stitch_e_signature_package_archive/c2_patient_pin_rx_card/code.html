@@ -1,0 +1,282 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>P2 Patient Prescription Card — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[884px] flex flex-col max-w-[390px] mx-auto border-x border-light-outline-variant" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Top Bar with Single-Language Selector -->
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between sticky top-0 z-20">
+    <span class="font-title text-title-md text-light-on-surface">Arogya Care Clinic</span>
+    <div class="flex items-center gap-gutter-xs">
+      <button type="button" onclick="togglePin()" class="min-h-[36px] px-gutter-sm rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">PIN</button>
+      <select aria-label="Prescription language" onchange="setLang(this.value)" class="min-h-[36px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface">
+        <option value="en" selected>English</option>
+        <option value="hi">हिन्दी</option>
+      </select>
+    </div>
+  </header>
+
+  <!-- Step 1: PIN Gate -->
+  <main id="pin-view" hidden class="flex-1 p-gutter-xl flex flex-col justify-center gap-gutter-xl">
+    <div class="text-center flex flex-col gap-gutter-xs">
+      <h1 class="font-headline text-headline-md text-light-on-surface">Unlock Prescription</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Enter birth year or last 4 digits of phone</p>
+    </div>
+    <div class="grid grid-cols-4 gap-gutter-sm tabular-nums">
+      <div class="h-14 rounded-lg border border-light-primary bg-light-surface flex items-center justify-center font-mono text-headline-md">1</div>
+      <div class="h-14 rounded-lg border border-light-primary bg-light-surface flex items-center justify-center font-mono text-headline-md">9</div>
+      <div class="h-14 rounded-lg border border-light-outline-variant bg-light-surface flex items-center justify-center font-mono text-headline-md">7</div>
+      <div class="h-14 rounded-lg border border-light-outline-variant bg-light-surface flex items-center justify-center font-mono text-headline-md">8</div>
+    </div>
+    <div class="grid grid-cols-3 gap-gutter-sm tabular-nums">
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">1</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">2</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">3</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">4</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">5</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">6</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">7</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">8</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">9</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface-container font-label text-label-sm">Clear</button>
+      <button type="button" class="h-12 rounded-lg bg-light-surface border border-light-outline-variant font-title text-title-md">0</button>
+      <button type="button" onclick="togglePin()" class="h-12 rounded-lg bg-light-primary text-light-on-primary font-label text-label-lg">Open</button>
+    </div>
+  </main>
+
+  <!-- Step 2: Patient Rx Card (Single-Language Clean Output) -->
+  <main id="rx-view" class="flex-1 p-gutter-lg pb-24 flex flex-col gap-gutter-md">
+    <section class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center justify-between" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <h1 class="font-title text-title-md text-light-on-surface">Ramesh Verma · 48M</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Dr. Ananya Sharma · 19 Dec 2026</p>
+      </div>
+      <span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Signed</span>
+    </section>
+
+    <!-- Medicine Card 1 -->
+    <article class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <h2 class="font-title text-title-md text-light-on-surface">1. Dolo 650</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Paracetamol 650 mg</p>
+      </div>
+      <div class="grid grid-cols-3 gap-gutter-xs bg-light-surface-container-low rounded-lg p-gutter-sm text-center tabular-nums">
+        <div class="flex flex-col items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-safety-amber text-[20px]" aria-hidden="true">wb_twilight</span>
+          <span class="font-label text-label-sm text-light-on-surface en-txt">1 Morning</span>
+          <span class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>1 सुबह</span>
+        </div>
+        <div class="flex flex-col items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-safety-amber text-[20px]" aria-hidden="true">light_mode</span>
+          <span class="font-label text-label-sm text-light-on-surface en-txt">1 Afternoon</span>
+          <span class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>1 दोपहर</span>
+        </div>
+        <div class="flex flex-col items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-ai-indigo text-[20px]" aria-hidden="true">dark_mode</span>
+          <span class="font-label text-label-sm text-light-on-surface en-txt">1 Night</span>
+          <span class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>1 रात</span>
+        </div>
+      </div>
+      <p class="font-body text-body-sm text-light-on-surface en-txt">Take after food · For 5 days</p>
+      <p class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>खाना खाने के बाद लें · 5 दिन तक</p>
+    </article>
+
+    <!-- Medicine Card 2 -->
+    <article class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div>
+        <h2 class="font-title text-title-md text-light-on-surface">2. Azee 500</h2>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Azithromycin 500 mg</p>
+      </div>
+      <div class="grid grid-cols-3 gap-gutter-xs bg-light-surface-container-low rounded-lg p-gutter-sm text-center tabular-nums">
+        <div class="flex flex-col items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-safety-amber text-[20px]" aria-hidden="true">wb_twilight</span>
+          <span class="font-label text-label-sm text-light-on-surface en-txt">1 Morning</span>
+          <span class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>1 सुबह</span>
+        </div>
+        <div class="flex flex-col items-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">light_mode</span>
+          <span class="font-label text-label-sm">0</span>
+        </div>
+        <div class="flex flex-col items-center gap-gutter-xs text-light-on-surface-variant">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dark_mode</span>
+          <span class="font-label text-label-sm">0</span>
+        </div>
+      </div>
+      <p class="font-body text-body-sm text-light-on-surface en-txt">Take after food · For 3 days</p>
+      <p class="font-devanagari text-devanagari-sm text-light-on-surface hi-txt" hidden>खाना खाने के बाद लें · 3 दिन तक</p>
+    </article>
+
+    <!-- Advice & Follow-up -->
+    <section class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">Advice &amp; Follow-up</span>
+      <p class="font-body text-body-sm text-light-on-surface text-balance">Warm saline gargles, plenty of fluids. Review in 5 days.</p>
+      <button type="button" class="mt-gutter-xs self-start font-label text-label-sm text-light-primary hover:underline">+ Add Follow-up to Calendar</button>
+    </section>
+
+    <!-- 1-Tap Feedback -->
+    <section class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center justify-between">
+      <span class="font-label text-label-sm text-light-on-surface-variant">How was your visit?</span>
+      <div class="flex items-center gap-gutter-sm text-[20px]">
+        <button type="button" aria-label="1 star">😞</button>
+        <button type="button" aria-label="3 stars">😐</button>
+        <button type="button" aria-label="5 stars">😊</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Sticky Bottom PDF CTA -->
+  <footer class="fixed bottom-0 w-full max-w-[390px] bg-light-surface border-t border-light-outline-variant p-gutter-md">
+    <button type="button" class="min-h-[44px] w-full rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Download Official PDF</button>
+  </footer>
+
+  <script>
+    function setLang(lang) {
+      document.querySelectorAll('.en-txt').forEach(el => el.hidden = lang !== 'en');
+      document.querySelectorAll('.hi-txt').forEach(el => el.hidden = lang !== 'hi');
+    }
+    function togglePin() {
+      const p = document.getElementById('pin-view');
+      const r = document.getElementById('rx-view');
+      const showPin = p.hidden;
+      p.hidden = !showPin;
+      r.hidden = showPin;
+    }
+  </script>
+
+
+</body></html>

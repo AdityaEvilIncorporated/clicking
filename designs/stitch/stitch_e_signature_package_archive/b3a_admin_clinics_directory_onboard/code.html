@@ -1,0 +1,524 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B3a Clinics Directory &amp; Onboard Drawer — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Sleek Obsidian Executive Sidebar (#0B1120) -->
+  <aside aria-label="Super Admin navigation" class="w-56 bg-obsidian text-dark-on-surface border-r border-dark-surface flex flex-col justify-between p-gutter-md shrink-0">
+    <div class="flex flex-col gap-gutter-xl">
+      <div class="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
+        <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+        <div>
+          <p class="font-title text-label-lg text-dark-on-surface">Clinic OS</p>
+          <p class="font-mono text-mono-sm text-dark-outline">Super Admin</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-col gap-gutter-xs">
+        <a href="#overview" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span>
+          <span>Overview</span>
+        </a>
+        <a href="#clinics" aria-current="page" class="min-h-[40px] px-gutter-sm rounded-lg bg-dark-surface text-dark-on-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">local_hospital</span>
+          <span>Clinics</span>
+        </a>
+        <a href="#requests" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inbox</span>
+          <span>Requests</span>
+        </a>
+        <a href="#catalog" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+          <span>Plans &amp; Docks</span>
+        </a>
+        <a href="#system" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+          <span>System &amp; AI</span>
+        </a>
+      </nav>
+    </div>
+    <div class="px-gutter-sm py-gutter-sm border-t border-dark-surface font-mono text-mono-sm text-dark-outline">ap-south-1 · Live</div>
+  </aside>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-lg">
+
+    <!-- Header -->
+    <header class="flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="flex flex-col gap-gutter-xs">
+        <h1 class="font-headline text-headline-lg text-light-on-surface">Clinics Directory</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">142 clinics · ₹3,84,200 MRR · 79.4% avg margin</p>
+      </div>
+      <button type="button" onclick="openDrawer()" class="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm inline-flex items-center gap-gutter-xs transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+        <span>Onboard Clinic</span>
+      </button>
+    </header>
+
+    <!-- Search & Filter Bar -->
+    <section class="flex flex-wrap items-center justify-between gap-gutter-md">
+      <div class="relative flex-1 min-w-[240px] max-w-sm">
+        <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true">search</span>
+        <input id="clinic-search" type="search" oninput="filterClinics()" placeholder="Search clinic or city..." class="w-full min-h-[40px] pl-10 pr-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface focus:border-clinical-teal focus:ring-clinical-teal">
+      </div>
+
+      <div class="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter by status">
+        <button type="button" onclick="setStatusFilter(&#39;all&#39;, this)" class="status-pill min-h-[36px] px-gutter-md rounded-full bg-obsidian text-dark-on-surface font-label text-label-sm">All</button>
+        <button type="button" onclick="setStatusFilter(&#39;Active&#39;, this)" class="status-pill min-h-[36px] px-gutter-md rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Active</button>
+        <button type="button" onclick="setStatusFilter(&#39;Trial&#39;, this)" class="status-pill min-h-[36px] px-gutter-md rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Trial</button>
+        <button type="button" onclick="setStatusFilter(&#39;Past Due&#39;, this)" class="status-pill min-h-[36px] px-gutter-md rounded-full bg-light-surface border border-light-outline-variant text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-sm">Past Due</button>
+      </div>
+    </section>
+
+    <!-- Clinics Directory Table -->
+    <section class="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-light-outline-variant bg-light-surface-container-low">
+              <th class="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant">Clinic &amp; City</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Plan &amp; Custom ₹/mo</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Active Docks</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant text-right">30d Consults</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant text-right">Gross Margin %</th>
+              <th class="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">Status</th>
+              <th class="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="clinics-tbody" class="divide-y divide-light-outline-variant tabular-nums">
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="arogya care clinic bengaluru" data-status="Active">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Arogya Care Clinic</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Bengaluru · 2 Doctors</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Growth · ₹2,499/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">8 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">1,240</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-safety-green text-right">81.4%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="sparsh family clinic pune" data-status="Active">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Sparsh Family Clinic</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Pune · 3 Doctors</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Pro Custom · ₹4,299/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">11 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">1,890</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-safety-green text-right">84.2%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="jeevan jyoti health jaipur" data-status="Trial">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Jeevan Jyoti Health</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Jaipur · 1 Doctor</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Growth Trial · ₹0/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">6 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">312</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant text-right">68.0%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">Trial</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="niramay polyclinic ahmedabad" data-status="Active">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Niramay Polyclinic</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Ahmedabad · 4 Doctors</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Pro · ₹4,999/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">12 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">2,410</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-safety-green text-right">82.6%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="swasthya plus indore" data-status="Past Due">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Swasthya Plus</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Indore · 1 Doctor</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Starter · ₹999/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">4 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">418</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-safety-amber text-right">59.2%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm">Past Due</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+
+            <tr class="clinic-row hover:bg-light-surface-container-low" data-name="prana care kochi" data-status="Active">
+              <td class="py-gutter-md px-gutter-lg">
+                <p class="font-label text-label-lg text-light-on-surface">Prana Care</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Kochi · 2 Doctors</p>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">Growth · ₹2,899/mo</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-mono text-mono-sm">9 active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface text-right">1,065</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-safety-green text-right">79.8%</td>
+              <td class="py-gutter-md px-gutter-md">
+                <span class="px-gutter-sm py-0.5 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Active</span>
+              </td>
+              <td class="py-gutter-md px-gutter-lg text-right">
+                <a href="#manage" class="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover">Manage →</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Interactive Right-Hand Slide-Over Drawer (+ Onboard Clinic) -->
+  <div id="onboard-backdrop" class="fixed inset-0 bg-obsidian/30 z-40 flex justify-end">
+    <aside aria-label="Onboard Clinic" class="w-full max-w-md bg-light-surface border-l border-light-outline-variant min-h-[1024px] flex flex-col justify-between z-50" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-xl flex flex-col gap-gutter-lg overflow-y-auto">
+
+        <!-- Drawer Header -->
+        <div class="flex items-center justify-between border-b border-light-outline-variant pb-gutter-md">
+          <div>
+            <h2 class="font-headline text-headline-md text-light-on-surface">Onboard Clinic</h2>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Provision workspace &amp; starting docks in &lt;30s.</p>
+          </div>
+          <button type="button" onclick="closeDrawer()" aria-label="Close drawer" class="w-9 h-9 rounded-lg border border-light-outline-variant bg-light-surface hover:bg-light-surface-container flex items-center justify-center text-light-on-surface-variant">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <!-- Clinic Name & City -->
+        <div class="grid grid-cols-2 gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="clinic-name" class="font-label text-label-sm text-light-on-surface">Clinic Name</label>
+            <input id="clinic-name" type="text" value="Asha Polyclinic" class="min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface focus:border-clinical-teal focus:ring-clinical-teal">
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <label for="clinic-city" class="font-label text-label-sm text-light-on-surface">City</label>
+            <input id="clinic-city" type="text" value="Hyderabad" class="min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface focus:border-clinical-teal focus:ring-clinical-teal">
+          </div>
+        </div>
+
+        <!-- Owner Phone OTP Invite -->
+        <div class="flex flex-col gap-gutter-xs">
+          <label for="owner-phone" class="font-label text-label-sm text-light-on-surface">Owner Phone (OTP Invite)</label>
+          <div class="flex items-center gap-gutter-sm">
+            <input id="owner-phone" type="tel" value="+91 98450 22190" class="flex-1 min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-mono text-mono-sm text-light-on-surface focus:border-clinical-teal focus:ring-clinical-teal">
+            <span class="px-gutter-sm py-1 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">OTP Ready</span>
+          </div>
+        </div>
+
+        <!-- Base Plan Selector -->
+        <div class="flex flex-col gap-gutter-xs">
+          <label for="base-plan" class="font-label text-label-sm text-light-on-surface">Base Plan</label>
+          <select id="base-plan" class="min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface focus:border-clinical-teal focus:ring-clinical-teal">
+            <option>Starter · ₹999/mo (Solo Doctor)</option>
+            <option selected>Growth · ₹2,499/mo (Up to 3 Doctors)</option>
+            <option>Pro · ₹4,999/mo (Multi-Doctor + Pharmacy)</option>
+          </select>
+        </div>
+
+        <!-- Starting Docks (Smooth Pill Toggle Switches) -->
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface">Starting Docks</span>
+          <div class="border border-light-outline-variant rounded-xl divide-y divide-light-outline-variant">
+
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface">Ambient AI Scribe</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">600 consults / mo</p>
+              </div>
+              <button type="button" role="switch" aria-checked="true" onclick="toggleDock(this, &#39;prev-consult&#39;)" class="w-10 h-6 rounded-full bg-clinical-teal p-1 flex items-center justify-end transition-colors duration-state-change">
+                <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+              </button>
+            </div>
+
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface">Reception Queue</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Walk-in &amp; token TV</p>
+              </div>
+              <button type="button" role="switch" aria-checked="true" onclick="toggleDock(this, &#39;prev-reception&#39;)" class="w-10 h-6 rounded-full bg-clinical-teal p-1 flex items-center justify-end transition-colors duration-state-change">
+                <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+              </button>
+            </div>
+
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface">Mini Pharmacy</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">FEFO &amp; H1 log</p>
+              </div>
+              <button type="button" role="switch" aria-checked="false" onclick="toggleDock(this, &#39;prev-pharmacy&#39;)" class="w-10 h-6 rounded-full bg-light-surface-container-high p-1 flex items-center justify-start transition-colors duration-state-change">
+                <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+              </button>
+            </div>
+
+            <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+              <div>
+                <p class="font-label text-label-sm text-light-on-surface">Billing &amp; Day Close</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">UPI &amp; GST receipts</p>
+              </div>
+              <button type="button" role="switch" aria-checked="true" onclick="toggleDock(this, &#39;prev-billing&#39;)" class="w-10 h-6 rounded-full bg-clinical-teal p-1 flex items-center justify-end transition-colors duration-state-change">
+                <span class="w-4 h-4 rounded-full bg-light-surface"></span>
+              </button>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Mini Live Sidebar Preview -->
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Live Clinic Sidebar Preview</span>
+          <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-sm flex items-center gap-gutter-sm">
+            <div id="prev-consult" class="px-gutter-sm py-1.5 rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">stethoscope</span>
+              <span>Consult</span>
+            </div>
+            <div id="prev-reception" class="px-gutter-sm py-1.5 rounded bg-light-surface-container text-light-on-surface font-label text-label-sm inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">group</span>
+              <span>Queue</span>
+            </div>
+            <div id="prev-pharmacy" hidden class="px-gutter-sm py-1.5 rounded bg-light-surface-container text-light-on-surface font-label text-label-sm inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">medication</span>
+              <span>Pharmacy</span>
+            </div>
+            <div id="prev-billing" class="px-gutter-sm py-1.5 rounded bg-light-surface-container text-light-on-surface font-label text-label-sm inline-flex items-center gap-1">
+              <span class="material-symbols-outlined text-[15px]" aria-hidden="true">payments</span>
+              <span>Billing</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Drawer Footer -->
+      <div class="p-gutter-xl border-t border-light-outline-variant bg-light-surface flex items-center justify-end gap-gutter-sm">
+        <button type="button" onclick="closeDrawer()" class="min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface">Cancel</button>
+        <button type="button" onclick="closeDrawer()" class="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm">Create Clinic</button>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    let activeStatus = 'all';
+
+    function openDrawer() {
+      document.getElementById('onboard-backdrop').hidden = false;
+    }
+
+    function closeDrawer() {
+      document.getElementById('onboard-backdrop').hidden = true;
+    }
+
+    function toggleDock(btn, previewId) {
+      const checked = btn.getAttribute('aria-checked') === 'true';
+      const next = !checked;
+      btn.setAttribute('aria-checked', String(next));
+      if (next) {
+        btn.classList.remove('bg-light-surface-container-high', 'justify-start');
+        btn.classList.add('bg-clinical-teal', 'justify-end');
+      } else {
+        btn.classList.remove('bg-clinical-teal', 'justify-end');
+        btn.classList.add('bg-light-surface-container-high', 'justify-start');
+      }
+      const previewEl = document.getElementById(previewId);
+      if (previewEl) {
+        previewEl.hidden = !next;
+      }
+    }
+
+    function setStatusFilter(status, clickedBtn) {
+      activeStatus = status;
+      document.querySelectorAll('.status-pill').forEach(btn => {
+        btn.classList.remove('bg-obsidian', 'text-dark-on-surface');
+        btn.classList.add('bg-light-surface', 'border', 'border-light-outline-variant', 'text-light-on-surface-variant');
+      });
+      clickedBtn.classList.remove('bg-light-surface', 'border', 'border-light-outline-variant', 'text-light-on-surface-variant');
+      clickedBtn.classList.add('bg-obsidian', 'text-dark-on-surface');
+      filterClinics();
+    }
+
+    function filterClinics() {
+      const q = document.getElementById('clinic-search').value.trim().toLowerCase();
+      document.querySelectorAll('.clinic-row').forEach(row => {
+        const name = row.getAttribute('data-name') || '';
+        const status = row.getAttribute('data-status') || '';
+        const matchesQuery = !q || name.includes(q);
+        const matchesStatus = activeStatus === 'all' || status === activeStatus;
+        row.hidden = !(matchesQuery && matchesStatus);
+      });
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,285 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A7 System, AI Ops &amp; Drug Master — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Sleek Obsidian Executive Sidebar -->
+  <aside aria-label="Super Admin navigation" class="w-56 bg-obsidian text-dark-on-surface border-r border-dark-surface flex flex-col justify-between p-gutter-md shrink-0">
+    <div class="flex flex-col gap-gutter-xl">
+      <div class="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
+        <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+        <div>
+          <p class="font-title text-label-lg text-dark-on-surface">Clinic OS</p>
+          <p class="font-mono text-mono-sm text-dark-outline">Super Admin</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-col gap-gutter-xs">
+        <a href="#overview" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span>
+          <span>Overview</span>
+        </a>
+        <a href="#clinics" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">local_hospital</span>
+          <span>Clinics</span>
+        </a>
+        <a href="#requests" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inbox</span>
+          <span>Requests</span>
+        </a>
+        <a href="#catalog" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+          <span>Plans &amp; Docks</span>
+        </a>
+        <a href="#system" aria-current="page" class="min-h-[40px] px-gutter-sm rounded-lg bg-dark-surface text-dark-on-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+          <span>System &amp; AI</span>
+        </a>
+      </nav>
+    </div>
+    <div class="px-gutter-sm py-gutter-sm border-t border-dark-surface font-mono text-mono-sm text-dark-outline">ap-south-1 · Live</div>
+  </aside>
+
+  <main class="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
+    <header>
+      <h1 class="font-headline text-headline-lg text-light-on-surface">System, AI Ops &amp; Drug Master</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Vertex Mumbai AI pipeline, Indian Drug Master, and outbox health.</p>
+    </header>
+
+    <!-- 3 Crisp Tabs -->
+    <div class="border-b border-light-outline-variant flex items-center gap-gutter-lg">
+      <button type="button" onclick="switchSysTab(&#39;ai&#39;)" id="sys-ai" class="pb-gutter-sm border-b-2 border-light-primary font-label text-label-lg text-light-primary">AI Operations</button>
+      <button type="button" onclick="switchSysTab(&#39;drug&#39;)" id="sys-drug" class="pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant">Indian Drug Master</button>
+      <button type="button" onclick="switchSysTab(&#39;health&#39;)" id="sys-health" class="pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant">System Health &amp; Audit</button>
+    </div>
+
+    <!-- AI Operations -->
+    <section id="syspanel-ai" class="flex flex-col gap-gutter-lg">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Active Model</span>
+          <p class="font-title text-title-md text-light-on-surface mt-gutter-xs">Gemini 2.5 Flash Native Audio</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Vertex Mumbai (ap-south-1)</p>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Gold-Set Eval</span>
+          <p class="font-title text-title-md text-safety-green mt-gutter-xs">0% Hallucinations · 95% Drug F1</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Doctor edit rate: 6.4%</p>
+        </div>
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Avg Cost / Consult</span>
+          <p class="font-title text-title-md text-light-on-surface mt-gutter-xs">₹0.52</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Within ₹1,000/clinic guardrail</p>
+        </div>
+      </div>
+
+      <div class="bg-light-surface border border-safety-red/40 rounded-xl p-gutter-lg flex flex-wrap items-center justify-between gap-gutter-md">
+        <div>
+          <h2 class="font-title text-title-md text-safety-red">Emergency Scribe Kill Switch</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Immediately pauses ambient audio transcription globally or per clinic while keeping manual Rx editing live.</p>
+        </div>
+        <button type="button" class="min-h-[44px] px-gutter-lg rounded-lg border border-safety-red bg-safety-red-bg text-on-safety-red-bg font-label text-label-lg">Pause Scribe Globally</button>
+      </div>
+    </section>
+
+    <!-- Drug Master -->
+    <section id="syspanel-drug" hidden class="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden">
+      <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
+        <h2 class="font-title text-title-md text-light-on-surface">Pending Clinic Custom Brands &amp; Phonetics</h2>
+        <button type="button" class="min-h-[36px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface">Upload Brand CSV</button>
+      </div>
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+            <th class="py-gutter-sm px-gutter-lg">Brand &amp; Salt</th>
+            <th class="py-gutter-sm px-gutter-md">Hinglish Alias Phonetics</th>
+            <th class="py-gutter-sm px-gutter-lg text-right">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-light-outline-variant font-body text-body-sm">
+          <tr>
+            <td class="py-gutter-md px-gutter-lg">
+              <p class="font-label text-label-lg text-light-on-surface">Dolo 650</p>
+              <p class="text-light-on-surface-variant">Paracetamol 650mg</p>
+            </td>
+            <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">dolo, dolo saadhe che sau</td>
+            <td class="py-gutter-md px-gutter-lg text-right"><span class="font-label text-label-sm text-safety-green">Approved</span></td>
+          </tr>
+          <tr>
+            <td class="py-gutter-md px-gutter-lg">
+              <p class="font-label text-label-lg text-light-on-surface">Azee 500</p>
+              <p class="text-light-on-surface-variant">Azithromycin 500mg</p>
+            </td>
+            <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">azee, a-z 500, azithro</td>
+            <td class="py-gutter-md px-gutter-lg text-right"><button type="button" class="font-label text-label-sm text-light-primary hover:underline">Approve</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- System Health & Audit -->
+    <section id="syspanel-health" hidden class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+      <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg">
+        <span class="font-label text-label-sm text-light-on-surface-variant">event_outbox Queue</span>
+        <p class="font-title text-title-md text-safety-green mt-gutter-xs">0 Failed Events</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg">
+        <span class="font-label text-label-sm text-light-on-surface-variant">Supabase Cron Ping</span>
+        <p class="font-title text-title-md text-safety-green mt-gutter-xs">Healthy · 14 ms</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg">
+        <span class="font-label text-label-sm text-light-on-surface-variant">R2 Storage &amp; DPDP</span>
+        <p class="font-title text-title-md text-light-on-surface mt-gutter-xs">18.4 GB · Consent v2.1</p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const systabs = ['ai', 'drug', 'health'];
+    function switchSysTab(t) {
+      systabs.forEach(id => {
+        document.getElementById('syspanel-' + id).hidden = id !== t;
+        document.getElementById('sys-' + id).className = id === t
+          ? 'pb-gutter-sm border-b-2 border-light-primary font-label text-label-lg text-light-primary'
+          : 'pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant';
+      });
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,175 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A1 Admin Login &amp; 2FA — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-dark-background text-dark-on-background font-body min-h-[1024px] flex items-center justify-center p-gutter-xl" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <main class="w-full max-w-md bg-obsidian border border-dark-surface rounded-xl p-10 flex flex-col gap-gutter-xl">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <div>
+        <h1 class="font-title text-title-md text-dark-on-surface">Clinic OS · Super Admin</h1>
+        <p class="font-body text-body-sm text-dark-outline">Mandatory TOTP verification</p>
+      </div>
+    </div>
+
+    <form class="flex flex-col gap-gutter-md" onsubmit="event.preventDefault()">
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-dark-on-surface-variant">Admin Email</span>
+        <input type="email" value="ops@clinicos.in" class="min-h-[44px] px-gutter-md rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </label>
+
+      <label class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-dark-on-surface-variant">Password</span>
+        <input type="password" value="••••••••••••" class="min-h-[44px] px-gutter-md rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-body text-body-md focus:border-light-primary focus:ring-1 focus:ring-light-primary">
+      </label>
+
+      <div class="flex flex-col gap-gutter-xs">
+        <span class="font-label text-label-sm text-dark-on-surface-variant">6-Digit Authenticator Code</span>
+        <div class="grid grid-cols-6 gap-gutter-sm tabular-nums">
+          <input type="text" maxlength="1" value="4" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+          <input type="text" maxlength="1" value="8" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+          <input type="text" maxlength="1" value="2" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+          <input type="text" maxlength="1" value="9" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+          <input type="text" maxlength="1" value="1" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+          <input type="text" maxlength="1" value="0" class="min-h-[48px] text-center rounded-lg border border-dark-outline-variant bg-dark-surface text-dark-on-surface font-mono text-title-md focus:border-light-primary">
+        </div>
+      </div>
+
+      <button type="submit" class="mt-gutter-sm min-h-[44px] w-full rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Verify &amp; Sign In</button>
+    </form>
+
+    <p class="font-body text-body-sm text-dark-outline text-center">All admin sessions are logged under DPDP audit policy.</p>
+  </main>
+
+
+</body></html>

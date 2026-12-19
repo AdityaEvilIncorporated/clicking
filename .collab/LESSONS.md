@@ -1,0 +1,64 @@
+# Lessons: problems already hit and how to avoid them
+Add-only. Check this before debugging. Format: **Symptom → Cause → Fix → Prevent**.
+L-001 to L-012 come from the earlier Build Station (Dec 2026), where these problems used up most of a week's budget.
+
+### L-001 Browser tests: "Executable doesn't exist" / browserType.launch fails
+→ The `@playwright/test` version (e.g. `^1.48` resolved to 1.66) didn't match the installed browsers (1.65).
+→ Pin an exact version (`"@playwright/test": "1.xx.x"`, no `^`), then run `npx playwright install --with-deps chromium` after `npm ci`.
+→ Record the pinned version in STATUS.md. CI and local runs must use the same lockfile.
+
+### L-002 `npm ci` fails: `ENOTFOUND registry.npmjs.org`
+→ A sandbox or clean-room step had no network, and the test folder had its own package.json with no lockfile.
+→ Keep one root `package.json` and lockfile. Tests use root dependencies. Don't use separate test-folder packages.
+→ Always commit the lockfile, and make CI use `npm ci`.
+
+### L-003 Tests can never pass: wrong relative paths
+→ Tests resolved app files relative to `tests/acceptance/`, but a shared helper resolved from the repo root.
+→ Resolve all paths from the repo root (`path.resolve(__dirname, '../..')` once, in one helper).
+→ Every test must run from the repo root with the command in docs/TESTING.md.
+
+### L-004 `sandbox-exec: sandbox_apply: Operation not permitted`
+→ One sandbox started inside another (agy inside the station sandbox). macOS forbids nesting.
+→ Don't wrap agents in extra sandboxes. Each agent uses only its own built-in sandbox.
+→ No custom sandbox layers in this setup.
+
+### L-005 A guard blocked the test writer
+→ A rule meant to stop workers editing tests also blocked whoever was supposed to write the tests.
+→ Every protection names exactly who may write the files it protects.
+→ Locked tests are written by the orchestrator in their own PR, and workers just don't edit them (AGENTS.md).
+
+### L-006 Agent output parse failures ("No structured output")
+→ The orchestrator expected strict JSON from an agent's reply.
+→ Communicate through files (`reports/`, `msgs/`), never by parsing chat output.
+
+### L-007 Command too long (argv size)
+→ A large prompt was passed as a command-line argument.
+→ Pass long text through files or stdin.
+
+### L-008 Wrong or old model names
+→ Model IDs were hard-coded and went stale.
+→ Don't hard-code model IDs. Use each tool's default or alias.
+
+### L-009 `NO_COLOR` / ANSI codes broke output parsing
+→ Colour codes ended up in the logs being parsed.
+→ Set `CI=1` and `NO_COLOR=1` in test scripts. Parse summaries, not coloured text.
+
+### L-010 Infra failures blamed on code, and code failures blamed on infra
+→ Only the summary line was read.
+→ Read each failing test's actual error. Launch, connection-refused, missing-tool and version errors are environment problems. Assertion errors are code problems.
+
+### L-011 Quota burned by retry loops and fast escalation to bigger models
+→ Automatic retries escalated Gemini → Sonnet → Opus within minutes.
+→ After 3 failed full test runs, stop, write the report and message the orchestrator. No automatic model escalation.
+
+### L-012 Fixing the factory instead of building the product
+→ About 90% of a week's budget went on fixing the station, and 1 of 14 tasks merged.
+→ Keep tooling minimal (git, CI, `.collab/` files). If tooling breaks twice, choose the simpler path.
+
+### L-013 Services started twice ("Bootstrap failed: 5")
+→ Something tried to start a service that was already running.
+→ Make scripts idempotent: stop or check before starting.
+
+### L-014 Secret exposed in chat
+→ A dashboard token was pasted into a conversation.
+→ Secrets go only in GitHub/cloud secrets or `.env`, entered by the owner. Rotate anything that leaks, at once.

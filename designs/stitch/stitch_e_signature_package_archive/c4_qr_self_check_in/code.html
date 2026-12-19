@@ -1,0 +1,210 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C4 QR Self-Check-In — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600;700&amp;display=swap" rel="stylesheet">
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[884px] flex flex-col max-w-[390px] mx-auto border-x border-light-outline-variant" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between">
+    <span class="font-title text-title-md text-light-on-surface">Arogya Care · Check-In</span>
+    <span class="font-label text-label-sm text-light-on-surface-variant">EN / <span class="font-devanagari">हिं</span></span>
+  </header>
+
+  <main id="checkin-form" class="flex-1 p-gutter-lg flex flex-col gap-gutter-md">
+    <div>
+      <h1 class="font-headline text-headline-md text-light-on-surface">Quick Self Check-In</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Takes less than 20 seconds</p>
+    </div>
+
+    <label class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">Mobile Number</span>
+      <input type="tel" value="98201 44120" class="min-h-[44px] px-gutter-md rounded border border-light-primary bg-light-surface font-body text-body-md tabular-nums">
+    </label>
+
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">Select Family Member</span>
+      <div class="flex flex-wrap gap-gutter-xs">
+        <button type="button" class="min-h-[44px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Ramesh 48M</button>
+        <button type="button" class="min-h-[44px] px-gutter-md rounded-full bg-light-surface border border-light-outline-variant font-label text-label-sm">Sunita 44F</button>
+        <button type="button" class="min-h-[44px] px-gutter-md rounded-full border border-dashed border-light-outline text-light-primary font-label text-label-sm">+ New</button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">Main Symptom (Optional)</span>
+      <div class="flex flex-wrap gap-gutter-xs">
+        <button type="button" class="min-h-[36px] px-gutter-md rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Fever</button>
+        <button type="button" class="min-h-[36px] px-gutter-md rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">Cough / Cold</button>
+        <button type="button" class="min-h-[36px] px-gutter-md rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">Follow-up</button>
+      </div>
+    </div>
+
+    <!-- Unbundled DPDP Consent -->
+    <div class="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+      <label class="flex items-start gap-gutter-sm cursor-pointer">
+        <input type="checkbox" checked class="mt-1 rounded text-light-primary">
+        <span class="font-body text-body-sm text-light-on-surface">I consent to digital prescription &amp; WhatsApp delivery.</span>
+      </label>
+      <label class="flex items-start gap-gutter-sm cursor-pointer">
+        <input type="checkbox" checked class="mt-1 rounded text-light-primary">
+        <span class="font-body text-body-sm text-light-on-surface">Allow voice-assisted notes (audio auto-deleted in 5 mins).</span>
+      </label>
+    </div>
+
+    <button type="button" onclick="showToken()" class="mt-auto min-h-[48px] w-full rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Get Token</button>
+  </main>
+
+  <!-- Giant Token Card -->
+  <main id="token-card" hidden class="flex-1 p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-lg">
+    <span class="px-gutter-md py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Checked In</span>
+    <div class="w-full bg-light-surface border-2 border-light-primary rounded-xl p-gutter-xl flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">Your Token Number</span>
+      <span class="font-mono font-bold text-light-primary tabular-nums" style="font-size: 64px;">A-18</span>
+      <p class="font-body text-body-md text-light-on-surface">Ramesh Verma · Est. wait 15 mins</p>
+    </div>
+    <button type="button" onclick="resetForm()" class="font-label text-label-sm text-light-primary hover:underline">Check in another family member</button>
+  </main>
+
+  <script>
+    function showToken() {
+      document.getElementById('checkin-form').hidden = true;
+      document.getElementById('token-card').hidden = false;
+    }
+    function resetForm() {
+      document.getElementById('token-card').hidden = true;
+      document.getElementById('checkin-form').hidden = false;
+    }
+  </script>
+
+
+</body></html>

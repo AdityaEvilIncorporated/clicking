@@ -1,0 +1,426 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A8 Pharmacy &amp; Lab — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Whisper-Quiet 52px Top Bar -->
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Arogya Care · Pharmacy &amp; Lab</span>
+    </div>
+    <div class="flex items-center gap-gutter-md">
+      <div class="inline-flex items-center rounded bg-light-surface-container border border-light-outline-variant p-gutter-xs" role="tablist" aria-label="Operations module">
+        <button type="button" id="tab-pharmacy" onclick="switchOpsTab(&#39;pharmacy&#39;)" class="px-gutter-md py-gutter-xs rounded-sm bg-light-surface text-light-on-surface font-label text-label-sm">Mini Pharmacy</button>
+        <button type="button" id="tab-lab" onclick="switchOpsTab(&#39;lab&#39;)" class="px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Lab Lite</button>
+      </div>
+      <div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm">PN</div>
+    </div>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <!-- 64px Icon Rail -->
+    <nav aria-label="Clinic navigation" class="w-16 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0">
+      <a href="#front-desk" title="Front Desk" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">desk</span>
+      </a>
+      <a href="#pharmacy-lab" title="Pharmacy &amp; Lab" aria-current="page" class="w-11 h-11 rounded flex items-center justify-center bg-light-primary-container text-light-on-primary-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">medication</span>
+      </a>
+      <a href="#patients" title="Patients" class="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+      </a>
+      <a href="#settings" title="Settings" class="mt-auto w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[22px]" aria-hidden="true">settings</span>
+      </a>
+    </nav>
+
+    <!-- MINI PHARMACY VIEW -->
+    <main id="panel-pharmacy" class="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
+      <div class="flex items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-md">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Mini Pharmacy</h1>
+          <div class="inline-flex items-center rounded bg-light-surface border border-light-outline-variant p-gutter-xs">
+            <button type="button" id="sub-erx" onclick="switchPharmSub(&#39;erx&#39;)" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Live e-Rx Queue (4)</button>
+            <button type="button" id="sub-stock" onclick="switchPharmSub(&#39;stock&#39;)" class="px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm">Low-Stock &amp; Expiry (3)</button>
+          </div>
+        </div>
+        <button type="button" class="min-h-[44px] px-gutter-lg rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Dispense &amp; Print GST</button>
+      </div>
+
+      <!-- Live e-Rx Queue -->
+      <section id="pharm-erx" class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+        <div class="lg:col-span-4 bg-light-surface border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant">
+          <div class="p-gutter-md bg-light-primary-container/30 flex items-center justify-between">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Ramesh Verma · 48M</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Token A-14 · 3 items</p>
+            </div>
+            <span class="font-mono text-mono-sm text-light-primary">Active</span>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between hover:bg-light-surface-container-low cursor-pointer">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Kavita Joshi · 34F</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Token A-13 · 2 items</p>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">4m ago</span>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between hover:bg-light-surface-container-low cursor-pointer">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Suresh Nair · 57M</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Token A-12 · 4 items</p>
+            </div>
+            <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">11m ago</span>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between hover:bg-light-surface-container-low cursor-pointer">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Meena Devi · 63F</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Token A-11 · 2 items</p>
+            </div>
+            <span class="font-body text-body-sm text-safety-green">Dispensed</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden">
+          <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface">Ramesh Verma · Rx #RX-2048</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant">FEFO batch auto-picked · Dr. Ananya Sharma</p>
+            </div>
+            <span class="font-title text-title-md text-light-on-surface tabular-nums">Total ₹412.50</span>
+          </div>
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+                <th class="py-gutter-sm px-gutter-lg">Medicine</th>
+                <th class="py-gutter-sm px-gutter-md">FEFO Batch</th>
+                <th class="py-gutter-sm px-gutter-md">Qty</th>
+                <th class="py-gutter-sm px-gutter-lg text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <p class="font-label text-label-lg text-light-on-surface">Dolo 650</p>
+                  <p class="text-light-on-surface-variant">Paracetamol 650mg</p>
+                </td>
+                <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">B-8821 · Exp 08/27</td>
+                <td class="py-gutter-md px-gutter-md">15 tabs</td>
+                <td class="py-gutter-md px-gutter-lg text-right font-label text-light-on-surface">₹33.50</td>
+              </tr>
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <div class="flex items-center gap-gutter-xs">
+                    <p class="font-label text-label-lg text-light-on-surface">Azee 500</p>
+                    <span class="px-gutter-xs py-0.5 rounded bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm">H1 Log</span>
+                  </div>
+                  <p class="text-light-on-surface-variant">Azithromycin 500mg</p>
+                </td>
+                <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">AZ-409 · Exp 11/27</td>
+                <td class="py-gutter-md px-gutter-md">5 tabs</td>
+                <td class="py-gutter-md px-gutter-lg text-right font-label text-light-on-surface">₹119.00</td>
+              </tr>
+              <tr>
+                <td class="py-gutter-md px-gutter-lg">
+                  <p class="font-label text-label-lg text-light-on-surface">Montair LC</p>
+                  <p class="text-light-on-surface-variant">Montelukast + Levocetirizine</p>
+                </td>
+                <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">ML-112 · Exp 04/27</td>
+                <td class="py-gutter-md px-gutter-md">10 tabs</td>
+                <td class="py-gutter-md px-gutter-lg text-right font-label text-light-on-surface">₹260.00</td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="px-gutter-lg py-gutter-md border-t border-light-outline-variant bg-light-surface-container-low flex items-center justify-between text-body-sm text-light-on-surface-variant">
+            <span>Schedule H1 register entry auto-logged on dispense</span>
+            <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Edit Batch</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Low Stock & Expiry -->
+      <section id="pharm-stock" hidden class="bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+              <th class="py-gutter-sm px-gutter-lg">Brand / Salt</th>
+              <th class="py-gutter-sm px-gutter-md">Batch</th>
+              <th class="py-gutter-sm px-gutter-md">Stock Left</th>
+              <th class="py-gutter-sm px-gutter-md">Expiry</th>
+              <th class="py-gutter-sm px-gutter-lg text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-label text-label-lg text-light-on-surface">Augmentin 625 Duo</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">AG-201</td>
+              <td class="py-gutter-md px-gutter-md text-safety-red font-label">12 tabs</td>
+              <td class="py-gutter-md px-gutter-md">09/2027</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm">Low Stock</span></td>
+            </tr>
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-label text-label-lg text-light-on-surface">Pan-D Capsule</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">PD-904</td>
+              <td class="py-gutter-md px-gutter-md">45 caps</td>
+              <td class="py-gutter-md px-gutter-md text-safety-amber font-label">01/2027</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">Expiring Soon</span></td>
+            </tr>
+            <tr>
+              <td class="py-gutter-md px-gutter-lg font-label text-label-lg text-light-on-surface">Ascoril LS Syrup</td>
+              <td class="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">AS-310</td>
+              <td class="py-gutter-md px-gutter-md text-safety-red font-label">3 bottles</td>
+              <td class="py-gutter-md px-gutter-md">11/2027</td>
+              <td class="py-gutter-md px-gutter-lg text-right"><span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm">Reorder</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <!-- LAB LITE VIEW -->
+    <main id="panel-lab" hidden class="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
+      <div class="flex items-center justify-between gap-gutter-md">
+        <div>
+          <h1 class="font-headline text-headline-md text-light-on-surface">Lab Lite</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Ordered → Collected → Result → Sent</p>
+        </div>
+        <button type="button" class="min-h-[44px] px-gutter-lg rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">+ New Lab Order</button>
+      </div>
+
+      <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+        <!-- Ordered -->
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-lg text-light-on-surface">Ordered</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2</span>
+          </div>
+          <div class="bg-light-surface border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <p class="font-label text-label-lg text-light-on-surface">Ramesh Verma · 48M</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">CBC, CRP</p>
+            <div class="pt-gutter-xs flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">#LB-901</span>
+              <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Print Barcode</button>
+            </div>
+          </div>
+          <div class="bg-light-surface border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <p class="font-label text-label-lg text-light-on-surface">Sunita Kulkarni · 58F</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">HbA1c, Fasting Sugar</p>
+            <div class="pt-gutter-xs flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">#LB-902</span>
+              <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Print Barcode</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Collected -->
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-lg text-light-on-surface">Collected</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1</span>
+          </div>
+          <div class="bg-light-surface border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <p class="font-label text-label-lg text-light-on-surface">Vikram Rao · 41M</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Lipid Profile</p>
+            <div class="pt-gutter-xs flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-light-on-surface-variant">10:15 AM</span>
+              <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Enter Result</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Result -->
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-lg text-light-on-surface">Result Ready</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1</span>
+          </div>
+          <div class="bg-light-surface border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <p class="font-label text-label-lg text-light-on-surface">Meena Devi · 63F</p>
+              <span class="px-gutter-xs py-0.5 rounded bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm">Abnormal</span>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">TSH: 8.4 mIU/L · PDF attached</p>
+            <div class="pt-gutter-xs flex items-center justify-end">
+              <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Send to Doctor</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sent -->
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-lg text-light-on-surface">Sent</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">1</span>
+          </div>
+          <div class="bg-light-surface border border-light-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+            <div class="flex items-center justify-between">
+              <p class="font-label text-label-lg text-light-on-surface">Arjun Mehta · 29M</p>
+              <span class="px-gutter-xs py-0.5 rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">WhatsApp Sent</span>
+            </div>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Dengue NS1 · Negative</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    function switchOpsTab(tab) {
+      document.getElementById('panel-pharmacy').hidden = tab !== 'pharmacy';
+      document.getElementById('panel-lab').hidden = tab !== 'lab';
+      document.getElementById('tab-pharmacy').className = tab === 'pharmacy'
+        ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-surface text-light-on-surface font-label text-label-sm'
+        : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm';
+      document.getElementById('tab-lab').className = tab === 'lab'
+        ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-surface text-light-on-surface font-label text-label-sm'
+        : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm';
+    }
+    function switchPharmSub(sub) {
+      document.getElementById('pharm-erx').hidden = sub !== 'erx';
+      document.getElementById('pharm-stock').hidden = sub !== 'stock';
+      document.getElementById('sub-erx').className = sub === 'erx'
+        ? 'px-gutter-sm py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-sm'
+        : 'px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm';
+      document.getElementById('sub-stock').className = sub === 'stock'
+        ? 'px-gutter-sm py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-sm'
+        : 'px-gutter-sm py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm';
+    }
+  </script>
+
+
+</body></html>

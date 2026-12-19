@@ -1,0 +1,298 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>A6 Plans, Catalog &amp; Entitlement Matrix — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Sleek Obsidian Executive Sidebar (#0B1120) -->
+  <aside aria-label="Super Admin navigation" class="w-56 bg-obsidian text-dark-on-surface border-r border-dark-surface flex flex-col justify-between p-gutter-md shrink-0">
+    <div class="flex flex-col gap-gutter-xl">
+      <div class="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
+        <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+        <div>
+          <p class="font-title text-label-lg text-dark-on-surface">Clinic OS</p>
+          <p class="font-mono text-mono-sm text-dark-outline">Super Admin</p>
+        </div>
+      </div>
+
+      <nav class="flex flex-col gap-gutter-xs">
+        <a href="#overview" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">dashboard</span>
+          <span>Overview</span>
+        </a>
+        <a href="#clinics" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">local_hospital</span>
+          <span>Clinics</span>
+        </a>
+        <a href="#requests" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">inbox</span>
+          <span>Requests</span>
+        </a>
+        <a href="#catalog" aria-current="page" class="min-h-[40px] px-gutter-sm rounded-lg bg-dark-surface text-dark-on-surface flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">grid_view</span>
+          <span>Plans &amp; Docks</span>
+        </a>
+        <a href="#system" class="min-h-[40px] px-gutter-sm rounded-lg text-dark-outline hover:text-dark-on-surface hover:bg-dark-surface/60 flex items-center gap-gutter-sm font-label text-label-sm">
+          <span class="material-symbols-outlined text-[18px]" aria-hidden="true">tune</span>
+          <span>System &amp; AI</span>
+        </a>
+      </nav>
+    </div>
+    <div class="px-gutter-sm py-gutter-sm border-t border-dark-surface font-mono text-mono-sm text-dark-outline">ap-south-1 · Live</div>
+  </aside>
+
+  <main class="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
+    <header class="flex items-center justify-between">
+      <div>
+        <h1 class="font-headline text-headline-lg text-light-on-surface">Plans, Catalog &amp; Entitlement Matrix</h1>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Click any cell to toggle or override a clinic&#39;s dock live.</p>
+      </div>
+    </header>
+
+    <!-- 3 Crisp Tabs -->
+    <div class="border-b border-light-outline-variant flex items-center gap-gutter-lg">
+      <button type="button" onclick="switchCatTab(&#39;matrix&#39;)" id="cat-matrix" class="pb-gutter-sm border-b-2 border-light-primary font-label text-label-lg text-light-primary">Entitlement Matrix</button>
+      <button type="button" onclick="switchCatTab(&#39;plans&#39;)" id="cat-plans" class="pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant">Plans Builder</button>
+      <button type="button" onclick="switchCatTab(&#39;docks&#39;)" id="cat-docks" class="pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant">Dock Catalog &amp; Rollout</button>
+    </div>
+
+    <!-- Tab 1: Stripe-Style Entitlement Matrix -->
+    <section id="catpanel-matrix" class="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+      <table class="w-full text-left border-collapse">
+        <thead>
+          <tr class="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+            <th class="py-gutter-sm px-gutter-lg">Clinic</th>
+            <th class="py-gutter-sm px-gutter-md text-center">AI Scribe</th>
+            <th class="py-gutter-sm px-gutter-md text-center">Reception Queue</th>
+            <th class="py-gutter-sm px-gutter-md text-center">Mini Pharmacy</th>
+            <th class="py-gutter-sm px-gutter-md text-center">Lab Lite</th>
+            <th class="py-gutter-sm px-gutter-lg text-center">TV Board</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-light-outline-variant font-body text-body-sm">
+          <tr>
+            <td class="py-gutter-md px-gutter-lg">
+              <p class="font-label text-label-lg text-light-on-surface">Arogya Care</p>
+              <p class="text-light-on-surface-variant tabular-nums">Growth · ₹2,499/mo</p>
+            </td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">Trial</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+            <td class="py-gutter-md px-gutter-lg text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+          </tr>
+          <tr>
+            <td class="py-gutter-md px-gutter-lg">
+              <p class="font-label text-label-lg text-light-on-surface">Shanti Polyclinic</p>
+              <p class="text-light-on-surface-variant tabular-nums">Pro · ₹4,999/mo</p>
+            </td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">Override ON</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-lg text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">Trial</button></td>
+          </tr>
+          <tr>
+            <td class="py-gutter-md px-gutter-lg">
+              <p class="font-label text-label-lg text-light-on-surface">Dr. Mehta Solo</p>
+              <p class="text-light-on-surface-variant tabular-nums">Starter · ₹1,499/mo</p>
+            </td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">Included</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+            <td class="py-gutter-md px-gutter-md text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+            <td class="py-gutter-md px-gutter-lg text-center"><button type="button" onclick="cycleCell(this)" class="px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">OFF</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- Tab 2: Plans Builder -->
+    <section id="catpanel-plans" hidden class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+      <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-title text-title-md text-light-on-surface">Starter</h2>
+        <p class="font-headline text-headline-md text-light-on-surface">₹1,499 / mo</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">1 Doctor · 300 AI consults · 500 WhatsApp Rx</p>
+      </div>
+      <div class="bg-light-surface border border-light-primary rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-title text-title-md text-light-on-surface">Growth</h2>
+        <p class="font-headline text-headline-md text-light-on-surface">₹2,499 / mo</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">3 Doctors · 600 AI consults · 1,000 WhatsApp Rx</p>
+      </div>
+      <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
+        <h2 class="font-title text-title-md text-light-on-surface">Pro</h2>
+        <p class="font-headline text-headline-md text-light-on-surface">₹4,999 / mo</p>
+        <p class="font-body text-body-sm text-light-on-surface-variant">Unlimited Doctors · 1,500 AI consults · All Ops Docks</p>
+      </div>
+    </section>
+
+    <!-- Tab 3: Dock Catalog -->
+    <section id="catpanel-docks" hidden class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg">
+      <p class="font-body text-body-md text-light-on-surface">20 Pre-Coded Docks · GA &amp; Staged Rollout Controls</p>
+    </section>
+  </main>
+
+  <script>
+    const cats = ['matrix', 'plans', 'docks'];
+    function switchCatTab(t) {
+      cats.forEach(id => {
+        document.getElementById('catpanel-' + id).hidden = id !== t;
+        document.getElementById('cat-' + id).className = id === t
+          ? 'pb-gutter-sm border-b-2 border-light-primary font-label text-label-lg text-light-primary'
+          : 'pb-gutter-sm border-b-2 border-transparent font-label text-label-lg text-light-on-surface-variant';
+      });
+    }
+    function cycleCell(btn) {
+      const cur = btn.textContent.trim();
+      if (cur === 'Included') {
+        btn.textContent = 'Override ON';
+        btn.className = 'px-gutter-sm py-gutter-xs rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm';
+      } else if (cur === 'Override ON') {
+        btn.textContent = 'Trial';
+        btn.className = 'px-gutter-sm py-gutter-xs rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm';
+      } else if (cur === 'Trial') {
+        btn.textContent = 'OFF';
+        btn.className = 'px-gutter-sm py-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm';
+      } else {
+        btn.textContent = 'Included';
+        btn.className = 'px-gutter-sm py-gutter-xs rounded bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm';
+      }
+    }
+  </script>
+
+
+</body></html>

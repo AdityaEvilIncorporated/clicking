@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C2 Reception Front Desk — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Ultra-Quiet 52px Top Bar -->
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between gap-gutter-lg sticky top-0 z-30">
+    <div class="flex items-center gap-gutter-sm">
+      <div class="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">C</div>
+      <span class="font-title text-title-md text-light-on-surface">Arogya Care</span>
+    </div>
+
+    <div class="flex items-center gap-gutter-md">
+      <button type="button" class="inline-flex items-center gap-gutter-sm h-9 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-body text-body-sm">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">search</span>
+        <span>Search patient...</span>
+        <span class="font-mono text-mono-sm ml-gutter-sm">⌘K</span>
+      </button>
+      <div class="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm" title="Priya Nair (Reception)">PN</div>
+    </div>
+  </header>
+
+  <div class="flex-1 flex min-h-0">
+    <!-- Ultra-Quiet 56px Left Icon Rail -->
+    <nav aria-label="Reception navigation" class="w-14 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0">
+      <a href="#front-desk" title="Front Desk" aria-current="page" class="w-10 h-10 rounded-lg flex items-center justify-center bg-light-primary-container text-light-on-primary-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">desk</span>
+      </a>
+      <a href="#patients" title="Patients" class="w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+      </a>
+      <a href="#billing" title="Billing" class="w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">receipt_long</span>
+      </a>
+      <a href="#settings" title="Settings" class="mt-auto w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+      </a>
+    </nav>
+
+    <!-- 3-Zone Unified Front Desk -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+
+      <!-- LEFT (34% -> col-span-4): Fast <20s Walk-In Card -->
+      <section aria-label="Quick check-in" class="lg:col-span-4 bg-light-surface border-r border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h1 class="font-headline text-headline-md text-light-on-surface">Quick Check-In</h1>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">N</span>
+        </div>
+
+        <label class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Phone or Name</span>
+          <input type="search" value="98201 44120" class="w-full min-h-[44px] px-gutter-md rounded-lg border border-light-primary bg-light-surface font-body text-body-md tabular-nums focus:ring-1 focus:ring-light-primary">
+        </label>
+
+        <!-- Family Member Chips -->
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-sm text-light-on-surface-variant">Family Members</span>
+          <div class="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" class="min-h-[36px] px-gutter-md rounded-full bg-light-primary text-light-on-primary font-label text-label-sm">Ramesh 62M</button>
+            <button type="button" class="min-h-[36px] px-gutter-md rounded-full bg-light-surface-container border border-light-outline-variant text-light-on-surface font-label text-label-sm">Sunita 58F</button>
+            <button type="button" class="min-h-[36px] px-gutter-md rounded-full border border-dashed border-light-outline text-light-primary font-label text-label-sm">+ Add Member</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-gutter-sm">
+          <label class="col-span-2 flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Patient Name</span>
+            <input type="text" value="Ramesh Kulkarni" class="min-h-[44px] px-gutter-sm rounded-lg border border-light-outline-variant font-body text-body-sm">
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Age / Sex</span>
+            <input type="text" value="62M" class="min-h-[44px] px-gutter-sm rounded-lg border border-light-outline-variant font-body text-body-sm tabular-nums">
+          </label>
+        </div>
+
+        <details class="rounded-lg bg-light-surface-container-low border border-light-outline-variant p-gutter-sm">
+          <summary class="font-label text-label-sm text-light-on-surface-variant cursor-pointer">Vitals (Optional)</summary>
+          <div class="grid grid-cols-4 gap-gutter-xs mt-gutter-sm tabular-nums">
+            <input type="text" placeholder="BP" value="142/88" class="min-h-[36px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm">
+            <input type="text" placeholder="Temp" value="99.4°F" class="min-h-[36px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm">
+            <input type="text" placeholder="Pulse" value="86" class="min-h-[36px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm">
+            <input type="text" placeholder="Wt kg" value="72" class="min-h-[36px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm">
+          </div>
+        </details>
+
+        <div class="grid grid-cols-2 gap-gutter-sm">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Doctor</span>
+            <select class="min-h-[44px] px-gutter-sm rounded-lg border border-light-outline-variant font-body text-body-sm">
+              <option>Dr. Sharma</option>
+              <option>Dr. Patel</option>
+            </select>
+          </label>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Fee (₹500)</span>
+            <div class="grid grid-cols-3 gap-gutter-xs">
+              <button type="button" class="min-h-[44px] rounded-lg bg-safety-green-bg border border-safety-green text-on-safety-green-bg font-label text-label-sm">UPI</button>
+              <button type="button" class="min-h-[44px] rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">Cash</button>
+              <button type="button" class="min-h-[44px] rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">Due</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="mt-auto min-h-[44px] w-full rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Issue Token</button>
+      </section>
+
+      <!-- CENTER (42% -> col-span-5): Live Queue -->
+      <section aria-label="Live queue" class="lg:col-span-5 p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <div class="inline-flex items-center rounded-lg bg-light-surface border border-light-outline-variant p-gutter-xs">
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded bg-light-primary-container text-light-on-primary-container font-label text-label-sm">All (5)</button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant font-label text-label-sm">Dr. Sharma</button>
+            <button type="button" class="px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant font-label text-label-sm">Dr. Patel</button>
+          </div>
+          <span class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Avg wait 11m</span>
+        </div>
+
+        <!-- In Cabin Highlight Card -->
+        <div class="bg-light-surface border-2 border-light-primary rounded-xl p-gutter-md flex items-center justify-between" style="box-shadow: 0 1px 2px rgba(15,23,42,0.04);">
+          <div class="flex items-center gap-gutter-md">
+            <span class="font-mono font-semibold text-title-md text-light-primary tabular-nums">A-12</span>
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface">Ramesh Verma · 48M</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">In Cabin · Dr. Sharma</p>
+            </div>
+          </div>
+          <span class="px-gutter-sm py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">In Cabin</span>
+        </div>
+
+        <!-- Waiting List -->
+        <div class="bg-light-surface border border-light-outline-variant rounded-xl divide-y divide-light-outline-variant tabular-nums">
+          <div class="p-gutter-md flex items-center justify-between group hover:bg-light-surface-container-low">
+            <div class="flex items-center gap-gutter-md">
+              <span class="font-mono text-label-lg text-light-on-surface-variant">A-13</span>
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">Sunita Deshmukh · 58F</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Waiting 12m · Vitals &amp; UPI ready</p>
+              </div>
+            </div>
+            <button type="button" class="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:border-light-primary">Call Next</button>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between group hover:bg-light-surface-container-low">
+            <div class="flex items-center gap-gutter-md">
+              <span class="font-mono text-label-lg text-light-on-surface-variant">A-14</span>
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">Kabir Joshi · 8M</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Waiting 18m · Cash paid</p>
+              </div>
+            </div>
+            <button type="button" class="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:border-light-primary">Call Next</button>
+          </div>
+          <div class="p-gutter-md flex items-center justify-between group hover:bg-light-surface-container-low">
+            <div class="flex items-center gap-gutter-md">
+              <span class="font-mono text-label-lg text-light-on-surface-variant">A-15</span>
+              <div>
+                <p class="font-label text-label-lg text-light-on-surface">Vikram Rao · 41M</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant">Waiting 24m · Fee due</p>
+              </div>
+            </div>
+            <button type="button" class="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:border-light-primary">Call Next</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT (24% -> col-span-3): Ready to Print Tray -->
+      <section aria-label="Ready to print tray" class="lg:col-span-3 bg-light-surface border-l border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md">
+        <div class="flex items-center justify-between">
+          <h2 class="font-title text-title-md text-light-on-surface">Ready to Print</h2>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2</span>
+        </div>
+
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <div>
+            <p class="font-label text-label-lg text-light-on-surface">Meena Devi · 63F</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Signed 1m ago · 3 medicines</p>
+          </div>
+          <div class="grid grid-cols-2 gap-gutter-xs">
+            <button type="button" class="min-h-[40px] rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm">Print</button>
+            <button type="button" class="min-h-[40px] rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface">WhatsApp</button>
+          </div>
+        </div>
+
+        <div class="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+          <div>
+            <p class="font-label text-label-lg text-light-on-surface">Arjun Mehta · 29M</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Signed 6m ago · 2 medicines</p>
+          </div>
+          <div class="grid grid-cols-2 gap-gutter-xs">
+            <button type="button" class="min-h-[40px] rounded-lg bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm">Print</button>
+            <button type="button" class="min-h-[40px] rounded-lg border border-light-outline-variant bg-light-surface font-label text-label-sm text-light-on-surface">WhatsApp</button>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+
+</body></html>

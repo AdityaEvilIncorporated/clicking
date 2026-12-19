@@ -1,0 +1,210 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>C5 Online Booking &amp; Privacy Card — Clinic OS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'clinical-teal': '#0F766E',
+        'clinical-teal-hover': '#115E59',
+        'obsidian': '#0B1120',
+        'ai-indigo': '#4F46E5',
+        'ai-indigo-soft': '#EEF2FF',
+        'safety-green': '#15803D',
+        'on-safety-green': '#FFFFFF',
+        'safety-green-bg': '#DCFCE7',
+        'on-safety-green-bg': '#14532D',
+        'safety-amber': '#B45309',
+        'on-safety-amber': '#FFFFFF',
+        'safety-amber-bg': '#FEF3C7',
+        'on-safety-amber-bg': '#78350F',
+        'safety-red': '#B91C1C',
+        'on-safety-red': '#FFFFFF',
+        'safety-red-bg': '#FEE2E2',
+        'on-safety-red-bg': '#7F1D1D',
+        'light-primary': '#0F766E',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#CCFBF1',
+        'light-on-primary-container': '#115E59',
+        'light-secondary': '#4F46E5',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#EEF2FF',
+        'light-on-secondary-container': '#3730A3',
+        'light-background': '#F8FAFC',
+        'light-on-background': '#0F172A',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-error': '#B91C1C',
+        'light-on-error': '#FFFFFF',
+        'dark-primary': '#5EEAD4',
+        'dark-on-primary': '#042F2E',
+        'dark-primary-container': '#115E59',
+        'dark-on-primary-container': '#CCFBF1',
+        'dark-secondary': '#A5B4FC',
+        'dark-on-secondary': '#1E1B4B',
+        'dark-secondary-container': '#312E81',
+        'dark-on-secondary-container': '#E0E7FF',
+        'dark-background': '#0F172A',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#1E293B',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-container-low': '#0F172A',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#450A0A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'devanagari': ['"Noto Sans Devanagari"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
+        'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <style>[hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body min-h-[884px] flex flex-col max-w-[390px] mx-auto border-x border-light-outline-variant" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <header class="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between">
+    <span class="font-title text-title-md text-light-on-surface">Arogya Care Clinic</span>
+    <div class="inline-flex rounded bg-light-surface-container p-gutter-xs">
+      <button type="button" id="t-book" onclick="switchC5(&#39;book&#39;)" class="px-gutter-sm py-gutter-xs rounded-sm bg-light-surface font-label text-label-sm text-light-on-surface">Book</button>
+      <button type="button" id="t-priv" onclick="switchC5(&#39;priv&#39;)" class="px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm text-light-on-surface-variant">Privacy</button>
+    </div>
+  </header>
+
+  <!-- 3-Tap Online Booking -->
+  <main id="p-book" class="flex-1 p-gutter-lg flex flex-col gap-gutter-lg">
+    <div>
+      <h1 class="font-headline text-headline-md text-light-on-surface">Book Appointment</h1>
+      <p class="font-body text-body-sm text-light-on-surface-variant">Dr. Ananya Sharma · General Medicine</p>
+    </div>
+
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">1. Choose Date</span>
+      <div class="grid grid-cols-3 gap-gutter-sm tabular-nums">
+        <button type="button" class="min-h-[44px] rounded bg-light-primary text-light-on-primary font-label text-label-sm">Today, 19 Dec</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">Sun, 20 Dec</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">Mon, 21 Dec</button>
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">2. Choose Time Slot</span>
+      <div class="grid grid-cols-3 gap-gutter-sm tabular-nums">
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">11:30 AM</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-primary-container text-light-on-primary-container border border-light-primary font-label text-label-sm">12:00 PM</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">05:30 PM</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">06:00 PM</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">06:30 PM</button>
+        <button type="button" class="min-h-[44px] rounded bg-light-surface border border-light-outline-variant font-label text-label-sm">07:00 PM</button>
+      </div>
+    </div>
+
+    <label class="flex flex-col gap-gutter-xs">
+      <span class="font-label text-label-sm text-light-on-surface-variant">3. Your WhatsApp Number</span>
+      <input type="tel" placeholder="+91 98..." class="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums">
+    </label>
+
+    <button type="button" class="mt-auto min-h-[48px] w-full rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg">Confirm Booking</button>
+  </main>
+
+  <!-- Printable Bilingual Desk Consent Tent Card -->
+  <main id="p-priv" hidden class="flex-1 p-gutter-lg flex flex-col justify-center">
+    <div class="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+      <div class="border-b border-light-outline-variant pb-gutter-md">
+        <h1 class="font-headline text-headline-md text-light-on-surface">Patient Privacy Promise</h1>
+        <p class="font-devanagari text-devanagari-md text-light-on-surface-variant">रोगी गोपनीयता आश्वासन</p>
+      </div>
+      <ul class="flex flex-col gap-gutter-md font-body text-body-sm text-light-on-surface">
+        <li>• Consultation audio is automatically deleted within 5 minutes.<br><span class="font-devanagari text-devanagari-sm text-light-on-surface-variant">परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।</span></li>
+        <li>• All health records stay encrypted in India (Mumbai).<br><span class="font-devanagari text-devanagari-sm text-light-on-surface-variant">सभी स्वास्थ्य रिकॉर्ड भारत (मुंबई) में सुरक्षित रहते हैं।</span></li>
+        <li>• Your doctor always reviews and approves every prescription.<br><span class="font-devanagari text-devanagari-sm text-light-on-surface-variant">आपका डॉक्टर हमेशा हर पर्चे की जांच और स्वीकृति देता है।</span></li>
+      </ul>
+    </div>
+  </main>
+
+  <script>
+    function switchC5(tab) {
+      document.getElementById('p-book').hidden = tab !== 'book';
+      document.getElementById('p-priv').hidden = tab !== 'priv';
+      document.getElementById('t-book').className = tab === 'book'
+        ? 'px-gutter-sm py-gutter-xs rounded-sm bg-light-surface font-label text-label-sm text-light-on-surface'
+        : 'px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm text-light-on-surface-variant';
+      document.getElementById('t-priv').className = tab === 'priv'
+        ? 'px-gutter-sm py-gutter-xs rounded-sm bg-light-surface font-label text-label-sm text-light-on-surface'
+        : 'px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm text-light-on-surface-variant';
+    }
+  </script>
+
+
+</body></html>
