@@ -17,3 +17,8 @@ blob-report/
 evals-report.json
 # server-only API secrets (infra/oracle-docker, T-013)
 infra/oracle-docker/api.env
+evals/bakeoff/clips/*.webm
+evals/bakeoff/clips/*.ogg
+evals/bakeoff/clips/*.wav
+evals/bakeoff/clips/*.mp3
+evals/bakeoff/clips/*.m4a

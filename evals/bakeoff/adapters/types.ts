@@ -1,0 +1,22 @@
+import type { AudioMimeType, BakeoffCandidateId, TokenUsage } from '../types';
+
+export interface AudioExtractionInput {
+  caseId: string;
+  audioBytes: Uint8Array;
+  mimeType: AudioMimeType;
+  durationSeconds: number;
+  formulary: readonly string[];
+}
+
+export interface AudioExtractionResult {
+  rawDraft: unknown;
+  latencyMs: number;
+  usage: TokenUsage;
+}
+
+export interface AudioBakeoffAdapter {
+  readonly id: BakeoffCandidateId;
+  readonly label: string;
+  readonly network: boolean;
+  extractAudio(input: AudioExtractionInput): Promise<AudioExtractionResult>;
+}
