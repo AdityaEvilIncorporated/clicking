@@ -87,3 +87,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → T-001 was built and merged on the D-002 stack hours before plan v2 (D-009/D-010). It left `supabase/`, Wrangler/Workers in apps/api, Supabase env names and `data_region: 'ap-south-1'` in schemas. No Supabase SDK or CLI had been installed.
 → Don't restart merged work: add small follow-up tasks (T-001b scaffolding, T-014 schemas) and renumber the plan pack's decisions after the newest existing D-###.
 → Before applying a plan pack, grep the repo for the old stack's names (`supabase`, `wrangler`, `workers-types`, region strings) to size the cleanup.
+
+### L-020 Ruflo swarm does nothing in a CC cloud run
+→ `ruflo swarm start` only records a plan; real workers come from `claude -p` / `hive-mind spawn --claude`, and headless Claude Code isn't signed in inside the cloud container. A plugin installed mid-run also needs a restart to load. Its hooks/MCP launcher fall back to `npx …@latest`, and `hive-mind spawn` auto-skips permissions by default.
+→ NO-GO (T-002, ruflo 3.88.0 / ruflo-core 0.3.1). Use Claude Code's own subagents for in-task parallelism.
+→ Re-trial only on the Mac, pinned CLI installed globally, `--no-auto-permissions`, on a branch, and check `git status` for `.claude/`, `.claude-flow/`, `.swarm/` writes.

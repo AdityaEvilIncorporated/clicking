@@ -8,3 +8,4 @@
 2026-12-20 00:20 IST | HQ | T-004 | PR #2 reviewed, fixes pushed (D-007), squash-merged; T-002 and T-007 dispatched to CC
 2026-12-20 00:35 IST | HQ | plan-v2 | applied owner's plan v2 on hq/plan-v2 (D-009..D-012, T-001b, T-013, T-014)
 2026-12-20 00:28 IST | HQ | plan-v2 | PR #3 merged; T-001b and T-014 dispatched to CC
+2026-12-20 00:27 IST | CC | T-002 | Ruflo trial: NO-GO (swarm can't run in cloud; @latest fallbacks); +23 unit tests, dock-sdk lint fix; full suite green; PR opened into dev
