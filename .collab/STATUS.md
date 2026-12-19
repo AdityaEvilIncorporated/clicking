@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 00:31 IST by CC (rebased on plan v2; T-007 PR: eval harness and CI gate)
+updated: 2026-12-20 00:40 IST by AGY (T-003 packages/ui tokens, motion.css, lucide, states kit + /ui-kit demo rebased on dev)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -18,6 +18,9 @@ updated: 2026-12-20 00:31 IST by CC (rebased on plan v2; T-007 PR: eval harness 
 | Drizzle Kit | exact (T-005) | migrations in packages/db |
 | Zod | 4.6.7 (exact) | `@clinic-os/schemas`, and `@clinic-os/evals` (gold-case format) |
 | tsx | 4.23.16 (exact) | runs `evals/src/cli.ts` (Node can't load the extensionless TS imports, L-021) |
+| Tailwind CSS | 3.4.19 | PostCSS 8.5.35 + Autoprefixer 10.7.1; shared preset in `packages/ui/tailwind.config.ts` |
+| lucide-react | 1.94.0 | Bundled offline-safe SVG icons (zero Material Symbols CDN) |
+| @fontsource/* | 5.3.2 | Self-hosted `inter` + `source-code-pro` (Latin), lazy `noto-sans-devanagari` |
 
 ## Commands (exact list in docs/TESTING.md)
 - install: `pnpm install --frozen-lockfile`
@@ -31,6 +34,7 @@ updated: 2026-12-20 00:31 IST by CC (rebased on plan v2; T-007 PR: eval harness 
 | Zod contracts (`@clinic-os/schemas`) | WORKS (local, PR open) | 2026-12-20 | CC | 77 tests; RxDraft vs ApprovableRx null-dose gate, outbox events, dock manifest, entitlements |
 | Scribe eval harness (`evals/`) | WORKS (local, PR open) | 2026-12-20 | CC | 50 synthetic cases, 86 medicines; mock: F1 99.42%, 0% hallucinated doses; self-test proves gate fails; CI job `.github/workflows/evals.yml` on scribe paths. Vertex adapter UNTESTED live (needs owner's Vertex project) |
 | Apps hello pages (web, admin, public, api) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
+| `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (local) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
 
 ## Environments
 | Env | URL | Branch | State |

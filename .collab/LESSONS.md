@@ -102,3 +102,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Wrangler tries to send usage metrics; the cloud session's network policy blocks the host. Tests still pass.
 → Harmless. Set `WRANGLER_SEND_METRICS=false` (CI already does) to silence it.
 → Read the failing test's own error before blaming the proxy (L-010).
+
+### L-023 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
+→ Running `vite build apps/web` from the repo root caused Tailwind to look for `tailwind.config.*` and resolve relative `content` globs against `process.cwd()` (repo root) instead of `apps/web/`, throwing `The bg-light-background class does not exist` or warning `No utility classes were detected`.
+→ Pass an absolute `config` path via `fileURLToPath(new URL('./tailwind.config.ts', import.meta.url))` in `postcss.config.js`, and resolve `content` globs against `dirname(fileURLToPath(import.meta.url))` in `tailwind.config.ts`.
+→ Apply the same `import.meta.url` resolution pattern in every Vite app (`apps/web`, `apps/admin`, `apps/public`) so builds behave identically from any working directory (extends L-003).
