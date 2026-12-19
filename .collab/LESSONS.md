@@ -92,3 +92,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `ruflo swarm start` only records a plan; real workers come from `claude -p` / `hive-mind spawn --claude`, and headless Claude Code isn't signed in inside the cloud container. A plugin installed mid-run also needs a restart to load. Its hooks/MCP launcher fall back to `npx …@latest`, and `hive-mind spawn` auto-skips permissions by default.
 → NO-GO (T-002, ruflo 3.88.0 / ruflo-core 0.3.1). Use Claude Code's own subagents for in-task parallelism.
 → Re-trial only on the Mac, pinned CLI installed globally, `--no-auto-permissions`, on a branch, and check `git status` for `.claude/`, `.claude-flow/`, `.swarm/` writes.
+
+### L-021 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
+→ Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
+→ Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
+→ Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).

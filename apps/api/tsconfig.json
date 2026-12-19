@@ -2,7 +2,7 @@
   "extends": "@clinic-os/config/tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022"],
-    "types": ["@cloudflare/workers-types"]
+    "types": ["node"]
   },
   "include": ["src", "e2e"]
 }

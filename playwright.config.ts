@@ -5,7 +5,12 @@ const apps = [
   { name: 'web', port: 5173, cmd: 'pnpm --filter @clinic-os/app-web dev' },
   { name: 'admin', port: 5174, cmd: 'pnpm --filter @clinic-os/app-admin dev' },
   { name: 'public', port: 5175, cmd: 'pnpm --filter @clinic-os/app-public dev' },
-  { name: 'api', port: 8787, cmd: 'pnpm --filter @clinic-os/app-api dev' },
+  // api: build the same bundle the Docker image runs, then start it on Node.
+  {
+    name: 'api',
+    port: 8787,
+    cmd: 'pnpm --filter @clinic-os/app-api build && pnpm --filter @clinic-os/app-api start',
+  },
 ] as const;
 
 export default defineConfig({
@@ -23,6 +28,5 @@ export default defineConfig({
     url: `http://localhost:${a.port}/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
-    env: { WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' },
   })),
 });

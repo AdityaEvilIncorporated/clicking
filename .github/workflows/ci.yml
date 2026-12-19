@@ -16,7 +16,6 @@ permissions:
 env:
   CI: '1'
   NO_COLOR: '1'
-  WRANGLER_SEND_METRICS: 'false'
 
 jobs:
   checks:
@@ -58,3 +57,37 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Local Postgres 16 + Redis from docker-compose.dev.yml (T-001b). T-005's DB tests will run here.
+  dev-services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Postgres + Redis (waits for healthchecks)
+        run: docker compose -f docker-compose.dev.yml up -d --wait
+
+      - name: Check both services are healthy
+        run: |
+          for svc in postgres redis; do
+            id=$(docker compose -f docker-compose.dev.yml ps -q "$svc")
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+            echo "$svc: $state"
+            test "$state" = healthy
+          done
+          docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -tAc 'select version()' | grep 'PostgreSQL 16'
+          docker compose -f docker-compose.dev.yml exec -T redis redis-cli ping | grep PONG
+
+      - name: Build API Docker image
+        run: docker build -f apps/api/Dockerfile -t clinic-os-api:ci .
+
+      - name: API container answers /health
+        run: |
+          docker run -d --name api -p 127.0.0.1:8787:8787 clinic-os-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/health && exit 0; sleep 1; done
+          docker logs api; exit 1
+
+      - name: Stop services
+        if: always()
+        run: docker compose -f docker-compose.dev.yml down -v

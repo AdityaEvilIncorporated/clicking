@@ -19,6 +19,20 @@ pnpm e2e         # playwright: one smoke test per app (web 5173, admin 5174, pub
 ```
 One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
 
+## Local Postgres + Redis (dev only)
+Needs Docker with `docker compose`. Services bind to 127.0.0.1 only. The credentials in `docker-compose.dev.yml` are non-secret placeholders for a throwaway local DB.
+```bash
+docker compose -f docker-compose.dev.yml up -d --wait   # Postgres 16 on 127.0.0.1:5432, Redis on 127.0.0.1:6379
+docker compose -f docker-compose.dev.yml ps             # both should say (healthy)
+docker compose -f docker-compose.dev.yml down -v        # stop and wipe data
+```
+Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`. CI job `dev-services` starts the same stack and checks both are healthy.
+
+## API on Node / Docker
+- Dev with reload: `pnpm --filter @clinic-os/app-api dev` (tsx, http://127.0.0.1:8787).
+- Production bundle: `pnpm --filter @clinic-os/app-api build && pnpm --filter @clinic-os/app-api start`.
+- Image (multi-arch, from repo root): `docker build -f apps/api/Dockerfile -t clinic-os-api .` then `docker run --rm -p 127.0.0.1:8787:8787 clinic-os-api`. For Oracle A1: `docker buildx build --platform linux/arm64 -f apps/api/Dockerfile .`
+
 ## Other commands
 - `pnpm evals`: scribe eval gate (stub until T-007). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
 - `pnpm dock:new <id>`: dock generator (stub until T-006, exits 1).
@@ -28,5 +42,5 @@ One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
 
 ## Notes
 - E2E starts the dev servers itself. Locally it reuses a server already on the port (L-013); in CI it always starts fresh.
-- The API smoke test runs the real Worker locally with `wrangler dev` (workerd).
+- The API smoke test builds the API bundle (esbuild) and runs it on Node (`@hono/node-server`), the same file the Docker image runs.
 - Synthetic data only in tests and fixtures. No PII in test names.
