@@ -1,4 +1,4 @@
 {
   "extends": "@clinic-os/config/tsconfig.react.json",
-  "include": ["src", "e2e", "vite.config.ts"]
+  "include": ["src", "e2e", "vite.config.ts", "tailwind.config.ts"]
 }
