@@ -1,29 +1,36 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-19 by HQ (kit only, no code yet)
+updated: 2026-12-19 by CC (T-001: monorepo skeleton, tooling, CI)
 
-## Environment (pinned; T-001 fills in exact versions)
+## Environment (pinned)
 | Tool | Version | Notes |
 |---|---|---|
-| Node | 20 LTS or newer (exact in .nvmrc) | |
-| pnpm | exact in packageManager | lockfile committed |
-| TypeScript | exact | strict |
-| Playwright | exact x.y.z, no ^ | `pnpm exec playwright install --with-deps chromium` |
-| Supabase CLI | exact | local DB for tests |
-| Wrangler | exact | Cloudflare |
+| Node | 22.23.5 | `.nvmrc`; `engines` >=22.23.5 <23 |
+| pnpm | 10.28.0 | `packageManager`; one root `pnpm-lock.yaml` |
+| TypeScript | 6.0.3 | strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes (`packages/config/tsconfig.base.json`). Not 7.x: typescript-eslint 8.76 needs <6.1 |
+| ESLint | 10.17.0 | flat config from `packages/config/eslint`, typescript-eslint 8.76.0, rule `clinic-os/dock-isolation` |
+| Prettier | 3.10.3 | config `@clinic-os/config/prettier`; not a CI gate yet |
+| Vitest | 5.1.2 | one root run (`vitest.config.ts`) |
+| Playwright | 1.63.0 (exact) | `pnpm exec playwright install --with-deps chromium` |
+| Vite / React | 8.4.4 / 19.3.1 | apps web, admin, public (static build → Cloudflare Pages) |
+| Hono | 5.0.3 | apps/api on Workers |
+| Wrangler | 4.176.0 | `wrangler dev` for local API + e2e |
+| Supabase CLI | not installed | T-005 adds it |
 
-## Commands (T-001 fills these in docs/TESTING.md)
+## Commands (exact list in docs/TESTING.md)
 - install: `pnpm install --frozen-lockfile`
-- test (full): `pnpm test` · typecheck: `pnpm typecheck` · lint: `pnpm lint` · e2e: `pnpm e2e` · evals: `pnpm evals`
+- full: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
+- evals: `pnpm evals` (stub until T-007) · dock generator: `pnpm dock:new <id>` (stub until T-006, exits 1)
 
 ## Features
 | Feature | State | Last verified | By | Notes |
 |---|---|---|---|---|
-| Monorepo + CI | UNTESTED | — | — | T-001 |
+| Monorepo + CI | WORKS (local); CI first runs on the T-001 PR | 2026-12-19 | CC | typecheck, lint + dock-isolation fixture test, 14 unit tests, 4 e2e smoke tests pass locally |
+| Apps hello pages (web, admin, public, api) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 
 ## Environments
 | Env | URL | Branch | State |
 |---|---|---|---|
-| local | — | dev | — |
+| local | web :5173, admin :5174, public :5175, api :8787 | dev | works |
 | preview (CF Pages) | — | dev | not set up |
 | production | — | main | not set up |
 

@@ -62,3 +62,18 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-014 Secret exposed in chat
 → A dashboard token was pasted into a conversation.
 → Secrets go only in GitHub/cloud secrets or `.env`, entered by the owner. Rotate anything that leaks, at once.
+
+### L-015 pnpm 10 skips postinstall scripts (workerd, esbuild) → `wrangler dev` / vite can break
+→ pnpm 10 blocks dependency build scripts unless allowed ("Ignored build scripts: esbuild, workerd").
+→ List them under `onlyBuiltDependencies` in `pnpm-workspace.yaml` (committed), not via interactive `pnpm approve-builds`.
+→ When adding a dependency with a native/postinstall step, add it to that list in the same PR.
+
+### L-016 typescript-eslint config type doesn't match ESLint 10's `ESLint` API types
+→ `tseslint.config(...)` returns a ConfigArray whose `languageOptions` type lacks ESLint 10's index signature, so `new ESLint({ overrideConfig })` fails typecheck.
+→ Cast at the call site (`as unknown as ESLint.Options['overrideConfig']`); runtime is identical.
+→ Also: don't upgrade to TypeScript 7.x until typescript-eslint's peer range allows it (8.76 needs <6.1).
+
+### L-017 Lint-rule fixtures must not be linted by the main `eslint .` run
+→ The dock-isolation fixtures contain deliberate violations, so a plain `eslint .` would always fail.
+→ They live in `packages/config/eslint/fixtures/` (ignored in the shared config) and are linted by `dock-isolation.test.ts` with `cwd` = fixture folder, so `docks/` paths resolve as in the real repo.
+→ `pnpm lint` runs both. Add new fixtures there, never under the real `docks/`.
