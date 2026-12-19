@@ -1,6 +1,6 @@
 # Orchestrator lease
 
-holder: HQ
-since: 2026-12-19 23:30 IST
-expires: 2027-01-31 23:59 IST
-reason: initial setup
+holder: AGY
+since: 2026-12-20 01:22 IST
+expires: 2026-12-20 13:22 IST
+reason: Owner requested AGY take over orchestration from Claude HQ (preserving in-flight CC/AGY work)
