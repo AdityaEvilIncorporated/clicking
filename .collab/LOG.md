@@ -17,3 +17,4 @@
 2026-12-20 00:45 IST | HQ | T-007,T-014,T-001b | PRs #6, #5, #7 reviewed (fresh-clone full suites + CI green), merged; T-005 and T-013 dispatched
 2026-12-20 01:04 IST | CC | T-005 | packages/db: SQL migrations (23 tables, roles, forced RLS, has_dock, append-only audit, approved-Rx CHECK), Drizzle schema, withClinic; full suite green (160 unit, 4 e2e, evals passed, 161 DB tests); PR opened into dev
 2026-12-20 01:12 IST | HQ | T-005,T-008 | PR #9 reviewed (fresh-clone full suite + 161 DB tests + manual RLS probes), merged; T-008 locked tests added; D-014, D-015
+2026-12-20 01:10 IST | HQ | T-006,T-008 | PR #10 merged (T-008 locked tests); T-006 and T-008 dispatched to CC
