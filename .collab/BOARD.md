@@ -19,11 +19,11 @@
 - T-001b — Plan v2 follow-up to T-001: packages/db + infra/oracle-docker, Hono on Node/Docker, docker-compose.dev.yml — owner: cc — M — dispatched to CC 2026-12-20 00:30 IST
 - T-014 — schemas: allow Oracle India regions in clinic.data_region (locked-contract change) — owner: cc — S — dispatched to CC 2026-12-20 00:31 IST
 - T-003 — packages/ui: tokens, motion.css, lucide, states kit (s1) — owner: agy — L — claimed by AGY (agy/T-003-ui-kit)
-- T-002 — Ruflo trial (contained) — owner: cc — M — dispatched to CC cloud run 2026-12-20 00:20 IST
 - T-007 — Eval harness (50 synthetic Hinglish cases, CI gate) — owner: cc — M — dispatched to CC cloud run 2026-12-20 00:20 IST
 
 ## Review
 
 ## Done
+- T-002 — Ruflo trial — NO-GO (D-013); PR #4 squash-merged 2026-12-20 00:31 IST (+23 unit tests, dock-sdk lint fix)
 - T-004 — packages/schemas: Zod contracts — PR #2 squash-merged 2026-12-20 00:15 IST (HQ review fixes included; schemas now locked)
 - T-001 — Monorepo skeleton, tooling and CI — PR #1 squash-merged 2026-12-20 00:00 IST
