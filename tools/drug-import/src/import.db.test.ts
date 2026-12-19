@@ -34,8 +34,11 @@ describe('import', () => {
     expect(first).toMatchObject({ salts: data.salts.length, brands: data.brands.length });
     const again = await importDrugMaster(owner, data);
     expect(again.aliases).toBe(0);
-    const [n] =
-      await owner`SELECT count(*)::int AS n FROM drugs_master WHERE clinic_id IS NULL AND source = 'brand_csv'`;
+    // Other DB test files add their own global rows, so count only the sample's brands.
+    const names = data.brands.map((b) => b.brand_name);
+    const [n] = await owner`
+      SELECT count(*)::int AS n FROM drugs_master
+      WHERE clinic_id IS NULL AND source = 'brand_csv' AND brand_name IN ${owner(names)}`;
     expect(n?.n).toBe(data.brands.length);
     const [aug] = await owner`
       SELECT generic_salt, strength, schedule, drug_classes, jsonb_typeof(ingredients) AS t
