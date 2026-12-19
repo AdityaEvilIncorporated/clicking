@@ -1,0 +1,98 @@
+{
+  "id": "c018",
+  "synthetic": true,
+  "title": "Gastroenteritis with cricket chit-chat",
+  "specialty": "gastro",
+  "tags": ["routine", "chit-chat", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Kal ka match dekha? Kya batting thi."
+    },
+    {
+      "speaker": "patient",
+      "text": "Haan sir, maza aa gaya. Par raat se ulti aur dast ho rahe hain."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Norflox TZ ek goli din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ulti ho tab Ondem 4 ek goli chusna."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sporlac ek goli din mein teen baar, paanch din."
+    },
+    {
+      "speaker": "assistant",
+      "text": "Sir, next patient ka file rakh diya hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Khichdi, dahi chawal khao, bahar ka khana band."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Vomiting and loose motions since last night",
+        "source_quote": "raat se ulti aur dast ho rahe hain",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Light diet, avoid outside food",
+        "source_quote": "Khichdi, dahi chawal khao, bahar ka khana band"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Norflox TZ",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Norflox TZ ek goli din mein do baar, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Ondem 4",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "when vomiting, dissolve in mouth",
+        "source_quote": "Ulti ho tab Ondem 4 ek goli chusna",
+        "confidence": null
+      },
+      {
+        "brand": "Sporlac",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Sporlac ek goli din mein teen baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

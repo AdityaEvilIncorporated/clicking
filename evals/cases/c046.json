@@ -1,0 +1,66 @@
+{
+  "id": "c046",
+  "synthetic": true,
+  "title": "Urine infection, no fever (negation)",
+  "specialty": "gp",
+  "tags": ["negation"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Peshab mein jalan hai. Bukhar nahi hai, kamar mein dard bhi nahi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Norflox 400 ek goli din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Citralka syrup das ml paani mein din mein teen baar, paanch din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Burning urination",
+        "source_quote": "Peshab mein jalan hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Norflox 400",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Norflox 400 ek goli din mein do baar, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Citralka",
+        "generic_salt": null,
+        "dose": "10 ml",
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "in water",
+        "source_quote": "Citralka syrup das ml paani mein din mein teen baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

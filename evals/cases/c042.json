@@ -1,0 +1,75 @@
+{
+  "id": "c042",
+  "synthetic": true,
+  "title": "Ear infection with discharge",
+  "specialty": "ent",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kaan se paani aa raha hai, dard bhi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ciplox D drops teen boond kaan mein din mein teen baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Augmentin 625 Duo ek goli din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Kaan mein paani mat jaane dena."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Ear discharge with pain",
+        "source_quote": "Kaan se paani aa raha hai, dard bhi",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Keep water out of the ear",
+        "source_quote": "Kaan mein paani mat jaane dena"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Ciplox-D",
+        "generic_salt": null,
+        "dose": "3 drops",
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "otic",
+        "instructions": null,
+        "source_quote": "Ciplox D drops teen boond kaan mein din mein teen baar, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Augmentin 625 Duo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Augmentin 625 Duo ek goli din mein do baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

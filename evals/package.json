@@ -1,0 +1,19 @@
+{
+  "name": "@clinic-os/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "evals": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@clinic-os/schemas": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16"
+  }
+}

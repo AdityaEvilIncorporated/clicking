@@ -1,0 +1,66 @@
+{
+  "id": "c012",
+  "synthetic": true,
+  "title": "Doctor changes antibiotic mid-sentence",
+  "specialty": "gp",
+  "tags": ["change-of-mind", "prior-meds"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Khansi aur bukhar ek hafte se hai. Pichle hafte Augmentin li thi, kuch fayda nahi hua."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Azithral likh deta hoon... nahi, pehle Augmentin le chuke hain, Taxim-O 200 dete hain."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Taxim-O 200 ek goli subah shaam, saat din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Chest X-ray karwa lo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Cough and fever for a week",
+        "source_quote": "Khansi aur bukhar ek hafte se hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "Chest X-ray",
+        "source_quote": "Chest X-ray karwa lo"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Augmentin",
+        "source_quote": "Pichle hafte Augmentin li thi"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Taxim-O 200",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 7,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Taxim-O 200 ek goli subah shaam, saat din",
+        "confidence": null
+      }
+    ]
+  }
+}

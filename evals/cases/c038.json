@@ -1,0 +1,48 @@
+{
+  "id": "c038",
+  "synthetic": true,
+  "title": "Diabetic switched from Glycomet GP1 to GP2",
+  "specialty": "cardio-diabetes",
+  "tags": ["prior-meds", "change-of-mind"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Abhi main Glycomet GP1 subah le raha hoon."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sugar abhi bhi zyada hai. Glycomet GP1 band karo."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ab Glycomet GP2 ek goli subah khane se pehle, chalu rakhna."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Glycomet GP1",
+        "source_quote": "Abhi main Glycomet GP1 subah le raha hoon"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Glycomet GP2",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "before breakfast",
+        "source_quote": "Glycomet GP2 ek goli subah khane se pehle, chalu rakhna",
+        "confidence": null
+      }
+    ]
+  }
+}

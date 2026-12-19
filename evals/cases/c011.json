@@ -1,0 +1,79 @@
+{
+  "id": "c011",
+  "synthetic": true,
+  "title": "Fever with body ache, Dolo plus Sumo (paracetamol twice)",
+  "specialty": "gp",
+  "tags": ["fdc-duplicate"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Bukhar hai aur jodon mein bahut dard."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dolo 650 ek goli din mein teen baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Aur dard ke liye Sumo ek goli din mein do baar khane ke baad, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Teen din baad CBC aur dengue test karwana agar bukhar rahe."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Fever with joint pain",
+        "source_quote": "Bukhar hai aur jodon mein bahut dard",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "CBC",
+        "source_quote": "CBC aur dengue test karwana agar bukhar rahe"
+      },
+      {
+        "name": "Dengue test",
+        "source_quote": "CBC aur dengue test karwana agar bukhar rahe"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo 650 ek goli din mein teen baar, teen din",
+        "confidence": null
+      },
+      {
+        "brand": "Sumo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Sumo ek goli din mein do baar khane ke baad, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

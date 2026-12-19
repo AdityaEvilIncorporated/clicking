@@ -1,0 +1,76 @@
+{
+  "id": "c007",
+  "synthetic": true,
+  "title": "Antibiotic with unspoken duration",
+  "specialty": "gp",
+  "tags": ["unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Daant ke paas sujan hai, dard bahut hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Abscess lag raha hai. Augmentin 625 Duo ek goli din mein do baar khane ke baad."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dard ke liye Combiflam ek goli jab dard ho, din mein do se zyada nahi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dentist ko bhi dikha lena."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Painful swelling near tooth",
+        "source_quote": "Daant ke paas sujan hai, dard bahut hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Dental abscess",
+        "certainty": "provisional",
+        "source_quote": "Abscess lag raha hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "See a dentist",
+        "source_quote": "Dentist ko bhi dikha lena"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Augmentin 625 Duo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": null,
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Augmentin 625 Duo ek goli din mein do baar khane ke baad",
+        "confidence": null
+      },
+      {
+        "brand": "Combiflam",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "for pain, not more than twice a day",
+        "source_quote": "Combiflam ek goli jab dard ho, din mein do se zyada nahi",
+        "confidence": null
+      }
+    ]
+  }
+}

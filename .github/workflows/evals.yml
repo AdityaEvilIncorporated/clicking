@@ -1,0 +1,64 @@
+name: Scribe evals
+
+# Gate for scribe changes (AGENTS A3): 0% hallucinated doses, >= 92% drug F1.
+# Runs the mock adapter only: no network calls, no API keys. Live model runs are manual.
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - 'evals/**'
+      - 'packages/schemas/**'
+      - 'packages/station/src/scribe/**'
+      - 'apps/api/src/scribe/**'
+      - 'docks/*scribe*/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/evals.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'evals/**'
+      - 'packages/schemas/**'
+      - 'packages/station/src/scribe/**'
+      - 'apps/api/src/scribe/**'
+      - 'docks/*scribe*/**'
+      - '.github/workflows/evals.yml'
+
+concurrency:
+  group: evals-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  NO_COLOR: '1'
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Evals (gold check, gate self-test, mock adapter)
+        run: pnpm evals --json evals-report.json
+
+      - name: Upload eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-report
+          path: evals-report.json
+          if-no-files-found: ignore
+          retention-days: 7

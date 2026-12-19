@@ -1,0 +1,82 @@
+{
+  "id": "c030",
+  "synthetic": true,
+  "title": "Sinusitis, Augmentin and Montair misheard",
+  "specialty": "ent",
+  "tags": ["brand-mishearing"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Maathe mein bhaari pan, naak se peela paani."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sinusitis hai. Augmenting 625 Duo ek goli din mein do baar, saat din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Montare LC ek goli raat ko, saat din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Din mein do baar bhaap lena."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Heaviness in forehead with yellow nasal discharge",
+        "source_quote": "Maathe mein bhaari pan, naak se peela paani",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Sinusitis",
+        "certainty": "confirmed",
+        "source_quote": "Sinusitis hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Steam inhalation twice a day",
+        "source_quote": "Din mein do baar bhaap lena"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Augmentin 625 Duo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 7,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Augmenting 625 Duo ek goli din mein do baar, saat din",
+        "confidence": null
+      },
+      {
+        "brand": "Montair LC",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 7,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Montare LC ek goli raat ko, saat din",
+        "confidence": null
+      }
+    ]
+  }
+}

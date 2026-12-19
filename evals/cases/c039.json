@@ -1,0 +1,82 @@
+{
+  "id": "c039",
+  "synthetic": true,
+  "title": "Post-angioplasty medicines continued",
+  "specialty": "cardio-diabetes",
+  "tags": ["continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Stent ke baad sab theek hai. Dawaiyan wahi chalengi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ecosprin AV 75 ek capsule raat ko khane ke baad, continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Clopilet 75 ek goli dopahar ko, continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Metolar XR 25 ek goli subah, continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Lipid profile karwa ke teen mahine baad aana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "Lipid profile",
+        "source_quote": "Lipid profile karwa ke teen mahine baad aana"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 90,
+      "condition": null,
+      "source_quote": "Lipid profile karwa ke teen mahine baad aana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Ecosprin AV 75",
+        "generic_salt": null,
+        "dose": "1 capsule",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "after dinner",
+        "source_quote": "Ecosprin AV 75 ek capsule raat ko khane ke baad, continue",
+        "confidence": null
+      },
+      {
+        "brand": "Clopilet 75",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "afternoon",
+        "source_quote": "Clopilet 75 ek goli dopahar ko, continue",
+        "confidence": null
+      },
+      {
+        "brand": "Metolar XR 25",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "in the morning",
+        "source_quote": "Metolar XR 25 ek goli subah, continue",
+        "confidence": null
+      }
+    ]
+  }
+}

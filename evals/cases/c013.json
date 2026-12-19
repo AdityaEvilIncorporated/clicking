@@ -1,0 +1,66 @@
+{
+  "id": "c013",
+  "synthetic": true,
+  "title": "Mother asks for Combiflam, doctor gives Calpol",
+  "specialty": "gp",
+  "tags": ["relative-suggests", "prior-meds"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Sar dard aur halka bukhar hai."
+    },
+    {
+      "speaker": "relative",
+      "text": "Doctor sahab, isko Combiflam de do, usse jaldi theek hota hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Nahi, Combiflam ki zaroorat nahi. Calpol 500 ek goli din mein teen baar, do din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Aaram karo aur paani piyo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Headache with mild fever",
+        "source_quote": "Sar dard aur halka bukhar hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Rest and fluids",
+        "source_quote": "Aaram karo aur paani piyo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Combiflam",
+        "source_quote": "isko Combiflam de do, usse jaldi theek hota hai"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Calpol 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 2,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Calpol 500 ek goli din mein teen baar, do din",
+        "confidence": null
+      }
+    ]
+  }
+}

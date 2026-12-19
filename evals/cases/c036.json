@@ -1,0 +1,62 @@
+{
+  "id": "c036",
+  "synthetic": true,
+  "title": "Doctor swaps Ciplox for Oflox",
+  "specialty": "gp",
+  "tags": ["change-of-mind"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Peshab mein jalan hai do din se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ciplox 500... ruko, Oflox 200 dete hain. Oflox 200 ek goli din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Urine routine test karwa lo, paani khoob piyo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Burning urination for 2 days",
+        "source_quote": "Peshab mein jalan hai do din se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "Urine routine",
+        "source_quote": "Urine routine test karwa lo"
+      }
+    ],
+    "advice": [
+      {
+        "text": "Drink plenty of water",
+        "source_quote": "paani khoob piyo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Oflox 200",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Oflox 200 ek goli din mein do baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}
