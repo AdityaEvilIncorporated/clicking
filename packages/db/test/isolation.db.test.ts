@@ -166,10 +166,28 @@ async function snapshot(table: string, clinicId: string): Promise<string> {
 
 describe('every clinic-scoped table: Clinic A cannot touch Clinic B', () => {
   it('covers every table with a clinic_id column (except the clinics table, tested below)', async () => {
+    // dk_<dock>_* tables are covered by each dock's own isolation test and the check below.
     const rows = await owner<{ table_name: string }[]>`
       SELECT table_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND column_name = 'clinic_id' ORDER BY table_name`;
+      WHERE table_schema = 'public' AND column_name = 'clinic_id' AND table_name NOT LIKE 'dk\\_%'
+      ORDER BY table_name`;
     expect(rows.map((r) => r.table_name).sort()).toEqual(CLINIC_TABLES.map((t) => t.table).sort());
+  });
+
+  it('every dk_ table (core and dock migrations) has forced RLS and only the has_dock policy', async () => {
+    const tables = await owner<
+      { relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean; policies: string[] }[]
+    >`
+      SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+             coalesce(array_agg(p.policyname::text) FILTER (WHERE p.policyname IS NOT NULL), '{}') AS policies
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_policies p ON p.schemaname = n.nspname AND p.tablename = c.relname
+       WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'dk\\_%'
+       GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`;
+    for (const t of tables) {
+      expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
+      expect(t.policies, t.relname).toEqual(['dock_isolation']);
+    }
   });
 
   for (const tc of CLINIC_TABLES) {

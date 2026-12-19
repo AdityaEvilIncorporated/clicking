@@ -266,6 +266,7 @@ export const eventOutbox = pgTable('event_outbox', {
   published_at: tz('published_at'),
   attempts: integer('attempts').notNull().default(0),
   last_error: text('last_error'),
+  next_attempt_at: tz('next_attempt_at').notNull().defaultNow(),
 });
 
 export const auditLogs = pgTable('audit_logs', {

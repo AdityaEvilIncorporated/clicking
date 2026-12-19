@@ -4,6 +4,8 @@ export const DB_ROLES = {
   app: 'clinic_app',
   /** Better Auth's role: auth tables only. */
   auth: 'clinic_auth',
+  /** The event_outbox dispatcher (migration 0005): delivery columns of event_outbox only. */
+  outbox: 'clinic_outbox',
   /** NOLOGIN owner of the SECURITY DEFINER lookup helpers. */
   security: 'clinic_security',
 } as const;

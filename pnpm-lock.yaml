@@ -35,6 +35,9 @@ importers:
       prettier:
         specifier: 3.10.3
         version: 3.10.3
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 6.0.3
         version: 6.0.3
@@ -72,6 +75,21 @@ importers:
 
   apps/api:
     dependencies:
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/dock-hello-dock':
+        specifier: workspace:*
+        version: link:../../docks/hello-dock
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@5.0.3)
@@ -119,6 +137,15 @@ importers:
 
   apps/web:
     dependencies:
+      '@clinic-os/dock-hello-dock':
+        specifier: workspace:*
+        version: link:../../docks/hello-dock
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
       '@clinic-os/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -153,6 +180,46 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)
+
+  docks/hello-dock:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
 
   evals:
     dependencies:
@@ -204,10 +271,44 @@ importers:
         version: 4.23.16
 
   packages/dock-sdk:
+    dependencies:
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(postgres@3.4.11)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      postgres:
+        specifier: 3.4.11
+        version: 3.4.11
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
 
   packages/safety:
     devDependencies:
@@ -226,10 +327,41 @@ importers:
         version: link:../config
 
   packages/station:
+    dependencies:
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../db
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
     devDependencies:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/ui:
     dependencies:
@@ -271,6 +403,43 @@ importers:
         specifier: 3.4.19
         version: 3.4.19(tsx@4.23.16)
 
+  tools/dock-matrix-test:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      vite:
+        specifier: 8.4.4
+        version: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)
+
   tools/drug-import:
     dependencies:
       '@clinic-os/db':
@@ -292,6 +461,25 @@ importers:
       tsx:
         specifier: 4.23.16
         version: 4.23.16
+
+  tools/manifest-lint:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
 
 packages:
 

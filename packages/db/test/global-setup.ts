@@ -1,6 +1,6 @@
 import postgres from 'postgres';
 import { enableDevLogins, isLoopbackUrl } from '../src/dev';
-import { migrate } from '../src/migrate';
+import { migrateAll } from '../src/migrate';
 import { ADMIN_URL, OWNER_URL, TEST_DB_NAME } from './env';
 
 /** Recreates the throwaway test database, applies every migration and enables dev logins. */
@@ -17,7 +17,7 @@ export default async function setup(): Promise<void> {
   }
   const owner = postgres(OWNER_URL, { max: 1, onnotice: () => undefined });
   try {
-    await migrate(owner);
+    await migrateAll(owner);
     await enableDevLogins(owner, OWNER_URL);
   } finally {
     await owner.end();

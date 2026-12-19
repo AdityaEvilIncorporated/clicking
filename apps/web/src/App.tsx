@@ -1,15 +1,31 @@
+import { DockProvider, findDockRoute } from '@clinic-os/dock-sdk/react';
+import { StationShell } from '@clinic-os/station/web';
+import { webDocks } from './docks.gen';
+import { devEnabledDocks } from './dev-docks';
 import { UiKitPage } from './pages/UiKitPage';
 
 export interface AppProps {
   initialPath?: string;
+  /** Enabled dock ids. Until T-009 serves GET /api/docks, none (fail closed) outside dev. */
+  enabledDocks?: readonly string[];
 }
 
-export function App({ initialPath }: AppProps = {}) {
+export function App({ initialPath, enabledDocks }: AppProps = {}) {
   const pathname =
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
 
   if (pathname === '/ui-kit' || pathname.startsWith('/ui-kit/')) {
     return <UiKitPage />;
+  }
+
+  if (findDockRoute(webDocks, pathname)) {
+    return (
+      <DockProvider docks={webDocks} enabled={enabledDocks ?? devEnabledDocks()}>
+        <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">
+          <StationShell path={pathname} />
+        </div>
+      </DockProvider>
+    );
   }
 
   return (
