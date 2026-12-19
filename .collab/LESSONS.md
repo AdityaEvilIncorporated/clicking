@@ -112,3 +112,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → With `sql.unsafe(text, params)` / tagged templates, postgres.js serialises jsonb parameters itself. Passing `JSON.stringify(obj)` double-encodes it: the column gets `"{\"medications\":…}"` (jsonb_typeof = string). Negative tests that only checked "insert failed" (or SQLSTATE 23514) passed because a different CHECK (`jsonb_typeof = 'object'`) fired; the positive test exposed it.
 → Pass plain objects (or `sql.json(obj)`) for jsonb parameters, never pre-stringified JSON.
 → Negative DB tests assert the specific constraint name or message (e.g. `prescriptions_approved_rx_complete`), and every negative case has a matching positive case. For RLS tests, expect SQLSTATE 42501 with otherwise-valid rows, so a constraint error can't masquerade as a denial.
+
+### L-025 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
+→ Running `vite build apps/web` from the repo root caused Tailwind to look for `tailwind.config.*` and resolve relative `content` globs against `process.cwd()` (repo root) instead of `apps/web/`, throwing `The bg-light-background class does not exist` or warning `No utility classes were detected`.
+→ Pass an absolute `config` path via `fileURLToPath(new URL('./tailwind.config.ts', import.meta.url))` in `postcss.config.js`, and resolve `content` globs against `dirname(fileURLToPath(import.meta.url))` in `tailwind.config.ts`.
+→ Apply the same `import.meta.url` resolution pattern in every Vite app (`apps/web`, `apps/admin`, `apps/public`) so builds behave identically from any working directory (extends L-003).

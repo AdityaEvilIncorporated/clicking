@@ -1,0 +1,4 @@
+/* Loaded ONLY when Hindi is selected (strictly one language at a time) */
+@import '@fontsource/noto-sans-devanagari/devanagari-400.css';
+@import '@fontsource/noto-sans-devanagari/devanagari-500.css';
+@import '@fontsource/noto-sans-devanagari/devanagari-600.css';

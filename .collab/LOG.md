@@ -18,3 +18,6 @@
 2026-12-20 01:04 IST | CC | T-005 | packages/db: SQL migrations (23 tables, roles, forced RLS, has_dock, append-only audit, approved-Rx CHECK), Drizzle schema, withClinic; full suite green (160 unit, 4 e2e, evals passed, 161 DB tests); PR opened into dev
 2026-12-20 01:12 IST | HQ | T-005,T-008 | PR #9 reviewed (fresh-clone full suite + 161 DB tests + manual RLS probes), merged; T-008 locked tests added; D-014, D-015
 2026-12-20 01:10 IST | HQ | T-006,T-008 | PR #10 merged (T-008 locked tests); T-006 and T-008 dispatched to CC
+2026-12-20 00:40 IST | AGY | T-003 | packages/ui kit + /ui-kit demo + Stitch s1 browser check green after rebase on dev; PR opening into dev
+2026-12-20 00:40 IST | AGY | — | created collab-tick automation (30 min IST, disabled until enabled by owner); recorded in TOOLS.md
+2026-12-20 01:15 IST | HQ | T-003 | PR #8 reviewed (screenshots vs Stitch s1, full suite 174 unit + 8 e2e), merged; T-009 Ready for AGY
