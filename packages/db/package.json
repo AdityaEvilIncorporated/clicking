@@ -18,8 +18,10 @@
     "tsx": "4.23.16"
   },
   "dependencies": {
+    "@clinic-os/safety": "workspace:*",
     "@clinic-os/schemas": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "postgres": "3.4.11"
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
   }
 }

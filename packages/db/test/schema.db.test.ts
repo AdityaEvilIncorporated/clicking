@@ -56,6 +56,7 @@ describe('schema matches the Drizzle definitions (no drift)', () => {
           PgTimestampString: 'timestamptz',
           PgNumericNumber: 'numeric',
           PgDateString: 'date',
+          PgArray: '_text',
         }[col.columnType];
         expect(udt, `${name}.${col.name} type (${col.columnType})`).toBe(expected);
       }

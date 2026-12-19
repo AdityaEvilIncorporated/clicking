@@ -1,0 +1,15 @@
+{
+  "name": "@clinic-os/safety",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*"
+  }
+}

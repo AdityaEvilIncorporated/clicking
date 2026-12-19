@@ -44,6 +44,9 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Safety library branch coverage (>= 95%, T-008)
+        run: pnpm test:safety
+
       - name: Install Playwright Chromium (version from lockfile, L-001)
         run: pnpm exec playwright install --with-deps chromium
 

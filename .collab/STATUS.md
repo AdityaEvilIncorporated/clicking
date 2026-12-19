@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev)
+updated: 2026-12-20 by CC (T-008 PR: drug master, matcher, safety checks)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -9,7 +9,7 @@ updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev
 | TypeScript | 6.0.3 | strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes (`packages/config/tsconfig.base.json`). Not 7.x: typescript-eslint 8.76 needs <6.1 |
 | ESLint | 10.17.0 | flat config from `packages/config/eslint`, typescript-eslint 8.76.0, rule `clinic-os/dock-isolation` |
 | Prettier | 3.10.3 | config `@clinic-os/config/prettier`; not a CI gate yet |
-| Vitest | 5.1.2 | one root run (`vitest.config.ts`) |
+| Vitest | 5.1.2 | one root run (`vitest.config.ts`), includes `tests/locked/**`. `@vitest/coverage-v8` 5.1.2 for `pnpm test:safety` (≥ 95% branches on packages/safety, CI step) |
 | Playwright | 1.63.0 (exact) | `pnpm exec playwright install --with-deps chromium` |
 | Vite / React | 8.4.4 / 19.3.1 | apps web, admin, public (static build → Cloudflare Pages) |
 | Hono | 5.0.3 | apps/api on Node via `@hono/node-server` 2.1.13 |
@@ -28,6 +28,7 @@ updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev
 - install: `pnpm install --frozen-lockfile`
 - full: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
 - DB: `docker compose -f docker-compose.dev.yml up -d --wait && pnpm test:db` (recreates `clinic_os_test`); `pnpm --filter @clinic-os/db migrate|seed|dev-roles`
+- safety coverage: `pnpm test:safety` · drug master sample import: `pnpm --filter @clinic-os/drug-import run import`
 - evals: `pnpm evals` (gold check + gate self-test + mock adapter; live: `--adapter vertex`, manual, see evals/README.md) · dock generator: `pnpm dock:new <id>` (stub until T-006, exits 1)
 
 ## Features
@@ -40,6 +41,7 @@ updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev
 | Node API (`GET /`, `/health`) + Docker image | WORKS (merged, PR #7) | 2026-12-20 | CC | e2e runs the built bundle on Node; image built and `/health` healthy as non-root `node` user on amd64. arm64 build not run yet (no native deps) |
 | Local Postgres 16 + Redis (`docker-compose.dev.yml`) | WORKS (merged, PR #7) | 2026-12-20 | CC | `up -d --wait` → both healthy; CI job `dev-services` checks it. Dev-only placeholder credentials |
 | `@clinic-os/db` schema + RLS | WORKS (merged, PR #9; CI job) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security, `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Prod role logins + migrate step merged in T-013 (`infra/oracle-docker/scripts/sync-roles.sh`, `migrate.sh`) |
+| Drug master + matcher + safety checks (T-008) | WORKS (local, PR open) | 2026-12-20 | CC | `@clinic-os/safety` `runSafetyChecks` (allergy, duplicate salt, Schedule H1/X, max daily dose, paediatric weight): pure TS, locked tests pass, 100% branch coverage. Migration 0005: `salts`, `allergy_groups`, `doctor_formulary` (RLS), ingredients/classes/matcher keys on `drugs_master`. `matchDrug` (formulary → exact → pg_trgm → dmetaphone + aliases), `addCustomBrand`, `loadSafetyRules` in `@clinic-os/db`. `pnpm --filter @clinic-os/drug-import run import` loads **synthetic sample** CSVs only; real CDCI file + pharmacist-reviewed brand CSV and max-dose table still needed (owner). No HTTP route yet (needs T-009 auth) |
 | `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (merged, PR #8) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
 | Prod stack `infra/oracle-docker` (compose, bootstrap, runbook, backups) | WORKS (merged, PR #11; CI `oracle-stack` green) | 2026-12-20 | CC | `scripts/ci-check.sh` passes on amd64 + arm64 image build in CI: all healthy, no published ports, backend internal, T-005 migrations, clinic_app/clinic_auth via PgBouncer with SET LOCAL, Redis auth, WAL-G encrypted backups + restore drill PASS. UNTESTED on real Oracle VM/R2/Tunnel (awaits owner accounts) |
 

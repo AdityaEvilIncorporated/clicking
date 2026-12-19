@@ -1,0 +1,7 @@
+# SYNTHETIC SAMPLE for tests and local dev. NOT clinical guidance. The owner replaces it with
+# the curated, pharmacist-reviewed allergy map (D-015).
+allergen,covers
+Penicillin,penicillins
+NSAIDs,nsaids
+Sulfa,sulfonamides
+Cephalosporin,cephalosporins

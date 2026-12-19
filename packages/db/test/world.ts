@@ -24,6 +24,8 @@ export interface ClinicWorld {
   encounterId: string;
   prescriptionId: string;
   approvedPrescriptionId: string;
+  /** The clinic's own custom brand (drugs_master), also in its doctor's formulary. */
+  drugId: string;
 }
 
 export interface World {
@@ -52,6 +54,7 @@ async function makeClinic(o: Sql, tag: string, n: number): Promise<ClinicWorld> 
     encounterId: randomUUID(),
     prescriptionId: randomUUID(),
     approvedPrescriptionId: randomUUID(),
+    drugId: randomUUID(),
   };
   const slug = `test-${tag.toLowerCase()}-${c.clinicId.slice(0, 8)}`;
   await o`INSERT INTO clinics (id, name, slug, data_region)
@@ -87,8 +90,10 @@ async function makeClinic(o: Sql, tag: string, n: number): Promise<ClinicWorld> 
           VALUES (${c.clinicId}, 'tv-board', true, 'override', 'test')`;
   await o`INSERT INTO dock_requests (clinic_id, dock_id, requested_by)
           VALUES (${c.clinicId}, 'billing', ${c.ownerId})`;
-  await o`INSERT INTO drugs_master (clinic_id, brand_name, generic_salt, source)
-          VALUES (${c.clinicId}, ${`Testbrand ${tag}`}, 'testamol', 'custom')`;
+  await o`INSERT INTO drugs_master (id, clinic_id, brand_name, generic_salt, source)
+          VALUES (${c.drugId}, ${c.clinicId}, ${`Testbrand ${tag}`}, 'testamol', 'custom')`;
+  await o`INSERT INTO doctor_formulary (clinic_id, doctor_id, drug_id, use_count)
+          VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
   await o`INSERT INTO feature_flags (key, clinic_id, enabled)
           VALUES ('test.flag', ${c.clinicId}, true)`;
   return c;

@@ -1,0 +1,21 @@
+# SYNTHETIC SAMPLE for tests and local dev. Real brand names are used only as names; the
+# compositions, strengths and schedules here are TEST FIXTURES, not clinical guidance, and were
+# not taken from any pharmacy website (no scraping, AGENTS A1.4). The owner replaces this file
+# with the pharmacist-reviewed brand CSV. Aliases are made-up ASR mishearings, separated by |.
+brand_name,composition,dosage_form,schedule,manufacturer,aliases
+Dolo 650,Paracetamol 650 mg,tablet,OTC,,dholo|dollo
+Crocin Advance,Paracetamol 500 mg,tablet,OTC,,crosin|krosin
+Calpol 250,Paracetamol 250 mg/5 ml,syrup,OTC,,
+Combiflam,Ibuprofen 400 mg + Paracetamol 325 mg,tablet,H,,combi flam
+Brufen 400,Ibuprofen 400 mg,tablet,H,,
+Augmentin 625 Duo,Amoxicillin 500 mg + Clavulanic Acid 125 mg,tablet,H,,argument in|og men tin
+Azithral 500,Azithromycin 500 mg,tablet,H,,ajitral|ajit ral|azitrol
+Taxim-O 200,Cefixime 200 mg,tablet,H1,,
+Pan 40,Pantoprazole 40 mg,tablet,H,,
+Pan-D,Pantoprazole 40 mg + Domperidone 30 mg,capsule,H,,pandi|pan dee
+Telma 40,Telmisartan 40 mg,tablet,H,,
+Telma H,Telmisartan 40 mg + Hydrochlorothiazide 12.5 mg,tablet,H,,thelma h
+Glycomet 500,Metformin 500 mg,tablet,H,,
+Glycomet GP 2,Metformin 500 mg + Glimepiride 2 mg,tablet,H,,
+Cetzine,Cetirizine 10 mg,tablet,OTC,,
+Testbrand X,Testazepam 1 mg,tablet,X,,
