@@ -31,12 +31,18 @@ describe('ClinicSchema', () => {
     city: 'Testpur',
     state: null,
     timezone: 'Asia/Kolkata',
-    data_region: 'ap-south-1',
+    data_region: 'ap-mumbai-1',
     created_at: NOW,
   };
   it('accepts a Mumbai-region clinic', () => ok(ClinicSchema, clinic));
-  it('rejects a non-Mumbai data region', () =>
-    bad(ClinicSchema, { ...clinic, data_region: 'us-east-1' }));
+  it('accepts a Hyderabad-region clinic', () =>
+    ok(ClinicSchema, { ...clinic, data_region: 'ap-hyderabad-1' }));
+  it('rejects the old AWS region, a non-India region and an empty region', () => {
+    bad(ClinicSchema, { ...clinic, data_region: 'ap-south-1' });
+    bad(ClinicSchema, { ...clinic, data_region: 'us-east-1' });
+    bad(ClinicSchema, { ...clinic, data_region: '' });
+  });
+  it('rejects a missing data region', () => bad(ClinicSchema, omit(clinic, 'data_region')));
   it('rejects a bad slug, id or timestamp', () => {
     bad(ClinicSchema, { ...clinic, slug: 'Test Clinic' });
     bad(ClinicSchema, { ...clinic, id: 'clinic-1' });
