@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 by HQ (merged T-007 + T-001b)
+updated: 2026-12-20 by CC (T-005 PR: packages/db schema, RLS, DB tests)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -16,13 +16,14 @@ updated: 2026-12-20 by HQ (merged T-007 + T-001b)
 | API build | esbuild 0.28.2 / tsx 4.23.16 | `build` bundles `apps/api/dist/server.js` (no runtime node_modules); `dev` = `tsx watch` |
 | Wrangler | removed | not in the lockfile. Re-add only if a frontend needs it for Pages deploys |
 | Docker + docker compose | verified with Docker 29.9 / Compose v5.7 | `docker-compose.dev.yml`: `postgres:16.11-alpine` + `redis:7.4-alpine`, 127.0.0.1 only. API image: `apps/api/Dockerfile` (`node:22.23.5-bookworm-slim`, multi-stage, multi-arch) |
-| Drizzle Kit | exact (T-005) | migrations in packages/db |
+| Drizzle ORM / postgres.js | 0.45.4 / 3.4.11 (exact) | packages/db. Migrations are plain SQL (`packages/db/migrations`), no drizzle-kit (T-005 report). postgres.js 4.x not adopted yet |
 | Zod | 4.6.7 (exact) | `@clinic-os/schemas`, and `@clinic-os/evals` (gold-case format) |
 | tsx | 4.23.16 (exact) | runs `evals/src/cli.ts` (Node can't load the extensionless TS imports, L-021) |
 
 ## Commands (exact list in docs/TESTING.md)
 - install: `pnpm install --frozen-lockfile`
 - full: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
+- DB: `docker compose -f docker-compose.dev.yml up -d --wait && pnpm test:db` (recreates `clinic_os_test`); `pnpm --filter @clinic-os/db migrate|seed|dev-roles`
 - evals: `pnpm evals` (gold check + gate self-test + mock adapter; live: `--adapter vertex`, manual, see evals/README.md) · dock generator: `pnpm dock:new <id>` (stub until T-006, exits 1)
 
 ## Features
@@ -34,7 +35,7 @@ updated: 2026-12-20 by HQ (merged T-007 + T-001b)
 | Apps hello pages (web, admin, public) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 | Node API (`GET /`, `/health`) + Docker image | WORKS (local, PR open) | 2026-12-20 | CC | e2e runs the built bundle on Node; image built and `/health` healthy as non-root `node` user on amd64. arm64 build not run yet (no native deps) |
 | Local Postgres 16 + Redis (`docker-compose.dev.yml`) | WORKS (local, PR open) | 2026-12-20 | CC | `up -d --wait` → both healthy; CI job `dev-services` checks it. Dev-only placeholder credentials |
-| `@clinic-os/db` | PLACEHOLDER | 2026-12-20 | CC | constants + 2 tests; schema in T-005 |
+| `@clinic-os/db` schema + RLS | WORKS (local + CI job, PR open) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security, `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Not deployed; prod role logins wait for T-013 |
 
 ## Environments
 | Env | URL | Branch | State |

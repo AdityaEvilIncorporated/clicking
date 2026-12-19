@@ -16,8 +16,9 @@ pnpm typecheck   # tsc strict: root configs + every workspace package
 pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test
 pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/
 pnpm e2e         # playwright: one smoke test per app (web 5173, admin 5174, public 5175, api 8787)
+pnpm test:db     # Postgres 16 RLS/isolation tests (needs the dev compose stack, below)
 ```
-One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`
+One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
 
 ## Local Postgres + Redis (dev only)
 Needs Docker with `docker compose`. Services bind to 127.0.0.1 only. The credentials in `docker-compose.dev.yml` are non-secret placeholders for a throwaway local DB.
@@ -26,7 +27,16 @@ docker compose -f docker-compose.dev.yml up -d --wait   # Postgres 16 on 127.0.0
 docker compose -f docker-compose.dev.yml ps             # both should say (healthy)
 docker compose -f docker-compose.dev.yml down -v        # stop and wipe data
 ```
-Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`. CI job `dev-services` starts the same stack and checks both are healthy.
+Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`. CI job `dev-services` starts the same stack, checks both are healthy, migrates + seeds, and runs `pnpm test:db`.
+
+## Database tests (T-005)
+```bash
+docker compose -f docker-compose.dev.yml up -d --wait
+pnpm test:db                              # vitest.db.config.ts: *.db.test.ts only
+pnpm --filter @clinic-os/db migrate       # apply migrations to clinic_os_dev (idempotent)
+pnpm --filter @clinic-os/db seed          # synthetic seed
+```
+`pnpm test:db` drops and recreates the throwaway `clinic_os_test` database (loopback only), applies every migration, gives `clinic_app`/`clinic_auth` the dev placeholder login, then runs the cross-clinic isolation, role-escape, has_dock, audit-log and schema-drift tests. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
 
 ## API on Node / Docker
 - Dev with reload: `pnpm --filter @clinic-os/app-api dev` (tsx, http://127.0.0.1:8787).

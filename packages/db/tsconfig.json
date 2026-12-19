@@ -1,4 +1,5 @@
 {
   "extends": "@clinic-os/config/tsconfig.base.json",
-  "include": ["src"]
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src", "test"]
 }

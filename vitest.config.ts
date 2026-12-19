@@ -4,7 +4,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['{apps,packages,docks,tools,evals}/**/*.test.{ts,tsx}'],
-    exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/fixtures/**'],
+    // *.db.test.ts need Postgres: `pnpm test:db` (vitest.db.config.ts).
+    exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/fixtures/**', '**/*.db.test.ts'],
     environment: 'node',
   },
 });
