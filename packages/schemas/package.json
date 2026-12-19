@@ -11,5 +11,8 @@
   },
   "devDependencies": {
     "@clinic-os/config": "workspace:*"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
   }
 }

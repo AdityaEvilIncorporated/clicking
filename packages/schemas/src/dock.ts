@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import {
+  CapabilityNameSchema,
+  DockIdSchema,
+  NonEmptyStringSchema,
+  TimestampSchema,
+  UuidSchema,
+} from './common';
+import { EventTypeSchema } from './events';
+
+const semver = z.string().regex(/^\d+\.\d+\.\d+$/, 'version must be semver x.y.z');
+const routePath = z
+  .string()
+  .regex(/^\/[a-z0-9\-/:]*$/, 'route must start with / and be lower-case');
+const meterKey = z.string().regex(/^[a-z][a-z0-9_]*$/, 'meter key must be lower_snake');
+
+export const DockTierSchema = z.enum(['mvp', 'v1', 'v2', 'shell']);
+
+/**
+ * `docks/<id>/manifest.ts` exports one of these. Routes, sidebar items, slots and tables are
+ * declared here, never hand-wired (AGENTS A1.1). Tables must be `dk_<dock_id_with_underscores>_*`.
+ */
+export const DockManifestSchema = z
+  .strictObject({
+    id: DockIdSchema,
+    name: NonEmptyStringSchema,
+    version: semver,
+    tier: DockTierSchema,
+    description: NonEmptyStringSchema,
+    routes: z.array(z.strictObject({ path: routePath, title: NonEmptyStringSchema })),
+    sidebar: z.array(
+      z.strictObject({
+        label: NonEmptyStringSchema,
+        path: routePath,
+        /** lucide-react icon name, e.g. "users" (AGENTS A2: bundled icons only). */
+        icon: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'icon must be a lucide kebab-case name'),
+      }),
+    ),
+    /** Named UI slots this dock fills, e.g. "consult.right-pane". */
+    slots: z.array(
+      z
+        .string()
+        .regex(/^[a-z]+(\.[a-z][a-z0-9-]*)+$/, 'slot must be dotted, e.g. consult.right-pane'),
+    ),
+    capabilities: z.strictObject({
+      provides: z.array(CapabilityNameSchema),
+      requires: z.array(CapabilityNameSchema),
+    }),
+    events: z.strictObject({
+      emits: z.array(EventTypeSchema),
+      consumes: z.array(EventTypeSchema),
+    }),
+    tables: z.array(z.string()),
+    meters: z.array(
+      z.strictObject({ key: meterKey, label: NonEmptyStringSchema, unit: NonEmptyStringSchema }),
+    ),
+  })
+  .superRefine((m, ctx) => {
+    const prefix = `dk_${m.id.replaceAll('-', '_')}_`;
+    m.tables.forEach((t, i) => {
+      if (!t.startsWith(prefix) || !/^[a-z0-9_]+$/.test(t) || t.length === prefix.length) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `table must be named ${prefix}<name>`,
+          path: ['tables', i],
+        });
+      }
+    });
+    const routes = new Set(m.routes.map((r) => r.path));
+    m.sidebar.forEach((s, i) => {
+      if (!routes.has(s.path)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'sidebar item must point at one of the dock routes',
+          path: ['sidebar', i, 'path'],
+        });
+      }
+    });
+  });
+export type DockManifest = z.infer<typeof DockManifestSchema>;
+
+/**
+ * Resolved entitlement for one clinic and dock, as returned by packages/dock-sdk.
+ * App code asks the SDK; it never branches on plan names.
+ */
+export const EntitlementSchema = z
+  .strictObject({
+    clinic_id: UuidSchema,
+    dock_id: DockIdSchema,
+    enabled: z.boolean(),
+    source: z.enum(['plan', 'override', 'trial']),
+    meters: z.array(
+      z.strictObject({
+        key: meterKey,
+        period: z.literal('month'),
+        /** null = unlimited. */
+        limit: z.number().int().min(0).nullable(),
+        used: z.number().int().min(0),
+      }),
+    ),
+    expires_at: TimestampSchema.nullable(),
+  })
+  .refine((e) => e.source !== 'trial' || e.expires_at !== null, {
+    message: 'a trial entitlement needs expires_at',
+    path: ['expires_at'],
+  });
+export type Entitlement = z.infer<typeof EntitlementSchema>;
