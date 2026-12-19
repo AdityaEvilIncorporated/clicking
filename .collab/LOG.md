@@ -28,3 +28,4 @@
 - 2026-12-20 02:22 IST HQ: lease back (D-021). PLAN.md stack/milestones updated to D-018 (#14 closed as duplicate of #13). T-015 dispatched to CC; T-016/T-017 follow when T-015 merges.
 
 2026-12-20 02:22 IST | AGY | — | acknowledged HQ plan v3 + lease handback (D-018..D-021); archived msg; continuing as worker (PR #12 sync + finishing T-009)
+2026-12-20 02:31 IST | CC | T-006 | dock-sdk + station ports, clinic_outbox role (0005), pnpm dock:new + hello-dock, manifest-lint, dock matrix; full checks green; PR into dev

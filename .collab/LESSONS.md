@@ -131,3 +131,19 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → The session's network policy blocks Debian mirrors, and auto mode refuses to execute a freshly downloaded release binary on the host. GitHub release downloads and Docker Hub pulls do work.
 → Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
 → Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.
+
+### L-029 RLS: a SELECT policy that hides "done" rows blocks the UPDATE that marks them done
+→ Symptom: `clinic_outbox` could claim an event (`FOR UPDATE SKIP LOCKED`) but `UPDATE ... SET published_at = now()` failed with "new row violates row-level security policy for table event_outbox".
+→ Cause: when an UPDATE also needs SELECT rights (a WHERE clause), Postgres checks the *new* row against the SELECT policy too. `USING (published_at IS NULL)` on SELECT therefore rejects setting `published_at`.
+→ Fix: keep the SELECT policy broad (`USING (true)`, payloads are ids only) and put the "undelivered only" rule on the UPDATE policy's USING. Column grants stop it rewriting payloads.
+→ Prevent: for any state-machine column, test the transition itself as the narrow role, not only the reads.
+
+### L-030 DB test that lists "every table with clinic_id" breaks when docks add dk_ tables
+→ `isolation.db.test.ts` compared all `clinic_id` tables to a fixed list. Dock migrations (now applied by `migrateAll` in the test setup) and the throwaway table in `docks.db.test.ts` added `dk_*` tables, so the result depended on file order.
+→ Exclude `dk\_%` from that list (each dock has its own isolation test) and add one structural test: every `dk_` table has forced RLS and exactly the `dock_isolation` policy.
+
+### L-031 Small traps hit while building the dock SDK (T-006)
+→ Hono: a sub-app route `/` mounted at `/api/d/x` answers `/api/d/x`, not `/api/d/x/` (strict trailing slash). Request the bare path in tests.
+→ Strict Zod schemas (`OutboxEventSchema`) reject extra DB columns: build the object field by field from the row instead of spreading it (`attempts` broke parsing).
+→ Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
+→ Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.

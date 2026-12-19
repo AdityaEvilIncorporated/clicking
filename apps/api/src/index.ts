@@ -15,6 +15,8 @@ export interface CreateAppOptions {
   entitlements?: EntitlementSource;
   /** Sets c.var.clinic. The real one is Better Auth (T-009); tests inject their own. */
   auth?: MiddlewareHandler<DockEnv>;
+  /** clinic_app's connection URL. Defaults to process.env.DATABASE_URL where `process` exists. */
+  databaseUrl?: string;
 }
 
 /**
@@ -27,7 +29,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<DockEnv> {
   app.get('/health', (c) => c.json({ ok: true }));
 
   if (opts.auth) app.use('/api/*', opts.auth);
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl =
+    opts.databaseUrl ?? (typeof process !== 'undefined' ? process.env.DATABASE_URL : undefined);
   const handle = !opts.entitlements && databaseUrl ? createDb(databaseUrl) : null;
   const entitlements =
     opts.entitlements ??
