@@ -1,0 +1,45 @@
+{
+  "chief_complaints": [],
+  "diagnosis": [],
+  "investigations": [
+    {
+      "name": "Dating scan",
+      "source_quote": "Ek dating scan karwa lena"
+    }
+  ],
+  "advice": [],
+  "prior_meds_mentioned_not_prescribed": [],
+  "follow_up": {
+    "after_days": 30,
+    "condition": null,
+    "source_quote": "Ek mahine baad aana"
+  },
+  "audio_quality": "ok",
+  "medications": [
+    {
+      "brand": "Folvite 5",
+      "generic_salt": null,
+      "dose": "1 tablet",
+      "frequency": "OD",
+      "duration": {
+        "value": 3,
+        "unit": "months"
+      },
+      "route": "oral",
+      "instructions": null,
+      "source_quote": "Folvite 5 ek goli roz, teen mahine",
+      "confidence": 0.9
+    },
+    {
+      "brand": "Shelcal 500",
+      "generic_salt": null,
+      "dose": "1 tablet",
+      "frequency": "BD",
+      "duration": null,
+      "route": "oral",
+      "instructions": "after food",
+      "source_quote": "Shelcal 500 ek goli din mein do baar khane ke baad, teen mahine",
+      "confidence": 0.9
+    }
+  ]
+}

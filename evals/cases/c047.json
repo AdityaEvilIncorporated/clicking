@@ -1,0 +1,71 @@
+{
+  "id": "c047",
+  "synthetic": true,
+  "title": "Child with cough, mother gave Benadryl",
+  "specialty": "pediatrics",
+  "tags": ["pediatric", "prior-meds"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Isko raat ko khansi bahut aati hai. Ghar pe Benadryl diya tha."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Montek LC Kid ek goli raat ko sone se pehle, saat din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Wikoryl syrup paanch ml din mein teen baar, teen din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Night cough",
+        "source_quote": "Isko raat ko khansi bahut aati hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Benadryl",
+        "source_quote": "Ghar pe Benadryl diya tha"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Montek LC Kid",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "HS",
+        "duration": {
+          "value": 7,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "at bedtime",
+        "source_quote": "Montek LC Kid ek goli raat ko sone se pehle, saat din",
+        "confidence": null
+      },
+      {
+        "brand": "Wikoryl",
+        "generic_salt": null,
+        "dose": "5 ml",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Wikoryl syrup paanch ml din mein teen baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

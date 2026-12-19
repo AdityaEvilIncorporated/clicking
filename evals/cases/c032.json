@@ -1,0 +1,53 @@
+{
+  "id": "c032",
+  "synthetic": true,
+  "title": "Thyroid and calcium, names misheard",
+  "specialty": "gp",
+  "tags": ["brand-mishearing", "continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Thyro norm fifty ek goli subah khali pet, chalu rakho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Shell cal five hundred ek goli raat ko khane ke baad, teen mahine."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Thyronorm 50",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Thyro norm fifty ek goli subah khali pet, chalu rakho",
+        "confidence": null
+      },
+      {
+        "brand": "Shelcal 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 3,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": "after dinner",
+        "source_quote": "Shell cal five hundred ek goli raat ko khane ke baad, teen mahine",
+        "confidence": null
+      }
+    ]
+  }
+}

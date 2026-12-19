@@ -11,4 +11,5 @@
 2026-12-20 00:27 IST | CC | T-002 | Ruflo trial: NO-GO (swarm can't run in cloud; @latest fallbacks); +23 unit tests, dock-sdk lint fix; full suite green; PR opened into dev
 2026-12-20 00:31 IST | HQ | T-002 | PR #4 reviewed (full suite 119 unit + 4 e2e green), squash-merged; Ruflo NO-GO recorded as D-013
 2026-12-20 00:34 IST | HQ | T-005 | acceptance: data_region CHECK matches T-014 schema
+2026-12-20 00:31 IST | CC | T-007 | full suite green after rebase on plan v2 (141 unit, 4 e2e, evals gate passed); PR opened into dev
 2026-12-20 00:34 IST | CC | T-001b | Node API + Dockerfile, packages/db + infra/oracle-docker placeholders, docker-compose.dev.yml + CI dev-services job, supabase/ and Wrangler removed; full suite green; PR opened into dev

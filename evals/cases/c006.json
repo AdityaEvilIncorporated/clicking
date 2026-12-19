@@ -1,0 +1,68 @@
+{
+  "id": "c006",
+  "synthetic": true,
+  "title": "New diabetic, metformin without dose",
+  "specialty": "cardio-diabetes",
+  "tags": ["unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Aapka sugar 210 fasting hai, diabetes hai."
+    },
+    {
+      "speaker": "patient",
+      "text": "Dawai shuru karni padegi kya?"
+    },
+    {
+      "speaker": "doctor",
+      "text": "Haan, Glycomet de do inko. Aur HbA1c aur lipid profile karwa lena."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Meetha band, chawal kam."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [
+      {
+        "text": "Diabetes",
+        "certainty": "confirmed",
+        "source_quote": "diabetes hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [
+      {
+        "name": "HbA1c",
+        "source_quote": "HbA1c aur lipid profile karwa lena"
+      },
+      {
+        "name": "Lipid profile",
+        "source_quote": "HbA1c aur lipid profile karwa lena"
+      }
+    ],
+    "advice": [
+      {
+        "text": "Avoid sweets, reduce rice",
+        "source_quote": "Meetha band, chawal kam"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Glycomet",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": null,
+        "duration": null,
+        "route": null,
+        "instructions": null,
+        "source_quote": "Glycomet de do inko",
+        "confidence": null
+      }
+    ]
+  }
+}

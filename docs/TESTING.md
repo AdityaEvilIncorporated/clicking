@@ -34,7 +34,7 @@ Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_de
 - Image (multi-arch, from repo root): `docker build -f apps/api/Dockerfile -t clinic-os-api .` then `docker run --rm -p 127.0.0.1:8787:8787 clinic-os-api`. For Oracle A1: `docker buildx build --platform linux/arm64 -f apps/api/Dockerfile .`
 
 ## Other commands
-- `pnpm evals`: scribe eval gate (stub until T-007). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
+- `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
 - `pnpm dock:new <id>`: dock generator (stub until T-006, exits 1).
 - `pnpm format` / `pnpm format:check`: Prettier (not a CI gate yet).
 - Run one app: `pnpm --filter @clinic-os/app-web dev` (or `app-admin`, `app-public`, `app-api`).

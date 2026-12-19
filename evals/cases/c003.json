@@ -1,0 +1,104 @@
+{
+  "id": "c003",
+  "synthetic": true,
+  "title": "Cough and cold with throat infection",
+  "specialty": "gp",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Gale mein kharash hai, khansi hai, naak beh rahi hai, paanch din se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Throat red hai, tonsils thode swollen. Pharyngitis hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Azithral 500 ek goli roz ek baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ascoril LS syrup paanch ml din mein teen baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Montair LC ek goli raat ko sone se pehle, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Garam paani se garare karo din mein do baar."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Sore throat, cough and running nose for 5 days",
+        "source_quote": "Gale mein kharash hai, khansi hai, naak beh rahi hai, paanch din se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Pharyngitis",
+        "certainty": "confirmed",
+        "source_quote": "Pharyngitis hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Warm saline gargles twice a day",
+        "source_quote": "Garam paani se garare karo din mein do baar"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Azithral 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Azithral 500 ek goli roz ek baar, teen din",
+        "confidence": null
+      },
+      {
+        "brand": "Ascoril LS",
+        "generic_salt": null,
+        "dose": "5 ml",
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Ascoril LS syrup paanch ml din mein teen baar, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Montair LC",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "HS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "at bedtime",
+        "source_quote": "Montair LC ek goli raat ko sone se pehle, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

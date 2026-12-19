@@ -1,0 +1,87 @@
+{
+  "id": "c019",
+  "synthetic": true,
+  "title": "Asthma, inhalers",
+  "specialty": "gp",
+  "tags": ["routine", "continue-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Raat ko saans phoolti hai, seeti jaisi awaaz aati hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Asthalin inhaler do puff jab saans phoole."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Foracort 200 inhaler do puff subah shaam, roz, band nahi karna."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Montair LC ek goli raat ko, ek mahina."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Inhaler ke baad kulla karna."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Breathlessness and wheeze at night",
+        "source_quote": "Raat ko saans phoolti hai, seeti jaisi awaaz aati hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Rinse mouth after inhaler",
+        "source_quote": "Inhaler ke baad kulla karna"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Asthalin",
+        "generic_salt": null,
+        "dose": "2 puffs",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "inhalation",
+        "instructions": "when breathless",
+        "source_quote": "Asthalin inhaler do puff jab saans phoole",
+        "confidence": null
+      },
+      {
+        "brand": "Foracort 200",
+        "generic_salt": null,
+        "dose": "2 puffs",
+        "frequency": "BD",
+        "duration": "CONTINUE",
+        "route": "inhalation",
+        "instructions": null,
+        "source_quote": "Foracort 200 inhaler do puff subah shaam, roz, band nahi karna",
+        "confidence": null
+      },
+      {
+        "brand": "Montair LC",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Montair LC ek goli raat ko, ek mahina",
+        "confidence": null
+      }
+    ]
+  }
+}

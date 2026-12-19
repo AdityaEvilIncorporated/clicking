@@ -1,0 +1,54 @@
+{
+  "id": "c031",
+  "synthetic": true,
+  "title": "Diabetes with BP, Glycomet and Telma misheard",
+  "specialty": "cardio-diabetes",
+  "tags": ["brand-mishearing", "continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Sugar aur BP dono thode high hain."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Glycomet GP do ek goli subah nashte se pehle, chalu rakhna."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Telma etch ek goli subah, continue."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Glycomet GP2",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "before breakfast",
+        "source_quote": "Glycomet GP do ek goli subah nashte se pehle, chalu rakhna",
+        "confidence": null
+      },
+      {
+        "brand": "Telma H",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "in the morning",
+        "source_quote": "Telma etch ek goli subah, continue",
+        "confidence": null
+      }
+    ]
+  }
+}

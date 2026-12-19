@@ -1,0 +1,50 @@
+{
+  "id": "c037",
+  "synthetic": true,
+  "title": "Viral cold, advice only",
+  "specialty": "gp",
+  "tags": ["advice-only"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Halka zukaam hai, kal se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Koi dawai ki zaroorat nahi hai. Bhaap lo din mein do baar aur garam paani piyo."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Teen din mein theek na ho toh aana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Mild cold since yesterday",
+        "source_quote": "Halka zukaam hai, kal se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Steam inhalation twice a day",
+        "source_quote": "Bhaap lo din mein do baar"
+      },
+      {
+        "text": "Drink warm water",
+        "source_quote": "garam paani piyo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 3,
+      "condition": "if not better",
+      "source_quote": "Teen din mein theek na ho toh aana"
+    },
+    "audio_quality": "ok",
+    "medications": []
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "id": "c017",
+  "synthetic": true,
+  "title": "Ringworm, cream with no instructions",
+  "specialty": "derm",
+  "tags": ["unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kamar pe gol gol daag hain, khujli hoti hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Lulifin cream lagao."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Khujli ke liye Allegra 120 ek goli raat ko, das din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Itchy ring-shaped patches on back",
+        "source_quote": "Kamar pe gol gol daag hain, khujli hoti hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Lulifin",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": null,
+        "duration": null,
+        "route": "topical",
+        "instructions": null,
+        "source_quote": "Lulifin cream lagao",
+        "confidence": null
+      },
+      {
+        "brand": "Allegra 120",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 10,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Allegra 120 ek goli raat ko, das din",
+        "confidence": null
+      }
+    ]
+  }
+}

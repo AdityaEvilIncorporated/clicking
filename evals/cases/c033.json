@@ -1,0 +1,66 @@
+{
+  "id": "c033",
+  "synthetic": true,
+  "title": "Back pain and chest infection, names misheard",
+  "specialty": "gp",
+  "tags": ["brand-mishearing"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Khansi bhi hai aur kamar mein dard bhi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Azi thral 500 ek goli roz, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Zero doll SP ek goli din mein do baar khane ke baad, teen din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Cough and back pain",
+        "source_quote": "Khansi bhi hai aur kamar mein dard bhi",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Azithral 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Azi thral 500 ek goli roz, teen din",
+        "confidence": null
+      },
+      {
+        "brand": "Zerodol SP",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Zero doll SP ek goli din mein do baar khane ke baad, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

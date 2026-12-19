@@ -1,0 +1,57 @@
+{
+  "id": "c025",
+  "synthetic": true,
+  "title": "Period pain",
+  "specialty": "obgyn",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Har mahine periods mein pet ke neeche bahut dard hota hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Meftal Spas ek goli dard ho tab, din mein teen tak, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Garam paani ki thaili se sikai karo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Lower abdominal pain during periods",
+        "source_quote": "Har mahine periods mein pet ke neeche bahut dard hota hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Hot water bag",
+        "source_quote": "Garam paani ki thaili se sikai karo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Meftal Spas",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "when in pain, up to 3 a day",
+        "source_quote": "Meftal Spas ek goli dard ho tab, din mein teen tak, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

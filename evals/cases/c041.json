@@ -1,0 +1,66 @@
+{
+  "id": "c041",
+  "synthetic": true,
+  "title": "Blocked nose, nasal spray and Sinarest",
+  "specialty": "ent",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Naak band hai, sar bhaari hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Otrivin spray ek ek spray dono naak mein din mein do baar, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sinarest ek goli din mein teen baar, teen din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Blocked nose, heavy head",
+        "source_quote": "Naak band hai, sar bhaari hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Otrivin",
+        "generic_salt": null,
+        "dose": "1 spray each nostril",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "nasal",
+        "instructions": null,
+        "source_quote": "Otrivin spray ek ek spray dono naak mein din mein do baar, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Sinarest",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Sinarest ek goli din mein teen baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

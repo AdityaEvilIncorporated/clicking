@@ -1,0 +1,49 @@
+{
+  "id": "c021",
+  "synthetic": true,
+  "title": "Noisy room, duration lost",
+  "specialty": "gastro",
+  "tags": ["noisy-audio", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Pet mein jalan... [inaudible] ...khana nahi pachta."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Pan 40 ek goli subah khali pet... [inaudible]"
+    },
+    {
+      "speaker": "doctor",
+      "text": "Aur [inaudible] tel wala khana kam karo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Burning in stomach",
+        "source_quote": "Pet mein jalan",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "noisy",
+    "medications": [
+      {
+        "brand": "Pan 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": null,
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Pan 40 ek goli subah khali pet",
+        "confidence": null
+      }
+    ]
+  }
+}

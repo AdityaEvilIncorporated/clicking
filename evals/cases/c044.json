@@ -1,0 +1,66 @@
+{
+  "id": "c044",
+  "synthetic": true,
+  "title": "Elderly with weakness, vitamins",
+  "specialty": "gp",
+  "tags": ["routine"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Papa ko kamzori rehti hai, pairon mein jhanjhanahat."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Vitamin D aur B12 kam hai. Calcirol sachet hafte mein ek baar doodh mein, aath hafte."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Neurobion Forte ek goli roz, ek mahina."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Weakness and tingling in feet",
+        "source_quote": "Papa ko kamzori rehti hai, pairon mein jhanjhanahat",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Calcirol",
+        "generic_salt": null,
+        "dose": "1 sachet",
+        "frequency": "WEEKLY",
+        "duration": {
+          "value": 8,
+          "unit": "weeks"
+        },
+        "route": "oral",
+        "instructions": "in milk",
+        "source_quote": "Calcirol sachet hafte mein ek baar doodh mein, aath hafte",
+        "confidence": null
+      },
+      {
+        "brand": "Neurobion Forte",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Neurobion Forte ek goli roz, ek mahina",
+        "confidence": null
+      }
+    ]
+  }
+}

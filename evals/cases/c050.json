@@ -1,0 +1,70 @@
+{
+  "id": "c050",
+  "synthetic": true,
+  "title": "Cold with fever, Sinarest plus Dolo (paracetamol twice), noisy",
+  "specialty": "gp",
+  "tags": ["fdc-duplicate", "noisy-audio"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Zukaam, bukhar aur... [inaudible] ...sar dard."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sinarest ek goli din mein teen baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dolo 650 ek goli din mein do baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "[inaudible] aaram karna."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Cold with fever",
+        "source_quote": "Zukaam, bukhar aur",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "noisy",
+    "medications": [
+      {
+        "brand": "Sinarest",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Sinarest ek goli din mein teen baar, teen din",
+        "confidence": null
+      },
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo 650 ek goli din mein do baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

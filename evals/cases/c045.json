@@ -1,0 +1,64 @@
+{
+  "id": "c045",
+  "synthetic": true,
+  "title": "Allergy visit full of chit-chat",
+  "specialty": "gp",
+  "tags": ["chit-chat"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Aaj bahut garmi hai na? AC bhi kaam nahi kar raha."
+    },
+    {
+      "speaker": "patient",
+      "text": "Haan sir. Fees UPI se de doon?"
+    },
+    {
+      "speaker": "assistant",
+      "text": "Haan, QR wahan laga hai."
+    },
+    {
+      "speaker": "patient",
+      "text": "Sir, aankhon mein khujli aur chheenk aa rahi hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ek minute, phone aa raha hai... haan, baad mein baat karta hoon."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Cetzine ek goli raat ko sone se pehle, paanch din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Itchy eyes and sneezing",
+        "source_quote": "aankhon mein khujli aur chheenk aa rahi hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Cetzine",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "HS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "at bedtime",
+        "source_quote": "Cetzine ek goli raat ko sone se pehle, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

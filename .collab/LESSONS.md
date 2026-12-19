@@ -93,7 +93,17 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → NO-GO (T-002, ruflo 3.88.0 / ruflo-core 0.3.1). Use Claude Code's own subagents for in-task parallelism.
 → Re-trial only on the Mac, pinned CLI installed globally, `--no-auto-permissions`, on a branch, and check `git status` for `.claude/`, `.claude-flow/`, `.swarm/` writes.
 
-### L-021 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
+### L-021 `node file.ts` can't run workspace TS: `ERR_MODULE_NOT_FOUND` for `./common`
+→ Node 22's built-in type stripping needs explicit file extensions; the repo uses Bundler resolution with extensionless imports (`@clinic-os/schemas`).
+→ Run TS CLIs with `tsx` (pinned exact in the package that needs it), e.g. `evals` → `tsx src/cli.ts`. Vitest already handles it for tests.
+→ Don't add `.ts` extensions to imports to work around it; keep one resolution style.
+
+### L-022 Cloud session: agent-proxy 403 to `workers.cloudflare.com` during `pnpm e2e`
+→ Wrangler tries to send usage metrics; the cloud session's network policy blocks the host. Tests still pass.
+→ Harmless. Set `WRANGLER_SEND_METRICS=false` (CI already does) to silence it.
+→ Read the failing test's own error before blaming the proxy (L-010).
+
+### L-023 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
 → Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
 → Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
 → Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).
