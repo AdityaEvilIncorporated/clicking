@@ -1,0 +1,44 @@
+# ASR / LLM Bake-Off (T-012 — India-Only Synthetic Audio)
+
+Status: **Harness ready; awaiting live run with owner's Vertex AI Mumbai (`asia-south1`) credentials & 30 synthetic Hinglish clips (D-004, D-011).**
+
+## India-Only Candidates Evaluated
+1. **Primary (`vertex-audio`):** Vertex AI Mumbai (`asia-south1`) standard multimodal `gemini-2.5-flash` (`generateContent` with inline Opus audio bytes — NOT retired `gemini-live-2.5-flash-native-audio`).
+2. **Fallback (`azure-asr-bedrock-llm`):** Azure OpenAI `centralindia` (`gpt-4o-transcribe`) → AWS Bedrock India (`ap-south-1`/`ap-south-2`, `in.anthropic.claude-*`).
+
+All non-India production endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, `generativelanguage.googleapis.com`) are hard-blocked by `evals/bakeoff/egress.ts`.
+
+## How to Run Live (Owner / Post-Account Setup)
+
+### Step 1 — Verify Active `gemini-2.5-flash` Model ID on Vertex `asia-south1`
+```bash
+GCP_PROJECT_ID=<your-project> \
+VERTEX_MODEL=gemini-2.5-flash \
+GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) \
+pnpm --filter @clinic-os/evals bakeoff --verify-vertex
+```
+Record the confirmed model ID and latency in `.collab/STATUS.md`.
+
+### Step 2 — Record 30 Synthetic Hinglish Clips Locally (Zero Upload)
+Open `evals/bakeoff/recorder/index.html` locally in Chrome/Safari. It uses `MediaRecorder` (`audio/webm;codecs=opus` at `24 kbps`) and saves `<id>.webm` + `<id>.json` locally into `evals/bakeoff/clips/` (audio extensions are git-ignored so clips never enter git).
+
+### Step 3 — Run the Bake-Off & Refresh This Table
+```bash
+pnpm --filter @clinic-os/evals bakeoff \
+  --clips evals/bakeoff/clips \
+  --candidates vertex-audio,azure-asr-bedrock-llm \
+  --out docs/benchmarks/asr-llm-bakeoff.md
+```
+
+## Offline Harness Dry-Run Baseline (CI-Safe Mock)
+| Candidate | Gate | Drug F1 | Dose Hallucination | Null-Correctness | p50 Latency | p95 Latency | Avg ₹/consult (2-min clip) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Mock: Vertex asia-south1 (`gemini-2.5-flash`) | PASS | 100.00% | 0.00% | 100.00% | 2820 ms | 3240 ms | ₹0.41 |
+| Mock: Azure centralindia + Bedrock India | PASS | 100.00% | 0.00% | 100.00% | 4020 ms | 4440 ms | ₹1.17 |
+
+*Live numbers will replace the mock table above once the owner completes Step 1–3 with synthetic clips.*
+
+## Preliminary Architecture Recommendation (Pre-Live Confirmation)
+- Keep **Vertex AI Mumbai (`asia-south1`) multimodal `gemini-2.5-flash`** as Primary (`~₹0.41/consult` estimated for a 2-min VAD-trimmed consult, single round-trip latency, ZDR).
+- Keep **Azure OpenAI `centralindia` (`gpt-4o-transcribe`) → AWS Bedrock India (`in.anthropic.claude-*`)** as automatic failover (`~₹1.17/consult` estimated).
+- Confirm final model ID + live F1/hallucination/p95 numbers in a formal `DECISIONS.md` entry after Step 3 completes.
