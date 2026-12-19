@@ -10,3 +10,4 @@
 2026-12-20 00:28 IST | HQ | plan-v2 | PR #3 merged; T-001b and T-014 dispatched to CC
 2026-12-20 00:27 IST | CC | T-002 | Ruflo trial: NO-GO (swarm can't run in cloud; @latest fallbacks); +23 unit tests, dock-sdk lint fix; full suite green; PR opened into dev
 2026-12-20 00:31 IST | HQ | T-002 | PR #4 reviewed (full suite 119 unit + 4 e2e green), squash-merged; Ruflo NO-GO recorded as D-013
+2026-12-20 00:32 IST | CC | T-014 | data_region → ap-mumbai-1|ap-hyderabad-1; full suite green (121 unit, 4 e2e); PR opened into dev

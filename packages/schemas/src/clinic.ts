@@ -8,8 +8,11 @@ export const ClinicSchema = z.strictObject({
   city: NonEmptyStringSchema.nullable(),
   state: NonEmptyStringSchema.nullable(),
   timezone: z.literal('Asia/Kolkata'),
-  /** All clinic data stays in Mumbai (AGENTS A1.4). */
-  data_region: z.literal('ap-south-1'),
+  /**
+   * All clinic data stays in India (AGENTS A1.4): Oracle Cloud Mumbai or Hyderabad (D-009).
+   * No other region is allowed.
+   */
+  data_region: z.enum(['ap-mumbai-1', 'ap-hyderabad-1']),
   created_at: TimestampSchema,
 });
 export type Clinic = z.infer<typeof ClinicSchema>;
