@@ -132,18 +132,29 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
 → Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.
 
-### L-029 RLS: a SELECT policy that hides "done" rows blocks the UPDATE that marks them done
+### L-029 Drizzle `sql` template: a JS array becomes a parameter LIST, so `${arr}::text[]` breaks
+→ `sql\`... ${['a','b']}::text[]\`` renders `($8, $9)::text[]` (and `()` for an empty array): "malformed array literal" or a syntax error. postgres.js tagged templates (owner-side importer) handle arrays fine; Drizzle's `tx.execute(sql\`…\`)` does not.
+→ Send arrays as JSON text and unpack in SQL: `jsonb_array_elements_text(${JSON.stringify(arr)}::text::jsonb)`; jsonb values the same way with `::text::jsonb` (never a bare `::jsonb` on a stringified value, L-024).
+→ Every raw Drizzle query with an array or jsonb parameter gets a DB test that reads the stored value back (`jsonb_typeof`, array contents), including the empty-array case.
+
+### L-030 Adding a clinic-scoped table: the T-005 isolation test fails until the table is in its list and in the test world
+→ `isolation.db.test.ts` checks that every table with a `clinic_id` column is in `CLINIC_TABLES`, and each case needs Clinic B rows to protect.
+→ For a new clinic table: add a row per clinic in `packages/db/test/world.ts` (`makeClinic`) and a `CLINIC_TABLES` case whose `insertB` is otherwise valid, so the insert is refused with 42501, not a constraint error. Extra write rules (e.g. doctor_formulary may only point at visible drugs and member doctors) get their own tests.
+→ Also add the table to `src/schema.ts` `tables`, or the drift test fails; `text[]` columns map to udt `_text` (`PgArray`).
+
+### L-031 RLS: a SELECT policy that hides "done" rows blocks the UPDATE that marks them done
 → Symptom: `clinic_outbox` could claim an event (`FOR UPDATE SKIP LOCKED`) but `UPDATE ... SET published_at = now()` failed with "new row violates row-level security policy for table event_outbox".
 → Cause: when an UPDATE also needs SELECT rights (a WHERE clause), Postgres checks the *new* row against the SELECT policy too. `USING (published_at IS NULL)` on SELECT therefore rejects setting `published_at`.
 → Fix: keep the SELECT policy broad (`USING (true)`, payloads are ids only) and put the "undelivered only" rule on the UPDATE policy's USING. Column grants stop it rewriting payloads.
 → Prevent: for any state-machine column, test the transition itself as the narrow role, not only the reads.
 
-### L-030 DB test that lists "every table with clinic_id" breaks when docks add dk_ tables
+### L-032 DB test that lists "every table with clinic_id" breaks when docks add dk_ tables
 → `isolation.db.test.ts` compared all `clinic_id` tables to a fixed list. Dock migrations (now applied by `migrateAll` in the test setup) and the throwaway table in `docks.db.test.ts` added `dk_*` tables, so the result depended on file order.
 → Exclude `dk\_%` from that list (each dock has its own isolation test) and add one structural test: every `dk_` table has forced RLS and exactly the `dock_isolation` policy.
 
-### L-031 Small traps hit while building the dock SDK (T-006)
+### L-033 Small traps hit while building the dock SDK (T-006)
 → Hono: a sub-app route `/` mounted at `/api/d/x` answers `/api/d/x`, not `/api/d/x/` (strict trailing slash). Request the bare path in tests.
 → Strict Zod schemas (`OutboxEventSchema`) reject extra DB columns: build the object field by field from the row instead of spreading it (`attempts` broke parsing).
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
+

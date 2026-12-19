@@ -12,6 +12,7 @@ import {
   RoleSchema,
   SexSchema,
 } from '@clinic-os/schemas';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   date,
@@ -40,6 +41,8 @@ const clinicId = () =>
 export const DATA_REGIONS = ['ap-mumbai-1', 'ap-hyderabad-1'] as const;
 export const DRUG_SCHEDULES = ['H', 'H1', 'X'] as const;
 export const DRUG_SOURCES = ['cdci', 'snomed_ct_india', 'brand_csv', 'custom'] as const;
+export const SALT_SOURCES = ['cdci', 'snomed_ct_india', 'sample'] as const;
+export const ALLERGY_GROUP_SOURCES = ['curated', 'sample'] as const;
 export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'cancelled'] as const;
 export const OVERRIDE_SOURCES = ['override', 'trial'] as const;
 export const DOCK_REQUEST_STATUSES = ['open', 'approved', 'declined'] as const;
@@ -179,17 +182,49 @@ export const prescriptions = pgTable('prescriptions', {
 
 // ───────────── Drug master ─────────────
 
+/** One active ingredient of a brand, as stored in `drugs_master.ingredients` (0005). */
+export interface DrugIngredient {
+  salt: string;
+  strength_mg: number | null;
+}
+
+export const salts = pgTable('salts', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  cdci_code: text('cdci_code').unique(),
+  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
+  source: text('source', { enum: SALT_SOURCES }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const allergyGroups = pgTable('allergy_groups', {
+  allergen: text('allergen').primaryKey(),
+  covers: text('covers').array().notNull(),
+  source: text('source', { enum: ALLERGY_GROUP_SOURCES }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
 export const drugsMaster = pgTable('drugs_master', {
   id: id(),
   clinic_id: uuid('clinic_id').references(() => clinics.id),
   brand_name: text('brand_name').notNull(),
+  /** Display string, e.g. `amoxicillin + clavulanic acid`. The checks use `ingredients`. */
   generic_salt: text('generic_salt').notNull(),
   strength: text('strength'),
   dosage_form: text('dosage_form'),
   manufacturer: text('manufacturer'),
+  /** NULL = not scheduled (OTC). */
   schedule: text('schedule', { enum: DRUG_SCHEDULES }),
   source: text('source', { enum: DRUG_SOURCES }).notNull(),
+  ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull().default([]),
+  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
+  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
   created_at: createdAt(),
+  updated_at: updatedAt(),
 });
 
 export const aliasPhonetics = pgTable('alias_phonetics', {
@@ -198,7 +233,23 @@ export const aliasPhonetics = pgTable('alias_phonetics', {
     .notNull()
     .references(() => drugsMaster.id, { onDelete: 'cascade' }),
   alias: text('alias').notNull(),
+  /** Must equal `app.drug_phonetic(alias)` (CHECK). */
   dmetaphone: text('dmetaphone').notNull(),
+  alias_key: text('alias_key').generatedAlwaysAs(sql`app.drug_key(alias)`),
+  created_at: createdAt(),
+});
+
+export const doctorFormulary = pgTable('doctor_formulary', {
+  id: id(),
+  clinic_id: clinicId(),
+  doctor_id: uuid('doctor_id')
+    .notNull()
+    .references(() => users.id),
+  drug_id: uuid('drug_id')
+    .notNull()
+    .references(() => drugsMaster.id, { onDelete: 'cascade' }),
+  use_count: integer('use_count').notNull().default(0),
+  last_used_at: tz('last_used_at'),
   created_at: createdAt(),
 });
 
@@ -355,8 +406,11 @@ export const tables = {
   consents,
   encounters,
   prescriptions,
+  salts,
+  allergy_groups: allergyGroups,
   drugs_master: drugsMaster,
   alias_phonetics: aliasPhonetics,
+  doctor_formulary: doctorFormulary,
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
   docks,

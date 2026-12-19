@@ -1,0 +1,72 @@
+// Public types of @clinic-os/safety (T-008). The shape is fixed by tests/locked/T-008.
+
+/** Legal schedule under the Drugs and Cosmetics Rules, 1945. `OTC` = not scheduled. */
+export type Schedule = 'OTC' | 'H' | 'H1' | 'X';
+
+/** One active ingredient of a brand, per unit (tablet, capsule, ml …) as the brand is sold. */
+export interface SaltDose {
+  salt: string;
+  /** mg per unit. `null` = unknown, so no max-dose claim is made for it. */
+  strength_mg: number | null;
+}
+
+/** One medicine row of the draft prescription, decomposed by the drug master (never by an LLM). */
+export interface SafetyMed {
+  brand: string;
+  salts: readonly SaltDose[];
+  schedule: Schedule;
+  drug_classes: readonly string[];
+  /** Dosage form as written in the drug master (`tablet`, `syrup`, `oral drops` …). */
+  form: string | null;
+  /** Units per administration (2 tablets = 2). `null` = not spoken yet. */
+  units_per_admin: number | null;
+  /** Administrations on a dosing day (BD = 2). `null` = unknown (SOS, not spoken). */
+  admins_per_day: number | null;
+}
+
+export interface SafetyPatient {
+  age_years: number | null;
+  weight_kg: number | null;
+  /** Free-text allergies as recorded: salts, classes (`penicillin`, `nsaids`) or brands. */
+  allergies: readonly string[];
+}
+
+/** Curated, pharmacist-reviewed rule tables (D-015). Keys are matched case- and space-insensitively. */
+export interface SafetyRules {
+  /** Adult maximum mg per day, by salt. Salts not listed get no max-dose check. */
+  max_daily_mg: Readonly<Record<string, number>>;
+  /** Allergen → the drug classes or salts it covers. */
+  allergy_map: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface SafetyInput {
+  patient: SafetyPatient;
+  medications: readonly SafetyMed[];
+  rules: SafetyRules;
+}
+
+export type SafetyCode =
+  | 'ALLERGY'
+  | 'MAX_DAILY_DOSE'
+  | 'DUPLICATE_SALT'
+  | 'PEDIATRIC_WEIGHT_MISSING'
+  | 'SCHEDULE_H1'
+  | 'SCHEDULE_X';
+
+/** D-015: `block` disables Approve until the doctor overrides with a reason; `warn` and `info` don't. */
+export type SafetySeverity = 'block' | 'warn' | 'info';
+
+export interface SafetyAlert {
+  code: SafetyCode;
+  severity: SafetySeverity;
+  /** Indexes into `medications`, ascending. */
+  indexes: number[];
+  /** The salt concerned (DUPLICATE_SALT, MAX_DAILY_DOSE), normalised to lower case. */
+  salt?: string;
+  /** The patient's allergy that matched (ALLERGY), normalised to lower case. */
+  allergen?: string;
+  /** MAX_DAILY_DOSE: mg per day from the rows with known units and frequency. */
+  total_mg?: number;
+  /** MAX_DAILY_DOSE: the limit from the rules table. */
+  limit_mg?: number;
+}

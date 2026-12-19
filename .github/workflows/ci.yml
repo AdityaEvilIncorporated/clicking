@@ -47,6 +47,8 @@ jobs:
       # Every dock combination (all on, all off, each alone) against the real API + web registries.
       - name: Dock matrix
         run: pnpm dock:matrix
+      - name: Safety library branch coverage (>= 95%, T-008)
+        run: pnpm test:safety
 
       - name: Install Playwright Chromium (version from lockfile, L-001)
         run: pnpm exec playwright install --with-deps chromium

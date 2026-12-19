@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appSql, asRole, buildWorld, outboxSql, ownerSql, type World } from './world';
 
 /*
- * clinic_outbox (migration 0005): the event_outbox dispatcher's own narrow role. It must be able
+ * clinic_outbox (migration 0006): the event_outbox dispatcher's own narrow role. It must be able
  * to claim and mark undelivered events, and nothing else: no other table, no INSERT/DELETE, no
  * rewriting of payloads, no BYPASSRLS, no SET ROLE escape.
  */

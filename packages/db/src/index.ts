@@ -24,3 +24,4 @@ export {
   MIGRATIONS_DIR,
   seedDocks,
 } from './migrate';
+export * from './drugs';

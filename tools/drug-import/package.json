@@ -1,0 +1,23 @@
+{
+  "name": "@clinic-os/drug-import",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "import": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16"
+  }
+}

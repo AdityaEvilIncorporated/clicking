@@ -139,6 +139,14 @@ const CLINIC_TABLES: TableCase[] = [
     touch: 'brand_name',
   },
   {
+    table: 'doctor_formulary',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'doctor_id', 'drug_id'],
+      vals: [x.b.clinicId, x.b.ownerId, x.b.drugId],
+    }),
+    touch: 'use_count',
+  },
+  {
     table: 'feature_flags',
     insertB: (x) => ({
       cols: ['clinic_id', 'key', 'enabled'],

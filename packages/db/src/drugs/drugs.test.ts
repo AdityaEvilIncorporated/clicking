@@ -1,0 +1,134 @@
+// Pure matcher helpers (no database). Synthetic data only.
+import { describe, expect, it } from 'vitest';
+import {
+  bandFor,
+  isRelevant,
+  normalizeDrugQuery,
+  numbersIn,
+  scoreCandidate,
+  stagesFor,
+  strengthMatch,
+  toSafetyMed,
+  type CandidateSignals,
+  type DrugRow,
+} from './index';
+
+describe('normalizeDrugQuery', () => {
+  it.each([
+    ['Tab. Dolo 650 mg', 'dolo650', 650],
+    ['Pan - D', 'pand', null],
+    ['Augmentin 625', 'augmentin625', 625],
+    ['syrup calpol 250mg/5ml', 'calpol2505', 5],
+    ['Glyco met GP 2', 'glycometgp2', 2],
+    ['Telma-H 40', 'telmah40', 40],
+    ['tablet', '', null],
+    ['  ', '', null],
+  ])('%j', (text, key, strength) => {
+    expect(normalizeDrugQuery(text)).toEqual({ key, strength });
+  });
+});
+
+describe('numbersIn', () => {
+  it.each([
+    ['Glycomet GP 2', [2]],
+    ['500 mg + 12.5 mg', [500, 12.5]],
+    ['Combiflam', []],
+    [null, []],
+  ] as const)('%j', (t, want) => expect(numbersIn(t)).toEqual(want));
+});
+
+const base: CandidateSignals = {
+  trgm: 0,
+  exact: false,
+  phonetic: false,
+  prior: 0,
+  inFormulary: false,
+  strengthMatch: 0.5,
+};
+
+describe('scoring', () => {
+  it.each([
+    ['exact + strength', { exact: true, strengthMatch: 1 }, 0.85, 'GREEN'],
+    ['exact, strength differs', { exact: true, strengthMatch: 0 }, 0.7, 'RED'],
+    [
+      'strong fuzzy + formulary',
+      { trgm: 0.9, phonetic: true, strengthMatch: 1, prior: 1 },
+      0.955,
+      'GREEN',
+    ],
+    ['fuzzy, no strength spoken', { trgm: 0.8, phonetic: true }, 0.685, 'RED'],
+    ['amber', { trgm: 0.7, phonetic: true, strengthMatch: 1, prior: 0.3 }, 0.76, 'AMBER'],
+    [
+      'high score but strength unknown',
+      { trgm: 1, phonetic: true, strengthMatch: 0.5, prior: 1 },
+      0.925,
+      'AMBER',
+    ],
+  ] as const)('%s', (_n, over, score, band) => {
+    const s = { ...base, ...over };
+    expect(scoreCandidate(s)).toBe(score);
+    expect(bandFor(scoreCandidate(s), s)).toBe(band);
+  });
+
+  it.each([
+    [{ exact: true }, true, ['exact']],
+    [{ phonetic: true }, true, ['phonetic']],
+    [{ trgm: 0.3 }, true, ['trigram']],
+    [{ trgm: 0.25 }, false, []],
+    [{ trgm: 0.25, inFormulary: true }, true, ['formulary']],
+    [{ trgm: 0.1, inFormulary: true }, false, ['formulary']],
+  ] as const)('relevance and stages %j', (over, relevant, stages) => {
+    const s = { ...base, ...over };
+    expect(isRelevant(s)).toBe(relevant);
+    expect(stagesFor(s)).toEqual(stages);
+  });
+
+  it.each([
+    [null, [], false, 1],
+    [null, [650], true, 0.5],
+    [650, [650], true, 1],
+    [500, [650], true, 0],
+  ] as const)('strengthMatch(%j, %j, %j) = %j', (q, nums, hasNum, want) => {
+    expect(strengthMatch(q, nums, hasNum)).toBe(want);
+  });
+});
+
+describe('toSafetyMed', () => {
+  const drug: DrugRow = {
+    id: '00000000-0000-4000-8000-000000000001',
+    clinic_id: null,
+    brand_name: 'Combiflam',
+    generic_salt: 'ibuprofen + paracetamol',
+    strength: '400 mg + 325 mg',
+    dosage_form: 'tablet',
+    schedule: null,
+    source: 'brand_csv',
+    ingredients: [
+      { salt: 'ibuprofen', strength_mg: 400 },
+      { salt: 'paracetamol', strength_mg: 325 },
+    ],
+    drug_classes: ['nsaids'],
+  };
+  it('maps ingredients and NULL schedule → OTC', () => {
+    expect(toSafetyMed(drug, { units_per_admin: 1, admins_per_day: 3 })).toEqual({
+      brand: 'Combiflam',
+      salts: drug.ingredients,
+      schedule: 'OTC',
+      drug_classes: ['nsaids'],
+      form: 'tablet',
+      units_per_admin: 1,
+      admins_per_day: 3,
+    });
+  });
+  it('falls back to generic_salt with unknown strengths', () => {
+    const med = toSafetyMed(
+      { ...drug, ingredients: [], schedule: 'H1' },
+      { units_per_admin: null, admins_per_day: null },
+    );
+    expect(med.salts).toEqual([
+      { salt: 'ibuprofen', strength_mg: null },
+      { salt: 'paracetamol', strength_mg: null },
+    ]);
+    expect(med.schedule).toBe('H1');
+  });
+});

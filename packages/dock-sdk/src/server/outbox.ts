@@ -16,7 +16,7 @@ import type { Sql } from 'postgres';
  * inside withClinic), so an event exists if and only if the change committed. A retry with the
  * same idempotency_key is a no-op.
  *
- * Dispatch: a worker connected as clinic_outbox (migration 0005, no BYPASSRLS, no other tables)
+ * Dispatch: a worker connected as clinic_outbox (migration 0006, no BYPASSRLS, no other tables)
  * claims due rows with FOR UPDATE SKIP LOCKED, hands each event to the consumer docks that are
  * enabled for its clinic, and marks it published. Failures back off exponentially. Delivery is
  * at-least-once: consumers must dedupe on `idempotency_key`.

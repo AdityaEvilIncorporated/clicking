@@ -1,4 +1,4 @@
--- T-006 · 0005: event_outbox dispatcher role, retry backoff, and the dispatcher's dock check.
+-- T-006 · 0006: event_outbox dispatcher role, retry backoff, and the dispatcher's dock check.
 --
 -- clinic_outbox is the ONLY role the outbox dispatcher (packages/dock-sdk/server) connects as.
 -- It is deliberately narrow:

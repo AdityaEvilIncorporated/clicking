@@ -14,9 +14,10 @@ pnpm exec playwright install --with-deps chromium   # matches pinned @playwright
 ```bash
 pnpm typecheck   # tsc strict: root configs + every workspace package
 pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test + manifest-lint
-pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/
+pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/ + tests/locked/
 pnpm dock:matrix # dock combinations (all on, all off, each alone); also part of pnpm test
 pnpm e2e         # playwright: one smoke test per app (web 5173, admin 5174, public 5175, api 8787)
+pnpm test:safety # safety library + T-008 locked tests with coverage (fails under 95% branches)
 pnpm test:db     # Postgres 16 RLS/isolation tests (needs the dev compose stack, below)
 ```
 One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
