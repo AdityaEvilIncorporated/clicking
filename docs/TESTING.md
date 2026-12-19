@@ -25,11 +25,11 @@ One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm tes
 ## Local Postgres + Redis (dev only)
 Needs Docker with `docker compose`. Services bind to 127.0.0.1 only. The credentials in `docker-compose.dev.yml` are non-secret placeholders for a throwaway local DB.
 ```bash
-docker compose -f docker-compose.dev.yml up -d --wait   # Postgres 16 on 127.0.0.1:5432, Redis on 127.0.0.1:6379
-docker compose -f docker-compose.dev.yml ps             # both should say (healthy)
+docker compose -f docker-compose.dev.yml up -d --wait   # Postgres 16 :5432, Redis :6379, Upstash-style REST proxy :8079
+docker compose -f docker-compose.dev.yml ps             # all should say (healthy)
 docker compose -f docker-compose.dev.yml down -v        # stop and wipe data
 ```
-Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`. CI job `dev-services` starts the same stack, checks both are healthy, migrates + seeds, and runs `pnpm test:db`.
+Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`, Upstash REST `http://127.0.0.1:8079` (token `dev_only_not_secret`). CI job `dev-services` starts the same stack, checks it is healthy, migrates + seeds, runs `pnpm test:db`, and round-trips the backup scripts.
 
 ## Database tests (T-005)
 ```bash
@@ -40,10 +40,15 @@ pnpm --filter @clinic-os/db seed          # synthetic seed
 ```
 `pnpm test:db` drops and recreates the throwaway `clinic_os_test` database (loopback only), applies every migration (core, then each dock's `docks/<id>/db/migrations`), gives `clinic_app`/`clinic_auth`/`clinic_outbox` the dev placeholder login, then runs the cross-clinic isolation, role-escape, has_dock, audit-log and schema-drift tests. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
 
-## API on Node / Docker
-- Dev with reload: `pnpm --filter @clinic-os/app-api dev` (tsx, http://127.0.0.1:8787).
-- Production bundle: `pnpm --filter @clinic-os/app-api build && pnpm --filter @clinic-os/app-api start`.
-- Image (multi-arch, from repo root): `docker build -f apps/api/Dockerfile -t clinic-os-api .` then `docker run --rm -p 127.0.0.1:8787:8787 clinic-os-api`. For Oracle A1: `docker buildx build --platform linux/arm64 -f apps/api/Dockerfile .`
+## API on Cloudflare Workers (T-015)
+- Dev: `pnpm --filter @clinic-os/app-api dev` (`wrangler dev`, workerd, http://127.0.0.1:8787). For DB access put `DATABASE_URL=<clinic_app dev URL>` in `apps/api/.dev.vars` (git-ignored).
+- Bundle check (no deploy): `pnpm --filter @clinic-os/app-api build` → `apps/api/dist/`. Deploys: preview T-017, production owner-only (D-020).
+- `pnpm test:db` includes `apps/api/test/workers-rls.db.test.ts`: it starts a test-only Worker in workerd and checks `withClinic` over postgres.js TCP sockets as `clinic_app`, plus the real `createApp()` dock routes with a per-request connection.
+- Set `WRANGLER_SEND_METRICS=false` (L-022).
+
+## Backups (T-015)
+- `infra/backup/pg-backup.sh` (encrypted pg_dump), `pg-restore-check.sh` (restore into a loopback scratch Postgres + checks), `count-rows.sh`. Workflows: `.github/workflows/db-backup.yml` (6-hourly + monthly restore test), `keepalive.yml` (daily ping).
+- Local round trip: see the "Backup → encrypted file → restore round trip" step in `.github/workflows/ci.yml` (needs Docker, gpg).
 
 ## Other commands
 - `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
@@ -56,5 +61,5 @@ pnpm --filter @clinic-os/db seed          # synthetic seed
 
 ## Notes
 - E2E starts the dev servers itself. Locally it reuses a server already on the port (L-013); in CI it always starts fresh.
-- The API smoke test builds the API bundle (esbuild) and runs it on Node (`@hono/node-server`), the same file the Docker image runs.
+- The API smoke test runs the Worker under `wrangler dev` (workerd), the same runtime as Cloudflare.
 - Synthetic data only in tests and fixtures. No PII in test names.

@@ -5,7 +5,7 @@ import {
   type DockServerModule,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
-import type { Db } from '@clinic-os/db';
+import type { Db } from '@clinic-os/db/client';
 import { Hono } from 'hono';
 
 /*

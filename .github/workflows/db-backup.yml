@@ -1,0 +1,155 @@
+name: DB backup
+
+# T-015 (D-018): encrypted pg_dump to GCS asia-south1 every 6 hours, and a monthly restore test
+# into a throwaway CI Postgres. Secrets are referenced by name only (.collab/ACCOUNTS.md).
+# Until the owner adds them, every run skips with a notice instead of failing.
+# Schedules only run from the default branch (main), so this starts after the next release.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *' # backup: 00:17, 06:17, 12:17, 18:17 UTC
+    - cron: '43 3 1 * *' # restore test: 1st of the month, 09:13 IST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        options: [backup, restore-test]
+        default: backup
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  PG_CLIENT_IMAGE: postgres:16.11-alpine
+
+jobs:
+  backup:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '17 */6 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'backup')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BACKUP_BUCKET: ${{ secrets.GCS_BACKUP_BUCKET }}
+    steps:
+      - name: Check secrets (skip with a notice if any is missing)
+        id: secrets
+        run: |
+          missing=()
+          for n in BACKUP_DATABASE_URL BACKUP_ENCRYPTION_KEY GCP_SA_KEY_JSON GCS_BACKUP_BUCKET; do
+            [ -n "${!n}" ] || missing+=("$n")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=DB backup skipped::Missing secrets: ${missing[*]}. See .collab/ACCOUNTS.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Backup bucket is in asia-south1 (D-019)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          loc=$(gcloud storage buckets describe "gs://$GCS_BACKUP_BUCKET" --format='value(location)')
+          [ "${loc^^}" = ASIA-SOUTH1 ] || { echo "::error::backup bucket location is $loc, not ASIA-SOUTH1"; exit 1; }
+
+      - name: pg_dump + encrypt + verify
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          echo "BACKUP_FILE=$RUNNER_TEMP/clinic-os-$stamp.dump.gpg" >> "$GITHUB_ENV"
+          infra/backup/pg-backup.sh "$RUNNER_TEMP/clinic-os-$stamp.dump.gpg"
+
+      - name: Upload to GCS
+        if: steps.secrets.outputs.ready == 'true'
+        run: gcloud storage cp "$BACKUP_FILE" "$BACKUP_FILE.sha256" "gs://$GCS_BACKUP_BUCKET/pg/"
+
+      - name: Remove local files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/clinic-os-*.dump.gpg*
+
+  restore-test:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '43 3 1 * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'restore-test')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      scratch:
+        image: postgres:16.11-alpine
+        env:
+          POSTGRES_PASSWORD: scratch_only_not_secret
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BACKUP_BUCKET: ${{ secrets.GCS_BACKUP_BUCKET }}
+      RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
+      # The newest backup must be younger than this (catches a stopped backup schedule).
+      MAX_BACKUP_AGE_HOURS: '13'
+    steps:
+      - name: Check secrets (skip with a notice if any is missing)
+        id: secrets
+        run: |
+          missing=()
+          for n in BACKUP_ENCRYPTION_KEY GCP_SA_KEY_JSON GCS_BACKUP_BUCKET; do
+            [ -n "${!n}" ] || missing+=("$n")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=Restore test skipped::Missing secrets: ${missing[*]}. See .collab/ACCOUNTS.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.ready == 'true'
+
+      - name: Download the newest backup
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          latest=$(gcloud storage ls "gs://$GCS_BACKUP_BUCKET/pg/clinic-os-*.dump.gpg" | sort | tail -1)
+          [ -n "$latest" ] || { echo "::error::no backups in gs://$GCS_BACKUP_BUCKET/pg/"; exit 1; }
+          stamp=$(basename "$latest" | sed -E 's/^clinic-os-([0-9]{8}T[0-9]{6}Z)\.dump\.gpg$/\1/')
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$(echo "$stamp" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6/')" +%s) ) / 3600 ))
+          echo "newest backup: $(basename "$latest") (${age_h} h old)"
+          [ "$age_h" -le "$MAX_BACKUP_AGE_HOURS" ] || { echo "::error::newest backup is ${age_h} h old"; exit 1; }
+          gcloud storage cp "$latest" "$latest.sha256" "$RUNNER_TEMP/"
+          echo "BACKUP_FILE=$RUNNER_TEMP/$(basename "$latest")" >> "$GITHUB_ENV"
+
+      - name: Restore into the scratch Postgres and check it
+        if: steps.secrets.outputs.ready == 'true'
+        run: infra/backup/pg-restore-check.sh "$BACKUP_FILE"
+
+      - name: Remove local files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/clinic-os-*.dump.gpg*

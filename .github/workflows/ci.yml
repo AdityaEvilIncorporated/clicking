@@ -16,6 +16,7 @@ permissions:
 env:
   CI: '1'
   NO_COLOR: '1'
+  WRANGLER_SEND_METRICS: 'false'
 
 jobs:
   checks:
@@ -64,7 +65,8 @@ jobs:
           path: playwright-report/
           retention-days: 7
 
-  # Local Postgres 16 + Redis from docker-compose.dev.yml (T-001b), plus the DB/RLS tests (T-005).
+  # Local Postgres 16 + Redis (+ Upstash-style REST proxy) from docker-compose.dev.yml, the DB/RLS
+  # tests (T-005; incl. withClinic inside workerd, T-015) and the backup scripts' round trip.
   dev-services:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -81,12 +83,12 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      - name: Start Postgres + Redis (waits for healthchecks)
+      - name: Start Postgres + Redis + REST proxy (waits for healthchecks)
         run: docker compose -f docker-compose.dev.yml up -d --wait
 
-      - name: Check both services are healthy
+      - name: Check the services are healthy
         run: |
-          for svc in postgres redis; do
+          for svc in postgres redis redis-rest; do
             id=$(docker compose -f docker-compose.dev.yml ps -q "$svc")
             state=$(docker inspect -f '{{.State.Health.Status}}' "$id")
             echo "$svc: $state"
@@ -106,50 +108,32 @@ jobs:
       - name: DB tests (RLS isolation, has_dock, audit log, schema drift)
         run: pnpm test:db
 
-      - name: Build API Docker image
-        run: docker build -f apps/api/Dockerfile -t clinic-os-api:ci .
+      - name: Shellcheck backup scripts
+        run: >
+          docker run --rm -v "$PWD/infra/backup:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
+          -S warning pg-backup.sh pg-restore-check.sh count-rows.sh
 
-      - name: API container answers /health
+      # Same scripts as db-backup.yml, with a throwaway key: dump the seeded dev DB, encrypt,
+      # restore into a fresh Postgres 16 container, and require identical per-table row counts.
+      - name: Backup → encrypted file → restore round trip
+        env:
+          SRC_URL: postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev
+          RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
         run: |
-          docker run -d --name api -p 127.0.0.1:8787:8787 clinic-os-api:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/health && exit 0; sleep 1; done
-          docker logs api; exit 1
+          docker run -d --name pg-scratch -e POSTGRES_PASSWORD=scratch_only_not_secret \
+            -p 127.0.0.1:5433:5432 --health-cmd 'pg_isready -U postgres' --health-interval 1s postgres:16.11-alpine
+          until [ "$(docker inspect -f '{{.State.Health.Status}}' pg-scratch)" = healthy ]; do sleep 1; done
+          BACKUP_ENCRYPTION_KEY="ci-$(openssl rand -hex 16)"
+          export BACKUP_ENCRYPTION_KEY
+          BACKUP_DATABASE_URL="$SRC_URL" infra/backup/pg-backup.sh "$RUNNER_TEMP/ci.dump.gpg"
+          infra/backup/count-rows.sh SRC_URL > "$RUNNER_TEMP/src-counts.tsv"
+          infra/backup/pg-restore-check.sh "$RUNNER_TEMP/ci.dump.gpg" "$RUNNER_TEMP/src-counts.tsv"
+          # A wrong key must fail.
+          if BACKUP_ENCRYPTION_KEY=wrong infra/backup/pg-restore-check.sh "$RUNNER_TEMP/ci.dump.gpg"; then
+            echo "restore with a wrong key unexpectedly passed"; exit 1
+          fi
+          docker rm -f pg-scratch
 
       - name: Stop services
         if: always()
         run: docker compose -f docker-compose.dev.yml down -v
-
-  # Production stack from infra/oracle-docker (T-013), no cloud: static checks, compose up with
-  # a throwaway S3 server, health/isolation/role checks, WAL-G base backup and the restore drill.
-  oracle-stack:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Shellcheck infra scripts
-        working-directory: infra/oracle-docker
-        run: >
-          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
-          -S warning bootstrap.sh scripts/*.sh postgres/*.sh postgres/initdb/*.sh
-
-      - name: Compose config, up, health, isolation, backup, restore drill
-        run: infra/oracle-docker/scripts/ci-check.sh
-
-      # The Oracle VM is arm64: prove the Postgres+WAL-G image builds and runs there,
-      # and every pulled image has an arm64 variant.
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-
-      - name: Build Postgres + WAL-G image for linux/arm64
-        run: |
-          docker buildx create --use
-          docker buildx build --platform linux/arm64 --load -t clinic-os-postgres:arm64-ci infra/oracle-docker/postgres
-          docker run --rm --platform linux/arm64 clinic-os-postgres:arm64-ci sh -c 'uname -m && wal-g --version && postgres --version'
-
-      - name: Pinned images have arm64 variants
-        run: |
-          for img in $(grep -hoE 'image: [a-z0-9./-]+:[A-Za-z0-9._-]+' infra/oracle-docker/docker-compose*.yml | awk '{print $2}' | grep -v '^clinic-os-' | sort -u); do
-            docker buildx imagetools inspect "$img" | grep -q 'linux/arm64' && echo "arm64 ok: $img" || { echo "no arm64: $img"; exit 1; }
-          done

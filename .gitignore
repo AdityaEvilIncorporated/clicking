@@ -15,5 +15,6 @@ blob-report/
 .wrangler/
 .dev.vars
 evals-report.json
-# server-only API secrets (infra/oracle-docker, T-013)
-infra/oracle-docker/api.env
+# encrypted backup files from scripts/backup (never commit, even encrypted)
+*.dump
+*.dump.gpg

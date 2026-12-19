@@ -31,3 +31,4 @@
 2026-12-20 02:23 IST | CC | T-008 | packages/safety (locked tests pass, 100% branch coverage), migration 0005 drug master + doctor_formulary RLS, 4-stage matcher, custom brand fn, tools/drug-import + synthetic samples; full suite green (328 unit, 219 DB, 8 e2e, evals pass); PR opened into dev
 2026-12-20 02:31 IST | CC | T-006 | dock-sdk + station ports, clinic_outbox role (0006), pnpm dock:new + hello-dock, manifest-lint, dock matrix; full checks green; PR into dev
 2026-12-20 02:45 IST | HQ | — | Released v0.1.0 (foundations) dev→main, PR #18, tag v0.1.0. Not deployed (owner-only).
+2026-12-20 02:45 IST | CC | T-015 | PR opened: Workers API, station storage (GCS asia-south1) + realtime (Upstash REST), db-backup/keepalive workflows, infra/oracle-docker removed

@@ -1,6 +1,6 @@
-# Local development ONLY: Postgres 16 + Redis for tests (T-005 onward).
+# Local development ONLY: Postgres 16 + Redis (+ Upstash-style REST proxy) for tests.
 # Credentials below are non-secret placeholders for a throwaway local database.
-# Never reuse them anywhere else. Production lives in infra/oracle-docker (T-013).
+# Never reuse them anywhere else. Production uses managed Mumbai services (D-018).
 # Ports bind to 127.0.0.1 only (AGENTS.md A1: never expose 5432/6379).
 #
 #   docker compose -f docker-compose.dev.yml up -d --wait
@@ -35,6 +35,20 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # Upstash-compatible REST proxy in front of the local Redis (T-015), so the Upstash adapter in
+  # packages/station/realtime runs against real Redis locally and in CI. Placeholder token.
+  redis-rest:
+    image: hiett/serverless-redis-http:0.0.10
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: dev_only_not_secret
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - '127.0.0.1:8079:80'
+    depends_on:
+      redis:
+        condition: service_healthy
 
 volumes:
   pgdata:
