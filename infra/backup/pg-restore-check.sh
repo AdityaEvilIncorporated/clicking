@@ -39,10 +39,14 @@ fi
 gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 --decrypt --output "$work/db.dump" "$file" 3<<<"$BACKUP_ENCRYPTION_KEY"
 
 # Roles to pre-create: object owners from the archive's TOC (an entry with no owner ends in a
-# space, e.g. extensions), plus the app roles that policies and
-# grants name (keep in sync with packages/db/src/roles.ts). A missing one fails the restore.
+# space, e.g. extensions), plus every role the migrations create (policies and grants name them).
+# Read from the repo so a new role (e.g. clinic_outbox, T-006) can't drift. A missing one fails
+# the restore.
 pg pg_restore --list /work/db.dump | awk -F'; ' '/^[0-9]+;/ && $2 !~ / $/ { n=split($2, f, " "); print f[n] }' > "$work/owners"
-printf '%s\n' clinic_app clinic_auth clinic_security >> "$work/owners"
+root="$here/../.."
+grep -rhoE 'CREATE ROLE [a-z_][a-z0-9_]*' "$root/packages/db/migrations" "$root"/docks/*/migrations 2>/dev/null \
+  | awk '{print $3}' >> "$work/owners" || true
+grep -qx clinic_app "$work/owners" || { echo "restore check: no roles found in migrations" >&2; exit 1; }
 sort -u "$work/owners" | grep -vE '^(postgres|-|pg_.*)$' > "$work/roles" || true
 
 admin_psql -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" -c "CREATE DATABASE $DB"
