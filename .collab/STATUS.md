@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 by CC (T-005 PR: packages/db schema, RLS, DB tests)
+updated: 2026-12-20 by CC (T-005 merged; T-013 infra/oracle-docker PR open)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -17,6 +17,7 @@ updated: 2026-12-20 by CC (T-005 PR: packages/db schema, RLS, DB tests)
 | Wrangler | removed | not in the lockfile. Re-add only if a frontend needs it for Pages deploys |
 | Docker + docker compose | verified with Docker 29.9 / Compose v5.7 | `docker-compose.dev.yml`: `postgres:16.11-alpine` + `redis:7.4-alpine`, 127.0.0.1 only. API image: `apps/api/Dockerfile` (`node:22.23.5-bookworm-slim`, multi-stage, multi-arch) |
 | Drizzle ORM / postgres.js | 0.45.4 / 3.4.11 (exact) | packages/db. Migrations are plain SQL (`packages/db/migrations`), no drizzle-kit (T-005 report). postgres.js 4.x not adopted yet |
+| Prod stack images (T-013) | exact | `postgres:16.16-bookworm` + WAL-G v3.0.11 (sha256-pinned), `edoburu/pgbouncer:v1.26.2-p0`, `redis:7.4.12-alpine`, `cloudflare/cloudflared:2026.12.2`; CI-only `rclone/rclone:1.76.1` (fake S3), `koalaman/shellcheck:v0.10.0`. All arm64 + amd64 |
 | Zod | 4.6.7 (exact) | `@clinic-os/schemas`, and `@clinic-os/evals` (gold-case format) |
 | tsx | 4.23.16 (exact) | runs `evals/src/cli.ts` (Node can't load the extensionless TS imports, L-021) |
 
@@ -35,13 +36,14 @@ updated: 2026-12-20 by CC (T-005 PR: packages/db schema, RLS, DB tests)
 | Apps hello pages (web, admin, public) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 | Node API (`GET /`, `/health`) + Docker image | WORKS (local, PR open) | 2026-12-20 | CC | e2e runs the built bundle on Node; image built and `/health` healthy as non-root `node` user on amd64. arm64 build not run yet (no native deps) |
 | Local Postgres 16 + Redis (`docker-compose.dev.yml`) | WORKS (local, PR open) | 2026-12-20 | CC | `up -d --wait` → both healthy; CI job `dev-services` checks it. Dev-only placeholder credentials |
-| `@clinic-os/db` schema + RLS | WORKS (local + CI job, PR open) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security, `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Not deployed; prod role logins wait for T-013 |
+| `@clinic-os/db` schema + RLS | WORKS (local + CI job, PR open) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security, `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Not deployed; prod role logins + migrate step are in T-013's PR (`infra/oracle-docker/scripts/sync-roles.sh`, `migrate.sh`) |
+| Prod stack `infra/oracle-docker` (compose, bootstrap, runbook, backups) | WORKS (local, PR open) | 2026-12-20 | CC | `scripts/ci-check.sh` passes on amd64: all healthy, no published ports, backend has no egress, T-005 migrations applied as superuser, clinic_app/clinic_auth logins (no super/BYPASSRLS) via PgBouncer with SET LOCAL, Redis auth, WAL-G base backup + WAL to fake S3 (encrypted), restore drill PASS (marker row proves WAL replay), restore-to-live tested by hand. CI job `oracle-stack` also builds the Postgres image for arm64 (qemu). UNTESTED: bootstrap.sh on a real Oracle VM, real R2, real tunnel (no accounts yet) |
 
 ## Environments
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (Node), Postgres 127.0.0.1:5432, Redis 127.0.0.1:6379 | dev | works |
-| preview (CF Pages + Oracle API) | — | dev | not set up |
+| preview (CF Pages + Oracle API) | — | dev | not set up (IaC ready: infra/oracle-docker/RUNBOOK.md; waits for owner's Oracle VM + Cloudflare) |
 | production | — | main | not set up |
 
 ## Known broken right now

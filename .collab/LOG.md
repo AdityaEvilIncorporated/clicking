@@ -16,3 +16,4 @@
 2026-12-20 00:34 IST | CC | T-001b | Node API + Dockerfile, packages/db + infra/oracle-docker placeholders, docker-compose.dev.yml + CI dev-services job, supabase/ and Wrangler removed; full suite green; PR opened into dev
 2026-12-20 00:45 IST | HQ | T-007,T-014,T-001b | PRs #6, #5, #7 reviewed (fresh-clone full suites + CI green), merged; T-005 and T-013 dispatched
 2026-12-20 01:04 IST | CC | T-005 | packages/db: SQL migrations (23 tables, roles, forced RLS, has_dock, append-only audit, approved-Rx CHECK), Drizzle schema, withClinic; full suite green (160 unit, 4 e2e, evals passed, 161 DB tests); PR opened into dev
+2026-12-20 01:07 IST | CC | T-013 | infra/oracle-docker (compose, bootstrap, runbook, backups, restore drill, DR) + CI job oracle-stack; full suite green (160 unit, 4 e2e), ci-check PASS locally incl. T-005 migrations; PR opened into dev
