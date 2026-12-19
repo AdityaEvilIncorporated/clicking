@@ -201,38 +201,44 @@ Build directly with CSS transitions + `lucide-react` (no Framer Motion dependenc
 
 ---
 
-## 7. AI Scribe, Drug Master & 100% Vendor-Swappable Free Stack (Oracle Cloud India)
+## 7. AI Scribe, Drug Master & 100% Vendor-Swappable Free Stack (No Credit Card, India-Resident)
 
 ### AI Scribe & India-Resident Fallbacks
-- **AI Scribe Primary (100% India-Resident):** **Google Vertex AI `asia-south1` (Mumbai)** using standard multimodal **`gemini-2.5-flash` (`generateContent` with inline/ephemeral Opus audio bytes, Zero Data Retention)** — ~**₹0.45–₹0.85/consult** with browser-side Silero VAD silence trim. *(Important: do NOT target the retired `gemini-live-2.5-flash-native-audio` Live WebSocket endpoint; verify active multimodal Flash model ID in `asia-south1` as Step 1 of T-012. Dev/CI synthetic audio only on AI Studio Free Tier.)*
+- **AI Scribe Primary (100% India-Resident):** **Google Vertex AI `asia-south1` (Mumbai)** using standard multimodal **`gemini-2.5-flash` (`generateContent` with inline/ephemeral Opus audio bytes, Zero Data Retention)** — ~**₹0.45–₹0.85/consult** with browser-side Silero VAD silence trim. *(Important: do NOT target the retired `gemini-live-2.5-flash-native-audio` Live WebSocket endpoint; verify active multimodal Flash model ID in `asia-south1` as Step 1 of T-012. `AI_MODE` = `mock` (CI) | `dev_synthetic` (AI Studio key, synthetic audio only) | `vertex_mumbai`; the dev key is hard-blocked under `vertex_mumbai` (D-027).)*
 - **India-Resident Production Fallbacks (Zero Cross-Border Egress):**
   - **Fallback ASR:** **Azure OpenAI `centralindia` (Pune) / `southindia`** — `gpt-4o-transcribe` / `gpt-4o-transcribe-diarize` (supports 5s doctor voice clip lock).
   - **Fallback Extraction LLM:** **AWS Bedrock India Cross-Region Inference (`in.anthropic.claude-*`)** — routed strictly between **Mumbai (`ap-south-1`) and Hyderabad (`ap-south-2`)**.
-  - **Strict Rule:** Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`) are **synthetic benchmark / eval-only** and blocked by CI/API egress allowlist in production.
+  - **Strict Rule:** Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, `generativelanguage.googleapis.com`) are **synthetic benchmark / eval-only** and blocked by a tested egress allowlist on production Workers.
 - **Indian Drug Master (₹0 Clean Source):** **NRCeS SNOMED CT India Drug Extension / CDCI** + pharmacist-reviewed Top-500–3,000 Indian brands CSV + Pilot #1's exact brands + 1-click *"Add Custom Brand"*. 4-stage Postgres matcher (`doctor_formulary` → `pg_trgm` + `dmetaphone` + `alias_phonetics`). All allergy, duplicate-salt (FDC), Schedule H1/X, and max-dose checks are **100% deterministic code—never LLM**.
 
-### Zero-Credit-Card, ₹0 Infra Stack for 10+ Clinics (India-Resident & 100% Swappable)
-Designed specifically for Indian solo founders **without a credit card** (zero Oracle/R2 card friction; only a single **₹500–₹1,000 UPI prepaid top-up** into Google Cloud India for Vertex AI Mumbai). Every layer sits behind a clean standard interface—**zero vendor lock-in**—swappable in **15 minutes**:
+### No-Credit-Card, ₹0 Infra Stack (plan v4, D-023 to D-027; India-Resident & 100% Swappable)
+Built for an Indian founder **without a credit card**: Oracle Cloud, Cloudflare R2 and WAL-G are removed. The only payment is a UPI prepaid top-up into Google Cloud India (Vertex AI + GCS, AI Pro monthly credits applied). Every layer sits behind a standard interface, swappable in **15 minutes**:
 
-| Layer | No-Credit-Card Free Provider (₹0 Infra) | Card Needed? | Standard Abstraction | 15-Minute Swap Path Later |
+| Layer | No-Credit-Card Provider | Card? | Standard Abstraction | Swap Path Later |
 | :--- | :--- | :---: | :--- | :--- |
-| **Database** | **[Aiven Free PostgreSQL](https://aiven.io/free-postgresql-database)** (1 GB dedicated Postgres 16, 1 GB RAM, 1 vCPU — fits ~400k Rx = 10+ clinics for 2–3 yrs). *Fallback if Mumbai capacity full: **Supabase Free Mumbai** used strictly as plain `DATABASE_URL` with public `anon` API revoked.* | **NO** | Vanilla `DATABASE_URL` + Drizzle ORM / `postgres.js` + Postgres RLS (`has_dock()`) | Restore encrypted dump to **AWS RDS Mumbai**, **Oracle**, or **Supabase Pro** & swap `DATABASE_URL` |
-| **Backups (Free)** | **Automated encrypted 6-hourly `pg_dump`** via GitHub Actions → **Google Cloud Storage (`asia-south1` Mumbai)** | **NO** *(UPI prepaid GCP)* | Standard `pg_dump` + S3/GCS bucket | Enable native PITR on AWS RDS / Supabase Pro at 15–20 paying clinics |
-| **Auth & 2FA** | **Better Auth** (open-source TypeScript stored in your Postgres DB — Email/WhatsApp OTP + mandatory Admin TOTP 2FA) | **NO** | `packages/station/auth` | Scales to 100k+ users without swapping |
-| **Realtime Queue & Dock Sync** | **Server-Sent Events (SSE)** + **[Upstash Redis Free](https://upstash.com/)** (500k cmds/mo) | **NO** | `packages/station/realtime` (`publish`/`subscribe`) | Swap `REDIS_URL` anytime |
-| **Frontend & API** | **Cloudflare Pages** (`apps/web`, `apps/admin`, `apps/public`) + **Cloudflare Workers / Hono** (`apps/api`, 100k req/day free, commercial use allowed) | **NO** | Standard Hono TS API *(run Silero VAD & `@react-pdf/renderer` in the browser to stay under Workers' 10ms CPU limit)* | Deploy Hono container to AWS ECS / Cloud Run Mumbai |
-| **Object Storage** | **Google Cloud Storage (`asia-south1` Mumbai)** — inside your UPI-prepaid GCP India account (replaces Cloudflare R2 which asks for a card!) | **NO** *(UPI prepaid GCP)* | Standard storage interface (`packages/station/storage`) | Swap env vars to AWS S3 Mumbai or R2 anytime |
-| **AI Scribe** | **Vertex AI Mumbai (`asia-south1`)** — multimodal `gemini-2.5-flash` funded via **Google Cloud India Manual Prepaid UPI** (GPay/PhonePe/Paytm) | **NO** *(UPI prepaid)* | Provider interface + India-only egress allowlist | Swap model ID via env var |
-| **WhatsApp Delivery** | **Direct Meta WhatsApp Cloud API** (₹0.136/utility msg incl. GST, UPI/NetBanking prepaid; `wa.me` 1-click Pilot Week 1 fallback) | **NO** *(UPI/NetBanking)* | `docks/whatsapp-delivery` provider interface | Swap to any BSP without touching core code |
+| **Control plane DB** (zero PHI, < 5 MB) | **Supabase Free Mumbai** project `cos-control`, plain Postgres (anon/authenticated revoked) | **NO** | `CONTROL_DATABASE_URL` + Drizzle / `postgres.js` | Restore dump to any Mumbai Postgres, swap URL |
+| **Patient DB** (per clinic) | Default: **Supabase Free Mumbai** project `cos-patients` (shared, RLS `clinic_id` + `has_dock()`). Or the clinic's own Mumbai Postgres (BYO, AES-256-GCM-encrypted `patient_db_url`) | **NO** | `getClinicDb(clinicId)` with LRU connection cache | Move one clinic at a time: dump, restore, update `patient_db_url` |
+| **Preview / test DB** | **Aiven Free** (Asia Pacific, not India-guaranteed), synthetic data only | **NO** | `PREVIEW_DATABASE_URL` | — |
+| **Backups** | 6-hourly **GPG-encrypted `pg_dump`** of control plane + shared patient DB via GitHub Actions → **GCS `asia-south1`** `backups/`; monthly CI restore test; daily keep-alive | **NO** *(UPI GCP)* | `pg_dump` + GCS | Native PITR on a paid Mumbai Postgres at 15–20 paying clinics |
+| **Auth & 2FA** | **Better Auth** in the control plane (Email/WhatsApp OTP + Admin TOTP 2FA) | **NO** | `packages/station/auth` | — |
+| **Realtime** | **SSE** + **Upstash Redis Free** (ap-south-1); fan-out chosen by T-016 | **NO** | `packages/station/realtime` | Swap Redis URL |
+| **Frontend & API** | **Cloudflare Pages** (web/admin/public) + **Cloudflare Workers / Hono** (api) | **NO** | Standard Hono API (VAD + PDF in the browser) | Hono container on Cloud Run / ECS Mumbai |
+| **Object Storage** | **GCS `asia-south1`** (signatures, Rx PDFs) | **NO** *(UPI GCP)* | `packages/station/storage` | AWS S3 Mumbai |
+| **AI Scribe** | **Vertex AI `asia-south1`** `gemini-2.5-flash` (generateContent); fallbacks Azure OpenAI centralindia, Bedrock India | **NO** *(UPI)* | Provider interface + `AI_MODE` + egress allowlist | Swap model ID via env |
+| **WhatsApp** | `wa.me` links (pilot week 1), then **direct Meta Cloud API** (UPI/NetBanking prepaid) | **NO** | `docks/whatsapp-delivery` provider | Any BSP |
 
-### Security & Keep-Alive Checklist (Harder to Hack Than Default BaaS)
-1. **Zero Public Database API:** Never expose direct browser-to-DB endpoints (`anon` table access revoked). Every query flows through your **Cloudflare Worker API** with verified Better Auth JWTs **AND** Postgres RLS (`clinic_id` + `has_dock()`) as a second lock.
-2. **Keep-Alive Ping:** Run a free daily GitHub Actions / Cloudflare Cron health check so free-tier DBs never power off during quiet days (never happens once clinics are live).
-3. **Automated Encrypted Backups:** GitHub Actions runs encrypted `pg_dump` every 6 hours to **GCS Mumbai (`asia-south1`)** + test restore monthly.
-4. **Google Cloud India UPI Setup (No Card):** Create GCP Billing Account with **Country = India**, **Currency = INR**, **Payment Type = Manual Payments (Prepay)** → scan **UPI QR** for ₹500–₹1,000 initial deposit. Works for both **Vertex AI Mumbai** and **GCS Mumbai**!
-5. **Unit Economics Across 10 Clinics:** Infra (Aiven + Cloudflare Pages/Workers + Upstash + Better Auth + GCS backups) = **₹0/mo** · Vertex AI + WhatsApp (~10 clinics) ≈ **₹4,500–₹5,500/mo** vs. **₹15,000–₹25,000/mo revenue** (**~75%+ gross margin**; **₹350–₹650/mo** during Pilot #1!).
+**Cross-DB rule:** entitlements and memberships live in the control plane; the patient DB keeps `clinic_docks_cache` and an active-membership mirror, refreshed through `event_outbox` and re-checked per request, so RLS stays SQL-only (D-024).
+
+### Security & Keep-Alive Checklist
+1. **No public DB API:** no browser-to-DB path; Supabase `anon`/`authenticated` revoked. Every query goes through the Worker API with verified Better Auth sessions **and** Postgres RLS (`clinic_id` + `has_dock()`).
+2. **PHI only in patient DBs.** The control plane holds no patient data. BYO DB URLs are stored encrypted (AES-256-GCM, `CLINIC_DB_ENCRYPTION_KEY`).
+3. **Keep-alive:** daily GitHub Actions ping of both Supabase projects (free projects pause when idle).
+4. **Encrypted backups:** GPG to the owner's public key; the private key stays offline with the owner. Monthly restore test.
+5. **Google Cloud India UPI setup (no card):** Billing Account Country = India, Currency = INR, Payment = Manual Payments (Prepay), UPI QR top-up, ₹800 budget alert.
+6. **Unit economics (10 clinics):** infra ₹0/mo; Vertex AI + WhatsApp ≈ ₹4,500–₹5,500/mo vs ₹15,000–₹25,000/mo revenue.
 
 ### Core Station + Entitlements Tables (100% Standard PostgreSQL 16)
+Same table contents; placement per D-024: control plane = clinics, users, sessions/accounts/verifications, clinic_memberships, docks, dock_versions, plans, plan_docks, clinic_subscriptions, clinic_dock_overrides, dock_requests, usage_meters, feature_flags. Patient DB = everything with PHI plus drug master, event_outbox, audit_logs and `dk_*` tables.
 ```sql
 clinics, users (is_super_admin), sessions, accounts, verifications, -- Better Auth standard tables
 clinic_memberships (role, doctor_profile jsonb),
