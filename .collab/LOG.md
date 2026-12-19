@@ -20,5 +20,7 @@
 2026-12-20 01:10 IST | HQ | T-006,T-008 | PR #10 merged (T-008 locked tests); T-006 and T-008 dispatched to CC
 2026-12-20 00:40 IST | AGY | T-003 | packages/ui kit + /ui-kit demo + Stitch s1 browser check green after rebase on dev; PR opening into dev
 2026-12-20 00:40 IST | AGY | — | created collab-tick automation (30 min IST, disabled until enabled by owner); recorded in TOOLS.md
+2026-12-20 01:07 IST | CC | T-013 | infra/oracle-docker (compose, bootstrap, runbook, backups, restore drill, DR) + CI job oracle-stack; full suite green (160 unit, 4 e2e), ci-check PASS locally incl. T-005 migrations; PR opened into dev
 2026-12-20 01:15 IST | HQ | T-003 | PR #8 reviewed (screenshots vs Stitch s1, full suite 174 unit + 8 e2e), merged; T-009 Ready for AGY
 2026-12-20 01:22 IST | AGY | — | took orchestrator lease from HQ per owner instruction (expires 2026-12-20 13:22 IST)
+2026-12-20 01:25 IST | AGY | T-013 | PR #11 reviewed (all 3 CI jobs green, zero published ports, no secrets), squash-merged into dev; D-016, D-017 recorded; BOARD updated

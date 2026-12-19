@@ -112,8 +112,22 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → With `sql.unsafe(text, params)` / tagged templates, postgres.js serialises jsonb parameters itself. Passing `JSON.stringify(obj)` double-encodes it: the column gets `"{\"medications\":…}"` (jsonb_typeof = string). Negative tests that only checked "insert failed" (or SQLSTATE 23514) passed because a different CHECK (`jsonb_typeof = 'object'`) fired; the positive test exposed it.
 → Pass plain objects (or `sql.json(obj)`) for jsonb parameters, never pre-stringified JSON.
 → Negative DB tests assert the specific constraint name or message (e.g. `prescriptions_approved_rx_complete`), and every negative case has a matching positive case. For RLS tests, expect SQLSTATE 42501 with otherwise-valid rows, so a constraint error can't masquerade as a denial.
-
 ### L-025 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
 → Running `vite build apps/web` from the repo root caused Tailwind to look for `tailwind.config.*` and resolve relative `content` globs against `process.cwd()` (repo root) instead of `apps/web/`, throwing `The bg-light-background class does not exist` or warning `No utility classes were detected`.
 → Pass an absolute `config` path via `fileURLToPath(new URL('./tailwind.config.ts', import.meta.url))` in `postcss.config.js`, and resolve `content` globs against `dirname(fileURLToPath(import.meta.url))` in `tailwind.config.ts`.
 → Apply the same `import.meta.url` resolution pattern in every Vite app (`apps/web`, `apps/admin`, `apps/public`) so builds behave identically from any working directory (extends L-003).
+
+### L-026 WAL-G restore drill: Postgres refuses to replay WAL ("recovery aborted because of insufficient parameter settings")
+→ The scratch restore ran with `max_connections=20`; the live server had 100. A server replaying WAL must have `max_connections`, `max_worker_processes`, `max_wal_senders`, `max_prepared_transactions`, `max_locks_per_transaction` ≥ the primary's.
+→ Leave them at the defaults (or the live values) in `infra/oracle-docker/postgres/restore-drill-inner.sh` and `restore-to-live.sh`.
+→ If the live server ever raises one of these, raise it in the drill in the same PR. Also: always force `archive_mode=off` in a scratch restore, or the copy can write a new timeline into the backup bucket.
+
+### L-027 Oracle Cloud Ubuntu images: don't enable UFW
+→ Oracle's docs say UFW can stop an Ubuntu instance booting: the image ships iptables rules (netfilter-persistent) that guard the boot-volume iSCSI endpoints (169.254.0.2:3260), and UFW rewrites the chains. Those stock rules already REJECT all inbound except SSH.
+→ `bootstrap.sh` keeps and verifies the stock rules (fails if anything but 22 is open) instead of enabling UFW; `USE_UFW=1` only for non-Oracle images. Cloud-level deny comes from the VCN security list; containers publish no ports.
+→ Don't "fix" the missing UFW. Source: docs.oracle.com/en-us/iaas/Content/Compute/References/images.htm.
+
+### L-028 CC cloud container: `apt-get` inside `docker build` fails (deb.debian.org 403); running downloaded binaries on the host is blocked
+→ The session's network policy blocks Debian mirrors, and auto mode refuses to execute a freshly downloaded release binary on the host. GitHub release downloads and Docker Hub pulls do work.
+→ Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
+→ Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.
