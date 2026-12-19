@@ -107,3 +107,18 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
 → Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
 → Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).
+
+### L-024 WAL-G restore drill: Postgres refuses to replay WAL ("recovery aborted because of insufficient parameter settings")
+→ The scratch restore ran with `max_connections=20`; the live server had 100. A server replaying WAL must have `max_connections`, `max_worker_processes`, `max_wal_senders`, `max_prepared_transactions`, `max_locks_per_transaction` ≥ the primary's.
+→ Leave them at the defaults (or the live values) in `infra/oracle-docker/postgres/restore-drill-inner.sh` and `restore-to-live.sh`.
+→ If the live server ever raises one of these, raise it in the drill in the same PR. Also: always force `archive_mode=off` in a scratch restore, or the copy can write a new timeline into the backup bucket.
+
+### L-025 Oracle Cloud Ubuntu images: don't enable UFW
+→ Oracle's docs say UFW can stop an Ubuntu instance booting: the image ships iptables rules (netfilter-persistent) that guard the boot-volume iSCSI endpoints (169.254.0.2:3260), and UFW rewrites the chains. Those stock rules already REJECT all inbound except SSH.
+→ `bootstrap.sh` keeps and verifies the stock rules (fails if anything but 22 is open) instead of enabling UFW; `USE_UFW=1` only for non-Oracle images. Cloud-level deny comes from the VCN security list; containers publish no ports.
+→ Don't "fix" the missing UFW. Source: docs.oracle.com/en-us/iaas/Content/Compute/References/images.htm.
+
+### L-026 CC cloud container: `apt-get` inside `docker build` fails (deb.debian.org 403); running downloaded binaries on the host is blocked
+→ The session's network policy blocks Debian mirrors, and auto mode refuses to execute a freshly downloaded release binary on the host. GitHub release downloads and Docker Hub pulls do work.
+→ Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
+→ Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.

@@ -91,3 +91,37 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose -f docker-compose.dev.yml down -v
+
+  # Production stack from infra/oracle-docker (T-013), no cloud: static checks, compose up with
+  # a throwaway S3 server, health/isolation/role checks, WAL-G base backup and the restore drill.
+  oracle-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shellcheck infra scripts
+        run: >
+          docker run --rm -v "$PWD/infra/oracle-docker:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
+          -S warning bootstrap.sh scripts/*.sh postgres/*.sh postgres/initdb/*.sh
+
+      - name: Compose config, up, health, isolation, backup, restore drill
+        run: infra/oracle-docker/scripts/ci-check.sh
+
+      # The Oracle VM is arm64: prove the Postgres+WAL-G image builds and runs there,
+      # and every pulled image has an arm64 variant.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Build Postgres + WAL-G image for linux/arm64
+        run: |
+          docker buildx create --use
+          docker buildx build --platform linux/arm64 --load -t clinic-os-postgres:arm64-ci infra/oracle-docker/postgres
+          docker run --rm --platform linux/arm64 clinic-os-postgres:arm64-ci sh -c 'uname -m && wal-g --version && postgres --version'
+
+      - name: Pinned images have arm64 variants
+        run: |
+          for img in $(grep -hoE 'image: [a-z0-9./-]+:[A-Za-z0-9._-]+' infra/oracle-docker/docker-compose*.yml | awk '{print $2}' | grep -v '^clinic-os-' | sort -u); do
+            docker buildx imagetools inspect "$img" | grep -q 'linux/arm64' && echo "arm64 ok: $img" || { echo "no arm64: $img"; exit 1; }
+          done

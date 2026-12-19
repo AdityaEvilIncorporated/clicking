@@ -15,3 +15,4 @@
 2026-12-20 00:31 IST | CC | T-007 | full suite green after rebase on plan v2 (141 unit, 4 e2e, evals gate passed); PR opened into dev
 2026-12-20 00:34 IST | CC | T-001b | Node API + Dockerfile, packages/db + infra/oracle-docker placeholders, docker-compose.dev.yml + CI dev-services job, supabase/ and Wrangler removed; full suite green; PR opened into dev
 2026-12-20 00:45 IST | HQ | T-007,T-014,T-001b | PRs #6, #5, #7 reviewed (fresh-clone full suites + CI green), merged; T-005 and T-013 dispatched
+2026-12-20 01:07 IST | CC | T-013 | infra/oracle-docker (compose, bootstrap, runbook, backups, restore drill, DR) + CI job oracle-stack; full suite green (145 unit, 4 e2e), ci-check PASS locally; PR opened into dev

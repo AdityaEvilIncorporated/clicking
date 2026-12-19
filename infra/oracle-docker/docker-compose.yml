@@ -1,0 +1,254 @@
+# Clinic OS production stack for ONE Oracle Cloud A1 VM in India (ap-mumbai-1 / ap-hyderabad-1).
+# Runbook: infra/oracle-docker/RUNBOOK.md. Secrets live only in infra/oracle-docker/.env on the
+# server (git-ignored, typed by the owner). .env.example lists the names.
+#
+#   cd infra/oracle-docker && docker compose up -d --build --wait
+#
+# Network rules (AGENTS.md A1, MASTER-PLAN §7):
+# - No service publishes a port. Nothing listens on the VM's public interface except SSH.
+# - Postgres, PgBouncer and Redis sit on `backend`, an internal network with no internet route.
+# - Only cloudflared opens a connection to the outside (outbound to Cloudflare's edge), and it
+#   can reach the API alone. Postgres and the backup sidecar reach R2 over their own network.
+# Every image is pinned to an exact, multi-arch (arm64 + amd64) version.
+
+name: clinic-os
+
+x-walg-env: &walg-env
+  WALG_S3_PREFIX: ${WALG_S3_PREFIX:-}
+  AWS_ENDPOINT: ${WALG_S3_ENDPOINT:-}
+  AWS_ACCESS_KEY_ID: ${WALG_S3_ACCESS_KEY_ID:-}
+  AWS_SECRET_ACCESS_KEY: ${WALG_S3_SECRET_ACCESS_KEY:-}
+  AWS_REGION: ${WALG_S3_REGION:-auto}
+  AWS_S3_FORCE_PATH_STYLE: 'true'
+  WALG_LIBSODIUM_KEY: ${WALG_LIBSODIUM_KEY:-}
+  WALG_LIBSODIUM_KEY_TRANSFORM: hex
+  WALG_COMPRESSION_METHOD: zstd
+  WALG_UPLOAD_CONCURRENCY: '4'
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  postgres:
+    build:
+      context: ./postgres
+    image: clinic-os-postgres:16.16-walg3.0.11
+    restart: unless-stopped
+    shm_size: 256mb
+    environment:
+      <<: *walg-env
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-clinic_os}
+      POSTGRES_INITDB_ARGS: --data-checksums
+      APP_DB_USER: ${APP_DB_USER:-clinic_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # Tuned for the 2 OCPU / 12 GB A1 shape. Statement logging stays off: no PII in logs (A1.3).
+    command:
+      - postgres
+      - -c
+      - listen_addresses=*
+      - -c
+      - password_encryption=scram-sha-256
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=2GB
+      - -c
+      - effective_cache_size=6GB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_command=/usr/local/bin/walg-archive.sh %p
+      - -c
+      - archive_timeout=60
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_duration_statement=-1
+      - -c
+      - log_connections=off
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+      - pg_egress
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    logging: *logging
+
+  # Daily base backup + retention. Shares the data volume read-only and the same WAL-G build.
+  walg-backup:
+    image: clinic-os-postgres:16.16-walg3.0.11
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    user: postgres
+    entrypoint: ['/usr/local/bin/backup-loop.sh']
+    environment:
+      <<: *walg-env
+      PGHOST: postgres
+      PGUSER: postgres
+      PGDATABASE: ${POSTGRES_DB:-clinic_os}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATA: /var/lib/postgresql/data/pgdata
+      BACKUP_HOUR_UTC: '21'
+      BACKUP_MINUTE_UTC: '0'
+      BACKUP_RETAIN_FULL: ${BACKUP_RETAIN_FULL:-7}
+    volumes:
+      - pgdata:/var/lib/postgresql/data:ro
+    networks:
+      - backend
+      - pg_egress
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-q']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    logging: *logging
+
+  # Transaction pooling. RLS context must be set with SET LOCAL inside each transaction (D-012).
+  # Only the app role is in its userlist; migrations connect to postgres directly.
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_NAME: ${POSTGRES_DB:-clinic_os}
+      DB_USER: ${APP_DB_USER:-clinic_app}
+      DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      LISTEN_PORT: '6432'
+      MAX_CLIENT_CONN: '500'
+      DEFAULT_POOL_SIZE: '20'
+      MAX_PREPARED_STATEMENTS: '100'
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits,options
+    networks:
+      - backend
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -p 6432 -q']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  # Realtime pub/sub for SSE. Password required; no internet route.
+  redis:
+    image: redis:7.4.12-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    command:
+      - sh
+      - -c
+      - exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --maxmemory 512mb --maxmemory-policy noeviction --protected-mode yes
+    volumes:
+      - redisdata:/data
+    networks:
+      - backend
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    image: clinic-os-api:${API_IMAGE_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file:
+      - path: ./api.env
+        required: false
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: '8787'
+      DATABASE_URL: postgres://${APP_DB_USER:-clinic_app}:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}@pgbouncer:6432/${POSTGRES_DB:-clinic_os}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}@redis:6379/0
+    networks:
+      - backend
+      - app_egress
+    logging: *logging
+
+  # The only way in from the internet: an outbound-only tunnel to Cloudflare.
+  # Point the tunnel's public hostname at http://api:8787 in the Zero Trust dashboard.
+  # Enabled by COMPOSE_PROFILES=tunnel in the server .env (CI runs without it).
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.2
+    profiles: [tunnel]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ['tunnel', '--no-autoupdate', '--metrics', '127.0.0.1:20241', 'run']
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - app_egress
+    logging: *logging
+
+  # Scratch container for the restore drill (scripts/restore-drill.sh). Own volume, no access to
+  # the live database or the backend network; archiving is off inside it.
+  restore-drill:
+    image: clinic-os-postgres:16.16-walg3.0.11
+    profiles: [drill]
+    entrypoint: ['/usr/local/bin/restore-drill-inner.sh']
+    environment:
+      <<: *walg-env
+      POSTGRES_DB: ${POSTGRES_DB:-clinic_os}
+    volumes:
+      - drilldata:/var/lib/postgresql/drill
+    networks:
+      - pg_egress
+    logging: *logging
+
+networks:
+  backend:
+    internal: true
+  pg_egress: {}
+  app_egress: {}
+
+volumes:
+  pgdata:
+  redisdata:
+  drilldata:

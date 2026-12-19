@@ -15,3 +15,5 @@ blob-report/
 .wrangler/
 .dev.vars
 evals-report.json
+# server-only API secrets (infra/oracle-docker, T-013)
+infra/oracle-docker/api.env
