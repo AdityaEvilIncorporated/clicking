@@ -82,3 +82,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → The shared ESLint config errors on `const { a: _a, ...rest } = obj` (no-unused-vars), non-null assertions, and `delete obj[key]` (no-dynamic-delete).
 → To test a missing key, use a helper: `Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key))`. Name fixtures as constants instead of indexing arrays with `!`.
 → Run `pnpm lint` on new test files before the full suite.
+
+### L-019 Plan changed stack after scaffolding merged (Supabase/Workers → Postgres/Docker)
+→ T-001 was built and merged on the D-002 stack hours before plan v2 (D-009/D-010). It left `supabase/`, Wrangler/Workers in apps/api, Supabase env names and `data_region: 'ap-south-1'` in schemas. No Supabase SDK or CLI had been installed.
+→ Don't restart merged work: add small follow-up tasks (T-001b scaffolding, T-014 schemas) and renumber the plan pack's decisions after the newest existing D-###.
+→ Before applying a plan pack, grep the repo for the old stack's names (`supabase`, `wrangler`, `workers-types`, region strings) to size the cleanup.

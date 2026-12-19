@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 by CC (T-004 PR: packages/schemas Zod contracts)
+updated: 2026-12-20 by HQ (plan v2 environment rows; T-001 merged)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -13,8 +13,9 @@ updated: 2026-12-20 by CC (T-004 PR: packages/schemas Zod contracts)
 | Playwright | 1.63.0 (exact) | `pnpm exec playwright install --with-deps chromium` |
 | Vite / React | 8.4.4 / 19.3.1 | apps web, admin, public (static build → Cloudflare Pages) |
 | Hono | 5.0.3 | apps/api on Workers |
-| Wrangler | 4.176.0 | `wrangler dev` for local API + e2e |
-| Supabase CLI | not installed | T-005 adds it |
+| Wrangler | 4.176.0 | today: `wrangler dev` for local API + e2e. Plan v2 (D-010): Pages deploys only; API moves to Node/Docker in T-001b |
+| Docker + docker compose | exact (T-001b) | local Postgres 16 + Redis for tests (`docker-compose.dev.yml`, `infra/oracle-docker`) |
+| Drizzle Kit | exact (T-005) | migrations in packages/db |
 | Zod | 4.6.7 (exact) | `@clinic-os/schemas` only |
 
 ## Commands (exact list in docs/TESTING.md)
@@ -33,7 +34,7 @@ updated: 2026-12-20 by CC (T-004 PR: packages/schemas Zod contracts)
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 | dev | works |
-| preview (CF Pages) | — | dev | not set up |
+| preview (CF Pages + Oracle API) | — | dev | not set up |
 | production | — | main | not set up |
 
 ## Known broken right now
