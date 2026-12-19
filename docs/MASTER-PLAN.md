@@ -211,27 +211,26 @@ Build directly with CSS transitions + `lucide-react` (no Framer Motion dependenc
   - **Strict Rule:** Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`) are **synthetic benchmark / eval-only** and blocked by CI/API egress allowlist in production.
 - **Indian Drug Master (₹0 Clean Source):** **NRCeS SNOMED CT India Drug Extension / CDCI** + pharmacist-reviewed Top-500–3,000 Indian brands CSV + Pilot #1's exact brands + 1-click *"Add Custom Brand"*. 4-stage Postgres matcher (`doctor_formulary` → `pg_trgm` + `dmetaphone` + `alias_phonetics`). All allergy, duplicate-salt (FDC), Schedule H1/X, and max-dose checks are **100% deterministic code—never LLM**.
 
-### Completely Free for 10–100+ Clinics: Oracle Cloud India + Zero-Lock-In Architecture
-Every infrastructure layer sits behind a clean standard interface—**zero proprietary Supabase/Firebase SDK lock-in**—so you can swap providers later in **under 15 minutes with zero application code changes**:
+### Zero-Credit-Card, ₹0 Infra Stack for 10+ Clinics (India-Resident & 100% Swappable)
+Designed specifically for Indian solo founders **without a credit card** (zero Oracle/R2 card friction; only a single **₹500–₹1,000 UPI prepaid top-up** into Google Cloud India for Vertex AI Mumbai). Every layer sits behind a clean standard interface—**zero vendor lock-in**—swappable in **15 minutes**:
 
-| Layer | Free Launch Provider (₹0 Forever) | Clean Standard Abstraction | 15-Minute Swap Path Later |
-| :--- | :--- | :--- | :--- |
-| **Database + Pooler** | **Oracle Cloud Always Free (`ap-mumbai-1` Mumbai or `ap-hyderabad-1`)** — **2 ARM OCPUs, 12 GB RAM, 200 GB disk, 10 TB egress = ₹0 forever!** Runs Dockerized **PostgreSQL 16 + PgBouncer + Redis** | Standard `DATABASE_URL` + Drizzle ORM / `postgres.js` (100% vanilla Postgres SQL & RLS) | Restore WAL-G/dump to **AWS RDS Mumbai**, **Aiven Mumbai**, or **Supabase Pro** and swap `DATABASE_URL` |
-| **Backups & Free PITR** | **WAL-G** inside Docker shipping encrypted continuous WAL archives + daily base backups to **Cloudflare R2 Free (10 GB)** *(gives you free Point-in-Time Recovery worth \$100/mo!)* | Standard Postgres WAL archiving + S3 endpoint | Keep WAL-G or switch to AWS RDS native automated PITR |
-| **Auth & 2FA** | **Better Auth** (open-source TypeScript, stores sessions/users directly in your Postgres DB — Email/WhatsApp OTP + mandatory Admin TOTP 2FA = **₹0**) | `packages/station/auth` adapter interface | Zero need to ever swap; scales cleanly to 100k+ users |
-| **Realtime Queue & Dock Sync** | **Server-Sent Events (SSE)** backed by **Redis Pub/Sub** running on the same Oracle VM (zero external realtime SaaS = **₹0**) | `packages/station/realtime` (`publish`/`subscribe`) | Swap `REDIS_URL` to Upstash or AWS ElastiCache |
-| **Frontend & API** | **Cloudflare Pages** (`apps/web`, `apps/admin`, `apps/public`) + **Hono API** (hosted either on the **Oracle VM via Caddy/Cloudflare Tunnel** or **Cloudflare Workers** — **₹0!**) | Standard Hono TypeScript REST + SSE API *(run Silero VAD & `@react-pdf/renderer` in the browser)* | Deploy exact same Hono Docker image to AWS ECS/App Runner Mumbai |
-| **Object Storage** | **Cloudflare R2 Free Tier** (10 GB, **₹0 egress**) for Rx PDFs, signatures & WAL-G encrypted backups | Standard S3 client (`@aws-sdk/client-s3`) | Swap 3 env vars (`S3_ENDPOINT`, `KEY`, `SECRET`) to AWS S3 Mumbai |
-| **WhatsApp Delivery** | **Direct Meta WhatsApp Cloud API** (₹0.136/utility msg incl. GST, ₹0 BSP fee; `wa.me` Pilot Week 1 fallback) | `docks/whatsapp-delivery` provider interface | Swap to any BSP without touching core code |
+| Layer | No-Credit-Card Free Provider (₹0 Infra) | Card Needed? | Standard Abstraction | 15-Minute Swap Path Later |
+| :--- | :--- | :---: | :--- | :--- |
+| **Database** | **[Aiven Free PostgreSQL](https://aiven.io/free-postgresql-database)** (1 GB dedicated Postgres 16, 1 GB RAM, 1 vCPU — fits ~400k Rx = 10+ clinics for 2–3 yrs). *Fallback if Mumbai capacity full: **Supabase Free Mumbai** used strictly as plain `DATABASE_URL` with public `anon` API revoked.* | **NO** | Vanilla `DATABASE_URL` + Drizzle ORM / `postgres.js` + Postgres RLS (`has_dock()`) | Restore encrypted dump to **AWS RDS Mumbai**, **Oracle**, or **Supabase Pro** & swap `DATABASE_URL` |
+| **Backups (Free)** | **Automated encrypted 6-hourly `pg_dump`** via GitHub Actions → **Google Cloud Storage (`asia-south1` Mumbai)** | **NO** *(UPI prepaid GCP)* | Standard `pg_dump` + S3/GCS bucket | Enable native PITR on AWS RDS / Supabase Pro at 15–20 paying clinics |
+| **Auth & 2FA** | **Better Auth** (open-source TypeScript stored in your Postgres DB — Email/WhatsApp OTP + mandatory Admin TOTP 2FA) | **NO** | `packages/station/auth` | Scales to 100k+ users without swapping |
+| **Realtime Queue & Dock Sync** | **Server-Sent Events (SSE)** + **[Upstash Redis Free](https://upstash.com/)** (500k cmds/mo) | **NO** | `packages/station/realtime` (`publish`/`subscribe`) | Swap `REDIS_URL` anytime |
+| **Frontend & API** | **Cloudflare Pages** (`apps/web`, `apps/admin`, `apps/public`) + **Cloudflare Workers / Hono** (`apps/api`, 100k req/day free, commercial use allowed) | **NO** | Standard Hono TS API *(run Silero VAD & `@react-pdf/renderer` in the browser to stay under Workers' 10ms CPU limit)* | Deploy Hono container to AWS ECS / Cloud Run Mumbai |
+| **Object Storage** | **Google Cloud Storage (`asia-south1` Mumbai)** — inside your UPI-prepaid GCP India account (replaces Cloudflare R2 which asks for a card!) | **NO** *(UPI prepaid GCP)* | Standard storage interface (`packages/station/storage`) | Swap env vars to AWS S3 Mumbai or R2 anytime |
+| **AI Scribe** | **Vertex AI Mumbai (`asia-south1`)** — multimodal `gemini-2.5-flash` funded via **Google Cloud India Manual Prepaid UPI** (GPay/PhonePe/Paytm) | **NO** *(UPI prepaid)* | Provider interface + India-only egress allowlist | Swap model ID via env var |
+| **WhatsApp Delivery** | **Direct Meta WhatsApp Cloud API** (₹0.136/utility msg incl. GST, UPI/NetBanking prepaid; `wa.me` 1-click Pilot Week 1 fallback) | **NO** *(UPI/NetBanking)* | `docks/whatsapp-delivery` provider interface | Swap to any BSP without touching core code |
 
-### Hardened Security & Oracle Setup Checklist (Mandatory Before Pilot #1)
-1. **Upgrade OCI Account to PAYG Immediately:** Upgrading to Pay-As-You-Go keeps all Always Free resources (**2 OCPUs, 12 GB RAM, 200 GB disk**) **100% ₹0/month** while **exempting your VM from Oracle's 7-day idle reclamation policy** and unlocking Mumbai/Hyderabad ARM provisioning capacity. Set a ₹100 OCI budget alert as a safety net.
-2. **Zero Public Database Exposure (Harder to Hack Than Default Managed BaaS!):**
-   - **Never expose PostgreSQL port `5432` or Redis port `6379` to the public internet.** Bind both strictly to internal Docker network (`127.0.0.1` / private bridge).
-   - Route external traffic **only** through **Cloudflare Tunnel (`cloudflared`)** or Caddy HTTPS (port `443` only) with Cloudflare WAF + rate limiting.
-3. **OS Hardening:** SSH key-only auth (disable root & password login), UFW firewall (`deny all` inbound except SSH/443), `fail2ban`, and `unattended-upgrades` enabled for automatic Linux security patches.
-4. **Automated Restore Drill:** Run a monthly test restoring your encrypted R2 WAL-G backup into a scratch container so you *know* backups work before you ever need them.
-5. **Unit Economics Across 10 Clinics:** Infra (Oracle + Cloudflare + R2 + Better Auth + PITR) = **₹0/mo** · Vertex AI + WhatsApp (~10 clinics) ≈ **₹4,500–₹5,500/mo** vs. **₹15,000–₹25,000/mo revenue** (**~75%+ gross margin**; still **₹350–₹650/mo** for Pilot #1!).
+### Security & Keep-Alive Checklist (Harder to Hack Than Default BaaS)
+1. **Zero Public Database API:** Never expose direct browser-to-DB endpoints (`anon` table access revoked). Every query flows through your **Cloudflare Worker API** with verified Better Auth JWTs **AND** Postgres RLS (`clinic_id` + `has_dock()`) as a second lock.
+2. **Keep-Alive Ping:** Run a free daily GitHub Actions / Cloudflare Cron health check so free-tier DBs never power off during quiet days (never happens once clinics are live).
+3. **Automated Encrypted Backups:** GitHub Actions runs encrypted `pg_dump` every 6 hours to **GCS Mumbai (`asia-south1`)** + test restore monthly.
+4. **Google Cloud India UPI Setup (No Card):** Create GCP Billing Account with **Country = India**, **Currency = INR**, **Payment Type = Manual Payments (Prepay)** → scan **UPI QR** for ₹500–₹1,000 initial deposit. Works for both **Vertex AI Mumbai** and **GCS Mumbai**!
+5. **Unit Economics Across 10 Clinics:** Infra (Aiven + Cloudflare Pages/Workers + Upstash + Better Auth + GCS backups) = **₹0/mo** · Vertex AI + WhatsApp (~10 clinics) ≈ **₹4,500–₹5,500/mo** vs. **₹15,000–₹25,000/mo revenue** (**~75%+ gross margin**; **₹350–₹650/mo** during Pilot #1!).
 
 ### Core Station + Entitlements Tables (100% Standard PostgreSQL 16)
 ```sql
@@ -254,8 +253,6 @@ clinic-os/
 ├── AGENTS.md & CLAUDE.md          # Identical rules for Antigravity & Claude Code
 ├── designs/stitch/                # All 24 Stitch HTML reference screens (source of visual truth)
 ├── docs/                          # MASTER-PLAN.md + research docs
-├── infra/
-│   └── oracle-docker/             # docker-compose.yml (Postgres 16, PgBouncer, Redis, WAL-G, Caddy/Cloudflared)
 ├── apps/ (web/ · admin/ · public/ · api/)
 ├── packages/ (station/ · dock-sdk/ · ui/ · schemas/ · db/ · config/)
 ├── docks/ (<dock-id>/{manifest.ts, api/, ui/, db/migrations, db/seed.sql, tests/, README.md})
@@ -271,8 +268,8 @@ clinic-os/
 6. **Parallel Split:** 1 dock = 1 branch/PR so Claude Code and Antigravity build separate docks simultaneously; Antigravity verifies rendered screens, animations, and offline flows in the browser against `/designs/stitch/`.
 
 ### 10-Week Execution Roadmap
-- **Weeks 1–2:** Provision Oracle Cloud Always Free (PAYG ₹0, Mumbai/Hyderabad) + hardened `infra/oracle-docker/` (Postgres 16 + PgBouncer + Redis + WAL-G → R2). Shadow 3 clinics, recruit 1 GP pilot, verify Vertex AI `asia-south1` multimodal `gemini-2.5-flash` (T-012 Step 1), benchmark 30 noisy Hinglish clips, build 50-case eval harness (0% invented doses), seed NRCeS salts + Pilot #1's top 500 brands.
+- **Weeks 1–2:** Provision zero-card stack (**Aiven Free Postgres** or **Supabase Free Mumbai** as plain `DATABASE_URL` + **Upstash Redis Free** + **Cloudflare Pages/Workers** + **GCP India UPI Prepaid** for Vertex AI Mumbai & GCS Mumbai encrypted backups). Shadow 3 clinics, recruit 1 GP pilot, verify Vertex AI `asia-south1` multimodal `gemini-2.5-flash` (T-012 Step 1), benchmark 30 noisy Hinglish clips, build 50-case eval harness (0% invented doses), seed NRCeS salts + Pilot #1's top 500 brands.
 - **Weeks 3–4:** Station + Postgres RLS + Better Auth (OTP + Admin 2FA) + SSE Realtime + Entitlements + `packages/ui` (Stitch tokens + motion/skeleton kit) + `pnpm dock:new` + Admin Overview/Clinics/Switchboard (`b1–b4`) + Reception Front Desk (`a3`).
 - **Weeks 5–7:** Doctor Consultation Cockpit (`a2` with live A4 preview + recording/extracting motion states), Ambient & Quick Dictate (5-min wipe), Safety Checks, Bilingual Rx, Client-side PDF letterhead print, Meta WhatsApp PIN-gated Rx (`c2`), Fee Tally (`a6`), Onboarding (`a1`).
-- **Week 8:** Admin Matrix/AI Ops (`b5–b6`), Clinic Dock Store (`a10`), empty V1/V2 shell docks, WAL-G backup restore drill, offline Wi-Fi drills, 2 days shadow mode.
+- **Week 8:** Admin Matrix/AI Ops (`b5–b6`), Clinic Dock Store (`a10`), empty V1/V2 shell docks, encrypted GCS backup restore drill, offline Wi-Fi drills, 2 days shadow mode.
 - **Weeks 9–10:** Live Pilot #1 (on-site Days 1–3, nightly formulary tuning). **Go/No-Go:** ≥ 70% daily use, ≥ 75% Rx approved with ≤ 2 edits, 0 unflagged hallucinations, < 25s Finish→Approve → onboard Clinics #2–#10 at ₹0 infra cost!

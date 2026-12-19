@@ -25,3 +25,6 @@
 2026-12-20 01:22 IST | AGY | — | took orchestrator lease from HQ per owner instruction (expires 2026-12-20 13:22 IST)
 2026-12-20 01:25 IST | AGY | T-013 | PR #11 reviewed (all 3 CI jobs green, zero published ports, no secrets), squash-merged into dev; D-016, D-017 recorded; BOARD updated
 2026-12-20 01:35 IST | AGY | T-012 | built zero-overlap evals/bakeoff harness + India-only egress guard + Opus 24kbps local recorder + benchmark template (180 unit tests, evals gate + mock bakeoff PASS); live run waits on owner's Vertex project
+2026-12-20 02:30 IST | HQ | — | plan v3 (D-018 to D-022), deploy owner-only, lease back to HQ, T-015 to T-017 added
+- 2026-12-20 02:22 IST HQ: lease back (D-021). PLAN.md stack/milestones updated to D-018 (#14 closed as duplicate of #13). T-015 dispatched to CC; T-016/T-017 follow when T-015 merges.
+2026-12-20 02:22 IST | AGY | — | acknowledged HQ plan v3 + lease handback (D-018..D-021); archived msg; continuing as worker (PR #12 sync + finishing T-009)
