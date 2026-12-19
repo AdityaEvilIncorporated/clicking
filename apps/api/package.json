@@ -1,0 +1,19 @@
+{
+  "name": "@clinic-os/app-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "hono": "5.0.3"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "wrangler": "4.176.0"
+  }
+}

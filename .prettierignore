@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+designs/
+docs/
+.collab/
+dist/
+coverage/
+test-results/
+playwright-report/
+.wrangler/
+*.md
+.agents/
+.claude/

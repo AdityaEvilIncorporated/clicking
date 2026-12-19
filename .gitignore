@@ -7,3 +7,10 @@ __pycache__/
 dist/
 build/
 .DS_Store
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.wrangler/
+.dev.vars
