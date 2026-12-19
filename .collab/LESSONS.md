@@ -131,3 +131,13 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → The session's network policy blocks Debian mirrors, and auto mode refuses to execute a freshly downloaded release binary on the host. GitHub release downloads and Docker Hub pulls do work.
 → Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
 → Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.
+
+### L-029 Better Auth `emailOTP` inserts empty `name` and needs `two_factor_enabled` column grants on `clinic_auth`
+→ `0002_core_tables.sql` enforces `CHECK (btrim(full_name) <> '')` and `CHECK (email = lower(email))` on `users`, and `0003_rls.sql` grants `clinic_auth` only specific columns on `users`; `emailOTP` passes `name: name || ""` on passwordless signup and `twoFactor` plugin writes `two_factor_enabled`.
+→ Add a `databaseHooks.user.create.before` hook in `createClinicAuth()` that lowercases `email` and fills an empty `name` from the email local-part, and grant `INSERT (two_factor_enabled), UPDATE (two_factor_enabled) ON users TO clinic_auth` in `0005_auth_onboarding.sql`.
+→ Always inspect Better Auth plugin schemas (`two-factor/schema.mjs`) and `email-otp/routes.mjs` against Postgres CHECK constraints and column grants before running DB tests.
+
+### L-030 macOS shell `HOST=arm64-apple-darwin20.0.0` breaks `apps/api` Node listen in local `pnpm e2e`
+→ Toolchain shells on macOS export `HOST=arm64-apple-darwin20.0.0`; `apps/api/src/server.ts` reads `process.env.HOST ?? '127.0.0.1'`, causing `getaddrinfo ENOTFOUND arm64-apple-darwin20.0.0` when Playwright starts `apps/api`.
+→ Run local E2E with `HOST=127.0.0.1 pnpm e2e` (keep `server.ts` reading `HOST` so Docker's `HOST=0.0.0.0` keeps working).
+→ Verify `HOST` in local shell if `apps/api` fails to bind during Playwright webServer startup.

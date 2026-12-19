@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev)
+updated: 2026-12-20 02:24 IST by AGY (T-009 PR)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -23,6 +23,7 @@ updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev
 | Tailwind CSS | 3.4.19 | PostCSS 8.5.35 + Autoprefixer 10.7.1; shared preset in `packages/ui/tailwind.config.ts` |
 | lucide-react | 1.94.0 | Bundled offline-safe SVG icons (zero Material Symbols CDN) |
 | @fontsource/* | 5.3.2 | Self-hosted `inter` + `source-code-pro` (Latin), lazy `noto-sans-devanagari` |
+| better-auth | 1.7.31 (exact) | `packages/station/auth` (Email OTP + Admin TOTP 2FA, UUID ids, `clinic_auth` Drizzle adapter) + `apps/web` client |
 
 ## Commands (exact list in docs/TESTING.md)
 - install: `pnpm install --frozen-lockfile`
@@ -42,6 +43,7 @@ updated: 2026-12-20 01:25 IST by AGY (orchestrator: merged T-013 PR #11 into dev
 | `@clinic-os/db` schema + RLS | WORKS (merged, PR #9; CI job) | 2026-12-20 | CC | 23 tables (MASTER-PLAN §7), RLS forced on all, roles clinic_app/clinic_auth/clinic_security, `withClinic`, `has_dock()`, `app.enable_dock_rls()`, append-only audit_logs/consents, approved-Rx null-dose CHECK. 161 DB tests (`pnpm test:db`) + 17 unit. Prod role logins + migrate step merged in T-013 (`infra/oracle-docker/scripts/sync-roles.sh`, `migrate.sh`) |
 | `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (merged, PR #8) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
 | Prod stack `infra/oracle-docker` (compose, bootstrap, runbook, backups) | WORKS (merged, PR #11; CI `oracle-stack` green) | 2026-12-20 | CC | `scripts/ci-check.sh` passes on amd64 + arm64 image build in CI: all healthy, no published ports, backend internal, T-005 migrations, clinic_app/clinic_auth via PgBouncer with SET LOCAL, Redis auth, WAL-G encrypted backups + restore drill PASS. UNTESTED on real Oracle VM/R2/Tunnel (awaits owner accounts) |
+| Auth, roles & 3-min onboarding (`a1`) | WORKS (PR pending CI `dev-services`) | 2026-12-20 | AGY | Better Auth (`emailOTP` + `twoFactor` + `two_factors` table, UUID ids, `clinic_auth`), `StubWhatsAppOtpProvider`, `app.create_clinic_with_owner()` SECURITY DEFINER, `clinic_settings`, `apps/api` `/api/auth/*` & `/api/onboarding/complete`, `apps/web` `/login`, `/onboarding`, `/reception` empty state; unit + Chromium E2E green locally (`pnpm test:db` awaits CI `dev-services` / local Docker) |
 
 ## Environments
 | Env | URL | Branch | State |

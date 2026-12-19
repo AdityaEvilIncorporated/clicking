@@ -28,3 +28,4 @@
 - 2026-12-20 02:22 IST HQ: lease back (D-021). PLAN.md stack/milestones updated to D-018 (#14 closed as duplicate of #13). T-015 dispatched to CC; T-016/T-017 follow when T-015 merges.
 
 2026-12-20 02:22 IST | AGY | — | acknowledged HQ plan v3 + lease handback (D-018..D-021); archived msg; continuing as worker (PR #12 sync + finishing T-009)
+2026-12-20 02:24 IST | AGY | T-009 | Better Auth + 0005_auth_onboarding + apps/api auth/onboarding + apps/web /login /onboarding /reception (a1); typecheck, lint, 186 unit, 9 e2e green; PR opening into dev
