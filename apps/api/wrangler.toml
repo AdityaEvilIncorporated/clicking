@@ -1,8 +1,0 @@
-# Cloudflare Worker for the Clinic OS API (Hono).
-name = "clinic-os-api"
-main = "src/index.ts"
-compatibility_date = "2026-12-01"
-
-[observability]
-# No PII in logs (AGENTS.md A1.3). Keep traces off until a scrubber exists.
-enabled = false

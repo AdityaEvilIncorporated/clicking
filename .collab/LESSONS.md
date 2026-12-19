@@ -102,3 +102,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Wrangler tries to send usage metrics; the cloud session's network policy blocks the host. Tests still pass.
 → Harmless. Set `WRANGLER_SEND_METRICS=false` (CI already does) to silence it.
 → Read the failing test's own error before blaming the proxy (L-010).
+
+### L-023 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
+→ Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
+→ Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
+→ Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).
