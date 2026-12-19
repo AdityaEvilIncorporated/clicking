@@ -111,27 +111,33 @@ jobs:
       - name: Shellcheck backup scripts
         run: >
           docker run --rm -v "$PWD/infra/backup:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
-          -S warning pg-backup.sh pg-restore-check.sh count-rows.sh
+          -x -S warning lib.sh pg-backup.sh verify-backup.sh pg-restore-check.sh count-rows.sh
+          ci-roundtrip.sh owner-restore.sh
 
-      # Same scripts as db-backup.yml, with a throwaway key: dump the seeded dev DB, encrypt,
-      # restore into a fresh Postgres 16 container, and require identical per-table row counts.
-      - name: Backup → encrypted file → restore round trip
+      # D-029 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
+      # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
+      # a fresh Postgres 16, identical per-table row counts; wrong key / recipient rejected.
+      - name: backup_reader role (D-029) is read-only
+        run: |
+          psql_dev() { docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -v ON_ERROR_STOP=1 -q "$@"; }
+          psql_dev < infra/backup/create-backup-role.sql
+          psql_dev -c "ALTER ROLE backup_reader PASSWORD 'ci_only_not_secret'"
+          if docker compose -f docker-compose.dev.yml exec -T postgres psql -v ON_ERROR_STOP=1 \
+              "postgres://backup_reader:ci_only_not_secret@127.0.0.1:5432/clinic_os_dev" \
+              -c "INSERT INTO public.schema_migrations (name) VALUES ('should_fail')"; then
+            echo "backup_reader could write"; exit 1
+          fi
+
+      - name: Backup → GPG → restore round trip
         env:
-          SRC_URL: postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev
+          SOURCE_URL: postgres://backup_reader:ci_only_not_secret@127.0.0.1:5432/clinic_os_dev
+          COUNT_URL: postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev
           RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
         run: |
           docker run -d --name pg-scratch -e POSTGRES_PASSWORD=scratch_only_not_secret \
             -p 127.0.0.1:5433:5432 --health-cmd 'pg_isready -U postgres' --health-interval 1s postgres:16.11-alpine
           until [ "$(docker inspect -f '{{.State.Health.Status}}' pg-scratch)" = healthy ]; do sleep 1; done
-          BACKUP_ENCRYPTION_KEY="ci-$(openssl rand -hex 16)"
-          export BACKUP_ENCRYPTION_KEY
-          BACKUP_DATABASE_URL="$SRC_URL" infra/backup/pg-backup.sh "$RUNNER_TEMP/ci.dump.gpg"
-          infra/backup/count-rows.sh SRC_URL > "$RUNNER_TEMP/src-counts.tsv"
-          infra/backup/pg-restore-check.sh "$RUNNER_TEMP/ci.dump.gpg" "$RUNNER_TEMP/src-counts.tsv"
-          # A wrong key must fail.
-          if BACKUP_ENCRYPTION_KEY=wrong infra/backup/pg-restore-check.sh "$RUNNER_TEMP/ci.dump.gpg"; then
-            echo "restore with a wrong key unexpectedly passed"; exit 1
-          fi
+          infra/backup/ci-roundtrip.sh
           docker rm -f pg-scratch
 
       - name: Stop services

@@ -1,7 +1,8 @@
 name: Keepalive
 
-# T-015 (D-018): free-tier Postgres and Redis pause or get reclaimed when idle. Ping both once a
-# day. Secrets by name only; a missing secret skips that ping with a notice instead of failing.
+# T-015 (D-025): Supabase free projects pause when idle, and Upstash free databases can be
+# reclaimed. Ping the control-plane DB, the shared patient DB and Redis once a day. Secrets by
+# name only; a missing secret skips that ping with a notice instead of failing.
 # Schedules only run from the default branch (main).
 
 on:
@@ -17,20 +18,23 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      CONTROL_DATABASE_URL: ${{ secrets.CONTROL_DATABASE_URL }}
+      DEFAULT_PATIENT_DATABASE_URL: ${{ secrets.DEFAULT_PATIENT_DATABASE_URL }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
     steps:
-      - name: Postgres (SELECT 1)
+      - name: Postgres (SELECT 1 on both DBs)
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "::notice title=Postgres ping skipped::DATABASE_URL secret is not set. See .collab/ACCOUNTS.md."
-            exit 0
-          fi
-          # URL goes in by env, not argv. Output is just the result.
-          docker run --rm -e DATABASE_URL postgres:16.11-alpine \
-            sh -c 'psql -v ON_ERROR_STOP=1 -qtA --dbname="$DATABASE_URL" -c "SELECT 1"' | grep -qx 1
-          echo "postgres ok"
+          for name in CONTROL_DATABASE_URL DEFAULT_PATIENT_DATABASE_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::notice title=Postgres ping skipped::$name secret is not set. See .collab/ACCOUNTS.md."
+              continue
+            fi
+            # URL goes in by env, not argv. Output is just the result.
+            DB_URL="${!name}" docker run --rm -e DB_URL postgres:16.11-alpine \
+              sh -c 'psql -v ON_ERROR_STOP=1 -qtA --dbname="$DB_URL" -c "SELECT 1"' | grep -qx 1
+            echo "$name ok"
+          done
 
       - name: Upstash Redis (PING)
         run: |
