@@ -103,7 +103,17 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Harmless. Set `WRANGLER_SEND_METRICS=false` (CI already does) to silence it.
 → Read the failing test's own error before blaming the proxy (L-010).
 
-### L-023 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
+### L-023 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
+→ Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
+→ Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
+→ Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).
+
+### L-024 postgres.js: a `JSON.stringify`'d value bound to a jsonb parameter is stored as a JSON *string*, and "expect it to fail" tests pass for the wrong reason
+→ With `sql.unsafe(text, params)` / tagged templates, postgres.js serialises jsonb parameters itself. Passing `JSON.stringify(obj)` double-encodes it: the column gets `"{\"medications\":…}"` (jsonb_typeof = string). Negative tests that only checked "insert failed" (or SQLSTATE 23514) passed because a different CHECK (`jsonb_typeof = 'object'`) fired; the positive test exposed it.
+→ Pass plain objects (or `sql.json(obj)`) for jsonb parameters, never pre-stringified JSON.
+→ Negative DB tests assert the specific constraint name or message (e.g. `prescriptions_approved_rx_complete`), and every negative case has a matching positive case. For RLS tests, expect SQLSTATE 42501 with otherwise-valid rows, so a constraint error can't masquerade as a denial.
+
+### L-025 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
 → Running `vite build apps/web` from the repo root caused Tailwind to look for `tailwind.config.*` and resolve relative `content` globs against `process.cwd()` (repo root) instead of `apps/web/`, throwing `The bg-light-background class does not exist` or warning `No utility classes were detected`.
 → Pass an absolute `config` path via `fileURLToPath(new URL('./tailwind.config.ts', import.meta.url))` in `postcss.config.js`, and resolve `content` globs against `dirname(fileURLToPath(import.meta.url))` in `tailwind.config.ts`.
 → Apply the same `import.meta.url` resolution pattern in every Vite app (`apps/web`, `apps/admin`, `apps/public`) so builds behave identically from any working directory (extends L-003).

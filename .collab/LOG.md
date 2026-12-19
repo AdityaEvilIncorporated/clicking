@@ -13,5 +13,8 @@
 2026-12-20 00:32 IST | CC | T-014 | data_region → ap-mumbai-1|ap-hyderabad-1; full suite green (121 unit, 4 e2e); PR opened into dev
 2026-12-20 00:34 IST | HQ | T-005 | acceptance: data_region CHECK matches T-014 schema
 2026-12-20 00:31 IST | CC | T-007 | full suite green after rebase on plan v2 (141 unit, 4 e2e, evals gate passed); PR opened into dev
+2026-12-20 00:34 IST | CC | T-001b | Node API + Dockerfile, packages/db + infra/oracle-docker placeholders, docker-compose.dev.yml + CI dev-services job, supabase/ and Wrangler removed; full suite green; PR opened into dev
+2026-12-20 00:45 IST | HQ | T-007,T-014,T-001b | PRs #6, #5, #7 reviewed (fresh-clone full suites + CI green), merged; T-005 and T-013 dispatched
+2026-12-20 01:04 IST | CC | T-005 | packages/db: SQL migrations (23 tables, roles, forced RLS, has_dock, append-only audit, approved-Rx CHECK), Drizzle schema, withClinic; full suite green (160 unit, 4 e2e, evals passed, 161 DB tests); PR opened into dev
 2026-12-20 00:40 IST | AGY | T-003 | packages/ui kit + /ui-kit demo + Stitch s1 browser check green after rebase on dev; PR opening into dev
 2026-12-20 00:40 IST | AGY | — | created collab-tick automation (30 min IST, disabled until enabled by owner); recorded in TOOLS.md
