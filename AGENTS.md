@@ -88,11 +88,13 @@ The repo is the single source of truth. Agents talk **only through files in `.co
 When you hit a new problem and solve it, add it to `LESSONS.md` in the same PR (symptom → cause → fix → how to prevent).
 When you change what works, update `STATUS.md`.
 
-## 2. Orchestrator lease (so HQ and AGY never both steer)
-`.collab/LEASE.md` names the current orchestrator and an expiry time (IST).
-- Only the lease holder acts as orchestrator.
-- If the lease has expired by more than 2 hours **and** the owner has said so in `msgs/to-agy/` or `msgs/to-claude/`, the other agent may take it: update `LEASE.md`, commit, push, and add a line to `LOG.md`.
-- Default holder: HQ. Typical reason to hand over: HQ is out of Claude usage.
+## 2. Orchestrator lease + automatic failover (so work never stops)
+`.collab/LEASE.md` names the current orchestrator and an expiry time (IST). Only the lease holder orchestrates.
+- **Heartbeat:** every time the lease holder acts (each session, each automation tick), it renews the lease, setting `expires` to **now + 4 h**, and commits `.collab/HEARTBEAT.md` (`agent, time, what it did`). Keep it to one small commit per session.
+- **Automatic takeover (pre-approved by the owner, D-023):** if the lease has **expired**, the other agent takes it at its next run, with no owner message needed. It updates LEASE.md, logs it, and writes a short `msgs/to-<other>/` note.
+- **Running out of usage/quota:** before stopping, the holder writes `msgs/to-<other>/…-handover.md` (what's in flight, next steps) and sets `expires` to now, so the other agent takes over at once.
+- **Handback:** HQ is the default. When HQ runs and AGY holds a valid lease, HQ writes `msgs/to-agy/…-handback-request.md`. At its next tick, AGY finishes its current step, sets the lease to HQ and logs it. HQ never takes a valid (unexpired) lease by force.
+- Both agents follow the same rules while holding the lease: B §3a release gate, B §3b no production deploys.
 
 ## 3. Git rules
 - Branches: `main` (released by the orchestrator, §3a), `dev` (integration), and workers on `cc/T-###-slug` or `agy/T-###-slug`.

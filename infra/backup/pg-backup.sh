@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Encrypted logical backup of one Clinic OS database (T-015, D-025, D-029).
+# Encrypted logical backup of one Clinic OS database (T-015, D-025, D-030).
 #
 #   BACKUP_DATABASE_URL=… BACKUP_GPG_PUBLIC_KEY="$(cat owner.pub.asc)" \
 #     infra/backup/pg-backup.sh <out.dump.gpg>
@@ -10,7 +10,7 @@
 #   key stays offline with the owner; CI never holds a private key or passphrase (D-025).
 # - The plaintext stream is tee'd into `pg_restore --list` (it must contain table data), and the
 #   output is checked with verify-backup.sh (recipient = that key, sha256 sidecar).
-# - D-029: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
+# - D-030: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
 #   LOGIN role backup_reader (pg_read_all_data, BYPASSRLS, no writes, NOSUPERUSER, no other
 #   memberships) is used only by db-backup.yml. Its URL lives only in GitHub secrets, never in
 #   Worker/app env. Dumps are GPG-encrypted to the owner's offline key.

@@ -1,4 +1,4 @@
-# Backups (T-015, D-025, D-029)
+# Backups (T-015, D-025, D-030)
 
 ## What runs
 - `.github/workflows/db-backup.yml`, every 6 hours (00:17, 06:17, 12:17, 18:17 UTC): `pg_dump` of the **control plane** and the **shared patient DB** as `backup_reader`, encrypted to the owner's **public** GPG key, uploaded to `gs://$GCS_BUCKET/backups/control/` and `…/patient/` as `clinic-os-<db>-<UTC stamp>.dump.gpg` plus a `.sha256`. The bucket must be in asia-south1 (checked every run).
@@ -15,7 +15,7 @@
    gpg --armor --export "Clinic OS backups" > clinic-os-backup.pub.asc
    ```
    Put the contents of `clinic-os-backup.pub.asc` into the GitHub secret `BACKUP_GPG_PUBLIC_KEY`. Back up the **private** key offline (`gpg --armor --export-secret-keys "Clinic OS backups" > private.asc` onto an encrypted USB stick, then delete that file). Without it no backup can be restored.
-2. **backup_reader role**: in each Supabase project (`cos-control`, `cos-patients`) run `infra/backup/create-backup-role.sql` as `postgres`, then `\password backup_reader` in psql. Save the URLs (`…?sslmode=require`) as GitHub secrets `BACKUP_CONTROL_DATABASE_URL` and `BACKUP_PATIENT_DATABASE_URL`. Never put them in Worker/app env (D-029).
+2. **backup_reader role**: in each Supabase project (`cos-control`, `cos-patients`) run `infra/backup/create-backup-role.sql` as `postgres`, then `\password backup_reader` in psql. Save the URLs (`…?sslmode=require`) as GitHub secrets `BACKUP_CONTROL_DATABASE_URL` and `BACKUP_PATIENT_DATABASE_URL`. Never put them in Worker/app env (D-030).
 3. GitHub secrets `GCP_SA_KEY_JSON` and `GCS_BUCKET` (asia-south1). Add a lifecycle rule on `backups/` (e.g. delete after 30 days).
 4. Run the workflow once by hand: Actions → DB backup → Run workflow (`backup`), then `restore-test`.
 

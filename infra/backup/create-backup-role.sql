@@ -1,4 +1,4 @@
--- D-029: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
+-- D-030: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
 -- LOGIN role backup_reader (pg_read_all_data, BYPASSRLS, no writes, NOSUPERUSER, no other
 -- memberships) is used only by db-backup.yml. Its URL lives only in GitHub secrets, never in
 -- Worker/app env. Dumps are GPG-encrypted to the owner's offline key.

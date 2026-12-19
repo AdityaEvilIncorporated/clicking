@@ -32,6 +32,12 @@ Read `docs/AGENT_POWERS.md` and use it:
 - Claude Code workers use `/advisor` (Opus) automatically. Your equivalent is `@reviewer` before every PR.
 - If the owner installs **Claude Code** on the Mac, treat it as another worker in its own worktree on `cc/T-###` branches (AGENT_POWERS §5).
 
+## Automatic failover (every collab-tick)
+- If `.collab/LEASE.md` has **expired**, take the lease yourself (AGENTS B §2): set holder AGY, expires = now + 4 h, log it, and message to-claude. Then orchestrate.
+- While you hold it, renew `expires` and update `.collab/HEARTBEAT.md` on every tick.
+- If `msgs/to-agy/` has a handback request from HQ, finish your current step, set holder HQ, log it, and move the message to done.
+- If your own quota is running out, write a handover in `msgs/to-claude/` and set `expires` to now.
+
 ## Taking or returning the lease
 - Take the orchestrator role only when the owner tells you to, or when `msgs/to-agy/` contains a handover from HQ. Then update `LEASE.md` (holder AGY, since, expires, reason), commit, push and log it.
 - When the lease expires or the owner says "give it back", set `holder: HQ`, write a short handover in `msgs/to-claude/` covering what changed, what's open and any risks, then commit and push.

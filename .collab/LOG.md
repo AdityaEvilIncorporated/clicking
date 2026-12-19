@@ -35,4 +35,5 @@
 2026-12-20 02:45 IST | HQ | — | plan v4 (D-023 to D-028): hybrid control/patient DB, GPG backups of both DBs, AI residency guard; T-018, T-019 added; T-006 (#17) and T-008 (#15) merged
 2026-12-20 02:55 IST | HQ | — | plan v4 merged (#19); T-019 and T-018 dispatched to CC
 2026-12-20 03:00 IST | HQ | — | v1.0 pilot sprint planned (by Dec 27): T-020..T-027 written, PLAN daily batches + post-v1 list
-2026-12-20 03:25 IST | CC | T-015 | HQ review: GPG public-key backups of control+patient DBs, restore test without owner key, D-029 backup_reader, merged dev (plan v4); gates green
+2026-12-20 03:00 IST | HQ | — | automatic orchestrator failover set up (AGENTS B §2, HEARTBEAT.md, 4 h lease)
+2026-12-20 03:25 IST | CC | T-015 | HQ review: GPG public-key backups of control+patient DBs, restore test without owner key, D-030 backup_reader, merged dev (plan v4); gates green

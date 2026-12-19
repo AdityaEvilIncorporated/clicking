@@ -114,10 +114,10 @@ jobs:
           -x -S warning lib.sh pg-backup.sh verify-backup.sh pg-restore-check.sh count-rows.sh
           ci-roundtrip.sh owner-restore.sh
 
-      # D-029 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
+      # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
       # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
       # a fresh Postgres 16, identical per-table row counts; wrong key / recipient rejected.
-      - name: backup_reader role (D-029) is read-only
+      - name: backup_reader role (D-030) is read-only
         run: |
           psql_dev() { docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -v ON_ERROR_STOP=1 -q "$@"; }
           psql_dev < infra/backup/create-backup-role.sql

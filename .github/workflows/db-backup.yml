@@ -1,6 +1,6 @@
 name: DB backup
 
-# T-015 (D-025, D-029): every 6 hours, pg_dump the control-plane DB and the shared patient DB as
+# T-015 (D-025, D-030): every 6 hours, pg_dump the control-plane DB and the shared patient DB as
 # backup_reader, GPG-encrypt to the owner's PUBLIC key (BACKUP_GPG_PUBLIC_KEY; the private key is
 # offline with the owner, CI never holds one) and upload to gs://$GCS_BUCKET/backups/{control,patient}/.
 # Monthly restore test: (a) the newest real backup per DB is fresh (≤ 13 h), its sha256 matches
