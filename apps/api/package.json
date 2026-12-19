@@ -10,6 +10,11 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/schemas": "workspace:*",
+    "@clinic-os/station": "workspace:*",
     "@hono/node-server": "2.1.13",
     "hono": "5.0.3"
   },

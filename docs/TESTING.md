@@ -13,8 +13,9 @@ pnpm exec playwright install --with-deps chromium   # matches pinned @playwright
 ## Full suite (what CI runs, in order)
 ```bash
 pnpm typecheck   # tsc strict: root configs + every workspace package
-pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test
+pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test + manifest-lint
 pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/
+pnpm dock:matrix # dock combinations (all on, all off, each alone); also part of pnpm test
 pnpm e2e         # playwright: one smoke test per app (web 5173, admin 5174, public 5175, api 8787)
 pnpm test:db     # Postgres 16 RLS/isolation tests (needs the dev compose stack, below)
 ```
@@ -36,7 +37,7 @@ pnpm test:db                              # vitest.db.config.ts: *.db.test.ts on
 pnpm --filter @clinic-os/db migrate       # apply migrations to clinic_os_dev (idempotent)
 pnpm --filter @clinic-os/db seed          # synthetic seed
 ```
-`pnpm test:db` drops and recreates the throwaway `clinic_os_test` database (loopback only), applies every migration, gives `clinic_app`/`clinic_auth` the dev placeholder login, then runs the cross-clinic isolation, role-escape, has_dock, audit-log and schema-drift tests. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
+`pnpm test:db` drops and recreates the throwaway `clinic_os_test` database (loopback only), applies every migration (core, then each dock's `docks/<id>/db/migrations`), gives `clinic_app`/`clinic_auth`/`clinic_outbox` the dev placeholder login, then runs the cross-clinic isolation, role-escape, has_dock, audit-log and schema-drift tests. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
 
 ## API on Node / Docker
 - Dev with reload: `pnpm --filter @clinic-os/app-api dev` (tsx, http://127.0.0.1:8787).
@@ -45,7 +46,9 @@ pnpm --filter @clinic-os/db seed          # synthetic seed
 
 ## Other commands
 - `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.
-- `pnpm dock:new <id>`: dock generator (stub until T-006, exits 1).
+- `pnpm dock:new <id> [--name "..."] [--tier shell] [--description "..."]`: dock generator (T-006, tools/create-dock/README.md). Then `pnpm install`.
+- `pnpm dock:registry`: regenerate apps/api/src/docks.gen.ts + apps/web/src/docks.gen.ts (after a rebase brings in another dock).
+- `pnpm lint:manifests`: tools/manifest-lint alone (manifests, dk_ tables + RLS, isolation tests, stale registries, `plan ===` scan).
 - `pnpm format` / `pnpm format:check`: Prettier (not a CI gate yet).
 - Run one app: `pnpm --filter @clinic-os/app-web dev` (or `app-admin`, `app-public`, `app-api`).
 - Build a Pages app: `pnpm --filter @clinic-os/app-web build` → `apps/web/dist/`.

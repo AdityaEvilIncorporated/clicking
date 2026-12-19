@@ -15,4 +15,12 @@ export { DB_ROLES } from './roles';
 export * from './schema';
 export { createDb, withClinic, withUser } from './client';
 export type { ClinicContext, Db, DbHandle, Schema, Tx, UserContext } from './client';
-export { listMigrations, migrate, MIGRATIONS_DIR } from './migrate';
+export {
+  DOCKS_DIR,
+  listDockMigrationDirs,
+  listMigrations,
+  migrate,
+  migrateAll,
+  MIGRATIONS_DIR,
+  seedDocks,
+} from './migrate';

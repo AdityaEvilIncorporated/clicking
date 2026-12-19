@@ -8,4 +8,6 @@ export default createClinicOsTailwindConfig([
   resolve(appDir, 'index.html'),
   resolve(appDir, 'src/**/*.{ts,tsx}'),
   resolve(appDir, '../../packages/ui/src/**/*.{ts,tsx}'),
+  resolve(appDir, '../../packages/station/src/**/*.{ts,tsx}'),
+  resolve(appDir, '../../docks/*/ui/**/*.{ts,tsx}'),
 ]);

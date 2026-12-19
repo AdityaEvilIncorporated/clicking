@@ -1,0 +1,5 @@
+{
+  "extends": "@clinic-os/config/tsconfig.react.json",
+  "compilerOptions": { "types": ["node", "vite/client"] },
+  "include": ["*.ts", "*.tsx", "../../packages/ui/src/css.d.ts"]
+}

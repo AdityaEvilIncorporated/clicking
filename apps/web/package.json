@@ -10,6 +10,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/station": "workspace:*",
     "@clinic-os/ui": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"

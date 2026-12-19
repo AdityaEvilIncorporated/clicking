@@ -3,7 +3,7 @@
 import postgres from 'postgres';
 import { enableDevLogins } from './dev';
 import { DEV_DATABASE_URL } from './index';
-import { migrate } from './migrate';
+import { migrateAll, seedDocks } from './migrate';
 import { seed } from './seed';
 
 const command = process.argv[2];
@@ -12,10 +12,11 @@ const sql = postgres(url, { max: 1, onnotice: () => undefined });
 
 try {
   if (command === 'migrate') {
-    const applied = await migrate(sql);
+    const applied = await migrateAll(sql);
     process.stdout.write(`migrations applied: ${applied.length ? applied.join(', ') : 'none'}\n`);
   } else if (command === 'seed') {
     await seed(sql);
+    await seedDocks(sql);
     process.stdout.write('synthetic seed done\n');
   } else if (command === 'dev-roles') {
     await enableDevLogins(sql, url);

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && pnpm -r --no-bail typecheck",
-    "lint": "eslint . --max-warnings 0 && pnpm run lint:fixtures",
+    "lint": "eslint . --max-warnings 0 && pnpm run lint:fixtures && pnpm run lint:manifests",
     "lint:fixtures": "vitest run packages/config",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -17,7 +17,10 @@
     "test:db": "vitest run --config vitest.db.config.ts",
     "e2e": "playwright test",
     "evals": "pnpm --filter @clinic-os/evals run evals",
-    "dock:new": "node tools/create-dock/index.mjs"
+    "dock:new": "node tools/create-dock/index.mjs",
+    "lint:manifests": "tsx tools/manifest-lint/index.ts",
+    "dock:registry": "node tools/create-dock/registry.mjs",
+    "dock:matrix": "vitest run tools/dock-matrix-test"
   },
   "prettier": "@clinic-os/config/prettier",
   "devDependencies": {
@@ -28,6 +31,7 @@
     "eslint": "10.17.0",
     "globals": "17.15.0",
     "prettier": "3.10.3",
+    "tsx": "4.23.16",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
     "vitest": "5.1.2"

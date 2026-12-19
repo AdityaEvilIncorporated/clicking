@@ -18,14 +18,14 @@ export function devRoleUrl(ownerUrl: string, role: string): string {
 }
 
 /**
- * Lets clinic_app and clinic_auth log in locally with the placeholder password. Refuses anything
+ * Lets clinic_app, clinic_auth and clinic_outbox log in locally with the placeholder password. Refuses anything
  * but a loopback database: real environments set these passwords from secrets (T-013).
  */
 export async function enableDevLogins(sql: Sql, ownerUrl: string): Promise<void> {
   if (!isLoopbackUrl(ownerUrl)) {
     throw new Error('enableDevLogins only runs against a 127.0.0.1/localhost database');
   }
-  for (const role of [DB_ROLES.app, DB_ROLES.auth]) {
+  for (const role of [DB_ROLES.app, DB_ROLES.auth, DB_ROLES.outbox]) {
     await sql.unsafe(`ALTER ROLE ${role} LOGIN PASSWORD '${DEV_ROLE_PASSWORD}'`);
   }
 }

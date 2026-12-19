@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { seed, SEED_IDS } from '../src/seed';
-import { APP_URL, AUTH_URL, OWNER_URL } from './env';
+import { APP_URL, AUTH_URL, OUTBOX_URL, OWNER_URL } from './env';
 
 /*
  * Synthetic two-clinic world for the DB tests. Each test file builds its own clinics with fresh
@@ -15,6 +15,8 @@ export type Q = TransactionSql;
 export const ownerSql = (): Sql => postgres(OWNER_URL, { max: 2, onnotice: () => undefined });
 export const appSql = (): Sql => postgres(APP_URL, { max: 2, onnotice: () => undefined });
 export const authSql = (): Sql => postgres(AUTH_URL, { max: 1, onnotice: () => undefined });
+export const outboxSql = (): Sql => postgres(OUTBOX_URL, { max: 2, onnotice: () => undefined });
+export { APP_URL, OUTBOX_URL, OWNER_URL };
 
 export interface ClinicWorld {
   clinicId: string;
