@@ -28,13 +28,13 @@ Read this whole file at the start of every session, before touching code.
    - **5-Minute Audio Wipe:** Never persist raw patient audio long-term. Process ephemerally and delete within 5 minutes of consultation finish.
    - **Zero PII/Audio Logging:** Never log patient names, phone numbers, transcripts, prescriptions, or audio buffers to console, Sentry, or Worker traces.
 
-4. **India Data Residency & Zero-Lock-In Stack Discipline:**
-   - **Vendor-Agnostic Rule (Swappable in 15 Mins):** NEVER import proprietary Supabase/Firebase/AWS DB or Auth SDKs. Use 100% standard **PostgreSQL 16 via `DATABASE_URL`** (Drizzle ORM / `postgres.js`), **Better Auth** (Email/WhatsApp OTP + Admin TOTP 2FA), **SSE + Redis Pub/Sub** (`packages/station/realtime`), and standard **S3-compatible client** (`@aws-sdk/client-s3` → Cloudflare R2 Free).
-   - **Oracle Cloud Always Free (India — Mumbai `ap-mumbai-1` / Hyderabad `ap-hyderabad-1`):** Hosts Dockerized Postgres 16 + PgBouncer + Redis + **WAL-G continuous encrypted PITR backups to Cloudflare R2** (₹0 forever for 10–100+ clinics; upgrade OCI account to PAYG so Oracle never reclaims idle VMs).
-   - **Zero Public DB Exposure:** NEVER expose Postgres `5432` or Redis `6379` publicly; bind internally and route external traffic only via Cloudflare Tunnel / Caddy HTTPS (`443`).
-   - **India-Only AI Inference (Zero Data Retention):** Primary = **Vertex AI Mumbai (`asia-south1`) standard multimodal `gemini-2.5-flash` (`generateContent` with audio bytes — NOT retired `gemini-live-2.5-flash-native-audio`)**; Fallback ASR = **Azure OpenAI `centralindia`** (`gpt-4o-transcribe`); Fallback LLM = **AWS Bedrock India (`in.anthropic.claude-*`, `ap-south-1`/`ap-south-2`)**. Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, Google AI Studio Free) are **strictly synthetic/eval-only** and blocked in production.
+4. **India Data Residency & Zero-Credit-Card, Zero-Lock-In Stack:**
+   - **Vendor-Agnostic Rule (Swappable in 15 Mins):** NEVER import proprietary Supabase/Firebase/AWS DB or Auth SDKs. Use 100% standard **PostgreSQL 16 via `DATABASE_URL`** (Drizzle ORM / `postgres.js`), **Better Auth** (Email/WhatsApp OTP + Admin TOTP 2FA), **SSE + Redis** (`packages/station/realtime`), and a clean storage adapter (`packages/station/storage` → **GCS Mumbai `asia-south1`** via UPI prepaid GCP India).
+   - **Zero-Card Launch Stack (₹0 Infra for 10+ Clinics):** **Aiven Free PostgreSQL** (1 GB, no card; fallback: Supabase Free Mumbai as plain `DATABASE_URL` with public `anon` API revoked) + **Upstash Redis Free** (no card) + **Cloudflare Pages & Workers Free** (no card) + **GCS Mumbai** (UPI prepaid) with automated encrypted 6-hourly `pg_dump` backups via GitHub Actions.
+   - **Zero Public DB API:** Every query flows through `apps/api` with verified Better Auth JWTs + Postgres RLS (`clinic_id` + `has_dock()`).
+   - **India-Only AI Inference (Zero Data Retention):** Primary = **Vertex AI Mumbai (`asia-south1`) standard multimodal `gemini-2.5-flash` (`generateContent` with audio bytes — NOT retired `gemini-live-2.5-flash-native-audio`, funded via GCP India Manual Prepaid UPI)**; Fallback ASR = **Azure OpenAI `centralindia`** (`gpt-4o-transcribe`); Fallback LLM = **AWS Bedrock India (`in.anthropic.claude-*`, `ap-south-1`/`ap-south-2`)**. Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, Google AI Studio Free) are **strictly synthetic/eval-only** and blocked in production.
    - **Testing Gate:** T-001 (monorepo scaffolding) has no locked tests; automated unit, RLS isolation, and dock-matrix tests start from **T-004**.
-   - **Browser Compute Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser**.
+   - **Browser Compute Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser** (keeps Cloudflare Workers well under 10ms CPU).
    - Never scrape 1mg/PharmEasy for the drug master. Use NRCeS CDCI / SNOMED CT India + pharmacist-reviewed brand CSV.
 
 ---
@@ -73,7 +73,7 @@ The repo is the single source of truth. Agents talk **only through files in `.co
 
 | Role | Can | Cannot |
 |---|---|---|
-| OWNER | Everything. Sign-ups, typing passwords/keys, accepting terms, paying | — |
+| OWNER | Everything. Sign-ups, typing passwords/keys, accepting terms, paying, and **every production deployment** | — |
 | Orchestrator (HQ by default, AGY when it holds the lease) | Write the plan, create/assign tasks, edit `BOARD.md`, review PRs, merge worker PRs into `dev`, **release `dev → main`** (B §3a), write `DECISIONS.md`, `STATUS.md`, `LESSONS.md` | Type passwords/keys, accept terms, pay |
 | Worker (CC, AGY) | Claim a task, code on its own branch, run tests, open a PR to `dev`, write its report | Edit `BOARD.md`, edit locked tests, merge anything, touch another agent's branch |
 
@@ -104,6 +104,10 @@ Release by PR `dev → main` only when all of these hold:
 3. The app starts and the smoke test passes.
 4. `STATUS.md` is updated, with nothing marked BROKEN on a released feature.
 Merge with a merge commit, tag `vX.Y.Z`, and log it. If anything fails, don't release: open a task.
+
+### 3b. Deployment (owner only)
+- Agents may merge to `dev`, release `dev → main` (§3a), and run **preview** deploys. They must **never** deploy to production, trigger the production deploy workflow, or change production secrets or settings.
+- Production deploys run only from `.github/workflows/deploy-production.yml` (manual `workflow_dispatch`, guarded to the owner's GitHub account, from a `main` tag). After a release, the orchestrator writes `msgs/to-owner/` with the tag, the changelog and "ready to deploy".
 
 ## 4. Claiming a task (git is the lock)
 1. Pick a task in `.collab/BOARD.md` under **Ready** whose `owner:` is you or `any`.
