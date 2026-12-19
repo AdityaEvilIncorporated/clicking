@@ -184,7 +184,7 @@ Build directly with CSS transitions + `lucide-react` (no Framer Motion dependenc
 
 ## 6. Modular "Main Station + Docks" Architecture
 
-**Core Principle:** All 20 docks are pre-coded, migrated, and deployed in one modular monolith. Enabling a feature for a clinic is a **database row** (`clinic_dock_overrides` / `plan_docks`), instantly updating routes, sidebar, UI slots, and API permissions via Supabase Realtime (<1s, zero deploy).
+**Core Principle:** All 20 docks are pre-coded, migrated, and deployed in one modular monolith. Enabling a feature for a clinic is a **database row** (`clinic_dock_overrides` / `plan_docks`), instantly updating routes, sidebar, UI slots, and API permissions via **Server-Sent Events (SSE)** (<1s, zero deploy).
 
 ### The Six Ports (Zero Direct Cross-Dock Imports!)
 1. **Transactional Event Bus (`event_outbox`):** Idempotent, retried typed events (`encounter.created`, `rx.approved`, `invoice.paid`).
@@ -201,19 +201,41 @@ Build directly with CSS transitions + `lucide-react` (no Framer Motion dependenc
 
 ---
 
-## 7. AI Scribe, Drug Master & Under-₹1,000 Stack
+## 7. AI Scribe, Drug Master & 100% Vendor-Swappable Free Stack (Oracle Cloud India)
 
-- **AI Scribe Primary:** **Google Gemini 2.5 Flash Native Audio** on **Vertex AI Mumbai (`asia-south1`, Zero Data Retention)** — ~**₹0.45–₹0.85/consult** with browser-side Silero VAD silence trim. *(Dev/CI synthetic audio only on AI Studio Free Tier. Do NOT use Sarvam, vanilla Whisper, or IndicConformer as primary.)* Fallbacks to benchmark Week 1: **Gemini Transcribe 1** (~₹1.90/consult, 1,000-term drug biasing) → **Claude Haiku** (~₹0.06/consult), **`gpt-4o-transcribe-diarize`** (5s doctor voice clip lock), **ElevenLabs Scribe v2**.
+### AI Scribe & India-Resident Fallbacks
+- **AI Scribe Primary (100% India-Resident):** **Google Vertex AI `asia-south1` (Mumbai)** using standard multimodal **`gemini-2.5-flash` (`generateContent` with inline/ephemeral Opus audio bytes, Zero Data Retention)** — ~**₹0.45–₹0.85/consult** with browser-side Silero VAD silence trim. *(Important: do NOT target the retired `gemini-live-2.5-flash-native-audio` Live WebSocket endpoint; verify active multimodal Flash model ID in `asia-south1` as Step 1 of T-012. Dev/CI synthetic audio only on AI Studio Free Tier.)*
+- **India-Resident Production Fallbacks (Zero Cross-Border Egress):**
+  - **Fallback ASR:** **Azure OpenAI `centralindia` (Pune) / `southindia`** — `gpt-4o-transcribe` / `gpt-4o-transcribe-diarize` (supports 5s doctor voice clip lock).
+  - **Fallback Extraction LLM:** **AWS Bedrock India Cross-Region Inference (`in.anthropic.claude-*`)** — routed strictly between **Mumbai (`ap-south-1`) and Hyderabad (`ap-south-2`)**.
+  - **Strict Rule:** Direct non-India endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`) are **synthetic benchmark / eval-only** and blocked by CI/API egress allowlist in production.
 - **Indian Drug Master (₹0 Clean Source):** **NRCeS SNOMED CT India Drug Extension / CDCI** + pharmacist-reviewed Top-500–3,000 Indian brands CSV + Pilot #1's exact brands + 1-click *"Add Custom Brand"*. 4-stage Postgres matcher (`doctor_formulary` → `pg_trgm` + `dmetaphone` + `alias_phonetics`). All allergy, duplicate-salt (FDC), Schedule H1/X, and max-dose checks are **100% deterministic code—never LLM**.
-- **Hosting & Infra (Under ₹1,000/mo until 5 clinics):**
-  - **Cloudflare Pages** (`apps/web`, `apps/admin`, `apps/public`) + **Cloudflare Workers / Hono** (`apps/api`) = **₹0** *(commercial use allowed; run Silero VAD & `@react-pdf/renderer` in the browser to stay well under Workers' 10ms CPU limit)*.
-  - **Supabase Mumbai (`ap-south-1`)** Free Tier (Postgres 16 + RLS + Realtime + daily Cloudflare Cron keep-alive) = **₹0** *(upgrade to Pro ₹2,100/mo at 3–5 clinics)*.
-  - **Cloudflare R2** Free Tier (10 GB, ₹0 egress) = **₹0**.
-  - **Vertex AI Mumbai + Direct Meta WhatsApp Cloud API** (₹0.136/utility msg) = **₹350–₹650/mo** for Pilot #1.
 
-### Core Station + Entitlements Tables
+### Zero-Credit-Card, ₹0 Infra Stack for 10+ Clinics (India-Resident & 100% Swappable)
+Designed specifically for Indian solo founders **without a credit card** (zero Oracle/R2 card friction; only a single **₹500–₹1,000 UPI prepaid top-up** into Google Cloud India for Vertex AI Mumbai). Every layer sits behind a clean standard interface—**zero vendor lock-in**—swappable in **15 minutes**:
+
+| Layer | No-Credit-Card Free Provider (₹0 Infra) | Card Needed? | Standard Abstraction | 15-Minute Swap Path Later |
+| :--- | :--- | :---: | :--- | :--- |
+| **Database** | **[Aiven Free PostgreSQL](https://aiven.io/free-postgresql-database)** (1 GB dedicated Postgres 16, 1 GB RAM, 1 vCPU — fits ~400k Rx = 10+ clinics for 2–3 yrs). *Fallback if Mumbai capacity full: **Supabase Free Mumbai** used strictly as plain `DATABASE_URL` with public `anon` API revoked.* | **NO** | Vanilla `DATABASE_URL` + Drizzle ORM / `postgres.js` + Postgres RLS (`has_dock()`) | Restore encrypted dump to **AWS RDS Mumbai**, **Oracle**, or **Supabase Pro** & swap `DATABASE_URL` |
+| **Backups (Free)** | **Automated encrypted 6-hourly `pg_dump`** via GitHub Actions → **Google Cloud Storage (`asia-south1` Mumbai)** | **NO** *(UPI prepaid GCP)* | Standard `pg_dump` + S3/GCS bucket | Enable native PITR on AWS RDS / Supabase Pro at 15–20 paying clinics |
+| **Auth & 2FA** | **Better Auth** (open-source TypeScript stored in your Postgres DB — Email/WhatsApp OTP + mandatory Admin TOTP 2FA) | **NO** | `packages/station/auth` | Scales to 100k+ users without swapping |
+| **Realtime Queue & Dock Sync** | **Server-Sent Events (SSE)** + **[Upstash Redis Free](https://upstash.com/)** (500k cmds/mo) | **NO** | `packages/station/realtime` (`publish`/`subscribe`) | Swap `REDIS_URL` anytime |
+| **Frontend & API** | **Cloudflare Pages** (`apps/web`, `apps/admin`, `apps/public`) + **Cloudflare Workers / Hono** (`apps/api`, 100k req/day free, commercial use allowed) | **NO** | Standard Hono TS API *(run Silero VAD & `@react-pdf/renderer` in the browser to stay under Workers' 10ms CPU limit)* | Deploy Hono container to AWS ECS / Cloud Run Mumbai |
+| **Object Storage** | **Google Cloud Storage (`asia-south1` Mumbai)** — inside your UPI-prepaid GCP India account (replaces Cloudflare R2 which asks for a card!) | **NO** *(UPI prepaid GCP)* | Standard storage interface (`packages/station/storage`) | Swap env vars to AWS S3 Mumbai or R2 anytime |
+| **AI Scribe** | **Vertex AI Mumbai (`asia-south1`)** — multimodal `gemini-2.5-flash` funded via **Google Cloud India Manual Prepaid UPI** (GPay/PhonePe/Paytm) | **NO** *(UPI prepaid)* | Provider interface + India-only egress allowlist | Swap model ID via env var |
+| **WhatsApp Delivery** | **Direct Meta WhatsApp Cloud API** (₹0.136/utility msg incl. GST, UPI/NetBanking prepaid; `wa.me` 1-click Pilot Week 1 fallback) | **NO** *(UPI/NetBanking)* | `docks/whatsapp-delivery` provider interface | Swap to any BSP without touching core code |
+
+### Security & Keep-Alive Checklist (Harder to Hack Than Default BaaS)
+1. **Zero Public Database API:** Never expose direct browser-to-DB endpoints (`anon` table access revoked). Every query flows through your **Cloudflare Worker API** with verified Better Auth JWTs **AND** Postgres RLS (`clinic_id` + `has_dock()`) as a second lock.
+2. **Keep-Alive Ping:** Run a free daily GitHub Actions / Cloudflare Cron health check so free-tier DBs never power off during quiet days (never happens once clinics are live).
+3. **Automated Encrypted Backups:** GitHub Actions runs encrypted `pg_dump` every 6 hours to **GCS Mumbai (`asia-south1`)** + test restore monthly.
+4. **Google Cloud India UPI Setup (No Card):** Create GCP Billing Account with **Country = India**, **Currency = INR**, **Payment Type = Manual Payments (Prepay)** → scan **UPI QR** for ₹500–₹1,000 initial deposit. Works for both **Vertex AI Mumbai** and **GCS Mumbai**!
+5. **Unit Economics Across 10 Clinics:** Infra (Aiven + Cloudflare Pages/Workers + Upstash + Better Auth + GCS backups) = **₹0/mo** · Vertex AI + WhatsApp (~10 clinics) ≈ **₹4,500–₹5,500/mo** vs. **₹15,000–₹25,000/mo revenue** (**~75%+ gross margin**; **₹350–₹650/mo** during Pilot #1!).
+
+### Core Station + Entitlements Tables (100% Standard PostgreSQL 16)
 ```sql
-clinics, users (is_super_admin), clinic_memberships (role, doctor_profile jsonb),
+clinics, users (is_super_admin), sessions, accounts, verifications, -- Better Auth standard tables
+clinic_memberships (role, doctor_profile jsonb),
 patients (clinic_id, phone [NOT unique], full_name, age_years, sex, weight_kg, abha_number, allergies jsonb),
 consents (clinic_id, patient_id, purpose, granted, notice_version, language),
 encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals jsonb),
@@ -232,21 +254,22 @@ clinic-os/
 ├── designs/stitch/                # All 24 Stitch HTML reference screens (source of visual truth)
 ├── docs/                          # MASTER-PLAN.md + research docs
 ├── apps/ (web/ · admin/ · public/ · api/)
-├── packages/ (station/ · dock-sdk/ · ui/ · schemas/ · config/)
+├── packages/ (station/ · dock-sdk/ · ui/ · schemas/ · db/ · config/)
 ├── docks/ (<dock-id>/{manifest.ts, api/, ui/, db/migrations, db/seed.sql, tests/, README.md})
-├── supabase/  ·  evals/  ·  tools/ (create-dock/ · dock-matrix-test/ · manifest-lint/)
+├── evals/  ·  tools/ (create-dock/ · dock-matrix-test/ · manifest-lint/)
 ```
 
 ### Claude Code + Antigravity Collaboration Rules (`AGENTS.md` / `CLAUDE.md`)
-1. Lock `packages/schemas`, `packages/ui` (tokens + motion + Lucide icons), and `supabase/` PRs first. Never edit `packages/station` from a dock PR.
-2. Create docks only via `pnpm dock:new <id>`. ESLint forbids `docks/A` importing `docks/B`.
-3. Every dock ships RLS isolation tests (`has_dock()`), combination smoke tests, skeleton loaders, and `<LockedFeatureCard />`.
-4. CI gates: TypeScript, lint, RLS isolation, dock matrix, AI evals (0% hallucinated doses, ≥ 92% drug F1), India-only network egress.
-5. **Parallel Split:** 1 dock = 1 branch/PR so Claude Code and Antigravity build separate docks simultaneously; Antigravity verifies rendered screens, animations, and offline flows in the browser against `/designs/stitch/`.
+1. Lock `packages/schemas`, `packages/db` (Drizzle SQL migrations + RLS helpers), and `packages/ui` (Stitch tokens + motion + Lucide icons) first. Never edit `packages/station` from a dock PR.
+2. **Zero Vendor Lock-In Rule:** Never import Supabase/Firebase/AWS-specific DB or Auth SDKs. Talk to Postgres via `DATABASE_URL`, Auth via Better Auth, Storage via S3 interface, and Realtime via `packages/station/realtime` SSE interface.
+3. Create docks only via `pnpm dock:new <id>`. ESLint forbids `docks/A` importing `docks/B`.
+4. Every dock ships RLS isolation tests (`has_dock()`), combination smoke tests, skeleton loaders, and `<LockedFeatureCard />`.
+5. CI gates: TypeScript, lint, RLS isolation, dock matrix, AI evals (0% hallucinated doses, ≥ 92% drug F1), India-only network egress. **T-001** (scaffolding) has no locked tests; tests start from **T-004**.
+6. **Parallel Split:** 1 dock = 1 branch/PR so Claude Code and Antigravity build separate docks simultaneously; Antigravity verifies rendered screens, animations, and offline flows in the browser against `/designs/stitch/`.
 
 ### 10-Week Execution Roadmap
-- **Weeks 1–2:** Shadow 3 clinics, recruit 1 GP pilot, benchmark 30 noisy Hinglish clips, build 50-case eval harness (0% invented doses), seed NRCeS salts + Pilot #1's top 500 brands.
-- **Weeks 3–4:** Station + Supabase RLS + Entitlements + `packages/ui` (Stitch tokens + calculated motion/skeleton kit) + `pnpm dock:new` + Admin Overview/Clinics/Switchboard (`b1–b4`) + Reception Front Desk (`a3`).
+- **Weeks 1–2:** Provision zero-card stack (**Aiven Free Postgres** or **Supabase Free Mumbai** as plain `DATABASE_URL` + **Upstash Redis Free** + **Cloudflare Pages/Workers** + **GCP India UPI Prepaid** for Vertex AI Mumbai & GCS Mumbai encrypted backups). Shadow 3 clinics, recruit 1 GP pilot, verify Vertex AI `asia-south1` multimodal `gemini-2.5-flash` (T-012 Step 1), benchmark 30 noisy Hinglish clips, build 50-case eval harness (0% invented doses), seed NRCeS salts + Pilot #1's top 500 brands.
+- **Weeks 3–4:** Station + Postgres RLS + Better Auth (OTP + Admin 2FA) + SSE Realtime + Entitlements + `packages/ui` (Stitch tokens + motion/skeleton kit) + `pnpm dock:new` + Admin Overview/Clinics/Switchboard (`b1–b4`) + Reception Front Desk (`a3`).
 - **Weeks 5–7:** Doctor Consultation Cockpit (`a2` with live A4 preview + recording/extracting motion states), Ambient & Quick Dictate (5-min wipe), Safety Checks, Bilingual Rx, Client-side PDF letterhead print, Meta WhatsApp PIN-gated Rx (`c2`), Fee Tally (`a6`), Onboarding (`a1`).
-- **Week 8:** Admin Matrix/AI Ops (`b5–b6`), Clinic Dock Store (`a10`), empty V1/V2 shell docks, offline Wi-Fi drills, 2 days shadow mode.
-- **Weeks 9–10:** Live Pilot #1 (on-site Days 1–3, nightly formulary tuning). **Go/No-Go:** ≥ 70% daily use, ≥ 75% Rx approved with ≤ 2 edits, 0 unflagged hallucinations, < 25s Finish→Approve → close Clinics #2–#5 on quarterly prepay.
+- **Week 8:** Admin Matrix/AI Ops (`b5–b6`), Clinic Dock Store (`a10`), empty V1/V2 shell docks, encrypted GCS backup restore drill, offline Wi-Fi drills, 2 days shadow mode.
+- **Weeks 9–10:** Live Pilot #1 (on-site Days 1–3, nightly formulary tuning). **Go/No-Go:** ≥ 70% daily use, ≥ 75% Rx approved with ≤ 2 edits, 0 unflagged hallucinations, < 25s Finish→Approve → onboard Clinics #2–#10 at ₹0 infra cost!

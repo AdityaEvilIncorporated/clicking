@@ -1,0 +1,114 @@
+import { withClinic, type Db, type Tx } from '@clinic-os/db';
+import type { DockManifest, Entitlement } from '@clinic-os/schemas';
+import { Hono, type Context } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import type { ClinicContext, EntitlementSource } from '../entitlements';
+import { meterStatus } from '../entitlements';
+
+/*
+ * Port 3: the scoped API router. Every dock's API lives at /api/d/<dock>/* behind requireDock(),
+ * and metered endpoints add checkMeter(). The database's RLS (has_dock) is the backstop: even a
+ * route that forgot the middleware can't read dk_<dock>_* rows for a clinic without the dock.
+ */
+
+export interface DockVariables {
+  /** Set by the auth middleware (T-009). Absent = not signed in / no clinic selected. */
+  clinic?: ClinicContext;
+  /** Set by requireDock() for the rest of the request. */
+  entitlement?: Entitlement;
+  /** The entitlement source, set by the station when it mounts dock routers. */
+  entitlements?: EntitlementSource;
+  /** Database handle (connected as clinic_app), set by the station. Use clinicTx(). */
+  db?: Db;
+}
+export interface DockEnv {
+  Variables: DockVariables;
+}
+
+/** Error bodies carry codes only, never clinic or patient data. */
+export type DockErrorCode = 'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted';
+
+/**
+ * 401 without a clinic context, 403 when the clinic lacks the dock. Stores the entitlement in
+ * `c.var.entitlement` for checkMeter() and the handlers.
+ */
+export function requireDock(manifest: DockManifest, source?: EntitlementSource) {
+  return createMiddleware<DockEnv>(async (c, next) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' satisfies DockErrorCode }, 401);
+    const src = source ?? c.get('entitlements');
+    if (!src) throw new Error(`requireDock(${manifest.id}): no entitlement source configured`);
+    const ent = await src.get(ctx, manifest);
+    if (!ent.enabled || ent.dock_id !== manifest.id || ent.clinic_id !== ctx.clinicId) {
+      return c.json({ error: 'dock_not_enabled' satisfies DockErrorCode, dock: manifest.id }, 403);
+    }
+    c.set('entitlement', ent);
+    if (!c.get('entitlements')) c.set('entitlements', src);
+    await next();
+  });
+}
+
+/**
+ * Refuses with 429 once this month's meter is used up, and records `amount` of usage after a
+ * successful (2xx) response. Must run after requireDock(). Usage is soft-limited: two concurrent
+ * requests at the edge of the limit can both pass (acceptable for monthly quotas).
+ */
+export function checkMeter(
+  manifest: DockManifest,
+  key: string,
+  options: { amount?: number; source?: EntitlementSource } = {},
+) {
+  if (!manifest.meters.some((m) => m.key === key)) {
+    throw new Error(`checkMeter: meter ${key} is not declared in ${manifest.id}'s manifest`);
+  }
+  const amount = options.amount ?? 1;
+  return createMiddleware<DockEnv>(async (c, next) => {
+    const ent = c.get('entitlement');
+    const ctx = c.get('clinic');
+    const src = options.source ?? c.get('entitlements');
+    if (!ent || !ctx || !src) throw new Error('checkMeter() must run after requireDock()');
+    const status = meterStatus(ent, key, amount);
+    if (!status.allowed) {
+      return c.json(
+        { error: 'meter_exhausted' satisfies DockErrorCode, dock: manifest.id, meter: key },
+        429,
+      );
+    }
+    await next();
+    if (c.res.status >= 200 && c.res.status < 300) {
+      await src.recordUsage(ctx, manifest.id, key, amount);
+    }
+  });
+}
+
+/** What a dock's `api/index.ts` exports. */
+export interface DockApi {
+  manifest: DockManifest;
+  /** Builds the dock's routes. Paths are relative to /api/d/<dock>. */
+  build: (router: Hono<DockEnv>) => void;
+}
+
+/** Declares a dock API. `requireDock()` is applied by the station on mount, not by the dock. */
+export function defineDockApi(manifest: DockManifest, build: DockApi['build']): DockApi {
+  return { manifest, build };
+}
+
+/** A Hono sub-app for one dock with requireDock() on every route. Mounted at /api/d/<dock>. */
+export function createDockRouter(api: DockApi, source?: EntitlementSource): Hono<DockEnv> {
+  const router = new Hono<DockEnv>();
+  router.use('*', requireDock(api.manifest, source));
+  api.build(router);
+  return router;
+}
+
+/**
+ * Runs `fn` in one transaction as the request's user and clinic (withClinic), so every query is
+ * under RLS and dk_<dock>_* rows are only visible while has_dock() is true.
+ */
+export async function clinicTx<T>(c: Context<DockEnv>, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  const db = c.get('db');
+  const ctx = c.get('clinic');
+  if (!ctx) throw new Error('clinicTx: no clinic context (requireDock must run first)');
+  if (!db) throw new Error('clinicTx: the station did not provide a database');
+  return withClinic(db, ctx, fn);
+}

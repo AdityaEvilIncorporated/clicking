@@ -1,0 +1,42 @@
+{
+  "name": "clinic-os",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.23.5 <23",
+    "pnpm": "10.28.0"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --no-bail typecheck",
+    "lint": "eslint . --max-warnings 0 && pnpm run lint:fixtures && pnpm run lint:manifests",
+    "lint:fixtures": "vitest run packages/config",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:safety": "vitest run packages/safety tests/locked/T-008 --coverage",
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "e2e": "playwright test",
+    "evals": "pnpm --filter @clinic-os/evals run evals",
+    "dock:new": "node tools/create-dock/index.mjs",
+    "lint:manifests": "tsx tools/manifest-lint/index.ts",
+    "dock:registry": "node tools/create-dock/registry.mjs",
+    "dock:matrix": "vitest run tools/dock-matrix-test"
+  },
+  "prettier": "@clinic-os/config/prettier",
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@clinic-os/safety": "workspace:*",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

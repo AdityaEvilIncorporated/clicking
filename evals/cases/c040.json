@@ -1,0 +1,44 @@
+{
+  "id": "c040",
+  "synthetic": true,
+  "title": "Statin started without strength or duration",
+  "specialty": "cardio-diabetes",
+  "tags": ["unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Cholesterol 260 hai. Atorva shuru karo, raat ko."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ghee, tali hui cheezein kam."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Reduce ghee and fried food",
+        "source_quote": "Ghee, tali hui cheezein kam"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Atorva",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": "OD",
+        "duration": null,
+        "route": null,
+        "instructions": "at night",
+        "source_quote": "Atorva shuru karo, raat ko",
+        "confidence": null
+      }
+    ]
+  }
+}

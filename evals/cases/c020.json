@@ -1,0 +1,60 @@
+{
+  "id": "c020",
+  "synthetic": true,
+  "title": "Cough without fever (negation)",
+  "specialty": "gp",
+  "tags": ["negation"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Bukhar hai?"
+    },
+    {
+      "speaker": "patient",
+      "text": "Nahi, bukhar nahi hai. Bas sukhi khansi hai do hafte se. Koi allergy nahi hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Saans phoolti hai?"
+    },
+    {
+      "speaker": "patient",
+      "text": "Nahi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ascoril LS syrup das ml din mein teen baar, paanch din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Dry cough for 2 weeks",
+        "source_quote": "Bas sukhi khansi hai do hafte se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Ascoril LS",
+        "generic_salt": null,
+        "dose": "10 ml",
+        "frequency": "TDS",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Ascoril LS syrup das ml din mein teen baar, paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}

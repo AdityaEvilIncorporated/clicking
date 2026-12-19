@@ -1,0 +1,72 @@
+{
+  "id": "c049",
+  "synthetic": true,
+  "title": "Sprain, Combiflam misheard plus Brufen (ibuprofen twice)",
+  "specialty": "ortho",
+  "tags": ["brand-mishearing", "fdc-duplicate", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kal gir gaya tha, takhne mein moch aa gayi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Combi flam ek goli din mein do baar khane ke baad, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Raat ko dard zyada ho toh Brufen 400 ek goli."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Barf lagao aur pair upar rakho."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Ankle sprain after a fall",
+        "source_quote": "takhne mein moch aa gayi",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Ice and elevate the foot",
+        "source_quote": "Barf lagao aur pair upar rakho"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Combiflam",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Combi flam ek goli din mein do baar khane ke baad, teen din",
+        "confidence": null
+      },
+      {
+        "brand": "Brufen 400",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "at night if pain is severe",
+        "source_quote": "Raat ko dard zyada ho toh Brufen 400 ek goli",
+        "confidence": null
+      }
+    ]
+  }
+}

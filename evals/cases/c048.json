@@ -1,0 +1,54 @@
+{
+  "id": "c048",
+  "synthetic": true,
+  "title": "Wife mentions Rosuvas; Amlong added without dose",
+  "specialty": "cardio-diabetes",
+  "tags": ["unspoken-dose", "continue-meds"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Inko Rosuvas chalu hai, aur BP badha hua rehta hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Rosuvas 10 ek goli raat ko, chalu rakho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Amlong 5 bhi shuru karo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Rosuvas 10",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Rosuvas 10 ek goli raat ko, chalu rakho",
+        "confidence": null
+      },
+      {
+        "brand": "Amlong 5",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": null,
+        "duration": null,
+        "route": null,
+        "instructions": null,
+        "source_quote": "Amlong 5 bhi shuru karo",
+        "confidence": null
+      }
+    ]
+  }
+}

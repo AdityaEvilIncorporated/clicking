@@ -1,0 +1,245 @@
+// Deterministic clinical-safety checks (AGENTS A1.3, D-006, D-015). Pure functions: no LLM, no
+// network, no clock, no randomness, and the input is never mutated. Same input → same output.
+import type {
+  SafetyAlert,
+  SafetyCode,
+  SafetyInput,
+  SafetyMed,
+  SafetyPatient,
+  SafetyRules,
+  SafetySeverity,
+} from './types';
+
+export const SEVERITY: Readonly<Record<SafetyCode, SafetySeverity>> = {
+  ALLERGY: 'block',
+  MAX_DAILY_DOSE: 'block',
+  DUPLICATE_SALT: 'warn',
+  PEDIATRIC_WEIGHT_MISSING: 'warn',
+  SCHEDULE_X: 'info',
+  SCHEDULE_H1: 'info',
+};
+
+/** Output order: block before warn before info, then this code order, then first index. */
+const CODE_ORDER: readonly SafetyCode[] = [
+  'ALLERGY',
+  'MAX_DAILY_DOSE',
+  'DUPLICATE_SALT',
+  'PEDIATRIC_WEIGHT_MISSING',
+  'SCHEDULE_X',
+  'SCHEDULE_H1',
+];
+
+/** Children below this age need a recorded weight for liquid oral forms (docs/05 §3). */
+export const PEDIATRIC_AGE_YEARS = 12;
+
+/** Lower case, trimmed, inner whitespace collapsed. `"  Clavulanic   Acid "` → `"clavulanic acid"`. */
+export function normalizeTerm(s: string): string {
+  return s.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+const isPositive = (n: number | null): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+/** Rounds to 6 decimals so float noise (0.1 + 0.2) can't push an exact limit over. */
+const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/** Distinct normalised salts of one medicine, in first-seen order. */
+function saltsOf(med: SafetyMed): string[] {
+  return [...new Set(med.salts.map((s) => normalizeTerm(s.salt)).filter((s) => s !== ''))];
+}
+
+function makeAlert(
+  code: SafetyCode,
+  indexes: number[],
+  extra: Omit<SafetyAlert, 'code' | 'severity' | 'indexes'> = {},
+): SafetyAlert {
+  return { code, severity: SEVERITY[code], indexes, ...extra };
+}
+
+// ───────────── Allergy (block) ─────────────
+
+function allergyIndex(rules: SafetyRules): Map<string, Set<string>> {
+  const map = new Map<string, Set<string>>();
+  for (const [allergen, covers] of Object.entries(rules.allergy_map)) {
+    const key = normalizeTerm(allergen);
+    const set = map.get(key) ?? new Set<string>();
+    for (const c of covers) set.add(normalizeTerm(c));
+    map.set(key, set);
+  }
+  return map;
+}
+
+/**
+ * One alert per recorded allergy that hits at least one medicine. An allergy covers itself (a
+ * salt, class or brand name) plus everything the allergy map lists for it.
+ */
+export function checkAllergies(
+  patient: SafetyPatient,
+  meds: readonly SafetyMed[],
+  rules: SafetyRules,
+): SafetyAlert[] {
+  const index = allergyIndex(rules);
+  const allergens = [...new Set(patient.allergies.map(normalizeTerm).filter((a) => a !== ''))];
+  const alerts: SafetyAlert[] = [];
+  for (const allergen of allergens) {
+    const covered = new Set(index.get(allergen) ?? []);
+    covered.add(allergen);
+    const hits: number[] = [];
+    meds.forEach((med, i) => {
+      const terms = [
+        normalizeTerm(med.brand),
+        ...saltsOf(med),
+        ...med.drug_classes.map(normalizeTerm),
+      ];
+      if (terms.some((t) => covered.has(t))) hits.push(i);
+    });
+    if (hits.length > 0) alerts.push(makeAlert('ALLERGY', hits, { allergen }));
+  }
+  return alerts;
+}
+
+// ───────────── Duplicate salt across brands / FDCs (warn) ─────────────
+
+/** Indexes of the medicines containing each salt, in first-seen salt order. */
+function rowsBySalt(meds: readonly SafetyMed[]): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  meds.forEach((med, i) => {
+    for (const salt of saltsOf(med)) {
+      const rows = map.get(salt) ?? [];
+      rows.push(i);
+      map.set(salt, rows);
+    }
+  });
+  return map;
+}
+
+export function checkDuplicateSalts(meds: readonly SafetyMed[]): SafetyAlert[] {
+  const alerts: SafetyAlert[] = [];
+  for (const [salt, rows] of rowsBySalt(meds)) {
+    if (rows.length > 1) alerts.push(makeAlert('DUPLICATE_SALT', rows, { salt }));
+  }
+  return alerts;
+}
+
+// ───────────── Max daily dose, summed across brands (block) ─────────────
+
+function limitIndex(rules: SafetyRules): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const [salt, limit] of Object.entries(rules.max_daily_mg)) {
+    if (!isPositive(limit)) continue;
+    const key = normalizeTerm(salt);
+    const prev = map.get(key);
+    // Two spellings of one salt: keep the stricter limit.
+    map.set(key, prev === undefined ? limit : Math.min(prev, limit));
+  }
+  return map;
+}
+
+/**
+ * mg/day per salt = strength × units per administration × administrations per day, summed over
+ * every row that contains the salt. A row whose strength, units or frequency is unknown adds
+ * nothing (no claim is made from a guess), but rows that are known still count.
+ */
+export function checkMaxDailyDose(meds: readonly SafetyMed[], rules: SafetyRules): SafetyAlert[] {
+  const limits = limitIndex(rules);
+  const totals = new Map<string, { mg: number; rows: number[] }>();
+  meds.forEach((med, i) => {
+    if (!isPositive(med.units_per_admin) || !isPositive(med.admins_per_day)) return;
+    const perDay = med.units_per_admin * med.admins_per_day;
+    const mgBySalt = new Map<string, number>();
+    for (const s of med.salts) {
+      const salt = normalizeTerm(s.salt);
+      if (!limits.has(salt) || !isPositive(s.strength_mg)) continue;
+      mgBySalt.set(salt, (mgBySalt.get(salt) ?? 0) + s.strength_mg * perDay);
+    }
+    for (const [salt, mg] of mgBySalt) {
+      const t = totals.get(salt) ?? { mg: 0, rows: [] };
+      t.mg += mg;
+      t.rows.push(i);
+      totals.set(salt, t);
+    }
+  });
+  const alerts: SafetyAlert[] = [];
+  for (const [salt, t] of totals) {
+    const limit = limits.get(salt);
+    const total = round6(t.mg);
+    if (limit !== undefined && total > limit) {
+      alerts.push(makeAlert('MAX_DAILY_DOSE', t.rows, { salt, total_mg: total, limit_mg: limit }));
+    }
+  }
+  return alerts;
+}
+
+// ───────────── Paediatric weight (warn) ─────────────
+
+const NON_ORAL_DROPS = /\b(eye|ear|nasal|nose|ophthalmic|otic)\b/;
+
+/** Liquid oral forms dosed by weight in children: syrups, suspensions, elixirs and oral drops. */
+export function isPediatricLiquid(form: string | null): boolean {
+  if (form === null) return false;
+  const f = normalizeTerm(form);
+  if (/\b(syrup|suspension|elixir)\b/.test(f)) return true;
+  return /\bdrops?\b/.test(f) && !NON_ORAL_DROPS.test(f);
+}
+
+export function checkPediatricWeight(
+  patient: SafetyPatient,
+  meds: readonly SafetyMed[],
+): SafetyAlert[] {
+  const age = patient.age_years;
+  const isChild =
+    typeof age === 'number' && Number.isFinite(age) && age >= 0 && age < PEDIATRIC_AGE_YEARS;
+  if (!isChild || isPositive(patient.weight_kg)) return [];
+  const rows = meds.flatMap((m, i) => (isPediatricLiquid(m.form) ? [i] : []));
+  return rows.length > 0 ? [makeAlert('PEDIATRIC_WEIGHT_MISSING', rows)] : [];
+}
+
+// ───────────── Schedule H1 / X tags (info) ─────────────
+
+export function checkSchedules(meds: readonly SafetyMed[]): SafetyAlert[] {
+  const alerts: SafetyAlert[] = [];
+  for (const [schedule, code] of [
+    ['X', 'SCHEDULE_X'],
+    ['H1', 'SCHEDULE_H1'],
+  ] as const) {
+    const rows = meds.flatMap((m, i) => (m.schedule === schedule ? [i] : []));
+    if (rows.length > 0) alerts.push(makeAlert(code, rows));
+  }
+  return alerts;
+}
+
+// ───────────── Entry point ─────────────
+
+const SEVERITY_RANK: Readonly<Record<SafetySeverity, number>> = { block: 0, warn: 1, info: 2 };
+
+/** Tie-break text: the salt or allergen (an alert has at most one; join skips undefined). */
+const label = (a: SafetyAlert): string => [a.salt, a.allergen].join('');
+
+function compareAlerts(a: SafetyAlert, b: SafetyAlert): number {
+  return (
+    SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+    CODE_ORDER.indexOf(a.code) - CODE_ORDER.indexOf(b.code) ||
+    Math.min(...a.indexes) - Math.min(...b.indexes) ||
+    label(a).localeCompare(label(b), 'en')
+  );
+}
+
+/**
+ * Runs every deterministic check on a draft prescription. A clean prescription returns `[]`
+ * (silence = verified). Alerts come sorted: block, warn, info.
+ */
+export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
+  const { patient, medications: meds, rules } = input;
+  return [
+    ...checkAllergies(patient, meds, rules),
+    ...checkMaxDailyDose(meds, rules),
+    ...checkDuplicateSalts(meds),
+    ...checkPediatricWeight(patient, meds),
+    ...checkSchedules(meds),
+  ].sort(compareAlerts);
+}
+
+/** True when any alert blocks `Approve, Print & Send` (until the doctor overrides with a reason). */
+export function hasBlockingAlert(alerts: readonly SafetyAlert[]): boolean {
+  return alerts.some((a) => a.severity === 'block');
+}

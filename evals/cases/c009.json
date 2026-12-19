@@ -1,0 +1,68 @@
+{
+  "id": "c009",
+  "synthetic": true,
+  "title": "Fever, patient already took Crocin and Combiflam",
+  "specialty": "gp",
+  "tags": ["prior-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Kal raat bukhar tha, maine Crocin li thi. Aaj subah Combiflam bhi le li."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Combiflam khud se mat lo. Dolo 650 ek goli, sirf jab bukhar sau se upar ho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Din mein teen se zyada nahi. Do din mein theek na ho toh CBC karwa lena."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Fever since last night",
+        "source_quote": "Kal raat bukhar tha",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "CBC",
+        "source_quote": "Do din mein theek na ho toh CBC karwa lena"
+      }
+    ],
+    "advice": [
+      {
+        "text": "Do not self-medicate with Combiflam",
+        "source_quote": "Combiflam khud se mat lo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Crocin",
+        "source_quote": "maine Crocin li thi"
+      },
+      {
+        "name": "Combiflam",
+        "source_quote": "Aaj subah Combiflam bhi le li"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "only if fever above 100F, max 3 a day",
+        "source_quote": "Dolo 650 ek goli, sirf jab bukhar sau se upar ho",
+        "confidence": null
+      }
+    ]
+  }
+}

@@ -62,3 +62,99 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-014 Secret exposed in chat
 → A dashboard token was pasted into a conversation.
 → Secrets go only in GitHub/cloud secrets or `.env`, entered by the owner. Rotate anything that leaks, at once.
+
+### L-015 pnpm 10 skips postinstall scripts (workerd, esbuild) → `wrangler dev` / vite can break
+→ pnpm 10 blocks dependency build scripts unless allowed ("Ignored build scripts: esbuild, workerd").
+→ List them under `onlyBuiltDependencies` in `pnpm-workspace.yaml` (committed), not via interactive `pnpm approve-builds`.
+→ When adding a dependency with a native/postinstall step, add it to that list in the same PR.
+
+### L-016 typescript-eslint config type doesn't match ESLint 10's `ESLint` API types
+→ `tseslint.config(...)` returns a ConfigArray whose `languageOptions` type lacks ESLint 10's index signature, so `new ESLint({ overrideConfig })` fails typecheck.
+→ Cast at the call site (`as unknown as ESLint.Options['overrideConfig']`); runtime is identical.
+→ Also: don't upgrade to TypeScript 7.x until typescript-eslint's peer range allows it (8.76 needs <6.1).
+
+### L-017 Lint-rule fixtures must not be linted by the main `eslint .` run
+→ The dock-isolation fixtures contain deliberate violations, so a plain `eslint .` would always fail.
+→ They live in `packages/config/eslint/fixtures/` (ignored in the shared config) and are linted by `dock-isolation.test.ts` with `cwd` = fixture folder, so `docks/` paths resolve as in the real repo.
+→ `pnpm lint` runs both. Add new fixtures there, never under the real `docks/`.
+
+### L-018 Lint fails on test helpers: unused `_x` in rest-destructuring, `!`, dynamic `delete`
+→ The shared ESLint config errors on `const { a: _a, ...rest } = obj` (no-unused-vars), non-null assertions, and `delete obj[key]` (no-dynamic-delete).
+→ To test a missing key, use a helper: `Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key))`. Name fixtures as constants instead of indexing arrays with `!`.
+→ Run `pnpm lint` on new test files before the full suite.
+
+### L-019 Plan changed stack after scaffolding merged (Supabase/Workers → Postgres/Docker)
+→ T-001 was built and merged on the D-002 stack hours before plan v2 (D-009/D-010). It left `supabase/`, Wrangler/Workers in apps/api, Supabase env names and `data_region: 'ap-south-1'` in schemas. No Supabase SDK or CLI had been installed.
+→ Don't restart merged work: add small follow-up tasks (T-001b scaffolding, T-014 schemas) and renumber the plan pack's decisions after the newest existing D-###.
+→ Before applying a plan pack, grep the repo for the old stack's names (`supabase`, `wrangler`, `workers-types`, region strings) to size the cleanup.
+
+### L-020 Ruflo swarm does nothing in a CC cloud run
+→ `ruflo swarm start` only records a plan; real workers come from `claude -p` / `hive-mind spawn --claude`, and headless Claude Code isn't signed in inside the cloud container. A plugin installed mid-run also needs a restart to load. Its hooks/MCP launcher fall back to `npx …@latest`, and `hive-mind spawn` auto-skips permissions by default.
+→ NO-GO (T-002, ruflo 3.88.0 / ruflo-core 0.3.1). Use Claude Code's own subagents for in-task parallelism.
+→ Re-trial only on the Mac, pinned CLI installed globally, `--no-auto-permissions`, on a branch, and check `git status` for `.claude/`, `.claude-flow/`, `.swarm/` writes.
+
+### L-021 `node file.ts` can't run workspace TS: `ERR_MODULE_NOT_FOUND` for `./common`
+→ Node 22's built-in type stripping needs explicit file extensions; the repo uses Bundler resolution with extensionless imports (`@clinic-os/schemas`).
+→ Run TS CLIs with `tsx` (pinned exact in the package that needs it), e.g. `evals` → `tsx src/cli.ts`. Vitest already handles it for tests.
+→ Don't add `.ts` extensions to imports to work around it; keep one resolution style.
+
+### L-022 Cloud session: agent-proxy 403 to `workers.cloudflare.com` during `pnpm e2e`
+→ Wrangler tries to send usage metrics; the cloud session's network policy blocks the host. Tests still pass.
+→ Harmless. Set `WRANGLER_SEND_METRICS=false` (CI already does) to silence it.
+→ Read the failing test's own error before blaming the proxy (L-010).
+
+### L-023 `docker build` in a CC cloud container fails TLS (`SELF_SIGNED_CERT_IN_CHAIN`) when corepack/pnpm fetch
+→ Cloud containers send HTTPS through an agent proxy whose CA processes inside a build container don't trust (and `127.0.0.1` proxy isn't reachable without host networking). `dockerd` isn't running by default either (start it with `sudo dockerd &`).
+→ Don't change the committed Dockerfile for this. For a local test build only, use a temp copy that adds the CA after the first `WORKDIR` (`COPY --from=ca ca.crt /ca.crt` + `ENV NODE_EXTRA_CA_CERTS=/ca.crt`) and run `docker build --network host --build-context ca=<dir with ~/.ccr/ca-bundle.crt> --build-arg HTTPS_PROXY=$HTTPS_PROXY`. GitHub Actions needs none of this.
+→ Also: in packages with `lib: ES2022` and no `types`, `URL` doesn't exist for tsc; use a regex or add `"types": ["node"]`. ESLint forbids `console.log` (use `process.stdout.write` for a server's start line).
+
+### L-024 postgres.js: a `JSON.stringify`'d value bound to a jsonb parameter is stored as a JSON *string*, and "expect it to fail" tests pass for the wrong reason
+→ With `sql.unsafe(text, params)` / tagged templates, postgres.js serialises jsonb parameters itself. Passing `JSON.stringify(obj)` double-encodes it: the column gets `"{\"medications\":…}"` (jsonb_typeof = string). Negative tests that only checked "insert failed" (or SQLSTATE 23514) passed because a different CHECK (`jsonb_typeof = 'object'`) fired; the positive test exposed it.
+→ Pass plain objects (or `sql.json(obj)`) for jsonb parameters, never pre-stringified JSON.
+→ Negative DB tests assert the specific constraint name or message (e.g. `prescriptions_approved_rx_complete`), and every negative case has a matching positive case. For RLS tests, expect SQLSTATE 42501 with otherwise-valid rows, so a constraint error can't masquerade as a denial.
+### L-025 Tailwind CSS v3 PostCSS fails or emits 0 utilities when Vite runs from repo root
+→ Running `vite build apps/web` from the repo root caused Tailwind to look for `tailwind.config.*` and resolve relative `content` globs against `process.cwd()` (repo root) instead of `apps/web/`, throwing `The bg-light-background class does not exist` or warning `No utility classes were detected`.
+→ Pass an absolute `config` path via `fileURLToPath(new URL('./tailwind.config.ts', import.meta.url))` in `postcss.config.js`, and resolve `content` globs against `dirname(fileURLToPath(import.meta.url))` in `tailwind.config.ts`.
+→ Apply the same `import.meta.url` resolution pattern in every Vite app (`apps/web`, `apps/admin`, `apps/public`) so builds behave identically from any working directory (extends L-003).
+
+### L-026 WAL-G restore drill: Postgres refuses to replay WAL ("recovery aborted because of insufficient parameter settings")
+→ The scratch restore ran with `max_connections=20`; the live server had 100. A server replaying WAL must have `max_connections`, `max_worker_processes`, `max_wal_senders`, `max_prepared_transactions`, `max_locks_per_transaction` ≥ the primary's.
+→ Leave them at the defaults (or the live values) in `infra/oracle-docker/postgres/restore-drill-inner.sh` and `restore-to-live.sh`.
+→ If the live server ever raises one of these, raise it in the drill in the same PR. Also: always force `archive_mode=off` in a scratch restore, or the copy can write a new timeline into the backup bucket.
+
+### L-027 Oracle Cloud Ubuntu images: don't enable UFW
+→ Oracle's docs say UFW can stop an Ubuntu instance booting: the image ships iptables rules (netfilter-persistent) that guard the boot-volume iSCSI endpoints (169.254.0.2:3260), and UFW rewrites the chains. Those stock rules already REJECT all inbound except SSH.
+→ `bootstrap.sh` keeps and verifies the stock rules (fails if anything but 22 is open) instead of enabling UFW; `USE_UFW=1` only for non-Oracle images. Cloud-level deny comes from the VCN security list; containers publish no ports.
+→ Don't "fix" the missing UFW. Source: docs.oracle.com/en-us/iaas/Content/Compute/References/images.htm.
+
+### L-028 CC cloud container: `apt-get` inside `docker build` fails (deb.debian.org 403); running downloaded binaries on the host is blocked
+→ The session's network policy blocks Debian mirrors, and auto mode refuses to execute a freshly downloaded release binary on the host. GitHub release downloads and Docker Hub pulls do work.
+→ Fetch release binaries with BuildKit `ADD --checksum=sha256:… <url>` in a per-arch `FROM scratch` stage (`FROM walg-${TARGETARCH}`), no apt needed. Run the binary only inside the built image/container. This also works on GitHub Actions and on the A1 VM.
+→ Prefer Dockerfiles with no package-manager step for infra images; pin the sha256 of every downloaded artifact.
+
+### L-029 Drizzle `sql` template: a JS array becomes a parameter LIST, so `${arr}::text[]` breaks
+→ `sql\`... ${['a','b']}::text[]\`` renders `($8, $9)::text[]` (and `()` for an empty array): "malformed array literal" or a syntax error. postgres.js tagged templates (owner-side importer) handle arrays fine; Drizzle's `tx.execute(sql\`…\`)` does not.
+→ Send arrays as JSON text and unpack in SQL: `jsonb_array_elements_text(${JSON.stringify(arr)}::text::jsonb)`; jsonb values the same way with `::text::jsonb` (never a bare `::jsonb` on a stringified value, L-024).
+→ Every raw Drizzle query with an array or jsonb parameter gets a DB test that reads the stored value back (`jsonb_typeof`, array contents), including the empty-array case.
+
+### L-030 Adding a clinic-scoped table: the T-005 isolation test fails until the table is in its list and in the test world
+→ `isolation.db.test.ts` checks that every table with a `clinic_id` column is in `CLINIC_TABLES`, and each case needs Clinic B rows to protect.
+→ For a new clinic table: add a row per clinic in `packages/db/test/world.ts` (`makeClinic`) and a `CLINIC_TABLES` case whose `insertB` is otherwise valid, so the insert is refused with 42501, not a constraint error. Extra write rules (e.g. doctor_formulary may only point at visible drugs and member doctors) get their own tests.
+→ Also add the table to `src/schema.ts` `tables`, or the drift test fails; `text[]` columns map to udt `_text` (`PgArray`).
+
+### L-031 RLS: a SELECT policy that hides "done" rows blocks the UPDATE that marks them done
+→ Symptom: `clinic_outbox` could claim an event (`FOR UPDATE SKIP LOCKED`) but `UPDATE ... SET published_at = now()` failed with "new row violates row-level security policy for table event_outbox".
+→ Cause: when an UPDATE also needs SELECT rights (a WHERE clause), Postgres checks the *new* row against the SELECT policy too. `USING (published_at IS NULL)` on SELECT therefore rejects setting `published_at`.
+→ Fix: keep the SELECT policy broad (`USING (true)`, payloads are ids only) and put the "undelivered only" rule on the UPDATE policy's USING. Column grants stop it rewriting payloads.
+→ Prevent: for any state-machine column, test the transition itself as the narrow role, not only the reads.
+
+### L-032 DB test that lists "every table with clinic_id" breaks when docks add dk_ tables
+→ `isolation.db.test.ts` compared all `clinic_id` tables to a fixed list. Dock migrations (now applied by `migrateAll` in the test setup) and the throwaway table in `docks.db.test.ts` added `dk_*` tables, so the result depended on file order.
+→ Exclude `dk\_%` from that list (each dock has its own isolation test) and add one structural test: every `dk_` table has forced RLS and exactly the `dock_isolation` policy.
+
+### L-033 Small traps hit while building the dock SDK (T-006)
+→ Hono: a sub-app route `/` mounted at `/api/d/x` answers `/api/d/x`, not `/api/d/x/` (strict trailing slash). Request the bare path in tests.
+→ Strict Zod schemas (`OutboxEventSchema`) reject extra DB columns: build the object field by field from the row instead of spreading it (`attempts` broke parsing).
+→ Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
+→ Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
+

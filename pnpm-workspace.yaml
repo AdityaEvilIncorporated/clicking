@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+  - docks/*
+  - tools/*
+  - evals
+
+onlyBuiltDependencies:
+  - esbuild

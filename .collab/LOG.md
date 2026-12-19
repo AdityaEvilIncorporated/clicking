@@ -1,3 +1,32 @@
 # Log (append only, one line per event)
 # YYYY-MM-DD HH:MM IST | agent | T-### | event
 2026-12-19 23:30 IST | HQ | — | Clinic OS kit created from owner's final package
+2026-12-19 23:50 IST | HQ | T-001 | kit pushed to main+dev; T-001 dispatched to CC cloud run
+2026-12-19 23:55 IST | CC | T-001 | full suite green locally; PR opened into dev
+2026-12-20 00:05 IST | HQ | T-001 | PR #1 reviewed (fresh-clone full run + CI green), squash-merged; T-004 dispatched to CC, T-003 offered to AGY
+2026-12-20 00:12 IST | CC | T-004 | full suite green (90 unit, 4 e2e); PR opened into dev
+2026-12-20 00:20 IST | HQ | T-004 | PR #2 reviewed, fixes pushed (D-007), squash-merged; T-002 and T-007 dispatched to CC
+2026-12-20 00:35 IST | HQ | plan-v2 | applied owner's plan v2 on hq/plan-v2 (D-009..D-012, T-001b, T-013, T-014)
+2026-12-20 00:28 IST | HQ | plan-v2 | PR #3 merged; T-001b and T-014 dispatched to CC
+2026-12-20 00:27 IST | CC | T-002 | Ruflo trial: NO-GO (swarm can't run in cloud; @latest fallbacks); +23 unit tests, dock-sdk lint fix; full suite green; PR opened into dev
+2026-12-20 00:31 IST | HQ | T-002 | PR #4 reviewed (full suite 119 unit + 4 e2e green), squash-merged; Ruflo NO-GO recorded as D-013
+2026-12-20 00:32 IST | CC | T-014 | data_region → ap-mumbai-1|ap-hyderabad-1; full suite green (121 unit, 4 e2e); PR opened into dev
+2026-12-20 00:34 IST | HQ | T-005 | acceptance: data_region CHECK matches T-014 schema
+2026-12-20 00:31 IST | CC | T-007 | full suite green after rebase on plan v2 (141 unit, 4 e2e, evals gate passed); PR opened into dev
+2026-12-20 00:34 IST | CC | T-001b | Node API + Dockerfile, packages/db + infra/oracle-docker placeholders, docker-compose.dev.yml + CI dev-services job, supabase/ and Wrangler removed; full suite green; PR opened into dev
+2026-12-20 00:45 IST | HQ | T-007,T-014,T-001b | PRs #6, #5, #7 reviewed (fresh-clone full suites + CI green), merged; T-005 and T-013 dispatched
+2026-12-20 01:04 IST | CC | T-005 | packages/db: SQL migrations (23 tables, roles, forced RLS, has_dock, append-only audit, approved-Rx CHECK), Drizzle schema, withClinic; full suite green (160 unit, 4 e2e, evals passed, 161 DB tests); PR opened into dev
+2026-12-20 01:12 IST | HQ | T-005,T-008 | PR #9 reviewed (fresh-clone full suite + 161 DB tests + manual RLS probes), merged; T-008 locked tests added; D-014, D-015
+2026-12-20 01:10 IST | HQ | T-006,T-008 | PR #10 merged (T-008 locked tests); T-006 and T-008 dispatched to CC
+2026-12-20 00:40 IST | AGY | T-003 | packages/ui kit + /ui-kit demo + Stitch s1 browser check green after rebase on dev; PR opening into dev
+2026-12-20 00:40 IST | AGY | — | created collab-tick automation (30 min IST, disabled until enabled by owner); recorded in TOOLS.md
+2026-12-20 01:07 IST | CC | T-013 | infra/oracle-docker (compose, bootstrap, runbook, backups, restore drill, DR) + CI job oracle-stack; full suite green (160 unit, 4 e2e), ci-check PASS locally incl. T-005 migrations; PR opened into dev
+2026-12-20 01:15 IST | HQ | T-003 | PR #8 reviewed (screenshots vs Stitch s1, full suite 174 unit + 8 e2e), merged; T-009 Ready for AGY
+2026-12-20 01:22 IST | AGY | — | took orchestrator lease from HQ per owner instruction (expires 2026-12-20 13:22 IST)
+2026-12-20 01:25 IST | AGY | T-013 | PR #11 reviewed (all 3 CI jobs green, zero published ports, no secrets), squash-merged into dev; D-016, D-017 recorded; BOARD updated
+2026-12-20 02:30 IST | HQ | — | plan v3 (D-018 to D-022), deploy owner-only, lease back to HQ, T-015 to T-017 added
+- 2026-12-20 02:22 IST HQ: lease back (D-021). PLAN.md stack/milestones updated to D-018 (#14 closed as duplicate of #13). T-015 dispatched to CC; T-016/T-017 follow when T-015 merges.
+
+2026-12-20 02:22 IST | AGY | — | acknowledged HQ plan v3 + lease handback (D-018..D-021); archived msg; continuing as worker (PR #12 sync + finishing T-009)
+2026-12-20 02:23 IST | CC | T-008 | packages/safety (locked tests pass, 100% branch coverage), migration 0005 drug master + doctor_formulary RLS, 4-stage matcher, custom brand fn, tools/drug-import + synthetic samples; full suite green (328 unit, 219 DB, 8 e2e, evals pass); PR opened into dev
+2026-12-20 02:31 IST | CC | T-006 | dock-sdk + station ports, clinic_outbox role (0006), pnpm dock:new + hello-dock, manifest-lint, dock matrix; full checks green; PR into dev

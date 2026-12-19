@@ -1,0 +1,48 @@
+{
+  "id": "c035",
+  "synthetic": true,
+  "title": "Doctor reduces frequency mid-sentence",
+  "specialty": "gp",
+  "tags": ["change-of-mind"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Sar dard aur bukhar, kal se."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dolo 650 ek goli din mein teen baar... nahi, do baar kaafi hai, do din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Headache and fever since yesterday",
+        "source_quote": "Sar dard aur bukhar, kal se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 2,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo 650 ek goli din mein teen baar... nahi, do baar kaafi hai, do din",
+        "confidence": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@clinic-os/app-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 5173 --strictPort",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/station": "workspace:*",
+    "@clinic-os/ui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "autoprefixer": "10.7.1",
+    "postcss": "8.5.35",
+    "tailwindcss": "3.4.19",
+    "vite": "8.4.4"
+  }
+}

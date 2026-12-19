@@ -1,0 +1,61 @@
+{
+  "id": "c014",
+  "synthetic": true,
+  "title": "Child with fever, syrup dose",
+  "specialty": "pediatrics",
+  "tags": ["pediatric", "routine"],
+  "transcript": [
+    {
+      "speaker": "relative",
+      "text": "Beti ko kal se bukhar hai, 101 tha raat ko. Umar chaar saal, wazan solah kilo."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Calpol 250 syrup paanch ml din mein teen baar, teen din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Geele kapde se badan ponchte rehna. Teen din mein na utre toh wapas aana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Fever since yesterday",
+        "source_quote": "Beti ko kal se bukhar hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Tepid sponging",
+        "source_quote": "Geele kapde se badan ponchte rehna"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 3,
+      "condition": "if fever does not come down",
+      "source_quote": "Teen din mein na utre toh wapas aana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Calpol 250",
+        "generic_salt": null,
+        "dose": "5 ml",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Calpol 250 syrup paanch ml din mein teen baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

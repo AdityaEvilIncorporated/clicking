@@ -1,0 +1,87 @@
+{
+  "id": "c043",
+  "synthetic": true,
+  "title": "Fatty liver, patient was taking Digene",
+  "specialty": "gastro",
+  "tags": ["prior-meds"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Pet phoola rehta hai. Main roz Digene pee raha tha."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sonography mein fatty liver hai. Udiliv 300 ek goli din mein do baar, ek mahina."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Rantac 150 ek goli din mein do baar, ek hafta."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Wazan kam karo, roz walk."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Bloating",
+        "source_quote": "Pet phoola rehta hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [
+      {
+        "text": "Fatty liver",
+        "certainty": "confirmed",
+        "source_quote": "fatty liver hai",
+        "confidence": null
+      }
+    ],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Lose weight, walk daily",
+        "source_quote": "Wazan kam karo, roz walk"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Digene",
+        "source_quote": "Main roz Digene pee raha tha"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Udiliv 300",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Udiliv 300 ek goli din mein do baar, ek mahina",
+        "confidence": null
+      },
+      {
+        "brand": "Rantac 150",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 1,
+          "unit": "weeks"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Rantac 150 ek goli din mein do baar, ek hafta",
+        "confidence": null
+      }
+    ]
+  }
+}

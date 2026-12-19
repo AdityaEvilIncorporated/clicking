@@ -1,0 +1,155 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  NO_COLOR: '1'
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # Version comes from package.json "packageManager".
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint (incl. dock-isolation fixture test)
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm test
+
+      # Every dock combination (all on, all off, each alone) against the real API + web registries.
+      - name: Dock matrix
+        run: pnpm dock:matrix
+      - name: Safety library branch coverage (>= 95%, T-008)
+        run: pnpm test:safety
+
+      - name: Install Playwright Chromium (version from lockfile, L-001)
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E smoke
+        run: pnpm e2e
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  # Local Postgres 16 + Redis from docker-compose.dev.yml (T-001b), plus the DB/RLS tests (T-005).
+  dev-services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Start Postgres + Redis (waits for healthchecks)
+        run: docker compose -f docker-compose.dev.yml up -d --wait
+
+      - name: Check both services are healthy
+        run: |
+          for svc in postgres redis; do
+            id=$(docker compose -f docker-compose.dev.yml ps -q "$svc")
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+            echo "$svc: $state"
+            test "$state" = healthy
+          done
+          docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -tAc 'select version()' | grep 'PostgreSQL 16'
+          docker compose -f docker-compose.dev.yml exec -T redis redis-cli ping | grep PONG
+
+      - name: Migrations apply to the dev database (and are idempotent)
+        run: |
+          pnpm --filter @clinic-os/db run migrate
+          pnpm --filter @clinic-os/db run migrate | grep 'migrations applied: none'
+          pnpm --filter @clinic-os/db run seed
+
+      # Recreates the throwaway clinic_os_test database: cross-clinic isolation on every
+      # clinic-scoped table, dk_ table without the dock, app-role escapes, append-only audit_logs.
+      - name: DB tests (RLS isolation, has_dock, audit log, schema drift)
+        run: pnpm test:db
+
+      - name: Build API Docker image
+        run: docker build -f apps/api/Dockerfile -t clinic-os-api:ci .
+
+      - name: API container answers /health
+        run: |
+          docker run -d --name api -p 127.0.0.1:8787:8787 clinic-os-api:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8787/health && exit 0; sleep 1; done
+          docker logs api; exit 1
+
+      - name: Stop services
+        if: always()
+        run: docker compose -f docker-compose.dev.yml down -v
+
+  # Production stack from infra/oracle-docker (T-013), no cloud: static checks, compose up with
+  # a throwaway S3 server, health/isolation/role checks, WAL-G base backup and the restore drill.
+  oracle-stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shellcheck infra scripts
+        working-directory: infra/oracle-docker
+        run: >
+          docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
+          -S warning bootstrap.sh scripts/*.sh postgres/*.sh postgres/initdb/*.sh
+
+      - name: Compose config, up, health, isolation, backup, restore drill
+        run: infra/oracle-docker/scripts/ci-check.sh
+
+      # The Oracle VM is arm64: prove the Postgres+WAL-G image builds and runs there,
+      # and every pulled image has an arm64 variant.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - name: Build Postgres + WAL-G image for linux/arm64
+        run: |
+          docker buildx create --use
+          docker buildx build --platform linux/arm64 --load -t clinic-os-postgres:arm64-ci infra/oracle-docker/postgres
+          docker run --rm --platform linux/arm64 clinic-os-postgres:arm64-ci sh -c 'uname -m && wal-g --version && postgres --version'
+
+      - name: Pinned images have arm64 variants
+        run: |
+          for img in $(grep -hoE 'image: [a-z0-9./-]+:[A-Za-z0-9._-]+' infra/oracle-docker/docker-compose*.yml | awk '{print $2}' | grep -v '^clinic-os-' | sort -u); do
+            docker buildx imagetools inspect "$img" | grep -q 'linux/arm64' && echo "arm64 ok: $img" || { echo "no arm64: $img"; exit 1; }
+          done

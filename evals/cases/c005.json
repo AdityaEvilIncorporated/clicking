@@ -1,0 +1,67 @@
+{
+  "id": "c005",
+  "synthetic": true,
+  "title": "Type 2 diabetes, sugar high",
+  "specialty": "cardio-diabetes",
+  "tags": ["routine", "continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "Fasting sugar 168 aaya hai, HbA1c 8.2. Thoda badhana padega."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Glycomet GP2 ek goli subah aur ek goli raat, khane se pehle, chalu rakhna."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Atorva 10 ek goli raat ko, continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Teen mahine baad HbA1c dobara karwana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "HbA1c",
+        "source_quote": "Teen mahine baad HbA1c dobara karwana"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 90,
+      "condition": null,
+      "source_quote": "Teen mahine baad HbA1c dobara karwana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Glycomet GP2",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "before food",
+        "source_quote": "Glycomet GP2 ek goli subah aur ek goli raat, khane se pehle, chalu rakhna",
+        "confidence": null
+      },
+      {
+        "brand": "Atorva 10",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Atorva 10 ek goli raat ko, continue",
+        "confidence": null
+      }
+    ]
+  }
+}

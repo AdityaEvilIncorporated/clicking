@@ -1,0 +1,326 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DB_ROLES } from '../src/roles';
+import { appSql, asRole, attempt, authSql, buildWorld, ownerSql, type World } from './world';
+
+const owner = ownerSql();
+const app = appSql();
+const auth = authSql();
+let w: World;
+let ownerRole: string;
+
+beforeAll(async () => {
+  w = await buildWorld(owner);
+  const [r] = await owner<{ u: string }[]>`SELECT current_user AS u`;
+  ownerRole = r?.u ?? '';
+});
+
+afterAll(async () => {
+  await Promise.all([owner.end(), app.end(), auth.end()]);
+});
+
+const asOwnerA = () => ({ userId: w.a.ownerId, clinicId: w.a.clinicId });
+
+describe('app role attributes', () => {
+  it('clinic_app, clinic_auth and clinic_security are not superuser, have NOBYPASSRLS and belong to no role', async () => {
+    const roles = await owner<
+      {
+        rolname: string;
+        rolsuper: boolean;
+        rolbypassrls: boolean;
+        rolcreaterole: boolean;
+        member_of: number;
+      }[]
+    >`
+      SELECT r.rolname, r.rolsuper, r.rolbypassrls, r.rolcreaterole,
+             (SELECT count(*)::int FROM pg_auth_members m WHERE m.member = r.oid) AS member_of
+      FROM pg_roles r WHERE r.rolname IN ('clinic_app', 'clinic_auth', 'clinic_security') ORDER BY r.rolname`;
+    expect(roles).toHaveLength(3);
+    for (const r of roles) {
+      expect(r.rolsuper).toBe(false);
+      expect(r.rolbypassrls).toBe(false);
+      expect(r.rolcreaterole).toBe(false);
+      expect(r.member_of).toBe(0);
+    }
+  });
+
+  it('clinic_app owns no table and is connected as itself', async () => {
+    const [me] = await app<{ u: string }[]>`SELECT current_user AS u`;
+    expect(me?.u).toBe(DB_ROLES.app);
+    const owned = await owner`
+      SELECT c.relname FROM pg_class c JOIN pg_roles r ON r.oid = c.relowner
+      WHERE r.rolname IN ('clinic_app', 'clinic_auth') AND c.relkind IN ('r', 'p', 'v', 'm')`;
+    expect(owned).toHaveLength(0);
+  });
+});
+
+describe('clinic_app cannot bypass RLS', () => {
+  const escapes: [string, string][] = [
+    ['disable RLS', 'ALTER TABLE patients DISABLE ROW LEVEL SECURITY'],
+    ['un-force RLS', 'ALTER TABLE patients NO FORCE ROW LEVEL SECURITY'],
+    ['drop a policy', 'DROP POLICY clinic_isolation ON patients'],
+    [
+      'add a permissive policy',
+      'CREATE POLICY open ON patients FOR ALL TO clinic_app USING (true)',
+    ],
+    ['SET ROLE to the owner', 'SET ROLE __OWNER__'],
+    ['SET ROLE to clinic_security', 'SET ROLE clinic_security'],
+    ['SET ROLE to clinic_auth', 'SET ROLE clinic_auth'],
+    ['SET SESSION AUTHORIZATION', 'SET SESSION AUTHORIZATION __OWNER__'],
+    ['grant itself a role', 'GRANT clinic_security TO clinic_app'],
+    ['create a table in public', 'CREATE TABLE public.escape_hatch (id int)'],
+    [
+      'create a function in app',
+      'CREATE FUNCTION app.escape() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$',
+    ],
+    [
+      'replace a definer helper',
+      'CREATE OR REPLACE FUNCTION app.current_clinic_id() RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$',
+    ],
+    ['call the dock RLS installer', "SELECT app.enable_dock_rls('public.patients', 'x')"],
+    [
+      'make itself super admin',
+      `UPDATE users SET is_super_admin = true WHERE id = app.current_user_id()`,
+    ],
+    ['drop the audit trigger', 'ALTER TABLE audit_logs DISABLE TRIGGER audit_logs_append_only'],
+    ['truncate a clinical table', 'TRUNCATE patients'],
+  ];
+
+  for (const [name, stmt] of escapes) {
+    it(`cannot ${name}`, async () => {
+      const r = await asRole(app, asOwnerA(), (q) =>
+        attempt(q, stmt.replaceAll('__OWNER__', ownerRole)),
+      );
+      expect(r.ok, r.message).toBe(false);
+      expect(r.code).toMatch(/^42/); // 42501 insufficient_privilege (or 42xxx for missing objects it can't see)
+    });
+  }
+
+  it('row_security = off makes queries fail instead of bypassing policies', async () => {
+    const r = await asRole(app, asOwnerA(), async (q) => {
+      await q`SET LOCAL row_security = off`;
+      return attempt(q, 'SELECT count(*) FROM patients');
+    });
+    expect(r.ok).toBe(false);
+    expect(r.code).toBe('42501');
+  });
+});
+
+describe('missing or forged request context denies (never errors open)', () => {
+  const countPatients = (ctx: { userId?: string | null; clinicId?: string | null }) =>
+    asRole(app, ctx, async (q) => (await q`SELECT count(*)::int AS n FROM patients`)[0]?.n);
+
+  it('no settings at all → 0 rows', async () => {
+    expect(await countPatients({})).toBe(0);
+  });
+  it('empty settings → 0 rows', async () => {
+    expect(await countPatients({ userId: null, clinicId: null })).toBe(0);
+  });
+  it('malformed settings → 0 rows, not a cast error', async () => {
+    expect(
+      await countPatients({ userId: 'not-a-uuid', clinicId: "'; DROP TABLE patients; --" }),
+    ).toBe(0);
+  });
+  it('clinic set but no user → 0 rows', async () => {
+    expect(await countPatients({ clinicId: w.a.clinicId })).toBe(0);
+  });
+  it('user set to a clinic they are not a member of → 0 rows', async () => {
+    expect(await countPatients({ userId: w.a.ownerId, clinicId: w.b.clinicId })).toBe(0);
+    expect(await countPatients({ userId: w.outsiderId, clinicId: w.b.clinicId })).toBe(0);
+  });
+  it('super admin gets no clinical data without a membership', async () => {
+    expect(await countPatients({ userId: w.superAdminId, clinicId: w.a.clinicId })).toBe(0);
+  });
+  it('an inactive membership grants nothing', async () => {
+    await owner`UPDATE clinic_memberships SET active = false WHERE clinic_id = ${w.a.clinicId} AND user_id = ${w.a.doctorId}`;
+    try {
+      expect(await countPatients({ userId: w.a.doctorId, clinicId: w.a.clinicId })).toBe(0);
+    } finally {
+      await owner`UPDATE clinic_memberships SET active = true WHERE clinic_id = ${w.a.clinicId} AND user_id = ${w.a.doctorId}`;
+    }
+    expect(await countPatients({ userId: w.a.doctorId, clinicId: w.a.clinicId })).toBe(1);
+  });
+  it('settings do not outlive the transaction (SET LOCAL)', async () => {
+    const single = appSql();
+    try {
+      await asRole(single, asOwnerA(), (q) => q`SELECT 1`);
+      const [after] = await single`SELECT count(*)::int AS n FROM patients`;
+      expect(after?.n).toBe(0);
+    } finally {
+      await single.end();
+    }
+  });
+});
+
+describe('audit_logs is append-only', () => {
+  it('clinic_app can insert its own clinic entries but cannot update or delete', async () => {
+    const res = await asRole(app, asOwnerA(), async (q) => ({
+      insert: await attempt(
+        q,
+        `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ($1, $2, 'rx.viewed', 'prescription')`,
+        [w.a.clinicId, w.a.ownerId],
+      ),
+      spoofActor: await attempt(
+        q,
+        `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ($1, $2, 'rx.viewed', 'prescription')`,
+        [w.a.clinicId, w.a.doctorId],
+      ),
+      update: await attempt(q, `UPDATE audit_logs SET action = 'x.y' WHERE clinic_id = $1`, [
+        w.a.clinicId,
+      ]),
+      del: await attempt(q, `DELETE FROM audit_logs WHERE clinic_id = $1`, [w.a.clinicId]),
+    }));
+    expect(res.insert.ok).toBe(true);
+    expect(res.spoofActor.code).toBe('42501');
+    expect(res.update.code).toBe('42501');
+    expect(res.del.code).toBe('42501');
+  });
+
+  it('the trigger rejects UPDATE, DELETE and TRUNCATE even for the table owner', async () => {
+    for (const stmt of [
+      `UPDATE audit_logs SET action = 'x.y' WHERE clinic_id = '${w.a.clinicId}'`,
+      `DELETE FROM audit_logs WHERE clinic_id = '${w.a.clinicId}'`,
+      'TRUNCATE audit_logs',
+    ]) {
+      await expect(owner.unsafe(stmt), stmt).rejects.toThrow(/append-only/);
+    }
+    const [n] =
+      await owner`SELECT count(*)::int AS n FROM audit_logs WHERE clinic_id = ${w.a.clinicId}`;
+    expect(n?.n).toBeGreaterThan(0);
+  });
+
+  it('consents are append-only too (withdrawal is a new row)', async () => {
+    await expect(
+      owner`UPDATE consents SET granted = false WHERE clinic_id = ${w.a.clinicId}`,
+    ).rejects.toThrow(/append-only/);
+    await expect(owner`DELETE FROM consents WHERE clinic_id = ${w.a.clinicId}`).rejects.toThrow(
+      /append-only/,
+    );
+  });
+});
+
+describe('approved prescriptions are immutable', () => {
+  it('a draft can be edited; an approved version cannot be edited or deleted', async () => {
+    const res = await asRole(app, { userId: w.a.doctorId, clinicId: w.a.clinicId }, async (q) => ({
+      draft: await attempt(
+        q,
+        `UPDATE prescriptions SET structured_rx = '{"medications":[]}' WHERE id = $1`,
+        [w.a.prescriptionId],
+      ),
+      approved: await attempt(q, `UPDATE prescriptions SET structured_rx = '{}' WHERE id = $1`, [
+        w.a.approvedPrescriptionId,
+      ]),
+      del: await attempt(q, `DELETE FROM prescriptions WHERE id = $1`, [w.a.prescriptionId]),
+    }));
+    expect(res.draft).toMatchObject({ ok: true, count: 1 });
+    expect(res.approved.ok).toBe(false);
+    expect(res.approved.message).toMatch(/immutable/);
+    expect(res.del.code).toBe('42501'); // no DELETE grant at all
+  });
+});
+
+describe('approval needs every required medicine field (D-007, null-dose block)', () => {
+  const drug = (over: Record<string, unknown>) => ({
+    brand: 'Testbrand 500',
+    generic_salt: 'Testamol 500 mg',
+    dose: '1 tablet',
+    frequency: 'BD',
+    duration: { value: 5, unit: 'days' },
+    route: null,
+    instructions: null,
+    source_quote: null,
+    confidence: null,
+    ...over,
+  });
+  const approve = (rx: unknown, version: number) =>
+    asRole(app, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
+      attempt(
+        q,
+        `INSERT INTO prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
+         VALUES ($1, $2, $3, 'approved', $4::jsonb, now(), $5)`,
+        [w.a.clinicId, w.a.encounterId, version, rx, w.a.doctorId],
+      ),
+    );
+
+  for (const [field, value] of [
+    ['dose', null],
+    ['dose', '  '],
+    ['generic_salt', null],
+    ['frequency', null],
+    ['duration', null],
+  ] as const) {
+    it(`refuses an approved Rx whose ${field} is ${JSON.stringify(value)}`, async () => {
+      const r = await approve({ medications: [drug({}), drug({ [field]: value })] }, 50);
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain('prescriptions_approved_rx_complete');
+    });
+  }
+
+  it('accepts a complete Rx and an advice-only Rx', async () => {
+    const full = await approve({ medications: [drug({})] }, 51);
+    expect(full.ok, full.message).toBe(true);
+    expect((await approve({ medications: [] }, 52)).ok).toBe(true);
+  });
+
+  it('a draft may still hold nulls', async () => {
+    const r = await asRole(app, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
+      attempt(
+        q,
+        `INSERT INTO prescriptions (clinic_id, encounter_id, version, status, structured_rx) VALUES ($1, $2, 53, 'draft', $3::jsonb)`,
+        [w.a.clinicId, w.a.encounterId, { medications: [drug({ dose: null })] }],
+      ),
+    );
+    expect(r.ok).toBe(true);
+  });
+
+  it('a draft with a null dose cannot be flipped to approved', async () => {
+    const r = await asRole(app, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
+      attempt(
+        q,
+        `UPDATE prescriptions SET status = 'approved', approved_at = now(), approved_by = $2 WHERE encounter_id = $1 AND version = 53`,
+        [w.a.encounterId, w.a.doctorId],
+      ),
+    );
+    expect(r.message).toContain('prescriptions_approved_rx_complete');
+  });
+});
+
+describe('roles inside a clinic', () => {
+  it('only the clinic owner manages memberships', async () => {
+    const r = await asRole(app, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
+      attempt(
+        q,
+        `UPDATE clinic_memberships SET role = 'owner', doctor_profile = NULL WHERE user_id = $1`,
+        [w.a.doctorId],
+      ),
+    );
+    expect(r).toMatchObject({ ok: true, count: 0 });
+  });
+});
+
+describe('clinic_auth (Better Auth) role', () => {
+  it('manages auth tables but cannot read clinic data or grant super admin', async () => {
+    const res = await asRole(auth, {}, async (q) => ({
+      users: await attempt(q, 'SELECT id FROM users LIMIT 1'),
+      session: await attempt(
+        q,
+        `INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, now() + interval '1 day')`,
+        [w.a.ownerId, `test-token-${w.a.ownerId}`],
+      ),
+      patients: await attempt(q, 'SELECT * FROM patients'),
+      clinics: await attempt(q, 'SELECT * FROM clinics'),
+      superAdmin: await attempt(q, 'UPDATE users SET is_super_admin = true WHERE id = $1', [
+        w.a.ownerId,
+      ]),
+      insertAdmin: await attempt(
+        q,
+        `INSERT INTO users (email, full_name, is_super_admin) VALUES ('evil@example.test', 'Test Evil', true)`,
+      ),
+    }));
+    expect(res.users.ok).toBe(true);
+    expect(res.session.ok).toBe(true);
+    expect(res.patients.code).toBe('42501');
+    expect(res.clinics.code).toBe('42501');
+    expect(res.superAdmin.code).toBe('42501');
+    expect(res.insertAdmin.code).toBe('42501');
+  });
+});

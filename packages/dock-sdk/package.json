@@ -1,0 +1,33 @@
+{
+  "name": "@clinic-os/dock-sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.ts",
+    "./react": "./src/react/index.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "@clinic-os/schemas": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.3",
+    "postgres": "3.4.11",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

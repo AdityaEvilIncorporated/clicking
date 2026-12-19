@@ -1,0 +1,75 @@
+{
+  "id": "c028",
+  "synthetic": true,
+  "title": "Acidity, Pan-D plus Pan 40 (pantoprazole twice)",
+  "specialty": "gastro",
+  "tags": ["fdc-duplicate"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Raat ko khatta paani muh mein aata hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Pan-D ek goli subah khali pet, ek mahina."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Raat ko Pan 40 ek goli khane se pehle, ek mahina."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sone se do ghante pehle khana kha lo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Sour regurgitation at night",
+        "source_quote": "Raat ko khatta paani muh mein aata hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Eat dinner 2 hours before bed",
+        "source_quote": "Sone se do ghante pehle khana kha lo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Pan-D",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Pan-D ek goli subah khali pet, ek mahina",
+        "confidence": null
+      },
+      {
+        "brand": "Pan 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": "before dinner",
+        "source_quote": "Pan 40 ek goli khane se pehle, ek mahina",
+        "confidence": null
+      }
+    ]
+  }
+}

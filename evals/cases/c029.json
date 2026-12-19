@@ -1,0 +1,62 @@
+{
+  "id": "c029",
+  "synthetic": true,
+  "title": "BP not controlled, Telma H added to Telma 40",
+  "specialty": "cardio-diabetes",
+  "tags": ["fdc-duplicate", "continue-meds"],
+  "transcript": [
+    {
+      "speaker": "doctor",
+      "text": "BP 158 by 96 hai, control nahi ho raha."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Telma 40 ek goli subah, chalu rakho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Saath mein Telma H ek goli raat ko, continue."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Do hafte baad BP check karwana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 14,
+      "condition": null,
+      "source_quote": "Do hafte baad BP check karwana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Telma 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "in the morning",
+        "source_quote": "Telma 40 ek goli subah, chalu rakho",
+        "confidence": null
+      },
+      {
+        "brand": "Telma H",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": "CONTINUE",
+        "route": "oral",
+        "instructions": "at night",
+        "source_quote": "Telma H ek goli raat ko, continue",
+        "confidence": null
+      }
+    ]
+  }
+}

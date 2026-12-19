@@ -1,0 +1,66 @@
+{
+  "id": "c010",
+  "synthetic": true,
+  "title": "Gastritis, brand names misheard by ASR",
+  "specialty": "gastro",
+  "tags": ["brand-mishearing"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Pet mein dard hai, upar ki taraf, aur ulti jaisa lagta hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Pan dee ek goli subah khali pet, das din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Bukhar bhi hai toh Dolo six fifty ek goli din mein do baar, do din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Upper abdominal pain with nausea",
+        "source_quote": "Pet mein dard hai, upar ki taraf, aur ulti jaisa lagta hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Pan-D",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 10,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Pan dee ek goli subah khali pet, das din",
+        "confidence": null
+      },
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 2,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo six fifty ek goli din mein do baar, do din",
+        "confidence": null
+      }
+    ]
+  }
+}

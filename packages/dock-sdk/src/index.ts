@@ -1,0 +1,28 @@
+// Dock SDK (isomorphic part): manifests, settings, entitlements, meters, capabilities.
+// Never branch on plan names in app code; ask the SDK (AGENTS.md A1.2).
+// Server-only helpers: '@clinic-os/dock-sdk/server'. React: '@clinic-os/dock-sdk/react'.
+export const dockSdkVersion = '0.1.0';
+
+export {
+  defineManifest,
+  defineSettings,
+  dockApiBase,
+  routeBelongsToDock,
+  type DockSettingsSchema,
+} from './manifest';
+export {
+  createStaticEntitlements,
+  enabledDockIds,
+  meterPeriodStart,
+  meterStatus,
+  type ClinicContext,
+  type EntitlementSource,
+  type MeterStatus,
+  type StaticEntitlementOptions,
+} from './entitlements';
+export {
+  createCapabilityRegistry,
+  type CapabilityMap,
+  type CapabilityRegistry,
+} from './capability';
+export type { DockManifest, Entitlement } from '@clinic-os/schemas';
