@@ -14,18 +14,18 @@
 - T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-022 (T-021 merged) (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
-- T-027 — fee-tally dock a6 — owner: agy — M — needs T-011 (day 5)
 
 ## In progress
-- T-011 — reception-queue dock (a3) + consent — owner: agy (claimed 13:38 IST) — L
+- T-027 — fee-tally dock a6 — owner: agy (claimed 15:24 IST) — M
 
 ## Review
-- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 — CI green (checks + dev-services), MERGEABLE — owner: agy
-- T-010 — Admin core b1–b4 (+ scribe gate display) — PR #32 — CI running — owner: agy
+- T-010 — Admin core b1–b4 (+ scribe gate display) — PR #32 — clinics INSERT + test fixes pushed, CI running — owner: agy
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
+- T-011 — reception-queue dock (a3) + consent — PR #31 squash-merged 2026-12-20 15:16 IST (AGY orchestrator; 3/3 CI checks green; unblocks T-027)
+- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 squash-merged 2026-12-20 15:09 IST (AGY orchestrator; CI checks + dev-services green)
 - T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — PR #29 squash-merged 2026-12-20 14:22 IST (AGY orchestrator; L-051; awaits `CLOUDFLARE_API_TOKEN` for live preview smoke)
 - T-016 — Realtime spike on Workers (SSE: SQLite DO hub + Upstash + Postgres fallback) — PR #28 squash-merged 2026-12-20 14:21 IST (AGY orchestrator; D-032)
 - T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:05 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
