@@ -72,4 +72,4 @@ updated: 2026-12-20 13:30 IST by HQ (T-009 #24 + T-021 #25 merged; owner account
 | AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
-(none)
+- **No sign-in on preview or production** (since T-009, by design): email OTP answers 503 while `AUTH_OTP_PROVIDER=none`, the `test` provider is refused when `APP_ENV` is preview or production, and WhatsApp OTP answers 501 until WABA is set up. A mail/OTP provider (India region, no card) is needed: the shortlist is part of T-028, the sign-up is the owner's (msgs/to-owner/20261220-1316-HQ-otp-provider.md). Local and CI are unaffected.

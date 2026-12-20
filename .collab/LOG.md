@@ -60,3 +60,5 @@
 2026-12-20 13:10 IST | HQ | T-020 | PR #26 held: cross-clinic SECURITY DEFINER sweep function (A1.2) + conflicts with T-009; exact fixes commented
 2026-12-20 13:25 IST | HQ | T-021 | PR #25 squash-merged into dev (lockfile fixed after T-009; 612 unit, evals F1 99.42% / 0% halluc; CI green)
 2026-12-20 13:30 IST | HQ | — | T-010, T-011, T-026, T-028 Blocked→Ready; T-030 (synthetic audio, owner decision) + T-031 (review hardening) written Ready; T-012 now needs T-030; production migration smoke routed to owner-run T-017 workflow; release deferred (T-020/T-029 open, smoke can't run in cloud, L-022)
+2026-12-20 13:16 IST | HQ | — | correction: the 13:02/13:05/13:10/13:25/13:30 times above were estimates; actual: #24 merged 12:58, #27 held 12:59, #26 held 13:00, #25 merged 13:05, board update 13:08 IST
+2026-12-20 13:16 IST | HQ | T-020,T-029 | fix instructions → msgs/to-claude (reviewer pass required on #27); no-sign-in-on-preview/prod gap in STATUS, msg to owner (mail/OTP provider, T-028 shortlist)

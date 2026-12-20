@@ -24,12 +24,12 @@
 - T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — owner: agy (claimed) — M — also owns the migration smoke: preview by agents; production migrations only via the owner-run workflow (B §3b)
 
 ## Review
-- T-020 — ambient-scribe capture — PR #26 — HQ held 13:10 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009; exact fixes in the PR comment — owner: cc
-- T-029 — No-Google fallbacks — PR #27 — HQ held 13:05 IST: code conflicts with T-009 + patient migration must become 0010; exact fixes in the PR comment — owner: cc
+- T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
+- T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
-- T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:25 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
-- T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 13:02 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
+- T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:05 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
+- T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 12:58 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
 - T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)
 - T-019 — AI residency guard — PR #22 merged 2026-12-20 09:20 IST
 - T-015 — Zero-card infra (Workers API, GCS storage, Upstash, GPG backups of both DBs, D-030) — PR #20 merged 2026-12-20 03:18 IST (AGY)
