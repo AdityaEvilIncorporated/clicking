@@ -232,3 +232,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Its after-hook only matches `/sign-in/email`, `/sign-in/username` and `/sign-in/phone-number`, so an account with TOTP on gets a full session from an email code alone.
 → Fix: `otpSignInTwoFactor()` (packages/station/src/auth/better-auth.ts) applies the same challenge to `/sign-in/email-otp` (delete the new session, store the challenge, set the signed `two_factor` cookie); `/two-factor/verify-totp` completes it. `assertSuperAdmin` also requires `two_factor_enabled`.
 → Prevent: `apps/api/src/auth.db.test.ts` signs a TOTP-enabled admin in with an email code and expects `twoFactorRedirect` and no session. Re-check on every Better Auth upgrade (it relies on the cookie name `two_factor`).
+### L-048 Deterministic "was it said?" checks for Hinglish (T-021 scribe number check)
+→ Tokenize letters and digits apart ("GP2" → "gp 2", "q8h" → "q 8 h"), or a brand strength glued to letters is never found in the quote and gets stripped (Glycomet GP2 → "Glycomet GP"; the row then scores as an *unprescribed* drug with doses = a hallucination in evals).
+→ Hindi "do" is both 2 and the verb "give" ("Metformin de do"). Count it as 2 except after a verb stem (de, kar, likh, le …), or a model's invented "2 tablets" looks supported.
+→ Read numbers only from the quote words that really occur in the matched transcript line (LCS), never from the model's quote: a model can insert "500" into an otherwise-verbatim quote and still pass a 70% overlap.
+→ Measure over-nulling on the gold set (gold value present, pipeline nulled it): time-of-day cues ("raat ko", "dopahar" = OD; "subah … raat" = BD; "dard ho tab" = SOS) took it from 17 to 1 of 233 fields. Unsure → null, never keep.
+

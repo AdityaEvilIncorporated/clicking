@@ -1,0 +1,26 @@
+{
+  "name": "@clinic-os/scribe",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db": "./src/db/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@clinic-os/db": "workspace:*",
+    "@clinic-os/safety": "workspace:*",
+    "@clinic-os/schemas": "workspace:*",
+    "@clinic-os/station": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@clinic-os/config": "workspace:*",
+    "@types/node": "22.20.8",
+    "postgres": "3.4.11"
+  }
+}

@@ -1,0 +1,292 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { RxDraft, RxDraftDrug } from '@clinic-os/schemas';
+import { createScribeProvider } from '@clinic-os/station/ai';
+import {
+  createListMatcher,
+  extractEncounter,
+  postProcess,
+  ScribeDraftSchema,
+  type MasterDrug,
+} from '../src/index';
+
+// Synthetic consultations and a synthetic drug master (test fixtures, not clinical guidance).
+
+const drug = (
+  brand: string,
+  salt: string,
+  mg: number | null,
+  extra: Partial<MasterDrug> = {},
+): MasterDrug => ({
+  id: `00000000-0000-4000-8000-${String(brand.length).padStart(12, '0')}`,
+  brand,
+  genericSalt: salt,
+  strength: mg === null ? null : `${mg} mg`,
+  form: 'tablet',
+  schedule: null,
+  ingredients: [{ salt, strength_mg: mg }],
+  drugClasses: [],
+  ...extra,
+});
+
+const MASTER = createListMatcher([
+  drug('Dolo 650', 'paracetamol', 650),
+  drug('Augmentin 625 Duo', 'amoxicillin', 500, {
+    ingredients: [
+      { salt: 'amoxicillin', strength_mg: 500 },
+      { salt: 'clavulanic acid', strength_mg: 125 },
+    ],
+    drugClasses: ['penicillin'],
+    schedule: 'H',
+  }),
+  drug('Glycomet 500', 'metformin', 500),
+  drug('Glycomet 850', 'metformin', 850),
+  drug('Combiflam', 'ibuprofen', 400, {
+    ingredients: [
+      { salt: 'ibuprofen', strength_mg: 400 },
+      { salt: 'paracetamol', strength_mg: 325 },
+    ],
+  }),
+]);
+
+const row = (over: Partial<RxDraftDrug>): RxDraftDrug => ({
+  brand: null,
+  generic_salt: null,
+  dose: null,
+  frequency: null,
+  duration: null,
+  route: null,
+  instructions: null,
+  source_quote: null,
+  confidence: null,
+  ...over,
+});
+
+const draftOf = (medications: RxDraftDrug[], extra: Partial<RxDraft> = {}): RxDraft => ({
+  chief_complaints: [],
+  diagnosis: [],
+  investigations: [],
+  advice: [],
+  prior_meds_mentioned_not_prescribed: [],
+  follow_up: null,
+  audio_quality: 'ok',
+  medications,
+  ...extra,
+});
+
+const TRANSCRIPT = [
+  'PATIENT: Kal raat Crocin liya tha, bukhar nahi utra.',
+  'RELATIVE: Doctor sahab, Combiflam de dijiye.',
+  'DOCTOR: Dolo 650 ek goli din mein teen baar, paanch din.',
+  'DOCTOR: Glycomet bhi de do.',
+].join('\n');
+
+describe('postProcess (deterministic steps after the model)', () => {
+  it('keeps a grounded, fully spoken doctor order GREEN and fills the salt from the master', async () => {
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Dolo 650',
+          dose: '1 tablet',
+          frequency: 'TDS',
+          duration: { value: 5, unit: 'days' },
+          source_quote: 'Dolo 650 ek goli din mein teen baar, paanch din.',
+        }),
+      ]),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(ScribeDraftSchema.parse(out)).toEqual(out);
+    expect(out.rx.medications[0]).toMatchObject({
+      brand: 'Dolo 650',
+      generic_salt: 'paracetamol',
+      dose: '1 tablet',
+    });
+    expect(out.review[0]).toMatchObject({
+      status: 'GREEN',
+      flags: [],
+      needs_doctor_input: [],
+      removed: [],
+    });
+    expect(out.review[0]?.match?.brand).toBe('Dolo 650');
+    expect(out.approvable_as_is).toBe(true);
+  });
+
+  it('PLANTED invented dose: "Glycomet bhi de do" with a model-filled 500 mg, 1 tablet, BD, 30 days → all null, RED', async () => {
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Glycomet 500',
+          dose: '1 tablet',
+          frequency: 'BD',
+          duration: { value: 30, unit: 'days' },
+          source_quote: 'Glycomet bhi de do',
+        }),
+      ]),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    const med = out.rx.medications[0];
+    expect(med).toMatchObject({
+      brand: 'Glycomet',
+      dose: null,
+      frequency: null,
+      duration: null,
+      generic_salt: null,
+    });
+    expect(out.review[0]?.status).toBe('RED');
+    expect(out.review[0]?.removed).toEqual(['strength', 'dose', 'frequency', 'duration']);
+    expect(out.review[0]?.needs_doctor_input).toEqual([
+      'drug',
+      'strength',
+      'dose',
+      'frequency',
+      'duration',
+    ]);
+    expect(out.review[0]?.candidates.map((c) => c.brand)).toEqual(['Glycomet 500', 'Glycomet 850']);
+    expect(out.approvable_as_is).toBe(false);
+  });
+
+  it("speaker gate: a relative's or patient's medicine goes to prior meds, never medications", async () => {
+    const out = await postProcess({
+      draft: draftOf(
+        [
+          row({
+            brand: 'Combiflam',
+            dose: '1 tablet',
+            source_quote: 'Doctor sahab, Combiflam de dijiye',
+          }),
+          row({ brand: 'Crocin', source_quote: 'Kal raat Crocin liya tha' }),
+        ],
+        {
+          prior_meds_mentioned_not_prescribed: [
+            { name: 'Crocin', source_quote: 'Kal raat Crocin liya tha' },
+          ],
+        },
+      ),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(out.rx.medications).toEqual([]);
+    expect(out.moved_to_prior_meds).toBe(2);
+    expect(out.rx.prior_meds_mentioned_not_prescribed.map((p) => p.name)).toEqual([
+      'Crocin',
+      'Combiflam',
+    ]);
+  });
+
+  it('an ungrounded quote is RED UNGROUNDED with every number removed and no auto-selected drug', async () => {
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Dolo 650',
+          dose: '1 tablet',
+          frequency: 'TDS',
+          source_quote: 'Dolo subah shaam teen hafte tak lena hai',
+        }),
+      ]),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(out.review[0]?.flags).toContain('UNGROUNDED');
+    expect(out.review[0]?.status).toBe('RED');
+    expect(out.review[0]?.match).toBeNull();
+    expect(out.rx.medications[0]).toMatchObject({ dose: null, frequency: null });
+  });
+
+  it('a model-filled generic_salt is discarded (D-007); only the master fills it', async () => {
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Unknownol',
+          generic_salt: 'made-up salt',
+          source_quote: 'Glycomet bhi de do',
+        }),
+      ]),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(out.rx.medications[0]?.generic_salt).toBeNull();
+  });
+
+  it('step 4: safety alerts are attached (allergy blocks; duplicate salt warns) with medication indexes', async () => {
+    const transcript =
+      'DOCTOR: Augmentin 625 Duo ek goli din mein do baar, paanch din. Dolo 650 ek goli, Combiflam ek goli.';
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Augmentin 625 Duo',
+          dose: '1 tablet',
+          frequency: 'BD',
+          duration: { value: 5, unit: 'days' },
+          source_quote: 'Augmentin 625 Duo ek goli din mein do baar, paanch din',
+        }),
+        row({ brand: 'Dolo 650', dose: '1 tablet', source_quote: 'Dolo 650 ek goli' }),
+        row({ brand: 'Combiflam', dose: '1 tablet', source_quote: 'Combiflam ek goli' }),
+      ]),
+      transcript,
+      matcher: MASTER,
+      patient: { age_years: 34, weight_kg: null, allergies: ['penicillin'] },
+      rules: { max_daily_mg: {}, allergy_map: {} },
+      providerId: 'mock',
+    });
+    const allergy = out.alerts.find((a) => a.code === 'ALLERGY');
+    expect(allergy).toMatchObject({ severity: 'block', indexes: [0] });
+    const dup = out.alerts.find((a) => a.code === 'DUPLICATE_SALT');
+    expect(dup).toMatchObject({ severity: 'warn', indexes: [1, 2], salt: 'paracetamol' });
+    expect(out.review[0]?.flags).toContain('SAFETY_BLOCK');
+    expect(out.review[0]?.status).toBe('RED');
+    expect(out.review[1]?.flags).toContain('SAFETY_WARN');
+    expect(out.approvable_as_is).toBe(false);
+  });
+});
+
+describe('extractEncounter (end-to-end through the T-019 provider factory)', () => {
+  it('runs audio → transcribe → extract → post-process with the mock provider, and logs nothing', async () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) =>
+      vi.spyOn(console, k).mockImplementation(() => undefined),
+    );
+    const provider = createScribeProvider({ AI_MODE: 'mock' });
+    const out = await extractEncounter({
+      provider,
+      source: { kind: 'audio', bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/webm' },
+      matcher: MASTER,
+      formulary: ['Dolo 650'],
+    });
+    expect(out.provider).toBe('mock');
+    expect(out.rx.medications[0]).toMatchObject({
+      brand: 'Dolo 650',
+      dose: '1 tablet',
+      frequency: 'TDS',
+      generic_salt: 'paracetamol',
+    });
+    expect(out.review[0]?.status).toBe('GREEN');
+    for (const s of spies) {
+      expect(s).not.toHaveBeenCalled();
+      s.mockRestore();
+    }
+  });
+
+  it('accepts a transcript directly (evals, quick dictation text)', async () => {
+    const provider = createScribeProvider(
+      { AI_MODE: 'mock' },
+      {
+        mock: {
+          draft: draftOf([
+            row({ brand: 'Glycomet 500', dose: '1 tablet', source_quote: 'Glycomet bhi de do' }),
+          ]),
+        },
+      },
+    );
+    const out = await extractEncounter({
+      provider,
+      source: { kind: 'transcript', transcript: { text: TRANSCRIPT } },
+      matcher: MASTER,
+    });
+    expect(out.rx.medications[0]?.dose).toBeNull();
+  });
+});

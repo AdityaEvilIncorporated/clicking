@@ -1,10 +1,11 @@
+import { SCRIBE_GATE } from '@clinic-os/scribe';
 import type { Summary } from './metrics';
 
-/** Clinic OS scribe gate (AGENTS A3, docs/04 §6). Change only by a DECISIONS.md entry. */
-export const GATE = {
-  maxDoseHallucinationRate: 0,
-  minDrugF1: 0.92,
-} as const;
+/**
+ * Clinic OS scribe gate (AGENTS A3, docs/04 §6). Change only by a DECISIONS.md entry. One source
+ * of truth with the per-clinic live switch (@clinic-os/scribe, control migration 0007).
+ */
+export const GATE = SCRIBE_GATE;
 
 export interface GateResult {
   pass: boolean;

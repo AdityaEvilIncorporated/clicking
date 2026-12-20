@@ -241,6 +241,9 @@ importers:
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../packages/schemas
+      '@clinic-os/scribe':
+        specifier: workspace:*
+        version: link:../packages/scribe
       '@clinic-os/station':
         specifier: workspace:*
         version: link:../packages/station
@@ -343,6 +346,37 @@ importers:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../config
+
+  packages/scribe:
+    dependencies:
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../db
+      '@clinic-os/safety':
+        specifier: workspace:*
+        version: link:../safety
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../station
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)(postgres@3.4.11)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      postgres:
+        specifier: 3.4.11
+        version: 3.4.11
 
   packages/station:
     dependencies:

@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'vitest';
+import type { RxDraftDrug } from '@clinic-os/schemas';
+import {
+  checkSupport,
+  doseSupported,
+  durationSupported,
+  frequencySupported,
+  groundQuote,
+  numbersInTokens,
+  parseTranscript,
+  renderTranscript,
+  stripBrandNumbers,
+  tokenize,
+  baseKey,
+  createListMatcher,
+  trigramSimilarity,
+  scribeGateDecision,
+  drugF1,
+  type EvalRunMetrics,
+} from '../src/index';
+
+// Synthetic phrases only (D-004): invented consultations, no real patients.
+
+const ev = (text: string): string[] => tokenize(text);
+const nums = (text: string): number[] => [...numbersInTokens(tokenize(text))].sort((a, b) => a - b);
+
+describe('spoken numbers', () => {
+  it('reads digits, Hinglish and English number words', () => {
+    expect(nums('Dolo 650 ek goli teen din')).toEqual([1, 3, 650]);
+    expect(nums('paanch ml din mein do baar')).toEqual([2, 5]);
+    expect(nums('aadhi goli, one tablet, twelve days')).toEqual([0.5, 1, 12]);
+  });
+
+  it('reads a spoken strength ("six fifty" → 650) and two-part strengths', () => {
+    expect(nums('Dolo six fifty')).toContain(650);
+    expect(nums('Janumet 50/500')).toEqual(expect.arrayContaining([50, 500]));
+  });
+
+  it('does not read the verb "do" (give) as 2', () => {
+    expect(nums('Metformin de do')).toEqual([]);
+    expect(nums('likh do')).toEqual([]);
+    expect(nums('Glycomet GP do')).toEqual([2]);
+  });
+});
+
+describe('transcript parsing', () => {
+  it('labels turns and never guesses the doctor', () => {
+    const lines = parseTranscript('DOCTOR: Dolo 650\nPATIENT: Crocin liya tha\nsomeone: hello\n\n');
+    expect(lines.map((l) => l.speaker)).toEqual(['doctor', 'patient', 'unknown']);
+  });
+
+  it('renders turns back to labelled text', () => {
+    expect(renderTranscript([{ speaker: 'relative', text: 'Haan' }])).toBe('RELATIVE: Haan');
+  });
+});
+
+describe('step 1: source_quote grounding', () => {
+  const lines = parseTranscript(
+    [
+      'PATIENT: Kal raat Crocin liya tha',
+      'DOCTOR: Azithral 500 ek goli roz ek baar, teen din.',
+    ].join('\n'),
+  );
+
+  it('a verbatim quote is grounded on the doctor line, evidence = its words', () => {
+    const g = groundQuote('Azithral 500 ek goli roz ek baar, teen din', lines);
+    expect(g.grounded).toBe(true);
+    expect(g.overlap).toBe(1);
+    expect(g.speaker).toBe('doctor');
+    expect(g.line).toBe(1);
+  });
+
+  it('a quote with < 70% overlap is UNGROUNDED', () => {
+    const g = groundQuote('Pan 40 khali pet subah do hafte', lines);
+    expect(g.grounded).toBe(false);
+    expect(g.overlap).toBeLessThan(0.7);
+  });
+
+  it('a null quote is ungrounded', () => {
+    expect(groundQuote(null, lines).grounded).toBe(false);
+  });
+
+  it('a number the model inserted into its own quote is not evidence', () => {
+    // 5 of 6 words match (83%), but "500" is not in the transcript line.
+    const l = parseTranscript('DOCTOR: Metformin de do roz subah');
+    const g = groundQuote('Metformin 500 de do roz subah', l);
+    expect(g.grounded).toBe(true);
+    expect(g.evidence).not.toContain('500');
+  });
+
+  it('ties go to the non-doctor line', () => {
+    const l = parseTranscript('DOCTOR: Crocin\nPATIENT: Crocin');
+    expect(groundQuote('Crocin', l).speaker).toBe('patient');
+  });
+});
+
+describe('step 2: numbers must be said (planted invented dose → null)', () => {
+  const base: RxDraftDrug = {
+    brand: 'Metformin',
+    generic_salt: null,
+    dose: null,
+    frequency: null,
+    duration: null,
+    route: null,
+    instructions: null,
+    source_quote: 'Metformin de do',
+    confidence: null,
+  };
+  const never = (): boolean => false;
+
+  it('PLANTED invented dose, frequency, duration and strength all become null', () => {
+    const planted: RxDraftDrug = {
+      ...base,
+      brand: 'Metformin 500',
+      dose: '1 tablet',
+      frequency: 'BD',
+      duration: { value: 30, unit: 'days' },
+    };
+    const r = checkSupport(planted, ev('Metformin de do'), never);
+    expect(r.med.dose).toBeNull();
+    expect(r.med.frequency).toBeNull();
+    expect(r.med.duration).toBeNull();
+    expect(r.med.brand).toBe('Metformin');
+    expect(r.removed).toEqual(['strength', 'dose', 'frequency', 'duration']);
+  });
+
+  it('keeps values the doctor said', () => {
+    const said: RxDraftDrug = {
+      ...base,
+      brand: 'Azithral 500',
+      dose: '1 tablet',
+      frequency: 'OD',
+      duration: { value: 3, unit: 'days' },
+    };
+    const r = checkSupport(said, ev('Azithral 500 ek goli roz ek baar, teen din'), never);
+    expect(r.removed).toEqual([]);
+    expect(r.med).toEqual(said);
+  });
+
+  it('a brand strength may come from a single-strength master record', () => {
+    const r = checkSupport({ ...base, brand: 'Dolo 650' }, ev('Dolo dete hain'), (n) => n === 650);
+    expect(r.med.brand).toBe('Dolo 650');
+    expect(r.removed).toEqual([]);
+  });
+
+  it('an ungrounded row (no evidence) loses every number-bearing field', () => {
+    const r = checkSupport(
+      { ...base, dose: '5 ml', frequency: 'TDS', duration: 'CONTINUE' },
+      [],
+      never,
+    );
+    expect(r.removed).toEqual(['dose', 'frequency', 'duration']);
+  });
+
+  it('frequency cues per code', () => {
+    expect(frequencySupported('TDS', ev('din mein teen baar'))).toBe(true);
+    expect(frequencySupported('BD', ev('subah shaam'))).toBe(true);
+    expect(frequencySupported('BD', ev('din mein do baar'))).toBe(true);
+    expect(frequencySupported('HS', ev('raat ko sone se pehle'))).toBe(true);
+    expect(frequencySupported('SOS', ev('bukhar ho to zarurat pe'))).toBe(true);
+    expect(frequencySupported('Q8H', ev('har 8 ghante'))).toBe(true);
+    expect(frequencySupported('TDS', ev('Dolo dena'))).toBe(false);
+    expect(frequencySupported('1-0-1', ev('one zero one'))).toBe(true);
+    expect(frequencySupported('1-0-1', ev('subah ek'))).toBe(false);
+    expect(frequencySupported('NOT_A_CODE', ev('roz'))).toBe(false);
+  });
+
+  it('duration needs the number and the unit; CONTINUE needs a continue cue', () => {
+    expect(durationSupported({ value: 5, unit: 'days' }, ev('paanch din'))).toBe(true);
+    expect(durationSupported({ value: 5, unit: 'weeks' }, ev('paanch din'))).toBe(false);
+    expect(durationSupported({ value: 2, unit: 'weeks' }, ev('do hafte'))).toBe(true);
+    expect(durationSupported('CONTINUE', ev('Telma 40 continue karo'))).toBe(true);
+    expect(durationSupported('CONTINUE', ev('Telma 40'))).toBe(false);
+  });
+
+  it('dose numbers, words and fractions', () => {
+    expect(doseSupported('1/2 tablet', ev('aadhi goli'))).toBe(true);
+    expect(doseSupported('half tablet', ev('aadhi goli'))).toBe(true);
+    expect(doseSupported('2 tablets', ev('Metformin de do'))).toBe(false);
+    expect(doseSupported('thin layer', ev('lagao'))).toBe(true);
+  });
+
+  it('strips only the unsupported numbers from a brand', () => {
+    expect(stripBrandNumbers('Metformin 500 mg', [500])).toBe('Metformin');
+    expect(stripBrandNumbers('Glycomet GP2', [2])).toBe('Glycomet GP');
+    expect(stripBrandNumbers('Janumet 50/500', [500])).toBe('Janumet 50');
+  });
+});
+
+describe('step 3 port: list matcher (evals)', () => {
+  const m = createListMatcher(['Dolo 650', 'Calpol 250', 'Calpol 500', 'Pan-D', 'Pan 40']);
+
+  it('exact brand with agreeing strength is GREEN', async () => {
+    const [best] = await m.match('Dolo 650', 3);
+    expect(best?.drug.brand).toBe('Dolo 650');
+    expect(best?.band).toBe('GREEN');
+  });
+
+  it('a brand without strength that has several strengths is not GREEN', async () => {
+    const r = await m.match('Calpol', 3);
+    expect(r.map((c) => c.drug.brand)).toEqual(['Calpol 250', 'Calpol 500']);
+    expect(r.every((c) => c.band !== 'GREEN')).toBe(true);
+  });
+
+  it('is deterministic and ignores form words', async () => {
+    expect(baseKey('Tab. Pan-D 40 mg')).toBe('pand');
+    expect(await m.match('Tab Pan-D', 3)).toEqual(await m.match('Tab Pan-D', 3));
+    expect(trigramSimilarity('dolo', 'dholo')).toBeGreaterThan(0.3);
+    expect(await m.match('', 3)).toEqual([]);
+  });
+});
+
+describe('scribe gate decision (pure, mirrors the SQL trigger)', () => {
+  const pass: EvalRunMetrics = {
+    dataset: 'owner_clips',
+    provider: 'vertex',
+    aiMode: 'vertex_mumbai',
+    cases: 30,
+    tp: 60,
+    fp: 2,
+    fn: 3,
+    predictedRows: 62,
+    hallucinatedRows: 0,
+  };
+
+  it('passes at 0% hallucinated doses and F1 ≥ 92%', () => {
+    expect(scribeGateDecision(pass)).toMatchObject({ allowed: true, reason: 'ok' });
+  });
+
+  it('fails without a run, on synthetic data, mock/non-India, any hallucination, low F1', () => {
+    expect(scribeGateDecision(null).reason).toBe('no_eval_run');
+    expect(scribeGateDecision({ ...pass, dataset: 'synthetic_gold' }).reason).toBe(
+      'not_owner_clips',
+    );
+    expect(scribeGateDecision({ ...pass, provider: 'mock' }).reason).toBe('provider_not_allowed');
+    expect(scribeGateDecision({ ...pass, aiMode: 'dev_synthetic' }).reason).toBe(
+      'provider_not_allowed',
+    );
+    expect(scribeGateDecision({ ...pass, hallucinatedRows: 1 }).reason).toBe('hallucinated_doses');
+    expect(scribeGateDecision({ ...pass, tp: 40, fn: 20 }).reason).toBe('drug_f1_below_gate');
+  });
+
+  it('F1 boundary: exactly 92% passes', () => {
+    // 2·46 / (2·46 + 8) = 0.92
+    expect(drugF1(46, 4, 4)).toBeCloseTo(0.92, 10);
+    expect(scribeGateDecision({ ...pass, tp: 46, fp: 4, fn: 4 }).allowed).toBe(true);
+    expect(drugF1(0, 0, 0)).toBe(1);
+  });
+});

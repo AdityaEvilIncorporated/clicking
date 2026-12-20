@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loadCases, loadFormulary } from '../../src/load';
-import {
-  AzureBedrockFallbackAdapter,
-  signAwsBedrockHeaders,
-} from '../adapters/azure-bedrock';
 import { MockBakeoffAdapter } from '../adapters/mock';
-import {
-  VertexAudioAdapter,
-  buildVertexGenerateContentUrl,
-  verifyVertexModelId,
-} from '../adapters/vertex-audio';
-import { assertIndiaEndpoint, assertSupportedVertexModel } from '../egress';
+import { liveCandidate, verifyVertex } from '../adapters/provider';
 import {
   formatBenchmarkMarkdown,
   percentile,
@@ -19,47 +10,31 @@ import {
 } from '../metrics';
 import { CANDIDATE_PRICING, estimateCostInr } from '../pricing';
 
-describe('T-012 bakeoff India-only egress guard', () => {
-  it('allows Vertex Mumbai, Azure centralindia, and AWS Bedrock India', () => {
-    expect(
-      assertIndiaEndpoint(
-        'https://asia-south1-aiplatform.googleapis.com/v1/projects/p/locations/asia-south1/publishers/google/models/gemini-2.5-flash:generateContent',
-      ).hostname,
-    ).toBe('asia-south1-aiplatform.googleapis.com');
+const urlOf = (input: string | URL | Request): string =>
+  input instanceof Request ? input.url : String(input);
 
-    expect(
-      assertIndiaEndpoint('https://clinic.openai.azure.com/openai/deployments/transcribe/audio/transcriptions', {
-        azureRegion: 'centralindia',
-      }).hostname,
-    ).toBe('clinic.openai.azure.com');
-
-    expect(
-      assertIndiaEndpoint('https://bedrock-runtime.ap-south-1.amazonaws.com/model/in.anthropic.claude-3-5-haiku/invoke')
-        .hostname,
-    ).toBe('bedrock-runtime.ap-south-1.amazonaws.com');
-  });
-
-  it('blocks non-India AI endpoints and retired Gemini Live audio model', () => {
-    expect(() => assertIndiaEndpoint('https://api.openai.com/v1/audio/transcriptions')).toThrow(
-      /non-India endpoint blocked/,
-    );
-    expect(() => assertIndiaEndpoint('https://api.anthropic.com/v1/messages')).toThrow(
-      /non-India endpoint blocked/,
-    );
-    expect(() => assertIndiaEndpoint('https://api.elevenlabs.io/v1/speech-to-text')).toThrow(
-      /non-India endpoint blocked/,
+describe('T-012 bakeoff goes through the T-019 provider factory (egress.ts retired)', () => {
+  it('refuses live candidates in AI_MODE=mock and non-India settings', () => {
+    expect(() => liveCandidate('vertex-audio', ['Dolo 650'], { AI_MODE: 'mock' })).toThrow(
+      /not allowed when AI_MODE=mock/,
     );
     expect(() =>
-      assertIndiaEndpoint('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash'),
-    ).toThrow(/non-India endpoint blocked/);
-    expect(() =>
-      assertIndiaEndpoint('https://clinic.openai.azure.com/openai/deployments/x', {
-        azureRegion: 'eastus',
+      liveCandidate('vertex-audio', ['Dolo 650'], {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'synthetic-proj',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        GCP_LOCATION: 'us-central1',
+        GCP_ACCESS_TOKEN: 'fake',
       }),
-    ).toThrow(/centralindia/);
-    expect(() => assertSupportedVertexModel('gemini-live-2.5-flash-native-audio')).toThrow(
-      /retired model/,
-    );
+    ).toThrow(/asia-south1/);
+    expect(() =>
+      liveCandidate('vertex-audio', ['Dolo 650'], {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'synthetic-proj',
+        VERTEX_MODEL_ID: 'gemini-live-2.5-flash-native-audio',
+        GCP_ACCESS_TOKEN: 'fake',
+      }),
+    ).toThrow();
   });
 });
 
@@ -84,108 +59,80 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
     expect(fallbackCost).toBeGreaterThan(vertexCost);
   });
 
-  it('sends inlineData multimodal audio bytes to Vertex asia-south1 without leaking bodies on error', async () => {
-    const gold = loadCases()[0];
-    if (!gold) throw new Error('expected at least one gold case');
-
-    let capturedUrl = '';
-    let capturedBody = '';
-    const adapter = new VertexAudioAdapter({
-      projectId: 'synthetic-proj',
-      model: 'gemini-2.5-flash',
-      accessToken: 'fake-token',
-      fetchImpl: async (input, init) => {
-        capturedUrl = String(input);
-        capturedBody = String(init?.body ?? '');
-        return new Response(
-          JSON.stringify({
-            candidates: [{ content: { parts: [{ text: JSON.stringify(gold.expected) }] } }],
-            usageMetadata: { promptTokenCount: 4200, candidatesTokenCount: 280 },
-          }),
-          { status: 200, headers: { 'content-type': 'application/json' } },
-        );
+  it('vertex candidate: audio → Vertex asia-south1 transcribe + extract → scribe pipeline', async () => {
+    const gold = loadCases().find((c) => c.id === 'c003');
+    if (!gold) throw new Error('expected case c003');
+    const transcript = gold.transcript
+      .map((t) => `${t.speaker.toUpperCase()}: ${t.text}`)
+      .join('\n');
+    const calls: string[] = [];
+    let n = 0;
+    const adapter = liveCandidate(
+      'vertex-audio',
+      loadFormulary().brands,
+      {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'synthetic-proj',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
       },
-    });
-
+      {
+        getVertexAccessToken: () => Promise.resolve('fake-token'),
+        fetch: (input, init) => {
+          calls.push(urlOf(input));
+          n += 1;
+          const text = n === 1 ? transcript : JSON.stringify(gold.expected);
+          if (n === 1) expect(String(init?.body ?? '')).toContain('"inlineData"');
+          return Promise.resolve(
+            new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        },
+      },
+    );
     const res = await adapter.extractAudio({
       caseId: gold.id,
       audioBytes: new Uint8Array([1, 2, 3, 4]),
       mimeType: 'audio/webm',
       durationSeconds: 120,
-      formulary: ['Dolo 650', 'Pan-D'],
-    });
-
-    expect(capturedUrl).toBe(buildVertexGenerateContentUrl('synthetic-proj', 'gemini-2.5-flash'));
-    expect(capturedBody).toContain('"inlineData"');
-    expect(capturedBody).toContain('"mimeType":"audio/webm"');
-    expect(res.rawDraft).toEqual(gold.expected);
-
-    const verify = await verifyVertexModelId({
-      projectId: 'synthetic-proj',
-      model: 'gemini-2.5-flash',
-      accessToken: 'fake-token',
-      fetchImpl: async () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }),
-    });
-    expect(verify.ok).toBe(true);
-    expect(verify.region).toBe('asia-south1');
-  });
-
-  it('runs 2-stage Azure centralindia ASR -> AWS Bedrock India SigV4 LLM fallback', async () => {
-    const gold = loadCases()[0];
-    if (!gold) throw new Error('expected at least one gold case');
-
-    const calls: string[] = [];
-    const adapter = new AzureBedrockFallbackAdapter({
-      azureEndpoint: 'https://clinic-eval.openai.azure.com',
-      azureApiKey: 'fake-azure-key',
-      azureDeployment: 'gpt-4o-transcribe',
-      azureRegion: 'centralindia',
-      awsRegion: 'ap-south-1',
-      awsAccessKeyId: 'AKIAEXAMPLE',
-      awsSecretAccessKey: 'SECRETEXAMPLE',
-      bedrockModelId: 'in.anthropic.claude-3-5-haiku-20241022-v1:0',
-      fetchImpl: async (input, init) => {
-        const url = String(input);
-        calls.push(url);
-        if (url.includes('openai.azure.com')) {
-          return new Response(JSON.stringify({ text: 'Doctor: Dolo 650 ek goli teen baar' }), {
-            status: 200,
-          });
-        }
-        const headers = init?.headers as Record<string, string>;
-        expect(headers.Authorization).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\//);
-        return new Response(
-          JSON.stringify({
-            content: [{ type: 'text', text: JSON.stringify(gold.expected) }],
-            usage: { input_tokens: 650, output_tokens: 260 },
-          }),
-          { status: 200 },
-        );
-      },
-    });
-
-    const result = await adapter.extractAudio({
-      caseId: gold.id,
-      audioBytes: new Uint8Array([9, 8, 7]),
-      mimeType: 'audio/webm',
-      durationSeconds: 90,
-      formulary: ['Dolo 650'],
+      formulary: ['Azithral 500'],
     });
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toContain('openai.azure.com');
-    expect(calls[1]).toContain('bedrock-runtime.ap-south-1.amazonaws.com');
-    expect(result.rawDraft).toEqual(gold.expected);
+    for (const c of calls) {
+      expect(c).toMatch(
+        /^https:\/\/asia-south1-aiplatform\.googleapis\.com\/.*\/locations\/asia-south1\//,
+      );
+    }
+    expect(res.rawDraft).toEqual(gold.expected);
+    expect(res.usage.audioSeconds).toBe(120);
 
-    const signed = signAwsBedrockHeaders({
-      url: new URL('https://bedrock-runtime.ap-south-1.amazonaws.com/model/test/invoke'),
-      region: 'ap-south-1',
-      body: '{}',
-      accessKeyId: 'AKIAEXAMPLE',
-      secretAccessKey: 'SECRETEXAMPLE',
-      now: new Date('2026-12-20T00:00:00.000Z'),
-    });
-    expect(signed['x-amz-date']).toBe('20261220T000000Z');
-    expect(signed.Authorization).toContain('/20261220/ap-south-1/bedrock/aws4_request');
+    const verify = await verifyVertex(
+      {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'synthetic-proj',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+      },
+      {
+        getVertexAccessToken: () => Promise.resolve('fake-token'),
+        fetch: () =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: {
+                      parts: [{ text: JSON.stringify({ ...gold.expected, medications: [] }) }],
+                    },
+                  },
+                ],
+              }),
+              { status: 200 },
+            ),
+          ),
+      },
+    );
+    expect(verify.ok).toBe(true);
   });
 
   it('scores mock candidates with T-007 gate and renders a Markdown benchmark table', async () => {
