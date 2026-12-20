@@ -7,10 +7,10 @@
 - (none)
 
 ## Blocked (waiting on dependencies)
-- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — Ready (T-020, T-009, T-021 merged) (day 3–4)
-- T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-022 (T-021 merged) (day 4)
-- T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
-- T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
+- T-022 — Consultation workspace a2 — owner: agy (handover until Claude reset) — L — Ready (T-020, T-009, T-021 merged) (day 3–4)
+- T-023 — Quick Dictation + Repeat Last Rx — owner: agy (handover until Claude reset) — M — needs T-022 (T-021 merged) (day 4)
+- T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: agy (handover until Claude reset) — M — needs T-022 (day 4)
+- T-025 — Pilot hardening + v1.0 release — owner: agy (handover until Claude reset) — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
 - (none)

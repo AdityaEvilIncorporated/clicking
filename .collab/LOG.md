@@ -92,3 +92,4 @@
 2026-12-20 12:28 IST | CC | T-020 | ambient-scribe capture: recorder + Silero VAD + encrypted IndexedDB buffer, chunk/finish/discard API on GCS, immediate wipe + every-minute cron sweeper + audit; gates green
 2026-12-20 21:10 IST | CC | T-020 | PR #26 review fixes: merged dev; sweep audit hook → cron role clinic_storage_sweeper only + cross-clinic guard; cron sweeps GCS + Postgres fallback + DB tests; keepalive + 4-min idle (≤ 5 min after last contact); oldest-first sweep + deferred warn; browser expiry on app load
 2026-12-20 21:12 IST | HQ | T-020 | PR #26 squash-merged (2da00d0) after re-review; T-022 Ready
+2026-12-20 21:35 IST | HQ | — | OWNER ORDER: clean pause of Claude work; lease to AGY until 2026-12-23 14:00 IST; T-022..T-025 reassigned to agy; HQ scheduled tasks being disabled
