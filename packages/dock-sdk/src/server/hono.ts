@@ -40,10 +40,7 @@ export interface DockEnv {
 
 /** Error bodies carry codes only, never clinic or patient data. */
 export type DockErrorCode =
-  | 'unauthenticated'
-  | 'dock_not_enabled'
-  | 'meter_exhausted'
-  | 'role_not_allowed';
+  'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted' | 'role_not_allowed';
 
 /**
  * 401 without a clinic context, 403 when the clinic lacks the dock. Stores the entitlement in
@@ -112,8 +109,10 @@ export interface DockApi {
 export function requireRole(...roles: Role[]) {
   return createMiddleware<DockEnv>(async (c, next) => {
     const role = c.get('role');
-    if (!c.get('clinic') || !role) return c.json({ error: 'unauthenticated' satisfies DockErrorCode }, 401);
-    if (!roles.includes(role)) return c.json({ error: 'role_not_allowed' satisfies DockErrorCode }, 403);
+    if (!c.get('clinic') || !role)
+      return c.json({ error: 'unauthenticated' satisfies DockErrorCode }, 401);
+    if (!roles.includes(role))
+      return c.json({ error: 'role_not_allowed' satisfies DockErrorCode }, 403);
     await next();
   });
 }

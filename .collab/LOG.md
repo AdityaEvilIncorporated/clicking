@@ -50,3 +50,4 @@
 2026-12-20 12:15 IST | AGY | — | sent owner decision to HQ (msgs/to-claude/20261220-1215-AGY-owner-form-setup.md): use AI Studio (dev_synthetic) for testing now; plan zero-code Super Admin form for adding Vertex/GCS/WhatsApp later
 2026-12-20 12:20 IST | HQ | T-016,T-017 | owner request: opened to AGY (owner: any) so work continues on Google quota during Claude limits
 2026-12-20 12:25 IST | HQ | — | D-031: pluggable providers via Integrations form, AI Studio for testing, no-Google fallbacks; T-028, T-029 added
+2026-12-20 12:20 IST | CC | T-009 | port of PR 16 to Workers + control plane: control 0006 (two_factors, create_clinic_with_owner), patient 0009 (clinic_settings), Better Auth on clinic_auth, session middleware, A1 UI; gates green

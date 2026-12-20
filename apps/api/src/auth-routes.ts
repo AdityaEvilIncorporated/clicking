@@ -44,7 +44,13 @@ function clinicCookie(c: C, clinicId: string): string {
   return `${CLINIC_COOKIE}=${encodeURIComponent(clinicId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
 }
 
-function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 501 | 503, code: string, error: string, extra = {}) {
+function fail(
+  c: C,
+  status: 400 | 401 | 403 | 404 | 409 | 501 | 503,
+  code: string,
+  error: string,
+  extra = {},
+) {
   return c.json({ ok: false, code, error, ...extra }, status);
 }
 
@@ -69,7 +75,8 @@ function handle(c: C, err: unknown): Response {
 
 function needDbs(c: C): RequestDbs {
   const dbs = c.get('dbs');
-  if (!dbs || !c.get('betterAuth')) throw new AuthError(401, 'UNAUTHENTICATED', 'Sign-in is not available');
+  if (!dbs || !c.get('betterAuth'))
+    throw new AuthError(401, 'UNAUTHENTICATED', 'Sign-in is not available');
   return dbs;
 }
 
@@ -120,7 +127,10 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
     if (!auth) return fail(c, 503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not available');
     // No mail transport yet (production until a Mumbai mail API is chosen): say so instead of
     // letting Better Auth store a code that can never arrive.
-    if (c.req.path.endsWith('/send-verification-otp') && c.get('authConfig')?.otpProvider !== 'test') {
+    if (
+      c.req.path.endsWith('/send-verification-otp') &&
+      c.get('authConfig')?.otpProvider !== 'test'
+    ) {
       return fail(c, 503, 'OTP_NOT_CONFIGURED', 'Sign-in codes cannot be sent yet');
     }
     try {

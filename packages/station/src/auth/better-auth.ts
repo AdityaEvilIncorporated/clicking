@@ -83,7 +83,12 @@ export function otpSignInTwoFactor(): BetterAuthPlugin {
             const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE, {
               maxAge: TWO_FACTOR_CHALLENGE_SECONDS,
             });
-            await ctx.setSignedCookie(cookie.name, identifier, ctx.context.secret, cookie.attributes);
+            await ctx.setSignedCookie(
+              cookie.name,
+              identifier,
+              ctx.context.secret,
+              cookie.attributes,
+            );
             return ctx.json({ twoFactorRedirect: true, twoFactorMethods: ['totp'] });
           }),
         },

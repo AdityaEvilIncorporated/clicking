@@ -176,8 +176,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const role = c.get('role');
     if (opts.entitlements) return dockApp(clinic, role, opts.entitlements).fetch(c.req.raw);
     const dbs = c.get('dbs');
-    if (!dbs) return dockApp(clinic, role, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
-    return dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(c.req.raw);
+    if (!dbs)
+      return dockApp(clinic, role, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
+    return dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(
+      c.req.raw,
+    );
   });
   return app;
 }

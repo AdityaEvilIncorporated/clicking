@@ -30,7 +30,9 @@ describe('requireDock()', () => {
   it('403 without the dock, 401 without a clinic, 200 with it', async () => {
     expect((await mount([]).app.request('/api/d/demo-dock')).status).toBe(403);
     const { app } = mount(['demo-dock']);
-    expect((await app.request('/api/d/demo-dock', { headers: { 'x-test-signed-in': 'no' } })).status).toBe(401);
+    expect(
+      (await app.request('/api/d/demo-dock', { headers: { 'x-test-signed-in': 'no' } })).status,
+    ).toBe(401);
     const res = await app.request('/api/d/demo-dock');
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, source: 'override' });
@@ -50,7 +52,11 @@ describe('checkMeter()', () => {
     expect((await app.request('/api/d/demo-dock/ping', { method: 'POST' })).status).toBe(201);
     const res = await app.request('/api/d/demo-dock/ping', { method: 'POST' });
     expect(res.status).toBe(429);
-    expect(await res.json()).toEqual({ error: 'meter_exhausted', dock: 'demo-dock', meter: 'pings' });
+    expect(await res.json()).toEqual({
+      error: 'meter_exhausted',
+      dock: 'demo-dock',
+      meter: 'pings',
+    });
     expect([...src.usage.values()]).toEqual([2]);
   });
 
@@ -62,9 +68,9 @@ describe('checkMeter()', () => {
 describe('collectSubscribers()', () => {
   it('accepts declared event types and rejects undeclared ones', () => {
     const handler = async () => undefined;
-    expect(collectSubscribers([{ manifest: baseManifest, subscriptions: { 'rx.approved': handler } }])).toEqual([
-      { dockId: 'demo-dock', type: 'rx.approved', handler },
-    ]);
+    expect(
+      collectSubscribers([{ manifest: baseManifest, subscriptions: { 'rx.approved': handler } }]),
+    ).toEqual([{ dockId: 'demo-dock', type: 'rx.approved', handler }]);
     expect(() =>
       collectSubscribers([{ manifest: baseManifest, subscriptions: { 'invoice.paid': handler } }]),
     ).toThrow(/events\.consumes/);

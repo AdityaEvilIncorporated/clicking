@@ -33,10 +33,7 @@ export interface AuthenticatedContext {
 }
 
 export type AuthErrorCode =
-  | 'UNAUTHENTICATED'
-  | 'FORBIDDEN'
-  | 'TWO_FACTOR_REQUIRED'
-  | 'CLINIC_REQUIRED';
+  'UNAUTHENTICATED' | 'FORBIDDEN' | 'TWO_FACTOR_REQUIRED' | 'CLINIC_REQUIRED';
 
 export class AuthError extends Error {
   override readonly name = 'AuthError';

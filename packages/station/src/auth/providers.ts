@@ -2,11 +2,7 @@
 // No provider ever logs a code, an email address or a phone number (AGENTS A1.3).
 
 export type EmailOtpPurpose =
-  | 'sign-in'
-  | 'email-verification'
-  | 'forget-password'
-  | 'change-email'
-  | (string & {});
+  'sign-in' | 'email-verification' | 'forget-password' | 'change-email' | (string & {});
 
 export interface EmailOtpPayload {
   email: string;

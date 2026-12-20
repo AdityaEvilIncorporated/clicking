@@ -44,7 +44,10 @@ const logs: string[] = [];
 /** A tiny cookie jar per simulated browser. */
 class Browser {
   private jar = new Map<string, string>();
-  async call(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  async call(
+    path: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ) {
     const headers: Record<string, string> = { origin: ORIGIN, ...init.headers };
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
@@ -151,7 +154,8 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     expect(me.body.memberships).toEqual([]);
     expect(me.body.activeClinicId).toBeNull();
     // Stored in the control plane by Better Auth as clinic_auth, with a uuid id.
-    const [u] = await s.control`SELECT id, email_verified, is_super_admin FROM users WHERE email = ${email}`;
+    const [u] =
+      await s.control`SELECT id, email_verified, is_super_admin FROM users WHERE email = ${email}`;
     expect(u?.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(u?.email_verified).toBe(true);
     expect(u?.is_super_admin).toBe(false);
@@ -160,7 +164,9 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
   it('a wrong OTP is refused and gives no session', async () => {
     const other = new Browser();
     const e = `wrong-${randomUUID()}@example.test`;
-    await other.call('/api/auth/email-otp/send-verification-otp', { body: { email: e, type: 'sign-in' } });
+    await other.call('/api/auth/email-otp/send-verification-otp', {
+      body: { email: e, type: 'sign-in' },
+    });
     const code = inbox.take('email', e)?.otp ?? '000000';
     const bad = code === '000000' ? '111111' : '000000';
     const res = await other.call('/api/auth/sign-in/email-otp', { body: { email: e, otp: bad } });
@@ -169,7 +175,9 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
   });
 
   it('completes onboarding: control plane clinic + owner, patient DB settings + audit', async () => {
-    const res = await b.call('/api/onboarding/complete', { body: onboardingBody('Test Clinic Onboard') });
+    const res = await b.call('/api/onboarding/complete', {
+      body: onboardingBody('Test Clinic Onboard'),
+    });
     expect(res.status).toBe(201);
     clinicId = res.body.clinic.id;
     expect(res.body.membership.role).toBe('owner');
@@ -178,15 +186,23 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     const [m] = await s.control`
       SELECT m.role, m.doctor_profile, u.full_name FROM clinic_memberships m
       JOIN users u ON u.id = m.user_id WHERE m.clinic_id = ${clinicId}`;
-    expect(m).toMatchObject({ role: 'owner', doctor_profile: null, full_name: 'Dr Test Synthetic' });
-    const subs = await s.control`SELECT status FROM clinic_subscriptions WHERE clinic_id = ${clinicId}`;
+    expect(m).toMatchObject({
+      role: 'owner',
+      doctor_profile: null,
+      full_name: 'Dr Test Synthetic',
+    });
+    const subs =
+      await s.control`SELECT status FROM clinic_subscriptions WHERE clinic_id = ${clinicId}`;
     expect(subs.map((r) => r.status)).toEqual(['active']);
     // The mirror picked the clinic up: control version synced to the patient DB.
-    const [sync] = await s.control`SELECT version, synced_version FROM clinic_sync_state WHERE clinic_id = ${clinicId}`;
+    const [sync] =
+      await s.control`SELECT version, synced_version FROM clinic_sync_state WHERE clinic_id = ${clinicId}`;
     expect(Number(sync?.version)).toBeGreaterThan(1);
-    const [mirror] = await s.patient`SELECT version FROM clinic_mirror WHERE clinic_id = ${clinicId}`;
+    const [mirror] =
+      await s.patient`SELECT version FROM clinic_mirror WHERE clinic_id = ${clinicId}`;
     expect(Number(mirror?.version)).toBe(Number(sync?.version));
-    const members = await s.patient`SELECT role FROM clinic_members_cache WHERE clinic_id = ${clinicId}`;
+    const members =
+      await s.patient`SELECT role FROM clinic_members_cache WHERE clinic_id = ${clinicId}`;
     expect(members.map((r) => r.role)).toEqual(['owner']);
 
     const [st] = await s.patient`
@@ -198,7 +214,10 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     const audit = await s.patient`
       SELECT action, metadata FROM audit_logs WHERE clinic_id = ${clinicId}`;
     expect(audit).toHaveLength(1);
-    expect(audit[0]).toMatchObject({ action: 'clinic.created', metadata: { data_region: 'ap-mumbai-1' } });
+    expect(audit[0]).toMatchObject({
+      action: 'clinic.created',
+      metadata: { data_region: 'ap-mumbai-1' },
+    });
   });
 
   it('lands on an empty reception (bootstrap via the clinic cookie)', async () => {
@@ -221,11 +240,16 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
 
   it('a retry with clinic_id finishes the same clinic without a second audit row', async () => {
     const res = await b.call('/api/onboarding/complete', {
-      body: { ...onboardingBody('Test Clinic Onboard'), clinic_id: clinicId, practice_type: 'polyclinic' },
+      body: {
+        ...onboardingBody('Test Clinic Onboard'),
+        clinic_id: clinicId,
+        practice_type: 'polyclinic',
+      },
     });
     expect(res.status).toBe(201);
     expect(res.body.clinic.id).toBe(clinicId);
-    const [st] = await s.patient`SELECT practice_type FROM clinic_settings WHERE clinic_id = ${clinicId}`;
+    const [st] =
+      await s.patient`SELECT practice_type FROM clinic_settings WHERE clinic_id = ${clinicId}`;
     expect(st?.practice_type).toBe('polyclinic');
     const [n] = await s.patient`
       SELECT count(*)::int AS n FROM audit_logs WHERE clinic_id = ${clinicId} AND action = 'clinic.created'`;
@@ -241,7 +265,9 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     expect(retry.status).toBe(403);
     const sel = await intruder.call('/api/workspaces/select', { body: { clinic_id: clinicId } });
     expect(sel.status).toBe(403);
-    const boot = await intruder.call('/api/clinic/bootstrap', { headers: { 'x-clinic-id': clinicId } });
+    const boot = await intruder.call('/api/clinic/bootstrap', {
+      headers: { 'x-clinic-id': clinicId },
+    });
     expect(boot.status).toBe(403);
     expect(boot.body.code).toBe('CLINIC_REQUIRED');
     // A clinic it is not a member of, by header: no active clinic, so no clinic context.
@@ -256,10 +282,14 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     const owner = new Browser();
     await owner.signIn(`multi-${randomUUID()}@example.test`);
     for (const n of [1, 2, 3]) {
-      const ok = await owner.call('/api/onboarding/complete', { body: onboardingBody(`Test Multi ${n}`) });
+      const ok = await owner.call('/api/onboarding/complete', {
+        body: onboardingBody(`Test Multi ${n}`),
+      });
       expect(ok.status).toBe(201);
     }
-    const fourth = await owner.call('/api/onboarding/complete', { body: onboardingBody('Test Multi 4') });
+    const fourth = await owner.call('/api/onboarding/complete', {
+      body: onboardingBody('Test Multi 4'),
+    });
     expect(fourth.status).toBe(409);
     expect(fourth.body.code).toBe('CLINIC_LIMIT');
   });
@@ -268,7 +298,9 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     const anon = new Browser();
     expect((await anon.call('/api/me')).status).toBe(401);
     expect((await anon.call('/api/clinic/bootstrap')).status).toBe(401);
-    expect((await anon.call('/api/onboarding/complete', { body: onboardingBody('Nope') })).status).toBe(401);
+    expect(
+      (await anon.call('/api/onboarding/complete', { body: onboardingBody('Nope') })).status,
+    ).toBe(401);
   });
 
   it('rejects invalid onboarding input with a field path, not the input', async () => {
@@ -318,7 +350,9 @@ describe('T-009: super admin TOTP 2FA is mandatory', () => {
     expect((await fresh.call('/api/me')).status).toBe(401);
     const bad = await fresh.call('/api/auth/two-factor/verify-totp', { body: { code: '000000' } });
     expect(bad.status).toBe(401);
-    const ok = await fresh.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } });
+    const ok = await fresh.call('/api/auth/two-factor/verify-totp', {
+      body: { code: totp(secret) },
+    });
     expect(ok.status).toBe(200);
     expect(fresh.has('session_token')).toBe(true);
     expect((await fresh.call('/api/admin/whoami')).status).toBe(200);
@@ -375,6 +409,9 @@ describe('T-009: privacy', () => {
     });
     const res = await bad.request('/api/me');
     expect(res.status).toBe(500);
-    expect(await res.json()).toMatchObject({ code: 'AUTH_MISCONFIGURED', error: 'test_otp_in_production' });
+    expect(await res.json()).toMatchObject({
+      code: 'AUTH_MISCONFIGURED',
+      error: 'test_otp_in_production',
+    });
   });
 });

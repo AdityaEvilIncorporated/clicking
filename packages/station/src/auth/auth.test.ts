@@ -21,7 +21,10 @@ import {
 import { redactAuthLog } from './better-auth';
 
 const CLINIC = '00000000-0000-4000-8000-0000000000c1';
-const ctx = (over: Partial<AuthenticatedContext['user']> = {}, role: AuthenticatedContext['activeRole'] = 'owner'): AuthenticatedContext => ({
+const ctx = (
+  over: Partial<AuthenticatedContext['user']> = {},
+  role: AuthenticatedContext['activeRole'] = 'owner',
+): AuthenticatedContext => ({
   user: {
     id: '00000000-0000-4000-8000-000000000001',
     email: 'u@example.test',
@@ -47,7 +50,11 @@ describe('OTP providers (no logging, Worker-safe)', () => {
     const spy = vi.spyOn(console, 'log');
     const err = vi.spyOn(console, 'error');
     const inbox = new TestOtpInbox();
-    await new TestEmailOtpProvider(inbox).sendOtp({ email: 'A@Example.test', otp: '123456', type: 'sign-in' });
+    await new TestEmailOtpProvider(inbox).sendOtp({
+      email: 'A@Example.test',
+      otp: '123456',
+      type: 'sign-in',
+    });
     expect(inbox.take('email', 'a@example.test')?.otp).toBe('123456');
     expect(inbox.take('email', 'a@example.test')).toBeUndefined();
     expect(spy).not.toHaveBeenCalled();
@@ -56,9 +63,9 @@ describe('OTP providers (no logging, Worker-safe)', () => {
   });
 
   it('unconfigured transports refuse with a fixed, PII-free error', async () => {
-    await expect(
-      new UnconfiguredEmailOtpProvider().sendOtp(),
-    ).rejects.toBeInstanceOf(OtpProviderNotConfiguredError);
+    await expect(new UnconfiguredEmailOtpProvider().sendOtp()).rejects.toBeInstanceOf(
+      OtpProviderNotConfiguredError,
+    );
     const wa = new StubWhatsAppOtpProvider();
     expect(wa.isConfigured()).toBe(false);
     await expect(wa.sendOtp()).rejects.toThrow('whatsapp OTP transport is not configured');
@@ -73,7 +80,8 @@ describe('OTP providers (no logging, Worker-safe)', () => {
 
 describe('Better Auth log redaction', () => {
   it('drops SQL params, emails and digit runs', () => {
-    const msg = 'Failed query: insert into "users" (...) values ($1)\nparams: x@example.test,123456';
+    const msg =
+      'Failed query: insert into "users" (...) values ($1)\nparams: x@example.test,123456';
     const out = redactAuthLog(msg);
     expect(out).not.toContain('example.test');
     expect(out).not.toContain('123456');
@@ -105,7 +113,9 @@ describe('session helpers', () => {
     } catch (e) {
       expect((e as AuthError).code).toBe('TWO_FACTOR_REQUIRED');
     }
-    expect(assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true })).userId).toBeTruthy();
+    expect(
+      assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true })).userId,
+    ).toBeTruthy();
   });
 });
 
@@ -121,7 +131,9 @@ describe('onboarding input', () => {
     expect(ok).toMatchObject({ data_region: 'ap-mumbai-1', letterhead: { mode: 'blank' } });
     expect(() => CompleteOnboardingSchema.parse({ clinic_name: 'T', plan: 'pro' })).toThrow();
     expect(() => CompleteOnboardingSchema.parse({ clinic_name: 'T', phone: '12345' })).toThrow();
-    expect(() => CompleteOnboardingSchema.parse({ clinic_name: 'T', data_region: 'us-east-1' })).toThrow();
+    expect(() =>
+      CompleteOnboardingSchema.parse({ clinic_name: 'T', data_region: 'us-east-1' }),
+    ).toThrow();
   });
 });
 
@@ -130,6 +142,8 @@ describe('dependency graph (L-045)', () => {
     const fromDb = createRequire(import.meta.resolve('@clinic-os/db/client'));
     const fromAuth = createRequire(import.meta.resolve('better-auth/adapters/drizzle'));
     const adapter = createRequire(fromAuth.resolve('@better-auth/drizzle-adapter'));
-    expect(realpathSync(adapter.resolve('drizzle-orm'))).toBe(realpathSync(fromDb.resolve('drizzle-orm')));
+    expect(realpathSync(adapter.resolve('drizzle-orm'))).toBe(
+      realpathSync(fromDb.resolve('drizzle-orm')),
+    );
   });
 });

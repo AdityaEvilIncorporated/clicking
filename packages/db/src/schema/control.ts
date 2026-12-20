@@ -1,7 +1,17 @@
 // Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
 // ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
 import { DockTierSchema, RoleSchema } from '@clinic-os/schemas';
-import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, uuid, date } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  date,
+} from 'drizzle-orm/pg-core';
 import {
   createdAt,
   DATA_REGIONS,

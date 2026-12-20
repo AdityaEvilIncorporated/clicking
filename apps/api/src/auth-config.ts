@@ -13,7 +13,9 @@ export interface AuthConfig {
 /** Thrown for a bad auth configuration. Fixed codes, never the values. */
 export class AuthConfigError extends Error {
   override readonly name = 'AuthConfigError';
-  constructor(readonly code: 'missing_secret' | 'weak_secret' | 'test_otp_in_production' | 'bad_url') {
+  constructor(
+    readonly code: 'missing_secret' | 'weak_secret' | 'test_otp_in_production' | 'bad_url',
+  ) {
     super(`auth configuration error: ${code}`);
   }
 }

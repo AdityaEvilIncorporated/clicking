@@ -220,7 +220,10 @@ describe('T-009 on workerd: Better Auth email OTP, onboarding and the session mi
   it('signs up with email OTP, onboards, and lands on an empty reception, all inside workerd', async () => {
     const email = `wk-${Date.now()}@example.test`;
     expect((await call('/api/me')).status).toBe(401);
-    const sent = await call('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
+    const sent = await call('/api/auth/email-otp/send-verification-otp', {
+      email,
+      type: 'sign-in',
+    });
     expect(sent.status).toBe(200);
     const code = await call(`/api/auth/test-otp?recipient=${encodeURIComponent(email)}`);
     expect(code.status).toBe(200);
