@@ -266,8 +266,9 @@
             medications: [],
             investigations: [],
             advice: [],
-            follow_up: { after_days: null, note: null, source_quote: null },
+            follow_up: null,
             prior_meds_mentioned_not_prescribed: [],
+            audio_quality: 'ok',
           },
         };
         const jsonBlob = new Blob([JSON.stringify(manifest, null, 2) + '\n'], {

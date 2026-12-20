@@ -20,6 +20,14 @@ export interface CandidatePricing {
 export const DEFAULT_INR_PER_USD = 86;
 
 export const CANDIDATE_PRICING: Record<BakeoffCandidateId, CandidatePricing> = {
+  // Google AI Studio gemini-2.5-flash (D-031 synthetic-only dev tier; ₹0 on free tier, Flash list rates shown for projection)
+  'gemini-dev': {
+    audioPerMinuteUsd: 0,
+    audioTokensPerSecond: 32,
+    audioInputPer1MTokensUsd: 1.0,
+    textInputPer1MTokensUsd: 0.3,
+    textOutputPer1MTokensUsd: 2.5,
+  },
   // Vertex AI asia-south1 gemini-2.5-flash multimodal generateContent (audio input $1.00/1M tok @ 32 tok/s, text in $0.30/1M, text out $2.50/1M)
   'vertex-audio': {
     audioPerMinuteUsd: 0,

@@ -1,7 +1,9 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { RxDraftSchema } from '@clinic-os/schemas';
 import { App } from './App';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { ROLEPLAY_SCENARIOS } from './pages/DevRecorderPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -227,5 +229,20 @@ describe('web App', () => {
     expect(html).toContain('Table Skeleton');
     expect(html).toContain('App Cold Boot');
     expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('renders /dev/recorder only when devMode is enabled and ships valid RxDraft scenarios', () => {
+    const devHtml = renderToString(<App initialPath="/dev/recorder" devMode={true} />);
+    expect(devHtml).toContain('T-012 Hinglish Role-Play Recorder');
+    expect(devHtml).toContain('DEV-ONLY');
+
+    const prodHtml = renderToString(<App initialPath="/dev/recorder" devMode={false} />);
+    expect(prodHtml).not.toContain('T-012 Hinglish Role-Play Recorder');
+    expect(prodHtml).toContain('Hello from web');
+
+    expect(ROLEPLAY_SCENARIOS).toHaveLength(10);
+    for (const sc of ROLEPLAY_SCENARIOS) {
+      expect(() => RxDraftSchema.parse(sc.expected)).not.toThrow();
+    }
   });
 });

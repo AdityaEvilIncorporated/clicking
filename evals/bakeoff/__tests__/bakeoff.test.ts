@@ -1,11 +1,17 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { parseEvalReport } from '@clinic-os/scribe';
 import { loadCases, loadFormulary } from '../../src/load';
 import { MockBakeoffAdapter } from '../adapters/mock';
-import { liveCandidate, verifyVertex } from '../adapters/provider';
+import { liveCandidate, verifyGeminiDev, verifyVertex } from '../adapters/provider';
+import { loadLocalClipItems } from '../cli';
 import {
   formatBenchmarkMarkdown,
   percentile,
   runBakeoffCandidate,
+  toScribeEvalReportJson,
   type BakeoffClipItem,
 } from '../metrics';
 import { CANDIDATE_PRICING, estimateCostInr } from '../pricing';
@@ -178,5 +184,121 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
     expect(md).toContain('p95 Latency');
     expect(md).toContain('Avg ₹/consult');
     expect(md).toContain('PASS');
+
+    const json = toScribeEvalReportJson(report, {
+      dataset: 'synthetic_gold',
+      aiMode: 'mock',
+      pipelineVersion: 'test-sha',
+    });
+    const parsed = await parseEvalReport(JSON.stringify(json));
+    expect(parsed.metrics.cases).toBe(5);
+    expect(parsed.metrics.hallucinatedRows).toBe(0);
+    expect(parsed.metrics.reportSha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('supports D-031 gemini-dev candidate under AI_MODE=dev_synthetic and refuses under vertex_mumbai', async () => {
+    expect(() =>
+      liveCandidate('gemini-dev', ['Dolo 650'], {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'synthetic-proj',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+      }),
+    ).toThrow(/not allowed when AI_MODE=vertex_mumbai/);
+
+    const gold = loadCases().find((c) => c.id === 'c003');
+    if (!gold) throw new Error('expected case c003');
+    const transcript = gold.transcript
+      .map((t) => `${t.speaker.toUpperCase()}: ${t.text}`)
+      .join('\n');
+
+    let step = 0;
+    const calledUrls: string[] = [];
+    const devAdapter = liveCandidate(
+      'gemini-dev',
+      loadFormulary().brands,
+      {
+        AI_MODE: 'dev_synthetic',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-test-key',
+      },
+      {
+        fetch: (input) => {
+          calledUrls.push(urlOf(input));
+          step += 1;
+          const text = step === 1 ? transcript : JSON.stringify(gold.expected);
+          return Promise.resolve(
+            new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            }),
+          );
+        },
+      },
+    );
+    expect(devAdapter.label).toBe('AI Studio, synthetic (gemini-2.5-flash)');
+    const out = await devAdapter.extractAudio({
+      caseId: gold.id,
+      audioBytes: new Uint8Array([1, 2, 3]),
+      mimeType: 'audio/webm',
+      durationSeconds: 90,
+      formulary: ['Azithral 500'],
+    });
+    expect(out.rawDraft).toEqual(gold.expected);
+    expect(calledUrls.every((u) => u.includes('generativelanguage.googleapis.com'))).toBe(true);
+
+    const verified = await verifyGeminiDev(
+      {
+        AI_MODE: 'dev_synthetic',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-test-key',
+      },
+      {
+        fetch: () =>
+          Promise.resolve(
+            new Response(
+              JSON.stringify({
+                candidates: [
+                  {
+                    content: {
+                      parts: [{ text: JSON.stringify({ ...gold.expected, medications: [] }) }],
+                    },
+                  },
+                ],
+              }),
+              { status: 200 },
+            ),
+          ),
+      },
+    );
+    expect(verified.ok).toBe(true);
+    expect(verified.providerId).toContain('gemini_dev');
+  });
+
+  it('loadLocalClipItems skips manifest.json and loads cNNN.json clip files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bakeoff-clips-'));
+    try {
+      const gold = loadCases()[0];
+      if (!gold) throw new Error('expected at least one gold case');
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ unrelated: true }));
+      writeFileSync(join(dir, `${gold.id}.webm`), new Uint8Array([1, 2, 3]));
+      writeFileSync(
+        join(dir, `${gold.id}.json`),
+        JSON.stringify({
+          id: gold.id,
+          synthetic: true,
+          title: gold.title,
+          audioFile: `${gold.id}.webm`,
+          mimeType: 'audio/webm',
+          durationSeconds: 45,
+          expected: gold.expected,
+        }),
+      );
+      const items = loadLocalClipItems(dir);
+      expect(items).toHaveLength(1);
+      expect(items[0]?.clip.id).toBe(gold.id);
+      expect(items[0]?.audioBytes).toHaveLength(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
