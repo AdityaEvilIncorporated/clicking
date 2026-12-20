@@ -13,7 +13,7 @@ All non-India production endpoints (`api.openai.com`, `api.anthropic.com`, `api.
 ### Step 1 — Verify Active `gemini-2.5-flash` Model ID on Vertex `asia-south1`
 ```bash
 GCP_PROJECT_ID=<your-project> \
-VERTEX_MODEL=gemini-2.5-flash \
+VERTEX_MODEL_ID=gemini-2.5-flash \
 GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) \
 pnpm --filter @clinic-os/evals bakeoff --verify-vertex
 ```

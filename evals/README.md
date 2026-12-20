@@ -10,7 +10,7 @@ drafts be validated directly against `RxDraftSchema` from `@clinic-os/schemas`).
 pnpm evals                                   # mock adapter: what CI runs (no network, no keys)
 pnpm evals --json evals-report.json          # also write the full report
 # Manual live run, synthetic cases only, Vertex AI Mumbai (asia-south1). Refused when CI is set.
-GCP_PROJECT_ID=... VERTEX_MODEL=<gemini model id> \
+GCP_PROJECT_ID=... VERTEX_MODEL_ID=<gemini model id> \
 GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) pnpm evals --adapter vertex
 ```
 

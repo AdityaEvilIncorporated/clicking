@@ -185,3 +185,16 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-038 Aiven Free fails the India residency rule (D-019)
 → Aiven's free and developer tiers give no choice of cloud or region, and Aiven may move them at any time (aiven.io/docs/platform/concepts/free-plan). So real data goes to Supabase Free Mumbai (D-024) and Aiven is preview with synthetic data only.
 → Check a provider's free-tier region terms (not just its paid region list) before writing it into a plan.
+
+### L-039 Error messages from JSON.parse and Zod quote the text they failed on
+→ Node 22's `JSON.parse` error includes a snippet of the input (`Unexpected token 'S', "SYNTH…" is not valid JSON`) and Zod issue messages can include received values. Re-throwing them, or attaching them as `cause`, puts transcript text into logs and Sentry (A1.3).
+→ In the AI layer, catch and throw a fresh `AiError` with the provider id, HTTP status or schema paths only, and no `cause` (`packages/station/src/ai/draft.ts`). `no-pii.test.ts` drives every failure path with a marker string and checks errors and console output.
+
+### L-040 SigV4 for Bedrock: the model id must be encoded twice in the canonical path
+→ Bedrock model ids contain `:` (`…-v1:0`). The request URL carries `%3A`; for every non-S3 service the canonical URI encodes each segment again (`%253A`). Encoding once gives `SignatureDoesNotMatch` only for ids with reserved characters, so it hides until a versioned model is used.
+→ Use `signSigV4` in `@clinic-os/station/ai` (Web Crypto, tested against the AWS test-suite vectors) rather than a hand-rolled copy.
+
+### L-041 Small Workers/TypeScript traps in fetch wrappers
+→ Store `fetch` as `(input, init) => globalThis.fetch(input, init)`, not `const f = fetch` or `obj.fetch = fetch`: an unbound `fetch` throws "Illegal invocation" on Workers.
+→ `RequestInfo` is a DOM-lib type; packages typechecked with only `types: ["node"]` (evals) can't see it. Use `string | URL | Request`.
+→ An egress allowlist must also stop redirects: with `redirect: 'follow'` an allowed host can bounce the request elsewhere. The guard sets `redirect: 'manual'` under vertex_mumbai.
