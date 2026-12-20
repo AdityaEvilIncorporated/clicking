@@ -178,9 +178,10 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       await expect(
         tx.savepoint((sp) => sp`INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')`),
       ).rejects.toMatchObject({ code: '42501' });
-      await expect(
-        tx.savepoint((sp) => sp`UPDATE system_settings SET data_mode = 'real' WHERE id = 1`),
-      ).rejects.toMatchObject({ code: '42501' });
+      const updatedSys = await tx.savepoint(
+        (sp) => sp`UPDATE system_settings SET data_mode = 'real' WHERE id = 1 RETURNING id`,
+      );
+      expect(updatedSys).toEqual([]);
       await expect(
         tx.savepoint(
           (sp) =>
