@@ -20,7 +20,6 @@ import {
   CheckCircle2,
   ChevronDown,
   MoreHorizontal,
-  Printer,
   RotateCcw,
   Search,
   Sparkles,
@@ -29,7 +28,11 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
 import { ConsultMedicationsTable } from '../components/consult/ConsultMedicationsTable';
-import { ConsultPrescriptionPreview } from '../components/consult/ConsultPrescriptionPreview';
+import {
+  ConsultPrescriptionPreview,
+  type PreviewLanguage,
+} from '../components/consult/ConsultPrescriptionPreview';
+import { ConsultPrintShareBar } from '../components/consult/ConsultPrintShareBar';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
 import { fetchEnabledDocks } from '../lib/clinic-api';
@@ -318,6 +321,7 @@ export function ConsultPage({
   const [savingDraft, setSavingDraft] = useState(false);
   const [approving, setApproving] = useState(false);
   const [approvedInfo, setApprovedInfo] = useState<ConsultApproveResponseDto | null>(null);
+  const [previewLanguage, setPreviewLanguage] = useState<PreviewLanguage>('en');
   const [scribeFallbackNote, setScribeFallbackNote] = useState<string | null>(null);
 
   // Text input shadows (smooth typing without fighting comma parsing)
@@ -1516,14 +1520,13 @@ export function ConsultPage({
                         clinic: workspace.clinic,
                       }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => window.print()}
-                      className="min-h-[34px] px-gutter-md rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface inline-flex items-center gap-1.5"
-                    >
-                      <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Print</span>
-                    </button>
+                    <ConsultPrintShareBar
+                      prescription={approvedInfo.prescription}
+                      patient={workspace.patient}
+                      clinic={workspace.clinic}
+                      language={previewLanguage}
+                      onNotify={showToast}
+                    />
                     {nextWaiting && (
                       <button
                         type="button"
@@ -1568,6 +1571,8 @@ export function ConsultPage({
             encounterDateIso={workspace.encounter.created_at}
             history={workspace.history}
             onRepeatRx={(pastRx) => void handleRepeatLastRx(pastRx)}
+            language={previewLanguage}
+            onLanguageChange={setPreviewLanguage}
           />
         </main>
       )}

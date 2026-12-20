@@ -172,9 +172,58 @@ export function ReceptionQueueDesk({
     await refreshState();
   };
 
+  const printBlobViaIframe = (blob: Blob): void => {
+    const url = URL.createObjectURL(blob);
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.style.visibility = 'hidden';
+    iframe.src = url;
+    iframe.addEventListener('load', () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } finally {
+        window.setTimeout(() => {
+          iframe.remove();
+          URL.revokeObjectURL(url);
+        }, 60_000);
+      }
+    });
+    document.body.appendChild(iframe);
+  };
+
+  const blobToBase64 = async (blob: Blob): Promise<string> => {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.byteLength; i += chunkSize) {
+      const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
+      binary += String.fromCharCode(...slice);
+    }
+    return btoa(binary);
+  };
+
   const handlePrint = async (prescriptionId: string) => {
+    let printedStoredPdf = false;
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+          credentials: 'include',
+        });
+        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
+          const blob = await pdfRes.blob();
+          printBlobViaIframe(blob);
+          printedStoredPdf = true;
+        }
+      } catch {
+        // Fall back to browser print when no stored PDF exists yet.
+      }
+    }
     await markPrescriptionPrinted(prescriptionId);
-    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+    if (!printedStoredPdf && typeof window !== 'undefined' && typeof window.print === 'function') {
       try {
         window.print();
       } catch {
@@ -182,13 +231,43 @@ export function ReceptionQueueDesk({
       }
     }
     await refreshState();
-    showToast('Prescription sent to printer');
+    showToast(printedStoredPdf ? 'Official PDF sent to printer' : 'Prescription sent to printer');
   };
 
   const handleWhatsApp = async (prescriptionId: string) => {
+    let targetUrl: string | null = null;
+    if (typeof fetch === 'function') {
+      try {
+        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+          credentials: 'include',
+        });
+        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
+          const pdfBase64 = await blobToBase64(await pdfRes.blob());
+          const shareRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/share`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ pdfBase64, language: 'en' }),
+          });
+          if (shareRes.ok) {
+            const shareJson = (await shareRes.json().catch(() => null)) as {
+              ok?: boolean;
+              whatsappUrl?: string;
+            } | null;
+            if (shareJson?.ok && shareJson.whatsappUrl) {
+              targetUrl = shareJson.whatsappUrl;
+            }
+          }
+        }
+      } catch {
+        // Fall back to reception-queue wa.me link when no PDF was uploaded yet.
+      }
+    }
+
     const res = await sendPrescriptionWhatsApp(prescriptionId);
+    const finalUrl = targetUrl ?? res.wa_me_url;
     if (typeof window !== 'undefined') {
-      window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
+      window.open(finalUrl, '_blank', 'noopener,noreferrer');
     }
     await refreshState();
     showToast('WhatsApp link opened');

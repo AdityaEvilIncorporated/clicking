@@ -148,6 +148,32 @@ const PATIENT_TABLES: TableCase[] = [
     }),
     touch: 'practice_type',
   },
+  {
+    table: 'rx_share_tokens',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'prescription_id',
+        'patient_id',
+        'token_hash',
+        'pin_hash',
+        'pdf_storage_key',
+        'language',
+        'created_by',
+      ],
+      vals: [
+        x.b.clinicId,
+        x.b.approvedPrescriptionId,
+        x.b.patientId,
+        'f'.repeat(64),
+        'pbkdf2_sha256$60000$11111111111111111111111111111111$2222222222222222222222222222222222222222222222222222222222222222',
+        `clinics/${x.b.clinicId}/rx/${x.b.approvedPrescriptionId}/v1.pdf`,
+        'en',
+        x.a.ownerId,
+      ],
+    }),
+    touch: 'language',
+  },
 ];
 
 /** Control-plane tables with a clinic_id (D-024). */

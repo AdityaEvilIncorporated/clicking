@@ -1,4 +1,4 @@
-import { createDb, type DbHandle } from '@clinic-os/db/client';
+import { createDb, type Db, type DbHandle } from '@clinic-os/db/client';
 import { createClinicDbRouter, type ClinicDbRouter } from '@clinic-os/db/router';
 
 /** The slice of the Workers ExecutionContext we need (keeps this testable outside workerd). */
@@ -38,6 +38,8 @@ export interface RequestDbs {
   control: DbHandle;
   /** getClinicDb / withClinic on the clinic's own patient DB (T-018). */
   clinicDb: ClinicDbRouter;
+  /** Default shared patient DB (used as fallback for public opaque token lookups). */
+  getDefaultPatientDb(): Db;
 }
 
 /**
@@ -65,10 +67,19 @@ export async function withRequestDbs<T>(
       maxPools: 2,
       poolSize: 1,
     });
+    const defaultPatientRef: { handle: DbHandle | null } = { handle: null };
+    const getDefaultPatientDb = (): Db => {
+      defaultPatientRef.handle ??= createDb(defaultPatient, { max: 1 });
+      return defaultPatientRef.handle.db;
+    };
     try {
-      return await fn({ control, clinicDb });
+      return await fn({ control, clinicDb, getDefaultPatientDb });
     } finally {
-      const closing = clinicDb.close();
+      const closings: Promise<unknown>[] = [clinicDb.close()];
+      if (defaultPatientRef.handle) {
+        closings.push(defaultPatientRef.handle.sql.end({ timeout: 5 }));
+      }
+      const closing = Promise.all(closings);
       if (ctx) ctx.waitUntil(closing);
       else await closing;
     }

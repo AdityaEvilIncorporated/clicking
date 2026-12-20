@@ -18,6 +18,8 @@ export interface ConsultPrescriptionPreviewProps {
   encounterDateIso: string;
   history: ConsultHistoryItemDto[];
   onRepeatRx?: (pastRx: RxDraft) => void;
+  language?: PreviewLanguage;
+  onLanguageChange?: (language: PreviewLanguage) => void;
 }
 
 const LABELS = {
@@ -185,12 +187,16 @@ export function ConsultPrescriptionPreview({
   encounterDateIso,
   history,
   onRepeatRx,
+  language: controlledLang,
+  onLanguageChange,
 }: ConsultPrescriptionPreviewProps) {
   const [tab, setTab] = useState<'preview' | 'history'>('preview');
-  const [lang, setLang] = useState<PreviewLanguage>('en');
+  const [uncontrolledLang, setUncontrolledLang] = useState<PreviewLanguage>('en');
+  const lang = controlledLang ?? uncontrolledLang;
 
   const handleLanguageChange = (next: PreviewLanguage) => {
-    setLang(next);
+    setUncontrolledLang(next);
+    onLanguageChange?.(next);
     if (next === 'hi') {
       void loadDevanagariFont().catch(() => undefined);
     }
