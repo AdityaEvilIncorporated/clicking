@@ -215,11 +215,43 @@ const PASS: EvalRunMetrics = {
 const ownerCtx = (c: World['a']) => ({ userId: c.ownerId, clinicId: c.clinicId });
 const superCtx = () => ({ userId: w.superAdminId, clinicId: w.a.clinicId });
 
+function buildReportJson(metrics: EvalRunMetrics, pipelineVersion = 'test-1'): string {
+  const cases = Array.from({ length: metrics.cases }, (_, i) => ({
+    caseId: `c${String(i + 1).padStart(3, '0')}`,
+    tp: i === 0 ? metrics.tp : 0,
+    fp: i === 0 ? metrics.fp : 0,
+    fn: i === 0 ? metrics.fn : 0,
+    predictedRows: i === 0 ? metrics.predictedRows : 0,
+    hallucinatedRows: i === 0 ? metrics.hallucinatedRows : 0,
+  }));
+  return JSON.stringify({
+    adapter: `pipeline:${metrics.provider}`,
+    dataset: metrics.dataset,
+    provider: metrics.provider,
+    aiMode: metrics.aiMode,
+    pipelineVersion,
+    summary: {
+      cases: metrics.cases,
+      tp: metrics.tp,
+      fp: metrics.fp,
+      fn: metrics.fn,
+      predictedRows: metrics.predictedRows,
+      hallucinatedRows: metrics.hallucinatedRows,
+    },
+    gate: {
+      pass: metrics.hallucinatedRows === 0,
+      failures: [],
+    },
+    cases,
+  });
+}
+
 async function record(clinicId: string, metrics: EvalRunMetrics): Promise<string> {
   const { id } = await withClinic(controlDb.db, superCtx(), (tx) =>
     recordScribeEvalRun(tx, {
       clinicId,
-      metrics,
+      reportJson: buildReportJson(metrics),
+      dataset: metrics.dataset,
       pipelineVersion: 'test-1',
       recordedBy: w.superAdminId,
     }),
@@ -371,7 +403,8 @@ describe('control plane: per-clinic scribe gate (no override)', () => {
     const ownerRecord = await withClinic(controlDb.db, ownerCtx(w.a), (tx) =>
       recordScribeEvalRun(tx, {
         clinicId: w.a.clinicId,
-        metrics: PASS,
+        reportJson: buildReportJson(PASS, 'x'),
+        dataset: PASS.dataset,
         pipelineVersion: 'x',
         recordedBy: w.a.ownerId,
       }),
@@ -386,5 +419,50 @@ describe('control plane: per-clinic scribe gate (no override)', () => {
       attempt(q, `DELETE FROM scribe_eval_runs WHERE id = $1`, [id]),
     );
     expect(del.ok).toBe(false);
+  });
+
+  it('T-031: future-dated passing run cannot pin itself as latest; failing run after it becomes latest', async () => {
+    const hash = 'a'.repeat(64);
+    const [futurePass] = await s.control<{ id: string; recorded_at: string }[]>`
+      INSERT INTO scribe_eval_runs (
+        clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+        predicted_rows, hallucinated_rows, pipeline_version, report_sha256, recorded_at
+      ) VALUES (
+        ${w.a.clinicId}, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 1, 2,
+        61, 0, 'future-1', ${hash}, now() + interval '30 days'
+      ) RETURNING id, recorded_at`;
+    const failingId = await record(w.a.clinicId, { ...PASS, hallucinatedRows: 1 });
+    expect(futurePass?.id).toBeTruthy();
+
+    const mode = await withClinic(controlDb.db, ownerCtx(w.a), (tx) =>
+      getScribeMode(tx, w.a.clinicId),
+    );
+    expect(mode.evalRunId).toBe(failingId);
+    expect(mode.mode).toBe('dictation_or_manual');
+    expect(mode.gate.allowed).toBe(false);
+
+    const err = await withClinic(controlDb.db, superCtx(), (tx) =>
+      setScribeLive(tx, { clinicId: w.a.clinicId, live: true, changedBy: w.superAdminId }),
+    ).catch((e: unknown) => e);
+    expect(reason(err)).toBe('hallucinated_doses');
+  });
+
+  it('T-031: an eval run without report_sha256 cannot open the gate', async () => {
+    const [unhashed] = await s.control<{ id: string }[]>`
+      INSERT INTO scribe_eval_runs (
+        clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+        predicted_rows, hallucinated_rows, pipeline_version
+      ) VALUES (
+        ${w.a.clinicId}, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 0, 0,
+        60, 0, 'unhashed-1'
+      ) RETURNING id`;
+    const direct = await s.control.begin((q) =>
+      attempt(
+        q,
+        `UPDATE clinic_scribe_settings SET live = true, eval_run_id = $2 WHERE clinic_id = $1`,
+        [w.a.clinicId, unhashed?.id],
+      ),
+    );
+    expect(direct.code).toBe('23514');
   });
 });

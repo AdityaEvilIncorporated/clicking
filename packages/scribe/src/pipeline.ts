@@ -212,9 +212,24 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     rules: input.rules ?? NO_RULES,
   }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
 
+  const chiefComplaints = input.draft.chief_complaints.filter(
+    (c) => groundQuote(c.source_quote, lines).grounded,
+  );
+  const diagnosis = input.draft.diagnosis.filter((d) => {
+    const g = groundQuote(d.source_quote, lines);
+    return g.grounded && g.speaker === 'doctor';
+  });
+  const advice = input.draft.advice.filter((a) => {
+    const g = groundQuote(a.source_quote, lines);
+    return g.grounded && g.speaker === 'doctor';
+  });
+
   const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts));
   const rx: RxDraft = {
     ...input.draft,
+    chief_complaints: chiefComplaints,
+    diagnosis,
+    advice,
     prior_meds_mentioned_not_prescribed: prior,
     medications: rows.map((r) => r.med),
   };

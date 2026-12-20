@@ -9,6 +9,17 @@ import type { ClinicAuth } from './better-auth';
 
 export const CLINIC_COOKIE = 'clinic_os_clinic_id';
 export const CLINIC_HEADER = 'x-clinic-id';
+/** Fresh TOTP window for super-admin routes and `/two-factor/disable` (12 hours). */
+export const TOTP_FRESH_MS = 12 * 60 * 60 * 1000;
+
+export function isTotpFresh(
+  totpVerifiedAt: string | Date | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!totpVerifiedAt) return false;
+  const ms = totpVerifiedAt instanceof Date ? totpVerifiedAt.getTime() : Date.parse(totpVerifiedAt);
+  return Number.isFinite(ms) && ms <= now && now - ms <= TOTP_FRESH_MS;
+}
 
 export interface WorkspaceMembership {
   clinic_id: string;
@@ -30,6 +41,8 @@ export interface AuthenticatedContext {
   /** The selected clinic (header, cookie, or the only membership); null if none/invalid. */
   activeClinicId: string | null;
   activeRole: Role | null;
+  /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
+  totp_verified_at?: string | null;
 }
 
 export type AuthErrorCode =
@@ -86,6 +99,13 @@ export async function getAuthenticatedContext(
   const session = await auth.api.getSession({ headers });
   const userId = session?.user?.id;
   if (!userId || !UUID.test(userId)) return null;
+  const rawTotp = (session.session as { totpVerifiedAt?: Date | string | null }).totpVerifiedAt;
+  const totpVerifiedAt =
+    rawTotp instanceof Date
+      ? rawTotp.toISOString()
+      : typeof rawTotp === 'string' && rawTotp
+        ? rawTotp
+        : null;
   const wanted = requestedClinicId(headers);
 
   return withUser(control, { userId }, async (tx) => {
@@ -125,6 +145,7 @@ export async function getAuthenticatedContext(
       memberships,
       activeClinicId: active?.clinic_id ?? null,
       activeRole: active?.role ?? null,
+      totp_verified_at: totpVerifiedAt,
     };
   });
 }
@@ -150,15 +171,25 @@ export function assertClinicRole(
 }
 
 /**
- * Super admin, with TOTP 2FA mandatory: an admin without it is refused until they enrol. Since
- * an account with TOTP on only gets a session after a TOTP check (otpSignInTwoFactor), every
- * session that passes here has proved the second factor.
+ * Super admin, with TOTP 2FA mandatory AND verified on THIS session within the last 12 hours:
+ * a session created before TOTP was enabled (or with a stale TOTP check) is refused until the
+ * admin completes a fresh `/two-factor/verify-totp`.
  */
-export function assertSuperAdmin(ctx: AuthenticatedContext | null): { userId: string } {
+export function assertSuperAdmin(
+  ctx: AuthenticatedContext | null,
+  now = Date.now(),
+): { userId: string } {
   const c = assertSignedIn(ctx);
   if (!c.user.is_super_admin) throw new AuthError(403, 'FORBIDDEN', 'Super admin only');
   if (!c.user.two_factor_enabled) {
     throw new AuthError(403, 'TWO_FACTOR_REQUIRED', 'Turn on authenticator-app 2FA first');
+  }
+  if (!isTotpFresh(c.totp_verified_at, now)) {
+    throw new AuthError(
+      403,
+      'TWO_FACTOR_REQUIRED',
+      'Verify your authenticator-app code again to continue',
+    );
   }
   return { userId: c.user.id };
 }

@@ -65,6 +65,13 @@ export function createMemoryRedis(now: () => number = () => Date.now()): RedisCl
         if (e) e.expiresAt = now() + Number(rest[1]) * 1000;
         return 1;
       }
+      case 'TTL': {
+        const key = rest[0] ?? '';
+        const e = live(key);
+        if (!e) return -2;
+        if (e.expiresAt === undefined) return -1;
+        return Math.max(1, Math.ceil((e.expiresAt - now()) / 1000));
+      }
       case 'PUBLISH':
         return 0;
       case 'XADD': {

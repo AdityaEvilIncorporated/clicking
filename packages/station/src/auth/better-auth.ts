@@ -11,14 +11,16 @@
 //     (Workers can't share the DB socket between requests). Telemetry off (no egress).
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth/types';
 import { deleteSessionCookie } from 'better-auth/cookies';
 import { generateRandomString } from 'better-auth/crypto';
 import { emailOTP, twoFactor } from 'better-auth/plugins';
 import type { Db } from '@clinic-os/db/client';
 import { accounts, authUsers, sessions, twoFactors, verifications } from '@clinic-os/db/schema';
+import type { RateLimitStorage } from '../realtime/rate-limit';
 import { UnconfiguredEmailOtpProvider, type EmailOtpProvider } from './providers';
+import { isTotpFresh } from './session';
 
 export interface CreateClinicAuthOptions {
   /** Drizzle handle on the control plane as `clinic_auth` (AUTH_DATABASE_URL). */
@@ -30,7 +32,9 @@ export interface CreateClinicAuthOptions {
   /** Origins allowed to call the auth endpoints with cookies (WEB_ORIGIN). */
   trustedOrigins?: string[];
   emailOtpProvider?: EmailOtpProvider;
-  /** Tests only: Better Auth's in-memory rate limit is per isolate anyway. */
+  /** Distributed rate-limit storage (Upstash Redis in prod/preview, memory fallback in tests). */
+  rateLimitStorage?: RateLimitStorage;
+  /** Tests only: disable Better Auth rate limiting when running rapid test sign-ins. */
   disableRateLimit?: boolean;
 }
 
@@ -57,7 +61,39 @@ export function otpSignInTwoFactor(): BetterAuthPlugin {
   return {
     id: 'clinic-os-otp-two-factor',
     hooks: {
+      before: [
+        {
+          matcher: (ctx: { path?: string }) => ctx.path === '/two-factor/disable',
+          handler: createAuthMiddleware(async (ctx) => {
+            const session = await getSessionFromCtx(ctx);
+            if (!session) return;
+            const totpVerifiedAt = (
+              session.session as { totpVerifiedAt?: Date | string | null }
+            ).totpVerifiedAt;
+            if (!isTotpFresh(totpVerifiedAt)) {
+              throw APIError.from('FORBIDDEN', {
+                code: 'TWO_FACTOR_REQUIRED',
+                message: 'Verify your authenticator-app code again before disabling 2FA',
+              });
+            }
+          }),
+        },
+      ],
       after: [
+        {
+          matcher: (ctx: { path?: string }) => ctx.path === '/two-factor/verify-totp',
+          handler: createAuthMiddleware(async (ctx) => {
+            if (ctx.context.returned instanceof Error) return;
+            const active =
+              ctx.context.newSession?.session?.token ??
+              ctx.context.session?.session?.token ??
+              (await getSessionFromCtx(ctx))?.session?.token;
+            if (!active) return;
+            await ctx.context.internalAdapter.updateSession(active, {
+              totpVerifiedAt: new Date(),
+            } as Record<string, unknown>);
+          }),
+        },
         {
           matcher: (ctx: { path?: string }) => ctx.path === '/sign-in/email-otp',
           handler: createAuthMiddleware(async (ctx) => {
@@ -137,7 +173,12 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
       // Cloudflare sets cf-connecting-ip; used for rate limiting and the session row.
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] },
     },
-    ...(options.disableRateLimit ? { rateLimit: { enabled: false } } : {}),
+    rateLimit: options.disableRateLimit
+      ? { enabled: false }
+      : {
+          enabled: true,
+          ...(options.rateLimitStorage ? { customStorage: options.rateLimitStorage } : {}),
+        },
     emailAndPassword: { enabled: false },
     user: {
       modelName: 'users',
@@ -157,6 +198,14 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
         userAgent: 'user_agent',
         createdAt: 'created_at',
         updatedAt: 'updated_at',
+      },
+      additionalFields: {
+        totpVerifiedAt: {
+          type: 'date',
+          fieldName: 'totp_verified_at',
+          required: false,
+          input: false,
+        },
       },
     },
     account: {

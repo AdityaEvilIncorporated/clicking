@@ -5,6 +5,8 @@ import type { Speaker, TranscriptLine } from './transcript';
 
 /** Below this share of quote words found (in order) in one transcript line, a row is UNGROUNDED. */
 export const GROUNDING_MIN = 0.7;
+/** Max skipped transcript tokens allowed inside a matched quote's contiguous window. */
+export const GROUNDING_MAX_GAP = 1;
 
 export interface Grounding {
   /** Share of the quote's words found in order inside the best line (0..1). */
@@ -63,7 +65,54 @@ export function lcsTokens(a: readonly string[], b: readonly string[]): string[] 
 }
 
 /**
- * Finds the transcript line that best supports `quote` (fuzzy substring: ordered word overlap).
+ * Finds the longest ordered subsequence of `q` inside a contiguous window of `lineTokens`
+ * containing at most `maxGap` unmatched transcript tokens between the first and last match.
+ */
+export function windowedLcsTokens(
+  q: readonly string[],
+  lineTokens: readonly string[],
+  maxGap = GROUNDING_MAX_GAP,
+): string[] {
+  const n = q.length;
+  const m = lineTokens.length;
+  if (n === 0 || m === 0) return [];
+  const qSet = new Set(q);
+  let best: string[] = [];
+
+  for (let start = 0; start < m; start += 1) {
+    if (!qSet.has(lineTokens[start] as string)) continue;
+    let prevRow = new Array<number>(n + 1).fill(0);
+    let bestEnd = start - 1;
+    let bestLen = 0;
+
+    for (let end = start; end < m; end += 1) {
+      const tok = lineTokens[end] as string;
+      const curRow = new Array<number>(n + 1).fill(0);
+      for (let i = 1; i <= n; i += 1) {
+        curRow[i] =
+          q[i - 1] === tok
+            ? (prevRow[i - 1] as number) + 1
+            : Math.max(prevRow[i] as number, curRow[i - 1] as number);
+      }
+      prevRow = curRow;
+      const len = curRow[n] as number;
+      if (end - start + 1 - len > maxGap) break;
+      if (len > bestLen) {
+        bestLen = len;
+        bestEnd = end;
+      }
+    }
+
+    if (bestLen > best.length && bestEnd >= start) {
+      best = lcsTokens(q, lineTokens.slice(start, bestEnd + 1));
+      if (best.length === n) break;
+    }
+  }
+  return best;
+}
+
+/**
+ * Finds the transcript line that best supports `quote` (contiguous window with small gap).
  * Ties go to a line NOT spoken by the doctor, so an ambiguous quote never becomes a doctor's order.
  */
 export function groundQuote(quote: string | null, lines: readonly TranscriptLine[]): Grounding {
@@ -72,7 +121,7 @@ export function groundQuote(quote: string | null, lines: readonly TranscriptLine
   if (q.length === 0) return NONE;
   let best: Grounding = NONE;
   lines.forEach((line, index) => {
-    const evidence = lcsTokens(q, line.tokens);
+    const evidence = windowedLcsTokens(q, line.tokens);
     const overlap = evidence.length / q.length;
     if (overlap === 0) return;
     const better =

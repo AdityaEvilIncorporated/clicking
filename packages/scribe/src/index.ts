@@ -24,7 +24,14 @@ export {
   type ReviewStatus,
   type NeedsInputField,
 } from './schema';
-export { GROUNDING_MIN, groundQuote, lcsTokens, type Grounding } from './grounding';
+export {
+  GROUNDING_MAX_GAP,
+  GROUNDING_MIN,
+  groundQuote,
+  lcsTokens,
+  windowedLcsTokens,
+  type Grounding,
+} from './grounding';
 export {
   CHECKED_FIELDS,
   checkSupport,
@@ -32,6 +39,7 @@ export {
   durationSupported,
   frequencySupported,
   stripBrandNumbers,
+  textNumbersSupported,
   type CheckedField,
   type SupportResult,
 } from './support';
@@ -46,15 +54,21 @@ export {
 export { parseTranscript, renderTranscript, SPEAKERS, type Speaker } from './transcript';
 export { baseKey, numbersInTokens, tokenize } from './tokens';
 export {
-  SCRIBE_GATE,
   EVAL_DATASETS,
+  EvalReportJsonSchema,
   GATE_PROVIDERS,
-  drugF1,
+  SCRIBE_GATE,
+  SHA256_HEX,
   doseHallucinationRate,
+  drugF1,
+  parseEvalReport,
   scribeGateDecision,
+  sha256Hex,
   type ConsultScribeMode,
   type EvalDataset,
+  type EvalReportJson,
   type EvalRunMetrics,
   type GateDecision,
   type GateReason,
+  type ParsedEvalReport,
 } from './gate';
