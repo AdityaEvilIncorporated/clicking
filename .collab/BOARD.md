@@ -7,15 +7,16 @@
 - (none)
 
 ## In progress
-- T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: agy (claimed 22:26 IST; handover until Claude reset) — M
+- T-025 — Pilot hardening + v1.0 release — owner: agy (claimed 02:20 IST; handover until Claude reset) — M
 
 ## Blocked (waiting on dependencies)
-- T-025 — Pilot hardening + v1.0 release — owner: agy (handover until Claude reset) — M — needs T-020..T-024, T-011, T-017 (day 5–6)
+- (none)
 
 ## Review
 - (none)
 
 ## Done
+- T-024 — Rx PDF, print, wa.me + c2 PIN page — PR #42 squash-merged 2026-12-21 02:20 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-023 — Quick Dictation + Repeat Last Rx — PR #41 squash-merged 2026-12-21 02:00 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-022 — Consultation workspace a2 — PR #40 squash-merged 2026-12-20 22:25 IST (3/3 CI gates green incl. dev-services; PR #39 closed as superseded)
 - T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
