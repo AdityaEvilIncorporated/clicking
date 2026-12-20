@@ -22,3 +22,29 @@ test('hello-dock page lazy-loads when the dock is enabled', async ({ page }) => 
   await expect(page.locator('[data-dock-page="hello-dock"]')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Hello dock' })).toBeVisible();
 });
+
+test('clinic sidebar reflects a live dock override within <1s via SSE', async ({ page }) => {
+  await page.route('/api/docks', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ enabled: [] }),
+    }),
+  );
+  await page.route('/api/realtime/stream', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'content-type': 'text/event-stream; charset=utf-8',
+        'cache-control': 'no-cache',
+      },
+      body:
+        'retry: 1000\n: connected\n\n' +
+        'id: 1-0\nevent: docks.updated\ndata: {"id":"1-0","clinicId":"c1","eventId":"ev-1","type":"docks.updated","payload":{"dock_id":"hello-dock","enabled":true,"enabled_docks":["hello-dock"]},"occurredAt":"2026-12-20T09:00:00Z"}\n\n',
+    }),
+  );
+
+  await page.goto('/hello-dock');
+  await expect(page.getByRole('link', { name: 'Hello dock' })).toBeVisible({ timeout: 1000 });
+  await expect(page.locator('[data-dock-page="hello-dock"]')).toBeVisible();
+});
