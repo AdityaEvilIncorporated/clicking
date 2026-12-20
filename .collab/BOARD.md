@@ -4,7 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-028 — Integrations settings: no-code provider config + data mode — owner: any (opened by AGY orchestrator while CC is idle) — L — unblocked by T-009 (D-031)
 - T-012 — ASR/LLM bake-off (synthetic set first, then owner's ~10 real-voice role-plays) — owner: any — M — unblocked by T-030 (D-031)
 
 ## Blocked (waiting on dependencies)
@@ -14,7 +13,7 @@
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- (none)
+- T-028 — Integrations settings: no-code provider config + data mode — owner: AGY (claimed 2026-12-20 16:38 IST) — L — unblocked by T-009 (D-031)
 
 ## Review
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
