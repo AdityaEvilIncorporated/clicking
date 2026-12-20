@@ -1,5 +1,5 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk/server';
-import type { ApprovableRx, RxDraft } from '@clinic-os/schemas';
+import { EditDiffSchema, type ApprovableRx, type RxDraft } from '@clinic-os/schemas';
 import { SCRIBE_DRAFT_VERSION, type ScribeDraft } from '@clinic-os/scribe';
 import type { AuthenticatedContext } from '@clinic-os/station/auth';
 import { createMemoryStorage } from '@clinic-os/station/storage';
@@ -126,25 +126,16 @@ describe('consult pure helpers (T-022)', () => {
     expect(parseUnitsPerAdmin('Half tablet')).toBe(0.5);
   });
 
-  it('computeRxEditDiff tracks manual prescriptions without an AI draft', () => {
+  it('computeRxEditDiff returns null for manual prescriptions without an AI draft', () => {
     const signed: ApprovableRx = {
       ...baseDraft([completeMed()]),
       medications: [completeMed()],
     };
-    const diff = computeRxEditDiff(null, signed, { 'ALLERGY:0:penicillin': 'Tolerated before' });
-    expect(diff).toEqual({
-      had_ai_draft: false,
-      ai_med_count: 0,
-      signed_med_count: 1,
-      added_meds: 1,
-      removed_meds: 0,
-      edited_meds: 0,
-      changed_fields: [],
-      override_keys: ['ALLERGY:0:penicillin'],
-    });
+    const diff = computeRxEditDiff(null, signed);
+    expect(diff).toBeNull();
   });
 
-  it('computeRxEditDiff counts added, removed, edited meds and changed non-PHI field names', () => {
+  it('computeRxEditDiff produces valid EditDiffSchema JSON Pointer entries for edited AI drafts', () => {
     const aiRx = baseDraft([
       {
         ...completeMed(),
@@ -187,23 +178,27 @@ describe('consult pure helpers (T-022)', () => {
       ],
     };
 
-    const diff = computeRxEditDiff(aiRx, signed, {
-      'MAX_DAILY_DOSE:0:paracetamol': 'Short course',
-      'ALLERGY:0:penicillin': 'Confirmed tolerated',
+    const diff = computeRxEditDiff(aiRx, signed);
+    expect(diff).not.toBeNull();
+    expect(EditDiffSchema.parse(diff)).toEqual(diff);
+    expect(diff).toContainEqual({
+      op: 'replace',
+      path: '/medications/0/dose',
+      before: null,
+      after: '1 tablet',
     });
-
-    expect(diff).toEqual({
-      had_ai_draft: true,
-      ai_med_count: 2,
-      signed_med_count: 2,
-      added_meds: 1,
-      removed_meds: 1,
-      edited_meds: 1,
-      changed_fields: ['diagnosis', 'follow_up', 'medications.dose', 'medications.duration'],
-      override_keys: ['ALLERGY:0:penicillin', 'MAX_DAILY_DOSE:0:paracetamol'],
+    expect(diff).toContainEqual({
+      op: 'replace',
+      path: '/medications/0/duration',
+      before: null,
+      after: { value: 5, unit: 'days' },
     });
-    expect(JSON.stringify(diff)).not.toContain('bukhar');
-    expect(JSON.stringify(diff)).not.toContain('Dolo');
+    expect(diff).toContainEqual({
+      op: 'replace',
+      path: '/diagnosis/0/text',
+      before: 'Viral fever',
+      after: 'Acute pharyngitis',
+    });
   });
 
   it('findUnconfirmedUngrounded flags RED UNGROUNDED rows until confirmed or removed', () => {

@@ -9,7 +9,7 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
-import { RxApprovedPayloadSchema, type RxDraft } from '@clinic-os/schemas';
+import { EditDiffSchema, RxApprovedPayloadSchema, type RxDraft } from '@clinic-os/schemas';
 import { SCRIBE_DRAFT_VERSION, type ScribeDraft } from '@clinic-os/scribe';
 import { TestOtpInbox } from '@clinic-os/station/auth';
 import { createMemoryRealtime } from '@clinic-os/station/realtime';
@@ -402,11 +402,11 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
       approved_by: w.a.doctorId,
     });
     expect(typeof approvedRes.body.prescription.approved_at).toBe('string');
-    expect(approvedRes.body.prescription.edit_diff).toMatchObject({
-      had_ai_draft: true,
-      edited_meds: 1,
-      changed_fields: ['medications.dose'],
-      override_keys: [expectedKey],
+    expect(EditDiffSchema.parse(approvedRes.body.prescription.edit_diff)).toContainEqual({
+      op: 'replace',
+      path: '/medications/0/dose',
+      before: null,
+      after: '1 tablet',
     });
     const approvedPrescriptionId = approvedRes.body.prescription.id as string;
 
@@ -434,10 +434,11 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect(rxRow?.status).toBe('approved');
     expect(rxRow?.approved_by).toBe(w.a.doctorId);
     expect(rxRow?.approved_at).not.toBeNull();
-    expect(rxRow?.edit_diff).toMatchObject({
-      had_ai_draft: true,
-      edited_meds: 1,
-      override_keys: [expectedKey],
+    expect(EditDiffSchema.parse(rxRow?.edit_diff)).toContainEqual({
+      op: 'replace',
+      path: '/medications/0/dose',
+      before: null,
+      after: '1 tablet',
     });
 
     const [encRow] = await s.patient`

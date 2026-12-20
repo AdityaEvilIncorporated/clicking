@@ -36,9 +36,9 @@ import {
   type Allergy,
   type ApprovableRx,
   type DoctorProfile,
+  type EditDiff,
   type MissingRxField,
   type RxDraft,
-  type RxDraftDrug,
   type Sex,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
@@ -242,106 +242,52 @@ export async function evaluateRxSafety(
   };
 }
 
-export interface RxEditDiff {
-  had_ai_draft: boolean;
-  ai_med_count: number;
-  signed_med_count: number;
-  added_meds: number;
-  removed_meds: number;
-  edited_meds: number;
-  changed_fields: string[];
-  override_keys: string[];
+function escapeJsonPointer(segment: string): string {
+  return segment.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, after: unknown): void {
+  if (Object.is(before, after)) return;
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const len = Math.max(before.length, after.length);
+    for (let i = 0; i < len; i++) {
+      const nextPath = `${path}/${i}`;
+      if (i >= after.length) out.push({ op: 'remove', path: nextPath, before: before[i] });
+      else if (i >= before.length) out.push({ op: 'add', path: nextPath, after: after[i] });
+      else collectJsonPointerDiff(out, nextPath, before[i], after[i]);
+    }
+    return;
+  }
+  if (isPlainObject(before) && isPlainObject(after)) {
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+    for (const key of keys) {
+      const nextPath = `${path}/${escapeJsonPointer(key)}`;
+      if (!(key in after)) out.push({ op: 'remove', path: nextPath, before: before[key] });
+      else if (!(key in before)) out.push({ op: 'add', path: nextPath, after: after[key] });
+      else collectJsonPointerDiff(out, nextPath, before[key], after[key]);
+    }
+    return;
+  }
+  out.push({ op: 'replace', path, before, after });
 }
 
 /**
- * Deterministic diff between the initial AI draft and the signed prescription (stored in
- * `prescriptions.edit_diff`). Counts and field names only — never raw transcripts or PHI.
+ * Deterministic JSON Pointer diff between the initial AI draft and the signed prescription
+ * (stored in `prescriptions.edit_diff`, matching `EditDiffSchema` and DB array CHECK).
+ * Returns `null` when there was no AI draft.
  */
 export function computeRxEditDiff(
   aiDraft: RxDraft | null,
   signed: ApprovableRx,
-  overrides: Readonly<Record<string, string>>,
-): RxEditDiff {
-  const overrideKeys = Object.keys(overrides).sort();
-  if (!aiDraft) {
-    return {
-      had_ai_draft: false,
-      ai_med_count: 0,
-      signed_med_count: signed.medications.length,
-      added_meds: signed.medications.length,
-      removed_meds: 0,
-      edited_meds: 0,
-      changed_fields: [],
-      override_keys: overrideKeys,
-    };
-  }
-
-  const keyOf = (m: RxDraftDrug): string => (m.brand ?? m.generic_salt ?? '').trim().toLowerCase();
-  const aiByKey = new Map<string, RxDraftDrug>();
-  for (const m of aiDraft.medications) aiByKey.set(keyOf(m), m);
-
-  const signedKeys = new Set<string>();
-  let added = 0;
-  let edited = 0;
-  const changedFields = new Set<string>();
-
-  for (const m of signed.medications) {
-    const k = keyOf(m);
-    signedKeys.add(k);
-    const prev = aiByKey.get(k);
-    if (!prev) {
-      added += 1;
-      continue;
-    }
-    const fields: (keyof RxDraftDrug)[] = [
-      'brand',
-      'generic_salt',
-      'dose',
-      'frequency',
-      'duration',
-      'route',
-      'instructions',
-    ];
-    let rowEdited = false;
-    for (const f of fields) {
-      if (JSON.stringify(prev[f]) !== JSON.stringify(m[f])) {
-        rowEdited = true;
-        changedFields.add(`medications.${f}`);
-      }
-    }
-    if (rowEdited) edited += 1;
-  }
-
-  let removed = 0;
-  for (const k of aiByKey.keys()) {
-    if (!signedKeys.has(k)) removed += 1;
-  }
-  if (JSON.stringify(aiDraft.chief_complaints) !== JSON.stringify(signed.chief_complaints)) {
-    changedFields.add('chief_complaints');
-  }
-  if (JSON.stringify(aiDraft.diagnosis) !== JSON.stringify(signed.diagnosis)) {
-    changedFields.add('diagnosis');
-  }
-  if (JSON.stringify(aiDraft.investigations) !== JSON.stringify(signed.investigations)) {
-    changedFields.add('investigations');
-  }
-  if (JSON.stringify(aiDraft.advice) !== JSON.stringify(signed.advice)) {
-    changedFields.add('advice');
-  }
-  if (JSON.stringify(aiDraft.follow_up) !== JSON.stringify(signed.follow_up)) {
-    changedFields.add('follow_up');
-  }
-
-  return {
-    had_ai_draft: true,
-    ai_med_count: aiDraft.medications.length,
-    signed_med_count: signed.medications.length,
-    added_meds: added,
-    removed_meds: removed,
-    edited_meds: edited,
-    changed_fields: [...changedFields].sort(),
-    override_keys: overrideKeys,
-  };
+): EditDiff | null {
+  if (!aiDraft) return null;
+  const out: EditDiff = [];
+  collectJsonPointerDiff(out, '', aiDraft, signed);
+  return out;
 }
 
 /**
@@ -927,7 +873,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         if (enc.status === 'waiting') {
           await tx
             .update(encounters)
-            .set({ status: 'in_consult', doctor_id: enc.doctor_id ?? ctx.userId })
+            .set({
+              status: 'in_consult',
+              queue_position: null,
+              doctor_id: enc.doctor_id ?? ctx.userId,
+            })
             .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
         }
 
@@ -1055,7 +1005,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           };
         }
 
-        const editDiff = computeRxEditDiff(effectiveAi?.rx ?? null, signedRx, body.overrides);
+        const editDiff = computeRxEditDiff(effectiveAi?.rx ?? null, signedRx);
+        const overrideCount = Object.keys(body.overrides).length;
         const approvedAt = new Date().toISOString();
 
         let approvedRow: typeof latest;
@@ -1096,7 +1047,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
 
         await tx
           .update(encounters)
-          .set({ status: 'completed', doctor_id: enc.doctor_id ?? ctx.userId })
+          .set({
+            status: 'completed',
+            queue_position: null,
+            doctor_id: enc.doctor_id ?? ctx.userId,
+          })
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
 
         // Bump personal formulary use counts for matched brands.
@@ -1136,8 +1091,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             encounter_id: encounterId,
             version: approvedRow.version,
             med_count: signedRx.medications.length,
-            override_count: editDiff.override_keys.length,
-            had_ai_draft: editDiff.had_ai_draft,
+            override_count: overrideCount,
+            had_ai_draft: effectiveAi !== null,
           },
         });
 

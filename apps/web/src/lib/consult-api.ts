@@ -4,6 +4,7 @@ import type {
   ApprovableRx,
   DoctorProfile,
   Duration,
+  EditDiff,
   MissingRxField,
   RxDraft,
   Sex,
@@ -137,7 +138,7 @@ export interface ConsultApproveResponseDto {
     version: number;
     status: 'approved';
     structured_rx: ApprovableRx;
-    edit_diff: Record<string, unknown>;
+    edit_diff: EditDiff | null;
     approved_at: string | null;
     approved_by: string | null;
   };
