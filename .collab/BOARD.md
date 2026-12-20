@@ -4,7 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-027 — fee-tally dock a6 — owner: agy — M — unblocked by T-011 (day 5)
 - T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — unblocked by T-009 (D-031)
 - T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: any — M — owner decision 13:05 IST
 - T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate recorded_at, instructions number check, grounding window, Upstash rate limits, fresh TOTP) — owner: cc — M — before T-022 goes live
@@ -17,7 +16,7 @@
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- (none)
+- T-027 — fee-tally dock a6 — owner: agy (claimed 15:24 IST) — M
 
 ## Review
 - T-010 — Admin core b1–b4 (+ scribe gate display) — PR #32 — clinics INSERT + test fixes pushed, CI running — owner: agy
