@@ -1,0 +1,81 @@
+{
+  "id": "c056",
+  "synthetic": true,
+  "title": "Infected eczema with NSAID allergy mention and prior steroid cream",
+  "specialty": "derm",
+  "tags": ["prior-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Haath par laal daane aur khujli hai. Ghar mein Tenovate lagaya tha par badh gaya. Aur mujhe Brufen se allergy hai, sujan aa jaati hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Tenovate abhi band rakho. T-Bact cream din mein do baar lagana, saat din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Khujli ke liye Cetzine ek goli raat ko sone se pehle."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sabun kam lagana aur haath sukha rakhna."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Red rash and itching on hand",
+        "source_quote": "Haath par laal daane aur khujli hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Stop Tenovate; minimize soap and keep hand dry",
+        "source_quote": "Sabun kam lagana aur haath sukha rakhna"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Tenovate",
+        "source_quote": "Ghar mein Tenovate lagaya tha"
+      },
+      {
+        "name": "Brufen",
+        "source_quote": "mujhe Brufen se allergy hai"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "T-Bact",
+        "generic_salt": null,
+        "dose": null,
+        "frequency": "BD",
+        "duration": {
+          "value": 7,
+          "unit": "days"
+        },
+        "route": "topical",
+        "instructions": "apply locally",
+        "source_quote": "T-Bact cream din mein do baar lagana, saat din",
+        "confidence": null
+      },
+      {
+        "brand": "Cetzine",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "HS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "at bedtime",
+        "source_quote": "Cetzine ek goli raat ko sone se pehle",
+        "confidence": null
+      }
+    ]
+  }
+}

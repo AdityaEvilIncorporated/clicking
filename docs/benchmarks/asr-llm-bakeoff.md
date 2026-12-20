@@ -20,16 +20,29 @@ pnpm --filter @clinic-os/evals bakeoff --verify-vertex
 ```
 Record the confirmed model ID and latency in `.collab/STATUS.md`.
 
-### Step 2 — Record 30 Synthetic Hinglish Clips Locally (Zero Upload)
+### Step 2 — Generate Synthetic Hinglish Audio Set (T-030) or Record 30 Clips Locally
+**Option A — Synthetic TTS + Clinic Noise Set (`evals/synthetic-audio/`, 56 consults):**
+Uses `AI_MODE=dev_synthetic` (`GEMINI_DEV_SYNTHETIC_API_KEY`, AI Studio free tier) gated through T-019, distinct male (`Charon`) and female (`Kore`) voices, self-generated procedural clinic noise (`fan`, `traffic`, `chatter`, zero third-party audio licences) mixed at 3 SNR levels (`20 dB`, `12 dB`, `5 dB`), and 24 kbps Opus encoding into gitignored `evals/audio/clips/`:
+```bash
+# Offline / CI dry-run (₹0, writes evals/synthetic-audio/manifest.json only)
+pnpm --filter @clinic-os/evals synthetic-audio
+
+# Live TTS synthesis (resumable, rate-limit-aware; audio stays gitignored)
+AI_MODE=dev_synthetic GEMINI_DEV_SYNTHETIC_API_KEY=... \
+  pnpm --filter @clinic-os/evals synthetic-audio --rpm 8
+```
+
+**Option B — Manual Local Recorder (Zero Upload):**
 Open `evals/bakeoff/recorder/index.html` locally in Chrome/Safari. It uses `MediaRecorder` (`audio/webm;codecs=opus` at `24 kbps`) and saves `<id>.webm` + `<id>.json` locally into `evals/bakeoff/clips/` (audio extensions are git-ignored so clips never enter git).
 
 ### Step 3 — Run the Bake-Off & Refresh This Table
 ```bash
 pnpm --filter @clinic-os/evals bakeoff \
-  --clips evals/bakeoff/clips \
+  --clips evals/audio/clips \
   --candidates vertex-audio,azure-asr-bedrock-llm \
   --out docs/benchmarks/asr-llm-bakeoff.md
 ```
+*(Or pass `--clips evals/bakeoff/clips` for owner-recorded clips. Note: synthetic-only results never unlock real patients; owner real-voice role-plays + shadow mode are still required for the scribe go-live gate.)*
 
 ## Offline Harness Dry-Run Baseline (CI-Safe Mock)
 | Candidate | Gate | Drug F1 | Dose Hallucination | Null-Correctness | p50 Latency | p95 Latency | Avg ₹/consult (2-min clip) |

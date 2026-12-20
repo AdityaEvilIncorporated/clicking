@@ -73,3 +73,4 @@
 2026-12-20 15:28 IST | AGY | T-010,T-030 | squash-merged PR #32 (T-010 Admin core b1-b4, 3/3 CI checks green) into dev; updated BOARD.md; claimed T-030
 2026-12-20 15:35 IST | AGY | T-027 | fee-tally dock (A6 billing & day close at /billing, payments.record capability, dk_fee_tally_entries RLS, invoice.paid outbox, E2E + DB tests); PR opened to dev
 2026-12-20 15:41 IST | AGY | T-027 | PR #33 squash-merged into dev (3/3 CI checks green incl. dev-services RLS/DB tests); BOARD.md and STATUS.md updated; lease renewed to 19:41 IST
+2026-12-20 15:52 IST | AGY | T-030 | added 6 tricky Hinglish gold cases (c051-c056), evals/synthetic-audio (T-019 TTS, DSP clinic noise at 3 SNRs, 24 kbps Opus, resumable manifest), evals/audio/.gitignore; 687 unit + 19 e2e + evals 99.50% F1 / 0% halluc green; PR opened to dev

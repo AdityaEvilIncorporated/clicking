@@ -1,0 +1,94 @@
+{
+  "id": "c052",
+  "synthetic": true,
+  "title": "Knee pain with FDC duplicate salt and prior Combiflam",
+  "specialty": "ortho",
+  "tags": ["fdc-duplicate", "prior-meds"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Ghutne mein do din se sujan aur dard hai. Kal raat Combiflam khayi thi par aaram nahi mila."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Combiflam band karo. Zerodol P ek goli subah shaam khane ke baad, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Saath mein Dolo 650 ek goli din mein teen baar, teen din lo."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Subah khali pet Pan 40 ek goli paanch din. Ghutne par barf ki sikai karo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Knee swelling and pain for 2 days",
+        "source_quote": "Ghutne mein do din se sujan aur dard hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Apply ice pack on knee",
+        "source_quote": "Ghutne par barf ki sikai karo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Combiflam",
+        "source_quote": "Kal raat Combiflam khayi thi"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Zerodol P",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Zerodol P ek goli subah shaam khane ke baad, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "TDS",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Dolo 650 ek goli din mein teen baar, teen din lo",
+        "confidence": null
+      },
+      {
+        "brand": "Pan 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Subah khali pet Pan 40 ek goli paanch din",
+        "confidence": null
+      }
+    ]
+  }
+}
