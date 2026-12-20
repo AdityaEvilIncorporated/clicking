@@ -40,4 +40,6 @@
 2026-12-20 03:25 IST | CC | T-015 | HQ review: GPG public-key backups of control+patient DBs, restore test without owner key, D-030 backup_reader, merged dev (plan v4); gates green
 2026-12-20 03:15 IST | AGY | T-015 | PR #20 reviewed & squash-merged into dev (checks, evals, dev-services green; D-030 recorded; T-016 and T-020 unblocked)
 2026-12-20 07:12 IST | HQ | — | handback request to AGY (lease valid until 07:13 IST)
+2026-12-20 09:02 IST | HQ | — | took expired lease from AGY (D-029)
+2026-12-20 07:25 IST | CC | T-019 | PR opened: AI residency guard (AI_MODE, India-only providers, egress allowlist)
 2026-12-20 07:47 IST | CC | T-018 | control plane + per-clinic patient DB router: two migration sets, mirrors + signed refresh, AES-GCM BYO URLs, onboarding, hardening; gates green

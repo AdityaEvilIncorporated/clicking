@@ -226,6 +226,9 @@ importers:
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../packages/schemas
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../packages/station
       zod:
         specifier: 4.6.7
         version: 4.6.7

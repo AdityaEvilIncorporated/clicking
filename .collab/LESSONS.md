@@ -186,17 +186,30 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Aiven's free and developer tiers give no choice of cloud or region, and Aiven may move them at any time (aiven.io/docs/platform/concepts/free-plan). So real data goes to Supabase Free Mumbai (D-024) and Aiven is preview with synthetic data only.
 → Check a provider's free-tier region terms (not just its paid region list) before writing it into a plan.
 
-### L-039 Migrating as a non-superuser owner (managed Postgres, T-018)
+### L-039 Error messages from JSON.parse and Zod quote the text they failed on
+→ Node 22's `JSON.parse` error includes a snippet of the input (`Unexpected token 'S', "SYNTH…" is not valid JSON`) and Zod issue messages can include received values. Re-throwing them, or attaching them as `cause`, puts transcript text into logs and Sentry (A1.3).
+→ In the AI layer, catch and throw a fresh `AiError` with the provider id, HTTP status or schema paths only, and no `cause` (`packages/station/src/ai/draft.ts`). `no-pii.test.ts` drives every failure path with a marker string and checks errors and console output.
+
+### L-040 SigV4 for Bedrock: the model id must be encoded twice in the canonical path
+→ Bedrock model ids contain `:` (`…-v1:0`). The request URL carries `%3A`; for every non-S3 service the canonical URI encodes each segment again (`%253A`). Encoding once gives `SignatureDoesNotMatch` only for ids with reserved characters, so it hides until a versioned model is used.
+→ Use `signSigV4` in `@clinic-os/station/ai` (Web Crypto, tested against the AWS test-suite vectors) rather than a hand-rolled copy.
+
+### L-041 Small Workers/TypeScript traps in fetch wrappers
+→ Store `fetch` as `(input, init) => globalThis.fetch(input, init)`, not `const f = fetch` or `obj.fetch = fetch`: an unbound `fetch` throws "Illegal invocation" on Workers.
+→ `RequestInfo` is a DOM-lib type; packages typechecked with only `types: ["node"]` (evals) can't see it. Use `string | URL | Request`.
+→ An egress allowlist must also stop redirects: with `redirect: 'follow'` an allowed host can bounce the request elsewhere. The guard sets `redirect: 'manual'` under vertex_mumbai.
+
+### L-042 Migrating as a non-superuser owner (managed Postgres, T-018)
 → `ALTER FUNCTION … OWNER TO clinic_security` needs the new owner to have CREATE on the function's schema, plus SET on the role (`GRANT clinic_security TO current_user WITH SET TRUE` in PG16). Without them a non-superuser migration fails with "permission denied for schema app" although it worked as superuser.
 → FORCE RLS applies to the table owner too, so a non-superuser owner can't seed or import under it. Add a `migration_owner` policy `TO current_user` when forcing RLS (`app.force_rls()`), never BYPASSRLS.
 → Test the way production runs: `pnpm test:db` migrates as `clinic_migrator` (NOSUPERUSER, NOBYPASSRLS, CREATEROLE), not the compose superuser.
 → `infra/backup/pg-restore-check.sh` finds roles by grepping migrations for `CREATE ROLE <name>`; a `format('CREATE ROLE %I')` loop hides them and the restore fails on a missing role. Spell roles out.
 
-### L-040 drizzle() mutates the postgres.js client you hand it
+### L-043 drizzle() mutates the postgres.js client you hand it
 → drizzle-orm's postgres-js driver swaps the client's json/jsonb (and date) serializers for pass-through ones, because Drizzle stringifies itself. A raw `sql.unsafe(text, [object])` on the SAME client afterwards fails with `ERR_INVALID_ARG_TYPE … Received an instance of Object/Array`. It only shows after the first drizzle() call, so tests pass alone and fail in a file.
 → Give Drizzle its own postgres() client (`createDb()` does), never wrap a raw client that other code also uses (test `Stack.orm()`, db CLI seed).
 
-### L-041 Small traps in the DB split (T-018)
+### L-044 Small traps in the DB split (T-018)
 → Drizzle wraps driver errors as "Failed query: … params: …": assert on `err.cause.code` (SQLSTATE), and never pass that message on (params can hold secrets or ciphertext).
 → `has_schema_privilege('anon', 'public', 'USAGE')` is true through PUBLIC on PG15+; check explicit ACL entries (`aclexplode(nspacl)`) to prove a hardening revoke.
 → Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.

@@ -1,6 +1,6 @@
 # Orchestrator lease
 
-holder: AGY
-since: 2026-12-20 03:13 IST
-expires: 2026-12-20 07:13 IST
-reason: owner instruction ("take the lease and work"); 4h self-renewing lease per D-029
+holder: HQ
+since: 2026-12-20 09:02 IST
+expires: 2026-12-20 13:02 IST
+reason: AGY lease expired 07:13 IST without renewal; automatic takeover per D-029

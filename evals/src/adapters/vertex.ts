@@ -7,7 +7,7 @@ import type { ExtractionInput, ModelAdapter } from './types';
  * Gemini on Vertex AI, Mumbai only (AGENTS A1.4). Manual runs only; never in CI.
  * Synthetic cases only (D-004). Reads names from the environment, never from files:
  *   GCP_PROJECT_ID   — the Vertex project
- *   VERTEX_MODEL     — model id, e.g. a Gemini 2.5 Flash id (not hard-coded, L-008)
+ *   VERTEX_MODEL_ID  — model id, e.g. a Gemini 2.5 Flash id (not hard-coded, L-008)
  *   GCP_ACCESS_TOKEN — short-lived token: GCP_ACCESS_TOKEN=$(gcloud auth print-access-token)
  */
 
@@ -21,13 +21,13 @@ export interface VertexConfig {
 }
 
 export function vertexConfigFromEnv(env: NodeJS.ProcessEnv = process.env): VertexConfig {
-  const missing = ['GCP_PROJECT_ID', 'VERTEX_MODEL', 'GCP_ACCESS_TOKEN'].filter((k) => !env[k]);
+  const missing = ['GCP_PROJECT_ID', 'VERTEX_MODEL_ID', 'GCP_ACCESS_TOKEN'].filter((k) => !env[k]);
   if (missing.length > 0) {
     throw new Error(`vertex adapter needs env vars: ${missing.join(', ')}`);
   }
   return {
     projectId: env.GCP_PROJECT_ID ?? '',
-    model: env.VERTEX_MODEL ?? '',
+    model: env.VERTEX_MODEL_ID ?? '',
     accessToken: env.GCP_ACCESS_TOKEN ?? '',
   };
 }
