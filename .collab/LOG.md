@@ -81,3 +81,4 @@
 2026-12-20 16:55 IST | AGY | T-028 | implemented control 0010 provider_configs/system_settings, HKDF("integrations") secrets, @clinic-os/station/integrations registry & mode guards, TOTP-gated /api/admin/integrations routes, and Stitch b6 /system UI; typecheck/lint/708 unit/98 safety/20 e2e/builds green; PR opened to dev
 2026-12-20 17:42 IST | AGY | T-028 | PR #36 squash-merged into dev (2/2 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 21:42 IST
 2026-12-20 17:55 IST | AGY | T-012 | added D-031 gemini-dev bake-off candidate, --verify-gemini-dev, --json gate export, 56-case dry-run, and dev-only /dev/recorder route in apps/web; typecheck/lint/711 unit/98 safety/evals 99.50% F1/21 e2e/web build green; PR opened to dev
+2026-12-20 17:56 IST | AGY | T-012 | PR #37 squash-merged into dev (3/3 CI checks green incl. evals & dev-services); BOARD.md updated; AGY lease renewed to 21:56 IST
