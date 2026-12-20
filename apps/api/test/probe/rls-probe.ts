@@ -2,15 +2,19 @@ import { withClinic } from '@clinic-os/db/client';
 import { patients } from '@clinic-os/db/schema';
 import { eq, sql } from 'drizzle-orm';
 import { createApp } from '../../src/index';
-import { withRequestDb } from '../../src/db';
+import { withRequestDbs } from '../../src/db';
 
 /*
  * Test-only Worker (never deployed): proves postgres.js over Workers TCP sockets keeps the RLS
- * contract inside workerd (T-015). Driven by apps/api/test/workers-rls.db.test.ts against the
- * throwaway local test database, with the clinic_app role. Synthetic ids only.
+ * contract inside workerd (T-015), and that the T-018 router (decrypt the clinic's patient DB
+ * URL with WebCrypto, membership + mirror freshness check) works there. Driven by
+ * apps/api/test/workers-rls.db.test.ts against the throwaway local test databases, with the
+ * clinic_app role. Synthetic ids only.
  */
 interface ProbeEnv {
-  DATABASE_URL?: string;
+  CONTROL_DATABASE_URL?: string;
+  DEFAULT_PATIENT_DATABASE_URL?: string;
+  CLINIC_DB_ENCRYPTION_KEY?: string;
 }
 
 export default {
@@ -37,26 +41,43 @@ export default {
     const otherClinicId = q.get('otherClinic') ?? '';
     const foreignPatientId = q.get('foreignPatient') ?? '';
     try {
-      const result = await withRequestDb(env.DATABASE_URL, ctx, async ({ db }) => {
-        const own = await withClinic(db, { userId, clinicId }, (tx) =>
+      const urls = {
+        control: env.CONTROL_DATABASE_URL,
+        defaultPatient: env.DEFAULT_PATIENT_DATABASE_URL,
+        encryptionKey: env.CLINIC_DB_ENCRYPTION_KEY,
+      };
+      const result = await withRequestDbs(urls, ctx, async ({ clinicDb }) => {
+        // Through the router: membership check, mirror refresh, the clinic's own patient DB.
+        const own = await clinicDb.withClinic({ userId, clinicId }, (tx) =>
           tx.select({ clinicId: patients.clinic_id }).from(patients),
         );
-        const foreign = await withClinic(db, { userId, clinicId }, (tx) =>
+        const foreign = await clinicDb.withClinic({ userId, clinicId }, (tx) =>
           tx.select({ id: patients.id }).from(patients).where(eq(patients.id, foreignPatientId)),
         );
+        // Bypassing the router's membership check: RLS in the patient DB still says no.
+        const db = await clinicDb.getClinicDb(clinicId);
         const otherClinic = await withClinic(db, { userId, clinicId: otherClinicId }, (tx) =>
           tx.select({ id: patients.id }).from(patients),
         );
+        const routerRefusal = await clinicDb
+          .withClinic({ userId, clinicId: otherClinicId }, (tx) => tx.select().from(patients))
+          .then(
+            () => 'allowed',
+            (err: unknown) => (err as { code?: string }).code ?? 'error',
+          );
         // Same single connection, outside any transaction: nothing may leak.
         const after = await db.select({ id: patients.id }).from(patients);
-        const settings = await db.execute<{ clinic: string | null; role: string }>(
-          sql`SELECT current_setting('app.clinic_id', true) AS clinic, current_user AS role`,
+        const settings = await db.execute<{ clinic: string | null; role: string; db: string }>(
+          sql`SELECT current_setting('app.clinic_id', true) AS clinic, current_user AS role,
+                     current_database() AS db`,
         );
         return {
           ownClinicIds: [...new Set(own.map((r) => r.clinicId))],
           ownCount: own.length,
           foreignCount: foreign.length,
           otherClinicCount: otherClinic.length,
+          routerRefusal,
+          database: settings[0]?.db ?? null,
           afterCount: after.length,
           clinicSettingAfter: settings[0]?.clinic ?? null,
           role: settings[0]?.role ?? null,

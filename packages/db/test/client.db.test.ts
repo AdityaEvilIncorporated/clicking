@@ -2,20 +2,22 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, withClinic, withUser } from '../src/client';
 import { clinicMemberships, patients } from '../src/schema';
-import { APP_URL } from './env';
-import { buildWorld, ownerSql, type World } from './world';
+import { CONTROL_APP_URL, PATIENT_APP_URL } from './env';
+import { buildWorld, openStack, type World } from './world';
 
-const owner = ownerSql();
-// One connection, so a leaked setting would show up in the next query.
-const handle = createDb(APP_URL, { max: 1 });
+const s = openStack();
+// One connection, so a leaked setting would show up in the next query. Patient DB (clinical rows).
+const handle = createDb(PATIENT_APP_URL, { max: 1 });
+// The control plane (memberships, clinic picker).
+const control = createDb(CONTROL_APP_URL, { max: 1 });
 let w: World;
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
 });
 
 afterAll(async () => {
-  await Promise.all([owner.end(), handle.sql.end()]);
+  await Promise.all([s.end(), handle.sql.end(), control.sql.end()]);
 });
 
 describe('withClinic / withUser (Drizzle, clinic_app role)', () => {
@@ -53,10 +55,15 @@ describe('withClinic / withUser (Drizzle, clinic_app role)', () => {
   });
 
   it('withUser lists the user’s own memberships (clinic picker) but no clinical rows', async () => {
-    const res = await withUser(handle.db, { userId: w.a.doctorId }, async (tx) => ({
-      memberships: await tx.select().from(clinicMemberships),
-      patients: await tx.select().from(patients),
-    }));
+    const memberships = await withUser(control.db, { userId: w.a.doctorId }, (tx) =>
+      tx.select().from(clinicMemberships),
+    );
+    const res = {
+      memberships,
+      patients: await withUser(handle.db, { userId: w.a.doctorId }, (tx) =>
+        tx.select().from(patients),
+      ),
+    };
     expect(res.memberships.map((m) => m.clinic_id)).toEqual([w.a.clinicId]);
     expect(res.patients).toHaveLength(0);
   });

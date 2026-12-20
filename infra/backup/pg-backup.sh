@@ -36,7 +36,8 @@ pg pg_restore --list < "$work/plain" > "$work/list" &
 lister=$!
 
 PG_ENV=BACKUP_DATABASE_URL pg sh -c 'exec pg_dump --format=custom --compress=6 \
-    --schema=public --schema=app --extension=pg_trgm --extension=fuzzystrmatch \
+    --schema=public --schema=app --extension=plpgsql --extension=pg_trgm --extension=fuzzystrmatch \
+    --extension=pgcrypto \
     --dbname="$BACKUP_DATABASE_URL"' \
   | tee "$work/plain" \
   | GNUPGHOME="$work/gnupg" gpg --batch --yes --quiet --trust-model always \

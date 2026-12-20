@@ -1,9 +1,10 @@
 // pnpm --filter @clinic-os/drug-import run import [-- --salts f --allergies f --brands f]
-// With no flags it loads the committed SYNTHETIC sample files. DATABASE_URL must be the
-// migration owner's URL (defaults to the local dev database).
+// With no flags it loads the committed SYNTHETIC sample files. The drug master lives in each
+// patient DB (D-024): PATIENT_OWNER_DATABASE_URL must be that DB's migration owner URL (defaults
+// to the local dev patient database). Run it once per patient DB (shared and each BYO).
 import { parseArgs } from 'node:util';
 import postgres from 'postgres';
-import { DEV_DATABASE_URL } from '@clinic-os/db';
+import { DEV_PATIENT_DATABASE_URL } from '@clinic-os/db';
 import { readDrugMaster, SAMPLE_FILES } from './files';
 import { importDrugMaster } from './load';
 
@@ -35,7 +36,7 @@ const files = custom
     }
   : SAMPLE_FILES;
 const data = await readDrugMaster(files, !custom);
-const sql = postgres(process.env.DATABASE_URL ?? DEV_DATABASE_URL, {
+const sql = postgres(process.env.PATIENT_OWNER_DATABASE_URL ?? DEV_PATIENT_DATABASE_URL, {
   max: 1,
   onnotice: () => undefined,
 });

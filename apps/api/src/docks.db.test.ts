@@ -1,5 +1,12 @@
-import { createDb } from '@clinic-os/db';
-import { APP_URL, buildWorld, ownerSql, type World } from '@clinic-os/db/testing';
+import { createClinicDbRouter, createDb } from '@clinic-os/db';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  type World,
+} from '@clinic-os/db/testing';
 import { createDbEntitlements } from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
@@ -9,12 +16,19 @@ import { serverDocks } from './docks.gen';
 
 /*
  * hello-dock end to end against Postgres: the real registry, station mount, DB entitlements
- * (has_dock) and RLS. Its route is blocked without the entitlement, opens with it, and only ever
- * shows the caller's clinic.
+ * (has_dock in the control plane) and RLS in the patient DB through the T-018 router (whose
+ * freshness check carries the entitlement change over to the patient DB's mirror). Its route is
+ * blocked without the entitlement, opens with it, and only ever shows the caller's clinic.
  */
 
-const owner = ownerSql();
-const handle = createDb(APP_URL, { max: 2 });
+const s = openStack();
+const owner = s.patient;
+const handle = createDb(CONTROL_APP_URL, { max: 2 });
+const router = createClinicDbRouter({
+  control: handle.db,
+  defaultPatientDatabaseUrl: PATIENT_APP_URL,
+  encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+});
 let w: World;
 
 function apiAs(ctx: { userId: string; clinicId: string }) {
@@ -23,7 +37,14 @@ function apiAs(ctx: { userId: string; clinicId: string }) {
     c.set('clinic', ctx);
     await next();
   });
-  app.route('/', createDockApi({ docks: serverDocks, entitlements: createDbEntitlements(handle.db), db: handle.db }));
+  app.route(
+    '/',
+    createDockApi({
+      docks: serverDocks,
+      entitlements: createDbEntitlements(handle.db),
+      clinicDb: router,
+    }),
+  );
   return app;
 }
 const post = (title: string) => ({
@@ -33,11 +54,11 @@ const post = (title: string) => ({
 });
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
   await owner`INSERT INTO dk_hello_dock_items (clinic_id, title) VALUES (${w.b.clinicId}, 'clinic b item')`;
 });
 afterAll(async () => {
-  await Promise.all([owner.end(), handle.sql.end()]);
+  await Promise.all([s.end(), router.close(), handle.sql.end()]);
 });
 
 describe('hello-dock over the real database', () => {
@@ -50,7 +71,7 @@ describe('hello-dock over the real database', () => {
   });
 
   it('opens with an override; writes and reads only its own clinic; meters usage', async () => {
-    await owner`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+    await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
                 VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
     const api = apiAs({ userId: w.a.ownerId, clinicId: w.a.clinicId });
     expect((await api.request('/api/d/hello-dock')).status).toBe(200);
@@ -60,7 +81,7 @@ describe('hello-dock over the real database', () => {
       items: { title: string }[];
     };
     expect(items.map((i) => i.title)).toEqual(['first']);
-    const [u] = await owner`SELECT sum(used)::int AS n FROM usage_meters
+    const [u] = await s.control`SELECT sum(used)::int AS n FROM usage_meters
                             WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'hello-dock' AND meter_key = 'items_created'`;
     expect(u?.n).toBe(1);
   });

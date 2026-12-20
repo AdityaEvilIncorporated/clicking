@@ -10,8 +10,16 @@ import {
   recordFormularyUse,
   toSafetyMed,
 } from '../src/drugs';
-import { APP_URL } from './env';
-import { appSql, asRole, attempt, buildWorld, deniedOrNoop, ownerSql, type World } from './world';
+import { PATIENT_APP_URL } from './env';
+import {
+  asRole,
+  attempt,
+  buildWorld,
+  deniedOrNoop,
+  openStack,
+  refreshMirror,
+  type World,
+} from './world';
 
 /*
  * Drug master (T-008): RLS on the new tables, "Add custom brand to my clinic", the formulary,
@@ -20,9 +28,11 @@ import { appSql, asRole, attempt, buildWorld, deniedOrNoop, ownerSql, type World
  * Misheard-brand matching on the committed sample master is in tools/drug-import.
  */
 
-const owner = ownerSql();
-const app = appSql();
-const handle = createDb(APP_URL, { max: 1 });
+// Drug master tables live in the patient DB (D-024); people and memberships in the control plane.
+const s = openStack();
+const owner = s.patient;
+const app = s.patientApp;
+const handle = createDb(PATIENT_APP_URL, { max: 1 });
 let w: World;
 let receptionistId: string;
 let globalDrugId: string;
@@ -31,14 +41,15 @@ const SALT = `testamol ${tag}`;
 const CLASS = `testclass ${tag}`;
 
 afterAll(async () => {
-  await Promise.all([owner.end(), app.end(), handle.sql.end()]);
+  await Promise.all([s.end(), handle.sql.end()]);
 });
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
   receptionistId = randomUUID();
-  await owner`INSERT INTO users (id, email, full_name) VALUES (${receptionistId}, ${`rec-${receptionistId}@example.test`}, 'Test Reception')`;
-  await owner`INSERT INTO clinic_memberships (clinic_id, user_id, role) VALUES (${w.a.clinicId}, ${receptionistId}, 'receptionist')`;
+  await s.control`INSERT INTO users (id, email, full_name) VALUES (${receptionistId}, ${`rec-${receptionistId}@example.test`}, 'Test Reception')`;
+  await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role) VALUES (${w.a.clinicId}, ${receptionistId}, 'receptionist')`;
+  await refreshMirror(s, w.a.clinicId);
   await owner`INSERT INTO salts (name, drug_classes, max_daily_mg, source) VALUES (${SALT}, ${[CLASS]}::text[], 1000, 'sample')`;
   await owner`INSERT INTO allergy_groups (allergen, covers, source) VALUES (${`allergen ${tag}`}, ${[CLASS]}::text[], 'sample')`;
   const [g] = await owner<{ id: string }[]>`
@@ -126,11 +137,13 @@ describe('salts and allergy_groups: global, read-only for clinics', () => {
     });
   }
 
-  it('a super admin can curate the salt master', async () => {
+  it('the importer (migration owner, not a superuser) curates the salt master; a super admin has no power in a patient DB', async () => {
     const r = await asRole(app, { userId: w.superAdminId, clinicId: null }, (q) =>
       attempt(q, `UPDATE salts SET max_daily_mg = 900 WHERE name = $1`, [SALT]),
     );
-    expect(r).toMatchObject({ ok: true, count: 1 });
+    expect(deniedOrNoop(r)).toBe(true);
+    const done = await owner`UPDATE salts SET max_daily_mg = 900 WHERE name = ${SALT}`;
+    expect(done.count).toBe(1);
     await owner`UPDATE salts SET max_daily_mg = 1000 WHERE name = ${SALT}`;
   });
 });

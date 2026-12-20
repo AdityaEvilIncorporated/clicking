@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appSql, asRole, buildWorld, outboxSql, ownerSql, type World } from './world';
+import { asRole, buildWorld, openStack, type World } from './world';
 
 /*
  * clinic_outbox (migration 0006): the event_outbox dispatcher's own narrow role. It must be able
@@ -8,9 +8,11 @@ import { appSql, asRole, buildWorld, outboxSql, ownerSql, type World } from './w
  * rewriting of payloads, no BYPASSRLS, no SET ROLE escape.
  */
 
-const owner = ownerSql();
-const app = appSql();
-const outbox = outboxSql();
+// The outbox lives in the patient DB (D-024).
+const s = openStack();
+const owner = s.patient;
+const app = s.patientApp;
+const outbox = s.outbox;
 let w: World;
 
 interface Attempt {
@@ -35,11 +37,11 @@ async function newEvent(clinicId: string): Promise<string> {
 }
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
 });
 
 afterAll(async () => {
-  await Promise.all([owner.end(), app.end(), outbox.end()]);
+  await s.end();
 });
 
 describe('clinic_outbox role', () => {
@@ -70,7 +72,17 @@ describe('clinic_outbox role', () => {
   });
 
   it('cannot read clinical, auth or entitlement tables', async () => {
-    for (const t of ['patients', 'encounters', 'prescriptions', 'consents', 'users', 'sessions', 'clinic_dock_overrides', 'audit_logs']) {
+    // users/sessions/entitlements are in the control plane (D-024): here the mirrors stand in.
+    for (const t of [
+      'patients',
+      'encounters',
+      'prescriptions',
+      'consents',
+      'audit_logs',
+      'clinic_members_cache',
+      'clinic_docks_cache',
+      'clinic_mirror',
+    ]) {
       const r = await tryAs(`SELECT 1 FROM public.${t} LIMIT 1`);
       expect(r.code, t).toBe('42501');
     }
@@ -88,17 +100,32 @@ describe('clinic_outbox role', () => {
     ).toBe('42501');
     expect((await tryAs('DELETE FROM event_outbox WHERE id = $1', [id])).code).toBe('42501');
     expect((await tryAs('TRUNCATE event_outbox')).code).toBe('42501');
-    for (const set of [`payload = '{}'::jsonb`, `type = 'rx.approved'`, `clinic_id = '${w.b.clinicId}'`, `idempotency_key = 'changed-key'`]) {
-      expect((await tryAs(`UPDATE event_outbox SET ${set} WHERE id = $1`, [id])).code, set).toBe('42501');
+    for (const set of [
+      `payload = '{}'::jsonb`,
+      `type = 'rx.approved'`,
+      `clinic_id = '${w.b.clinicId}'`,
+      `idempotency_key = 'changed-key'`,
+    ]) {
+      expect((await tryAs(`UPDATE event_outbox SET ${set} WHERE id = $1`, [id])).code, set).toBe(
+        '42501',
+      );
     }
   });
 
   it('cannot escape via SET ROLE or by calling has_dock()', async () => {
-    for (const stmt of ['SET ROLE clinic_app', 'SET ROLE clinic_security', 'ALTER TABLE event_outbox DISABLE ROW LEVEL SECURITY']) {
+    for (const stmt of [
+      'SET ROLE clinic_app',
+      'SET ROLE clinic_security',
+      'ALTER TABLE event_outbox DISABLE ROW LEVEL SECURITY',
+    ]) {
       expect((await tryAs(stmt)).ok, stmt).toBe(false);
     }
-    expect((await tryAs(`SELECT app.has_dock($1, 'reception-queue')`, [w.a.clinicId])).code).toBe('42501');
-    expect((await tryAs(`SELECT app.dock_enabled($1, 'reception-queue')`, [w.a.clinicId])).code).toBe('42501');
+    expect((await tryAs(`SELECT app.has_dock($1, 'reception-queue')`, [w.a.clinicId])).code).toBe(
+      '42501',
+    );
+    expect(
+      (await tryAs(`SELECT app.dock_enabled($1, 'reception-queue')`, [w.a.clinicId])).code,
+    ).toBe('42501');
   });
 
   it('claims due events with FOR UPDATE SKIP LOCKED and marks them published', async () => {
@@ -112,7 +139,8 @@ describe('clinic_outbox role', () => {
       return q`UPDATE event_outbox SET published_at = now(), attempts = attempts + 1 WHERE id = ${id}`;
     });
     expect(done.count).toBe(1);
-    const [row] = await owner`SELECT published_at IS NOT NULL AS pub FROM event_outbox WHERE id = ${id}`;
+    const [row] =
+      await owner`SELECT published_at IS NOT NULL AS pub FROM event_outbox WHERE id = ${id}`;
     expect(row?.pub).toBe(true);
   });
 
@@ -120,9 +148,12 @@ describe('clinic_outbox role', () => {
     const id = await newEvent(w.a.clinicId);
     await owner`UPDATE event_outbox SET published_at = now() WHERE id = ${id}`;
     for (const set of ['published_at = NULL', 'attempts = 0', 'next_attempt_at = now()']) {
-      expect((await tryAs(`UPDATE event_outbox SET ${set} WHERE id = $1`, [id])).count, set).toBe(0);
+      expect((await tryAs(`UPDATE event_outbox SET ${set} WHERE id = $1`, [id])).count, set).toBe(
+        0,
+      );
     }
-    const [row] = await owner`SELECT published_at IS NOT NULL AS pub FROM event_outbox WHERE id = ${id}`;
+    const [row] =
+      await owner`SELECT published_at IS NOT NULL AS pub FROM event_outbox WHERE id = ${id}`;
     expect(row?.pub).toBe(true);
   });
 
@@ -132,16 +163,18 @@ describe('clinic_outbox role', () => {
 });
 
 describe('app.outbox_has_dock()', () => {
-  it('answers for any clinic, but only to clinic_outbox', async () => {
+  it('answers for any clinic (from the mirrored entitlements), but only to clinic_outbox', async () => {
     const [a] = await outbox`SELECT app.outbox_has_dock(${w.a.clinicId}, 'reception-queue') AS on,
                                     app.outbox_has_dock(${w.b.clinicId}, 'billing') AS off,
                                     app.outbox_has_dock(${w.b.clinicId}, 'tv-board') AS override`;
     expect(a).toEqual({ on: true, off: false, override: true });
     const res = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
-      q.savepoint((sp) => sp`SELECT app.outbox_has_dock(${w.b.clinicId}, 'reception-queue')`).then(
-        () => 'ok',
-        (e: { code?: string }) => e.code,
-      ),
+      q
+        .savepoint((sp) => sp`SELECT app.outbox_has_dock(${w.b.clinicId}, 'reception-queue')`)
+        .then(
+          () => 'ok',
+          (e: { code?: string }) => e.code,
+        ),
     );
     expect(res).toBe('42501');
   });

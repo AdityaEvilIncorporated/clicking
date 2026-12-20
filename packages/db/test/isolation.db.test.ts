@@ -1,23 +1,40 @@
+import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { appSql, asRole, attempt, buildWorld, deniedOrNoop, ownerSql, type World } from './world';
+import {
+  asRole,
+  attempt,
+  buildWorld,
+  deniedOrNoop,
+  openStack,
+  type PatientTarget,
+  type World,
+} from './world';
 
 /*
- * Cross-clinic isolation (AGENTS A1.2, T-005): signed in as Clinic A's OWNER (the most privileged
- * clinic role), nothing in Clinic B can be read, inserted, updated or deleted, on every
- * clinic-scoped table. Every attempt is checked twice: as clinic_app (refused or 0 rows) and
- * afterwards as the owner role (Clinic B's rows are byte-for-byte unchanged).
+ * Cross-clinic isolation (AGENTS A1.2, T-005), on BOTH databases of the D-024 topology (T-018):
+ * signed in as Clinic A's OWNER (the most privileged clinic role), nothing in Clinic B can be
+ * read, inserted, updated or deleted, on every clinic-scoped table of the control plane and of a
+ * patient DB. The patient suite runs twice: in the shared patient DB and in a BYO patient DB.
+ * Every attempt is checked twice: as clinic_app (refused or 0 rows) and afterwards as the owner
+ * (Clinic B's rows are byte-for-byte unchanged).
  */
 
-const owner = ownerSql();
-const app = appSql();
+const s = openStack();
+/** Both clinics in the shared patient DB, and two more clinics both in the BYO DB. */
+const worlds: Record<PatientTarget, World> = {} as Record<PatientTarget, World>;
 let w: World;
 
 afterAll(async () => {
-  await Promise.all([owner.end(), app.end()]);
+  await s.end();
 });
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  worlds.patient = await buildWorld(s);
+  w = worlds.patient;
+  worlds.byo = await buildWorld(s, { b: 'byo' });
+  // Put A of the second world in the BYO DB too: same-DB isolation inside the BYO database.
+  const { makeClinic } = await import('./world');
+  worlds.byo = { ...worlds.byo, a: await makeClinic(s, 'A', 7, 'byo') };
 });
 
 interface TableCase {
@@ -28,7 +45,8 @@ interface TableCase {
   touch: string;
 }
 
-const CLINIC_TABLES: TableCase[] = [
+/** Patient-DB tables (D-024). */
+const PATIENT_TABLES: TableCase[] = [
   {
     table: 'patients',
     insertB: (x) => ({
@@ -91,6 +109,26 @@ const CLINIC_TABLES: TableCase[] = [
     touch: 'action',
   },
   {
+    table: 'drugs_master',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'brand_name', 'generic_salt', 'source'],
+      vals: [x.b.clinicId, 'Testcillin', 'testcillin', 'custom'],
+    }),
+    touch: 'brand_name',
+  },
+  {
+    table: 'doctor_formulary',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'doctor_id', 'drug_id'],
+      vals: [x.b.clinicId, x.b.ownerId, x.b.drugId],
+    }),
+    touch: 'use_count',
+  },
+];
+
+/** Control-plane tables with a clinic_id (D-024). */
+const CONTROL_TABLES: TableCase[] = [
+  {
     table: 'usage_meters',
     insertB: (x) => ({
       cols: ['clinic_id', 'dock_id', 'meter_key', 'period_start'],
@@ -131,22 +169,6 @@ const CLINIC_TABLES: TableCase[] = [
     touch: 'note',
   },
   {
-    table: 'drugs_master',
-    insertB: (x) => ({
-      cols: ['clinic_id', 'brand_name', 'generic_salt', 'source'],
-      vals: [x.b.clinicId, 'Testcillin', 'testcillin', 'custom'],
-    }),
-    touch: 'brand_name',
-  },
-  {
-    table: 'doctor_formulary',
-    insertB: (x) => ({
-      cols: ['clinic_id', 'doctor_id', 'drug_id'],
-      vals: [x.b.clinicId, x.b.ownerId, x.b.drugId],
-    }),
-    touch: 'use_count',
-  },
-  {
     table: 'feature_flags',
     insertB: (x) => ({
       cols: ['clinic_id', 'key', 'enabled'],
@@ -156,7 +178,13 @@ const CLINIC_TABLES: TableCase[] = [
   },
 ];
 
-async function snapshot(table: string, clinicId: string): Promise<string> {
+/** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */
+const NO_APP_ACCESS = {
+  patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror'],
+  control: ['clinic_sync_state'],
+};
+
+async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(
     `SELECT to_jsonb(t) AS r FROM public.${table} t WHERE clinic_id = $1 ORDER BY to_jsonb(t)::text`,
     [clinicId],
@@ -164,76 +192,64 @@ async function snapshot(table: string, clinicId: string): Promise<string> {
   return JSON.stringify(rows.map((r) => r.r));
 }
 
-describe('every clinic-scoped table: Clinic A cannot touch Clinic B', () => {
-  it('covers every table with a clinic_id column (except the clinics table, tested below)', async () => {
-    // dk_<dock>_* tables are covered by each dock's own isolation test and the check below.
-    const rows = await owner<{ table_name: string }[]>`
-      SELECT table_name FROM information_schema.columns
-      WHERE table_schema = 'public' AND column_name = 'clinic_id' AND table_name NOT LIKE 'dk\\_%'
-      ORDER BY table_name`;
-    expect(rows.map((r) => r.table_name).sort()).toEqual(CLINIC_TABLES.map((t) => t.table).sort());
-  });
+async function clinicIdTables(owner: Sql): Promise<string[]> {
+  // dk_<dock>_* tables are covered by each dock's own isolation test and the check below.
+  const rows = await owner<{ table_name: string }[]>`
+    SELECT table_name FROM information_schema.columns
+    WHERE table_schema = 'public' AND column_name = 'clinic_id' AND table_name NOT LIKE 'dk\\_%'
+    ORDER BY table_name`;
+  return rows.map((r) => r.table_name).sort();
+}
 
-  it('every dk_ table (core and dock migrations) has forced RLS and only the has_dock policy', async () => {
-    const tables = await owner<
-      { relname: string; relrowsecurity: boolean; relforcerowsecurity: boolean; policies: string[] }[]
-    >`
-      SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
-             coalesce(array_agg(p.policyname::text) FILTER (WHERE p.policyname IS NOT NULL), '{}') AS policies
-        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        LEFT JOIN pg_policies p ON p.schemaname = n.nspname AND p.tablename = c.relname
-       WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'dk\\_%'
-       GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`;
-    for (const t of tables) {
-      expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
-      expect(t.policies, t.relname).toEqual(['dock_isolation']);
-    }
-  });
+function suite(
+  label: string,
+  cases: TableCase[],
+  world: () => World,
+  owner: () => Sql,
+  app: () => Sql,
+) {
+  for (const tc of cases) {
+    describe(`${label}: ${tc.table}`, () => {
+      const asA = () => ({ userId: world().a.ownerId, clinicId: world().a.clinicId });
 
-  for (const tc of CLINIC_TABLES) {
-    describe(tc.table, () => {
       it('has Clinic B rows to protect, and A can see its own', async () => {
-        const [bRows] = await owner.unsafe(
+        const [bRows] = await owner().unsafe(
           `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id = $1`,
-          [w.b.clinicId],
+          [world().b.clinicId],
         );
         expect(bRows?.n).toBeGreaterThan(0);
-        const own = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
+        const own = await asRole(app(), asA(), (q) =>
           q.unsafe(`SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id = $1`, [
-            w.a.clinicId,
+            world().a.clinicId,
           ]),
         );
         expect(own[0]?.n).toBeGreaterThan(0);
       });
 
       it('cannot read B rows', async () => {
-        const res = await asRole(
-          app,
-          { userId: w.a.ownerId, clinicId: w.a.clinicId },
-          async (q) => ({
-            byId: await q.unsafe(
-              `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id = $1`,
-              [w.b.clinicId],
-            ),
-            all: await q.unsafe(
-              `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id IS DISTINCT FROM $1`,
-              [w.a.clinicId],
-            ),
-          }),
-        );
+        const res = await asRole(app(), asA(), async (q) => ({
+          byId: await q.unsafe(
+            `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id = $1`,
+            [world().b.clinicId],
+          ),
+          all: await q.unsafe(
+            `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id IS DISTINCT FROM $1`,
+            [world().a.clinicId],
+          ),
+        }));
         expect(res.byId[0]?.n).toBe(0);
         // Only shared global rows (clinic_id NULL) may show up besides A's own.
-        const [globals] = await owner.unsafe(
+        const [globals] = await owner().unsafe(
           `SELECT count(*)::int AS n FROM public.${tc.table} WHERE clinic_id IS NULL`,
         );
         expect(res.all[0]?.n).toBeLessThanOrEqual(globals?.n ?? 0);
       });
 
       it('cannot insert a row into B', async () => {
-        const before = await snapshot(tc.table, w.b.clinicId);
-        const { cols, vals } = tc.insertB(w);
+        const before = await snapshot(owner(), tc.table, world().b.clinicId);
+        const { cols, vals } = tc.insertB(world());
         const placeholders = vals.map((_, i) => `$${i + 1}`).join(', ');
-        const r = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
+        const r = await asRole(app(), asA(), (q) =>
           attempt(
             q,
             `INSERT INTO public.${tc.table} (${cols.join(', ')}) VALUES (${placeholders})`,
@@ -242,71 +258,146 @@ describe('every clinic-scoped table: Clinic A cannot touch Clinic B', () => {
         );
         expect(r.ok).toBe(false);
         expect(r.code).toBe('42501'); // RLS WITH CHECK or missing grant, never a constraint error
-        expect(await snapshot(tc.table, w.b.clinicId)).toBe(before);
+        expect(await snapshot(owner(), tc.table, world().b.clinicId)).toBe(before);
       });
 
       it('cannot update B rows, or move its own rows into B', async () => {
-        const beforeB = await snapshot(tc.table, w.b.clinicId);
-        const beforeA = await snapshot(tc.table, w.a.clinicId);
-        const res = await asRole(
-          app,
-          { userId: w.a.ownerId, clinicId: w.a.clinicId },
-          async (q) => ({
-            touchB: await attempt(
-              q,
-              `UPDATE public.${tc.table} SET ${tc.touch} = ${tc.touch} WHERE clinic_id = $1`,
-              [w.b.clinicId],
-            ),
-            moveA: await attempt(
-              q,
-              `UPDATE public.${tc.table} SET clinic_id = $1 WHERE clinic_id = $2`,
-              [w.b.clinicId, w.a.clinicId],
-            ),
-          }),
-        );
+        const beforeB = await snapshot(owner(), tc.table, world().b.clinicId);
+        const beforeA = await snapshot(owner(), tc.table, world().a.clinicId);
+        const res = await asRole(app(), asA(), async (q) => ({
+          touchB: await attempt(
+            q,
+            `UPDATE public.${tc.table} SET ${tc.touch} = ${tc.touch} WHERE clinic_id = $1`,
+            [world().b.clinicId],
+          ),
+          moveA: await attempt(
+            q,
+            `UPDATE public.${tc.table} SET clinic_id = $1 WHERE clinic_id = $2`,
+            [world().b.clinicId, world().a.clinicId],
+          ),
+        }));
         expect(deniedOrNoop(res.touchB)).toBe(true);
         expect(deniedOrNoop(res.moveA)).toBe(true);
-        expect(await snapshot(tc.table, w.b.clinicId)).toBe(beforeB);
-        expect(await snapshot(tc.table, w.a.clinicId)).toBe(beforeA);
+        expect(await snapshot(owner(), tc.table, world().b.clinicId)).toBe(beforeB);
+        expect(await snapshot(owner(), tc.table, world().a.clinicId)).toBe(beforeA);
       });
 
       it('cannot delete B rows', async () => {
-        const before = await snapshot(tc.table, w.b.clinicId);
-        const r = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
-          attempt(q, `DELETE FROM public.${tc.table} WHERE clinic_id = $1`, [w.b.clinicId]),
+        const before = await snapshot(owner(), tc.table, world().b.clinicId);
+        const r = await asRole(app(), asA(), (q) =>
+          attempt(q, `DELETE FROM public.${tc.table} WHERE clinic_id = $1`, [world().b.clinicId]),
         );
         expect(deniedOrNoop(r)).toBe(true);
-        expect(await snapshot(tc.table, w.b.clinicId)).toBe(before);
+        expect(await snapshot(owner(), tc.table, world().b.clinicId)).toBe(before);
       });
     });
   }
+}
+
+describe('coverage: every clinic-scoped table is in a suite', () => {
+  it('control plane', async () => {
+    expect(await clinicIdTables(s.control)).toEqual(
+      [...CONTROL_TABLES.map((t) => t.table), ...NO_APP_ACCESS.control].sort(),
+    );
+  });
+  it('shared patient DB and BYO patient DB (same schema)', async () => {
+    const expected = [...PATIENT_TABLES.map((t) => t.table), ...NO_APP_ACCESS.patient].sort();
+    expect(await clinicIdTables(s.patient)).toEqual(expected);
+    expect(await clinicIdTables(s.byo)).toEqual(expected);
+  });
+
+  for (const target of ['patient', 'byo'] as const) {
+    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner)`, async () => {
+      const tables = await s.owner(target)<
+        {
+          relname: string;
+          relrowsecurity: boolean;
+          relforcerowsecurity: boolean;
+          policies: string[];
+        }[]
+      >`
+        SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
+               coalesce(array_agg(p.policyname::text ORDER BY p.policyname) FILTER (WHERE p.policyname IS NOT NULL), '{}') AS policies
+          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+          LEFT JOIN pg_policies p ON p.schemaname = n.nspname AND p.tablename = c.relname
+         WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname LIKE 'dk\\_%'
+         GROUP BY c.relname, c.relrowsecurity, c.relforcerowsecurity`;
+      expect(tables.length).toBeGreaterThan(0);
+      for (const t of tables) {
+        expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
+        expect(t.policies, t.relname).toEqual(['dock_isolation', 'migration_owner']);
+      }
+    });
+  }
+
+  it('clinic_app has no privilege on the mirror and sync tables', async () => {
+    for (const [owner, app, tables] of [
+      [s.patient, s.patientApp, NO_APP_ACCESS.patient],
+      [s.control, s.controlApp, NO_APP_ACCESS.control],
+    ] as const) {
+      for (const t of tables) {
+        const r = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
+          attempt(q, `SELECT count(*) FROM public.${t}`),
+        );
+        expect(r.code, t).toBe('42501');
+        const [{ n } = { n: 0 }] = await owner.unsafe(`SELECT count(*)::int AS n FROM public.${t}`);
+        expect(n, t).toBeGreaterThan(0);
+      }
+    }
+  });
 });
+
+suite(
+  'control',
+  CONTROL_TABLES,
+  () => w,
+  () => s.control,
+  () => s.controlApp,
+);
+suite(
+  'shared patient DB',
+  PATIENT_TABLES,
+  () => worlds.patient,
+  () => s.patient,
+  () => s.patientApp,
+);
+suite(
+  'BYO patient DB',
+  PATIENT_TABLES,
+  () => worlds.byo,
+  () => s.byo,
+  () => s.byoApp,
+);
 
 describe('clinics table', () => {
   it('A sees only its own clinic; cannot create, update or delete clinics it does not own', async () => {
-    const res = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, async (q) => ({
-      readB: await q`SELECT count(*)::int AS n FROM clinics WHERE id = ${w.b.clinicId}`,
-      readA: await q`SELECT count(*)::int AS n FROM clinics WHERE id = ${w.a.clinicId}`,
-      insert: await attempt(
-        q,
-        `INSERT INTO clinics (name, slug, data_region) VALUES ('Test X', 'test-x-intruder', 'ap-mumbai-1')`,
-      ),
-      updateB: await attempt(q, `UPDATE clinics SET name = 'Hijacked' WHERE id = $1`, [
-        w.b.clinicId,
-      ]),
-      deleteB: await attempt(q, `DELETE FROM clinics WHERE id = $1`, [w.b.clinicId]),
-    }));
+    const res = await asRole(
+      s.controlApp,
+      { userId: w.a.ownerId, clinicId: w.a.clinicId },
+      async (q) => ({
+        readB: await q`SELECT count(*)::int AS n FROM clinics WHERE id = ${w.b.clinicId}`,
+        readA: await q`SELECT count(*)::int AS n FROM clinics WHERE id = ${w.a.clinicId}`,
+        insert: await attempt(
+          q,
+          `INSERT INTO clinics (name, slug, data_region) VALUES ('Test X', 'test-x-intruder', 'ap-mumbai-1')`,
+        ),
+        updateB: await attempt(q, `UPDATE clinics SET name = 'Hijacked' WHERE id = $1`, [
+          w.b.clinicId,
+        ]),
+        deleteB: await attempt(q, `DELETE FROM clinics WHERE id = $1`, [w.b.clinicId]),
+      }),
+    );
     expect(res.readB[0]?.n).toBe(0);
     expect(res.readA[0]?.n).toBe(1);
     expect(res.insert.code).toBe('42501');
     expect(deniedOrNoop(res.updateB)).toBe(true);
     expect(deniedOrNoop(res.deleteB)).toBe(true);
-    const [b] = await owner`SELECT name FROM clinics WHERE id = ${w.b.clinicId}`;
+    const [b] = await s.control`SELECT name FROM clinics WHERE id = ${w.b.clinicId}`;
     expect(b?.name).toBe('Test Clinic B');
   });
 
   it('cannot change data_region to a non-India region even as owner', async () => {
-    const r = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
+    const r = await asRole(s.controlApp, { userId: w.a.ownerId, clinicId: w.a.clinicId }, (q) =>
       attempt(q, `UPDATE clinics SET data_region = 'us-east-1' WHERE id = $1`, [w.a.clinicId]),
     );
     expect(r.ok).toBe(false); // no column grant on data_region; the CHECK would also refuse it
@@ -315,16 +406,20 @@ describe('clinics table', () => {
 
 describe('users across clinics', () => {
   it('A sees its own staff but not Clinic B staff, and sees no auth tables at all', async () => {
-    const res = await asRole(app, { userId: w.a.ownerId, clinicId: w.a.clinicId }, async (q) => ({
-      own: await q`SELECT count(*)::int AS n FROM users WHERE id IN (${w.a.ownerId}, ${w.a.doctorId})`,
-      other:
-        await q`SELECT count(*)::int AS n FROM users WHERE id IN (${w.b.ownerId}, ${w.b.doctorId})`,
-      sessions: await attempt(q, 'SELECT * FROM sessions'),
-      accounts: await attempt(q, 'SELECT * FROM accounts'),
-      updateB: await attempt(q, `UPDATE users SET full_name = 'Hijacked' WHERE id = $1`, [
-        w.b.ownerId,
-      ]),
-    }));
+    const res = await asRole(
+      s.controlApp,
+      { userId: w.a.ownerId, clinicId: w.a.clinicId },
+      async (q) => ({
+        own: await q`SELECT count(*)::int AS n FROM users WHERE id IN (${w.a.ownerId}, ${w.a.doctorId})`,
+        other:
+          await q`SELECT count(*)::int AS n FROM users WHERE id IN (${w.b.ownerId}, ${w.b.doctorId})`,
+        sessions: await attempt(q, 'SELECT * FROM sessions'),
+        accounts: await attempt(q, 'SELECT * FROM accounts'),
+        updateB: await attempt(q, `UPDATE users SET full_name = 'Hijacked' WHERE id = $1`, [
+          w.b.ownerId,
+        ]),
+      }),
+    );
     expect(res.own[0]?.n).toBe(2);
     expect(res.other[0]?.n).toBe(0);
     expect(res.sessions.code).toBe('42501');

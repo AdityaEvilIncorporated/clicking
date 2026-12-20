@@ -1,4 +1,5 @@
 import { createDb, type DbHandle } from '@clinic-os/db/client';
+import { createClinicDbRouter, type ClinicDbRouter } from '@clinic-os/db/router';
 
 /** The slice of the Workers ExecutionContext we need (keeps this testable outside workerd). */
 export interface WaitUntil {
@@ -20,7 +21,7 @@ export async function withRequestDb<T>(
   ctx: WaitUntil | undefined,
   fn: (handle: DbHandle) => Promise<T>,
 ): Promise<T> {
-  if (!databaseUrl) throw new Error('DATABASE_URL is not configured');
+  if (!databaseUrl) throw new Error('CONTROL_DATABASE_URL is not configured');
   const handle = createDb(databaseUrl, { max: 1 });
   try {
     return await fn(handle);
@@ -30,4 +31,46 @@ export async function withRequestDb<T>(
     if (ctx) ctx.waitUntil(closing);
     else await closing;
   }
+}
+
+export interface RequestDbs {
+  /** clinic_app on the control plane (entitlements, memberships). */
+  control: DbHandle;
+  /** getClinicDb / withClinic on the clinic's own patient DB (T-018). */
+  clinicDb: ClinicDbRouter;
+}
+
+/**
+ * withRequestDb for both databases (D-024, T-018): one control-plane connection plus a router
+ * that opens at most one connection to each patient DB the request touches. All are closed after
+ * the response. Patient DB URLs are decrypted in memory only and never logged.
+ */
+export async function withRequestDbs<T>(
+  urls: {
+    control: string | undefined;
+    defaultPatient: string | undefined;
+    encryptionKey: string | undefined;
+  },
+  ctx: WaitUntil | undefined,
+  fn: (dbs: RequestDbs) => Promise<T>,
+): Promise<T> {
+  if (!urls.defaultPatient) throw new Error('DEFAULT_PATIENT_DATABASE_URL is not configured');
+  if (!urls.encryptionKey) throw new Error('CLINIC_DB_ENCRYPTION_KEY is not configured');
+  const { defaultPatient, encryptionKey } = urls;
+  return withRequestDb(urls.control, ctx, async (control) => {
+    const clinicDb = createClinicDbRouter({
+      control: control.db,
+      defaultPatientDatabaseUrl: defaultPatient,
+      encryptionKey,
+      maxPools: 2,
+      poolSize: 1,
+    });
+    try {
+      return await fn({ control, clinicDb });
+    } finally {
+      const closing = clinicDb.close();
+      if (ctx) ctx.waitUntil(closing);
+      else await closing;
+    }
+  });
 }

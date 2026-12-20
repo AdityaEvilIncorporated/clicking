@@ -29,26 +29,26 @@ docker compose -f docker-compose.dev.yml up -d --wait   # Postgres 16 :5432, Red
 docker compose -f docker-compose.dev.yml ps             # all should say (healthy)
 docker compose -f docker-compose.dev.yml down -v        # stop and wipe data
 ```
-Dev URLs: `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, `redis://127.0.0.1:6379`, Upstash REST `http://127.0.0.1:8079` (token `dev_only_not_secret`). CI job `dev-services` starts the same stack, checks it is healthy, migrates + seeds, runs `pnpm test:db`, and round-trips the backup scripts.
+Dev URLs: control plane `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, shared patient DB `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5434/clinic_os_patients` (D-024, T-018), `redis://127.0.0.1:6379`, Upstash REST `http://127.0.0.1:8079` (token `dev_only_not_secret`). CI job `dev-services` starts the same stack, checks it is healthy, migrates + seeds both DBs, runs `pnpm test:db`, and round-trips the backup scripts for both DBs.
 
-## Database tests (T-005)
+## Database tests (T-005, T-018)
 ```bash
 docker compose -f docker-compose.dev.yml up -d --wait
 pnpm test:db                              # vitest.db.config.ts: *.db.test.ts only
-pnpm --filter @clinic-os/db migrate       # apply migrations to clinic_os_dev (idempotent)
-pnpm --filter @clinic-os/db seed          # synthetic seed
+pnpm --filter @clinic-os/db migrate       # control + patient migrations to the dev DBs (idempotent)
+pnpm --filter @clinic-os/db seed          # synthetic seed, both DBs
 ```
-`pnpm test:db` drops and recreates the throwaway `clinic_os_test` database (loopback only), applies every migration (core, then each dock's `docks/<id>/db/migrations`), gives `clinic_app`/`clinic_auth`/`clinic_outbox` the dev placeholder login, then runs the cross-clinic isolation, role-escape, has_dock, audit-log and schema-drift tests. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
+`pnpm test:db` drops and recreates three throwaway databases (loopback only): `clinic_os_test_control` (control plane, :5432), `clinic_os_test_patient` (shared patient DB, :5434) and `clinic_os_test_byo` (a clinic's own patient DB, on the control server). All are owned and migrated by `clinic_migrator`, a NOSUPERUSER/NOBYPASSRLS role like a managed-Postgres owner; `anon`/`authenticated` exist on the patient server to prove the Supabase hardening. Then it runs isolation on every clinic-scoped table in both patient DBs, two clinics on different patient DBs, no PHI in the control plane, mirror refresh (signature, replay, removed member, dock off), router, BYO onboarding, role escapes, audit log and schema drift. `pnpm test` skips `*.db.test.ts`. Details: `packages/db/README.md`.
 
 ## API on Cloudflare Workers (T-015)
-- Dev: `pnpm --filter @clinic-os/app-api dev` (`wrangler dev`, workerd, http://127.0.0.1:8787). For DB access put `DATABASE_URL=<clinic_app dev URL>` in `apps/api/.dev.vars` (git-ignored).
+- Dev: `pnpm --filter @clinic-os/app-api dev` (`wrangler dev`, workerd, http://127.0.0.1:8787). For DB access put `CONTROL_DATABASE_URL`, `DEFAULT_PATIENT_DATABASE_URL` (clinic_app dev URLs) and `CLINIC_DB_ENCRYPTION_KEY` (the dev placeholder from `packages/db/src/dev.ts`) in `apps/api/.dev.vars` (git-ignored).
 - Bundle check (no deploy): `pnpm --filter @clinic-os/app-api build` → `apps/api/dist/`. Deploys: preview T-017, production owner-only (D-020).
-- `pnpm test:db` includes `apps/api/test/workers-rls.db.test.ts`: it starts a test-only Worker in workerd and checks `withClinic` over postgres.js TCP sockets as `clinic_app`, plus the real `createApp()` dock routes with a per-request connection.
+- `pnpm test:db` includes `apps/api/test/workers-rls.db.test.ts`: it starts a test-only Worker in workerd and checks `withClinic` over postgres.js TCP sockets as `clinic_app`, the T-018 router inside workerd (clinic B on its own BYO DB, URL decrypted in the Worker), plus the real `createApp()` dock routes with per-request connections.
 - Set `WRANGLER_SEND_METRICS=false` (L-022).
 
 ## Backups (T-015)
 - Scripts in `infra/backup/`, workflows `db-backup.yml` and `keepalive.yml`; setup and owner restore in `docs/BACKUPS.md`.
-- Local round trip (needs Docker + gpg; dev stack up and migrated): run `create-backup-role.sql` in the dev DB, set a throwaway password, start a scratch Postgres on 127.0.0.1:5433, then `SOURCE_URL=<backup_reader URL> COUNT_URL=<dev URL> RESTORE_ADMIN_URL=<scratch URL> infra/backup/ci-roundtrip.sh` (exactly what CI's `dev-services` job does).
+- Local round trip (needs Docker + gpg; dev stack up and migrated): run `create-backup-role.sql` in each dev DB, set a throwaway password, start a scratch Postgres on 127.0.0.1:5433, then `SOURCE_URL=<backup_reader URL> COUNT_URL=<dev URL> RESTORE_ADMIN_URL=<scratch URL> infra/backup/ci-roundtrip.sh` (exactly what CI's `dev-services` job does).
 
 ## Other commands
 - `pnpm evals`: scribe eval gate (evals/README.md). Required for scribe changes: 0% hallucinated doses, ≥ 92% drug F1.

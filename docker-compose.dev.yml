@@ -1,4 +1,4 @@
-# Local development ONLY: Postgres 16 + Redis (+ Upstash-style REST proxy) for tests.
+# Local development ONLY: Postgres 16 (control plane :5432, patient DB :5434) + Redis (+ Upstash-style REST proxy) for tests.
 # Credentials below are non-secret placeholders for a throwaway local database.
 # Never reuse them anywhere else. Production uses managed Mumbai services (D-018).
 # Ports bind to 127.0.0.1 only (AGENTS.md A1: never expose 5432/6379).
@@ -21,6 +21,24 @@ services:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U clinic_dev -d clinic_os_dev']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Second Postgres 16 server = the shared patient DB (D-024, T-018). The server above is the
+  # control plane. Separate servers, like the two Supabase Mumbai projects in production.
+  postgres-patient:
+    image: postgres:16.11-alpine
+    environment:
+      POSTGRES_USER: clinic_dev
+      POSTGRES_PASSWORD: dev_only_not_secret
+      POSTGRES_DB: clinic_os_patients
+    ports:
+      - '127.0.0.1:5434:5432'
+    volumes:
+      - pgdata-patient:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U clinic_dev -d clinic_os_patients']
       interval: 2s
       timeout: 3s
       retries: 30
@@ -62,3 +80,4 @@ services:
 
 volumes:
   pgdata:
+  pgdata-patient:
