@@ -7,7 +7,6 @@
 - (none)
 
 ## In progress
-- T-023 — Quick Dictation + Repeat Last Rx — owner: agy (claimed 22:26 IST; handover until Claude reset) — M
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: agy (claimed 22:26 IST; handover until Claude reset) — M
 
 ## Blocked (waiting on dependencies)
@@ -17,6 +16,7 @@
 - (none)
 
 ## Done
+- T-023 — Quick Dictation + Repeat Last Rx — PR #41 squash-merged 2026-12-21 02:00 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-022 — Consultation workspace a2 — PR #40 squash-merged 2026-12-20 22:25 IST (3/3 CI gates green incl. dev-services; PR #39 closed as superseded)
 - T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
 - T-029 — No-Google fallbacks (Postgres object storage, GitHub-artifact backups) — PR #27 merged 2026-12-20 20:57 IST (HQ: sweeper INSERT grant to drop in T-020 if unused)
