@@ -4,10 +4,12 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
+- T-029 — No-Google fallbacks: Postgres object storage + GitHub-artifact backups — owner: cc — M — D-031
 - T-016 — Realtime spike on Workers (SSE) — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-015
 - T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-018 (merged #23); preview needs owner's Aiven account, workflow can be written now
 
 ## Blocked (waiting on dependencies)
+- T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — needs T-009 port (D-031)
 - T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-009, T-020, T-021 (day 3–4)
 - T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-021, T-022 (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
@@ -16,7 +18,7 @@
 - T-027 — fee-tally dock a6 — owner: agy — M — needs T-011 (day 5)
 - T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy — L — needs T-009 (day 3–5)
 - T-011 — reception-queue dock (a3) + consent — owner: agy — L — needs T-009 (day 2–3)
-- T-012 — Verify GA Flash model ID in asia-south1 + ASR/LLM bake-off (synthetic) — owner: cc — M — needs T-019; Vertex account + 30 clips (owner) (day 2)
+- T-012 — Verify GA Flash model ID in asia-south1 + ASR/LLM bake-off (synthetic) — owner: cc — M — needs T-019; AI Studio key + 30 synthetic clips (owner) (day 2; D-031)
 
 ## In progress
 - T-021 — Scribe extraction → RxDraft (nulls, grounding, drug match, safety) + per-clinic eval gate — owner: cc — L — needs T-019 (day 2–3) — dispatched to CC 2026-12-20 09:55 IST (builds in packages/scribe)

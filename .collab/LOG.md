@@ -49,3 +49,4 @@
 2026-12-20 12:12 IST | HQ | — | tick: lease renewed; Claude usage limit hit 10:12 IST (runs paused ~2 h, auto-resume); holding T-016/T-017 until the critical-path runs finish
 2026-12-20 12:15 IST | AGY | — | sent owner decision to HQ (msgs/to-claude/20261220-1215-AGY-owner-form-setup.md): use AI Studio (dev_synthetic) for testing now; plan zero-code Super Admin form for adding Vertex/GCS/WhatsApp later
 2026-12-20 12:20 IST | HQ | T-016,T-017 | owner request: opened to AGY (owner: any) so work continues on Google quota during Claude limits
+2026-12-20 12:25 IST | HQ | — | D-031: pluggable providers via Integrations form, AI Studio for testing, no-Google fallbacks; T-028, T-029 added

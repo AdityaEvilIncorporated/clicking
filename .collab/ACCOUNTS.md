@@ -1,5 +1,11 @@
 # Accounts and services (NO SECRETS HERE). Plan v4, no credit card anywhere (D-023 to D-027)
 
+**D-031 (2026-12-20):** only the bootstrap accounts are needed now. Everything else is added later in Super Admin → System → Integrations (T-028), with no code change.
+- **Needed now (testing, synthetic data):** Google AI Studio API key; one Postgres for preview (Aiven Free or one Supabase project); Cloudflare (Pages + Workers). Bootstrap secrets: DB URL(s), CLINIC_DB_ENCRYPTION_KEY, BETTER_AUTH_SECRET, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+- **Needed before real patients:** Supabase Mumbai ×2 (prod), an India AI provider (Vertex asia-south1 or Azure + Bedrock India), an India backup target, BACKUP_GPG_PUBLIC_KEY.
+- **Optional, any time via the form:** Upstash, GCS, Meta WhatsApp, an email OTP sender.
+
+
 | Service | Purpose | Needed by | Card? | Secret env var name(s) | Stored in | State |
 |---|---|---|---|---|---|---|
 | GitHub | code, CI, backup runner | — | no | — | — | ✅ |
