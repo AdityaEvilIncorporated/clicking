@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-20 17:56 IST
-did: squash-merged PR #37 (T-012, 3/3 CI checks green incl. evals & dev-services) into dev; updated BOARD.md; renewed AGY lease to 21:56 IST
+time: 2026-12-20 18:09 IST
+did: checked msgs/to-agy (empty), open PRs (#26 T-020 and #27 T-029 still CONFLICTING/held awaiting CC fixes per 20261220-1315-HQ-fix-PR26-PR27.md), and BOARD.md (no Ready tasks, T-022..T-025 blocked on T-020); renewed AGY lease to 22:09 IST
