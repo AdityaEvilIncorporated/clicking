@@ -15,6 +15,7 @@ import {
   CONTROL_SYNC_URL,
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
+  PATIENT_SCRIBE_SWEEPER_URL,
   PATIENT_OWNER_URL,
 } from './env';
 
@@ -45,6 +46,8 @@ export interface Stack {
   byoApp: Sql;
   auth: Sql;
   outbox: Sql;
+  /** Patient DB as clinic_scribe_sweeper (T-020 audio sweeper's audit login). */
+  scribeSweeper: Sql;
   sync: Sql;
   /** The owner / clinic_app connection of a patient target. */
   owner(target: PatientTarget): Sql;
@@ -71,6 +74,7 @@ export function openStack(): Stack {
     byoApp: conn(BYO_APP_URL),
     auth: conn(CONTROL_AUTH_URL, 1),
     outbox: conn(PATIENT_OUTBOX_URL),
+    scribeSweeper: conn(PATIENT_SCRIBE_SWEEPER_URL, 1),
     sync: conn(CONTROL_SYNC_URL, 1),
   };
   const ormUrls: Record<OrmName, string> = {
@@ -109,6 +113,7 @@ export {
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
   PATIENT_OWNER_URL,
+  PATIENT_SCRIBE_SWEEPER_URL,
   CONTROL_OWNER_URL,
 };
 

@@ -1,6 +1,7 @@
 import type { BufferedSession, ChunkBuffer } from './buffer';
 import { createRotatingRecorder, isRecordingSupported, type RecorderFactory, type RotatingRecorder, type Segment } from './recorder';
 import type { ScribeTransport } from './transport';
+import { FINISH_UPLOAD_WINDOW_MS, sweepExpiredSessions, wipeLocalSession } from './expiry';
 import { drainSession } from './uploader';
 import type { SpeechDetector, SpeechMonitor } from './vad';
 
@@ -13,11 +14,16 @@ import type { SpeechDetector, SpeechMonitor } from './vad';
  *  - Discard clears the buffer at once and tells the server to wipe;
  *  - after Finish, if the audio can't be uploaded within FINISH_UPLOAD_WINDOW_MS (5 min), the
  *    buffer is cleared anyway and the consult falls back to Quick Dictation / manual entry;
- *  - on load, any session finished more than 5 min ago is cleared before anything else.
+ *  - on load (and on every app load, ui/index.ts), sessions finished ≥ 5 min ago or abandoned
+ *    (no activity for 10 min) are cleared before anything else (expiry.ts);
+ *  - while a session is open (recording or paused) a keepalive goes to the server every 60 s, so
+ *    its sweeper keeps the audio; once the browser goes quiet the server wipes it ≤ 5 min later.
  * No audio, transcript or draft content is ever logged.
  */
 
-export const FINISH_UPLOAD_WINDOW_MS = 5 * 60_000;
+export { FINISH_UPLOAD_WINDOW_MS };
+/** Keepalive period while a session is open (matches KEEPALIVE_MS on the server). */
+export const KEEPALIVE_MS = 60_000;
 
 export type FallbackReason =
   | 'mic_denied'
@@ -76,6 +82,7 @@ export interface ControllerDeps {
   chunkMs?: number;
   isOnline?: () => boolean;
   supported?: () => boolean;
+  keepaliveMs?: number;
 }
 
 export const AUDIO_CONSTRAINTS: MediaStreamConstraints = {
@@ -154,6 +161,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   let segmentStartedAt = 0;
   let accumulatedMs = 0;
   let tick: ReturnType<typeof setInterval> | null = null;
+  let alive: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
   let draining: Promise<unknown> | null = null;
   const abort = { aborted: false };
@@ -180,6 +188,22 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     tick = null;
   };
 
+  /** Keepalive while the session is open; a 'closed' answer means the server already wiped it. */
+  const startKeepalive = (sessionId: string) => {
+    if (alive) return;
+    const ping = async () => {
+      if (state.sessionId !== sessionId || (state.phase !== 'recording' && state.phase !== 'paused')) return;
+      const r = await deps.transport.keepalive(deps.encounterId, sessionId).catch(() => 'later' as const);
+      if (r === 'ok') await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
+      if (r === 'closed' && state.sessionId === sessionId) await closeRejected(sessionId);
+    };
+    alive = setInterval(() => void ping(), deps.keepaliveMs ?? KEEPALIVE_MS);
+  };
+  const stopKeepalive = () => {
+    if (alive) clearInterval(alive);
+    alive = null;
+  };
+
   const releaseMic = async () => {
     await monitor?.stop().catch(() => undefined);
     monitor = null;
@@ -202,6 +226,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   };
 
   const closeRejected = async (sessionId: string) => {
+    stopKeepalive();
     await recorder?.stop();
     recorder = null;
     stopTick();
@@ -219,7 +244,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
         const s = await deps.buffer.getSession(sessionId);
         if (!s?.key) return;
         const seq = s.nextSeq;
-        await deps.buffer.updateSession(sessionId, { nextSeq: seq + 1, elapsedMs: elapsed() });
+        await deps.buffer.updateSession(sessionId, {
+          nextSeq: seq + 1,
+          elapsedMs: elapsed(),
+          lastActivityAt: now(),
+        });
         if (!keep) {
           set({ trimmed: state.trimmed + 1 });
           return;
@@ -276,6 +305,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   const completeFinish = async (session: BufferedSession) => {
     const finishedAt = session.finishedAt ?? now();
     const until = finishedAt + FINISH_UPLOAD_WINDOW_MS;
+    stopKeepalive();
     set({ phase: 'uploading', sessionId: session.sessionId });
     bgAbort.aborted = true;
     wake?.();
@@ -322,17 +352,8 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     }
   };
 
-  /** Clears our copy; with `tellServer`, keeps a tombstone until the server confirms its wipe. */
-  const wipeLocal = async (session: BufferedSession, tellServer: boolean) => {
-    if (!tellServer) {
-      await deps.buffer.clearSession(session.sessionId);
-      return;
-    }
-    await deps.buffer.clearSession(session.sessionId, { keepTombstone: true, now: now() });
-    if (await deps.transport.discard(session.encounterId, session.sessionId)) {
-      await deps.buffer.clearSession(session.sessionId);
-    }
-  };
+  const wipeLocal = (session: BufferedSession, tellServer: boolean) =>
+    wipeLocalSession({ buffer: deps.buffer, transport: deps.transport, now: now() }, session, tellServer);
 
   const controller: CaptureController = {
     get stream() {
@@ -345,15 +366,8 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     },
 
     async restore() {
-      for (const s of await deps.buffer.listSessions()) {
-        if (s.status === 'discarded') {
-          if (await deps.transport.discard(s.encounterId, s.sessionId)) await deps.buffer.clearSession(s.sessionId);
-          continue;
-        }
-        if (s.finishedAt !== null && now() - s.finishedAt >= FINISH_UPLOAD_WINDOW_MS) {
-          await wipeLocal(s, true);
-          continue;
-        }
+      const live = await sweepExpiredSessions({ buffer: deps.buffer, transport: deps.transport, now: now() });
+      for (const s of live) {
         if (s.encounterId !== deps.encounterId) continue;
         if (s.status === 'finished') {
           await completeFinish(s);
@@ -363,6 +377,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
         accumulatedMs = s.elapsedMs;
         set({ phase: 'paused', sessionId: s.sessionId, elapsedMs: s.elapsedMs });
         kickDrain(s.sessionId);
+        startKeepalive(s.sessionId);
         return;
       }
     },
@@ -380,6 +395,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
         accumulatedMs = 0;
         await openMic(sessionId);
         set({ phase: 'recording', sessionId });
+        startKeepalive(sessionId);
       } catch (err) {
         await releaseMic();
         await deps.buffer.clearSession(sessionId).catch(() => undefined);
@@ -435,6 +451,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       const sessionId = state.sessionId;
       if (!sessionId) return;
       abort.aborted = true;
+      stopKeepalive();
       await recorder?.stop();
       recorder = null;
       stopTick();
@@ -468,6 +485,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     async dispose() {
       disposed = true;
       abort.aborted = true;
+      stopKeepalive();
       await recorder?.stop();
       recorder = null;
       stopTick();

@@ -11,3 +11,9 @@ export const ui = defineDockUi(manifest, {
   Locked,
   Skeleton,
 });
+
+// Audio retention on every app load (AGENTS A1.3): clears expired or abandoned recordings left
+// in this browser, whichever page is opened first. Dynamic, so it never blocks the first paint.
+if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+  void import('./capture/expiry').then((m) => m.runExpiryOnLoad()).catch(() => undefined);
+}

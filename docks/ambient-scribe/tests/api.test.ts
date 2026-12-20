@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { decodeBundle } from '../api/bundle';
 import { ExtractionUnavailableError, type ScribeExtractor } from '../api/extraction';
 import { AUDIO_ROOT, parseAudioKey } from '../api/keys';
-import { MAX_CHUNK_BYTES } from '../api';
+import { MAX_CHUNK_BYTES, runSweep } from '../api';
 import {
   CLINIC_A,
   ENC_A,
@@ -238,5 +238,73 @@ describe('ambient-scribe api: discard', () => {
   it('is a no-op for a session that never uploaded', async () => {
     const res = await discard(harness());
     expect(await res.json()).toEqual({ wiped: true, objects: 0 });
+  });
+});
+
+describe('ambient-scribe api: keepalive and the no-Finish retention', () => {
+  const keepalive = (h: ReturnType<typeof harness>, session = SESSION, enc = ENC_A) =>
+    h.app.request(`/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`, { method: 'POST' });
+  const MIN = 60_000;
+
+  it('keeps one alive marker per open session and refreshes the row', async () => {
+    const h = harness();
+    expect((await keepalive(h)).status).toBe(404); // nothing uploaded yet: no session
+    await putChunk(h, 0);
+    h.clock.t += MIN;
+    expect((await keepalive(h)).status).toBe(200);
+    h.clock.t += MIN;
+    expect((await keepalive(h)).status).toBe(200);
+    const kinds = (await h.storage.list(AUDIO_ROOT)).map((k) => parseAudioKey(k)?.kind).sort();
+    expect(kinds).toEqual(['alive', 'bundle']);
+    expect(h.store.sessions.get(SESSION)?.lastSeenAt.getTime()).toBe(h.clock.t);
+  });
+
+  it('another clinic can not keep a session alive', async () => {
+    const h = harness();
+    await putChunk(h, 0);
+    expect((await keepalive(h.as('b'), SESSION, ENC_B)).status).toBe(404);
+  });
+
+  it('a paused session with keepalives survives; once the browser goes quiet the audio is gone ≤ 5 min after the last contact', async () => {
+    const h = harness();
+    await putChunk(h, 0);
+    // Paused for 10 minutes: the browser pings every minute and the sweeper runs every minute.
+    for (let m = 1; m <= 10; m += 1) {
+      h.clock.t += MIN;
+      expect((await keepalive(h)).status).toBe(200);
+      await runSweep({ storage: h.storage, audit: h.store.sweepAudit, now: () => h.clock.t });
+    }
+    expect((await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'bundle')).toBe(true);
+    // Tab closed: no Finish, no keepalive.
+    const lastContact = h.clock.t;
+    let goneAfter: number | null = null;
+    for (let m = 1; m <= 6 && goneAfter === null; m += 1) {
+      h.clock.t = lastContact + m * MIN;
+      await runSweep({ storage: h.storage, audit: h.store.sweepAudit, now: () => h.clock.t });
+      if ((await h.storage.list(AUDIO_ROOT)).length === 0) goneAfter = m;
+    }
+    expect(goneAfter).not.toBeNull();
+    expect(goneAfter).toBeLessThanOrEqual(5);
+    expect(h.store.audit.at(-1)).toMatchObject({ metadata: { reason: 'sweeper_idle', by: 'sweeper' } });
+    // The browser comes back: the session is closed, so it falls back instead of re-recording.
+    h.clock.t = lastContact + 6 * MIN;
+    expect((await keepalive(h)).status).toBe(409);
+    expect((await putChunk(h, 1)).status).toBe(409);
+  });
+
+  it('a chunk is refused when the bundle was wiped but the audit is still pending', async () => {
+    const h = harness();
+    await putChunk(h, 0);
+    for (const k of await h.storage.list(AUDIO_ROOT)) await h.storage.delete(k);
+    const r = await putChunk(h, 1);
+    expect(r.status).toBe(409);
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
+  });
+
+  it('keepalives stop extending a session after 90 minutes', async () => {
+    const h = harness();
+    await putChunk(h, 0);
+    h.clock.t += 91 * MIN;
+    expect((await keepalive(h)).status).toBe(409);
   });
 });

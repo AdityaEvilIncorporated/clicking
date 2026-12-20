@@ -14,6 +14,10 @@ CREATE TABLE dk_ambient_scribe_sessions (
   created_by       uuid NOT NULL,
   started_at       timestamptz NOT NULL DEFAULT now(),
   last_chunk_at    timestamptz NOT NULL DEFAULT now(),
+  -- Last contact from the browser: a chunk upload or a keepalive (every 60 s while the session is
+  -- open, recording or paused). The sweeper's idle rule runs from this, so audio of a session the
+  -- browser walked away from is gone ≤ 5 min after the last contact (AGENTS A1.3).
+  last_seen_at     timestamptz NOT NULL DEFAULT now(),
   chunk_count      integer NOT NULL DEFAULT 0 CHECK (chunk_count >= 0),
   audio_bytes      bigint NOT NULL DEFAULT 0 CHECK (audio_bytes >= 0),
   -- The session's current audio bundle in storage (ids + last-write time only, no PII). One
@@ -48,11 +52,44 @@ CREATE TABLE dk_ambient_scribe_chunks (
 
 SELECT app.enable_dock_rls('public.dk_ambient_scribe_chunks', 'ambient-scribe');
 
--- The Workers Cron sweeper has no signed-in user, so it can't satisfy the clinic_app RLS policies
--- (and audit_logs insists actor_user_id = current user). This one SECURITY DEFINER function is
--- its only write path: it marks a session wiped and writes the audit_logs row (actor NULL = system,
--- ids and counts only). It refuses sessions that are not yet due for a sweep (still recording
--- and active in the last 20 minutes), so a caller can't fake an early wipe of a live recording.
+-- The sweeper's own role (clinic_outbox pattern, patient 0006). The Workers Cron connects as
+-- clinic_scribe_sweeper; it may do exactly one thing: EXECUTE dk_ambient_scribe_record_sweep.
+-- No table grants at all, so it can never read sessions, encounters or anything clinical.
+-- clinic_app (the request path) can NOT execute the function: a signed-in user of clinic A can't
+-- mark clinic B's session wiped or write audit rows into clinic B.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clinic_scribe_sweeper') THEN
+    CREATE ROLE clinic_scribe_sweeper NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname = 'clinic_scribe_sweeper'
+      AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
+  ) THEN
+    RAISE EXCEPTION 'clinic_scribe_sweeper must not be superuser, BYPASSRLS, CREATEROLE, CREATEDB or REPLICATION';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
+    WHERE r.rolname = 'clinic_scribe_sweeper'
+  ) THEN
+    RAISE EXCEPTION 'clinic_scribe_sweeper must not be a member of any role';
+  END IF;
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO clinic_scribe_sweeper;
+
+-- The sweeper has no signed-in user, so it can't satisfy the RLS policies (and audit_logs insists
+-- actor_user_id = current user). This SECURITY DEFINER function is its only write path: it marks a
+-- session wiped and writes the audit_logs row (actor NULL = system, ids and counts only).
+-- Guards, all in SQL so no caller can skip them:
+--   * EXECUTE: clinic_scribe_sweeper only (not clinic_app, not PUBLIC).
+--   * If the caller carries a clinic context (app.current_clinic_id() is set: a request path that
+--     somehow got the role), p_clinic_id must be that clinic, else 42501.
+--   * The session must be due: finished, discarded, already wiped, silent (no chunk or keepalive)
+--     for 3.5 min (the sweeper waits 4), or started over 90 min ago. A live recording can't be
+--     wiped early. Not due, or no such session in that clinic → false, nothing written.
 -- Idempotent on the session row; every call that removed objects gets its own audit row.
 CREATE FUNCTION public.dk_ambient_scribe_record_sweep(
   p_clinic_id uuid, p_session_id uuid, p_reason text, p_objects integer
@@ -63,7 +100,12 @@ SET search_path = pg_catalog
 AS $$
 DECLARE
   v_due boolean;
+  v_ctx uuid;
 BEGIN
+  v_ctx := app.current_clinic_id();
+  IF v_ctx IS NOT NULL AND v_ctx IS DISTINCT FROM p_clinic_id THEN
+    RAISE EXCEPTION 'not allowed for another clinic' USING ERRCODE = '42501';
+  END IF;
   IF p_reason NOT IN ('sweeper_finished', 'sweeper_idle', 'orphan') THEN
     RAISE EXCEPTION 'invalid sweep reason' USING ERRCODE = '22023';
   END IF;
@@ -72,7 +114,8 @@ BEGIN
   END IF;
 
   SELECT (s.finished_at IS NOT NULL OR s.discarded_at IS NOT NULL OR s.wiped_at IS NOT NULL
-          OR s.last_chunk_at <= now() - interval '20 minutes')
+          OR s.last_seen_at <= now() - interval '210 seconds'
+          OR s.started_at <= now() - interval '90 minutes')
     INTO v_due
     FROM public.dk_ambient_scribe_sessions s
    WHERE s.id = p_session_id AND s.clinic_id = p_clinic_id
@@ -92,4 +135,5 @@ BEGIN
 END
 $$;
 REVOKE ALL ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) TO clinic_app;
+REVOKE ALL ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) FROM clinic_app;
+GRANT EXECUTE ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) TO clinic_scribe_sweeper;

@@ -5,6 +5,7 @@
  *   scribe-audio/<clinicId>/<sessionId>/a-<lastWriteMs>.bin       the session's audio bundle
  *   scribe-audio/<clinicId>/<sessionId>/m-finished-<finishedMs>   wipe marker (Finish/Discard)
  *   scribe-audio/<clinicId>/<sessionId>/m-swept-<ms>              sweeper retry marker
+ *   scribe-audio/<clinicId>/<sessionId>/m-alive-<ms>              last keepalive (session still open)
  *
  * Times are 13-digit epoch milliseconds so the cron sweeper can decide what is due from a single
  * list call, without reading any database (the wipe must work even when the DB is down).
@@ -39,7 +40,10 @@ export const finishedMarkerKey = (clinicId: string, sessionId: string, atMs: num
 export const sweptMarkerKey = (clinicId: string, sessionId: string, atMs: number): string =>
   `${sessionPrefix(clinicId, sessionId)}m-swept-${ms13(atMs)}`;
 
-export type AudioKeyKind = 'bundle' | 'finished' | 'swept';
+export const aliveMarkerKey = (clinicId: string, sessionId: string, atMs: number): string =>
+  `${sessionPrefix(clinicId, sessionId)}m-alive-${ms13(atMs)}`;
+
+export type AudioKeyKind = 'bundle' | 'finished' | 'swept' | 'alive';
 
 export interface ParsedAudioKey {
   clinicId: string;
@@ -49,16 +53,16 @@ export interface ParsedAudioKey {
 }
 
 const KEY_RE =
-  /^scribe-audio\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/(?:a-(\d{13})\.bin|m-finished-(\d{13})|m-swept-(\d{13}))$/;
+  /^scribe-audio\/([0-9a-f-]{36})\/([0-9a-f-]{36})\/(?:a-(\d{13})\.bin|m-finished-(\d{13})|m-swept-(\d{13})|m-alive-(\d{13}))$/;
 
 /** Parses a key written by this dock; null for anything else. */
 export function parseAudioKey(key: string): ParsedAudioKey | null {
   const m = KEY_RE.exec(key);
   if (!m) return null;
-  const [, clinicId, sessionId, bundle, finished, swept] = m;
+  const [, clinicId, sessionId, bundle, finished, swept, alive] = m;
   if (!isUuid(clinicId) || !isUuid(sessionId)) return null;
-  const raw = bundle ?? finished ?? swept;
-  const kind: AudioKeyKind = bundle ? 'bundle' : finished ? 'finished' : 'swept';
+  const raw = bundle ?? finished ?? swept ?? alive;
+  const kind: AudioKeyKind = bundle ? 'bundle' : finished ? 'finished' : swept ? 'swept' : 'alive';
   return { clinicId, sessionId, kind, atMs: Number(raw) };
 }
 

@@ -1,12 +1,13 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { AUDIO_ROOT } from '../api/keys';
+import { AUDIO_ROOT, parseAudioKey } from '../api/keys';
+import { ABANDONED_MS, sweepExpiredSessions } from '../ui/capture/expiry';
 import { openChunkBuffer, type ChunkBuffer } from '../ui/capture/buffer';
 import { createCaptureController, FINISH_UPLOAD_WINDOW_MS, type CaptureController, type ControllerDeps } from '../ui/capture/controller';
 import type { RecorderLike } from '../ui/capture/recorder';
 import { createFetchTransport, type ScribeTransport } from '../ui/capture/transport';
 import type { SpeechMonitor } from '../ui/capture/vad';
-import { CLINIC_A, ENC_A, harness, type Harness } from './helpers';
+import { CLINIC_A, ENC_A, ENC_B, harness, type Harness } from './helpers';
 
 beforeAll(() => {
   (globalThis as { IDBKeyRange?: unknown }).IDBKeyRange = IDBKeyRange;
@@ -233,6 +234,54 @@ describe('capture controller (fake mic, real API in memory)', () => {
     await make().restore();
     expect(await buffer.listSessions()).toEqual([]);
     expect(h.store.audit).toEqual([]); // nothing reached the server, nothing to wipe there
+  });
+
+  it('on load, wipes an unfinished session with no activity for 10 min (abandoned tab)', async () => {
+    const { buffer, make } = await setup();
+    const sid = ids();
+    await buffer.createSession({ sessionId: sid, encounterId: ENC_A, now: Date.now() - ABANDONED_MS - 1 });
+    await buffer.putChunk(sid, 0, new Uint8Array([1, 2, 3]), 0);
+    const c = make();
+    await c.restore();
+    expect(c.getState().phase).toBe('idle');
+    expect(await buffer.listSessions()).toEqual([]);
+  });
+
+  it('the app-load sweep clears expired sessions of every encounter, keeps live ones', async () => {
+    const { buffer, transport } = await setup();
+    const old = ids();
+    const live = ids();
+    await buffer.createSession({ sessionId: old, encounterId: ENC_B, now: Date.now() - ABANDONED_MS - 1 });
+    await buffer.createSession({ sessionId: live, encounterId: ENC_B, now: Date.now() });
+    const kept = await sweepExpiredSessions({ buffer, transport, now: Date.now() });
+    expect(kept.map((k) => k.sessionId)).toEqual([live]);
+    expect((await buffer.listSessions()).map((k) => k.sessionId)).toEqual([live]);
+  });
+
+  it('sends keepalives while open (recording or paused) so the server keeps the audio', async () => {
+    const { h, make } = await setup();
+    const c = make({ keepaliveMs: 15 });
+    await c.start();
+    await wait(CHUNK_MS * 2);
+    await c.pause();
+    await until(async () => (await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'alive'));
+    await c.finish();
+    expect(c.getState().phase).toBe('done');
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
+  });
+
+  it('falls back when a keepalive finds the session already wiped by the server', async () => {
+    const { h, buffer, make } = await setup();
+    const c = make({ keepaliveMs: 15 });
+    await c.start();
+    await until(() => h.store.sessions.size === 1);
+    for (const s of h.store.sessions.values()) {
+      s.wipedAt = new Date();
+      s.wipeReason = 'sweeper_idle';
+    }
+    await until(() => c.getState().phase === 'fallback');
+    expect(c.getState().fallback).toBe('session_closed');
+    expect(await buffer.listSessions()).toEqual([]);
   });
 
   it('Discard clears the buffer and the server copy at once', async () => {

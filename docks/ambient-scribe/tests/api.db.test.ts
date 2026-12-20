@@ -5,6 +5,7 @@ import {
   DEV_CLINIC_DB_ENCRYPTION_KEY,
   openStack,
   PATIENT_APP_URL,
+  PATIENT_SCRIBE_SWEEPER_URL,
   type World,
 } from '@clinic-os/db/testing';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
@@ -30,6 +31,7 @@ const router = createClinicDbRouter({
   defaultPatientDatabaseUrl: PATIENT_APP_URL,
   encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
 });
+const sweeperDb = createDb(PATIENT_SCRIBE_SWEEPER_URL, { max: 1 });
 const storage = createMemoryStorage();
 const api = createAmbientScribeApi({ ...defaultDeps, storage: () => storage });
 let w: World;
@@ -60,7 +62,7 @@ beforeAll(async () => {
   w = await buildWorld(s);
 });
 afterAll(async () => {
-  await Promise.all([s.end(), router.close(), control.sql.end()]);
+  await Promise.all([s.end(), router.close(), control.sql.end(), sweeperDb.sql.end()]);
 });
 
 const setDock = async (on: boolean) => {
@@ -122,7 +124,7 @@ describe('ambient-scribe over the real database', () => {
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
   });
 
-  it('the cron sweeper audits through each clinic’s patient DB with no user', async () => {
+  it('the cron sweeper audits as clinic_scribe_sweeper with no user; clinic_app is refused', async () => {
     const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
     const sid = randomUUID();
     await chunk(a, w.a.encounterId, sid, 0);
@@ -130,15 +132,24 @@ describe('ambient-scribe over the real database', () => {
     await s.patient`UPDATE dk_ambient_scribe_sessions SET finished_at = now() WHERE id = ${sid}`;
     const t = Date.now();
     await storage.put(finishedMarkerKey(w.a.clinicId, sid, t), '');
-    const r = await runSweep({
+    // The request path's role can't run the audit hook at all (the audio is still deleted).
+    const viaApp = await runSweep({
       storage,
       audit: createSqlSweepAudit((id) => router.getClinicDb(id)),
       now: () => t + 4 * 60_000,
     });
-    expect(r).toMatchObject({ wiped: 1, auditErrors: 0, auditRefused: 0 });
+    expect(viaApp).toMatchObject({ wiped: 1, auditErrors: 1 });
+    expect(await storage.list(AUDIO_ROOT)).toEqual([finishedMarkerKey(w.a.clinicId, sid, t)]);
+    const r = await runSweep({
+      storage,
+      audit: createSqlSweepAudit(() => Promise.resolve(sweeperDb.db)),
+      now: () => t + 5 * 60_000,
+    });
+    expect(r).toMatchObject({ wiped: 0, auditErrors: 0, auditRefused: 0 });
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
     const audit = await s.patient`SELECT actor_user_id, metadata FROM audit_logs WHERE entity_id = ${sid}`;
-    expect(audit).toEqual([{ actor_user_id: null, metadata: { reason: 'sweeper_finished', objects: 1, by: 'sweeper' } }]);
+    // objects: 0 because the clinic_app run above already deleted the audio; this run writes the audit.
+    expect(audit).toEqual([{ actor_user_id: null, metadata: { reason: 'sweeper_finished', objects: 0, by: 'sweeper' } }]);
     void bundleKey;
   });
 });

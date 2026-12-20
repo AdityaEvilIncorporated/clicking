@@ -24,6 +24,8 @@ export interface SessionRow {
   encounterId: string;
   startedAt: Date;
   lastChunkAt: Date;
+  /** Last chunk or keepalive. */
+  lastSeenAt: Date;
   chunkCount: number;
   audioBytes: number;
   objectKey: string | null;
@@ -38,6 +40,8 @@ export interface SessionTx {
   chunkSeqs(): Promise<number[]>;
   /** Upserts the chunk row and points the session at its new bundle. */
   saveChunk(input: { seq: number; bytes: number; objectKey: string; totalBytes: number }): Promise<void>;
+  /** Keepalive: the browser still has this session open. */
+  touch(): Promise<void>;
   markFinished(): Promise<void>;
   markDiscarded(): Promise<void>;
 }
@@ -78,6 +82,7 @@ type Row = {
   encounter_id: string;
   started_at: Date | string;
   last_chunk_at: Date | string;
+  last_seen_at: Date | string;
   chunk_count: number;
   audio_bytes: number | string;
   object_key: string | null;
@@ -96,6 +101,7 @@ function toSession(r: Row): SessionRow {
     encounterId: r.encounter_id,
     startedAt: date(r.started_at),
     lastChunkAt: date(r.last_chunk_at),
+    lastSeenAt: date(r.last_seen_at),
     chunkCount: r.chunk_count,
     audioBytes: Number(r.audio_bytes),
     objectKey: r.object_key,
@@ -106,7 +112,7 @@ function toSession(r: Row): SessionRow {
 }
 
 const SESSION_COLS = sql.raw(
-  'id, clinic_id, encounter_id, started_at, last_chunk_at, chunk_count, audio_bytes, object_key, finished_at, discarded_at, wiped_at',
+  'id, clinic_id, encounter_id, started_at, last_chunk_at, last_seen_at, chunk_count, audio_bytes, object_key, finished_at, discarded_at, wiped_at',
 );
 
 /** SQL repo for one request (clinic + user from c.var.clinic; RLS does the scoping). */
@@ -151,9 +157,14 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
               ON CONFLICT (session_id, seq) DO UPDATE SET bytes = EXCLUDED.bytes, uploaded_at = now()`);
             await tx.execute(sql`
               UPDATE dk_ambient_scribe_sessions
-                 SET object_key = ${objectKey}, last_chunk_at = now(), audio_bytes = ${totalBytes},
+                 SET object_key = ${objectKey}, last_chunk_at = now(), last_seen_at = now(), audio_bytes = ${totalBytes},
                      chunk_count = (SELECT count(*) FROM dk_ambient_scribe_chunks WHERE session_id = ${sessionId}::uuid)
                WHERE id = ${sessionId}::uuid`);
+          },
+          async touch() {
+            await tx.execute(
+              sql`UPDATE dk_ambient_scribe_sessions SET last_seen_at = now() WHERE id = ${sessionId}::uuid`,
+            );
           },
           async markFinished() {
             await tx.execute(sql`
@@ -201,6 +212,10 @@ export function createSqlSweepAudit(getClinicDb: (clinicId: string) => Promise<D
 }
 
 // ───────────────────────────── memory ─────────────────────────────
+
+/** Mirrors dk_ambient_scribe_record_sweep's due rule (0001_init.sql). */
+const SQL_IDLE_MS = 210_000;
+const SQL_MAX_OPEN_MS = 90 * 60_000;
 
 export interface MemoryAuditRow {
   clinicId: string;
@@ -254,6 +269,7 @@ export function createMemoryScribeStore(opts: { now?: () => number } = {}): Memo
                 encounterId: o.create.encounterId,
                 startedAt: at,
                 lastChunkAt: at,
+                lastSeenAt: at,
                 chunkCount: 0,
                 audioBytes: 0,
                 objectKey: null,
@@ -278,9 +294,15 @@ export function createMemoryScribeStore(opts: { now?: () => number } = {}): Memo
                 Object.assign(s, {
                   objectKey,
                   lastChunkAt: new Date(store.now()),
+                  lastSeenAt: new Date(store.now()),
                   chunkCount: m.size,
                   audioBytes: totalBytes,
                 });
+                return Promise.resolve();
+              },
+              touch() {
+                const s = visible(sessionId);
+                if (s) s.lastSeenAt = new Date(store.now());
                 return Promise.resolve();
               },
               markFinished() {
@@ -328,7 +350,8 @@ export function createMemoryScribeStore(opts: { now?: () => number } = {}): Memo
           s.finishedAt !== null ||
           s.discardedAt !== null ||
           s.wipedAt !== null ||
-          store.now() - s.lastChunkAt.getTime() >= 20 * 60_000;
+          store.now() - s.lastSeenAt.getTime() >= SQL_IDLE_MS ||
+          store.now() - s.startedAt.getTime() >= SQL_MAX_OPEN_MS;
         if (!due) return Promise.resolve(false);
         s.wipedAt ??= new Date(store.now());
         s.wipeReason ??= reason;

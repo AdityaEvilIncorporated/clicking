@@ -85,3 +85,4 @@
 2026-12-20 19:09 IST | AGY | LEASE | handed orchestrator lease back to HQ (expires 2026-12-20 23:09 IST) per 20261220-1854-HQ-handback-request.md; archived message; dev CI green, PRs #26/#27 awaiting CC, Ready empty
 2026-12-20 19:50 IST | HQ | — | owner synthetic set (40 consults) at ~/ClinicOS-clips/synthetic verified; T-032 spec sent (AGY, local bake-off)
 2026-12-20 12:28 IST | CC | T-020 | ambient-scribe capture: recorder + Silero VAD + encrypted IndexedDB buffer, chunk/finish/discard API on GCS, immediate wipe + every-minute cron sweeper + audit; gates green
+2026-12-20 20:52 IST | CC | T-020 | PR #26 review fixes: merged dev; sweep audit hook → own role clinic_scribe_sweeper + cross-clinic guard + DB tests; keepalive + 4-min idle (≤ 5 min after last contact); oldest-first sweep + deferred warn; browser expiry on app load

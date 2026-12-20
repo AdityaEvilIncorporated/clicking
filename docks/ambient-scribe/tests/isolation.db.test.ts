@@ -122,22 +122,69 @@ describe('ambient-scribe tables with the dock on', () => {
 });
 
 describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
+  const sweeper = s.scribeSweeper;
+  const SQL = `SELECT dk_ambient_scribe_record_sweep($1, $2, $3, $4) AS ok`;
   const sweep = (clinic: string, session: string, reason = 'sweeper_finished', objects = 1) =>
-    app.unsafe(`SELECT dk_ambient_scribe_record_sweep($1, $2, $3, $4) AS ok`, [clinic, session, reason, objects]);
+    sweeper.unsafe(SQL, [clinic, session, reason, objects]);
+  const rowOf = async (sid: string) =>
+    (
+      await owner.unsafe(
+        `SELECT wiped_at, wipe_reason, finished_at, last_seen_at FROM public.${SESSIONS} WHERE id = $1`,
+        [sid],
+      )
+    )[0];
+  const auditCount = async (sid: string) =>
+    (await owner.unsafe(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1`, [sid]))[0]?.n;
+
+  it('only clinic_scribe_sweeper may execute it: not clinic_app, not PUBLIC', async () => {
+    const [acl] = await owner<{ public_exec: boolean; app_exec: boolean; sweeper_exec: boolean }[]>`
+      SELECT has_function_privilege('public', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS public_exec,
+             has_function_privilege('clinic_app', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS app_exec,
+             has_function_privilege('clinic_scribe_sweeper', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS sweeper_exec`;
+    expect(acl).toEqual({ public_exec: false, app_exec: false, sweeper_exec: true });
+  });
+
+  it('the sweeper role is narrow: no superuser/BYPASSRLS, member of nothing, no table access', async () => {
+    const [r] = await owner`
+      SELECT rolsuper, rolbypassrls, rolcreaterole,
+             (SELECT count(*)::int FROM pg_auth_members m WHERE m.member = r.oid) AS member_of
+        FROM pg_roles r WHERE rolname = 'clinic_scribe_sweeper'`;
+    expect(r).toEqual({ rolsuper: false, rolbypassrls: false, rolcreaterole: false, member_of: 0 });
+    for (const sqlText of [
+      `SELECT count(*) FROM public.${SESSIONS}`,
+      `SELECT count(*) FROM public.encounters`,
+      `SELECT count(*) FROM audit_logs`,
+      `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ('${w.b.clinicId}', NULL, 'x', 'x')`,
+    ]) {
+      await expect(sweeper.unsafe(sqlText)).rejects.toMatchObject({ code: '42501' });
+    }
+  });
+
+  it("clinic A (request path, clinic_app) can't sweep clinic B's due session; B's row is unchanged", async () => {
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [sessionB]);
+    const before = await rowOf(sessionB);
+    const r = await asRole(app, asA(), (q) => attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]));
+    expect(r.code).toBe('42501');
+    // Even with the sweeper role, a caller carrying clinic A's context is refused for clinic B.
+    const r2 = await asRole(sweeper, asA(), (q) => attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]));
+    expect(r2.code).toBe('42501');
+    expect(await rowOf(sessionB)).toEqual(before);
+    expect(before?.wiped_at).toBeNull();
+    expect(await auditCount(sessionB)).toBe(0);
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = NULL WHERE id = $1`, [sessionB]);
+  });
 
   it('refuses a live recording, so nobody can fake an early wipe', async () => {
     const [r] = await sweep(w.a.clinicId, sessionA, 'orphan');
     expect(r?.ok).toBe(false);
-    const [row] = await owner.unsafe(`SELECT wiped_at FROM public.${SESSIONS} WHERE id = $1`, [sessionA]);
-    expect(row?.wiped_at).toBeNull();
+    expect((await rowOf(sessionA))?.wiped_at).toBeNull();
   });
 
   it('marks a finished session wiped and writes an ids-only audit row with a system actor', async () => {
     await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [sessionA]);
     const [r] = await sweep(w.a.clinicId, sessionA);
     expect(r?.ok).toBe(true);
-    const [row] = await owner.unsafe(`SELECT wipe_reason, wiped_at FROM public.${SESSIONS} WHERE id = $1`, [sessionA]);
-    expect(row?.wipe_reason).toBe('sweeper_finished');
+    expect((await rowOf(sessionA))?.wipe_reason).toBe('sweeper_finished');
     const audit = await owner.unsafe(
       `SELECT clinic_id, actor_user_id, action, entity_type, metadata FROM audit_logs WHERE entity_id = $1`,
       [sessionA],
@@ -153,19 +200,27 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
     ]);
   });
 
-  it('idle sessions (no upload for 20 min) are due; wrong clinic or bad input is not', async () => {
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET last_chunk_at = now() - interval '21 minutes' WHERE id = $1`, [sessionB]);
+  it('silent sessions (no chunk or keepalive for 3.5 min) are due; wrong clinic or bad input is not', async () => {
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '200 seconds' WHERE id = $1`, [sessionB]);
+    expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // keepalive 200 s ago: alive
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '211 seconds' WHERE id = $1`, [sessionB]);
     expect((await sweep(w.a.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // B's session, A's id
     expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(true);
     await expect(sweep(w.b.clinicId, sessionB, 'extracted')).rejects.toMatchObject({ code: '22023' });
     await expect(sweep(w.b.clinicId, sessionB, 'orphan', -1)).rejects.toMatchObject({ code: '22023' });
   });
 
-  it('is executable by clinic_app only, and clinic_app still cannot write audit rows for others', async () => {
-    const [acl] = await owner<{ public_exec: boolean; app_exec: boolean }[]>`
-      SELECT has_function_privilege('public', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS public_exec,
-             has_function_privilege('clinic_app', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS app_exec`;
-    expect(acl).toEqual({ public_exec: false, app_exec: true });
+  it('a session open for over 90 min is due even with fresh keepalives', async () => {
+    const sid = randomUUID();
+    await owner.unsafe(
+      `INSERT INTO public.${SESSIONS} (id, clinic_id, encounter_id, created_by, started_at)
+       VALUES ($1, $2, $3, $4, now() - interval '91 minutes')`,
+      [sid, w.a.clinicId, w.a.encounterId, w.a.doctorId],
+    );
+    expect((await sweep(w.a.clinicId, sid, 'sweeper_idle'))[0]?.ok).toBe(true);
+  });
+
+  it('clinic_app still cannot write audit rows for others directly', async () => {
     const r = await asRole(app, asA(), (q) =>
       attempt(q, `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ($1, NULL, 'scribe.audio_wiped', 'x')`, [
         w.a.clinicId,

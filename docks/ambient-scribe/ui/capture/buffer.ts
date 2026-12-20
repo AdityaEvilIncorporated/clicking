@@ -30,6 +30,8 @@ export interface BufferedSession {
   uploadedSeqs: number[];
   /** Recorded milliseconds so far (for the timer after a reload). */
   elapsedMs: number;
+  /** Last sign of life (a recorded segment or a keepalive the server took). Absent in old rows. */
+  lastActivityAt?: number;
 }
 
 interface ChunkRow {
@@ -106,6 +108,7 @@ export async function openChunkBuffer(
         nextSeq: 0,
         uploadedSeqs: [],
         elapsedMs: 0,
+        lastActivityAt: now,
       };
       const tx = db.transaction(SESSIONS, 'readwrite');
       tx.objectStore(SESSIONS).put(row);

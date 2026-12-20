@@ -48,4 +48,5 @@ export const CONTROL_AUTH_URL = roleUrl('control', DB_ROLES.auth);
 export const CONTROL_SYNC_URL = roleUrl('control', DB_ROLES.sync);
 export const PATIENT_APP_URL = roleUrl('patient', DB_ROLES.app);
 export const PATIENT_OUTBOX_URL = roleUrl('patient', DB_ROLES.outbox);
+export const PATIENT_SCRIBE_SWEEPER_URL = roleUrl('patient', DB_ROLES.scribeSweeper);
 export const BYO_APP_URL = roleUrl('byo', DB_ROLES.app);

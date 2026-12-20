@@ -21,6 +21,11 @@ export interface ScribeTransport {
   putChunk(encounterId: string, sessionId: string, seq: number, bytes: Uint8Array): Promise<UploadOutcome>;
   finish(encounterId: string, sessionId: string, seqs: readonly number[]): Promise<FinishOutcome>;
   discard(encounterId: string, sessionId: string): Promise<boolean>;
+  /**
+   * Tells the server the session is still open (every 60 s, recording or paused), so the sweeper
+   * keeps its audio. 'closed': the server already wiped it; 'later': offline/5xx/no session yet.
+   */
+  keepalive(encounterId: string, sessionId: string): Promise<'ok' | 'closed' | 'later'>;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -103,6 +108,14 @@ export function createFetchTransport(
         return { ok: false, retry: true, status: res.status };
       }
       return { ok: false, retry: false, status: res.status, ...(await codeOf(res)) };
+    },
+
+    async keepalive(encounterId, sessionId) {
+      const res = await call(`/encounters/${encounterId}/sessions/${sessionId}/keepalive`, { method: 'POST' });
+      if (!res) return 'later';
+      await res.body?.cancel();
+      if (res.ok) return 'ok';
+      return res.status === 409 ? 'closed' : 'later';
     },
 
     async discard(encounterId, sessionId) {

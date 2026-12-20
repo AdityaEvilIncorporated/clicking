@@ -286,3 +286,11 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-059 manifest-lint vs a dock that must audit
 → `foreignInserts` refused `INSERT INTO audit_logs` in a dock migration, but the wipe sweeper's SECURITY DEFINER function has to write audit rows (A1.3). The lint now allows `audit_logs` inserts only inside a function body (`$$ … $$`); migrate-time inserts into any core table still fail (test in `tools/manifest-lint/checks.test.ts`).
+
+### L-060 A cron's SECURITY DEFINER hook must not be executable by clinic_app
+→ PR #26 first granted `dk_ambient_scribe_record_sweep` to clinic_app (the cron reused the request role), so any signed-in user of clinic A could mark clinic B's session wiped and write audit rows into B.
+→ Give the background job its own NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, no table grants, EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
+
+### L-061 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
+→ A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
+

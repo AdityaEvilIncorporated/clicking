@@ -1,15 +1,17 @@
-import { createSqlSweepAudit, runSweep } from '@clinic-os/dock-ambient-scribe/api';
+import { createSqlSweepAudit, runSweep, type SweepAudit } from '@clinic-os/dock-ambient-scribe/api';
 import { createGcsStorageFromEnv, type ObjectStorage } from '@clinic-os/station/storage';
-import { withRequestDbs, type WaitUntil } from './db';
+import { withRequestDb, type WaitUntil } from './db';
 import type { Env } from './env';
 
 /*
  * Workers Cron entry (wrangler.jsonc: "* * * * *"). Today it runs one job: the ambient-scribe
- * audio sweeper (T-020, AGENTS A1.3), which deletes consultation audio that outlived its
- * Finish by FINISH_GRACE_MS or went idle, and audits each wipe in that clinic's patient DB.
+ * audio sweeper (T-020, AGENTS A1.3), which deletes consultation audio 3 min after Finish or
+ * 4 min after the browser's last contact, and audits each wipe in the patient DB.
  *
- * Storage is required; the database is not: without it the sweeper still deletes the audio and
- * keeps a marker so the audit is written on a later run. Logs carry counts only, never ids.
+ * The audit login is SCRIBE_SWEEPER_DATABASE_URL (role clinic_scribe_sweeper: EXECUTE on
+ * dk_ambient_scribe_record_sweep only), never clinic_app. Storage is required; the database is
+ * not: without it the sweeper still deletes the audio and keeps a marker so the audit is written
+ * on a later run. Logs carry counts only, never ids.
  */
 
 export interface ScheduledDeps {
@@ -17,6 +19,8 @@ export interface ScheduledDeps {
   storage?: ObjectStorage;
   now?: () => number;
 }
+
+const noDatabase: SweepAudit = { recordSweep: () => Promise.reject(new Error('no database')) };
 
 export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: ScheduledDeps = {}) {
   let storage: ObjectStorage;
@@ -27,29 +31,21 @@ export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: S
     return null;
   }
   const now = deps.now ?? Date.now;
-  const urls = {
-    control: env.CONTROL_DATABASE_URL,
-    defaultPatient: env.DEFAULT_PATIENT_DATABASE_URL,
-    encryptionKey: env.CLINIC_DB_ENCRYPTION_KEY,
-  };
   try {
-    const result =
-      urls.control && urls.defaultPatient && urls.encryptionKey
-        ? await withRequestDbs(urls, ctx, ({ clinicDb }) =>
-            runSweep({
-              storage,
-              now,
-              audit: createSqlSweepAudit((clinicId) => clinicDb.getClinicDb(clinicId)),
-            }),
-          )
-        : await runSweep({
-            storage,
-            now,
-            audit: { recordSweep: () => Promise.reject(new Error('no database')) },
-          });
-    if (result.auditErrors > 0 || result.deferred > 0) {
+    const url = env.SCRIBE_SWEEPER_DATABASE_URL;
+    // Shared patient DB only. A clinic on its own patient DB has no sweeper login yet: its audio
+    // is still deleted, but the audit is refused there (no such session) — see the T-020 report.
+    const result = url
+      ? await withRequestDb(url, ctx, ({ db }) =>
+          runSweep({ storage, now, audit: createSqlSweepAudit(() => Promise.resolve(db)) }),
+        )
+      : await runSweep({ storage, now, audit: noDatabase });
+    if (result.deferred > 0) {
+      console.warn(`scribe sweeper: deferred=${result.deferred} due sessions to the next run`);
+    }
+    if (result.auditErrors > 0) {
       console.error(
-        `scribe sweeper: wiped=${result.wiped} objects=${result.objects} auditErrors=${result.auditErrors} deferred=${result.deferred}`,
+        `scribe sweeper: wiped=${result.wiped} objects=${result.objects} auditErrors=${result.auditErrors}`,
       );
     }
     return result;

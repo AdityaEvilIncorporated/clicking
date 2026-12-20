@@ -16,7 +16,7 @@ import {
   ExtractionUnavailableError,
   type ScribeExtractor,
 } from './extraction';
-import { bundleKey, finishedMarkerKey, isUuid } from './keys';
+import { aliveMarkerKey, bundleKey, finishedMarkerKey, isUuid, parseAudioKey, sessionPrefix } from './keys';
 import { createSqlRepo, type ExtractionState, type ScribeRepo, type WipeReason } from './repo';
 import { deleteSessionAudio } from './wipe';
 
@@ -26,6 +26,7 @@ import { deleteSessionAudio } from './wipe';
  *   POST   /encounters/:id/chunks              one ~10 s WebM/Opus chunk (raw body)
  *            headers X-Scribe-Session (uuid, from the browser), X-Scribe-Seq (0-9999)
  *   POST   /encounters/:id/finish              { sessionId, seqs } → extraction, then wipe
+ *   POST   /encounters/:id/sessions/:sessionId/keepalive  the browser still has it open (60 s)
  *   DELETE /encounters/:id/sessions/:sessionId  Discard: wipe now
  *
  * Audio is PHI (AGENTS A1.3): it is never logged, error bodies carry codes only, and it is gone
@@ -36,6 +37,11 @@ export const MAX_CHUNK_BYTES = 256 * 1024;
 export const MAX_SEQ = 9999;
 /** Sessions longer than this stop accepting audio (bundle stays under Vertex's inline limit). */
 export const MAX_SESSION_MS = 60 * 60_000;
+/**
+ * Keepalives stop extending a session's life after this (matches the SQL due rule): an open
+ * session's audio can't outlive its start by more than this + the sweeper's 5 minutes.
+ */
+export const MAX_OPEN_MS = 90 * 60_000;
 
 /** Worker bindings this dock reads (names as in .env.example). */
 export interface AmbientScribeEnv extends GcsEnv {
@@ -124,7 +130,10 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
         let frames: AudioFrame[] = [];
         if (row.objectKey) {
           const current = await storage.get(row.objectKey);
-          if (current) frames = decodeBundle(current.body);
+          // Gone: the sweeper wiped it (its DB audit may still be pending). Never start a new
+          // bundle with the earlier audio missing; the browser falls back instead.
+          if (!current) return 'closed' as const;
+          frames = decodeBundle(current.body);
         }
         frames = upsertFrame(frames, { seq, bytes });
         const key = bundleKey(clinicId, sessionId, deps.now());
@@ -196,6 +205,35 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       return c.json({ draft, wiped }, 200);
     });
 
+    r.post('/encounters/:id/sessions/:sessionId/keepalive', async (c) => {
+      const encounterId = c.req.param('id');
+      const sessionId = c.req.param('sessionId');
+      if (!isUuid(encounterId) || !isUuid(sessionId)) return fail(c, 400, 'invalid_request');
+      const storage = storageOr503(deps, c);
+      if (!storage) return fail(c, 503, 'storage_unavailable');
+      const repo = deps.repo(c);
+      const clinicId = c.get('clinic')?.clinicId ?? '';
+      const outcome = await repo.withSession(sessionId, {}, async (s) => {
+        const row = s.row;
+        if (!row || row.encounterId !== encounterId) return 'not_found' as const;
+        if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
+        if (deps.now() - row.startedAt.getTime() > MAX_OPEN_MS) return 'too_long' as const;
+        const at = deps.now();
+        // New marker first, then drop the older ones: there is always one for the sweeper to see.
+        const fresh = aliveMarkerKey(clinicId, sessionId, at);
+        await storage.put(fresh, '', { contentType: 'text/plain' });
+        for (const k of await storage.list(sessionPrefix(clinicId, sessionId))) {
+          if (k !== fresh && parseAudioKey(k)?.kind === 'alive') await storage.delete(k);
+        }
+        await s.touch();
+        return 'ok' as const;
+      });
+      if (outcome === 'not_found') return fail(c, 404, 'session_not_found');
+      if (outcome === 'closed') return fail(c, 409, 'session_closed');
+      if (outcome === 'too_long') return fail(c, 409, 'session_too_long');
+      return c.json({ ok: true }, 200);
+    });
+
     r.delete('/encounters/:id/sessions/:sessionId', async (c) => {
       const encounterId = c.req.param('id');
       const sessionId = c.req.param('sessionId');
@@ -251,7 +289,7 @@ export const api = createAmbientScribeApi();
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
 export const subscriptions: DockSubscriptions = {};
 
-export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS } from './wipe';
-export { createSqlSweepAudit, createMemoryScribeStore } from './repo';
+export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS, KEEPALIVE_MS } from './wipe';
+export { createSqlSweepAudit, createMemoryScribeStore, type SweepAudit } from './repo';
 export type { ScribeExtractor, ScribeExtractionInput, ScribeAudioChunk } from './extraction';
 export { createStubExtractor, ExtractionUnavailableError } from './extraction';

@@ -1,6 +1,6 @@
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { describe, expect, it } from 'vitest';
-import { AUDIO_ROOT, bundleKey, finishedMarkerKey, parseAudioKey } from '../api/keys';
+import { aliveMarkerKey, AUDIO_ROOT, bundleKey, finishedMarkerKey, parseAudioKey } from '../api/keys';
 import type { SweepAudit } from '../api/repo';
 import { FINISH_GRACE_MS, IDLE_MS, MAX_SESSIONS_PER_SWEEP, runSweep } from '../api/wipe';
 import { CLINIC_A, SESSION, finish, harness, putChunk } from './helpers';
@@ -69,6 +69,35 @@ describe('cron sweeper: the 5-minute wipe', () => {
     expect(r2).toMatchObject({ wiped: 1, objects: 1 });
     expect(calls).toEqual([{ sessionId: SESSION, reason: 'sweeper_finished', objects: 1 }]);
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+  });
+
+  it('wipes unfinished audio ≤ 5 min after the last upload (idle rule is 4 min + 1-min cron)', async () => {
+    expect(IDLE_MS + MIN).toBeLessThanOrEqual(5 * MIN);
+  });
+
+  it('an alive marker keeps an open session; it is swept 4 min after the last keepalive', async () => {
+    const storage = createMemoryStorage();
+    await storage.put(bundleKey(CLINIC_A, SESSION, T0), 'x');
+    await storage.put(aliveMarkerKey(CLINIC_A, SESSION, T0 + 10 * MIN), '');
+    const { audit, calls } = recordingAudit();
+    expect((await runSweep({ storage, audit, now: () => T0 + 10 * MIN + IDLE_MS - 1 })).pending).toBe(1);
+    await runSweep({ storage, audit, now: () => T0 + 10 * MIN + IDLE_MS });
+    expect(calls).toEqual([{ sessionId: SESSION, reason: 'sweeper_idle', objects: 1 }]);
+    expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+  });
+
+  it('when capped, wipes the oldest due sessions first', async () => {
+    const storage = createMemoryStorage();
+    const ids = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    // Written newest-first so list order (lexicographic by id) disagrees with age.
+    for (const [i, id] of ids.entries()) {
+      await storage.put(bundleKey(CLINIC_A, id, T0), 'x');
+      await storage.put(finishedMarkerKey(CLINIC_A, id, T0 - i * MIN), '');
+    }
+    const { audit, calls } = recordingAudit();
+    const r = await runSweep({ storage, audit, now: () => T0 + 10 * MIN, maxSessions: 2 });
+    expect(r).toMatchObject({ wiped: 2, deferred: 2 });
+    expect(calls.map((c) => c.sessionId)).toEqual([ids[3], ids[2]]);
   });
 
   it('keeps an active recording and wipes it once idle (abandoned tab)', async () => {
