@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@clinic-os/schemas": "workspace:*",
+    "@clinic-os/scribe": "workspace:*",
     "@clinic-os/station": "workspace:*",
     "zod": "4.6.7"
   },

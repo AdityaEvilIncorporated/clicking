@@ -274,6 +274,38 @@ export const clinicSyncState = pgTable('clinic_sync_state', {
   last_error: text('last_error'),
 });
 
+// ───────────── Per-clinic scribe gate (control 0007, T-021): counts only, no PHI ─────────────
+
+export const SCRIBE_EVAL_DATASETS = ['owner_clips', 'synthetic_gold'] as const;
+export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
+
+export const scribeEvalRuns = pgTable('scribe_eval_runs', {
+  id: id(),
+  clinic_id: clinicId(),
+  dataset: text('dataset', { enum: values(SCRIBE_EVAL_DATASETS) }).notNull(),
+  provider: text('provider').notNull(),
+  ai_mode: text('ai_mode', { enum: values(SCRIBE_AI_MODES) }).notNull(),
+  cases: integer('cases').notNull(),
+  tp: integer('tp').notNull(),
+  fp: integer('fp').notNull(),
+  fn: integer('fn').notNull(),
+  predicted_rows: integer('predicted_rows').notNull(),
+  hallucinated_rows: integer('hallucinated_rows').notNull(),
+  pipeline_version: text('pipeline_version').notNull(),
+  recorded_by: uuid('recorded_by').references(() => users.id),
+  recorded_at: tz('recorded_at').notNull().defaultNow(),
+});
+
+export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  live: boolean('live').notNull().default(false),
+  eval_run_id: uuid('eval_run_id').references(() => scribeEvalRuns.id),
+  changed_by: uuid('changed_by').references(() => users.id),
+  changed_at: tz('changed_at').notNull().defaultNow(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -293,4 +325,6 @@ export const controlTables = {
   usage_meters: usageMeters,
   feature_flags: featureFlags,
   clinic_sync_state: clinicSyncState,
+  scribe_eval_runs: scribeEvalRuns,
+  clinic_scribe_settings: clinicScribeSettings,
 } as const;
