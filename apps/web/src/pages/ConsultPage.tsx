@@ -223,6 +223,7 @@ function computeBlockedReason(
   rx: RxDraft,
   unconfirmedCount: number,
   missingOverrideAlerts: readonly { code: string }[],
+  unconfirmedRepeatedCount = 0,
 ): string | null {
   const parts: string[] = [];
   const missing = missingForApproval(rx);
@@ -247,6 +248,12 @@ function computeBlockedReason(
     } else {
       parts.push(`${missing.length} missing fields`);
     }
+  }
+
+  if (unconfirmedRepeatedCount > 0) {
+    parts.push(
+      `${unconfirmedRepeatedCount} repeated ${unconfirmedRepeatedCount === 1 ? 'dose' : 'doses'} to confirm`,
+    );
   }
 
   if (unconfirmedCount > 0) {
@@ -305,6 +312,9 @@ export function ConsultPage({
   );
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [confirmedUngrounded, setConfirmedUngrounded] = useState<Set<number>>(() => new Set());
+  const [unconfirmedRepeatedDoses, setUnconfirmedRepeatedDoses] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [savingDraft, setSavingDraft] = useState(false);
   const [approving, setApproving] = useState(false);
   const [approvedInfo, setApprovedInfo] = useState<ConsultApproveResponseDto | null>(null);
@@ -381,6 +391,7 @@ export function ConsultPage({
       setApprovedInfo(null);
       setOverrides({});
       setConfirmedUngrounded(new Set());
+      setUnconfirmedRepeatedDoses(new Set());
       setScribeFallbackNote(null);
       if (!ws) {
         const blank = emptyRxDraft();
@@ -532,8 +543,14 @@ export function ConsultPage({
   );
 
   const blockedReason = useMemo(
-    () => computeBlockedReason(rx, unconfirmedUngrounded.length, missingOverrideAlerts),
-    [rx, unconfirmedUngrounded.length, missingOverrideAlerts],
+    () =>
+      computeBlockedReason(
+        rx,
+        unconfirmedUngrounded.length,
+        missingOverrideAlerts,
+        unconfirmedRepeatedDoses.size,
+      ),
+    [rx, unconfirmedUngrounded.length, missingOverrideAlerts, unconfirmedRepeatedDoses.size],
   );
 
   const approveState: ApproveButtonState = useMemo(() => {
@@ -601,11 +618,17 @@ export function ConsultPage({
   }, [approveState, handleApprove, navigate]);
 
   const applyDraftObject = useCallback(
-    async (incomingRx: RxDraft, incomingAi: ScribeDraft | null, toastLabel?: string) => {
+    async (
+      incomingRx: RxDraft,
+      incomingAi: ScribeDraft | null,
+      toastLabel?: string,
+      repeatedConfirmIndexes?: ReadonlySet<number>,
+    ) => {
       setRx(incomingRx);
       setAiDraft(incomingAi);
       setApprovedInfo(null);
       setConfirmedUngrounded(new Set());
+      setUnconfirmedRepeatedDoses(repeatedConfirmIndexes ? new Set(repeatedConfirmIndexes) : new Set());
       setOverrides({});
       syncTextShadowsFromRx(incomingRx);
 
@@ -621,6 +644,24 @@ export function ConsultPage({
       if (toastLabel) showToast(toastLabel);
     },
     [activeEncounterId, showToast, syncTextShadowsFromRx],
+  );
+
+  const handleQuickDictateMerged = useCallback(
+    (ev: { draft: ScribeDraft; mergedRx: RxDraft }) => {
+      setScribeFallbackNote(null);
+      const parsedRx = RxDraftSchema.safeParse(ev.mergedRx);
+      const parsedDraft = ScribeDraftSchema.safeParse(ev.draft);
+      if (!parsedRx.success) return;
+      // Preserve any existing repeated-dose confirmation requirements on earlier rows.
+      const nextAi = parsedDraft.success ? parsedDraft.data : aiDraft;
+      void applyDraftObject(
+        parsedRx.data,
+        nextAi,
+        'Quick dictation merged into draft',
+        unconfirmedRepeatedDoses,
+      );
+    },
+    [aiDraft, applyDraftObject, unconfirmedRepeatedDoses],
   );
 
   const handleScribeDraft = useCallback(
@@ -652,34 +693,80 @@ export function ConsultPage({
   }, []);
 
   const handleRepeatLastRx = useCallback(
-    (pastRx: RxDraft) => {
-      const repeated: RxDraft = {
-        ...pastRx,
-        audio_quality: null,
-        chief_complaints: pastRx.chief_complaints.map((c) => ({
-          ...c,
-          source_quote: null,
-          confidence: null,
-        })),
-        diagnosis: pastRx.diagnosis.map((d) => ({
-          ...d,
-          source_quote: null,
-          confidence: null,
-        })),
-        investigations: pastRx.investigations.map((i) => ({ ...i, source_quote: null })),
-        advice: pastRx.advice.map((a) => ({ ...a, source_quote: null })),
-        prior_meds_mentioned_not_prescribed: [],
-        follow_up: pastRx.follow_up ? { ...pastRx.follow_up, source_quote: null } : null,
-        medications: pastRx.medications.map((m) => ({
-          ...m,
-          source_quote: null,
-          confidence: null,
-        })),
-      };
+    async (pastRx?: RxDraft) => {
       setShowMoreMenu(false);
-      void applyDraftObject(repeated, null, 'Copied previous prescription for review');
+      let repeated: RxDraft | null = null;
+      let confirmIndexes: number[] = [];
+
+      // If triggered without a specific history row and quick-dictate dock is enabled, prefer its API.
+      const canUseDockApi =
+        !pastRx &&
+        activeEncounterId !== null &&
+        (enabledDocks ?? liveDocks ?? []).includes('quick-dictate');
+
+      if (canUseDockApi) {
+        try {
+          const res = await globalThis.fetch(
+            `/api/d/quick-dictate/encounters/${encodeURIComponent(activeEncounterId)}/repeat-last`,
+            { method: 'POST', credentials: 'same-origin' },
+          );
+          if (res.ok) {
+            const body = (await res.json().catch(() => null)) as {
+              ok?: boolean;
+              draft?: unknown;
+              needs_confirm?: unknown;
+            } | null;
+            const parsed = RxDraftSchema.safeParse(body?.draft);
+            if (body?.ok && parsed.success) {
+              repeated = parsed.data;
+              confirmIndexes = Array.isArray(body.needs_confirm)
+                ? body.needs_confirm.filter((i): i is number => typeof i === 'number')
+                : parsed.data.medications.map((_, idx) => idx);
+            }
+          }
+        } catch {
+          // Fall back cleanly to workspace history below.
+        }
+      }
+
+      if (!repeated) {
+        const source = pastRx ?? workspace?.history[0]?.structured_rx;
+        if (!source) {
+          showToast('No previous approved prescription found');
+          return;
+        }
+        repeated = {
+          audio_quality: null,
+          chief_complaints: [],
+          diagnosis: source.diagnosis.map((d) => ({
+            ...d,
+            source_quote: null,
+            confidence: null,
+          })),
+          investigations: source.investigations.map((i) => ({ ...i, source_quote: null })),
+          advice: source.advice.map((a) => ({ ...a, source_quote: null })),
+          prior_meds_mentioned_not_prescribed: [],
+          follow_up: null,
+          medications: source.medications.map((m) => ({
+            ...m,
+            source_quote: null,
+            confidence: null,
+          })),
+        };
+        confirmIndexes = repeated.medications.map((_, idx) => idx);
+      }
+
+      const needsConfirm = new Set(confirmIndexes);
+      await applyDraftObject(
+        repeated,
+        null,
+        needsConfirm.size > 0
+          ? 'Copied previous Rx — tap each dose to confirm'
+          : 'Copied previous prescription for review',
+        needsConfirm,
+      );
     },
-    [applyDraftObject],
+    [activeEncounterId, applyDraftObject, enabledDocks, liveDocks, showToast, workspace?.history],
   );
 
   const handleApplyTemplate = (tpl: ConsultTemplate) => {
@@ -814,6 +901,14 @@ export function ConsultPage({
       medications: prev.medications.filter((_, i) => i !== index),
     }));
     setConfirmedUngrounded((prev) => {
+      const next = new Set<number>();
+      for (const idx of prev) {
+        if (idx < index) next.add(idx);
+        else if (idx > index) next.add(idx - 1);
+      }
+      return next;
+    });
+    setUnconfirmedRepeatedDoses((prev) => {
       const next = new Set<number>();
       for (const idx of prev) {
         if (idx < index) next.add(idx);
@@ -1115,6 +1210,8 @@ export function ConsultPage({
                     name="consult.dictate"
                     props={{
                       encounterId: workspace.encounter.id,
+                      currentDraft: rx,
+                      onMergedDraft: handleQuickDictateMerged,
                       onDraft: handleScribeDraft,
                     }}
                   />
@@ -1142,10 +1239,7 @@ export function ConsultPage({
                       <button
                         type="button"
                         disabled={workspace.history.length === 0}
-                        onClick={() => {
-                          const last = workspace.history[0];
-                          if (last) handleRepeatLastRx(last.structured_rx);
-                        }}
+                        onClick={() => void handleRepeatLastRx()}
                         className="w-full text-left px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container disabled:opacity-40 font-body text-body-sm text-light-on-surface inline-flex items-center gap-2"
                       >
                         <RotateCcw className="w-3.5 h-3.5 text-light-outline" aria-hidden="true" />
@@ -1290,6 +1384,7 @@ export function ConsultPage({
                 overrides={overrides}
                 confirmedUngrounded={confirmedUngrounded}
                 unconfirmedUngroundedIndexes={unconfirmedUngrounded}
+                unconfirmedRepeatedDoses={unconfirmedRepeatedDoses}
                 onChangeMedications={(nextMeds) => {
                   setApprovedInfo(null);
                   setOverrides((prev) => {
@@ -1305,6 +1400,13 @@ export function ConsultPage({
                   setConfirmedUngrounded((prev) => {
                     const next = new Set(prev);
                     next.add(idx);
+                    return next;
+                  });
+                }}
+                onConfirmRepeatedDose={(idx) => {
+                  setUnconfirmedRepeatedDoses((prev) => {
+                    const next = new Set(prev);
+                    next.delete(idx);
                     return next;
                   });
                 }}
@@ -1465,7 +1567,7 @@ export function ConsultPage({
             rx={rx}
             encounterDateIso={workspace.encounter.created_at}
             history={workspace.history}
-            onRepeatRx={handleRepeatLastRx}
+            onRepeatRx={(pastRx) => void handleRepeatLastRx(pastRx)}
           />
         </main>
       )}

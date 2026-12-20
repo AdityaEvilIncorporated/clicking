@@ -105,6 +105,8 @@ export function QuickDictateButton({
   const startedAtRef = useRef<number>(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const mountedRef = useRef(true);
+  const currentDraftRef = useRef<RxDraft | undefined>(currentDraft);
+  currentDraftRef.current = currentDraft;
 
   const stopTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -185,7 +187,7 @@ export function QuickDictateButton({
           return;
         }
 
-        const base = currentDraft ?? createEmptyRxDraft();
+        const base = currentDraftRef.current ?? createEmptyRxDraft();
         const mergedRx = mergeDictatedDraft(base, payload.draft);
         if (!mountedRef.current) return;
         setPhase('done');
@@ -200,7 +202,7 @@ export function QuickDictateButton({
         reportError('network_error');
       }
     },
-    [clampedMax, currentDraft, encounterId, fetcher, onMergedDraft, reportError],
+    [clampedMax, encounterId, fetcher, onMergedDraft, reportError],
   );
 
   const stopRecording = useCallback(() => {

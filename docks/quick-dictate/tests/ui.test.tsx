@@ -30,15 +30,19 @@ describe('quick-dictate ui', () => {
     expect(out).not.toContain('slot:');
   });
 
-  it('fills the consult.dictate slot only when enabled and renders nothing when disabled', async () => {
+  it('fills the consult.dictate slot with props when enabled and renders nothing when disabled', async () => {
     const enabledHtml = await renderNode(
       <DockProvider docks={[ui]} enabled={['quick-dictate']}>
-        <DockSlot name="consult.dictate" />
+        <DockSlot
+          name="consult.dictate"
+          props={{ encounterId: '00000000-0000-4000-8000-0000000020a1' }}
+        />
       </DockProvider>,
     );
     expect(enabledHtml).toContain('data-quick-dictate-slot');
     expect(enabledHtml).toContain('Quick Dictate');
     expect(enabledHtml).toContain('60s');
+    expect(enabledHtml).not.toContain('disabled=""');
     expect(enabledHtml).not.toContain('slot:');
 
     const disabledHtml = await renderNode(

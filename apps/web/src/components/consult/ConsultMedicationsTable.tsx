@@ -18,8 +18,11 @@ export interface ConsultMedicationsTableProps {
   overrides: Readonly<Record<string, string>>;
   confirmedUngrounded: ReadonlySet<number>;
   unconfirmedUngroundedIndexes: readonly number[];
+  /** Copied Repeat Last Rx medication indexes still awaiting doctor tap-to-confirm (T-023). */
+  unconfirmedRepeatedDoses?: ReadonlySet<number>;
   onChangeMedications: (next: RxDraftDrug[]) => void;
   onConfirmUngrounded: (index: number) => void;
+  onConfirmRepeatedDose?: (index: number) => void;
   onRemoveMedication: (index: number) => void;
   onSetOverride: (alertKey: string, reason: string) => void;
   onClearOverride: (alertKey: string) => void;
@@ -168,8 +171,10 @@ export function ConsultMedicationsTable({
   safetyAlerts,
   overrides,
   unconfirmedUngroundedIndexes,
+  unconfirmedRepeatedDoses,
   onChangeMedications,
   onConfirmUngrounded,
+  onConfirmRepeatedDose,
   onRemoveMedication,
   onSetOverride,
   onClearOverride,
@@ -246,6 +251,12 @@ export function ConsultMedicationsTable({
   const updateRow = (index: number, patch: Partial<RxDraftDrug>) => {
     const next = medications.map((m, idx) => (idx === index ? { ...m, ...patch } : m));
     onChangeMedications(next);
+    if (
+      unconfirmedRepeatedDoses?.has(index) &&
+      ('dose' in patch || 'frequency' in patch || 'duration' in patch)
+    ) {
+      onConfirmRepeatedDose?.(index);
+    }
   };
 
   const togglePopover = (id: PopoverId) => {
@@ -355,6 +366,7 @@ export function ConsultMedicationsTable({
               (review?.status === 'AMBER' || review?.flags.includes('LOW_MATCH')) &&
               !resolvedAmberKeys.has(amberKey);
             const isUnconfirmedUngrounded = unconfirmedSet.has(index);
+            const isUnconfirmedRepeated = unconfirmedRepeatedDoses?.has(index) ?? false;
             const rowAlerts = alertsByRow.get(index) ?? [];
             const candidates = review?.candidates ?? [];
 
@@ -762,6 +774,33 @@ export function ConsultMedicationsTable({
                     </button>
                   </td>
                 </tr>
+
+                {/* Repeated Rx tap-to-confirm dose prompt (T-023: never auto-approves) */}
+                {isUnconfirmedRepeated && (
+                  <tr className="bg-safety-amber-bg/50" data-repeated-dose-row={index}>
+                    <td colSpan={5} className="px-gutter-lg py-gutter-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                        <span className="font-body text-body-sm text-on-safety-amber-bg flex items-center gap-1.5">
+                          <AlertTriangle
+                            className="w-3.5 h-3.5 text-safety-amber shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Copied from previous Rx — tap to confirm dose before approval.</span>
+                        </span>
+                        <button
+                          type="button"
+                          data-confirm-repeated-dose={index}
+                          aria-label={`Confirm dose for ${displayName}`}
+                          onClick={() => onConfirmRepeatedDose?.(index)}
+                          className="min-h-[32px] px-gutter-md rounded border border-safety-amber/50 bg-light-surface text-on-safety-amber-bg hover:bg-safety-amber-bg font-label text-label-sm inline-flex items-center gap-1.5 transition-colors duration-state-change"
+                        >
+                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Confirm dose</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )}
 
                 {/* RED Ungrounded explicit Keep / Remove prompt */}
                 {isUnconfirmedUngrounded && (
