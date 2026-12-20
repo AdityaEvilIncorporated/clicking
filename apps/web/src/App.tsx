@@ -52,11 +52,12 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
   }
   if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
 
-  if (findDockRoute(webDocks, pathname)) {
+  const dockPath = is('/billing') ? '/fee-tally' : pathname;
+  if (findDockRoute(webDocks, dockPath)) {
     return (
       <DockProvider docks={webDocks} enabled={enabledDocks ?? devEnabledDocks()}>
         <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">
-          <StationShell path={pathname} />
+          <StationShell path={dockPath} />
         </div>
       </DockProvider>
     );
