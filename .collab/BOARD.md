@@ -13,9 +13,10 @@
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- T-028 — Integrations settings: no-code provider config + data mode — owner: AGY (claimed 2026-12-20 16:38 IST) — L — unblocked by T-009 (D-031)
+- (none)
 
 ## Review
+- T-028 — Integrations settings: no-code provider config + data mode — PR #36 — awaiting CI checks (incl. `dev-services` DB tests) — owner: AGY
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
