@@ -66,3 +66,4 @@
 2026-12-20 13:16 IST | HQ | T-020,T-029 | fix instructions → msgs/to-claude (reviewer pass required on #27); no-sign-in-on-preview/prod gap in STATUS, msg to owner (mail/OTP provider, T-028 shortlist)
 2026-12-20 14:20 IST | AGY | — | took orchestrator lease per owner instruction (expires 18:20 IST); notified HQ in msgs/to-claude
 2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
+2026-12-20 14:52 IST | AGY | T-011 | reception-queue dock (A3 front desk, DPDP consent, SSE + Redis Pub/Sub, capability fee toggle, E2E + RLS tests); PR opened to dev
