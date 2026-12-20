@@ -255,4 +255,34 @@ describe('rx-share-routes helpers (T-024)', () => {
     expect(expiredVerify.status).toBe(410);
     expect(((await expiredVerify.json()) as { code: string }).code).toBe('TOKEN_EXPIRED');
   });
+
+  it('rejects non-http/https publicOrigin schemes on POST /api/rx/:id/share', async () => {
+    const app = new Hono<{ Variables: SettingsRouteVariables }>();
+    app.use('/api/*', async (c, next) => {
+      c.set('session', {
+        user: { id: '00000000-0000-4000-8000-0000000000d1' },
+        activeClinicId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+        activeRole: 'doctor',
+      } as never);
+      c.set('storage', { kind: 'memory' } as never);
+      c.set('dbs', {
+        control: { db: {} } as never,
+        clinicDb: {} as never,
+        getDefaultPatientDb: () => ({}) as never,
+      });
+      await next();
+    });
+    registerRxShareRoutes(app);
+
+    const res = await app.request('/api/rx/00000000-0000-4000-8000-000000000002/share', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pdfBase64: 'JVBERi0xLjQK',
+        publicOrigin: 'javascript:alert(1)',
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
+  });
 });

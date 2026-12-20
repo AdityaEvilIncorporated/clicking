@@ -178,11 +178,12 @@ export function formatCardDate(iso: string | null, language: Language): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
+  const ist = new Date(d.getTime() + 330 * 60_000);
   const month =
     language === 'hi'
-      ? (MONTHS_HI[d.getUTCMonth()] ?? 'जनवरी')
-      : (MONTHS_EN[d.getUTCMonth()] ?? 'Jan');
-  return `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}`;
+      ? (MONTHS_HI[ist.getUTCMonth()] ?? 'जनवरी')
+      : (MONTHS_EN[ist.getUTCMonth()] ?? 'Jan');
+  return `${ist.getUTCDate()} ${month} ${ist.getUTCFullYear()}`;
 }
 
 export function formatPatientSummary(

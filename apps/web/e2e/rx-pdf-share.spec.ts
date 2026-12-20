@@ -108,7 +108,7 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
       status: 200,
       json: {
         ok: true,
-        queue: [
+        items: [
           {
             encounter_id: ENCOUNTER_ID,
             token_number: 14,

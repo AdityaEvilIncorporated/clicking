@@ -1,6 +1,6 @@
-import { Document, Image, Page, StyleSheet, Text, View, pdf } from '@react-pdf/renderer';
+import { Document, Image, Page, StyleSheet, Text, View, pdf, type TextProps } from '@react-pdf/renderer';
 import type { ReactElement } from 'react';
-import { ensurePdfDevanagariFont, pdfFontForText } from './fonts';
+import { ensurePdfDevanagariFont, splitPdfScriptRuns } from './fonts';
 import {
   computePageMarginsPt,
   formatDuration,
@@ -181,12 +181,45 @@ const styles = StyleSheet.create({
   },
 });
 
+type PdfTextStyle = TextProps['style'];
+
+function MixedText({
+  text,
+  language,
+  style,
+}: {
+  text: string;
+  language: 'en' | 'hi';
+  style?: PdfTextStyle;
+}): ReactElement {
+  const runs = splitPdfScriptRuns(text, language);
+  const firstRun = runs[0];
+  if (runs.length === 1 && firstRun) {
+    return (
+      <Text
+        style={
+          style ? [style, { fontFamily: firstRun.fontFamily }] : { fontFamily: firstRun.fontFamily }
+        }
+      >
+        {firstRun.text}
+      </Text>
+    );
+  }
+  return (
+    <Text {...(style ? { style } : {})}>
+      {runs.map((run, idx) => (
+        <Text key={`${idx}-${run.fontFamily}`} style={{ fontFamily: run.fontFamily }}>
+          {run.text}
+        </Text>
+      ))}
+    </Text>
+  );
+}
+
 export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const margins = computePageMarginsPt(input.letterhead);
   const labels = labelsForLanguage(input.language);
   const lang = input.language;
-
-  const txtFont = (text: string) => ({ fontFamily: pdfFontForText(text, lang) });
 
   const location = [input.clinic.address, input.clinic.city, input.clinic.state]
     .filter((v): v is string => Boolean(v && v.trim()))
@@ -194,6 +227,7 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, lang);
   const dateText = formatRxDate(input.issuedAt, lang);
   const followUpText = formatFollowUp(input.rx.follow_up, lang);
+  const patientHeader = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
 
   return (
     <Document
@@ -215,9 +249,11 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
       >
         {input.calibrationTest ? (
           <View style={styles.calibrationBar}>
-            <Text style={[styles.calibrationText, txtFont(labels.calibrationTitle)]}>
-              {labels.calibrationTitle} · {margins.paperSize} · {margins.mode}
-            </Text>
+            <MixedText
+              style={styles.calibrationText}
+              language={lang}
+              text={`${labels.calibrationTitle} · ${margins.paperSize} · ${margins.mode}`}
+            />
             <Text style={styles.calibrationText}>
               Top: {margins.topMm} mm | Bottom: {margins.bottomMm} mm | Left: {margins.leftMm} mm
             </Text>
@@ -227,77 +263,68 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
         {margins.showClinicHeader ? (
           <View style={styles.header}>
             <View style={{ maxWidth: '52%' }}>
-              <Text style={[styles.clinicName, txtFont(input.clinic.name)]}>
-                {input.clinic.name}
-              </Text>
+              <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
               {location ? (
-                <Text style={[styles.clinicSub, txtFont(location)]}>{location}</Text>
+                <MixedText style={styles.clinicSub} language={lang} text={location} />
               ) : null}
               {input.clinic.phone ? (
                 <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
               ) : null}
             </View>
             <View style={styles.doctorHeaderRight}>
-              <Text style={[styles.doctorHeaderName, txtFont(input.doctor.name)]}>
-                {input.doctor.name}
-              </Text>
+              <MixedText style={styles.doctorHeaderName} language={lang} text={input.doctor.name} />
               {input.doctor.qualifications?.length ? (
-                <Text style={styles.clinicSub}>{input.doctor.qualifications.join(', ')}</Text>
+                <MixedText
+                  style={styles.clinicSub}
+                  language={lang}
+                  text={input.doctor.qualifications.join(', ')}
+                />
               ) : null}
               {input.doctor.registrationNumber ? (
-                <Text style={[styles.clinicSub, txtFont(labels.regNo)]}>
-                  {labels.regNo} {input.doctor.registrationNumber}
-                </Text>
+                <MixedText
+                  style={styles.clinicSub}
+                  language={lang}
+                  text={`${labels.regNo} ${input.doctor.registrationNumber}`}
+                />
               ) : null}
             </View>
           </View>
         ) : null}
 
         <View style={styles.patientBar}>
-          <Text style={[styles.patientName, txtFont(input.patient.fullName)]}>
-            {input.patient.fullName}
-            {demo ? ` · ${demo}` : ''}
-          </Text>
+          <MixedText style={styles.patientName} language={lang} text={patientHeader} />
           {dateText ? (
-            <Text style={[styles.metaText, txtFont(`${labels.date}: ${dateText}`)]}>
-              {labels.date}: {dateText}
-            </Text>
+            <MixedText
+              style={styles.metaText}
+              language={lang}
+              text={`${labels.date}: ${dateText}`}
+            />
           ) : null}
         </View>
 
         {input.rx.chief_complaints.length > 0 ? (
           <View style={styles.clinicalBlock}>
-            <Text style={[styles.clinicalLabel, txtFont(labels.complaints)]}>
-              {labels.complaints}
-            </Text>
-            <Text
-              style={[
-                styles.clinicalValue,
-                txtFont(input.rx.chief_complaints.map((c) => c.text).join(', ')),
-              ]}
-            >
-              {input.rx.chief_complaints.map((c) => c.text).join(', ')}
-            </Text>
+            <MixedText style={styles.clinicalLabel} language={lang} text={labels.complaints} />
+            <MixedText
+              style={styles.clinicalValue}
+              language={lang}
+              text={input.rx.chief_complaints.map((c) => c.text).join(', ')}
+            />
           </View>
         ) : null}
 
         {input.rx.diagnosis.length > 0 ? (
           <View style={styles.clinicalBlock}>
-            <Text style={[styles.clinicalLabel, txtFont(labels.diagnosis)]}>
-              {labels.diagnosis}
-            </Text>
-            <Text
-              style={[
-                styles.clinicalValue,
-                txtFont(input.rx.diagnosis.map((d) => d.text).join(', ')),
-              ]}
-            >
-              {input.rx.diagnosis.map((d) => d.text).join(', ')}
-            </Text>
+            <MixedText style={styles.clinicalLabel} language={lang} text={labels.diagnosis} />
+            <MixedText
+              style={styles.clinicalValue}
+              language={lang}
+              text={input.rx.diagnosis.map((d) => d.text).join(', ')}
+            />
           </View>
         ) : null}
 
-        <Text style={[styles.rxHeading, txtFont(labels.rxHeading)]}>{labels.rxHeading}</Text>
+        <MixedText style={styles.rxHeading} language={lang} text={labels.rxHeading} />
 
         {input.rx.medications.map((med, idx) => {
           const primaryName = med.brand ?? med.generic_salt ?? '';
@@ -309,21 +336,21 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
           return (
             <View key={`${idx}-${primaryName}`} style={styles.medRow} wrap={false}>
               <View style={styles.medLeft}>
-                <Text style={[styles.medBrand, txtFont(primaryName)]}>
-                  {idx + 1}. {primaryName}
-                </Text>
+                <MixedText
+                  style={styles.medBrand}
+                  language={lang}
+                  text={`${idx + 1}. ${primaryName}`}
+                />
                 {med.brand && med.generic_salt ? (
-                  <Text style={[styles.medSalt, txtFont(med.generic_salt)]}>
-                    {med.generic_salt}
-                  </Text>
+                  <MixedText style={styles.medSalt} language={lang} text={med.generic_salt} />
                 ) : null}
               </View>
               <View style={styles.medRight}>
                 {topRight ? (
-                  <Text style={[styles.medSchedule, txtFont(topRight)]}>{topRight}</Text>
+                  <MixedText style={styles.medSchedule} language={lang} text={topRight} />
                 ) : null}
                 {bottomRight ? (
-                  <Text style={[styles.medTiming, txtFont(bottomRight)]}>{bottomRight}</Text>
+                  <MixedText style={styles.medTiming} language={lang} text={bottomRight} />
                 ) : null}
               </View>
             </View>
@@ -334,38 +361,30 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
           <View style={styles.sectionGroup}>
             {input.rx.investigations.length > 0 ? (
               <View style={styles.clinicalBlock}>
-                <Text style={[styles.clinicalLabel, txtFont(labels.tests)]}>{labels.tests}</Text>
-                <Text
-                  style={[
-                    styles.clinicalValue,
-                    txtFont(input.rx.investigations.map((t) => t.name).join(', ')),
-                  ]}
-                >
-                  {input.rx.investigations.map((t) => t.name).join(', ')}
-                </Text>
+                <MixedText style={styles.clinicalLabel} language={lang} text={labels.tests} />
+                <MixedText
+                  style={styles.clinicalValue}
+                  language={lang}
+                  text={input.rx.investigations.map((t) => t.name).join(', ')}
+                />
               </View>
             ) : null}
 
             {input.rx.advice.length > 0 ? (
               <View style={styles.clinicalBlock}>
-                <Text style={[styles.clinicalLabel, txtFont(labels.advice)]}>{labels.advice}</Text>
-                <Text
-                  style={[
-                    styles.clinicalValue,
-                    txtFont(input.rx.advice.map((a) => a.text).join('; ')),
-                  ]}
-                >
-                  {input.rx.advice.map((a) => a.text).join('; ')}
-                </Text>
+                <MixedText style={styles.clinicalLabel} language={lang} text={labels.advice} />
+                <MixedText
+                  style={styles.clinicalValue}
+                  language={lang}
+                  text={input.rx.advice.map((a) => a.text).join('; ')}
+                />
               </View>
             ) : null}
 
             {followUpText ? (
               <View style={styles.clinicalBlock}>
-                <Text style={[styles.clinicalLabel, txtFont(labels.followUp)]}>
-                  {labels.followUp}
-                </Text>
-                <Text style={[styles.clinicalValue, txtFont(followUpText)]}>{followUpText}</Text>
+                <MixedText style={styles.clinicalLabel} language={lang} text={labels.followUp} />
+                <MixedText style={styles.clinicalValue} language={lang} text={followUpText} />
               </View>
             ) : null}
           </View>
@@ -378,18 +397,16 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
             ) : (
               <View style={styles.signatureLine} />
             )}
-            <Text style={[styles.signatureName, txtFont(input.doctor.name)]}>
-              {input.doctor.name}
-            </Text>
+            <MixedText style={styles.signatureName} language={lang} text={input.doctor.name} />
             {input.doctor.registrationNumber ? (
-              <Text style={[styles.signatureMeta, txtFont(labels.regNo)]}>
-                {labels.regNo} {input.doctor.registrationNumber}
-              </Text>
+              <MixedText
+                style={styles.signatureMeta}
+                language={lang}
+                text={`${labels.regNo} ${input.doctor.registrationNumber}`}
+              />
             ) : null}
             {input.doctor.council ? (
-              <Text style={[styles.signatureMeta, txtFont(input.doctor.council)]}>
-                {input.doctor.council}
-              </Text>
+              <MixedText style={styles.signatureMeta} language={lang} text={input.doctor.council} />
             ) : null}
           </View>
         </View>

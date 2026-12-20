@@ -4,7 +4,9 @@ import {
   MM_TO_PT,
   buildRxPdfDocument,
   computePageMarginsPt,
+  ensurePdfDevanagariFont,
   extractRxPdfTextLines,
+  splitPdfScriptRuns,
   type RxPdfInput,
 } from './index';
 
@@ -160,10 +162,24 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     expect(preprintedLines[1]).toBe('Top: 45 mm | Bottom: 20 mm | Left: 18 mm');
   });
 
-  it('renders a valid binary PDF document with @react-pdf/renderer', async () => {
+  it('renders a valid binary PDF document with @react-pdf/renderer in English and Hindi', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
-    const buffer = await renderToBuffer(buildRxPdfDocument(BASE_INPUT) as any);
-    expect(buffer.byteLength).toBeGreaterThan(500);
-    expect(buffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+    const enBuffer = await renderToBuffer(buildRxPdfDocument(BASE_INPUT) as any);
+    expect(enBuffer.byteLength).toBeGreaterThan(500);
+    expect(enBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+
+    const runs = splitPdfScriptRuns('Ramesh Verma · 48 वर्ष / पुरुष', 'hi');
+    expect(runs).toEqual([
+      { text: 'Ramesh Verma · 48 ', fontFamily: 'Helvetica' },
+      { text: 'वर्ष', fontFamily: 'NotoSansDevanagari' },
+      { text: ' / ', fontFamily: 'Helvetica' },
+      { text: 'पुरुष', fontFamily: 'NotoSansDevanagari' },
+    ]);
+
+    await ensurePdfDevanagariFont();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
+    const hiBuffer = await renderToBuffer(buildRxPdfDocument({ ...BASE_INPUT, language: 'hi' }) as any);
+    expect(hiBuffer.byteLength).toBeGreaterThan(500);
+    expect(hiBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });
 });

@@ -80,9 +80,11 @@ const MONTHS_HI = [
 export function formatRxDate(iso: string | undefined, language: Language): string {
   const date = iso ? new Date(iso) : new Date();
   if (Number.isNaN(date.getTime())) return '';
-  const day = date.getUTCDate();
-  const monthIdx = date.getUTCMonth();
-  const year = date.getUTCFullYear();
+  // Format in IST (UTC+05:30) consistently across Node/Cloudflare Workers/browser locales.
+  const ist = new Date(date.getTime() + 330 * 60_000);
+  const day = ist.getUTCDate();
+  const monthIdx = ist.getUTCMonth();
+  const year = ist.getUTCFullYear();
   const month =
     language === 'hi' ? (MONTHS_HI[monthIdx] ?? 'जनवरी') : (MONTHS_EN[monthIdx] ?? 'Jan');
   return `${day} ${month} ${year}`;

@@ -38,13 +38,17 @@ const PBKDF2_ITERATIONS = 60_000;
 const PBKDF2_PREFIX = 'pbkdf2_sha256';
 
 const PinSchema = z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits');
+const HttpUrlSchema = z.url().refine((u) => {
+  const protocol = new URL(u).protocol;
+  return protocol === 'http:' || protocol === 'https:';
+}, 'Origin must use http or https');
 
 const ShareJsonSchema = z.strictObject({
   pdfBase64: z.string().min(8, 'PDF data is required'),
   language: LanguageSchema.optional().default('en'),
   pin: PinSchema.optional(),
   expiresInDays: z.number().int().min(1).max(90).optional().default(DEFAULT_SHARE_EXPIRY_DAYS),
-  publicOrigin: z.url().optional(),
+  publicOrigin: HttpUrlSchema.optional(),
 });
 
 const VerifyPinSchema = z.strictObject({
@@ -410,7 +414,7 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           expiresInDays = z.coerce.number().int().min(1).max(90).parse(body['expiresInDays']);
         }
         if (typeof body['publicOrigin'] === 'string' && body['publicOrigin'].length > 0) {
-          publicOrigin = z.url().parse(body['publicOrigin']);
+          publicOrigin = HttpUrlSchema.parse(body['publicOrigin']);
         }
       } else if (contentType.includes('application/pdf')) {
         pdfBytes = toOwnedBytes(new Uint8Array(await c.req.arrayBuffer()));

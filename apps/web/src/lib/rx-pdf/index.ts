@@ -13,7 +13,8 @@ export {
   formatRxDate,
   labelsForLanguage,
 } from './format';
-export { ensurePdfDevanagariFont, pdfFontForText } from './fonts';
+export { ensurePdfDevanagariFont, pdfFontForText, splitPdfScriptRuns } from './fonts';
+export type { PdfScriptRun } from './fonts';
 export type {
   ResolvedPdfMargins,
   RxPdfClinicInfo,
