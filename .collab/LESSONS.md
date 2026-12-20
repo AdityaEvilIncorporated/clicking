@@ -215,3 +215,23 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
 → `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
 → TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
+
+### L-045 Workers Free allows 50 subrequests per invocation: one storage object per audio chunk doesn't fit
+→ A 10-minute consult is ~60 ten-second chunks. Deleting them one by one (GCS has no batch call in our `ObjectStorage` port) would need 60+ subrequests in the Finish request or the cron run, over the Free plan's 50 (DB sockets, the GCS token and location check count too).
+→ T-020 keeps ONE bundle object per capture session (`scribe-audio/<clinic>/<session>/a-<ms>.bin`, our own framed format of standalone WebM chunks). A chunk upload = get + put + delete-old; Finish = get + delete; the sweeper = 1 list + ~2 calls per session, capped at 15 sessions per run.
+→ Before designing a per-item loop of outbound calls in a Worker (storage, AI, webhooks), count subrequests per invocation against 50.
+
+### L-046 MediaRecorder `start(timeslice)` chunks are not standalone files
+→ Only the first timeslice blob carries the WebM header; later ones are fragments of one stream. Dropping a "silent" middle chunk (VAD) or sending chunks separately breaks decoding.
+→ Restart the MediaRecorder per segment (stop → new recorder on the same stream) so each 10 s chunk is a complete WebM/Opus file; the gap is a few ms. `ui/capture/recorder.ts` starts the next recorder before stopping the old one.
+
+### L-047 Playwright: `test.use({ launchOptions })` can't go inside `test.describe`
+→ "Cannot use({ launchOptions }) in a describe group, because it forces a new worker." Fake-microphone flags (`--use-fake-device-for-media-stream`, `--use-file-for-fake-audio-capture=<wav>`) are launch options.
+→ One spec file per launch configuration with a top-level `test.use`, shared helpers in a non-spec module (`apps/web/e2e/scribe-harness.ts`). Workspace packages imported by a spec must be dependencies of that app (apps/web has no `hono`; the dock exports `@clinic-os/dock-ambient-scribe/testing` instead).
+
+### L-048 Adding an `mvp`-tier dock changes `GET /api/docks` for the test clinics
+→ The test world's plan includes the mvp docks, so `apps/api` DB tests that expected `enabled: []` with the real registry failed once ambient-scribe was registered.
+→ Assert on the dock under test (`hello-dock` on/off) and list plan docks explicitly; expect this whenever `pnpm dock:new <id> --tier mvp` lands.
+
+### L-049 manifest-lint vs a dock that must audit
+→ `foreignInserts` refused `INSERT INTO audit_logs` in a dock migration, but the wipe sweeper's SECURITY DEFINER function has to write audit rows (A1.3). The lint now allows `audit_logs` inserts only inside a function body (`$$ … $$`); migrate-time inserts into any core table still fail (test in `tools/manifest-lint/checks.test.ts`).

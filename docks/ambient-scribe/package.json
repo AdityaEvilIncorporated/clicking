@@ -6,7 +6,8 @@
   "exports": {
     "./manifest": "./manifest.ts",
     "./api": "./api/index.ts",
-    "./ui": "./ui/index.ts"
+    "./ui": "./ui/index.ts",
+    "./testing": "./api/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -17,6 +18,7 @@
     "@clinic-os/station": "workspace:*",
     "@clinic-os/ui": "workspace:*",
     "@ricky0123/vad-web": "0.0.31",
+    "hono": "5.0.3",
     "onnxruntime-web": "1.31.1",
     "react": "19.3.1",
     "zod": "4.6.7"
@@ -28,7 +30,6 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "fake-indexeddb": "6.2.9",
-    "hono": "5.0.3",
     "react-dom": "19.3.1"
   }
 }

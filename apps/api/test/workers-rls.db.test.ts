@@ -142,7 +142,8 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
     });
     const listA = await fetch(`${base}/app/api/docks`, as(w.a.ownerId, w.a.clinicId));
     expect(listA.status).toBe(200);
-    expect(((await listA.json()) as { enabled: string[] }).enabled).toEqual([]);
+    // ambient-scribe (tier mvp, T-020) comes with the test clinic's plan; hello-dock is off.
+    expect(((await listA.json()) as { enabled: string[] }).enabled).toEqual(['ambient-scribe']);
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(403);
@@ -150,7 +151,7 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
                     VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
     // No refreshMirror here on purpose: the request's freshness check must pick up the change.
     const listOn = await fetch(`${base}/app/api/docks`, as(w.a.ownerId, w.a.clinicId));
-    expect(((await listOn.json()) as { enabled: string[] }).enabled).toEqual(['hello-dock']);
+    expect(((await listOn.json()) as { enabled: string[] }).enabled.sort()).toEqual(['ambient-scribe', 'hello-dock']);
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(200);
