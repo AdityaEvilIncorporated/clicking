@@ -13,6 +13,8 @@
   "placement": { "region": "aws:ap-south-1" },
   "workers_dev": false,
   "observability": { "enabled": true },
+  // Every minute: the ambient-scribe audio sweeper (T-020; audio gone <= 5 min after Finish).
+  "triggers": { "crons": ["* * * * *"] },
   // SQLite-backed Durable Objects work on the Workers Free Tier (T-016, D-022).
   "durable_objects": {
     "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],
@@ -23,6 +25,7 @@
       "name": "clinic-os-api-preview",
       "placement": { "region": "aws:ap-south-1" },
       "workers_dev": true,
+      "triggers": { "crons": ["* * * * *"] },
       "durable_objects": {
         "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],
       },

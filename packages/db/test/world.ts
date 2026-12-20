@@ -47,6 +47,8 @@ export interface Stack {
   byoApp: Sql;
   auth: Sql;
   outbox: Sql;
+  /** Patient DB as clinic_storage_sweeper (the T-020 audio sweeper cron's login). */
+  storageSweeper: Sql;
   sync: Sql;
   /** The owner / clinic_app connection of a patient target. */
   owner(target: PatientTarget): Sql;
@@ -73,6 +75,7 @@ export function openStack(): Stack {
     byoApp: conn(BYO_APP_URL),
     auth: conn(CONTROL_AUTH_URL, 1),
     outbox: conn(PATIENT_OUTBOX_URL),
+    storageSweeper: conn(PATIENT_SWEEPER_URL, 1),
     sync: conn(CONTROL_SYNC_URL, 1),
   };
   const ormUrls: Record<OrmName, string> = {

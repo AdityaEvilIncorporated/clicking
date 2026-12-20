@@ -69,6 +69,15 @@ describe('manifest-lint checks', () => {
     expect(foreignInserts('INSERT INTO plan_docks VALUES (1);', 'dk_a_', 'a')).toHaveLength(1);
   });
 
+  it('allows audit_logs inserts only inside a function body (runtime audit, T-020)', () => {
+    const fn = `CREATE FUNCTION public.dk_a_f() RETURNS void LANGUAGE plpgsql AS $$
+      BEGIN INSERT INTO public.audit_logs (action) VALUES ('a.b'); END $$;`;
+    expect(foreignInserts(fn, 'dk_a_', 'a')).toEqual([]);
+    expect(foreignInserts("INSERT INTO audit_logs (action) VALUES ('a.b');", 'dk_a_', 'a')).toHaveLength(1);
+    const other = 'CREATE FUNCTION f() RETURNS void AS $fn$ INSERT INTO patients VALUES (1) $fn$;';
+    expect(foreignInserts(other, 'dk_a_', 'a')).toHaveLength(1);
+  });
+
   it('keeps the docks catalogue row in db/catalog.sql (control plane), dk_ tables in migrations (T-018)', () => {
     const catalog = readFileSync(
       new URL('../../docks/hello-dock/db/catalog.sql', import.meta.url),

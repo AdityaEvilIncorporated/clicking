@@ -9,6 +9,12 @@ export interface Env {
   CONTROL_DATABASE_URL?: string;
   /** The shared Mumbai patient DB, clinic_app role. Clinics with their own DB override it. */
   DEFAULT_PATIENT_DATABASE_URL?: string;
+  /**
+   * The shared patient DB as clinic_storage_sweeper (T-020 cron, T-029 role): lists/deletes raw
+   * audio in the Postgres storage fallback (never reads it) and audits wipes through
+   * dk_ambient_scribe_record_sweep. Never clinic_app.
+   */
+  STORAGE_SWEEPER_DATABASE_URL?: string;
   /** base64 32-byte key: decrypts clinics' own patient DB URLs and signs mirror refreshes. */
   CLINIC_DB_ENCRYPTION_KEY?: string;
   /** Control plane as the clinic_auth role: Better Auth's tables only (T-009). */

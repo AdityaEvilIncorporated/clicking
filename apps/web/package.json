@@ -10,6 +10,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clinic-os/dock-ambient-scribe": "workspace:*",
     "@clinic-os/dock-fee-tally": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
     "@clinic-os/dock-reception-queue": "workspace:*",

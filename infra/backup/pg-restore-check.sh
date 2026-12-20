@@ -61,7 +61,7 @@ tq() { pg sh -c 'exec psql -v ON_ERROR_STOP=1 -qtA --dbname="$TARGET_URL" -c "$1
 # the restore.
 pg pg_restore --list "$dump" < /dev/null | awk -F'; ' '/^[0-9]+;/ && $2 !~ / $/ { n=split($2, f, " "); print f[n] }' > "$work/owners"
 root="$here/../.."
-grep -rhoE 'CREATE ROLE [a-z_][a-z0-9_]*' "$root/packages/db/migrations" "$root"/docks/*/migrations 2>/dev/null \
+grep -rhoE 'CREATE ROLE [a-z_][a-z0-9_]*' "$root/packages/db/migrations" "$root"/docks/*/db/migrations 2>/dev/null \
   | awk '{print $3}' >> "$work/owners" || true
 grep -qx clinic_app "$work/owners" || { echo "restore check: no roles found in migrations" >&2; exit 1; }
 sort -u "$work/owners" | grep -vE '^(postgres|-|pg_.*)$' > "$work/roles" || true

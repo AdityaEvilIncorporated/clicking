@@ -45,6 +45,7 @@ import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config'
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
+import { runScheduled } from './cron';
 import type { Env } from './env';
 import { registerPatientRoutes } from './patient-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
@@ -404,13 +405,15 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   app.all('/api/*', async (c) => {
     const clinic = c.get('clinic');
     const role = c.get('role');
-    if (opts.entitlements) return dockApp(clinic, role, opts.entitlements).fetch(c.req.raw);
+    // Dock handlers see the Worker bindings (c.env) and executionCtx of the outer request, e.g.
+    // ambient-scribe's GCS_BUCKET / AI_MODE (T-020). Bindings never include patient data.
+    const ctx = waitUntilOf(c);
+    const forward = (sub: Hono<DockEnv>) =>
+      sub.fetch(c.req.raw, c.env, ctx as unknown as Parameters<Hono['fetch']>[2]);
+    if (opts.entitlements) return forward(dockApp(clinic, role, opts.entitlements));
     const dbs = c.get('dbs');
-    if (!dbs)
-      return dockApp(clinic, role, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
-    return dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(
-      c.req.raw,
-    );
+    if (!dbs) return forward(dockApp(clinic, role, createStaticEntitlements({ enabled: [] })));
+    return forward(dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb));
   });
   return app;
 }
@@ -422,6 +425,18 @@ function authUrlOf(opts: CreateAppOptions, env: Env | undefined): Pick<Env, 'AUT
 
 export const app = createApp();
 
-export default app;
+/**
+ * The Worker module: fetch = the Hono app, scheduled = Workers Cron (wrangler.jsonc `triggers`).
+ * The every-minute cron runs the ambient-scribe audio sweeper (T-020, AGENTS A1.3).
+ */
+const worker = {
+  fetch: app.fetch,
+  scheduled(_controller: unknown, env: Env, ctx: WaitUntil): void {
+    ctx.waitUntil(runScheduled(env, ctx));
+  },
+};
+
+export default worker;
 export type { Env } from './env';
+export { runScheduled } from './cron';
 export { withRequestDb, withRequestDbs } from './db';

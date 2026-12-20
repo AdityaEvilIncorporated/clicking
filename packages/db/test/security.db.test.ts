@@ -51,9 +51,14 @@ describe('role attributes (both servers)', () => {
     }
   });
 
-  it('patient: clinic_app, clinic_outbox, clinic_security likewise', async () => {
-    const roles = await roleRows(s.patient, [DB_ROLES.app, DB_ROLES.outbox, DB_ROLES.security]);
-    expect(roles).toHaveLength(3);
+  it('patient: clinic_app, clinic_outbox, clinic_storage_sweeper, clinic_security likewise', async () => {
+    const roles = await roleRows(s.patient, [
+      DB_ROLES.app,
+      DB_ROLES.outbox,
+      DB_ROLES.storageSweeper,
+      DB_ROLES.security,
+    ]);
+    expect(roles).toHaveLength(4);
     for (const r of roles) {
       expect(r, r.rolname).toMatchObject({
         rolsuper: false,

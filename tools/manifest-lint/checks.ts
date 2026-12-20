@@ -47,14 +47,25 @@ export function foreignTableChanges(sql: string, prefix: string): string[] {
   return out;
 }
 
-/** INSERTs into tables outside the namespace, except the dock's own catalogue row in `docks`. */
+/** Function bodies (`$$ … $$` or `$tag$ … $tag$`): runtime code, not migrate-time writes. */
+const FUNCTION_BODY = /(\$[a-z_]*\$)[\s\S]*?\1/gi;
+
+/**
+ * INSERTs into tables outside the namespace, except the dock's own catalogue row in `docks`.
+ * One runtime exception: a function body may append to `audit_logs` (docks must audit, e.g. the
+ * ambient-scribe sweeper's wipe rows, AGENTS A1.3). Migrate-time inserts into it still fail.
+ */
 export function foreignInserts(sql: string, prefix: string, dockId: string): string[] {
   const out: string[] = [];
   const re = /\binsert\s+into\s+(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?([^;]*)/gi;
-  for (const m of stripSqlComments(sql).matchAll(re)) {
+  const text = stripSqlComments(sql);
+  const bodies = [...text.matchAll(FUNCTION_BODY)].map((m) => [m.index, m.index + m[0].length]);
+  for (const m of text.matchAll(re)) {
     const table = (m[1] ?? '').toLowerCase();
     if (table.startsWith(prefix)) continue;
     if (table === 'docks' && (m[2] ?? '').includes(`'${dockId}'`)) continue;
+    const inBody = bodies.some(([a = 0, b = 0]) => m.index >= a && m.index < b);
+    if (table === 'audit_logs' && inBody) continue;
     out.push(`INSERT INTO ${table}`);
   }
   return out;
