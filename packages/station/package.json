@@ -11,7 +11,8 @@
     "./realtime": "./src/realtime/index.ts",
     "./ai": "./src/ai/index.ts",
     "./egress": "./src/egress/index.ts",
-    "./auth": "./src/auth/index.ts"
+    "./auth": "./src/auth/index.ts",
+    "./integrations": "./src/integrations/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

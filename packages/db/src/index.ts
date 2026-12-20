@@ -23,10 +23,15 @@ export { createDb, withClinic, withUser } from './client';
 export type { ClinicContext, Db, DbHandle, Schema, Tx, UserContext } from './client';
 export {
   ClinicDbCryptoError,
+  decryptIntegrationSecrets,
   decryptPatientDbUrl,
+  deriveIntegrationsKey,
+  encryptIntegrationSecrets,
   encryptPatientDbUrl,
   importClinicDbKeys,
+  maskSecretValue,
   type ClinicDbKeys,
+  type IntegrationCryptoKey,
 } from './crypto';
 export {
   applyMirrorSnapshot,

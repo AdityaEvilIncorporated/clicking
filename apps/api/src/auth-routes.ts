@@ -34,6 +34,8 @@ export interface AuthRouteVariables {
   session?: AuthenticatedContext | null;
   /** Present only when AUTH_OTP_PROVIDER=test (never production/preview). */
   testInbox?: TestOtpInbox;
+  /** Set by index.ts when the resolved email OTP provider (env or DB config) is ready. */
+  emailOtpConfigured?: boolean;
 }
 
 type C = Context<{ Variables: AuthRouteVariables }>;
@@ -128,12 +130,11 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
   r.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const auth = c.get('betterAuth');
     if (!auth) return fail(c, 503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not available');
-    // No mail transport yet (production until a Mumbai mail API is chosen): say so instead of
-    // letting Better Auth store a code that can never arrive.
-    if (
-      c.req.path.endsWith('/send-verification-otp') &&
-      c.get('authConfig')?.otpProvider !== 'test'
-    ) {
+    // No mail transport yet (unless configured via DB integrations or test inbox): say so instead
+    // of letting Better Auth store a code that can never arrive.
+    const otpReady =
+      c.get('emailOtpConfigured') ?? c.get('authConfig')?.otpProvider === 'test';
+    if (c.req.path.endsWith('/send-verification-otp') && !otpReady) {
       return fail(c, 503, 'OTP_NOT_CONFIGURED', 'Sign-in codes cannot be sent yet');
     }
     try {

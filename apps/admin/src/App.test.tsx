@@ -5,6 +5,7 @@ import type {
   AdminClinicDetail,
   AdminClinicListItem,
   AdminDockRequestItem,
+  AdminIntegrationsResponse,
   AdminOverviewResponse,
 } from './lib/admin-api';
 
@@ -188,5 +189,83 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('Approve Included');
     expect(html).toContain('Grant 14-Day Trial');
     expect(html).toContain('Decline');
+  });
+
+  it('renders B6 System & Integrations with write-only secret hints and Real Mode guard', () => {
+    const integrations: AdminIntegrationsResponse = {
+      ok: true,
+      data_mode: 'synthetic',
+      real_mode_confirmed_at: null,
+      real_mode_eligible: {
+        ok: false,
+        checks: {
+          india_ai_configured: false,
+          india_ai_tested: false,
+          scribe_eval_passed: false,
+          no_synthetic_providers: true,
+        },
+        reasons: ['Configure an India-only AI provider (vertex or azure_bedrock)'],
+      },
+      catalog: [
+        {
+          kind: 'ai',
+          providerId: 'gemini_dev',
+          label: 'Google AI Studio (gemini-2.5-flash)',
+          description: 'Synthetic only',
+          residency: 'synthetic_only',
+          allowedInRealMode: false,
+          fields: [
+            {
+              name: 'modelId',
+              label: 'Model ID',
+              type: 'text',
+              required: true,
+              secret: false,
+              defaultValue: 'gemini-2.5-flash',
+            },
+            {
+              name: 'apiKey',
+              label: 'AI Studio API Key',
+              type: 'password',
+              required: true,
+              secret: true,
+            },
+          ],
+        },
+      ],
+      configs: [
+        {
+          kind: 'ai',
+          provider_id: 'gemini_dev',
+          enabled: true,
+          settings: { modelId: 'gemini-2.5-flash' },
+          secret_hints: { apiKey: '…9876' },
+          has_secret: true,
+          version: 2,
+          updated_at: '2026-12-20T11:00:00Z',
+        },
+      ],
+      resolved: {
+        ai: { provider_id: 'gemini_dev', source: 'config' },
+        storage: { provider_id: 'memory', source: 'default' },
+        realtime: { provider_id: 'postgres', source: 'default' },
+        whatsapp: { provider_id: 'wa_me', source: 'default' },
+        email: { provider_id: 'dev_display', source: 'default' },
+      },
+      audit: [],
+    };
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={integrations}
+      />,
+    );
+    expect(html).toContain('System, AI Ops &amp; Integrations');
+    expect(html).toContain('Data Mode &amp; India Residency Gate');
+    expect(html).toContain('set · …9876');
+    expect(html).toContain('AI Scribe Pipeline');
+    expect(html).toContain('Email OTP');
+    expect(html).not.toContain('material-symbols-outlined');
   });
 });
