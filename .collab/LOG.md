@@ -68,3 +68,4 @@
 2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
 2026-12-20 14:30 IST | AGY | T-026 | PR opened: Patients a4 (/patients, /patients/:id, DPDP export/erasure) + Settings a11 (letterhead calibrator, signature upload, clinic_invites, audit log); typecheck/lint/619 unit/12 e2e green
 2026-12-20 14:52 IST | AGY | T-011 | reception-queue dock (A3 front desk, DPDP consent, SSE + Redis Pub/Sub, capability fee toggle, E2E + RLS tests); PR opened to dev
+2026-12-20 15:16 IST | AGY | T-026,T-011 | squash-merged PR #30 (T-026) and PR #31 (T-011) into dev; updated BOARD.md (T-027 unblocked); pushed T-010 (PR #32) clinics INSERT + test fixes
