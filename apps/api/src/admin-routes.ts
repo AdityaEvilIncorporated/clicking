@@ -439,24 +439,21 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
       const input = OnboardClinicSchema.parse(raw);
 
       const created = await withUser(control, { userId }, async (tx) => {
-        const [clinic] = await tx
-          .insert(clinics)
-          .values({
-            name: input.name,
-            slug: makeSlug(input.name),
-            city: input.city ?? null,
-            state: input.state ?? null,
-            data_region: input.data_region,
-          })
-          .returning({
-            id: clinics.id,
-            name: clinics.name,
-            slug: clinics.slug,
-            city: clinics.city,
-            state: clinics.state,
-            data_region: clinics.data_region,
-            created_at: clinics.created_at,
-          });
+        // Explicit column list respects 0003_rls.sql column-level INSERT grants (excludes patient_db_*; see L-046).
+        const clinicRows = (await tx.execute(sql`
+          INSERT INTO public.clinics (name, slug, city, state, data_region)
+          VALUES (${input.name}, ${makeSlug(input.name)}, ${input.city ?? null}, ${input.state ?? null}, ${input.data_region})
+          RETURNING id, name, slug, city, state, data_region, created_at
+        `)) as unknown as Array<{
+          id: string;
+          name: string;
+          slug: string;
+          city: string | null;
+          state: string | null;
+          data_region: string;
+          created_at: string;
+        }>;
+        const clinic = clinicRows[0];
         if (!clinic) throw new Error('clinic insert returned no row');
 
         const selectedPlan = input.plan_id

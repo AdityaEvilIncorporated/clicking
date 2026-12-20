@@ -2,7 +2,9 @@
 // manifest-lint fails CI if this file is out of date with docks/.
 import type { DockUi } from '@clinic-os/dock-sdk/react';
 import { ui as d0u } from '@clinic-os/dock-hello-dock/ui';
+import { ui as d1u } from '@clinic-os/dock-reception-queue/ui';
 
 export const webDocks: readonly DockUi[] = [
   d0u,
+  d1u,
 ];

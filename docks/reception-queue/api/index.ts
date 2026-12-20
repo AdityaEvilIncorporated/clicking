@@ -1,0 +1,802 @@
+import {
+  checkMeter,
+  clinicTx,
+  defineDockApi,
+  publish,
+  requireRole,
+  sql,
+  type CapabilityRegistry,
+  type DockEnv,
+  type DockSubscriptions,
+} from '@clinic-os/dock-sdk/server';
+import type { Context } from 'hono';
+import { manifest, settings } from '../manifest';
+import {
+  createQueueRealtimeHub,
+  createQueueSseResponse,
+  resolveRedisFromEnv,
+  type QueueRealtimeHub,
+} from './realtime';
+import {
+  CallNextInputSchema,
+  CheckInInputSchema,
+  isRecordingConsentGranted,
+  normalizePatientPhone,
+  ReorderQueueInputSchema,
+  UpdateFeeInputSchema,
+} from './schemas';
+
+export interface ReceptionApiOptions {
+  /** Override realtime hub for isolated tests. */
+  realtimeHub?: QueueRealtimeHub;
+  /** Optional capability registry for optional `payments.record` delegation. */
+  capabilities?: CapabilityRegistry;
+  /** Optional enabled docks set used with `capabilities`. */
+  enabledDocks?: ReadonlySet<string>;
+}
+
+interface PatientSearchRow {
+  [key: string]: unknown;
+  id: string;
+  phone: string;
+  full_name: string;
+  age_years: number | null;
+  sex: 'male' | 'female' | 'other' | null;
+  allergies: unknown;
+  ambient_consent_granted: boolean | null;
+  whatsapp_consent_granted: boolean | null;
+  consent_language: 'en' | 'hi' | null;
+}
+
+interface QueueRow {
+  [key: string]: unknown;
+  encounter_id: string;
+  patient_id: string;
+  doctor_id: string | null;
+  token_number: number;
+  status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+  queue_position: number | null;
+  vitals: Record<string, unknown>;
+  created_at: string;
+  patient_name: string;
+  patient_age_years: number | null;
+  patient_sex: 'male' | 'female' | 'other' | null;
+  patient_phone: string;
+  allergies: unknown;
+  fee_status: 'upi' | 'cash' | 'due' | null;
+  fee_amount_paise: number | null;
+  consent_ambient: boolean | null;
+  consent_whatsapp: boolean | null;
+  consent_language: 'en' | 'hi' | null;
+}
+
+interface PrintTrayRow {
+  [key: string]: unknown;
+  prescription_id: string;
+  encounter_id: string;
+  patient_id: string;
+  patient_name: string;
+  patient_age_years: number | null;
+  patient_sex: 'male' | 'female' | 'other' | null;
+  patient_phone: string;
+  approved_at: string;
+  medication_count: number;
+  tray_status: 'ready' | 'printed' | null;
+  printed_at: string | null;
+  whatsapp_sent_at: string | null;
+  whatsapp_consent_granted: boolean | null;
+  structured_rx: Record<string, unknown>;
+}
+
+interface DoctorOption {
+  id: string;
+  name: string;
+}
+
+function getHub(c: Context<DockEnv>, override?: QueueRealtimeHub): QueueRealtimeHub {
+  if (override) return override;
+  const env = (c as unknown as { env?: Record<string, unknown> }).env;
+  const redis = resolveRedisFromEnv(env);
+  return createQueueRealtimeHub(redis);
+}
+
+const defaultHub = createQueueRealtimeHub();
+
+export function createReceptionApi(opts: ReceptionApiOptions = {}) {
+  const hub = opts.realtimeHub ?? defaultHub;
+
+  return defineDockApi(manifest, (r) => {
+    r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
+
+    r.get('/stream', (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const activeHub = opts.realtimeHub ?? getHub(c, hub);
+      return createQueueSseResponse({
+        hub: activeHub,
+        clinicId: ctx.clinicId,
+        signal: c.req.raw.signal,
+      });
+    });
+
+    r.get('/state', async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const defaults = settings.parse({});
+
+      const state = await clinicTx(c, async (tx) => {
+        const queueRows = await tx.execute<QueueRow>(sql`
+          SELECT e.id AS encounter_id,
+                 e.patient_id,
+                 e.doctor_id,
+                 e.token_number,
+                 e.status,
+                 e.queue_position,
+                 e.vitals,
+                 e.created_at::text AS created_at,
+                 p.full_name AS patient_name,
+                 p.age_years AS patient_age_years,
+                 p.sex AS patient_sex,
+                 p.phone AS patient_phone,
+                 p.allergies,
+                 chk.fee_status,
+                 chk.fee_amount_paise,
+                 coalesce(
+                   (SELECT c1.granted FROM consents c1
+                     WHERE c1.patient_id = e.patient_id AND c1.purpose = 'ambient_recording'
+                     ORDER BY c1.recorded_at DESC LIMIT 1),
+                   chk.consent_ambient,
+                   false
+                 ) AS consent_ambient,
+                 coalesce(
+                   (SELECT c2.granted FROM consents c2
+                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
+                     ORDER BY c2.recorded_at DESC LIMIT 1),
+                   chk.consent_whatsapp,
+                   false
+                 ) AS consent_whatsapp,
+                 chk.consent_language
+            FROM encounters e
+            JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+            LEFT JOIN dk_reception_queue_checkins chk
+              ON chk.clinic_id = e.clinic_id AND chk.encounter_id = e.id
+           WHERE e.status IN ('in_consult', 'waiting')
+           ORDER BY CASE WHEN e.status = 'in_consult' THEN 0 ELSE 1 END,
+                    coalesce(e.queue_position, 999999) ASC,
+                    e.created_at ASC
+           LIMIT 100
+        `);
+
+        const trayRows = await tx.execute<PrintTrayRow>(sql`
+          SELECT pr.id AS prescription_id,
+                 pr.encounter_id,
+                 e.patient_id,
+                 p.full_name AS patient_name,
+                 p.age_years AS patient_age_years,
+                 p.sex AS patient_sex,
+                 p.phone AS patient_phone,
+                 pr.approved_at::text AS approved_at,
+                 coalesce(jsonb_array_length(pr.structured_rx -> 'medications'), 0)::int AS medication_count,
+                 coalesce(pt.status, 'ready') AS tray_status,
+                 pt.printed_at::text AS printed_at,
+                 pt.whatsapp_sent_at::text AS whatsapp_sent_at,
+                 (SELECT c2.granted FROM consents c2
+                   WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
+                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
+                 pr.structured_rx
+            FROM prescriptions pr
+            JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
+            JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+            LEFT JOIN dk_reception_queue_print_tray pt
+              ON pt.clinic_id = pr.clinic_id AND pt.prescription_id = pr.id
+           WHERE pr.status = 'approved'
+             AND (pt.status IS NULL OR pt.status = 'ready')
+           ORDER BY pr.approved_at DESC
+           LIMIT 30
+        `);
+
+        const [settingsRow] = await tx.execute<{
+          owner_doctor_profile: { qualifications?: string[] } | null;
+        }>(sql`
+          SELECT owner_doctor_profile FROM clinic_settings WHERE clinic_id = ${ctx.clinicId}::uuid LIMIT 1
+        `);
+
+        const inCabin = queueRows.filter((row) => row.status === 'in_consult');
+        const waiting = queueRows.filter((row) => row.status === 'waiting');
+
+        const nowMs = Date.now();
+        const avgWaitMinutes =
+          waiting.length === 0
+            ? 0
+            : Math.round(
+                waiting.reduce(
+                  (acc, row) => acc + Math.max(0, (nowMs - Date.parse(row.created_at)) / 60_000),
+                  0,
+                ) / waiting.length,
+              );
+
+        const doctorMap = new Map<string, DoctorOption>();
+        doctorMap.set(ctx.userId, {
+          id: ctx.userId,
+          name: settingsRow?.owner_doctor_profile ? 'Clinic Doctor' : 'Duty Doctor',
+        });
+        for (const row of queueRows) {
+          if (row.doctor_id && !doctorMap.has(row.doctor_id)) {
+            doctorMap.set(row.doctor_id, {
+              id: row.doctor_id,
+              name: `Doctor ${doctorMap.size + 1}`,
+            });
+          }
+        }
+
+        return {
+          settings: defaults,
+          doctors: [...doctorMap.values()],
+          in_cabin: inCabin,
+          waiting,
+          print_tray: trayRows,
+          stats: {
+            total_waiting: waiting.length,
+            in_cabin_count: inCabin.length,
+            avg_wait_minutes: avgWaitMinutes,
+          },
+        };
+      });
+
+      return c.json({ ok: true, ...state });
+    });
+
+    r.get('/patients/search', async (c) => {
+      const q = (c.req.query('q') ?? '').trim();
+      if (!q) return c.json({ patients: [] });
+      const normalized = normalizePatientPhone(q);
+      const digitSuffix = q.replace(/\D/g, '');
+      const namePattern = `%${q}%`;
+      const phonePattern = digitSuffix.length >= 4 ? `%${digitSuffix}` : `%${q}%`;
+
+      const patients = await clinicTx(c, (tx) =>
+        tx.execute<PatientSearchRow>(sql`
+          SELECT p.id,
+                 p.phone,
+                 p.full_name,
+                 p.age_years,
+                 p.sex,
+                 p.allergies,
+                 (SELECT c1.granted FROM consents c1
+                   WHERE c1.patient_id = p.id AND c1.purpose = 'ambient_recording'
+                   ORDER BY c1.recorded_at DESC LIMIT 1) AS ambient_consent_granted,
+                 (SELECT c2.granted FROM consents c2
+                   WHERE c2.patient_id = p.id AND c2.purpose = 'whatsapp_rx'
+                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
+                 (SELECT c3.language FROM consents c3
+                   WHERE c3.patient_id = p.id AND c3.purpose = 'ambient_recording'
+                   ORDER BY c3.recorded_at DESC LIMIT 1) AS consent_language
+            FROM patients p
+           WHERE (${normalized}::text IS NOT NULL AND p.phone = ${normalized})
+              OR p.phone LIKE ${phonePattern}
+              OR p.full_name ILIKE ${namePattern}
+           ORDER BY p.created_at ASC
+           LIMIT 15
+        `),
+      );
+
+      return c.json({ patients });
+    });
+
+    r.get('/consent-status/:patientId', async (c) => {
+      const patientId = c.req.param('patientId');
+      const [latest] = await clinicTx(c, (tx) =>
+        tx.execute<{ granted: boolean; notice_version: string; language: string; recorded_at: string }>(
+          sql`
+            SELECT granted, notice_version, language, recorded_at::text AS recorded_at
+              FROM consents
+             WHERE patient_id = ${patientId}::uuid
+               AND purpose = 'ambient_recording'
+             ORDER BY recorded_at DESC
+             LIMIT 1
+          `,
+        ),
+      );
+      return c.json({
+        patient_id: patientId,
+        can_record_audio: isRecordingConsentGranted(latest),
+        latest_consent: latest ?? null,
+      });
+    });
+
+    r.post(
+      '/check-in',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      checkMeter(manifest, 'tokens_issued'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const body = CheckInInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) {
+          return c.json({ error: 'invalid_body', field: body.error.issues[0]?.path.join('.') ?? '' }, 400);
+        }
+
+        const input = body.data;
+        let normalizedPhone: string | null = null;
+        if (input.new_patient) {
+          normalizedPhone = normalizePatientPhone(input.new_patient.phone);
+          if (!normalizedPhone) {
+            return c.json({ error: 'invalid_phone' }, 400);
+          }
+        }
+
+        const result = await clinicTx(c, async (tx) => {
+          let patientId = input.patient_id ?? null;
+
+          if (input.new_patient && normalizedPhone) {
+            const allergies = input.allergies ?? input.new_patient.allergies;
+            const [createdPatient] = await tx.execute<{ id: string }>(sql`
+              INSERT INTO patients (clinic_id, phone, full_name, age_years, sex, allergies)
+              VALUES (
+                ${ctx.clinicId}::uuid,
+                ${normalizedPhone},
+                ${input.new_patient.full_name},
+                ${input.new_patient.age_years},
+                ${input.new_patient.sex},
+                ${JSON.stringify(allergies)}::text::jsonb
+              )
+              RETURNING id
+            `);
+            patientId = createdPatient?.id ?? null;
+          } else if (patientId && input.allergies) {
+            await tx.execute(sql`
+              UPDATE patients
+                 SET allergies = ${JSON.stringify(input.allergies)}::text::jsonb
+               WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+            `);
+          }
+
+          if (!patientId) return null;
+
+          // Record DPDP consent rows (append-only).
+          await tx.execute(sql`
+            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${patientId}::uuid,
+              'ambient_recording',
+              ${input.consent.ambient_recording},
+              ${input.consent.notice_version},
+              ${input.consent.language},
+              ${ctx.userId}::uuid
+            )
+          `);
+          await tx.execute(sql`
+            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${patientId}::uuid,
+              'whatsapp_rx',
+              ${input.consent.whatsapp_rx},
+              ${input.consent.notice_version},
+              ${input.consent.language},
+              ${ctx.userId}::uuid
+            )
+          `);
+
+          const [nextNumbers] = await tx.execute<{ token_number: number; queue_position: number }>(sql`
+            SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number,
+                   (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int AS queue_position
+              FROM encounters
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+          `);
+
+          const tokenNumber = nextNumbers?.token_number ?? 1;
+          const queuePosition = nextNumbers?.queue_position ?? 0;
+          const vitals = input.vitals ?? {};
+          const doctorId = input.doctor_id ?? null;
+
+          const [encounter] = await tx.execute<{ id: string }>(sql`
+            INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${patientId}::uuid,
+              ${doctorId}::uuid,
+              ${tokenNumber},
+              'waiting',
+              ${queuePosition},
+              ${JSON.stringify(vitals)}::text::jsonb
+            )
+            RETURNING id
+          `);
+
+          if (!encounter) return null;
+
+          await tx.execute(sql`
+            INSERT INTO dk_reception_queue_checkins (
+              clinic_id, encounter_id, patient_id, fee_status, fee_amount_paise,
+              consent_ambient, consent_whatsapp, consent_language, notice_version, checked_in_by
+            )
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${encounter.id}::uuid,
+              ${patientId}::uuid,
+              ${input.fee_status},
+              ${input.fee_amount_paise},
+              ${input.consent.ambient_recording},
+              ${input.consent.whatsapp_rx},
+              ${input.consent.language},
+              ${input.consent.notice_version},
+              ${ctx.userId}::uuid
+            )
+          `);
+
+          await publish(tx, {
+            clinic_id: ctx.clinicId,
+            type: 'encounter.created',
+            idempotency_key: `checkin-${encounter.id}`,
+            version: 1,
+            payload: {
+              encounter_id: encounter.id,
+              patient_id: patientId,
+              doctor_id: doctorId,
+              token_number: tokenNumber,
+            },
+          });
+
+          await tx.execute(sql`
+            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${ctx.userId}::uuid,
+              'encounter.checked_in',
+              'encounter',
+              ${encounter.id}::uuid,
+              ${JSON.stringify({
+                token_number: tokenNumber,
+                fee_status: input.fee_status,
+                consent_ambient: input.consent.ambient_recording,
+              })}::text::jsonb
+            )
+          `);
+
+          return {
+            encounter_id: encounter.id,
+            patient_id: patientId,
+            token_number: tokenNumber,
+            queue_position: queuePosition,
+          };
+        });
+
+        if (!result) return c.json({ error: 'patient_not_found' }, 404);
+
+        if (opts.capabilities && opts.enabledDocks && input.fee_status !== 'due') {
+          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
+          if (recordPayment) {
+            await recordPayment({
+              clinicId: ctx.clinicId,
+              encounterId: result.encounter_id,
+              patientId: result.patient_id,
+              method: input.fee_status,
+              amountPaise: input.fee_amount_paise,
+            });
+          }
+        }
+
+        await hub.publish(ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true, ...result }, 201);
+      },
+    );
+
+    r.patch('/queue/reorder', requireRole('owner', 'receptionist', 'nurse', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const body = ReorderQueueInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+      await clinicTx(c, async (tx) => {
+        for (let idx = 0; idx < body.data.ordered_encounter_ids.length; idx += 1) {
+          const encounterId = body.data.ordered_encounter_ids[idx];
+          await tx.execute(sql`
+            UPDATE encounters
+               SET queue_position = ${idx}
+             WHERE id = ${encounterId}::uuid
+               AND clinic_id = ${ctx.clinicId}::uuid
+               AND status = 'waiting'
+          `);
+        }
+        await tx.execute(sql`
+          INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+          VALUES (
+            ${ctx.clinicId}::uuid,
+            ${ctx.userId}::uuid,
+            'encounter.reordered',
+            'encounter',
+            ${body.data.ordered_encounter_ids[0]}::uuid,
+            ${JSON.stringify({ count: body.data.ordered_encounter_ids.length })}::text::jsonb
+          )
+        `);
+      });
+
+      await hub.publish(ctx.clinicId, 'queue.updated');
+      return c.json({ ok: true });
+    });
+
+    r.post(
+      '/queue/:encounterId/call-next',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const encounterId = c.req.param('encounterId');
+        const body = CallNextInputSchema.safeParse(await c.req.json().catch(() => ({})));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+        const updated = await clinicTx(c, async (tx) => {
+          const [target] = await tx.execute<{ id: string; doctor_id: string | null }>(sql`
+            SELECT id, doctor_id
+              FROM encounters
+             WHERE id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid AND status = 'waiting'
+             LIMIT 1
+          `);
+          if (!target) return null;
+
+          const doctorId = body.data.doctor_id ?? target.doctor_id ?? ctx.userId;
+
+          await tx.execute(sql`
+            UPDATE encounters
+               SET status = 'completed', queue_position = NULL
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND status = 'in_consult'
+               AND doctor_id = ${doctorId}::uuid
+          `);
+
+          await tx.execute(sql`
+            UPDATE encounters
+               SET status = 'in_consult',
+                   queue_position = NULL,
+                   doctor_id = ${doctorId}::uuid
+             WHERE id = ${encounterId}::uuid
+               AND clinic_id = ${ctx.clinicId}::uuid
+          `);
+
+          await tx.execute(sql`
+            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${ctx.userId}::uuid,
+              'encounter.called_next',
+              'encounter',
+              ${encounterId}::uuid,
+              ${JSON.stringify({ doctor_id: doctorId })}::text::jsonb
+            )
+          `);
+          return { encounter_id: encounterId, doctor_id: doctorId };
+        });
+
+        if (!updated) return c.json({ error: 'encounter_not_waiting' }, 404);
+        await hub.publish(ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true, ...updated });
+      },
+    );
+
+    for (const action of ['skip', 'cancel'] as const) {
+      const nextStatus = action === 'skip' ? 'skipped' : 'cancelled';
+      const auditAction = action === 'skip' ? 'encounter.skipped' : 'encounter.cancelled';
+      r.post(
+        `/queue/:encounterId/${action}`,
+        requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+        async (c) => {
+          const ctx = c.get('clinic');
+          if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+          const encounterId = c.req.param('encounterId');
+          const [row] = await clinicTx(c, async (tx) => {
+            const updated = await tx.execute<{ id: string }>(sql`
+              UPDATE encounters
+                 SET status = ${nextStatus}, queue_position = NULL
+               WHERE id = ${encounterId}::uuid
+                 AND clinic_id = ${ctx.clinicId}::uuid
+                 AND status = 'waiting'
+               RETURNING id
+            `);
+            if (updated.length > 0) {
+              await tx.execute(sql`
+                INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+                VALUES (
+                  ${ctx.clinicId}::uuid,
+                  ${ctx.userId}::uuid,
+                  ${auditAction},
+                  'encounter',
+                  ${encounterId}::uuid,
+                  '{}'::jsonb
+                )
+              `);
+            }
+            return updated;
+          });
+          if (!row) return c.json({ error: 'encounter_not_waiting' }, 404);
+          await hub.publish(ctx.clinicId, 'queue.updated');
+          return c.json({ ok: true, status: nextStatus });
+        },
+      );
+    }
+
+    r.patch(
+      '/queue/:encounterId/fee',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const encounterId = c.req.param('encounterId');
+        const body = UpdateFeeInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+        const updated = await clinicTx(c, async (tx) => {
+          const rows = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
+            UPDATE dk_reception_queue_checkins
+               SET fee_status = ${body.data.fee_status},
+                   fee_amount_paise = coalesce(${body.data.fee_amount_paise ?? null}::int, fee_amount_paise)
+             WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+             RETURNING patient_id, fee_amount_paise
+          `);
+          const row = rows[0];
+          if (!row) return null;
+          await tx.execute(sql`
+            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${ctx.userId}::uuid,
+              'encounter.fee_updated',
+              'encounter',
+              ${encounterId}::uuid,
+              ${JSON.stringify({ fee_status: body.data.fee_status })}::text::jsonb
+            )
+          `);
+          return row;
+        });
+
+        if (!updated) return c.json({ error: 'checkin_not_found' }, 404);
+        if (opts.capabilities && opts.enabledDocks && body.data.fee_status !== 'due') {
+          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
+          if (recordPayment) {
+            await recordPayment({
+              clinicId: ctx.clinicId,
+              encounterId,
+              patientId: updated.patient_id,
+              method: body.data.fee_status,
+              amountPaise: updated.fee_amount_paise,
+            });
+          }
+        }
+        await hub.publish(ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true, fee_status: body.data.fee_status });
+      },
+    );
+
+    r.post(
+      '/print-tray/:prescriptionId/printed',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const prescriptionId = c.req.param('prescriptionId');
+
+        const done = await clinicTx(c, async (tx) => {
+          const [rx] = await tx.execute<{ id: string; encounter_id: string; patient_id: string }>(sql`
+            SELECT pr.id, pr.encounter_id, e.patient_id
+              FROM prescriptions pr
+              JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
+             WHERE pr.id = ${prescriptionId}::uuid
+               AND pr.clinic_id = ${ctx.clinicId}::uuid
+               AND pr.status = 'approved'
+             LIMIT 1
+          `);
+          if (!rx) return false;
+          await tx.execute(sql`
+            INSERT INTO dk_reception_queue_print_tray (
+              clinic_id, prescription_id, encounter_id, patient_id, status, printed_at, printed_by
+            )
+            VALUES (
+              ${ctx.clinicId}::uuid, ${rx.id}::uuid, ${rx.encounter_id}::uuid, ${rx.patient_id}::uuid,
+              'printed', now(), ${ctx.userId}::uuid
+            )
+            ON CONFLICT (clinic_id, prescription_id) DO UPDATE
+               SET status = 'printed',
+                   printed_at = now(),
+                   printed_by = ${ctx.userId}::uuid
+          `);
+          await tx.execute(sql`
+            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${ctx.userId}::uuid,
+              'prescription.printed',
+              'prescription',
+              ${prescriptionId}::uuid,
+              '{}'::jsonb
+            )
+          `);
+          return true;
+        });
+
+        if (!done) return c.json({ error: 'prescription_not_found' }, 404);
+        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        return c.json({ ok: true });
+      },
+    );
+
+    r.post(
+      '/print-tray/:prescriptionId/whatsapp',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const prescriptionId = c.req.param('prescriptionId');
+
+        const result = await clinicTx(c, async (tx) => {
+          const [rx] = await tx.execute<{
+            id: string;
+            encounter_id: string;
+            patient_id: string;
+            patient_phone: string;
+            whatsapp_granted: boolean | null;
+          }>(sql`
+            SELECT pr.id,
+                   pr.encounter_id,
+                   e.patient_id,
+                   p.phone AS patient_phone,
+                   (SELECT c2.granted FROM consents c2
+                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
+                     ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_granted
+              FROM prescriptions pr
+              JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
+              JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+             WHERE pr.id = ${prescriptionId}::uuid
+               AND pr.clinic_id = ${ctx.clinicId}::uuid
+               AND pr.status = 'approved'
+             LIMIT 1
+          `);
+          if (!rx) return { status: 'not_found' as const };
+          await tx.execute(sql`
+            INSERT INTO dk_reception_queue_print_tray (
+              clinic_id, prescription_id, encounter_id, patient_id, status, whatsapp_sent_at
+            )
+            VALUES (
+              ${ctx.clinicId}::uuid, ${rx.id}::uuid, ${rx.encounter_id}::uuid, ${rx.patient_id}::uuid,
+              'ready', now()
+            )
+            ON CONFLICT (clinic_id, prescription_id) DO UPDATE
+               SET whatsapp_sent_at = now()
+          `);
+          await tx.execute(sql`
+            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+            VALUES (
+              ${ctx.clinicId}::uuid,
+              ${ctx.userId}::uuid,
+              'prescription.whatsapp_sent',
+              'prescription',
+              ${prescriptionId}::uuid,
+              '{}'::jsonb
+            )
+          `);
+          const digits = rx.patient_phone.replace(/\D/g, '');
+          return {
+            status: 'ok' as const,
+            wa_me_url: `https://wa.me/${digits}?text=${encodeURIComponent('Your prescription is ready.')}`,
+          };
+        });
+
+        if (result.status === 'not_found') return c.json({ error: 'prescription_not_found' }, 404);
+        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        return c.json({ ok: true, wa_me_url: result.wa_me_url });
+      },
+    );
+  });
+}
+
+export const api = createReceptionApi();
+
+export function createReceptionSubscriptions(hub: QueueRealtimeHub = defaultHub): DockSubscriptions {
+  return {
+    'rx.approved': async (event) => {
+      await hub.publish(event.clinic_id, 'print_tray.updated');
+    },
+  };
+}
+
+export const subscriptions: DockSubscriptions = createReceptionSubscriptions();

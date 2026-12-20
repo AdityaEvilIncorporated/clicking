@@ -3,7 +3,10 @@
 import type { DockServerModule } from '@clinic-os/dock-sdk/server';
 import { manifest as d0m, settings as d0s } from '@clinic-os/dock-hello-dock/manifest';
 import { api as d0a, subscriptions as d0e } from '@clinic-os/dock-hello-dock/api';
+import { manifest as d1m, settings as d1s } from '@clinic-os/dock-reception-queue/manifest';
+import { api as d1a, subscriptions as d1e } from '@clinic-os/dock-reception-queue/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
+  { manifest: d1m, settings: d1s, api: d1a, subscriptions: d1e },
 ];

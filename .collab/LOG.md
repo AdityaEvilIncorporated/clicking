@@ -67,4 +67,5 @@
 2026-12-20 14:20 IST | AGY | — | took orchestrator lease per owner instruction (expires 18:20 IST); notified HQ in msgs/to-claude
 2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
 2026-12-20 14:30 IST | AGY | T-026 | PR opened: Patients a4 (/patients, /patients/:id, DPDP export/erasure) + Settings a11 (letterhead calibrator, signature upload, clinic_invites, audit log); typecheck/lint/619 unit/12 e2e green
+2026-12-20 14:52 IST | AGY | T-011 | reception-queue dock (A3 front desk, DPDP consent, SSE + Redis Pub/Sub, capability fee toggle, E2E + RLS tests); PR opened to dev
 2026-12-20 14:58 IST | AGY | T-010 | implemented Super Admin B1-B4 (TOTP 2FA, overview, onboard, dock switchboard + T-021 scribe gate, requests inbox) + SSE sidebar sync in apps/web; typecheck/lint/643 unit/98 safety/builds green; PR opened to dev
