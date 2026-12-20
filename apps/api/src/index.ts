@@ -1,3 +1,4 @@
+import { ClinicDbError } from '@clinic-os/db/router';
 import {
   createDbEntitlements,
   createStaticEntitlements,
@@ -6,6 +7,13 @@ import {
   type DockVariables,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
+import {
+  createDbOutboxStore,
+  createRealtimeBroker,
+  createSseResponse,
+  selectRealtimeKind,
+  type RealtimeBroker,
+} from '@clinic-os/station/realtime';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { withRequestDbs, type WaitUntil } from './db';
@@ -32,6 +40,8 @@ export interface CreateAppOptions {
     defaultPatientUrl: string;
     encryptionKey: string;
   };
+  /** Optional realtime broker override for tests. */
+  realtime?: RealtimeBroker;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -58,6 +68,59 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   app.get('/health', (c) => c.json({ ok: true }));
 
   if (opts.auth) app.use('/api/*', opts.auth as unknown as MiddlewareHandler<ApiEnv>);
+
+  app.get('/api/realtime/stream', async (c) => {
+    const clinic = c.get('clinic');
+    if (!clinic) return c.json({ error: 'unauthenticated' }, 401);
+    const lastEventId = c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? null;
+
+    if (opts.realtime) {
+      return createSseResponse(opts.realtime, clinic.clinicId, {
+        lastEventId,
+        signal: c.req.raw.signal,
+      });
+    }
+
+    const urls = {
+      control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
+      defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
+      encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
+    };
+    const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
+    if (hasPostgres) {
+      try {
+        await withRequestDbs(urls, waitUntilOf(c), ({ clinicDb }) => clinicDb.ensureFresh(clinic));
+      } catch (err) {
+        if (err instanceof ClinicDbError) {
+          const status = err.code === 'invalid_clinic_id' ? 400 : 403;
+          return c.json({ error: err.code }, status);
+        }
+        throw err;
+      }
+    }
+
+    const env = c.env ?? {};
+    const kind = selectRealtimeKind(env, hasPostgres);
+    const postgresStore =
+      kind === 'postgres' && hasPostgres
+        ? createDbOutboxStore((clinicId, fn) =>
+            withRequestDbs(urls, undefined, ({ clinicDb }) =>
+              clinicDb.withClinic({ userId: clinic.userId, clinicId }, fn),
+            ),
+          )
+        : undefined;
+
+    const broker = createRealtimeBroker({
+      env,
+      ...(postgresStore ? { postgresStore } : {}),
+      ...(kind === 'upstash' || kind === 'postgres' ? { maxPolls: 20 } : {}),
+    });
+
+    return createSseResponse(broker, clinic.clinicId, {
+      lastEventId,
+      signal: c.req.raw.signal,
+    });
+  });
 
   const dockApp = (
     clinic: DockVariables['clinic'],

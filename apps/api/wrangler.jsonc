@@ -4,7 +4,7 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "clinic-os-api",
-  "main": "src/index.ts",
+  "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   // postgres.js's workerd build imports node:buffer / node:events.
   "compatibility_flags": ["nodejs_compat"],
@@ -13,11 +13,19 @@
   "placement": { "region": "aws:ap-south-1" },
   "workers_dev": false,
   "observability": { "enabled": true },
+  // SQLite-backed Durable Objects work on the Workers Free Tier (T-016, D-022).
+  "durable_objects": {
+    "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ClinicRealtimeHub"] }],
   "env": {
     "preview": {
       "name": "clinic-os-api-preview",
       "placement": { "region": "aws:ap-south-1" },
       "workers_dev": true,
+      "durable_objects": {
+        "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],
+      },
     },
   },
 }

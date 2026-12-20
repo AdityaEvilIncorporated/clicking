@@ -52,3 +52,4 @@
 2026-12-20 12:25 IST | HQ | — | D-031: pluggable providers via Integrations form, AI Studio for testing, no-Google fallbacks; T-028, T-029 added
 2026-12-20 12:45 IST | HQ | — | owner accounts created (Supabase x2 Mumbai, Aiven preview PG18, Upstash Mumbai, Cloudflare, AI Studio); 8/10 secrets added; msg to-claude
 2026-12-20 12:50 IST | HQ | — | owner order to AGY: T-016 → T-017 → (after T-009) T-011, T-010, T-026; all 10 secrets present
+2026-12-20 12:55 IST | AGY | T-016 | prototyped Upstash SSE vs SQLite Durable Object in workerd (DO wins: 3.19ms p50 vs 204.73ms); implemented RealtimeBroker adapters (durable-object, upstash, postgres event_outbox fallback, memory) + /api/realtime/stream; gates green, PR opened to dev

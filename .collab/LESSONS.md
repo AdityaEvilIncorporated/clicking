@@ -215,3 +215,13 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
 → `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
 → TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
+
+### L-045 Exporting a Durable Object (`cloudflare:workers`) from `apps/api/src/index.ts` breaks Vitest in Node
+→ Adding `export { ClinicRealtimeHub } from './realtime-hub'` (which imports `cloudflare:workers`) to `apps/api/src/index.ts` or using ambient `DurableObjectNamespace` in `env.ts` causes Node-based Vitest tests (`routes.test.ts`, `dock-matrix-test`) and `tsconfig.node.json` to fail with missing `DurableObjectNamespace` or `ERR_UNKNOWN_BUILTIN_MODULE: cloudflare:workers`.
+→ Keep `apps/api/src/index.ts` runtime-agnostic Hono, export `ClinicRealtimeHub` from a dedicated Wrangler entrypoint `apps/api/src/worker.ts` (`"main": "src/worker.ts"` in `wrangler.jsonc`), and use structural interfaces (`DurableObjectNamespaceLike`) in `env.ts` and `@clinic-os/station/realtime`.
+→ Separate Worker-only bindings (`cloudflare:workers`) from Hono app modules that are tested in Node.
+
+### L-046 Upstash REST SSE polling in Workers hits the 50-subrequest limit; Free-tier DOs require `new_sqlite_classes`
+→ Polling Upstash REST inside a Worker SSE loop consumes 1 subrequest per poll (crashing at 50 subrequests = 10–25 s with `Too many subrequests`), and legacy KV-backed Durable Objects are blocked on the Cloudflare Workers Free Plan.
+→ Use a SQLite-backed Durable Object (`migrations: [{ tag: "v1", new_sqlite_classes: ["ClinicRealtimeHub"] }]`) as the primary per-clinic SSE hub (1 subrequest per publish/connect, ~3.2 ms p50), and cap `maxPolls` + send SSE `retry:` on the Upstash/Postgres polling adapters so `EventSource` reconnects cleanly with `Last-Event-ID`.
+→ Benchmark Worker subrequest budgets in `wrangler dev` before selecting polling intervals.
