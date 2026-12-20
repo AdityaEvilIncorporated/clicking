@@ -4,7 +4,7 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-012 — ASR/LLM bake-off (synthetic set first, then owner's ~10 real-voice role-plays) — owner: any — M — unblocked by T-030 (D-031)
+- (none)
 
 ## Blocked (waiting on dependencies)
 - T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-020 (#26 held; T-009, T-021 merged) (day 3–4)
@@ -13,7 +13,7 @@
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- (none)
+- T-012 — ASR/LLM bake-off (D-031 `gemini_dev` + `--json` gate export + `/dev/recorder` route + 56-case harness run) — owner: AGY
 
 ## Review
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
