@@ -299,7 +299,10 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await pharmSwitch.click();
   await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toHaveCount(0);
-  expect(togglePayloads).toEqual([{ enabled: true }, { enabled: false }]);
+  expect(togglePayloads).toEqual([
+    { enabled: true, source: 'override' },
+    { enabled: false, source: 'override' },
+  ]);
 
   // B4: Requests inbox.
   await page.getByRole('link', { name: /Requests/ }).click();

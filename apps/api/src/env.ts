@@ -27,6 +27,9 @@ export interface Env {
    * refused when APP_ENV is production or preview.
    */
   AUTH_OTP_PROVIDER?: string;
+  /** GCS asia-south1 storage for doctor signatures & Rx PDFs (T-015, T-026). */
+  GCP_SA_KEY_JSON?: string;
+  GCS_BUCKET?: string;
   /** Per-clinic Durable Object hub for SSE fan-out (T-016, D-022). */
   REALTIME_HUB?: DurableObjectNamespaceLike;
   /** Optional Upstash Redis REST credentials (D-031). */

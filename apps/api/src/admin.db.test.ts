@@ -131,9 +131,9 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
         state: 'Karnataka',
         data_region: 'ap-mumbai-1',
         practice_type: 'solo',
-        doctor_full_name: 'Dr Test Owner',
         phone: '+919000012345',
-        doctor_profile: {
+        doctor: {
+          full_name: 'Dr Test Owner',
           registration_number: 'TEST-99001',
           council: 'Test Medical Council',
           qualifications: ['MBBS'],
