@@ -13,13 +13,16 @@ import {
   assertSignedIn,
   assertSuperAdmin,
   completeClinicOnboarding,
+  getAuthenticatedContext,
   getClinicBootstrapState,
   normalizeIndianPhone,
   type AuthenticatedContext,
   type ClinicAuth,
   type TestOtpInbox,
 } from '@clinic-os/station/auth';
+import { withUser } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
+import { sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthConfig } from './auth-config';
@@ -143,9 +146,20 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
     }
   });
 
-  r.get('/api/me', (c) => {
+  r.get('/api/me', async (c) => {
     try {
-      const s = assertSignedIn(c.get('session') ?? null);
+      let s = assertSignedIn(c.get('session') ?? null);
+      const dbs = c.get('dbs');
+      const auth = c.get('betterAuth');
+      if (dbs && auth) {
+        const rows = await withUser(dbs.control.db, { userId: s.user.id }, (tx) =>
+          tx.execute<{ accepted: number }>(sql`SELECT app.accept_clinic_invites() AS accepted`),
+        );
+        if ((rows[0]?.accepted ?? 0) > 0) {
+          const refreshed = await getAuthenticatedContext(auth, dbs.control.db, c.req.raw.headers);
+          if (refreshed) s = refreshed;
+        }
+      }
       return c.json({ ok: true, ...s });
     } catch (err) {
       return handle(c, err);

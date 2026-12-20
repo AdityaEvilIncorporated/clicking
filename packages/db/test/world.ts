@@ -218,6 +218,8 @@ export async function makeClinic(
                                         predicted_rows, hallucinated_rows, pipeline_version)
           VALUES (${c.clinicId}, 'synthetic_gold', 'mock', 'mock', 50, 85, 0, 1, 85, 0, 'test')`;
   await o`INSERT INTO clinic_scribe_settings (clinic_id, live) VALUES (${c.clinicId}, false)`;
+  await o`INSERT INTO clinic_invites (clinic_id, email, full_name, role, invited_by, status)
+          VALUES (${c.clinicId}, ${`invite-${c.clinicId.slice(0, 8)}@example.test`}, 'Test Invite', 'nurse', ${c.ownerId}, 'pending')`;
 
   await refreshMirror(s, c.clinicId, target);
 

@@ -235,6 +235,7 @@ export interface LetterheadSettings {
   paper_size: 'A4' | 'A5';
   top_margin_mm: number;
   bottom_margin_mm: number;
+  left_margin_mm?: number;
 }
 
 export const clinicSettings = pgTable('clinic_settings', {

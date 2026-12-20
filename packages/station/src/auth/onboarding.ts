@@ -17,6 +17,7 @@ export const LetterheadConfigSchema = z.strictObject({
   paper_size: z.enum(['A4', 'A5']).default('A4'),
   top_margin_mm: z.number().int().min(12).max(64).default(28),
   bottom_margin_mm: z.number().int().min(12).max(48).default(24),
+  left_margin_mm: z.number().int().min(8).max(40).default(16),
 });
 export type LetterheadConfig = z.infer<typeof LetterheadConfigSchema>;
 
@@ -49,6 +50,7 @@ export const CompleteOnboardingSchema = z.strictObject({
     paper_size: 'A4',
     top_margin_mm: 28,
     bottom_margin_mm: 24,
+    left_margin_mm: 16,
   }),
 });
 export type CompleteOnboardingInput = z.infer<typeof CompleteOnboardingSchema>;

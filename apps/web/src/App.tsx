@@ -4,7 +4,9 @@ import { StationShell } from '@clinic-os/station/web';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
 
 export interface AppProps {
@@ -36,6 +38,19 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
   if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
   if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
   if (is('/reception')) return <ReceptionPage onNavigate={navigate} />;
+  if (is('/patients')) {
+    const patientId = pathname.startsWith('/patients/')
+      ? pathname.slice('/patients/'.length).split('/')[0] || null
+      : null;
+    return (
+      <PatientsPage
+        selectedPatientId={patientId}
+        onNavigate={navigate}
+        {...(enabledDocks ? { enabledDocks } : {})}
+      />
+    );
+  }
+  if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
 
   if (findDockRoute(webDocks, pathname)) {
     return (

@@ -172,18 +172,19 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
         >
           {(
             [
-              ['Front Desk', ClipboardList, true],
-              ['Consult', Stethoscope, false],
-              ['Patients', Users, false],
-              ['Appointments', Calendar, false],
-              ['Settings', Settings, false],
+              ['Front Desk', ClipboardList, '/reception', true],
+              ['Consult', Stethoscope, '/consult', false],
+              ['Patients', Users, '/patients', false],
+              ['Appointments', Calendar, '/appointments', false],
+              ['Settings', Settings, '/settings', false],
             ] as const
-          ).map(([label, Icon, active]) => (
+          ).map(([label, Icon, path, active]) => (
             <button
               key={label}
               type="button"
               title={label}
               aria-label={label}
+              onClick={() => navigate(path)}
               className={cn(
                 'w-10 h-10 rounded-lg flex items-center justify-center transition-colors duration-state-change',
                 active

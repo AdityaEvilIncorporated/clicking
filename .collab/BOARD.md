@@ -18,10 +18,10 @@
 
 ## In progress
 - T-011 — reception-queue dock (a3) + consent — owner: agy (claimed 13:38 IST) — L
-- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy (claimed 14:24 IST) — L
 
 ## Review
-- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 — conflicts with dev resolved, CI running — owner: agy
+- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 — CI green (checks + dev-services), MERGEABLE — owner: agy
+- T-010 — Admin core b1–b4 (+ scribe gate display) — PR #32 — CI running — owner: agy
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
