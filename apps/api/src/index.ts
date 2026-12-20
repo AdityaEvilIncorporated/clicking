@@ -25,6 +25,7 @@ import {
 } from '@clinic-os/station/realtime';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono, type MiddlewareHandler } from 'hono';
+import { registerAdminRoutes } from './admin-routes';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
@@ -161,8 +162,27 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
 
-  // 3. Auth, workspace and onboarding routes.
+  // 3. Auth, workspace, onboarding and admin routes.
   registerAuthRoutes(app);
+  registerAdminRoutes(app, {
+    publishClinicEvent: async (c, clinicId, event) => {
+      if (opts.realtime) {
+        await opts.realtime.publish(clinicId, event);
+        return;
+      }
+      const env: Env = c.env ?? {};
+      const urls = {
+        control: opts.databases?.controlUrl ?? env.CONTROL_DATABASE_URL,
+        defaultPatient: opts.databases?.defaultPatientUrl ?? env.DEFAULT_PATIENT_DATABASE_URL,
+        encryptionKey: opts.databases?.encryptionKey ?? env.CLINIC_DB_ENCRYPTION_KEY,
+      };
+      const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
+      const kind = selectRealtimeKind(env, hasPostgres);
+      if (kind === 'postgres') return; // DO / Upstash push directly without a clinic member context.
+      const broker = createRealtimeBroker({ env });
+      await broker.publish(clinicId, event);
+    },
+  });
 
   // 3b. Realtime SSE stream (T-016).
   app.get('/api/realtime/stream', async (c) => {

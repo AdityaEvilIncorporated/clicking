@@ -1,0 +1,13 @@
+@import '@clinic-os/ui/styles/fonts.css';
+@import '@clinic-os/ui/styles/motion.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    @apply bg-light-background text-light-on-background font-body antialiased;
+  }
+}
