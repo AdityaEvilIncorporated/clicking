@@ -15,9 +15,10 @@
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: agy (claimed 15:28 IST) — M
+- (none)
 
 ## Review
+- T-030 — Synthetic Hinglish consult audio set — PR #34 — CI running (687/687 unit + 19/19 E2E + evals 99.50% F1 / 0% halluc green locally) — owner: agy
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 

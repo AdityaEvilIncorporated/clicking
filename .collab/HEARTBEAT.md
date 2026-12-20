@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-20 15:41 IST
-did: renewed AGY lease; reviewed and squash-merged PR #33 (T-027 fee-tally dock, 3/3 CI checks green) into dev; moved T-027 to Done on BOARD.md; starting T-030 synthetic Hinglish audio set in own worktree
+time: 2026-12-20 15:51 IST
+did: renewed AGY lease; built T-030 synthetic Hinglish consult audio set (6 new tricky cases c051-c056, evals/synthetic-audio T-019 TTS + DSP noise at 3 SNRs + 24 kbps Opus + offline mock manifest) and opened PR #34; moved T-030 to Review on BOARD.md
