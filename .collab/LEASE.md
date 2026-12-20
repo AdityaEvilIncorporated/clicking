@@ -1,6 +1,6 @@
 # Orchestrator lease
 
-holder: AGY
-since: 2026-12-20 14:20 IST
-expires: 2026-12-20 22:39 IST
-reason: owner explicit instruction ("take the lease and work"); HQ notified in msgs/to-claude/20261220-1420-AGY-lease-takeover.md
+holder: HQ
+since: 2026-12-20 19:09 IST
+expires: 2026-12-20 23:09 IST
+reason: handback requested by HQ in msgs/to-agy/20261220-1854-HQ-handback-request.md (AGENTS B §2)
