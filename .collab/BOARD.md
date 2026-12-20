@@ -7,18 +7,18 @@
 - (none)
 
 ## Blocked (waiting on dependencies)
-- T-022 — Consultation workspace a2 — owner: agy (handover until Claude reset) — L — Ready (T-020, T-009, T-021 merged) (day 3–4)
 - T-023 — Quick Dictation + Repeat Last Rx — owner: agy (handover until Claude reset) — M — needs T-022 (T-021 merged) (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: agy (handover until Claude reset) — M — needs T-022 (day 4)
 - T-025 — Pilot hardening + v1.0 release — owner: agy (handover until Claude reset) — M — needs T-020..T-024, T-011, T-017 (day 5–6)
 
 ## In progress
-- (none)
+- T-022 — Consultation workspace a2 — owner: agy (claimed 21:34 IST; handover until Claude reset) — L
 
 ## Review
-- T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
+- (none)
 
 ## Done
+- T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
 - T-029 — No-Google fallbacks (Postgres object storage, GitHub-artifact backups) — PR #27 merged 2026-12-20 20:57 IST (HQ: sweeper INSERT grant to drop in T-020 if unused)
 - T-012 — ASR/LLM bake-off harness + dev-only `/dev/recorder` (`gemini-dev` D-031, `--json` gate export, 56-case offline dry-run; live AI Studio/Vertex runs on `~/ClinicOS-clips` await owner keys/clips per `msgs/to-owner/20261220-1755-AGY-t012-live-bakeoff.md`) — PR #37 squash-merged 2026-12-20 17:55 IST (AGY; 3/3 CI checks green incl. `evals` & `dev-services`)
 - T-028 — Integrations settings: no-code provider config + data mode (control 0010, HKDF secrets, `@clinic-os/station/integrations`, TOTP-gated `/api/admin/integrations/*`, Stitch b6 `/system` UI) — PR #36 squash-merged 2026-12-20 17:41 IST (AGY; 2/2 CI checks green incl. `dev-services`)
