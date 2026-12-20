@@ -5,7 +5,7 @@ import {
   DEV_CLINIC_DB_ENCRYPTION_KEY,
   openStack,
   PATIENT_APP_URL,
-  PATIENT_SCRIBE_SWEEPER_URL,
+  PATIENT_SWEEPER_URL,
   type World,
 } from '@clinic-os/db/testing';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
@@ -31,7 +31,7 @@ const router = createClinicDbRouter({
   defaultPatientDatabaseUrl: PATIENT_APP_URL,
   encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
 });
-const sweeperDb = createDb(PATIENT_SCRIBE_SWEEPER_URL, { max: 1 });
+const sweeperDb = createDb(PATIENT_SWEEPER_URL, { max: 1 });
 const storage = createMemoryStorage();
 const api = createAmbientScribeApi({ ...defaultDeps, storage: () => storage });
 let w: World;
@@ -124,7 +124,7 @@ describe('ambient-scribe over the real database', () => {
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
   });
 
-  it('the cron sweeper audits as clinic_scribe_sweeper with no user; clinic_app is refused', async () => {
+  it('the cron sweeper audits as clinic_storage_sweeper with no user; clinic_app is refused', async () => {
     const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
     const sid = randomUUID();
     await chunk(a, w.a.encounterId, sid, 0);

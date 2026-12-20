@@ -5,7 +5,8 @@
 #     infra/backup/pg-backup.sh <out.dump.gpg>
 #
 # - pg_dump (custom format) of the app schemas `public` and `app` plus their extensions, run in
-#   the pinned Postgres 16 client image.
+#   the pinned Postgres 16 client image. Rows of BACKUP_EXCLUDE_TABLE_DATA (lib.sh: the raw-audio
+#   table storage_transient, T-029) are left out; their schema is kept.
 # - Encrypted to the owner's PUBLIC key only (imported into a throwaway GNUPGHOME). The private
 #   key stays offline with the owner; CI never holds a private key or passphrase (D-025).
 # - The plaintext stream is tee'd into `pg_restore --list` (it must contain table data), and the
@@ -35,10 +36,13 @@ mkfifo "$work/plain"
 pg pg_restore --list < "$work/plain" > "$work/list" &
 lister=$!
 
+excludes=()
+for t in $BACKUP_EXCLUDE_TABLE_DATA; do excludes+=("--exclude-table-data=$t"); done
+# shellcheck disable=SC2016 # expanded inside the container
 PG_ENV=BACKUP_DATABASE_URL pg sh -c 'exec pg_dump --format=custom --compress=6 \
     --schema=public --schema=app --extension=plpgsql --extension=pg_trgm --extension=fuzzystrmatch \
-    --extension=pgcrypto \
-    --dbname="$BACKUP_DATABASE_URL"' \
+    --extension=pgcrypto "$@" \
+    --dbname="$BACKUP_DATABASE_URL"' -- "${excludes[@]}" \
   | tee "$work/plain" \
   | GNUPGHOME="$work/gnupg" gpg --batch --yes --quiet --trust-model always \
       --encrypt --recipient "$fpr" --output "$out.tmp"

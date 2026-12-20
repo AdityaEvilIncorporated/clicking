@@ -122,7 +122,7 @@ describe('ambient-scribe tables with the dock on', () => {
 });
 
 describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
-  const sweeper = s.scribeSweeper;
+  const sweeper = s.storageSweeper;
   const SQL = `SELECT dk_ambient_scribe_record_sweep($1, $2, $3, $4) AS ok`;
   const sweep = (clinic: string, session: string, reason = 'sweeper_finished', objects = 1) =>
     sweeper.unsafe(SQL, [clinic, session, reason, objects]);
@@ -136,28 +136,45 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
   const auditCount = async (sid: string) =>
     (await owner.unsafe(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1`, [sid]))[0]?.n;
 
-  it('only clinic_scribe_sweeper may execute it: not clinic_app, not PUBLIC', async () => {
+  it('only the cron role clinic_storage_sweeper may execute it: not clinic_app, not PUBLIC', async () => {
     const [acl] = await owner<{ public_exec: boolean; app_exec: boolean; sweeper_exec: boolean }[]>`
       SELECT has_function_privilege('public', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS public_exec,
              has_function_privilege('clinic_app', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS app_exec,
-             has_function_privilege('clinic_scribe_sweeper', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS sweeper_exec`;
+             has_function_privilege('clinic_storage_sweeper', 'dk_ambient_scribe_record_sweep(uuid, uuid, text, integer)', 'EXECUTE') AS sweeper_exec`;
     expect(acl).toEqual({ public_exec: false, app_exec: false, sweeper_exec: true });
   });
 
-  it('the sweeper role is narrow: no superuser/BYPASSRLS, member of nothing, no table access', async () => {
+  it('the sweeper role is narrow: no superuser/BYPASSRLS, member of nothing, no clinical or audit tables', async () => {
     const [r] = await owner`
       SELECT rolsuper, rolbypassrls, rolcreaterole,
              (SELECT count(*)::int FROM pg_auth_members m WHERE m.member = r.oid) AS member_of
-        FROM pg_roles r WHERE rolname = 'clinic_scribe_sweeper'`;
+        FROM pg_roles r WHERE rolname = 'clinic_storage_sweeper'`;
     expect(r).toEqual({ rolsuper: false, rolbypassrls: false, rolcreaterole: false, member_of: 0 });
     for (const sqlText of [
       `SELECT count(*) FROM public.${SESSIONS}`,
       `SELECT count(*) FROM public.encounters`,
       `SELECT count(*) FROM audit_logs`,
+      `SELECT ciphertext FROM storage_transient LIMIT 1`,
       `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ('${w.b.clinicId}', NULL, 'x', 'x')`,
     ]) {
       await expect(sweeper.unsafe(sqlText)).rejects.toMatchObject({ code: '42501' });
     }
+  });
+
+  it('its storage_transient INSERT only takes empty swept markers, never audio', async () => {
+    const sid = randomUUID();
+    const ins = (key: string, size: number) =>
+      sweeper.unsafe(
+        `INSERT INTO storage_transient (clinic_id, key, content_type, size, ciphertext)
+         VALUES ($1, $2, 'application/octet-stream', $3, decode('01' || repeat('00', 28 + $3::int), 'hex'))`,
+        [w.a.clinicId, key, size],
+      );
+    const base = `scribe-audio/${w.a.clinicId}/${sid}/`;
+    await expect(ins(`${base}a-1766300000000.bin`, 4)).rejects.toMatchObject({ code: '42501' });
+    await expect(ins(`${base}m-swept-1766300000000`, 4)).rejects.toMatchObject({ code: '42501' });
+    await expect(ins(`scribe-audio/${w.b.clinicId}/${sid}/m-swept-1766300000000`, 0)).rejects.toMatchObject({ code: '42501' });
+    await ins(`${base}m-swept-1766300000000`, 0);
+    await owner.unsafe(`DELETE FROM storage_transient WHERE key = $1`, [`${base}m-swept-1766300000000`]);
   });
 
   it("clinic A (request path, clinic_app) can't sweep clinic B's due session; B's row is unchanged", async () => {

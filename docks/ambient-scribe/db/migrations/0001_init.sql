@@ -52,39 +52,34 @@ CREATE TABLE dk_ambient_scribe_chunks (
 
 SELECT app.enable_dock_rls('public.dk_ambient_scribe_chunks', 'ambient-scribe');
 
--- The sweeper's own role (clinic_outbox pattern, patient 0006). The Workers Cron connects as
--- clinic_scribe_sweeper; it may do exactly one thing: EXECUTE dk_ambient_scribe_record_sweep.
--- No table grants at all, so it can never read sessions, encounters or anything clinical.
--- clinic_app (the request path) can NOT execute the function: a signed-in user of clinic A can't
--- mark clinic B's session wiped or write audit rows into clinic B.
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'clinic_scribe_sweeper') THEN
-    CREATE ROLE clinic_scribe_sweeper NOLOGIN NOSUPERUSER NOBYPASSRLS NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION;
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_roles
-    WHERE rolname = 'clinic_scribe_sweeper'
-      AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)
-  ) THEN
-    RAISE EXCEPTION 'clinic_scribe_sweeper must not be superuser, BYPASSRLS, CREATEROLE, CREATEDB or REPLICATION';
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
-    WHERE r.rolname = 'clinic_scribe_sweeper'
-  ) THEN
-    RAISE EXCEPTION 'clinic_scribe_sweeper must not be a member of any role';
-  END IF;
-END
-$$;
-
-GRANT USAGE ON SCHEMA public TO clinic_scribe_sweeper;
+-- The cron's role is clinic_storage_sweeper (patient 0010, T-029: narrow like clinic_outbox,
+-- storage_transient only, never the ciphertext column). The Workers Cron logs in as it, both to
+-- list/delete audio in the Postgres storage fallback and to audit wipes here; its only extra
+-- power is EXECUTE on dk_ambient_scribe_record_sweep (below). clinic_app (the request path) can
+-- NOT execute the function: a signed-in user of clinic A can't mark clinic B's session wiped or
+-- write audit rows into clinic B.
+--
+-- Its INSERT on storage_transient is narrowed to what runSweep writes: an empty retry marker
+-- `scribe-audio/<clinic>/<session>/m-swept-<ms>`, put only when the audit failed after the audio
+-- was deleted, so the audit is retried next minute (every wipe is audited, AGENTS A1.3). It can't
+-- write audio or any other key.
+DROP POLICY audio_sweeper ON public.storage_transient;
+CREATE POLICY audio_sweeper_read ON public.storage_transient FOR SELECT TO clinic_storage_sweeper
+  USING (true);
+CREATE POLICY audio_sweeper_delete ON public.storage_transient FOR DELETE TO clinic_storage_sweeper
+  USING (true);
+CREATE POLICY audio_sweeper_marker ON public.storage_transient FOR INSERT TO clinic_storage_sweeper
+  WITH CHECK (
+    size = 0
+    AND key ~ '^scribe-audio/[0-9a-f-]{36}/[0-9a-f-]{36}/m-swept-[0-9]{13}$'
+    AND split_part(key, '/', 2) = clinic_id::text
+  );
 
 -- The sweeper has no signed-in user, so it can't satisfy the RLS policies (and audit_logs insists
 -- actor_user_id = current user). This SECURITY DEFINER function is its only write path: it marks a
 -- session wiped and writes the audit_logs row (actor NULL = system, ids and counts only).
 -- Guards, all in SQL so no caller can skip them:
---   * EXECUTE: clinic_scribe_sweeper only (not clinic_app, not PUBLIC).
+--   * EXECUTE: clinic_storage_sweeper only (not clinic_app, not PUBLIC).
 --   * If the caller carries a clinic context (app.current_clinic_id() is set: a request path that
 --     somehow got the role), p_clinic_id must be that clinic, else 42501.
 --   * The session must be due: finished, discarded, already wiped, silent (no chunk or keepalive)
@@ -136,4 +131,4 @@ END
 $$;
 REVOKE ALL ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) FROM clinic_app;
-GRANT EXECUTE ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) TO clinic_scribe_sweeper;
+GRANT EXECUTE ON FUNCTION public.dk_ambient_scribe_record_sweep(uuid, uuid, text, integer) TO clinic_storage_sweeper;

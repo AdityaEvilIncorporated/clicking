@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { EvalDataset } from '@clinic-os/scribe';
+import { createListMatcher, type EvalDataset } from '@clinic-os/scribe';
 import { loadCases, loadFormulary } from '../src/load';
 import { MockBakeoffAdapter } from './adapters/mock';
 import {
@@ -17,6 +17,7 @@ import {
   type BakeoffClipItem,
 } from './metrics';
 import { DEFAULT_INR_PER_USD } from './pricing';
+import { buildMasterDrugs, OWNER_SET_SAFETY_RULES } from './safety-rules';
 import { AudioClipCaseSchema, BakeoffCandidateIdSchema, type BakeoffCandidateId } from './types';
 
 function parseArgs(argv: readonly string[]): {
@@ -28,6 +29,7 @@ function parseArgs(argv: readonly string[]): {
   jsonPath: string | null;
   jsonCandidate: BakeoffCandidateId | null;
   dataset: EvalDataset;
+  datasetLabel: string | null;
   pipelineVersion: string;
 } {
   let verifyVertex = false;
@@ -37,6 +39,7 @@ function parseArgs(argv: readonly string[]): {
   let jsonPath: string | null = null;
   let jsonCandidate: BakeoffCandidateId | null = null;
   let dataset: EvalDataset = 'synthetic_gold';
+  let datasetLabel: string | null = null;
   let pipelineVersion = process.env.GITHUB_SHA?.slice(0, 12) ?? 'local';
   let candidates: BakeoffCandidateId[] = ['mock-vertex', 'mock-azure-bedrock'];
 
@@ -65,6 +68,9 @@ function parseArgs(argv: readonly string[]): {
       }
       dataset = ds;
       i += 1;
+    } else if (arg === '--dataset-label' && argv[i + 1]) {
+      datasetLabel = argv[i + 1] ?? null;
+      i += 1;
     } else if (arg === '--pipeline-version' && argv[i + 1]) {
       pipelineVersion = argv[i + 1] ?? pipelineVersion;
       i += 1;
@@ -84,6 +90,7 @@ function parseArgs(argv: readonly string[]): {
     jsonPath,
     jsonCandidate,
     dataset,
+    datasetLabel,
     pipelineVersion,
   };
 }
@@ -146,6 +153,12 @@ async function main(): Promise<void> {
 
   const formulary = loadFormulary();
   const items = opts.clipsDir ? loadLocalClipItems(opts.clipsDir) : loadSyntheticMockItems();
+  const masterDrugs = buildMasterDrugs(
+    formulary.brands,
+    items.map((i) => i.clip),
+  );
+  const allBrands = masterDrugs.map((d) => d.brand);
+  const matcher = createListMatcher(masterDrugs);
   const expectedById = new Map(items.map((item) => [item.clip.id, item.clip.expected]));
   const inrPerUsd = Number(process.env.BAKEOFF_INR_PER_USD ?? DEFAULT_INR_PER_USD);
 
@@ -156,6 +169,7 @@ async function main(): Promise<void> {
         label: 'Mock: Vertex asia-south1 (gemini-2.5-flash)',
         baseLatencyMs: 2400,
         expectedByCaseId: expectedById,
+        matcher,
       });
     }
     if (id === 'mock-azure-bedrock') {
@@ -164,17 +178,20 @@ async function main(): Promise<void> {
         label: 'Mock: Azure centralindia + Bedrock India',
         baseLatencyMs: 3600,
         expectedByCaseId: expectedById,
+        matcher,
       });
     }
     if (isCi) {
       throw new Error(`bakeoff: live network candidate "${id}" is refused when CI is set`);
     }
-    return liveCandidate(id, formulary.brands);
+    return liveCandidate(id, masterDrugs);
   });
 
   const reports: BakeoffCandidateReport[] = [];
   for (const adapter of adapters) {
-    reports.push(await runBakeoffCandidate(adapter, items, formulary.brands, inrPerUsd));
+    reports.push(
+      await runBakeoffCandidate(adapter, items, allBrands, inrPerUsd, OWNER_SET_SAFETY_RULES),
+    );
   }
 
   const hasIndiaLive = reports.some(
@@ -191,9 +208,10 @@ async function main(): Promise<void> {
     clipCount: items.length,
     mode,
     datasetLabel:
-      opts.dataset === 'owner_clips'
+      opts.datasetLabel ??
+      (opts.dataset === 'owner_clips'
         ? 'Owner role-play clips (~/ClinicOS-clips)'
-        : 'T-030 synthetic Hinglish set (56 gold consults)',
+        : 'T-030 synthetic Hinglish set (56 gold consults)'),
   });
 
   if (opts.outPath) {

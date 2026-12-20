@@ -22,7 +22,7 @@ event_outbox or `capability()`; tables `dk_ambient_scribe_*` with RLS via `app.e
 3. **Wipe layers**: immediate delete after extraction (any outcome) → **Workers Cron every minute**
    (`apps/api/src/cron.ts` → `runSweep`) deletes anything 3 min past its Finish marker, or 4 min after the last
    chunk/keepalive (so ≤ 5 min with a 1-minute cron), oldest first, and audits it through
-   `dk_ambient_scribe_record_sweep` as the `clinic_scribe_sweeper` role (actor = system) → GCS lifecycle rule
+   `dk_ambient_scribe_record_sweep` as the `clinic_storage_sweeper` role (actor = system); the same cron sweeps both GCS and the Postgres storage fallback (`createPostgresAudioSweeper`, T-029) → GCS lifecycle rule
    (below) as a backstop only if the cron itself stops.
    Browser side: buffer cleared on upload, on Discard, ≤ 5 min after Finish even if never uploaded, and on every
    app load: finished ≥ 5 min ago or unfinished with no activity for 10 min (`ui/capture/expiry.ts`).
@@ -31,10 +31,10 @@ event_outbox or `capability()`; tables `dk_ambient_scribe_*` with RLS via `app.e
 
 ## Owner step: sweeper login (once)
 
-The migration creates `clinic_scribe_sweeper` NOLOGIN. On the shared patient DB, give it a login from a password
-manager (never paste it in chat) and store the URL as the Worker secret `SCRIBE_SWEEPER_DATABASE_URL`:
-`ALTER ROLE clinic_scribe_sweeper LOGIN PASSWORD '<from your password manager>';`. Without it the cron still
-deletes audio but can't audit the wipes (markers stay and are retried).
+Patient migration 0010 creates `clinic_storage_sweeper` NOLOGIN. On the shared patient DB, give it a login from a
+password manager (never paste it in chat) and store the URL as the Worker secret `STORAGE_SWEEPER_DATABASE_URL`:
+`ALTER ROLE clinic_storage_sweeper LOGIN PASSWORD '<from your password manager>';`. Without it the cron still
+deletes GCS audio but can't audit the wipes (markers stay and are retried) and can't sweep the Postgres fallback.
 
 ## Owner step: GCS lifecycle backstop (once)
 

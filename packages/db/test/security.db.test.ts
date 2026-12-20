@@ -51,11 +51,11 @@ describe('role attributes (both servers)', () => {
     }
   });
 
-  it('patient: clinic_app, clinic_outbox, clinic_scribe_sweeper, clinic_security likewise', async () => {
+  it('patient: clinic_app, clinic_outbox, clinic_storage_sweeper, clinic_security likewise', async () => {
     const roles = await roleRows(s.patient, [
       DB_ROLES.app,
       DB_ROLES.outbox,
-      DB_ROLES.scribeSweeper,
+      DB_ROLES.storageSweeper,
       DB_ROLES.security,
     ]);
     expect(roles).toHaveLength(4);

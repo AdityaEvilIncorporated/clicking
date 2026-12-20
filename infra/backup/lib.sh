@@ -4,6 +4,12 @@
 
 PG_CLIENT_IMAGE="${PG_CLIENT_IMAGE:-postgres:16.11-alpine}"
 
+# Tables whose schema is dumped but whose ROWS never are (T-029): raw consultation audio is
+# deleted within 5 minutes (AGENTS A), so it must never sit in a backup. Space-separated
+# schema.table names; count-rows.sh reports them as "excluded" and pg-restore-check.sh checks
+# they come back empty.
+BACKUP_EXCLUDE_TABLE_DATA="public.storage_transient"
+
 # Runs a Postgres client tool. Default: a throwaway container on the host network (Linux, CI).
 # With PG_EXEC_CONTAINER set (owner-restore.sh on a Mac, where host networking isn't there), runs
 # inside that already-running Postgres container instead. Env vars named in PG_ENV are passed in.

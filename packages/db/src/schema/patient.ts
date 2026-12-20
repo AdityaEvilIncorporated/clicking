@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  customType,
   integer,
   jsonb,
   numeric,
@@ -252,6 +253,34 @@ export const clinicSettings = pgTable('clinic_settings', {
   updated_at: updatedAt(),
 });
 
+// ───────────── Object storage (patient 0010, T-029) ─────────────
+// AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
+// adapter, never these tables directly: it encrypts, checks the key rules and enforces the caps.
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+});
+
+const storageColumns = () => ({
+  clinic_id: clinicId(),
+  key: text('key').notNull(),
+  content_type: text('content_type').notNull(),
+  size: integer('size').notNull(),
+  ciphertext: bytea('ciphertext').notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+/** Durable files (Rx PDFs, signatures): every key except clinics/<id>/audio/…; backed up. */
+export const storageObjects = pgTable('storage_objects', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
+/** Raw audio only (clinics/<id>/audio/…): wiped within 5 minutes, rows never backed up. */
+export const storageTransient = pgTable('storage_transient', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -269,4 +298,6 @@ export const patientTables = {
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
   clinic_settings: clinicSettings,
+  storage_objects: storageObjects,
+  storage_transient: storageTransient,
 } as const;

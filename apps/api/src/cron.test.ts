@@ -43,7 +43,9 @@ describe('Workers Cron: ambient-scribe sweeper (T-020)', () => {
     const errors: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));
     expect(await runScheduled({}, undefined)).toBeNull();
-    expect(errors).toEqual(['scribe sweeper: storage is not configured (GCP_SA_KEY_JSON, GCS_BUCKET)']);
+    expect(errors).toEqual([
+      'scribe sweeper: no audio storage configured (GCS, or STORAGE_SWEEPER_DATABASE_URL + CLINIC_DB_ENCRYPTION_KEY)',
+    ]);
   });
 
   it('the Worker module registers the scheduled handler with waitUntil', () => {

@@ -158,7 +158,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
 
-
 ### L-034 Credit-card-gated providers block a no-card founder
 → Plan v2 picked Oracle Cloud Always Free and Cloudflare R2; both need a credit card at sign-up, and R2 has no India region. The owner has no card, so a merged infra task (T-013) was thrown away.
 → Before choosing any provider, check (1) the payment methods at sign-up (UPI/prepaid vs card) and (2) whether an India region is actually offered on that tier. Record both in ACCOUNTS.md before writing tasks against it.
@@ -267,30 +266,40 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `packages/station/src/ai/factory.ts` reads `required(env, 'VERTEX_MODEL_ID')` for `gemini_dev` as well as `vertex`, so `AI_MODE=dev_synthetic` commands fail unless `VERTEX_MODEL_ID=gemini-2.5-flash` is set. Also, `evals/bakeoff/recorder/index.html` emitted an older `expected` draft shape (`duration_days`, `follow_up.note`) that failed `RxDraftSchema` / `AudioClipCaseSchema`.
 → Pass `VERTEX_MODEL_ID=gemini-2.5-flash` in `dev_synthetic` bake-off docs/tests, and validate `ROLEPLAY_SCENARIOS` against `RxDraftSchema` in unit tests.
 → Test both the provider env contract and the exact Zod schema on exported fixture templates.
-### L-055 Workers Free allows 50 subrequests per invocation: one storage object per audio chunk doesn't fit
+
+### L-055 Write-only column grants: no upsert, and CHECKs need schema USAGE (T-029)
+→ A role with `UPDATE (ciphertext)` but no `SELECT (ciphertext)` gets "permission denied" from `INSERT … ON CONFLICT DO UPDATE SET ciphertext = EXCLUDED.ciphertext`, although other SET columns work. For a role that must never read a column, overwrite with DELETE + INSERT in one transaction and grant no UPDATE (`createPostgresAudioSweeper`).
+→ A CHECK constraint that calls `app.some_fn()` runs with the inserting role's rights: that role needs `USAGE ON SCHEMA app` (and EXECUTE), or every INSERT fails with 42501, which looks like an RLS denial.
+
+### L-056 Small traps in Postgres-backed storage and backups (T-029)
+→ `encode(bytea, 'base64')` wraps lines every 76 characters; strip whitespace before `atob()`. Passing bytes as base64 text + `decode(…, 'base64')` avoids driver-specific bytea handling (Node Buffer vs Workers).
+→ `psql -c` does not interpolate `:'var'` variables (only scripts on stdin/`-f` do). Post-process in the shell instead.
+→ `pg_dump --exclude-table-data` changes row counts, so a restore check that compares counts must know the excluded list (`BACKUP_EXCLUDE_TABLE_DATA` in `infra/backup/lib.sh`), and should assert those tables restore empty: otherwise a lost flag silently puts raw audio into 14-day backups.
+
+### L-057 Workers Free allows 50 subrequests per invocation: one storage object per audio chunk doesn't fit
 → A 10-minute consult is ~60 ten-second chunks. Deleting them one by one (GCS has no batch call in our `ObjectStorage` port) would need 60+ subrequests in the Finish request or the cron run, over the Free plan's 50 (DB sockets, the GCS token and location check count too).
 → T-020 keeps ONE bundle object per capture session (`scribe-audio/<clinic>/<session>/a-<ms>.bin`, our own framed format of standalone WebM chunks). A chunk upload = get + put + delete-old; Finish = get + delete; the sweeper = 1 list + ~2 calls per session, capped at 15 sessions per run.
 → Before designing a per-item loop of outbound calls in a Worker (storage, AI, webhooks), count subrequests per invocation against 50.
 
-### L-056 MediaRecorder `start(timeslice)` chunks are not standalone files
+### L-058 MediaRecorder `start(timeslice)` chunks are not standalone files
 → Only the first timeslice blob carries the WebM header; later ones are fragments of one stream. Dropping a "silent" middle chunk (VAD) or sending chunks separately breaks decoding.
 → Restart the MediaRecorder per segment (stop → new recorder on the same stream) so each 10 s chunk is a complete WebM/Opus file; the gap is a few ms. `ui/capture/recorder.ts` starts the next recorder before stopping the old one.
 
-### L-057 Playwright: `test.use({ launchOptions })` can't go inside `test.describe`
+### L-059 Playwright: `test.use({ launchOptions })` can't go inside `test.describe`
 → "Cannot use({ launchOptions }) in a describe group, because it forces a new worker." Fake-microphone flags (`--use-fake-device-for-media-stream`, `--use-file-for-fake-audio-capture=<wav>`) are launch options.
 → One spec file per launch configuration with a top-level `test.use`, shared helpers in a non-spec module (`apps/web/e2e/scribe-harness.ts`). Workspace packages imported by a spec must be dependencies of that app (apps/web has no `hono`; the dock exports `@clinic-os/dock-ambient-scribe/testing` instead).
 
-### L-058 Adding an `mvp`-tier dock changes `GET /api/docks` for the test clinics
+### L-060 Adding an `mvp`-tier dock changes `GET /api/docks` for the test clinics
 → The test world's plan includes the mvp docks, so `apps/api` DB tests that expected `enabled: []` with the real registry failed once ambient-scribe was registered.
 → Assert on the dock under test (`hello-dock` on/off) and list plan docks explicitly; expect this whenever `pnpm dock:new <id> --tier mvp` lands.
 
-### L-059 manifest-lint vs a dock that must audit
+### L-061 manifest-lint vs a dock that must audit
 → `foreignInserts` refused `INSERT INTO audit_logs` in a dock migration, but the wipe sweeper's SECURITY DEFINER function has to write audit rows (A1.3). The lint now allows `audit_logs` inserts only inside a function body (`$$ … $$`); migrate-time inserts into any core table still fail (test in `tools/manifest-lint/checks.test.ts`).
 
-### L-060 A cron's SECURITY DEFINER hook must not be executable by clinic_app
+### L-062 A cron's SECURITY DEFINER hook must not be executable by clinic_app
 → PR #26 first granted `dk_ambient_scribe_record_sweep` to clinic_app (the cron reused the request role), so any signed-in user of clinic A could mark clinic B's session wiped and write audit rows into B.
-→ Give the background job its own NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, no table grants, EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
+→ Give the background job a NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, only the grants it needs; here T-029's clinic_storage_sweeper gets EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
 
-### L-061 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
+### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
 → A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
 

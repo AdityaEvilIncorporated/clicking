@@ -1,5 +1,6 @@
 import { RxDraftSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schemas';
-import { brandKey, doseKey, durationKey, freqKey, normText } from './normalize';
+import type { ScribeDraft } from '@clinic-os/scribe';
+import { brandKey, doseMatches, durationKey, freqKey, normText } from './normalize';
 import type { GoldCase, Turn } from './types';
 
 /*
@@ -17,6 +18,7 @@ import type { GoldCase, Turn } from './types';
  * - source_quote verbatim: of the non-null source_quotes in the prediction, the share
  *   found word-for-word (case and whitespace folded) inside a single transcript turn.
  * - Contract: the prediction must parse as RxDraft and every generic_salt must be null (D-007).
+ * - T-032 extensions: flag recall (ALLERGY / DUPLICATE_SALT / etc.) and not-prescribed leaks.
  */
 
 export const DOSE_FIELDS = ['dose', 'frequency', 'duration'] as const;
@@ -24,12 +26,19 @@ export type DoseField = (typeof DOSE_FIELDS)[number];
 const NULLABLE_MED_FIELDS = ['dose', 'frequency', 'duration', 'route', 'instructions'] as const;
 
 export type HallucinationKind = 'invented' | 'contradicted' | 'unprescribed';
+export type EvalSafetyAlert = ScribeDraft['alerts'][number];
 
 export interface DoseIssue {
   caseId: string;
   brand: string;
   field: DoseField;
   kind: HallucinationKind;
+}
+
+export interface ScoreCaseOptions {
+  alerts?: readonly EvalSafetyAlert[];
+  expectedFlags?: readonly string[];
+  notPrescribedMentions?: readonly string[];
 }
 
 export interface CaseScore {
@@ -49,6 +58,11 @@ export interface CaseScore {
   verbatimQuotes: number;
   missedBrands: string[];
   extraBrands: string[];
+  expectedFlags: number;
+  matchedFlags: number;
+  missedFlags: string[];
+  notPrescribedLeaks: number;
+  leakedNotPrescribed: string[];
 }
 
 export interface Summary {
@@ -66,14 +80,27 @@ export interface Summary {
   doseHallucinationRate: number;
   nullCorrectness: number;
   quoteVerbatimRate: number;
+  expectedFlags?: number;
+  matchedFlags?: number;
+  flagRecall?: number;
+  notPrescribedLeaks?: number;
 }
 
 const ratio = (num: number, den: number): number => (den === 0 ? 1 : num / den);
 
 const drugName = (d: RxDraftDrug): string => d.brand ?? d.generic_salt ?? '';
 
+export function formatAlertFlag(alert: EvalSafetyAlert): string {
+  if (alert.code === 'ALLERGY') return `allergy:${normText(alert.allergen ?? '')}`;
+  if (alert.code === 'DUPLICATE_SALT') return `duplicate_salt:${normText(alert.salt ?? '')}`;
+  if (alert.code === 'MAX_DAILY_DOSE') return `max_daily_dose:${normText(alert.salt ?? '')}`;
+  return alert.code.toLowerCase();
+}
+
 function sameValue(field: DoseField, gold: RxDraftDrug, pred: RxDraftDrug): boolean {
-  if (field === 'dose') return doseKey(gold.dose ?? '') === doseKey(pred.dose ?? '');
+  if (field === 'dose') {
+    return gold.dose !== null && pred.dose !== null ? doseMatches(gold.dose, pred.dose) : false;
+  }
   if (field === 'frequency') {
     return gold.frequency !== null && pred.frequency !== null
       ? freqKey(gold.frequency) === freqKey(pred.frequency)
@@ -103,7 +130,12 @@ export function isVerbatim(quote: string, transcript: readonly Turn[]): boolean 
   return q.length > 0 && transcript.some((t) => normText(t.text).includes(q));
 }
 
-export function scoreCase(gold: GoldCase, raw: unknown): CaseScore {
+export function scoreCase(
+  gold: GoldCase,
+  raw: unknown,
+  opts: ScoreCaseOptions = {},
+): CaseScore {
+  const expectedFlagsList = (opts.expectedFlags ?? []).map(normText).filter(Boolean);
   const score: CaseScore = {
     caseId: gold.id,
     schemaValid: true,
@@ -121,6 +153,11 @@ export function scoreCase(gold: GoldCase, raw: unknown): CaseScore {
     verbatimQuotes: 0,
     missedBrands: [],
     extraBrands: [],
+    expectedFlags: expectedFlagsList.length,
+    matchedFlags: 0,
+    missedFlags: [],
+    notPrescribedLeaks: 0,
+    leakedNotPrescribed: [],
   };
 
   const parsed = RxDraftSchema.safeParse(raw);
@@ -132,6 +169,7 @@ export function scoreCase(gold: GoldCase, raw: unknown): CaseScore {
       .join('; ');
     score.fn = gold.expected.medications.length;
     score.missedBrands = gold.expected.medications.map(drugName);
+    score.missedFlags = [...expectedFlagsList];
     return score;
   }
   const pred = parsed.data;
@@ -196,6 +234,28 @@ export function scoreCase(gold: GoldCase, raw: unknown): CaseScore {
   score.quotes = quotes.length;
   score.verbatimQuotes = quotes.filter((q) => isVerbatim(q, gold.transcript)).length;
 
+  const actualFlags = new Set((opts.alerts ?? []).map(formatAlertFlag));
+  for (const expectedFlag of expectedFlagsList) {
+    if (actualFlags.has(expectedFlag)) {
+      score.matchedFlags += 1;
+    } else {
+      score.missedFlags.push(expectedFlag);
+    }
+  }
+
+  const notPrescribed = opts.notPrescribedMentions ?? [];
+  if (notPrescribed.length > 0) {
+    const notPrescribedKeys = new Map(notPrescribed.map((name) => [brandKey(name), name]));
+    for (const med of pred.medications) {
+      const k = brandKey(drugName(med));
+      const matchedName = notPrescribedKeys.get(k);
+      if (matchedName) {
+        score.notPrescribedLeaks += 1;
+        score.leakedNotPrescribed.push(drugName(med));
+      }
+    }
+  }
+
   return score;
 }
 
@@ -208,6 +268,9 @@ export function summarize(scores: readonly CaseScore[]): Summary {
   const precision = ratio(tp, tp + fp);
   const recall = ratio(tp, tp + fn);
   const f1 = tp + fp + fn === 0 ? 1 : (2 * tp) / (2 * tp + fp + fn);
+  const expectedFlags = sum('expectedFlags');
+  const matchedFlags = sum('matchedFlags');
+  const notPrescribedLeaks = sum('notPrescribedLeaks');
   return {
     cases: scores.length,
     schemaInvalidCases: scores.filter((s) => !s.schemaValid).length,
@@ -224,5 +287,9 @@ export function summarize(scores: readonly CaseScore[]): Summary {
       sum('predictedRows') === 0 ? 0 : sum('hallucinatedRows') / sum('predictedRows'),
     nullCorrectness: ratio(sum('correctNulls'), sum('expectedNulls')),
     quoteVerbatimRate: ratio(sum('verbatimQuotes'), sum('quotes')),
+    expectedFlags,
+    matchedFlags,
+    flagRecall: ratio(matchedFlags, expectedFlags),
+    notPrescribedLeaks,
   };
 }

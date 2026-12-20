@@ -289,7 +289,7 @@ export const api = createAmbientScribeApi();
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
 export const subscriptions: DockSubscriptions = {};
 
-export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS, KEEPALIVE_MS } from './wipe';
+export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS, KEEPALIVE_MS, type SweepResult } from './wipe';
 export { createSqlSweepAudit, createMemoryScribeStore, type SweepAudit } from './repo';
 export type { ScribeExtractor, ScribeExtractionInput, ScribeAudioChunk } from './extraction';
 export { createStubExtractor, ExtractionUnavailableError } from './extraction';

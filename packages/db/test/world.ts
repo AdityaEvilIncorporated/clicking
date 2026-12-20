@@ -15,8 +15,9 @@ import {
   CONTROL_SYNC_URL,
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
-  PATIENT_SCRIBE_SWEEPER_URL,
   PATIENT_OWNER_URL,
+  PATIENT_SWEEPER_URL,
+  BYO_SWEEPER_URL,
 } from './env';
 
 /*
@@ -46,8 +47,8 @@ export interface Stack {
   byoApp: Sql;
   auth: Sql;
   outbox: Sql;
-  /** Patient DB as clinic_scribe_sweeper (T-020 audio sweeper's audit login). */
-  scribeSweeper: Sql;
+  /** Patient DB as clinic_storage_sweeper (the T-020 audio sweeper cron's login). */
+  storageSweeper: Sql;
   sync: Sql;
   /** The owner / clinic_app connection of a patient target. */
   owner(target: PatientTarget): Sql;
@@ -74,7 +75,7 @@ export function openStack(): Stack {
     byoApp: conn(BYO_APP_URL),
     auth: conn(CONTROL_AUTH_URL, 1),
     outbox: conn(PATIENT_OUTBOX_URL),
-    scribeSweeper: conn(PATIENT_SCRIBE_SWEEPER_URL, 1),
+    storageSweeper: conn(PATIENT_SWEEPER_URL, 1),
     sync: conn(CONTROL_SYNC_URL, 1),
   };
   const ormUrls: Record<OrmName, string> = {
@@ -106,6 +107,8 @@ export function openStack(): Stack {
 }
 
 export {
+  PATIENT_SWEEPER_URL,
+  BYO_SWEEPER_URL,
   BYO_APP_URL,
   CONTROL_APP_URL,
   CONTROL_AUTH_URL,
@@ -113,7 +116,6 @@ export {
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
   PATIENT_OWNER_URL,
-  PATIENT_SCRIBE_SWEEPER_URL,
   CONTROL_OWNER_URL,
 };
 
@@ -252,6 +254,18 @@ export async function makeClinic(
           VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
   await p`INSERT INTO clinic_settings (clinic_id, practice_type, phone)
           VALUES (${c.clinicId}, 'solo', ${`+9180000${String(90000 + n).slice(-5)}`})`;
+  // T-029 object storage: one durable file and one raw-audio object (well-formed fake ciphertext:
+  // version byte 1, then IV + body + tag of zeros; the DB never sees a real key).
+  for (const [table, dir] of [
+    ['storage_objects', 'rx'],
+    ['storage_transient', 'audio'],
+  ] as const) {
+    await p.unsafe(
+      `INSERT INTO ${table} (clinic_id, key, content_type, size, ciphertext)
+       VALUES ($1, $2, 'application/octet-stream', 3, decode('01' || repeat('00', 31), 'hex'))`,
+      [c.clinicId, `clinics/${c.clinicId}/${dir}/test.bin`],
+    );
+  }
   return c;
 }
 
