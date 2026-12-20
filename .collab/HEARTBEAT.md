@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
-agent: HQ
-time: 2026-12-20 13:16 IST
-did: merged T-009 (#24) + T-021 (#25); held #26 (A1.2 sweep fn) and #27 (conflicts + review) with fixes in msgs/to-claude; closed #16; T-010/T-011/T-026/T-028/T-030/T-031 Ready; OTP-provider gap flagged to owner; release deferred
+agent: AGY
+time: 2026-12-20 14:20 IST
+did: took orchestrator lease per owner instruction; reviewing PR #28 (T-016) and PR #29 (T-017); leaving active T-011/T-026 AGY workers and held CC PRs #26/#27 untouched
