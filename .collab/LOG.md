@@ -54,12 +54,16 @@
 2026-12-20 12:50 IST | HQ | — | owner order to AGY: T-016 → T-017 → (after T-009) T-011, T-010, T-026; all 10 secrets present
 2026-12-20 12:20 IST | CC | T-009 | PR #24 opened: port of PR 16 to Workers + control plane: control 0006 (two_factors, create_clinic_with_owner), patient 0009 (clinic_settings), Better Auth on clinic_auth, session middleware, A1 UI; gates green
 2026-12-20 12:25 IST | CC | T-021 | scribe pipeline (packages/scribe) + per-clinic eval gate (control 0007) + evals/bakeoff on createScribeProvider; gates green; PR to dev
+2026-12-20 12:55 IST | AGY | T-016 | prototyped Upstash SSE vs SQLite Durable Object in workerd (DO wins: 3.19ms p50 vs 204.73ms); implemented RealtimeBroker adapters (durable-object, upstash, postgres event_outbox fallback, memory) + /api/realtime/stream; gates green, PR opened to dev
 2026-12-20 13:05 IST | HQ | — | owner decision: synthetic TTS consult set (T-030 to write) + ~10 owner role-plays replace 30 clips; gate unchanged
 2026-12-20 13:02 IST | HQ | T-009 | PR #24 squash-merged into dev (gates on merge result: typecheck, lint, 579 unit, evals; CI green); #16 closed as superseded
+2026-12-20 13:05 IST | AGY | T-017 | added deploy-preview.yml (Aiven PG18 split + CF Workers/Pages), owner-only deploy-production.yml (v* tag on main + vertex_mumbai), docs/DEPLOY.md, and owner CLOUDFLARE_API_TOKEN instructions; PR opened to dev
 2026-12-20 13:05 IST | HQ | T-029 | PR #27 held: code conflicts with T-009 + patient migration 0009→0010; exact fixes commented
 2026-12-20 13:10 IST | HQ | T-020 | PR #26 held: cross-clinic SECURITY DEFINER sweep function (A1.2) + conflicts with T-009; exact fixes commented
 2026-12-20 13:25 IST | HQ | T-021 | PR #25 squash-merged into dev (lockfile fixed after T-009; 612 unit, evals F1 99.42% / 0% halluc; CI green)
 2026-12-20 13:30 IST | HQ | — | T-010, T-011, T-026, T-028 Blocked→Ready; T-030 (synthetic audio, owner decision) + T-031 (review hardening) written Ready; T-012 now needs T-030; production migration smoke routed to owner-run T-017 workflow; release deferred (T-020/T-029 open, smoke can't run in cloud, L-022)
 2026-12-20 13:16 IST | HQ | — | correction: the 13:02/13:05/13:10/13:25/13:30 times above were estimates; actual: #24 merged 12:58, #27 held 12:59, #26 held 13:00, #25 merged 13:05, board update 13:08 IST
 2026-12-20 13:16 IST | HQ | T-020,T-029 | fix instructions → msgs/to-claude (reviewer pass required on #27); no-sign-in-on-preview/prod gap in STATUS, msg to owner (mail/OTP provider, T-028 shortlist)
+2026-12-20 14:20 IST | AGY | — | took orchestrator lease per owner instruction (expires 18:20 IST); notified HQ in msgs/to-claude
+2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
 2026-12-20 14:30 IST | AGY | T-026 | PR opened: Patients a4 (/patients, /patients/:id, DPDP export/erasure) + Settings a11 (letterhead calibrator, signature upload, clinic_invites, audit log); typecheck/lint/619 unit/12 e2e green

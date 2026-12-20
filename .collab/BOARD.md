@@ -4,9 +4,6 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-011 — reception-queue dock (a3) + consent — owner: agy — L — unblocked by T-009 (#24) (day 2–3)
-- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy — L — unblocked by T-009 (day 3–5)
-- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — owner: agy — M — unblocked by T-009 (day 3–4)
 - T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — unblocked by T-009 (D-031)
 - T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: any — M — owner decision 13:05 IST
 - T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate recorded_at, instructions number check, grounding window, Upstash rate limits, fresh TOTP) — owner: cc — M — before T-022 goes live
@@ -20,14 +17,17 @@
 - T-027 — fee-tally dock a6 — owner: agy — M — needs T-011 (day 5)
 
 ## In progress
-- T-016 — Realtime spike on Workers (SSE) — owner: agy (claimed 12:39 IST) — M
-- T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — owner: agy (claimed) — M — also owns the migration smoke: preview by agents; production migrations only via the owner-run workflow (B §3b)
+- T-011 — reception-queue dock (a3) + consent — owner: agy (claimed 13:38 IST) — L
+- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — owner: agy (claimed 14:17 IST) — M
+- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy (claimed 14:24 IST) — L
 
 ## Review
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
+- T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — PR #29 squash-merged 2026-12-20 14:22 IST (AGY orchestrator; L-051; awaits `CLOUDFLARE_API_TOKEN` for live preview smoke)
+- T-016 — Realtime spike on Workers (SSE: SQLite DO hub + Upstash + Postgres fallback) — PR #28 squash-merged 2026-12-20 14:21 IST (AGY orchestrator; D-032)
 - T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:05 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
 - T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 12:58 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
 - T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)

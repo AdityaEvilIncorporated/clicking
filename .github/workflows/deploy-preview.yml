@@ -1,0 +1,134 @@
+name: Deploy preview
+
+# T-017 (D-020, D-024, D-031): deploys dev → Cloudflare Pages preview + Workers `preview`
+# using PREVIEW_DATABASE_URL (Aiven Free PG18, synthetic data only).
+# Skips cleanly with a ::notice:: when required bootstrap secrets are missing (never red CI).
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-preview
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: '1'
+  NO_COLOR: '1'
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PREVIEW_DATABASE_URL: ${{ secrets.PREVIEW_DATABASE_URL }}
+      CLINIC_DB_ENCRYPTION_KEY: ${{ secrets.CLINIC_DB_ENCRYPTION_KEY }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
+      WEB_ORIGIN: ${{ secrets.WEB_ORIGIN }}
+      AUTH_OTP_PROVIDER: ${{ secrets.AUTH_OTP_PROVIDER }}
+      GEMINI_DEV_SYNTHETIC_API_KEY: ${{ secrets.GEMINI_DEV_SYNTHETIC_API_KEY }}
+      VERTEX_MODEL_ID: ${{ secrets.VERTEX_MODEL_ID }}
+      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+    steps:
+      - name: Check required secrets (skip cleanly if missing)
+        id: secrets
+        run: |
+          missing=()
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PREVIEW_DATABASE_URL CLINIC_DB_ENCRYPTION_KEY; do
+            [ -n "${!n}" ] || missing+=("$n")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=Preview deploy skipped::Missing secrets: ${missing[*]}. See docs/DEPLOY.md."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: pnpm/action-setup@v4
+        if: steps.secrets.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        if: steps.secrets.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare preview databases (cos_preview_control + cos_preview_patient)
+        if: steps.secrets.outputs.ready == 'true'
+        run: node infra/deploy/preview-db.mjs prepare
+
+      - name: Migrate preview databases and seed synthetic data
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          pnpm --filter @clinic-os/db run migrate
+          pnpm --filter @clinic-os/db run seed
+
+      - name: Provision preview clinic_app login (never expose admin URL to Worker)
+        if: steps.secrets.outputs.ready == 'true'
+        run: node infra/deploy/preview-db.mjs provision-app-role
+
+      - name: Build Pages apps (web, admin, public)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          pnpm --filter @clinic-os/app-web build
+          pnpm --filter @clinic-os/app-admin build
+          pnpm --filter @clinic-os/app-public build
+
+      - name: Deploy API Worker (preview) and push secrets
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          pnpm --filter @clinic-os/app-api exec wrangler deploy --env preview | tee "$RUNNER_TEMP/api-preview.log"
+          node infra/deploy/preview-db.mjs worker-secrets preview \
+            | pnpm --filter @clinic-os/app-api exec wrangler secret bulk --env preview
+          if [ -z "${GEMINI_DEV_SYNTHETIC_API_KEY:-}" ]; then
+            secrets_json=$(pnpm --filter @clinic-os/app-api exec wrangler secret list --env preview --format json)
+            if printf '%s' "$secrets_json" | grep -q '"GEMINI_DEV_SYNTHETIC_API_KEY"'; then
+              printf 'y\n' | pnpm --filter @clinic-os/app-api exec wrangler secret delete GEMINI_DEV_SYNTHETIC_API_KEY --env preview
+            fi
+          fi
+
+      - name: Deploy Pages apps (web, admin, public preview)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          for app in web admin public; do
+            proj="clinic-os-$app"
+            pnpm --filter @clinic-os/app-api exec wrangler pages project create "$proj" --production-branch main || true
+            pnpm --filter @clinic-os/app-api exec wrangler pages deploy "$PWD/apps/$app/dist" --project-name "$proj" --branch dev \
+              | tee "$RUNNER_TEMP/pages-$app.log"
+          done
+
+      - name: Smoke check preview endpoints
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          api_url=$(grep -Eo 'https://[a-zA-Z0-9._-]+\.workers\.dev' "$RUNNER_TEMP/api-preview.log" | head -n 1 || true)
+          if [ -n "$api_url" ]; then
+            curl -fsS --max-time 20 "$api_url/health" | grep -q '"ok":true'
+            echo "preview api smoke ok: $api_url"
+          else
+            echo "::notice title=Preview API smoke skipped::No workers.dev URL emitted."
+          fi
+          for app in web admin public; do
+            page_url=$(grep -Eo 'https://[a-zA-Z0-9._-]+\.pages\.dev' "$RUNNER_TEMP/pages-$app.log" | head -n 1 || true)
+            if [ -n "$page_url" ]; then
+              curl -fsS --max-time 20 "$page_url/" > /dev/null
+              echo "preview $app smoke ok: $page_url"
+            fi
+          done
