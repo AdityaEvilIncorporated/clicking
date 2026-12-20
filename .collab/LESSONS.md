@@ -262,3 +262,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `react-dom/static` `prerender()` HTML-escapes `&` in `LockedFeatureCard` (`Billing & Day Close is not active` → `Billing &amp; Day Close is not active`), so `tools/dock-matrix-test/matrix.test.tsx`'s `expect(out).toContain(\`${d.manifest.name} is not active\`)` failed.
 → Keep `manifest.name` free of `&` (e.g. `Fee Tally` instead of `Billing & Day Close`), while using full titles in page headings and route `title` fields.
 → Avoid HTML-sensitive characters (`&`, `<`, `>`) in dock `manifest.name`.
+
+### L-054 `gemini_dev` in `createScribeProvider` requires `VERTEX_MODEL_ID` and clip starter JSONs must match `RxDraftSchema` (T-012)
+→ `packages/station/src/ai/factory.ts` reads `required(env, 'VERTEX_MODEL_ID')` for `gemini_dev` as well as `vertex`, so `AI_MODE=dev_synthetic` commands fail unless `VERTEX_MODEL_ID=gemini-2.5-flash` is set. Also, `evals/bakeoff/recorder/index.html` emitted an older `expected` draft shape (`duration_days`, `follow_up.note`) that failed `RxDraftSchema` / `AudioClipCaseSchema`.
+→ Pass `VERTEX_MODEL_ID=gemini-2.5-flash` in `dev_synthetic` bake-off docs/tests, and validate `ROLEPLAY_SCENARIOS` against `RxDraftSchema` in unit tests.
+→ Test both the provider env contract and the exact Zod schema on exported fixture templates.

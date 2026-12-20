@@ -15,14 +15,16 @@ import type { AudioBakeoffAdapter, AudioExtractionInput, AudioExtractionResult }
  * Manual runs only, never in CI; synthetic/consented clips per D-004/D-008.
  */
 
-export type LiveCandidateId = 'vertex-audio' | 'azure-asr-bedrock-llm';
+export type LiveCandidateId = 'gemini-dev' | 'vertex-audio' | 'azure-asr-bedrock-llm';
 
-const PROVIDER_OF: Record<LiveCandidateId, 'vertex' | 'azure_bedrock'> = {
+const PROVIDER_OF: Record<LiveCandidateId, 'gemini_dev' | 'vertex' | 'azure_bedrock'> = {
+  'gemini-dev': 'gemini_dev',
   'vertex-audio': 'vertex',
   'azure-asr-bedrock-llm': 'azure_bedrock',
 };
 
 const LABEL_OF: Record<LiveCandidateId, string> = {
+  'gemini-dev': 'AI Studio, synthetic (gemini-2.5-flash)',
   'vertex-audio': 'Vertex asia-south1 (VERTEX_MODEL_ID)',
   'azure-asr-bedrock-llm': 'Azure centralindia ASR + Bedrock India LLM',
 };
@@ -92,4 +94,18 @@ export async function verifyVertex(
   const started = performance.now();
   await provider.extract({ text: 'DOCTOR: Synthetic connectivity check. No medicines today.' });
   return { ok: true, latencyMs: Math.round(performance.now() - started) };
+}
+
+/**
+ * T-012 D-031 step 1: verifies AI Studio (`gemini_dev`, `gemini-2.5-flash`) under
+ * `AI_MODE=dev_synthetic` using synthetic-only text before Vertex GCP is provisioned.
+ */
+export async function verifyGeminiDev(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  options: Omit<CreateScribeProviderOptions, 'provider'> = {},
+): Promise<{ ok: true; providerId: string; latencyMs: number }> {
+  const provider = createScribeProvider(env, { ...options, provider: 'gemini_dev' });
+  const started = performance.now();
+  await provider.extract({ text: 'DOCTOR: Synthetic connectivity check. No medicines today.' });
+  return { ok: true, providerId: provider.id, latencyMs: Math.round(performance.now() - started) };
 }

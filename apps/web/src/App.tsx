@@ -4,6 +4,7 @@ import { StationShell } from '@clinic-os/station/web';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { DevRecorderPage } from './pages/DevRecorderPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -13,9 +14,11 @@ export interface AppProps {
   initialPath?: string;
   /** Enabled dock ids. Until T-009 serves GET /api/docks, none (fail closed) outside dev. */
   enabledDocks?: readonly string[];
+  /** Override dev-only route visibility in unit tests; defaults to `import.meta.env.DEV`. */
+  devMode?: boolean;
 }
 
-export function App({ initialPath, enabledDocks }: AppProps = {}) {
+export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
   );
@@ -85,6 +88,9 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
   const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
   if (is('/ui-kit')) return <UiKitPage />;
+  if (is('/dev/recorder') && (devMode ?? import.meta.env.DEV)) {
+    return <DevRecorderPage onNavigate={navigate} />;
+  }
   // a1 (T-009, AGY's screens): sign-in, 3-minute setup, then the reception home.
   if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
   if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
