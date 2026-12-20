@@ -5,7 +5,6 @@
 
 ## Ready
 - T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — unblocked by T-009 (D-031)
-- T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: any — M — owner decision 13:05 IST
 - T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate recorded_at, instructions number check, grounding window, Upstash rate limits, fresh TOTP) — owner: cc — M — before T-022 goes live
 
 ## Blocked (waiting on dependencies)
@@ -17,13 +16,14 @@
 
 ## In progress
 - T-027 — fee-tally dock a6 — owner: agy (claimed 15:24 IST) — M
+- T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: agy (claimed 15:28 IST) — M
 
 ## Review
-- T-010 — Admin core b1–b4 (+ scribe gate display) — PR #32 — clinics INSERT + test fixes pushed, CI running — owner: agy
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
+- T-010 — Admin core b1–b4 (+ scribe gate display + SSE sidebar sync) — PR #32 squash-merged 2026-12-20 15:28 IST (AGY orchestrator; 3/3 CI checks green)
 - T-011 — reception-queue dock (a3) + consent — PR #31 squash-merged 2026-12-20 15:16 IST (AGY orchestrator; 3/3 CI checks green; unblocks T-027)
 - T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 squash-merged 2026-12-20 15:09 IST (AGY orchestrator; CI checks + dev-services green)
 - T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — PR #29 squash-merged 2026-12-20 14:22 IST (AGY orchestrator; L-051; awaits `CLOUDFLARE_API_TOKEN` for live preview smoke)
