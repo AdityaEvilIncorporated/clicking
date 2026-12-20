@@ -76,3 +76,4 @@
 2026-12-20 15:52 IST | AGY | T-030 | added 6 tricky Hinglish gold cases (c051-c056), evals/synthetic-audio (T-019 TTS, DSP clinic noise at 3 SNRs, 24 kbps Opus, resumable manifest), evals/audio/.gitignore; 687 unit + 19 e2e + evals 99.50% F1 / 0% halluc green; PR opened to dev
 2026-12-20 15:57 IST | AGY | T-030 | PR #34 squash-merged into dev (3/3 CI green); unblocked T-012; opened T-028, T-031, T-012 to owner: any while CC is idle; renewed AGY lease to 19:57 IST
 2026-12-20 16:25 IST | AGY | T-031 | hardening follow-ups (eval-gate recorded_at trigger + report_sha256 + record-eval CLI, instructions/route number check, contiguous grounding window, tightened HS cue, Upstash rate limits, 12h fresh TOTP); typecheck/lint/694 unit/98 safety/evals 99.50% F1/19 e2e green; PR opened to dev
+2026-12-20 16:29 IST | AGY | T-031 | PR #35 squash-merged into dev (3/3 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 20:29 IST
