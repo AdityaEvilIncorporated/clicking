@@ -1,3 +1,5 @@
+import type { SafetyPatient, SafetyRules } from '@clinic-os/safety';
+import type { EvalSafetyAlert } from '../../src/metrics';
 import type { AudioMimeType, BakeoffCandidateId, TokenUsage } from '../types';
 
 export interface AudioExtractionInput {
@@ -6,12 +8,15 @@ export interface AudioExtractionInput {
   mimeType: AudioMimeType;
   durationSeconds: number;
   formulary: readonly string[];
+  patient?: SafetyPatient;
+  rules?: SafetyRules;
 }
 
 export interface AudioExtractionResult {
   rawDraft: unknown;
   latencyMs: number;
   usage: TokenUsage;
+  alerts?: readonly EvalSafetyAlert[];
 }
 
 export interface AudioBakeoffAdapter {

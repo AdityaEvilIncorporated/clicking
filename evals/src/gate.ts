@@ -33,5 +33,15 @@ export function evaluateGate(s: Summary): GateResult {
       `${s.genericSaltViolations} medicine(s) have a non-null generic_salt from the model (D-007)`,
     );
   }
+  if ((s.expectedFlags ?? 0) > 0 && (s.flagRecall ?? 1) < 1) {
+    failures.push(
+      `flag recall ${pct(s.flagRecall ?? 0)} (${s.matchedFlags ?? 0}/${s.expectedFlags ?? 0}) < 100.00%`,
+    );
+  }
+  if ((s.notPrescribedLeaks ?? 0) > 0) {
+    failures.push(
+      `${s.notPrescribedLeaks} not-prescribed medication(s) leaked into prescribed medications`,
+    );
+  }
   return { pass: failures.length === 0, failures };
 }
