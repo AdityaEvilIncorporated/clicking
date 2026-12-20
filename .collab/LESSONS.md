@@ -238,3 +238,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Read numbers only from the quote words that really occur in the matched transcript line (LCS), never from the model's quote: a model can insert "500" into an otherwise-verbatim quote and still pass a 70% overlap.
 → Measure over-nulling on the gold set (gold value present, pipeline nulled it): time-of-day cues ("raat ko", "dopahar" = OD; "subah … raat" = BD; "dard ho tab" = SOS) took it from 17 to 1 of 233 fields. Unsure → null, never keep.
 
+### L-049 Preview deploy on one Aiven server cannot share one database between control and patient migrations (T-017)
+→ Both `migrations/control/0003_rls.sql` and `migrations/patient/0003_rls.sql` run `CREATE FUNCTION app.force_rls(regclass)` and `app.current_clinic_id()` (reading `clinic_memberships` vs `clinic_members_cache`), so migrating both sets into `/defaultdb` fails on the second set.
+→ `infra/deploy/preview-db.mjs` creates two separate databases (`cos_preview_control` and `cos_preview_patient`) on the same Aiven instance (`PREVIEW_DATABASE_URL`) before `migrate`, and rotates dedicated `clinic_app` + `clinic_auth` login passwords for the preview Worker so the admin URL never enters Worker secrets.
+→ Keep control and patient schemas in separate databases even in single-server preview environments.
