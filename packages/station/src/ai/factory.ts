@@ -1,0 +1,125 @@
+import type { RxDraft } from '@clinic-os/schemas';
+import { createEgressFetch, egressAllowHostsFromEnv } from '../egress';
+import { AzureTranscriber, AZURE_DEFAULT_API_VERSION } from './adapters/azure';
+import { BedrockExtractor } from './adapters/bedrock';
+import { CombinedProvider } from './adapters/combined';
+import { GeminiDevProvider } from './adapters/gemini-dev';
+import { MockProvider } from './adapters/mock';
+import { VertexProvider } from './adapters/vertex';
+import { AiError } from './errors';
+import { parseAiEnv, type AiEnv, type AiMode } from './mode';
+import { VERTEX_LOCATION } from './region';
+import { PROVIDER_IDS, type FetchLike, type ProviderId, type ScribeProvider, type Transcript } from './types';
+
+/*
+ * The only way to get an AI provider (D-027, CLAUDE.md). Which providers each mode allows:
+ *   mock           mock only (no network)
+ *   dev_synthetic  gemini_dev (default), vertex, azure_bedrock, mock: synthetic data only
+ *   vertex_mumbai  vertex (default), azure_bedrock. gemini_dev and mock throw.
+ * Every network provider gets a fetch wrapped by the egress guard for the mode.
+ */
+
+const ALLOWED: Record<AiMode, readonly ProviderId[]> = {
+  mock: ['mock'],
+  dev_synthetic: ['gemini_dev', 'vertex', 'azure_bedrock', 'mock'],
+  vertex_mumbai: ['vertex', 'azure_bedrock'],
+};
+
+const DEFAULT_PROVIDER: Record<AiMode, ProviderId> = {
+  mock: 'mock',
+  dev_synthetic: 'gemini_dev',
+  vertex_mumbai: 'vertex',
+};
+
+export interface CreateScribeProviderOptions {
+  /** Which provider; defaults per mode (see above). */
+  provider?: ProviderId;
+  /** Base fetch (tests inject a fake). It is always wrapped by the egress guard. */
+  fetch?: FetchLike;
+  /**
+   * Vertex OAuth token source, e.g. a service-account JWT exchange from GCP_SA_KEY_JSON.
+   * Without it, GCP_ACCESS_TOKEN (a short-lived gcloud token, manual runs only) is used.
+   */
+  getVertexAccessToken?: () => Promise<string>;
+  /** Extra hosts for the vertex_mumbai egress allowlist. */
+  allowHosts?: readonly string[];
+  /** Mock provider output. */
+  mock?: { transcript?: Transcript; draft?: RxDraft };
+}
+
+const val = (env: AiEnv, key: string): string => (env[key] ?? '').trim();
+
+function required(env: AiEnv, key: string): string {
+  const v = val(env, key);
+  if (v === '') throw new AiError('config', `${key} is not set`);
+  return v;
+}
+
+export function createScribeProvider(env: AiEnv, options: CreateScribeProviderOptions = {}): ScribeProvider {
+  const { mode } = parseAiEnv(env);
+  const provider = options.provider ?? DEFAULT_PROVIDER[mode];
+  if (!(PROVIDER_IDS as readonly string[]).includes(provider)) {
+    throw new AiError('config', `unknown provider (use ${PROVIDER_IDS.join(' | ')})`);
+  }
+  if (!ALLOWED[mode].includes(provider)) {
+    const code = mode === 'vertex_mumbai' ? 'residency' : 'config';
+    throw new AiError(code, `provider ${provider} is not allowed when AI_MODE=${mode}`);
+  }
+
+  const egressFetch = createEgressFetch(
+    { mode, allowHosts: [...egressAllowHostsFromEnv(env), ...(options.allowHosts ?? [])] },
+    options.fetch,
+  );
+
+  switch (provider) {
+    case 'mock':
+      return new MockProvider(options.mock ?? {});
+
+    case 'gemini_dev':
+      // ALLOWED already limits this to dev_synthetic; parseAiEnv blocks the key in production.
+      return new GeminiDevProvider({
+        apiKey: required(env, 'GEMINI_DEV_SYNTHETIC_API_KEY'),
+        model: required(env, 'VERTEX_MODEL_ID'),
+        fetch: egressFetch,
+      });
+
+    case 'vertex': {
+      const staticToken = val(env, 'GCP_ACCESS_TOKEN');
+      const getAccessToken =
+        options.getVertexAccessToken ??
+        (staticToken
+          ? () => Promise.resolve(staticToken)
+          : () => Promise.reject(new AiError('config', 'vertex: no token source (getVertexAccessToken or GCP_ACCESS_TOKEN)')));
+      return new VertexProvider({
+        projectId: required(env, 'GCP_PROJECT_ID'),
+        location: val(env, 'GCP_LOCATION') || VERTEX_LOCATION,
+        model: required(env, 'VERTEX_MODEL_ID'),
+        getAccessToken,
+        fetch: egressFetch,
+      });
+    }
+
+    case 'azure_bedrock': {
+      const transcriber = new AzureTranscriber({
+        endpoint: required(env, 'AZURE_OPENAI_ENDPOINT'),
+        region: val(env, 'AZURE_OPENAI_REGION') || undefined,
+        apiKey: required(env, 'AZURE_OPENAI_KEY'),
+        deployment: required(env, 'AZURE_OPENAI_TRANSCRIBE_DEPLOYMENT'),
+        apiVersion: val(env, 'AZURE_OPENAI_API_VERSION') || AZURE_DEFAULT_API_VERSION,
+        fetch: egressFetch,
+      });
+      const sessionToken = val(env, 'AWS_SESSION_TOKEN');
+      const extractor = new BedrockExtractor({
+        region: required(env, 'AWS_REGION'),
+        modelId: required(env, 'BEDROCK_MODEL_ID'),
+        credentials: {
+          accessKeyId: required(env, 'AWS_ACCESS_KEY_ID'),
+          secretAccessKey: required(env, 'AWS_SECRET_ACCESS_KEY'),
+          ...(sessionToken ? { sessionToken } : {}),
+        },
+        fetch: egressFetch,
+      });
+      return new CombinedProvider(transcriber, extractor);
+    }
+  }
+}

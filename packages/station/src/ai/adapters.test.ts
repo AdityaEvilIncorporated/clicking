@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { MOCK_DRAFT, MockProvider } from './adapters/mock';
+import { VertexProvider } from './adapters/vertex';
+import { parseDraftText } from './draft';
+import { AiError } from './errors';
+import { SYNTH_AUDIO, fakeFetch, geminiText } from './test-helpers';
+
+const vertex = (fetch: ReturnType<typeof fakeFetch>['fetch']): VertexProvider =>
+  new VertexProvider({
+    projectId: 'cos-synthetic-test',
+    location: 'asia-south1',
+    model: 'gemini-2.5-flash',
+    getAccessToken: () => Promise.resolve('t'),
+    fetch,
+  });
+
+describe('parseDraftText', () => {
+  it('accepts fenced JSON and forces generic_salt to null (drug master fills it)', () => {
+    const withSalt = structuredClone(MOCK_DRAFT);
+    withSalt.medications[0] = { ...withSalt.medications[0]!, generic_salt: 'Paracetamol 650 mg' };
+    const draft = parseDraftText('```json\n' + JSON.stringify(withSalt) + '\n```', 'test');
+    expect(draft.medications[0]?.generic_salt).toBeNull();
+  });
+
+  it('keeps unspoken values null', () => {
+    const d = structuredClone(MOCK_DRAFT);
+    d.medications[0] = { ...d.medications[0]!, dose: null, frequency: null, duration: null };
+    const draft = parseDraftText(JSON.stringify(d), 'test');
+    expect(draft.medications[0]).toMatchObject({ dose: null, frequency: null, duration: null });
+  });
+
+  it('rejects extra keys and names only the path', () => {
+    const bad = { ...MOCK_DRAFT, suggested_dose: 'x' };
+    expect(() => parseDraftText(JSON.stringify(bad), 'test')).toThrow(/RxDraft validation/);
+  });
+});
+
+describe('VertexProvider', () => {
+  it('transcribes with inline base64 audio and a text/plain response', async () => {
+    const f = fakeFetch(() => geminiText('DOCTOR: synthetic\n'));
+    const t = await vertex(f.fetch).transcribe(SYNTH_AUDIO, 'audio/webm');
+    expect(t.text).toBe('DOCTOR: synthetic');
+    const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
+      contents: { parts: { inlineData?: { data: string } }[] }[];
+      generationConfig: { responseMimeType: string };
+    };
+    expect(body.generationConfig.responseMimeType).toBe('text/plain');
+    expect(body.contents[0]?.parts[0]?.inlineData?.data).toBe(btoa(String.fromCharCode(...SYNTH_AUDIO)));
+  });
+
+  it('extract sends the system prompt and the RxDraft JSON schema', async () => {
+    const f = fakeFetch(() => geminiText(JSON.stringify(MOCK_DRAFT)));
+    const draft = await vertex(f.fetch).extract({ text: 'DOCTOR: synthetic' }, { formulary: ['Dolo 650'] });
+    expect(draft).toEqual(MOCK_DRAFT);
+    const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
+      systemInstruction: unknown;
+      generationConfig: { responseJsonSchema: unknown; temperature: number };
+      contents: { parts: { text: string }[] }[];
+    };
+    expect(body.systemInstruction).toBeDefined();
+    expect(body.generationConfig.responseJsonSchema).toBeDefined();
+    expect(body.generationConfig.temperature).toBe(0);
+    expect(body.contents[0]?.parts[0]?.text).toContain("Doctor's formulary: Dolo 650");
+  });
+
+  it('rejects empty audio, unsupported types and empty transcripts before any request', async () => {
+    const f = fakeFetch(() => geminiText('{}'));
+    const p = vertex(f.fetch);
+    await expect(p.transcribe(new Uint8Array(), 'audio/webm')).rejects.toThrow(AiError);
+    await expect(p.transcribe(SYNTH_AUDIO, 'video/mp4')).rejects.toThrow(/unsupported audio type/);
+    await expect(p.extract({ text: '  ' })).rejects.toThrow(/transcript is empty/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it('maps HTTP errors and bad shapes to provider errors', async () => {
+    await expect(vertex(fakeFetch(() => new Response('x', { status: 503 })).fetch).extract({ text: 'a' })).rejects.toThrow(
+      /HTTP 503/,
+    );
+    await expect(vertex(fakeFetch(() => new Response('{"x":1}')).fetch).extract({ text: 'a' })).rejects.toThrow(
+      /unexpected response shape/,
+    );
+  });
+});
+
+describe('MockProvider', () => {
+  it('is deterministic and returns copies', async () => {
+    const p = new MockProvider();
+    const a = await p.extract({ text: 'x' });
+    a.medications.length = 0;
+    expect((await p.extract({ text: 'x' })).medications).toHaveLength(1);
+  });
+});

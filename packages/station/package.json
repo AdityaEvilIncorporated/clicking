@@ -8,7 +8,9 @@
     "./server": "./src/server.ts",
     "./web": "./src/web.tsx",
     "./storage": "./src/storage/index.ts",
-    "./realtime": "./src/realtime/index.ts"
+    "./realtime": "./src/realtime/index.ts",
+    "./ai": "./src/ai/index.ts",
+    "./egress": "./src/egress/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
