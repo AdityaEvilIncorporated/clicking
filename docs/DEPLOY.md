@@ -35,6 +35,8 @@ Optional on preview (`D-031`, skipped cleanly if unset):
 - `GEMINI_DEV_SYNTHETIC_API_KEY`, `VERTEX_MODEL_ID` *(if `GEMINI_DEV_SYNTHETIC_API_KEY` is set, sets `AI_MODE=dev_synthetic`; otherwise `AI_MODE=mock`)*
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` *(optional per D-031; realtime uses Durable Objects / Postgres fallback once T-016/T-029 land)*
 
+> **Preview sign-in note (`T-009`):** Preview deploys with `AUTH_OTP_PROVIDER=none` (`test` is refused on preview and production). Sending an email OTP returns `503` until a Mumbai mail provider is shortlisted (`T-028`) and signed up by the owner. Never set `AUTH_OTP_PROVIDER=test` on preview.
+
 ### Production (`deploy-production.yml` — manual `workflow_dispatch` on `v*` tags on `main`)
 Required:
 - `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
