@@ -31,6 +31,7 @@ import {
   selectRealtimeKind,
   type RateLimitStorage,
   type RealtimeBroker,
+  type RealtimeEventInput,
 } from '@clinic-os/station/realtime';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { createDockApi } from '@clinic-os/station/server';
@@ -43,6 +44,7 @@ import {
 import { registerAdminRoutes } from './admin-routes';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
+import { registerConsultRoutes } from './consult-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
@@ -290,40 +292,45 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
 
-  // 3. Auth, workspace, onboarding, patients, settings, and admin routes.
+  const publishClinicEvent = async (
+    c: import('hono').Context<{ Variables: AuthRouteVariables }>,
+    clinicId: string,
+    event: RealtimeEventInput,
+  ): Promise<void> => {
+    if (opts.realtime) {
+      await opts.realtime.publish(clinicId, event);
+      return;
+    }
+    const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+    const env = buildIntegrationEnv(opts, apiCtx.env);
+    const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+    const urls = {
+      control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
+      defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
+      encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
+    };
+    const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
+    const hasEnvRt = Boolean(
+      env.REALTIME_PROVIDER ||
+        env.REALTIME_HUB ||
+        (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+    );
+    if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
+      if (hasPostgres || selectRealtimeKind(apiCtx.env ?? {}, hasPostgres) === 'postgres') return;
+    }
+    const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
+      ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+    });
+    if (broker.kind === 'postgres') return;
+    await broker.publish(clinicId, event);
+  };
+
+  // 3. Auth, workspace, onboarding, consult, patients, settings, and admin routes.
   registerAuthRoutes(app);
+  registerConsultRoutes(app, { publishClinicEvent });
   registerPatientRoutes(app);
   registerSettingsRoutes(app);
-  registerAdminRoutes(app, {
-    publishClinicEvent: async (c, clinicId, event) => {
-      if (opts.realtime) {
-        await opts.realtime.publish(clinicId, event);
-        return;
-      }
-      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
-      const env = buildIntegrationEnv(opts, apiCtx.env);
-      const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
-      const urls = {
-        control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
-        defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
-        encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
-      };
-      const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
-      const hasEnvRt = Boolean(
-        env.REALTIME_PROVIDER ||
-          env.REALTIME_HUB ||
-          (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
-      );
-      if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
-        if (hasPostgres || selectRealtimeKind(apiCtx.env ?? {}, hasPostgres) === 'postgres') return;
-      }
-      const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
-        ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
-      });
-      if (broker.kind === 'postgres') return;
-      await broker.publish(clinicId, event);
-    },
-  });
+  registerAdminRoutes(app, { publishClinicEvent });
   registerAdminIntegrationsRoutes(app, {
     registry,
     getEncryptionKey: (c) => opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,

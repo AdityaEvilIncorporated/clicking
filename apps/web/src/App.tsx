@@ -4,6 +4,7 @@ import { StationShell } from '@clinic-os/station/web';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
@@ -95,6 +96,23 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
   if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
   if (is('/reception')) return <ReceptionPage onNavigate={navigate} />;
+  if (is('/consult')) {
+    const seg = pathname.startsWith('/consult/')
+      ? pathname.slice('/consult/'.length).split('/')[0] || null
+      : null;
+    const queryEnc =
+      typeof window !== 'undefined'
+        ? new URLSearchParams(window.location.search).get('encounter')
+        : null;
+    const consultDocks = enabledDocks ?? (devEnabledDocks().length > 0 ? devEnabledDocks() : liveDocks ?? undefined);
+    return (
+      <ConsultPage
+        encounterId={seg ?? queryEnc}
+        onNavigate={navigate}
+        {...(consultDocks ? { enabledDocks: consultDocks } : {})}
+      />
+    );
+  }
   if (is('/patients')) {
     const patientId = pathname.startsWith('/patients/')
       ? pathname.slice('/patients/'.length).split('/')[0] || null
@@ -109,10 +127,11 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   }
   if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
 
+  const devDocks = devEnabledDocks();
+  const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
+
   const dockPath = is('/billing') ? '/fee-tally' : pathname;
   if (findDockRoute(webDocks, dockPath)) {
-    const devDocks = devEnabledDocks();
-    const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
     return (
       <DockProvider docks={webDocks} enabled={resolvedDocks}>
         <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">

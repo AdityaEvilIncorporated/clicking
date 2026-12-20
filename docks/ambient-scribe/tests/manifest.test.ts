@@ -15,4 +15,8 @@ describe('ambient-scribe manifest', () => {
   it('has defaults for every setting', () => {
     expect(() => settings.parse({})).not.toThrow();
   });
+
+  it('declares the consult.capture slot for the consultation workspace', () => {
+    expect(manifest.slots).toEqual(['consult.capture']);
+  });
 });

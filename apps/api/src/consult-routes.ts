@@ -1,0 +1,1209 @@
+// Doctor consultation workspace API routes (T-022, Stitch A2).
+// Every patient-DB query runs inside clinicDb.withClinic(ctx, ...) so Postgres RLS enforces strict
+// clinic isolation. All clinical safety checks (allergy, max daily dose, duplicate salt, schedule,
+// paediatric weight) are 100% deterministic via @clinic-os/safety + curated DB tables (AGENTS A1.3).
+// Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
+import { withClinic, type Tx } from '@clinic-os/db/client';
+import { loadSafetyRules, matchDrug, recordFormularyUse, toSafetyMed } from '@clinic-os/db/drugs';
+import { ClinicDbError } from '@clinic-os/db/router';
+import {
+  auditLogs,
+  clinicMemberships,
+  clinics,
+  clinicSettings,
+  consents,
+  encounters,
+  eventOutbox,
+  patients,
+  prescriptions,
+  users,
+  type LetterheadSettings,
+} from '@clinic-os/db/schema';
+import {
+  adminsPerDay,
+  runSafetyChecks,
+  type SafetyAlert,
+  type SafetyMed,
+  type SafetyPatient,
+} from '@clinic-os/safety';
+import {
+  AllergySchema,
+  ApprovableRxSchema,
+  DoctorProfileSchema,
+  missingForApproval,
+  RxApprovedPayloadSchema,
+  RxDraftSchema,
+  type Allergy,
+  type ApprovableRx,
+  type DoctorProfile,
+  type EditDiff,
+  type MissingRxField,
+  type RxDraft,
+  type Sex,
+} from '@clinic-os/schemas';
+import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
+import { getScribeMode } from '@clinic-os/scribe/db';
+import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
+import type { RealtimeEventInput } from '@clinic-os/station/realtime';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import type { Context, Hono } from 'hono';
+import { z } from 'zod';
+import type { AuthRouteVariables } from './auth-routes';
+
+type C = Context<{ Variables: AuthRouteVariables }>;
+
+export interface ConsultRouteOptions {
+  /** Publishes a non-PHI realtime event (e.g. rx.approved) to the clinic's SSE listeners. */
+  publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
+}
+
+const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+const PRESCRIBE_ROLES = ['owner', 'doctor'] as const;
+const UuidSchema = z.uuid();
+
+const VitalsPatchSchema = z.strictObject({
+  bp: z.string().trim().max(24).optional(),
+  temp_f: z.number().min(85).max(115).nullable().optional(),
+  weight_kg: z.number().positive().max(400).nullable().optional(),
+  pulse: z.number().int().min(20).max(260).nullable().optional(),
+  spo2: z.number().int().min(40).max(100).nullable().optional(),
+});
+
+const SaveDraftBodySchema = z.strictObject({
+  rx: RxDraftSchema,
+  ai_draft: ScribeDraftSchema.nullable().optional(),
+});
+
+const SafetyCheckBodySchema = z.strictObject({
+  rx: RxDraftSchema,
+});
+
+const ApproveBodySchema = z.strictObject({
+  rx: RxDraftSchema,
+  ai_draft: ScribeDraftSchema.nullable().optional(),
+  /** Map of deterministic alert key -> doctor override reason (required for every block alert). */
+  overrides: z.record(z.string().min(1).max(512), z.string().trim().min(3).max(240)).default({}),
+  /** Indexes of RED ungrounded rows the doctor explicitly confirmed keeping. */
+  confirmed_ungrounded_indexes: z.array(z.number().int().min(0)).max(50).default([]),
+});
+
+class DbNotConfiguredError extends Error {}
+
+function fail(
+  c: C,
+  status: 400 | 401 | 403 | 404 | 409 | 503,
+  code: string,
+  error: string,
+  extra: Record<string, unknown> = {},
+) {
+  return c.json({ ok: false, code, error, ...extra }, status);
+}
+
+function handleError(c: C, err: unknown): Response {
+  if (err instanceof DbNotConfiguredError) {
+    return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
+  }
+  if (err instanceof AuthError) return fail(c, err.status, err.code, err.message);
+  if (err instanceof z.ZodError) {
+    const path = err.issues[0]?.path.join('.') ?? '';
+    return fail(c, 400, 'VALIDATION_ERROR', path ? `Check the field: ${path}` : 'Invalid input');
+  }
+  if (err instanceof ClinicDbError) {
+    return fail(c, 403, 'FORBIDDEN', 'You do not have access to this clinic');
+  }
+  const pgCause =
+    typeof err === 'object' && err !== null && 'cause' in err
+      ? (err.cause as { code?: string; constraint?: string } | undefined)
+      : undefined;
+  if (pgCause?.code === '23514' && pgCause.constraint === 'prescriptions_approved_rx_complete') {
+    return fail(
+      c,
+      400,
+      'INCOMPLETE_RX',
+      'Every medicine must have generic salt, dose, frequency, and duration before approval',
+    );
+  }
+  return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
+}
+
+function needDbs(c: C) {
+  const dbs = c.get('dbs');
+  if (!dbs) throw new DbNotConfiguredError('Database is not configured');
+  return dbs;
+}
+
+function parseUuid(raw: string | undefined): string | null {
+  const r = UuidSchema.safeParse(raw);
+  return r.success ? r.data : null;
+}
+
+function parseAllergies(raw: unknown): Allergy[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Allergy[] = [];
+  for (const item of raw) {
+    const parsed = AllergySchema.safeParse(item);
+    if (parsed.success) out.push(parsed.data);
+  }
+  return out;
+}
+
+/** Stable deterministic key for a SafetyAlert so frontend & API agree on override mapping. */
+export function safetyAlertKey(alert: SafetyAlert): string {
+  const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
+  const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
+  const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
+  return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
+}
+
+/**
+ * Extracts numeric units per administration from a dose string (e.g. "1 tablet" -> 1, "0.5 tab" -> 0.5).
+ * Returns null for mass/concentration strength strings (e.g. "500 mg", "1 g") so strength numbers are
+ * never multiplied as tablet counts in MAX_DAILY_DOSE checks (AGENTS A1.3).
+ */
+export function parseUnitsPerAdmin(dose: string | null): number | null {
+  if (!dose) return null;
+  const s = dose.trim().toLowerCase();
+  if (/\b(mg|mcg|ug|g|gm|iu|%)\b/i.test(s)) return null;
+  if (s === 'half' || s.startsWith('half ')) return 0.5;
+  const m = /^(\d+(?:\.\d+)?)/.exec(s);
+  if (!m?.[1]) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * Resolves `(units_per_admin, admins_per_day)` for deterministic MAX_DAILY_DOSE checks.
+ * For `n-n-n` patterns (e.g. `2-0-2`, `0.5-0-0.5`), `adminsPerDay` already sums the daily units,
+ * so `units_per_admin` MUST be `1` (matching `packages/safety/src/frequency.ts` and `packages/scribe`).
+ */
+export function resolveDosingForSafety(
+  dose: string | null,
+  frequency: RxDraft['medications'][number]['frequency'],
+): { units_per_admin: number | null; admins_per_day: number | null } {
+  const isPatternFreq = Boolean(frequency && /-/.test(frequency));
+  return {
+    units_per_admin: isPatternFreq ? 1 : parseUnitsPerAdmin(dose),
+    admins_per_day: frequency ? adminsPerDay(frequency) : null,
+  };
+}
+
+/** Parses fallback salt strings like "Paracetamol 650 mg + Ibuprofen 400 mg" when not in master. */
+function parseFallbackSalts(genericSalt: string): { salt: string; strength_mg: number | null }[] {
+  return genericSalt
+    .split('+')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map((part) => {
+      const mgMatch = /(\d+(?:\.\d+)?)\s*mg\b/i.exec(part);
+      const strength_mg = mgMatch?.[1] ? Number(mgMatch[1]) : null;
+      const salt = part
+        .replace(/\d+(?:\.\d+)?\s*(mg|mcg|g|ml|iu|%)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      return { salt: salt || part.toLowerCase(), strength_mg };
+    });
+}
+
+export interface SafetyEvalResult {
+  alerts: SafetyAlert[];
+  missing: MissingRxField[];
+  matchedDrugIds: (string | null)[];
+  approvable: boolean;
+}
+
+/**
+ * Resolves each medication against the clinic's drug master and runs deterministic safety checks
+ * (@clinic-os/safety). Never uses an LLM.
+ */
+export async function evaluateRxSafety(
+  tx: Tx,
+  rx: RxDraft,
+  patient: SafetyPatient,
+  doctorId?: string | null,
+): Promise<SafetyEvalResult> {
+  const rules = await loadSafetyRules(tx);
+  const meds: SafetyMed[] = [];
+  const matchedDrugIds: (string | null)[] = [];
+
+  for (const med of rx.medications) {
+    const query = (med.brand ?? med.generic_salt ?? '').trim();
+    const hits = query ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 }) : [];
+    const top = hits[0];
+    const dosing = resolveDosingForSafety(med.dose, med.frequency);
+
+    if (top && top.score >= 0.65) {
+      matchedDrugIds.push(top.drug.id);
+      meds.push(toSafetyMed(top.drug, dosing));
+    } else {
+      matchedDrugIds.push(null);
+      const salts = med.generic_salt ? parseFallbackSalts(med.generic_salt) : [];
+      meds.push({
+        brand: med.brand ?? med.generic_salt ?? 'Unknown medicine',
+        salts,
+        schedule: 'OTC',
+        drug_classes: [],
+        form: med.route ?? null,
+        units_per_admin: dosing.units_per_admin,
+        admins_per_day: dosing.admins_per_day,
+      });
+    }
+  }
+
+  const alerts = runSafetyChecks({ patient, medications: meds, rules });
+  const missing = missingForApproval(rx);
+  const hasBlock = alerts.some((a) => a.severity === 'block');
+
+  return {
+    alerts,
+    missing,
+    matchedDrugIds,
+    approvable: missing.length === 0 && !hasBlock,
+  };
+}
+
+function escapeJsonPointer(segment: string): string {
+  return segment.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, after: unknown): void {
+  if (Object.is(before, after)) return;
+  if (Array.isArray(before) && Array.isArray(after)) {
+    const len = Math.max(before.length, after.length);
+    for (let i = 0; i < len; i++) {
+      const nextPath = `${path}/${i}`;
+      if (i >= after.length) out.push({ op: 'remove', path: nextPath, before: before[i] });
+      else if (i >= before.length) out.push({ op: 'add', path: nextPath, after: after[i] });
+      else collectJsonPointerDiff(out, nextPath, before[i], after[i]);
+    }
+    return;
+  }
+  if (isPlainObject(before) && isPlainObject(after)) {
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+    for (const key of keys) {
+      const nextPath = `${path}/${escapeJsonPointer(key)}`;
+      if (!(key in after)) out.push({ op: 'remove', path: nextPath, before: before[key] });
+      else if (!(key in before)) out.push({ op: 'add', path: nextPath, after: after[key] });
+      else collectJsonPointerDiff(out, nextPath, before[key], after[key]);
+    }
+    return;
+  }
+  out.push({ op: 'replace', path, before, after });
+}
+
+/**
+ * Deterministic JSON Pointer diff between the initial AI draft and the signed prescription
+ * (stored in `prescriptions.edit_diff`, matching `EditDiffSchema` and DB array CHECK).
+ * Returns `null` when there was no AI draft.
+ */
+export function computeRxEditDiff(
+  aiDraft: RxDraft | null,
+  signed: ApprovableRx,
+): EditDiff | null {
+  if (!aiDraft) return null;
+  const out: EditDiff = [];
+  collectJsonPointerDiff(out, '', aiDraft, signed);
+  return out;
+}
+
+/**
+ * Checks whether any RED UNGROUNDED medication from `ai_draft` is still present in `rx` without
+ * explicit doctor confirmation.
+ */
+export function findUnconfirmedUngrounded(
+  aiDraft: ScribeDraft | null,
+  rx: RxDraft,
+  confirmedIndexes: readonly number[],
+): number[] {
+  if (!aiDraft) return [];
+  const confirmed = new Set(confirmedIndexes);
+  const ungroundedQuotes = new Set<string>();
+  const ungroundedBrands = new Set<string>();
+  const ungroundedSalts = new Set<string>();
+  aiDraft.review.forEach((rev, idx) => {
+    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+      const m = aiDraft.rx.medications[idx];
+      if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
+      if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
+      if (!m?.source_quote && !m?.brand && m?.generic_salt) {
+        ungroundedSalts.add(m.generic_salt.trim().toLowerCase());
+      }
+    }
+  });
+  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
+    return [];
+  }
+
+  const pending: number[] = [];
+  rx.medications.forEach((m, idx) => {
+    if (confirmed.has(idx)) return;
+    const q = (m.source_quote ?? '').trim().toLowerCase();
+    const b = (m.brand ?? '').trim().toLowerCase();
+    const s = (m.generic_salt ?? '').trim().toLowerCase();
+    if (
+      (q && ungroundedQuotes.has(q)) ||
+      (b && ungroundedBrands.has(b)) ||
+      (!q && !b && s && ungroundedSalts.has(s))
+    ) {
+      pending.push(idx);
+    }
+  });
+  return pending;
+}
+
+const DEFAULT_LETTERHEAD: LetterheadSettings = {
+  mode: 'blank',
+  paper_size: 'A4',
+  top_margin_mm: 28,
+  bottom_margin_mm: 24,
+  left_margin_mm: 16,
+};
+
+function emptyDraft(): RxDraft {
+  return {
+    chief_complaints: [],
+    diagnosis: [],
+    investigations: [],
+    advice: [],
+    prior_meds_mentioned_not_prescribed: [],
+    follow_up: null,
+    audio_quality: null,
+    medications: [],
+  };
+}
+
+export interface ConsultQueueItemDto {
+  encounter_id: string;
+  token_number: number;
+  status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+  queue_position: number | null;
+  created_at: string;
+  patient: {
+    id: string;
+    full_name: string;
+    age_years: number | null;
+    sex: Sex | null;
+    allergies: Allergy[];
+  };
+}
+
+export function registerConsultRoutes<E extends { Variables: AuthRouteVariables }>(
+  app: Hono<E>,
+  options: ConsultRouteOptions = {},
+): void {
+  const r = app as unknown as Hono<{ Variables: AuthRouteVariables }>;
+
+  // ── 1. Doctor Queue Popover ───────────────────────────────────────────────────
+  r.get('/api/consult/queue', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const dbs = needDbs(c);
+
+      const items = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const rows = await tx
+          .select({
+            encounter_id: encounters.id,
+            token_number: encounters.token_number,
+            status: encounters.status,
+            queue_position: encounters.queue_position,
+            created_at: encounters.created_at,
+            patient_id: patients.id,
+            full_name: patients.full_name,
+            age_years: patients.age_years,
+            sex: patients.sex,
+            allergies: patients.allergies,
+          })
+          .from(encounters)
+          .innerJoin(patients, eq(encounters.patient_id, patients.id))
+          .where(
+            and(
+              eq(encounters.clinic_id, ctx.clinicId),
+              inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+            ),
+          )
+          .orderBy(
+            sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
+            asc(encounters.queue_position),
+            asc(encounters.token_number),
+            desc(encounters.created_at),
+          )
+          .limit(50);
+
+        return rows.map<ConsultQueueItemDto>((row) => ({
+          encounter_id: row.encounter_id,
+          token_number: row.token_number,
+          status: row.status,
+          queue_position: row.queue_position,
+          created_at: row.created_at,
+          patient: {
+            id: row.patient_id,
+            full_name: row.full_name,
+            age_years: row.age_years,
+            sex: row.sex,
+            allergies: parseAllergies(row.allergies),
+          },
+        }));
+      });
+
+      return c.json({ ok: true, items });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 2. Drug Master Typeahead Search ───────────────────────────────────────────
+  r.get('/api/drugs/search', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const dbs = needDbs(c);
+      const q = (c.req.query('q') ?? '').trim();
+      if (!q) return c.json({ ok: true, matches: [] });
+
+      const matches = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const hits = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 8 });
+        return hits.map((m) => ({
+          drug_id: m.drug.id,
+          brand_name: m.drug.brand_name,
+          generic_salt: m.drug.generic_salt,
+          strength: m.drug.strength,
+          dosage_form: m.drug.dosage_form,
+          schedule: m.drug.schedule,
+          score: m.score,
+          band: m.band,
+          ingredients: m.drug.ingredients,
+          drug_classes: m.drug.drug_classes,
+        }));
+      });
+
+      return c.json({ ok: true, matches });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 3. Load Consultation Workspace (active or by :encounterId) ────────────────
+  const loadWorkspace = async (c: C, rawEncounterId: string | null) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const dbs = needDbs(c);
+
+      const controlInfo = await withClinic(dbs.control.db, ctx, async (tx) => {
+        const [clinicRow] = await tx
+          .select({
+            id: clinics.id,
+            name: clinics.name,
+            city: clinics.city,
+            state: clinics.state,
+          })
+          .from(clinics)
+          .where(eq(clinics.id, ctx.clinicId))
+          .limit(1);
+
+        const [memberRow] = await tx
+          .select({
+            full_name: users.full_name,
+            role: clinicMemberships.role,
+            doctor_profile: clinicMemberships.doctor_profile,
+          })
+          .from(clinicMemberships)
+          .innerJoin(users, eq(clinicMemberships.user_id, users.id))
+          .where(
+            and(
+              eq(clinicMemberships.clinic_id, ctx.clinicId),
+              eq(clinicMemberships.user_id, ctx.userId),
+            ),
+          )
+          .limit(1);
+
+        const scribeMode = await getScribeMode(tx, ctx.clinicId).catch(() => ({
+          mode: 'dictation_or_manual' as const,
+        }));
+
+        return { clinicRow, memberRow, scribeMode };
+      });
+
+      const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        let encounterId = rawEncounterId;
+        if (!encounterId) {
+          const [first] = await tx
+            .select({ id: encounters.id })
+            .from(encounters)
+            .where(
+              and(
+                eq(encounters.clinic_id, ctx.clinicId),
+                inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+              ),
+            )
+            .orderBy(
+              sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
+              asc(encounters.queue_position),
+              asc(encounters.token_number),
+              desc(encounters.created_at),
+            )
+            .limit(1);
+          encounterId = first?.id ?? null;
+        }
+
+        if (!encounterId) {
+          return null;
+        }
+
+        const [enc] = await tx
+          .select()
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .limit(1);
+        if (!enc) return 'not_found' as const;
+
+        const [pat] = await tx
+          .select()
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)))
+          .limit(1);
+        if (!pat) return 'not_found' as const;
+
+        const [settingsRow] = await tx
+          .select()
+          .from(clinicSettings)
+          .where(eq(clinicSettings.clinic_id, ctx.clinicId))
+          .limit(1);
+
+        const [latestRx] = await tx
+          .select()
+          .from(prescriptions)
+          .where(
+            and(
+              eq(prescriptions.clinic_id, ctx.clinicId),
+              eq(prescriptions.encounter_id, enc.id),
+            ),
+          )
+          .orderBy(desc(prescriptions.version))
+          .limit(1);
+
+        const [latestConsent] = await tx
+          .select({ granted: consents.granted })
+          .from(consents)
+          .where(
+            and(
+              eq(consents.clinic_id, ctx.clinicId),
+              eq(consents.patient_id, pat.id),
+              eq(consents.purpose, 'ambient_recording'),
+            ),
+          )
+          .orderBy(desc(consents.recorded_at))
+          .limit(1);
+
+        const historyRows = await tx
+          .select({
+            id: prescriptions.id,
+            encounter_id: prescriptions.encounter_id,
+            version: prescriptions.version,
+            structured_rx: prescriptions.structured_rx,
+            approved_at: prescriptions.approved_at,
+          })
+          .from(prescriptions)
+          .innerJoin(encounters, eq(prescriptions.encounter_id, encounters.id))
+          .where(
+            and(
+              eq(prescriptions.clinic_id, ctx.clinicId),
+              eq(encounters.patient_id, pat.id),
+              eq(prescriptions.status, 'approved'),
+            ),
+          )
+          .orderBy(desc(prescriptions.approved_at))
+          .limit(10);
+
+        const parsedDraft = latestRx ? RxDraftSchema.safeParse(latestRx.structured_rx) : null;
+        const workingRx: RxDraft = parsedDraft?.success ? parsedDraft.data : emptyDraft();
+        const parsedAi = latestRx?.ai_draft_rx
+          ? ScribeDraftSchema.safeParse(latestRx.ai_draft_rx)
+          : null;
+        const aiDraft: ScribeDraft | null = parsedAi?.success ? parsedAi.data : null;
+
+        const allergies = parseAllergies(pat.allergies);
+        const safety = await evaluateRxSafety(
+          tx,
+          workingRx,
+          {
+            allergies: allergies.map((a) => a.substance),
+            age_years: pat.age_years,
+            weight_kg: pat.weight_kg,
+          },
+          ctx.userId,
+        );
+
+        const ownerProfileParsed = DoctorProfileSchema.safeParse(
+          controlInfo.memberRow?.doctor_profile ?? settingsRow?.owner_doctor_profile ?? null,
+        );
+
+        return {
+          encounter: {
+            id: enc.id,
+            token_number: enc.token_number,
+            status: enc.status,
+            vitals: (enc.vitals ?? {}) as Record<string, string | number | undefined>,
+            created_at: enc.created_at,
+          },
+          patient: {
+            id: pat.id,
+            full_name: pat.full_name,
+            phone: pat.phone,
+            age_years: pat.age_years,
+            sex: pat.sex,
+            weight_kg: pat.weight_kg,
+            abha_number: pat.abha_number,
+            allergies,
+          },
+          clinic: {
+            id: ctx.clinicId,
+            name: controlInfo.clinicRow?.name ?? 'Clinic OS',
+            city: controlInfo.clinicRow?.city ?? null,
+            state: controlInfo.clinicRow?.state ?? null,
+            letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
+            doctor_name: controlInfo.memberRow?.full_name ?? 'Doctor',
+            doctor_profile: (ownerProfileParsed.success
+              ? ownerProfileParsed.data
+              : null) as DoctorProfile | null,
+          },
+          prescription: latestRx
+            ? {
+                id: latestRx.id,
+                version: latestRx.version,
+                status: latestRx.status,
+                structured_rx: workingRx,
+                ai_draft_rx: aiDraft,
+                approved_at: latestRx.approved_at ?? null,
+                approved_by: latestRx.approved_by,
+              }
+            : {
+                id: null,
+                version: 0,
+                status: 'draft' as const,
+                structured_rx: workingRx,
+                ai_draft_rx: null,
+                approved_at: null,
+                approved_by: null,
+              },
+          safety_alerts: safety.alerts,
+          missing: safety.missing,
+          ambient_consent_granted: latestConsent?.granted ?? false,
+          scribe_mode: controlInfo.scribeMode.mode,
+          history: historyRows.map((h) => ({
+            id: h.id,
+            encounter_id: h.encounter_id,
+            version: h.version,
+            structured_rx: h.structured_rx as RxDraft,
+            approved_at: h.approved_at ?? null,
+          })),
+        };
+      });
+
+      if (payload === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      return c.json({ ok: true, workspace: payload });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  };
+
+  r.get('/api/consult/active', (c) => loadWorkspace(c, null));
+  r.get('/api/consult/:encounterId', (c) => {
+    const id = parseUuid(c.req.param('encounterId'));
+    if (!id) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+    return loadWorkspace(c, id);
+  });
+
+  // ── 4. Update Vitals Inline ───────────────────────────────────────────────────
+  r.patch('/api/consult/:encounterId/vitals', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const encounterId = parseUuid(c.req.param('encounterId'));
+      if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+
+      const body = VitalsPatchSchema.parse(await c.req.json());
+      const dbs = needDbs(c);
+
+      const updated = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [enc] = await tx
+          .select()
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .limit(1);
+        if (!enc) return null;
+
+        const nextVitals: Record<string, string | number> = {
+          ...((enc.vitals ?? {}) as Record<string, string | number>),
+        };
+        if (body.bp !== undefined) {
+          if (body.bp) nextVitals.bp = body.bp;
+          else delete nextVitals.bp;
+        }
+        if (body.temp_f !== undefined) {
+          if (body.temp_f !== null) nextVitals.temp_f = body.temp_f;
+          else delete nextVitals.temp_f;
+        }
+        if (body.weight_kg !== undefined) {
+          if (body.weight_kg !== null) nextVitals.weight_kg = body.weight_kg;
+          else delete nextVitals.weight_kg;
+        }
+        if (body.pulse !== undefined) {
+          if (body.pulse !== null) nextVitals.pulse = body.pulse;
+          else delete nextVitals.pulse;
+        }
+        if (body.spo2 !== undefined) {
+          if (body.spo2 !== null) nextVitals.spo2 = body.spo2;
+          else delete nextVitals.spo2;
+        }
+
+        await tx
+          .update(encounters)
+          .set({ vitals: nextVitals })
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
+
+        if (body.weight_kg !== undefined) {
+          await tx
+            .update(patients)
+            .set({ weight_kg: body.weight_kg })
+            .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)));
+        }
+
+        return nextVitals;
+      });
+
+      if (!updated) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      return c.json({ ok: true, vitals: updated });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 5. Live Deterministic Safety Check ────────────────────────────────────────
+  r.post('/api/consult/:encounterId/safety-check', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const encounterId = parseUuid(c.req.param('encounterId'));
+      if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+
+      const body = SafetyCheckBodySchema.parse(await c.req.json());
+      const dbs = needDbs(c);
+
+      const result = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [enc] = await tx
+          .select({ patient_id: encounters.patient_id })
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .limit(1);
+        if (!enc) return null;
+
+        const [pat] = await tx
+          .select({
+            allergies: patients.allergies,
+            age_years: patients.age_years,
+            weight_kg: patients.weight_kg,
+          })
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)))
+          .limit(1);
+        if (!pat) return null;
+
+        return evaluateRxSafety(
+          tx,
+          body.rx,
+          {
+            allergies: parseAllergies(pat.allergies).map((a) => a.substance),
+            age_years: pat.age_years,
+            weight_kg: pat.weight_kg,
+          },
+          ctx.userId,
+        );
+      });
+
+      if (!result) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      return c.json({ ok: true, ...result });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 6. Save Working Draft ─────────────────────────────────────────────────────
+  r.put('/api/consult/:encounterId/draft', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...PRESCRIBE_ROLES]);
+      const encounterId = parseUuid(c.req.param('encounterId'));
+      if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+
+      const body = SaveDraftBodySchema.parse(await c.req.json());
+      const dbs = needDbs(c);
+
+      const saved = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [enc] = await tx
+          .select()
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .limit(1);
+        if (!enc) return null;
+
+        const [pat] = await tx
+          .select()
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)))
+          .limit(1);
+        if (!pat) return null;
+
+        const [latest] = await tx
+          .select()
+          .from(prescriptions)
+          .where(
+            and(
+              eq(prescriptions.clinic_id, ctx.clinicId),
+              eq(prescriptions.encounter_id, encounterId),
+            ),
+          )
+          .orderBy(desc(prescriptions.version))
+          .limit(1);
+
+        let rxRow: typeof latest;
+        if (!latest) {
+          const [inserted] = await tx
+            .insert(prescriptions)
+            .values({
+              clinic_id: ctx.clinicId,
+              encounter_id: encounterId,
+              version: 1,
+              status: 'draft',
+              structured_rx: body.rx,
+              ai_draft_rx: body.ai_draft ?? null,
+            })
+            .returning();
+          rxRow = inserted;
+        } else if (latest.status === 'draft') {
+          const [updated] = await tx
+            .update(prescriptions)
+            .set({
+              structured_rx: body.rx,
+              ...(body.ai_draft !== undefined && latest.ai_draft_rx === null
+                ? { ai_draft_rx: body.ai_draft }
+                : {}),
+            })
+            .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
+            .returning();
+          rxRow = updated;
+        } else {
+          const [inserted] = await tx
+            .insert(prescriptions)
+            .values({
+              clinic_id: ctx.clinicId,
+              encounter_id: encounterId,
+              version: latest.version + 1,
+              status: 'draft',
+              structured_rx: body.rx,
+              ai_draft_rx: body.ai_draft ?? latest.ai_draft_rx,
+            })
+            .returning();
+          rxRow = inserted;
+        }
+
+        if (enc.status === 'waiting') {
+          await tx
+            .update(encounters)
+            .set({
+              status: 'in_consult',
+              queue_position: null,
+              doctor_id: enc.doctor_id ?? ctx.userId,
+            })
+            .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
+        }
+
+        const safety = await evaluateRxSafety(
+          tx,
+          body.rx,
+          {
+            allergies: parseAllergies(pat.allergies).map((a) => a.substance),
+            age_years: pat.age_years,
+            weight_kg: pat.weight_kg,
+          },
+          ctx.userId,
+        );
+
+        return { prescription: rxRow, safety };
+      });
+
+      if (!saved || !saved.prescription) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      return c.json({
+        ok: true,
+        prescription: {
+          id: saved.prescription.id,
+          version: saved.prescription.version,
+          status: saved.prescription.status,
+          structured_rx: body.rx,
+          approved_at: saved.prescription.approved_at ?? null,
+          approved_by: saved.prescription.approved_by,
+        },
+        safety_alerts: saved.safety.alerts,
+        missing: saved.safety.missing,
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 7. Approve Prescription (Immutable Version + Audit + Outbox) ──────────────
+  r.post('/api/consult/:encounterId/approve', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...PRESCRIBE_ROLES]);
+      const encounterId = parseUuid(c.req.param('encounterId'));
+      if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+
+      const body = ApproveBodySchema.parse(await c.req.json());
+
+      // 1. Deterministic missing-fields gate (AGENTS A1.3, D-007).
+      const approvableParsed = ApprovableRxSchema.safeParse(body.rx);
+      if (!approvableParsed.success) {
+        return fail(
+          c,
+          400,
+          'INCOMPLETE_RX',
+          'Fill every missing dose, frequency, duration, and generic salt before approval',
+          { missing: missingForApproval(body.rx) },
+        );
+      }
+      const signedRx = approvableParsed.data;
+      const dbs = needDbs(c);
+
+      const outcome = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [enc] = await tx
+          .select()
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .limit(1);
+        if (!enc) return { kind: 'not_found' as const };
+
+        const [pat] = await tx
+          .select()
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)))
+          .limit(1);
+        if (!pat) return { kind: 'not_found' as const };
+
+        const [latest] = await tx
+          .select()
+          .from(prescriptions)
+          .where(
+            and(
+              eq(prescriptions.clinic_id, ctx.clinicId),
+              eq(prescriptions.encounter_id, encounterId),
+            ),
+          )
+          .orderBy(desc(prescriptions.version))
+          .limit(1);
+
+        const storedAiParsed = latest?.ai_draft_rx
+          ? ScribeDraftSchema.safeParse(latest.ai_draft_rx)
+          : null;
+        const storedRxOnlyParsed =
+          latest?.ai_draft_rx && !storedAiParsed?.success
+            ? RxDraftSchema.safeParse(latest.ai_draft_rx)
+            : null;
+        const effectiveAi: ScribeDraft | null = storedAiParsed?.success
+          ? storedAiParsed.data
+          : (body.ai_draft ?? null);
+        const baselineAiRx: RxDraft | null =
+          effectiveAi?.rx ?? (storedRxOnlyParsed?.success ? storedRxOnlyParsed.data : null);
+
+        // 2. RED ungrounded rows must be explicitly kept or removed.
+        const unconfirmed = findUnconfirmedUngrounded(
+          effectiveAi,
+          signedRx,
+          body.confirmed_ungrounded_indexes,
+        );
+        if (unconfirmed.length > 0) {
+          return { kind: 'ungrounded' as const, unconfirmed_indexes: unconfirmed };
+        }
+
+        // 3. Deterministic clinical safety checks (D-006, D-015).
+        const safety = await evaluateRxSafety(
+          tx,
+          signedRx,
+          {
+            allergies: parseAllergies(pat.allergies).map((a) => a.substance),
+            age_years: pat.age_years,
+            weight_kg: pat.weight_kg,
+          },
+          ctx.userId,
+        );
+        const missingOverrides = safety.alerts
+          .filter((a) => a.severity === 'block')
+          .map((a) => safetyAlertKey(a))
+          .filter((k) => !body.overrides[k] || body.overrides[k].trim().length < 3);
+
+        if (missingOverrides.length > 0) {
+          return {
+            kind: 'safety_blocked' as const,
+            alerts: safety.alerts,
+            missing_override_keys: missingOverrides,
+          };
+        }
+
+        const editDiff = computeRxEditDiff(baselineAiRx, signedRx);
+        const overrideCount = Object.keys(body.overrides).length;
+        const approvedAt = new Date().toISOString();
+
+        let approvedRow: typeof latest;
+        if (latest && latest.status === 'draft') {
+          const [updated] = await tx
+            .update(prescriptions)
+            .set({
+              status: 'approved',
+              structured_rx: signedRx,
+              ...(effectiveAi && latest.ai_draft_rx === null ? { ai_draft_rx: effectiveAi } : {}),
+              edit_diff: editDiff,
+              approved_at: approvedAt,
+              approved_by: ctx.userId,
+            })
+            .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
+            .returning();
+          approvedRow = updated;
+        } else {
+          const nextVersion = (latest?.version ?? 0) + 1;
+          const [inserted] = await tx
+            .insert(prescriptions)
+            .values({
+              clinic_id: ctx.clinicId,
+              encounter_id: encounterId,
+              version: nextVersion,
+              status: 'approved',
+              structured_rx: signedRx,
+              ai_draft_rx: effectiveAi ?? null,
+              edit_diff: editDiff,
+              approved_at: approvedAt,
+              approved_by: ctx.userId,
+            })
+            .returning();
+          approvedRow = inserted;
+        }
+
+        if (!approvedRow) return { kind: 'not_found' as const };
+
+        await tx
+          .update(encounters)
+          .set({
+            status: 'completed',
+            queue_position: null,
+            doctor_id: enc.doctor_id ?? ctx.userId,
+          })
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
+
+        // Bump personal formulary use counts for matched brands.
+        for (const drugId of safety.matchedDrugIds) {
+          if (drugId) {
+            await recordFormularyUse(tx, { doctorId: ctx.userId, drugId, by: 1 });
+          }
+        }
+
+        // Strict non-PHI event_outbox payload (AGENTS A1.1, A1.3).
+        const outboxPayload = RxApprovedPayloadSchema.parse({
+          prescription_id: approvedRow.id,
+          encounter_id: encounterId,
+          patient_id: pat.id,
+          prescription_version: approvedRow.version,
+          approved_by: ctx.userId,
+        });
+        await tx
+          .insert(eventOutbox)
+          .values({
+            clinic_id: ctx.clinicId,
+            type: 'rx.approved',
+            idempotency_key: `rx.approved:${approvedRow.id}:v${approvedRow.version}`,
+            payload: outboxPayload,
+            version: 1,
+          })
+          .onConflictDoNothing();
+
+        // Append-only audit log (IDs & counts only, zero PII).
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'rx.approved',
+          entity_type: 'prescription',
+          entity_id: approvedRow.id,
+          metadata: {
+            encounter_id: encounterId,
+            version: approvedRow.version,
+            med_count: signedRx.medications.length,
+            override_count: overrideCount,
+            had_ai_draft: baselineAiRx !== null,
+          },
+        });
+
+        return {
+          kind: 'approved' as const,
+          prescription: approvedRow,
+          patientId: pat.id,
+          alerts: safety.alerts,
+          editDiff,
+        };
+      });
+
+      if (outcome.kind === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      if (outcome.kind === 'ungrounded') {
+        return fail(
+          c,
+          409,
+          'UNGROUNDED_UNCONFIRMED',
+          'Confirm or remove every ungrounded medication before approval',
+          { unconfirmed_indexes: outcome.unconfirmed_indexes },
+        );
+      }
+      if (outcome.kind === 'safety_blocked') {
+        return fail(
+          c,
+          409,
+          'SAFETY_OVERRIDE_REQUIRED',
+          'Provide a doctor override reason for every blocking safety alert before approval',
+          {
+            safety_alerts: outcome.alerts,
+            missing_override_keys: outcome.missing_override_keys,
+          },
+        );
+      }
+
+      if (options.publishClinicEvent) {
+        await options
+          .publishClinicEvent(c, ctx.clinicId, {
+            type: 'rx.approved',
+            payload: {
+              prescription_id: outcome.prescription.id,
+              encounter_id: encounterId,
+              patient_id: outcome.patientId,
+              prescription_version: outcome.prescription.version,
+            },
+          })
+          .catch(() => undefined);
+      }
+
+      return c.json({
+        ok: true,
+        prescription: {
+          id: outcome.prescription.id,
+          version: outcome.prescription.version,
+          status: outcome.prescription.status,
+          structured_rx: signedRx,
+          edit_diff: outcome.editDiff,
+          approved_at: outcome.prescription.approved_at ?? null,
+          approved_by: outcome.prescription.approved_by,
+        },
+        safety_alerts: outcome.alerts,
+        handoff: {
+          encounter_id: encounterId,
+          prescription_id: outcome.prescription.id,
+          version: outcome.prescription.version,
+        },
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+}

@@ -17,8 +17,11 @@ import {
  * This is UX only: the API (requireDock) and Postgres RLS (has_dock) enforce entitlements.
  */
 
+/** Optional props forwarded from a host screen to a named `<DockSlot />` fill. */
+export type DockSlotProps = Record<string, unknown>;
+
 /** A dynamic import of a module whose default export is a component. */
-export type DockLoader = () => Promise<{ default: ComponentType }>;
+export type DockLoader = () => Promise<{ default: ComponentType<DockSlotProps> }>;
 
 export interface DockLockedProps {
   dockId: string;
@@ -57,8 +60,8 @@ export function defineDockUi(manifest: DockManifest, ui: Omit<DockUi, 'manifest'
 }
 
 // One React.lazy per loader, for the life of the page (re-creating it would remount).
-const lazyCache = new WeakMap<DockLoader, LazyExoticComponent<ComponentType>>();
-function lazyOf(loader: DockLoader): LazyExoticComponent<ComponentType> {
+const lazyCache = new WeakMap<DockLoader, LazyExoticComponent<ComponentType<DockSlotProps>>>();
+function lazyOf(loader: DockLoader): LazyExoticComponent<ComponentType<DockSlotProps>> {
   let c = lazyCache.get(loader);
   if (!c) {
     c = lazy(loader);
@@ -179,11 +182,11 @@ export function DockRoute({ path, notFound = null }: { path: string; notFound?: 
 }
 
 /**
- * A named UI slot, e.g. <DockSlot name="consult.right-pane" />. Renders every enabled dock's fill
- * for that slot, lazily. Disabled docks render nothing here (no lock cards inside clinical
- * screens, AGENTS A2 anti-clutter).
+ * A named UI slot, e.g. <DockSlot name="consult.capture" props={{ encounterId }} />. Renders every
+ * enabled dock's fill for that slot, lazily. Disabled docks render nothing here (no lock cards
+ * inside clinical screens, AGENTS A2 anti-clutter).
  */
-export function DockSlot({ name }: { name: string }) {
+export function DockSlot({ name, props }: { name: string; props?: DockSlotProps }) {
   const { docks, enabled } = useDockContext();
   const fills = docks.filter((d) => enabled.has(d.manifest.id) && d.slots[name]);
   return (
@@ -193,7 +196,7 @@ export function DockSlot({ name }: { name: string }) {
         const { Skeleton } = d;
         return (
           <Suspense key={d.manifest.id} fallback={<Skeleton />}>
-            <Fill />
+            <Fill {...(props ?? {})} />
           </Suspense>
         );
       })}

@@ -12,9 +12,8 @@ export const manifest = defineManifest({
     'Records the consultation in the browser, trims silence, uploads for extraction and wipes the audio within 5 minutes of Finish.',
   routes: [{ path: '/ambient-scribe', title: 'Ambient scribe' }],
   sidebar: [{ label: 'Ambient scribe', path: '/ambient-scribe', icon: 'mic' }],
-  // No slot yet: <DockSlot> passes no props (no encounter id). T-022 mounts the recorder in the
-  // consult workspace once the station slot port carries the encounter.
-  slots: [],
+  // Mounted inside the consultation workspace (T-022) via `<DockSlot name="consult.capture" />`.
+  slots: ['consult.capture'],
   capabilities: { provides: [], requires: [] },
   events: { emits: [], consumes: [] },
   tables: ['dk_ambient_scribe_sessions', 'dk_ambient_scribe_chunks'],
