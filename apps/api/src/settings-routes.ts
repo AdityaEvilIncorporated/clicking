@@ -1,0 +1,590 @@
+// Settings, letterhead calibration, signature upload (GCS / memory storage), staff invite, and
+// audit log routes (T-026, a11). Every route enforces verified clinic membership + role, and
+// delegates data isolation to Postgres RLS on both control and patient DBs.
+import { withClinic } from '@clinic-os/db/client';
+import { ClinicDbError } from '@clinic-os/db/router';
+import {
+  auditLogs,
+  clinicInvites,
+  clinicMemberships,
+  clinics,
+  clinicSettings,
+  users,
+} from '@clinic-os/db/schema';
+import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
+import {
+  AuthError,
+  LetterheadConfigSchema,
+  assertClinicRole,
+  type LetterheadConfig,
+} from '@clinic-os/station/auth';
+import type { ObjectStorage } from '@clinic-os/station/storage';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import type { Context, Hono } from 'hono';
+import { z } from 'zod';
+import type { AuthRouteVariables } from './auth-routes';
+
+export interface SettingsRouteVariables extends AuthRouteVariables {
+  storage?: ObjectStorage | null;
+}
+
+type C = Context<{ Variables: SettingsRouteVariables }>;
+
+const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+const MAX_SIGNATURE_BYTES = 512 * 1024;
+const ALLOWED_SIGNATURE_MIME: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+const UpdateSettingsSchema = z.strictObject({
+  clinic: z
+    .strictObject({
+      name: z.string().trim().min(1).max(120),
+      city: z.string().trim().min(1).max(80).nullable(),
+      state: z.string().trim().min(1).max(80).nullable(),
+    })
+    .optional(),
+  practice_type: z.enum(['solo', 'polyclinic', 'specialty']).optional(),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+[1-9][0-9]{7,14}$/, 'Phone must be in +91… format')
+    .nullable()
+    .optional(),
+  letterhead: LetterheadConfigSchema.optional(),
+  owner_doctor_profile: DoctorProfileSchema.nullable().optional(),
+  doctor_full_name: z.string().trim().min(1).max(120).optional(),
+});
+
+const InviteStaffSchema = z
+  .strictObject({
+    email: z.email().transform((s) => s.trim().toLowerCase()),
+    full_name: z.string().trim().min(1, 'Staff name is required').max(120),
+    role: RoleSchema,
+    doctor_profile: DoctorProfileSchema.nullable().default(null),
+  })
+  .refine((v) => v.role !== 'doctor' || v.doctor_profile !== null, {
+    message: 'Doctor role requires registration details',
+    path: ['doctor_profile'],
+  })
+  .refine((v) => v.role === 'doctor' || v.doctor_profile === null, {
+    message: 'Only doctor memberships carry a doctor_profile',
+    path: ['doctor_profile'],
+  });
+
+class DbNotConfiguredError extends Error {}
+
+function fail(
+  c: C,
+  status: 400 | 401 | 403 | 404 | 409 | 413 | 503,
+  code: string,
+  error: string,
+) {
+  return c.json({ ok: false, code, error }, status);
+}
+
+function handleError(c: C, err: unknown): Response {
+  if (err instanceof DbNotConfiguredError) {
+    return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
+  }
+  if (err instanceof AuthError) return fail(c, err.status, err.code, err.message);
+  if (err instanceof z.ZodError) {
+    const path = err.issues[0]?.path.join('.') ?? '';
+    return fail(c, 400, 'VALIDATION_ERROR', path ? `Check the field: ${path}` : 'Invalid input');
+  }
+  if (err instanceof ClinicDbError) {
+    return fail(c, 403, 'FORBIDDEN', 'You do not have access to this clinic');
+  }
+  return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
+}
+
+function needDbs(c: C) {
+  const dbs = c.get('dbs');
+  if (!dbs) throw new DbNotConfiguredError('Database is not configured');
+  return dbs;
+}
+
+const DEFAULT_LETTERHEAD: LetterheadConfig = {
+  mode: 'blank',
+  paper_size: 'A4',
+  top_margin_mm: 28,
+  bottom_margin_mm: 24,
+  left_margin_mm: 16,
+};
+
+function sanitizeAuditMetadata(raw: unknown): Record<string, string | number | boolean | null> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string | number | boolean | null> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    // Strip any PHI-shaped key even if an older writer emitted one (AGENTS A1.3).
+    if (/name|phone|email|patient|transcript|audio|address/i.test(k)) continue;
+    if (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function registerSettingsRoutes<E extends { Variables: SettingsRouteVariables }>(
+  app: Hono<E>,
+): void {
+  const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
+
+  r.get('/api/settings', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const dbs = needDbs(c);
+
+      const controlData = await withClinic(dbs.control.db, ctx, async (tx) => {
+        const [clinic] = await tx
+          .select({
+            id: clinics.id,
+            name: clinics.name,
+            slug: clinics.slug,
+            city: clinics.city,
+            state: clinics.state,
+            data_region: clinics.data_region,
+          })
+          .from(clinics)
+          .where(eq(clinics.id, ctx.clinicId));
+
+        const members = await tx
+          .select({
+            id: clinicMemberships.id,
+            user_id: clinicMemberships.user_id,
+            role: clinicMemberships.role,
+            doctor_profile: clinicMemberships.doctor_profile,
+            active: clinicMemberships.active,
+            created_at: clinicMemberships.created_at,
+            full_name: users.full_name,
+            email: users.email,
+          })
+          .from(clinicMemberships)
+          .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+          .where(eq(clinicMemberships.clinic_id, ctx.clinicId))
+          .orderBy(clinicMemberships.created_at);
+
+        const invites = await tx
+          .select({
+            id: clinicInvites.id,
+            email: clinicInvites.email,
+            full_name: clinicInvites.full_name,
+            role: clinicInvites.role,
+            status: clinicInvites.status,
+            created_at: clinicInvites.created_at,
+          })
+          .from(clinicInvites)
+          .where(
+            and(eq(clinicInvites.clinic_id, ctx.clinicId), eq(clinicInvites.status, 'pending')),
+          )
+          .orderBy(desc(clinicInvites.created_at));
+
+        return { clinic: clinic ?? null, members, invites };
+      });
+
+      const settingsRow = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(clinicSettings)
+          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+        return row ?? null;
+      });
+
+      return c.json({
+        ok: true,
+        role: ctx.role,
+        clinic: controlData.clinic,
+        settings: settingsRow
+          ? {
+              practice_type: settingsRow.practice_type,
+              phone: settingsRow.phone,
+              letterhead: LetterheadConfigSchema.parse(settingsRow.letterhead),
+              owner_doctor_profile: settingsRow.owner_doctor_profile
+                ? DoctorProfileSchema.parse(settingsRow.owner_doctor_profile)
+                : null,
+              updated_at: settingsRow.updated_at,
+            }
+          : {
+              practice_type: 'solo' as const,
+              phone: null,
+              letterhead: DEFAULT_LETTERHEAD,
+              owner_doctor_profile: null,
+              updated_at: null,
+            },
+        members: controlData.members,
+        invites: controlData.invites,
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.put('/api/settings', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const dbs = needDbs(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = UpdateSettingsSchema.parse(raw);
+
+      if (input.clinic || input.doctor_full_name) {
+        await withClinic(dbs.control.db, ctx, async (tx) => {
+          if (input.clinic) {
+            await tx
+              .update(clinics)
+              .set({
+                name: input.clinic.name,
+                city: input.clinic.city,
+                state: input.clinic.state,
+              })
+              .where(eq(clinics.id, ctx.clinicId));
+          }
+          if (input.doctor_full_name) {
+            await tx
+              .update(users)
+              .set({ full_name: input.doctor_full_name, updated_at: sql`now()` })
+              .where(eq(users.id, ctx.userId));
+          }
+        });
+      }
+
+      const saved = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(clinicSettings)
+          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+
+        const nextPracticeType = input.practice_type ?? existing?.practice_type ?? 'solo';
+        const nextPhone = input.phone !== undefined ? input.phone : (existing?.phone ?? null);
+        const nextLetterhead = input.letterhead
+          ? LetterheadConfigSchema.parse(input.letterhead)
+          : existing?.letterhead
+            ? LetterheadConfigSchema.parse(existing.letterhead)
+            : DEFAULT_LETTERHEAD;
+        const nextOwnerDoctorProfile: DoctorProfile | null =
+          input.owner_doctor_profile !== undefined
+            ? input.owner_doctor_profile
+            : existing?.owner_doctor_profile
+              ? DoctorProfileSchema.parse(existing.owner_doctor_profile)
+              : null;
+
+        const [row] = await tx
+          .insert(clinicSettings)
+          .values({
+            clinic_id: ctx.clinicId,
+            practice_type: nextPracticeType,
+            phone: nextPhone,
+            letterhead: nextLetterhead,
+            owner_doctor_profile: nextOwnerDoctorProfile,
+          })
+          .onConflictDoUpdate({
+            target: clinicSettings.clinic_id,
+            set: {
+              practice_type: nextPracticeType,
+              phone: nextPhone,
+              letterhead: nextLetterhead,
+              owner_doctor_profile: nextOwnerDoctorProfile,
+              updated_at: sql`now()`,
+            },
+          })
+          .returning();
+
+        const sections = [
+          input.clinic ? 'clinic' : null,
+          input.practice_type !== undefined || input.phone !== undefined ? 'contact' : null,
+          input.letterhead ? 'letterhead' : null,
+          input.owner_doctor_profile !== undefined || input.doctor_full_name ? 'doctor_profile' : null,
+        ].filter((x): x is string => x !== null);
+
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.settings_updated',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { sections: sections.join(',') || 'none' },
+        });
+
+        return row;
+      });
+
+      return c.json({
+        ok: true,
+        settings: saved
+          ? {
+              practice_type: saved.practice_type,
+              phone: saved.phone,
+              letterhead: LetterheadConfigSchema.parse(saved.letterhead),
+              owner_doctor_profile: saved.owner_doctor_profile
+                ? DoctorProfileSchema.parse(saved.owner_doctor_profile)
+                : null,
+              updated_at: saved.updated_at,
+            }
+          : null,
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/settings/signature', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner', 'doctor']);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+
+      const contentTypeHeader = c.req.header('content-type') ?? '';
+      let bytes: Uint8Array | null = null;
+      let mime = '';
+
+      if (contentTypeHeader.includes('multipart/form-data')) {
+        const body = await c.req.parseBody();
+        const file = body['file'];
+        if (!(file instanceof File)) {
+          return fail(c, 400, 'VALIDATION_ERROR', 'Signature file is required');
+        }
+        mime = file.type;
+        bytes = new Uint8Array(await file.arrayBuffer());
+      } else {
+        mime = contentTypeHeader.split(';')[0]?.trim() ?? '';
+        bytes = new Uint8Array(await c.req.arrayBuffer());
+      }
+
+      const ext = ALLOWED_SIGNATURE_MIME[mime];
+      if (!ext) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Signature must be PNG, JPEG, or WebP');
+      }
+      if (!bytes || bytes.byteLength === 0) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Signature file cannot be empty');
+      }
+      if (bytes.byteLength > MAX_SIGNATURE_BYTES) {
+        return fail(c, 413, 'FILE_TOO_LARGE', 'Signature image must be 512 KB or smaller');
+      }
+
+      // Opaque clinic-scoped key: zero PII in object paths (AGENTS A1.3).
+      const key = `clinics/${ctx.clinicId}/signatures/${ctx.userId}-${crypto.randomUUID()}.${ext}`;
+      const meta = await storage.put(key, bytes, { contentType: mime });
+      const signatureUrl = new URL(
+        `/api/settings/signature?key=${encodeURIComponent(meta.key)}`,
+        c.req.url,
+      ).toString();
+
+      const dbs = c.get('dbs');
+      if (dbs) {
+        await dbs.clinicDb.withClinic(ctx, async (tx) => {
+          if (ctx.role === 'owner') {
+            const [existing] = await tx
+              .select({ profile: clinicSettings.owner_doctor_profile })
+              .from(clinicSettings)
+              .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+            if (existing?.profile) {
+              const parsed = DoctorProfileSchema.safeParse(existing.profile);
+              if (parsed.success) {
+                await tx
+                  .update(clinicSettings)
+                  .set({
+                    owner_doctor_profile: { ...parsed.data, signature_url: signatureUrl },
+                    updated_at: sql`now()`,
+                  })
+                  .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+              }
+            }
+          }
+          await tx.insert(auditLogs).values({
+            clinic_id: ctx.clinicId,
+            actor_user_id: ctx.userId,
+            action: 'clinic.signature_uploaded',
+            entity_type: 'clinic',
+            entity_id: ctx.clinicId,
+            metadata: { storage_kind: storage.kind, bytes: meta.size },
+          });
+        });
+      }
+
+      return c.json({ ok: true, key: meta.key, size: meta.size, signature_url: signatureUrl }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/settings/signature', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+      const key = c.req.query('key') ?? '';
+      const requiredPrefix = `clinics/${ctx.clinicId}/signatures/`;
+      if (!key.startsWith(requiredPrefix)) {
+        return fail(c, 403, 'FORBIDDEN', 'You do not have access to this signature');
+      }
+      const obj = await storage.get(key);
+      if (!obj) return fail(c, 404, 'NOT_FOUND', 'Signature not found');
+
+      return new Response(new Uint8Array(obj.body), {
+        status: 200,
+        headers: {
+          'content-type': obj.contentType,
+          'cache-control': 'private, max-age=300',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/settings/staff/invite', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const dbs = needDbs(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = InviteStaffSchema.parse(raw);
+
+      const outcome = await withClinic(dbs.control.db, ctx, async (tx) => {
+        const profileJson =
+          input.doctor_profile === null ? null : JSON.stringify(input.doctor_profile);
+        const rows = await tx.execute<{
+          outcome: string;
+          member_user_id: string | null;
+          invite_id: string | null;
+        }>(sql`
+          SELECT outcome, member_user_id, invite_id
+            FROM app.invite_clinic_member(
+              ${ctx.clinicId}::uuid,
+              ${input.email},
+              ${input.full_name},
+              ${input.role},
+              ${profileJson}::text::jsonb
+            )`);
+        const row = rows[0];
+        if (!row) throw new Error('invite_clinic_member returned no row');
+        return row;
+      });
+
+      await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.staff_invited',
+          entity_type: outcome.outcome === 'member' ? 'membership' : 'invite',
+          entity_id: outcome.member_user_id ?? outcome.invite_id,
+          metadata: { role: input.role, outcome: outcome.outcome },
+        });
+      });
+
+      return c.json(
+        {
+          ok: true,
+          outcome: outcome.outcome,
+          member_user_id: outcome.member_user_id,
+          invite_id: outcome.invite_id,
+        },
+        201,
+      );
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.delete('/api/settings/staff/invites/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const inviteId = z.uuid().safeParse(c.req.param('id'));
+      if (!inviteId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid invite id');
+      const dbs = needDbs(c);
+
+      const revoked = await withClinic(dbs.control.db, ctx, async (tx) => {
+        const rows = await tx
+          .update(clinicInvites)
+          .set({ status: 'revoked' })
+          .where(
+            and(
+              eq(clinicInvites.clinic_id, ctx.clinicId),
+              eq(clinicInvites.id, inviteId.data),
+              eq(clinicInvites.status, 'pending'),
+            ),
+          )
+          .returning({ id: clinicInvites.id });
+        return rows[0] ?? null;
+      });
+
+      if (!revoked) return fail(c, 404, 'NOT_FOUND', 'Pending invite not found');
+      return c.json({ ok: true, id: revoked.id });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/audit-logs', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const dbs = needDbs(c);
+      const actionFilter = (c.req.query('action') ?? '').trim();
+      const entityTypeFilter = (c.req.query('entity_type') ?? '').trim();
+      const limitRaw = Number(c.req.query('limit') ?? '50');
+      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 50;
+
+      const rows = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const conditions = [eq(auditLogs.clinic_id, ctx.clinicId)];
+        if (actionFilter) conditions.push(eq(auditLogs.action, actionFilter));
+        if (entityTypeFilter) conditions.push(eq(auditLogs.entity_type, entityTypeFilter));
+        return tx
+          .select({
+            id: auditLogs.id,
+            actor_user_id: auditLogs.actor_user_id,
+            action: auditLogs.action,
+            entity_type: auditLogs.entity_type,
+            entity_id: auditLogs.entity_id,
+            metadata: auditLogs.metadata,
+            occurred_at: auditLogs.occurred_at,
+          })
+          .from(auditLogs)
+          .where(and(...conditions))
+          .orderBy(desc(auditLogs.occurred_at))
+          .limit(limit);
+      });
+
+      // Map actor_user_id -> role & display label for owners/doctors only; non-privileged roles
+      // see ids + role codes without extra staff metadata.
+      let actorMap = new Map<string, { full_name: string; role: Role }>();
+      if (ctx.role === 'owner' || ctx.role === 'doctor') {
+        const staff = await withClinic(dbs.control.db, ctx, async (tx) =>
+          tx
+            .select({
+              user_id: clinicMemberships.user_id,
+              role: clinicMemberships.role,
+              full_name: users.full_name,
+            })
+            .from(clinicMemberships)
+            .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+            .where(eq(clinicMemberships.clinic_id, ctx.clinicId)),
+        );
+        actorMap = new Map(staff.map((m) => [m.user_id, { full_name: m.full_name, role: m.role }]));
+      }
+
+      const logs = rows.map((row) => {
+        const actor = row.actor_user_id ? actorMap.get(row.actor_user_id) : undefined;
+        return {
+          id: row.id,
+          actor_user_id: row.actor_user_id,
+          actor_label: actor ? actor.full_name : row.actor_user_id ? 'Clinic Member' : 'System',
+          actor_role: actor?.role ?? null,
+          action: row.action,
+          entity_type: row.entity_type,
+          entity_id: row.entity_id,
+          metadata: sanitizeAuditMetadata(row.metadata),
+          occurred_at: row.occurred_at,
+        };
+      });
+
+      return c.json({ ok: true, logs });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+}

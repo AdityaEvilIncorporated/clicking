@@ -15,6 +15,11 @@ import {
   UnconfiguredEmailOtpProvider,
   type ClinicAuth,
 } from '@clinic-os/station/auth';
+import {
+  createGcsStorageFromEnv,
+  createMemoryStorage,
+  type ObjectStorage,
+} from '@clinic-os/station/storage';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
@@ -22,6 +27,8 @@ import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import type { Env } from './env';
+import { registerPatientRoutes } from './patient-routes';
+import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
@@ -34,7 +41,7 @@ import type { Env } from './env';
 //      c.var.clinic { userId, clinicId } + c.var.role (@clinic-os/station/auth).
 //   3. auth/onboarding routes, then the dock routes (requireDock + clinicTx via the router).
 
-export interface ApiVariables extends DockVariables, AuthRouteVariables {}
+export interface ApiVariables extends DockVariables, AuthRouteVariables, SettingsRouteVariables {}
 export interface ApiEnv {
   Bindings: Env;
   Variables: ApiVariables;
@@ -61,6 +68,8 @@ export interface CreateAppOptions {
   >;
   /** The test OTP inbox to use when AUTH_OTP_PROVIDER=test (tests read codes from it). */
   testInbox?: TestOtpInbox;
+  /** Object storage adapter (defaults to GCS asia-south1 from env, or memory in dev/test). */
+  storage?: ObjectStorage;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -74,6 +83,24 @@ function waitUntilOf(c: { executionCtx: WaitUntil }): WaitUntil | undefined {
 
 /** One inbox per isolate when AUTH_OTP_PROVIDER=test (wrangler dev keeps the isolate warm). */
 let isolateInbox: TestOtpInbox | undefined;
+/** One memory storage per isolate in development/test when GCS is not configured. */
+let isolateMemoryStorage: ObjectStorage | undefined;
+
+function resolveStorage(
+  opts: CreateAppOptions,
+  env: Env | undefined,
+  appEnv: string | undefined,
+): ObjectStorage | null {
+  if (opts.storage) return opts.storage;
+  if (env?.GCP_SA_KEY_JSON && env?.GCS_BUCKET) {
+    return createGcsStorageFromEnv(env);
+  }
+  if (appEnv === 'development' || appEnv === 'test') {
+    isolateMemoryStorage ??= createMemoryStorage();
+    return isolateMemoryStorage;
+  }
+  return null;
+}
 
 /**
  * Builds the API. Dock routes run on a per-request sub-app. Without a control-plane URL every
@@ -106,6 +133,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     c.set('authConfig', cfg);
     const inbox = inboxFor(cfg);
     if (inbox) c.set('testInbox', inbox);
+    c.set('storage', resolveStorage(opts, c.env, cfg?.appEnv));
     if (opts.entitlements && !opts.databases) return next();
     const urls = {
       control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
@@ -151,8 +179,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
 
-  // 3. Auth, workspace and onboarding routes.
+  // 3. Auth, workspace, onboarding, patients, and clinic settings routes.
   registerAuthRoutes(app);
+  registerPatientRoutes(app);
+  registerSettingsRoutes(app);
 
   // 4. Docks.
   const dockApp = (
