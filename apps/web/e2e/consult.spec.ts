@@ -190,6 +190,7 @@ function makeWorkspace(opts: { empty?: boolean } = {}) {
     safety_alerts: safetyAlerts,
     missing: opts.empty ? [] : [{ index: 2, field: 'dose' }],
     ambient_consent_granted: true,
+    scribe_mode: 'ambient' as const,
     history: [
       {
         id: '00000000-0000-4000-8000-0000000000r0',

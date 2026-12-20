@@ -150,6 +150,18 @@ function describeSafetyAlert(alert: SafetyAlert): string {
   }
 }
 
+function formatBrandWithStrength(brandName: string, strength: string | null): string {
+  if (!strength) return brandName;
+  const normBrand = brandName.toLowerCase();
+  const normStrength = strength.toLowerCase().trim();
+  if (normBrand.includes(normStrength)) return brandName;
+  const digitsMatch = /^\d+(?:\.\d+)?/.exec(normStrength);
+  if (digitsMatch?.[0] && new RegExp(`\\b${digitsMatch[0]}\\b`).test(normBrand)) {
+    return brandName;
+  }
+  return `${brandName} ${strength}`.trim();
+}
+
 export function ConsultMedicationsTable({
   medications,
   aiDraft,
@@ -253,9 +265,7 @@ export function ConsultMedicationsTable({
   };
 
   const handleAddFromMatch = (hit: DrugSearchMatchDto) => {
-    const displayBrand = hit.strength && !hit.brand_name.includes(hit.strength)
-      ? `${hit.brand_name} ${hit.strength}`.trim()
-      : hit.brand_name;
+    const displayBrand = formatBrandWithStrength(hit.brand_name, hit.strength);
     const newMed: RxDraftDrug = {
       brand: displayBrand,
       generic_salt: hit.generic_salt,
@@ -740,7 +750,11 @@ export function ConsultMedicationsTable({
                   <td className="py-gutter-md px-gutter-md text-right align-top">
                     <button
                       type="button"
-                      onClick={() => onRemoveMedication(index)}
+                      onClick={() => {
+                        setResolvedAmberKeys(new Set());
+                        setOverrideInputs({});
+                        onRemoveMedication(index);
+                      }}
                       aria-label={`Remove ${displayName}`}
                       className="min-h-[36px] min-w-[28px] inline-flex items-center justify-center rounded text-light-outline hover:text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
                     >
@@ -968,10 +982,7 @@ export function ConsultMedicationsTable({
                       >
                         <div className="min-w-0">
                           <div className="font-label text-label-sm text-light-on-surface truncate">
-                            {hit.brand_name}
-                            {hit.strength && !hit.brand_name.includes(hit.strength)
-                              ? ` ${hit.strength}`
-                              : ''}
+                            {formatBrandWithStrength(hit.brand_name, hit.strength)}
                           </div>
                           <div className="font-body text-body-sm text-light-on-surface-variant truncate">
                             {hit.generic_salt}

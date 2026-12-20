@@ -94,6 +94,7 @@ export interface ConsultWorkspaceDto {
   safety_alerts: SafetyAlert[];
   missing: MissingRxField[];
   ambient_consent_granted: boolean;
+  scribe_mode: 'ambient' | 'dictation_or_manual';
   history: ConsultHistoryItemDto[];
 }
 
@@ -171,7 +172,8 @@ export class ConsultApiError extends Error {
 export function safetyAlertKey(alert: SafetyAlert): string {
   const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
   const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
-  return detail ? `${alert.code}:${idx}:${detail}` : `${alert.code}:${idx}`;
+  const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
+  return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
 }
 
 /**
@@ -186,21 +188,32 @@ export function findUnconfirmedUngrounded(
   if (!aiDraft) return [];
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
+  const ungroundedSalts = new Set<string>();
   aiDraft.review.forEach((rev, idx) => {
     if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
+      if (!m?.source_quote && !m?.brand && m?.generic_salt) {
+        ungroundedSalts.add(m.generic_salt.trim().toLowerCase());
+      }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0) return [];
+  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
+    return [];
+  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
     if (confirmedIndexes.has(idx)) return;
     const q = (m.source_quote ?? '').trim().toLowerCase();
     const b = (m.brand ?? '').trim().toLowerCase();
-    if ((q && ungroundedQuotes.has(q)) || (b && ungroundedBrands.has(b))) {
+    const s = (m.generic_salt ?? '').trim().toLowerCase();
+    if (
+      (q && ungroundedQuotes.has(q)) ||
+      (b && ungroundedBrands.has(b)) ||
+      (!q && !b && s && ungroundedSalts.has(s))
+    ) {
       pending.push(idx);
     }
   });

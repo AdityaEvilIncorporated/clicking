@@ -42,6 +42,7 @@ import {
   type Sex,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
+import { getScribeMode } from '@clinic-os/scribe/db';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -81,7 +82,7 @@ const ApproveBodySchema = z.strictObject({
   rx: RxDraftSchema,
   ai_draft: ScribeDraftSchema.nullable().optional(),
   /** Map of deterministic alert key -> doctor override reason (required for every block alert). */
-  overrides: z.record(z.string().min(1).max(120), z.string().trim().min(3).max(240)).default({}),
+  overrides: z.record(z.string().min(1).max(512), z.string().trim().min(3).max(240)).default({}),
   /** Indexes of RED ungrounded rows the doctor explicitly confirmed keeping. */
   confirmed_ungrounded_indexes: z.array(z.number().int().min(0)).max(50).default([]),
 });
@@ -110,11 +111,11 @@ function handleError(c: C, err: unknown): Response {
   if (err instanceof ClinicDbError) {
     return fail(c, 403, 'FORBIDDEN', 'You do not have access to this clinic');
   }
-  const pgCode =
+  const pgCause =
     typeof err === 'object' && err !== null && 'cause' in err
-      ? (err.cause as { code?: string } | undefined)?.code
+      ? (err.cause as { code?: string; constraint?: string } | undefined)
       : undefined;
-  if (pgCode === '23514') {
+  if (pgCause?.code === '23514' && pgCause.constraint === 'prescriptions_approved_rx_complete') {
     return fail(
       c,
       400,
@@ -150,18 +151,40 @@ function parseAllergies(raw: unknown): Allergy[] {
 export function safetyAlertKey(alert: SafetyAlert): string {
   const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
   const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
-  return detail ? `${alert.code}:${idx}:${detail}` : `${alert.code}:${idx}`;
+  const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
+  return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
 }
 
-/** Extracts numeric units per administration from a dose string (e.g. "1 tablet" -> 1, "0.5 tab" -> 0.5). */
+/**
+ * Extracts numeric units per administration from a dose string (e.g. "1 tablet" -> 1, "0.5 tab" -> 0.5).
+ * Returns null for mass/concentration strength strings (e.g. "500 mg", "1 g") so strength numbers are
+ * never multiplied as tablet counts in MAX_DAILY_DOSE checks (AGENTS A1.3).
+ */
 export function parseUnitsPerAdmin(dose: string | null): number | null {
   if (!dose) return null;
   const s = dose.trim().toLowerCase();
+  if (/\b(mg|mcg|ug|g|gm|iu|%)\b/i.test(s)) return null;
   if (s === 'half' || s.startsWith('half ')) return 0.5;
   const m = /^(\d+(?:\.\d+)?)/.exec(s);
   if (!m?.[1]) return null;
   const n = Number(m[1]);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/**
+ * Resolves `(units_per_admin, admins_per_day)` for deterministic MAX_DAILY_DOSE checks.
+ * For `n-n-n` patterns (e.g. `2-0-2`, `0.5-0-0.5`), `adminsPerDay` already sums the daily units,
+ * so `units_per_admin` MUST be `1` (matching `packages/safety/src/frequency.ts` and `packages/scribe`).
+ */
+export function resolveDosingForSafety(
+  dose: string | null,
+  frequency: RxDraft['medications'][number]['frequency'],
+): { units_per_admin: number | null; admins_per_day: number | null } {
+  const isPatternFreq = Boolean(frequency && /-/.test(frequency));
+  return {
+    units_per_admin: isPatternFreq ? 1 : parseUnitsPerAdmin(dose),
+    admins_per_day: frequency ? adminsPerDay(frequency) : null,
+  };
 }
 
 /** Parses fallback salt strings like "Paracetamol 650 mg + Ibuprofen 400 mg" when not in master. */
@@ -207,10 +230,7 @@ export async function evaluateRxSafety(
     const query = (med.brand ?? med.generic_salt ?? '').trim();
     const hits = query ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 }) : [];
     const top = hits[0];
-    const dosing = {
-      units_per_admin: parseUnitsPerAdmin(med.dose),
-      admins_per_day: med.frequency ? adminsPerDay(med.frequency) : null,
-    };
+    const dosing = resolveDosingForSafety(med.dose, med.frequency);
 
     if (top && top.score >= 0.65) {
       matchedDrugIds.push(top.drug.id);
@@ -303,21 +323,32 @@ export function findUnconfirmedUngrounded(
   const confirmed = new Set(confirmedIndexes);
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
+  const ungroundedSalts = new Set<string>();
   aiDraft.review.forEach((rev, idx) => {
     if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
+      if (!m?.source_quote && !m?.brand && m?.generic_salt) {
+        ungroundedSalts.add(m.generic_salt.trim().toLowerCase());
+      }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0) return [];
+  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
+    return [];
+  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
     if (confirmed.has(idx)) return;
     const q = (m.source_quote ?? '').trim().toLowerCase();
     const b = (m.brand ?? '').trim().toLowerCase();
-    if ((q && ungroundedQuotes.has(q)) || (b && ungroundedBrands.has(b))) {
+    const s = (m.generic_salt ?? '').trim().toLowerCase();
+    if (
+      (q && ungroundedQuotes.has(q)) ||
+      (b && ungroundedBrands.has(b)) ||
+      (!q && !b && s && ungroundedSalts.has(s))
+    ) {
       pending.push(idx);
     }
   });
@@ -488,7 +519,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           )
           .limit(1);
 
-        return { clinicRow, memberRow };
+        const scribeMode = await getScribeMode(tx, ctx.clinicId).catch(() => ({
+          mode: 'dictation_or_manual' as const,
+        }));
+
+        return { clinicRow, memberRow, scribeMode };
       });
 
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -656,6 +691,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           safety_alerts: safety.alerts,
           missing: safety.missing,
           ambient_consent_granted: latestConsent?.granted ?? false,
+          scribe_mode: controlInfo.scribeMode.mode,
           history: historyRows.map((h) => ({
             id: h.id,
             encounter_id: h.encounter_id,
@@ -967,9 +1003,15 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         const storedAiParsed = latest?.ai_draft_rx
           ? ScribeDraftSchema.safeParse(latest.ai_draft_rx)
           : null;
+        const storedRxOnlyParsed =
+          latest?.ai_draft_rx && !storedAiParsed?.success
+            ? RxDraftSchema.safeParse(latest.ai_draft_rx)
+            : null;
         const effectiveAi: ScribeDraft | null = storedAiParsed?.success
           ? storedAiParsed.data
           : (body.ai_draft ?? null);
+        const baselineAiRx: RxDraft | null =
+          effectiveAi?.rx ?? (storedRxOnlyParsed?.success ? storedRxOnlyParsed.data : null);
 
         // 2. RED ungrounded rows must be explicitly kept or removed.
         const unconfirmed = findUnconfirmedUngrounded(
@@ -1005,7 +1047,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           };
         }
 
-        const editDiff = computeRxEditDiff(effectiveAi?.rx ?? null, signedRx);
+        const editDiff = computeRxEditDiff(baselineAiRx, signedRx);
         const overrideCount = Object.keys(body.overrides).length;
         const approvedAt = new Date().toISOString();
 
@@ -1092,7 +1134,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: approvedRow.version,
             med_count: signedRx.medications.length,
             override_count: overrideCount,
-            had_ai_draft: effectiveAi !== null,
+            had_ai_draft: baselineAiRx !== null,
           },
         });
 

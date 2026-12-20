@@ -36,6 +36,7 @@ import { fetchEnabledDocks } from '../lib/clinic-api';
 import {
   approveConsultRx,
   checkConsultSafety,
+  ConsultApiError,
   emptyRxDraft,
   fetchConsultQueue,
   fetchConsultWorkspace,
@@ -575,6 +576,9 @@ export function ConsultPage({
         .then(setQueue)
         .catch(() => undefined);
     } catch (err) {
+      if (err instanceof ConsultApiError && Array.isArray(err.payload?.safety_alerts)) {
+        setSafetyAlerts(err.payload.safety_alerts as ConsultWorkspaceDto['safety_alerts']);
+      }
       setErrorMsg(err instanceof Error ? err.message : 'Could not approve prescription');
     } finally {
       setApproving(false);
@@ -804,6 +808,7 @@ export function ConsultPage({
 
   const handleRemoveMedication = (index: number) => {
     setApprovedInfo(null);
+    setOverrides({});
     setRx((prev) => ({
       ...prev,
       medications: prev.medications.filter((_, i) => i !== index),
@@ -1095,14 +1100,16 @@ export function ConsultPage({
                   className="flex items-center gap-gutter-xs relative shrink-0"
                   ref={headerControlsRef}
                 >
-                  <DockSlot
-                    name="consult.capture"
-                    props={{
-                      encounterId: workspace.encounter.id,
-                      onDraft: handleScribeDraft,
-                      onFallback: handleScribeFallback,
-                    }}
-                  />
+                  {workspace.scribe_mode === 'ambient' && workspace.ambient_consent_granted && (
+                    <DockSlot
+                      name="consult.capture"
+                      props={{
+                        encounterId: workspace.encounter.id,
+                        onDraft: handleScribeDraft,
+                        onFallback: handleScribeFallback,
+                      }}
+                    />
+                  )}
 
                   <DockSlot
                     name="consult.dictate"
@@ -1177,6 +1184,15 @@ export function ConsultPage({
                   )}
                 </div>
               </div>
+
+              {workspace.scribe_mode === 'ambient' && !workspace.ambient_consent_granted && (
+                <p
+                  role="status"
+                  className="font-body text-body-sm text-light-on-surface-variant -mt-gutter-md"
+                >
+                  Ambient recording consent not recorded — use Quick Dictation or manual entry.
+                </p>
+              )}
 
               {scribeFallbackNote && (
                 <p
@@ -1276,6 +1292,13 @@ export function ConsultPage({
                 unconfirmedUngroundedIndexes={unconfirmedUngrounded}
                 onChangeMedications={(nextMeds) => {
                   setApprovedInfo(null);
+                  setOverrides((prev) => {
+                    const next: Record<string, string> = {};
+                    for (const [k, v] of Object.entries(prev)) {
+                      if (!k.startsWith('MAX_DAILY_DOSE:')) next[k] = v;
+                    }
+                    return next;
+                  });
                   setRx((prev) => ({ ...prev, medications: nextMeds }));
                 }}
                 onConfirmUngrounded={(idx) => {

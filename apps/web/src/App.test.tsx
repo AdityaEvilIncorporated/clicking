@@ -450,6 +450,7 @@ describe('web App', () => {
       ],
       missing: [{ index: 2, field: 'dose' }],
       ambient_consent_granted: true,
+      scribe_mode: 'ambient',
       history: [],
     };
 
@@ -523,6 +524,17 @@ describe('web App', () => {
     expect(readyHtml).toContain('data-state="ready"');
     expect(readyHtml).toContain('<span>Approve, Print &amp; Send</span>');
     expect(readyHtml).not.toMatch(/<button[^>]*disabled=""[^>]*data-state="ready"/);
+
+    // Scribe eval gate closed (`dictation_or_manual`) hides Start Recording even when ambient-scribe dock is enabled
+    const gatedHtml = renderToString(
+      <DockProvider docks={webDocks} enabled={['ambient-scribe']}>
+        <ConsultPage
+          initialWorkspace={{ ...readyWorkspace, scribe_mode: 'dictation_or_manual' }}
+          initialQueue={[]}
+        />
+      </DockProvider>,
+    );
+    expect(gatedHtml).not.toContain('Start Recording');
 
     expect(
       safetyAlertKey({ code: 'ALLERGY', severity: 'block', indexes: [2, 0], allergen: 'Penicillin ' }),

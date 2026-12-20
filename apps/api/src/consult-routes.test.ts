@@ -9,6 +9,7 @@ import {
   computeRxEditDiff,
   findUnconfirmedUngrounded,
   parseUnitsPerAdmin,
+  resolveDosingForSafety,
   safetyAlertKey,
 } from './consult-routes';
 import { createApp } from './index';
@@ -102,7 +103,7 @@ describe('consult pure helpers (T-022)', () => {
         total_mg: 5200,
         limit_mg: 4000,
       }),
-    ).toBe('MAX_DAILY_DOSE:0,1:paracetamol');
+    ).toBe('MAX_DAILY_DOSE:0,1:paracetamol@5200');
 
     expect(
       safetyAlertKey({
@@ -124,6 +125,30 @@ describe('consult pure helpers (T-022)', () => {
     expect(parseUnitsPerAdmin('  2.5 ml ')).toBe(2.5);
     expect(parseUnitsPerAdmin('half')).toBe(0.5);
     expect(parseUnitsPerAdmin('Half tablet')).toBe(0.5);
+    // Mass/concentration strings must never be treated as tablet counts (AGENTS A1.3).
+    expect(parseUnitsPerAdmin('500 mg')).toBeNull();
+    expect(parseUnitsPerAdmin('1 g')).toBeNull();
+    expect(parseUnitsPerAdmin('250 mcg')).toBeNull();
+    expect(parseUnitsPerAdmin('1000 IU')).toBeNull();
+  });
+
+  it('resolveDosingForSafety pairs n-n-n patterns with units_per_admin = 1 to avoid double/under-counting', () => {
+    expect(resolveDosingForSafety('2 tablets', '2-0-2')).toEqual({
+      units_per_admin: 1,
+      admins_per_day: 4,
+    });
+    expect(resolveDosingForSafety('0.5 tablet', '0.5-0-0.5')).toEqual({
+      units_per_admin: 1,
+      admins_per_day: 1,
+    });
+    expect(resolveDosingForSafety('2 tablets', 'TDS')).toEqual({
+      units_per_admin: 2,
+      admins_per_day: 3,
+    });
+    expect(resolveDosingForSafety('500 mg', 'TDS')).toEqual({
+      units_per_admin: null,
+      admins_per_day: 3,
+    });
   });
 
   it('computeRxEditDiff returns null for manual prescriptions without an AI draft', () => {

@@ -286,6 +286,14 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     ).toBe(404);
     expect(
       (
+        await doctorA.call(`/api/consult/${w.b.encounterId}/safety-check`, {
+          method: 'POST',
+          body: { rx: completeDraft },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
         await doctorA.call(`/api/consult/${w.b.encounterId}/approve`, {
           method: 'POST',
           body: { rx: completeDraft },
