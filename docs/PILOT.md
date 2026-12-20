@@ -24,8 +24,8 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 
 ### Mid-Day Spot Check (13:30 IST)
 1. **Audio Wipe Audit (5-minute SLA):**
-   - Open Clinic Settings → Audit Log and filter by `scribe` / `audio_wiped`. Confirm `ambient_scribe` and `quick_dictate` sessions show prompt wipes (`<= 5 min` after Finish/last contact).
-   - In Cloudflare Workers Dashboard → `clinic-os-api` → Logs/Cron, verify the every-minute cron (`* * * * *`) is succeeding with `deferred=0` and `auditErrors=0`.
+   - Open Clinic Settings → Audit Log and filter by exact action `scribe.audio_wiped` or `quick_dictate.audio_wiped`. Confirm `ambient_scribe` and `quick_dictate` sessions show prompt wipes (`<= 5 min` after Finish/last contact).
+   - In Cloudflare Workers Dashboard → `clinic-os-api` → Logs/Cron, verify the every-minute cron (`* * * * *`) reports `Ok` with zero `scribe sweeper: deferred=` warnings or `auditErrors=` errors.
 
 ### End-of-Day Close (20:30 IST)
 1. **Billing Day Close:**
@@ -44,7 +44,7 @@ The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **
 
 To **immediately disable Ambient Scribe** for a clinic:
 - In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip **Ambient Scribe Live** (`#scribe-live-switch`) or the `ambient-scribe` dock toggle **OFF**.
-- Or, in `/system` → **Data Mode / Kill Switch**, disable the AI provider or switch the clinic to fallback mode.
+- Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to Worker env vars), or use **Data Mode & India Residency Gate** to switch back to Synthetic Mode during non-clinical testing.
 - The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Quick Dictate`, `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
 
 ---

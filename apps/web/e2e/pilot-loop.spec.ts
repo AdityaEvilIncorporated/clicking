@@ -172,7 +172,9 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     const inCabin: Record<string, unknown>[] = [];
     const waiting: Record<string, unknown>[] = [];
     let uploadedPdfBytes: Buffer | null = null;
-    let approvedRxSnapshot: unknown = null;
+    const captured: { approvedRx: { medications?: Array<{ dose?: string | null }> } | null } = {
+      approvedRx: null,
+    };
 
     await page.route('**/api/docks', async (route) => {
       await route.fulfill({
@@ -366,8 +368,10 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     });
 
     await page.route(`**/api/consult/${ENCOUNTER_ID}/approve`, async (route) => {
-      const body = JSON.parse(route.request().postData() ?? '{}') as { rx: unknown };
-      approvedRxSnapshot = body.rx;
+      const body = JSON.parse(route.request().postData() ?? '{}') as {
+        rx: { medications?: Array<{ dose?: string | null }> };
+      };
+      captured.approvedRx = body.rx;
       await route.fulfill({
         status: 200,
         json: {
@@ -454,6 +458,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
 
     await approveBtn.click();
     await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
+    expect(captured.approvedRx?.medications?.[0]?.dose).toBe('1 tablet');
     await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 
     await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
@@ -507,7 +512,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
                 ageYears: PATIENT.age_years,
                 sex: PATIENT.sex,
               },
-              rx: approvedRxSnapshot,
+              rx: captured.approvedRx,
             },
             pdfPath: `/api/public/rx/${SHARE_TOKEN}/pdf`,
           },
@@ -567,6 +572,31 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.route(`**/api/consult/${ENCOUNTER_ID}`, async (route) => {
       await route.fulfill({ status: 200, json: { ok: true, workspace } });
     });
+    await page.route(`**/api/consult/${ENCOUNTER_ID}/safety-check`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: { ok: true, alerts: [], missing: [], matchedDrugIds: [], approvable: true },
+      });
+    });
+    await page.route(`**/api/consult/${ENCOUNTER_ID}/draft`, async (route) => {
+      const body = JSON.parse(route.request().postData() ?? '{}') as { rx: unknown };
+      await route.fulfill({
+        status: 200,
+        json: {
+          ok: true,
+          prescription: {
+            id: RX_ID,
+            version: 1,
+            status: 'draft',
+            structured_rx: body.rx,
+            approved_at: null,
+            approved_by: null,
+          },
+          safety_alerts: [],
+          missing: [],
+        },
+      });
+    });
     await page.route('**/api/d/ambient-scribe/**', async (route) => {
       if (!online) return route.abort('internetdisconnected');
       const req = route.request();
@@ -587,11 +617,13 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.goto(`/consult/${ENCOUNTER_ID}?docks=ambient-scribe&scribe_vad=off`);
     await expect(page.getByRole('heading', { name: 'Test Aarav Mehta · 42M' })).toBeVisible();
 
-    // Wi-Fi drops mid-recording -> Pause closes segment into encrypted IndexedDB buffer.
+    // Start recording online, then drop Wi-Fi mid-recording -> Pause closes segment into encrypted IndexedDB buffer.
+    await page.getByRole('button', { name: 'Start Recording' }).click();
+    await expect(page.locator('[data-scribe-phase="recording"]')).toBeVisible();
+    await page.waitForTimeout(400);
     online = false;
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
-    await page.getByRole('button', { name: 'Start Recording' }).click();
-    await page.waitForTimeout(1_200);
+    await page.waitForTimeout(1_000);
     await page.getByRole('button', { name: 'Pause recording' }).click();
 
     await expect.poll(async () => (await idbCounts(page)).chunks).toBe(1);
@@ -602,7 +634,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect(page.locator('[data-scribe-phase="paused"]')).toBeVisible();
     await expect(page.getByText('Paused')).toBeVisible();
 
-    // Back online -> buffered chunk uploads -> Finish extracts draft & wipes audio.
+    // Back online -> buffered chunk uploads -> Finish extracts draft into /consult & wipes audio.
     online = true;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect.poll(async () => (await idbCounts(page)).chunks, { timeout: 40_000 }).toBe(0);
@@ -610,6 +642,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
 
     await page.getByRole('button', { name: 'Finish' }).click();
     await expect(page.getByText(/Draft ready:/)).toBeVisible();
+    await expect(page.locator('[data-med-row="0"]')).toBeVisible();
     expect(await storage.list('scribe-audio/')).toEqual([]);
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
     expect(store.audit.map((a) => a.metadata.reason)).toEqual(['extracted']);
