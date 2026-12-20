@@ -88,3 +88,4 @@
 2026-12-20 20:45 IST | HQ | — | daily report; merged T-032 (#38); T-020 (#26) and T-029 (#27) workers woken for fixes
 2026-12-20 12:50 IST | CC | T-029 | Postgres object storage (encrypted, RLS, real delete, audio sweeper role) + GitHub-artifact backup target; raw audio excluded from backups; all gates green; PR to dev
 2026-12-20 20:50 IST | CC | T-029 | HQ fixes: merged dev (T-009), migration 0010, scribe-audio/ 16 MB cap + separate audio quota, sweeper list scope narrowed; gates green
+2026-12-20 20:57 IST | HQ | T-029 | PR #27 merged after fixes (migration 0010, per-prefix audio cap, sweeper scope reviewed); T-020 (#26) adapts cron next
