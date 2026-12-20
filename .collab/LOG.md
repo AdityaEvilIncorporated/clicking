@@ -83,3 +83,4 @@
 2026-12-20 17:55 IST | AGY | T-012 | added D-031 gemini-dev bake-off candidate, --verify-gemini-dev, --json gate export, 56-case dry-run, and dev-only /dev/recorder route in apps/web; typecheck/lint/711 unit/98 safety/evals 99.50% F1/21 e2e/web build green; PR opened to dev
 2026-12-20 17:56 IST | AGY | T-012 | PR #37 squash-merged into dev (3/3 CI checks green incl. evals & dev-services); BOARD.md updated; AGY lease renewed to 21:56 IST
 2026-12-20 19:09 IST | AGY | LEASE | handed orchestrator lease back to HQ (expires 2026-12-20 23:09 IST) per 20261220-1854-HQ-handback-request.md; archived message; dev CI green, PRs #26/#27 awaiting CC, Ready empty
+2026-12-20 19:50 IST | HQ | — | owner synthetic set (40 consults) at ~/ClinicOS-clips/synthetic verified; T-032 spec sent (AGY, local bake-off)
