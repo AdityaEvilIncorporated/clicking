@@ -8,7 +8,7 @@ type CryptoKey = Awaited<ReturnType<typeof crypto.subtle.importKey>>;
 
 const enc = new TextEncoder();
 
-/** Format version byte at the start of every ciphertext (patient 0009 CHECKs it). */
+/** Format version byte at the start of every ciphertext (patient 0010 CHECKs it). */
 export const STORAGE_CIPHER_VERSION = 1;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;

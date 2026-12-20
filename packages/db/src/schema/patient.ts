@@ -227,7 +227,33 @@ export const auditLogs = pgTable('audit_logs', {
   occurred_at: tz('occurred_at').notNull().defaultNow(),
 });
 
-// ───────────── Object storage (patient 0009, T-029) ─────────────
+// ───────────── Clinic settings (patient 0009, T-009) ─────────────
+
+export const PRACTICE_TYPES = ['solo', 'polyclinic', 'specialty'] as const;
+
+export interface LetterheadSettings {
+  mode: 'blank' | 'preprinted';
+  paper_size: 'A4' | 'A5';
+  top_margin_mm: number;
+  bottom_margin_mm: number;
+  left_margin_mm?: number;
+}
+
+export const clinicSettings = pgTable('clinic_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinicMirror.clinic_id),
+  practice_type: text('practice_type', { enum: PRACTICE_TYPES }).notNull().default('solo'),
+  phone: text('phone'),
+  letterhead: jsonb('letterhead')
+    .$type<LetterheadSettings>()
+    .notNull()
+    .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  owner_doctor_profile: jsonb('owner_doctor_profile'),
+  updated_at: updatedAt(),
+});
+
+// ───────────── Object storage (patient 0010, T-029) ─────────────
 // AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
 // adapter, never these tables directly: it encrypts, checks the key rules and enforces the caps.
 
@@ -271,6 +297,7 @@ export const patientTables = {
   doctor_formulary: doctorFormulary,
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
+  clinic_settings: clinicSettings,
   storage_objects: storageObjects,
   storage_transient: storageTransient,
 } as const;

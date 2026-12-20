@@ -1,0 +1,1 @@
+-- Dock fee-tally: per-visit tally entries are recorded from check-in or /billing; no static seed rows required.

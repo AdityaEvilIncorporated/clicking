@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   ClinicDbCryptoError,
+  decryptIntegrationSecrets,
   decryptPatientDbUrl,
+  deriveIntegrationsKey,
+  encryptIntegrationSecrets,
   encryptPatientDbUrl,
   importClinicDbKeys,
+  maskSecretValue,
   signMirrorPayload,
 } from './crypto';
 import { DEV_CLINIC_DB_ENCRYPTION_KEY } from './dev';
@@ -129,5 +133,49 @@ describe('mirror signing', () => {
     expect(
       mirrorIsStale({ version: 2, refreshAfter: new Date('2026-12-20T10:01:00Z') }, 2, now),
     ).toBe(false);
+  });
+});
+
+describe('deriveIntegrationsKey / encryptIntegrationSecrets / decryptIntegrationSecrets', () => {
+  it('round-trips secrets with fresh IVs and zero plaintext leakage', async () => {
+    const key = await deriveIntegrationsKey(keyB64(1));
+    const secretVal = 'AIzaSySyntheticTestSecret9876';
+    const a = await encryptIntegrationSecrets(key, 'ai', 'gemini_dev', { apiKey: secretVal });
+    const b = await encryptIntegrationSecrets(key, 'ai', 'gemini_dev', { apiKey: secretVal });
+    expect(a).toMatch(/^v1\.[A-Za-z0-9_-]+$/);
+    expect(a).not.toBe(b);
+    expect(a).not.toContain(secretVal);
+    expect(await decryptIntegrationSecrets(key, 'ai', 'gemini_dev', a)).toEqual({
+      apiKey: secretVal,
+    });
+  });
+
+  it('rejects wrong key, tampered ciphertext, and moved kind/providerId', async () => {
+    const key1 = await deriveIntegrationsKey(keyB64(1));
+    const key2 = await deriveIntegrationsKey(keyB64(2));
+    const enc = await encryptIntegrationSecrets(key1, 'ai', 'gemini_dev', {
+      apiKey: 'secret-value-1234',
+    });
+
+    await expect(decryptIntegrationSecrets(key2, 'ai', 'gemini_dev', enc)).rejects.toThrow(
+      /failed authentication/,
+    );
+    await expect(decryptIntegrationSecrets(key1, 'email', 'gemini_dev', enc)).rejects.toThrow(
+      /failed authentication/,
+    );
+    await expect(decryptIntegrationSecrets(key1, 'ai', 'vertex', enc)).rejects.toThrow(
+      /failed authentication/,
+    );
+
+    const body = Buffer.from(enc.slice(3), 'base64url');
+    body[body.length - 1] = (body[body.length - 1] ?? 0) ^ 1;
+    await expect(
+      decryptIntegrationSecrets(key1, 'ai', 'gemini_dev', `v1.${body.toString('base64url')}`),
+    ).rejects.toBeInstanceOf(ClinicDbCryptoError);
+  });
+
+  it('masks secrets to last 4 characters only', () => {
+    expect(maskSecretValue('AIzaSyTest1234')).toBe('…1234');
+    expect(maskSecretValue('abc')).toBe('••••');
   });
 });

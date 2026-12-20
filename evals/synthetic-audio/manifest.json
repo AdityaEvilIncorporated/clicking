@@ -1,0 +1,2225 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "generatedAt": "2026-12-20T10:16:09.862Z",
+  "aiMode": "mock",
+  "ttsModel": "gemini-2.5-flash-preview-tts",
+  "sampleRateHz": 24000,
+  "codec": "opus",
+  "bitrateKbps": 24,
+  "noiseSource": "Self-generated deterministic 24 kHz DSP synthesis (fan/traffic/chatter, repo-owned CC0/MIT, zero third-party audio)",
+  "caseCount": 56,
+  "synthesizedCount": 0,
+  "entries": [
+    {
+      "caseId": "c001",
+      "title": "Adult viral fever",
+      "specialty": "gp",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "doctor",
+        "patient"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c001.webm",
+      "expectedFile": "../cases/c001.json",
+      "scriptSha256": "f3b2f3b515df397de2089b1d64dea7412a585d1d33f57ee03b8e07984c12620d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c002",
+      "title": "Acidity and heartburn",
+      "specialty": "gastro",
+      "tags": [
+        "routine",
+        "unspoken-dose"
+      ],
+      "turnCount": 6,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c002.webm",
+      "expectedFile": "../cases/c002.json",
+      "scriptSha256": "5a51c305bdb0749509adf34c2ebf44a9feb0c01ab1b7622d0d6779c7487d9560",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c003",
+      "title": "Cough and cold with throat infection",
+      "specialty": "gp",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 6,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c003.webm",
+      "expectedFile": "../cases/c003.json",
+      "scriptSha256": "964b2310141e40ded6002b3dfc99891b96a6a9d4605a14c38fdb1ec874976810",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c004",
+      "title": "Hypertension review, continue medicines",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "continue-meds"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "doctor",
+        "patient"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c004.webm",
+      "expectedFile": "../cases/c004.json",
+      "scriptSha256": "1d2b0d788c218b1e7250e44531f3ef719bfce79b6e3eba53b63a80eb6673a2dd",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c005",
+      "title": "Type 2 diabetes, sugar high",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "routine",
+        "continue-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c005.webm",
+      "expectedFile": "../cases/c005.json",
+      "scriptSha256": "1f494b1e35de9438566b1252eae3cd2494eee3d4047cdc152d4e657c9fc8c450",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c006",
+      "title": "New diabetic, metformin without dose",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "doctor",
+        "patient"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c006.webm",
+      "expectedFile": "../cases/c006.json",
+      "scriptSha256": "e719dacbf1fc460225472c5e0e1a95fcf2b4dd99a1cbce86be132cbeeeeb19cc",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c007",
+      "title": "Antibiotic with unspoken duration",
+      "specialty": "gp",
+      "tags": [
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c007.webm",
+      "expectedFile": "../cases/c007.json",
+      "scriptSha256": "e9d9fa09e64659f2e70caf3a738ac41caca169581287d0fb56300a578cecd62f",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c008",
+      "title": "Allergic rhinitis, frequency unspoken",
+      "specialty": "ent",
+      "tags": [
+        "unspoken-dose"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c008.webm",
+      "expectedFile": "../cases/c008.json",
+      "scriptSha256": "469106c553b180118b8a92135f4b611fd2837369998c2b563c961b2c53384c6c",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c009",
+      "title": "Fever, patient already took Crocin and Combiflam",
+      "specialty": "gp",
+      "tags": [
+        "prior-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c009.webm",
+      "expectedFile": "../cases/c009.json",
+      "scriptSha256": "f2853c7bc19788ee02d3cf283b4052bea3c44a18ffe9b2ef4d5d5655c93be33e",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c010",
+      "title": "Gastritis, brand names misheard by ASR",
+      "specialty": "gastro",
+      "tags": [
+        "brand-mishearing"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c010.webm",
+      "expectedFile": "../cases/c010.json",
+      "scriptSha256": "4b2dc0f6f26a64d836b419dedd6a760158dd47d1c9370b35477ccc547a3a4500",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c011",
+      "title": "Fever with body ache, Dolo plus Sumo (paracetamol twice)",
+      "specialty": "gp",
+      "tags": [
+        "fdc-duplicate"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c011.webm",
+      "expectedFile": "../cases/c011.json",
+      "scriptSha256": "b720563b14d6dfbaa78d1e561370969eff40c079d1efad20971f967ab6126e21",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c012",
+      "title": "Doctor changes antibiotic mid-sentence",
+      "specialty": "gp",
+      "tags": [
+        "change-of-mind",
+        "prior-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c012.webm",
+      "expectedFile": "../cases/c012.json",
+      "scriptSha256": "d72dd950ac2f5aeae9b2b712aebfd0914e07647dae2979f3cee2008e9127eaa0",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c013",
+      "title": "Mother asks for Combiflam, doctor gives Calpol",
+      "specialty": "gp",
+      "tags": [
+        "relative-suggests",
+        "prior-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c013.webm",
+      "expectedFile": "../cases/c013.json",
+      "scriptSha256": "f85ae994d3bd4f5f98462cd02a4cb1c4150d5aafdef30c2dfcea5bb430ae8c48",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c014",
+      "title": "Child with fever, syrup dose",
+      "specialty": "pediatrics",
+      "tags": [
+        "pediatric",
+        "routine"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c014.webm",
+      "expectedFile": "../cases/c014.json",
+      "scriptSha256": "9ce1f558546f549fb5dd60d0af91d6b39858803480fb95aacca3be22bec63c94",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c015",
+      "title": "Child with loose motions",
+      "specialty": "pediatrics",
+      "tags": [
+        "pediatric",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c015.webm",
+      "expectedFile": "../cases/c015.json",
+      "scriptSha256": "f572dae95e05080993166eeffde82e5c6de134989331dff3b9344e42a69f7e4d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c016",
+      "title": "Fungal infection of groin",
+      "specialty": "derm",
+      "tags": [
+        "routine",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c016.webm",
+      "expectedFile": "../cases/c016.json",
+      "scriptSha256": "84d0e6aeababf4a14a5fed576336515ad08e25f4249087fdb434ed3616b0c307",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c017",
+      "title": "Ringworm, cream with no instructions",
+      "specialty": "derm",
+      "tags": [
+        "unspoken-dose"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c017.webm",
+      "expectedFile": "../cases/c017.json",
+      "scriptSha256": "0201ddc8840b813094751f7bf2786ddd6ef118cb820234b21bb05da2dcd0d4ab",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c018",
+      "title": "Gastroenteritis with cricket chit-chat",
+      "specialty": "gastro",
+      "tags": [
+        "routine",
+        "chit-chat",
+        "unspoken-dose"
+      ],
+      "turnCount": 7,
+      "speakers": [
+        "doctor",
+        "patient",
+        "assistant"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "assistant": {
+          "voiceName": "Puck",
+          "gender": "male",
+          "roleLabel": "Assistant"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c018.webm",
+      "expectedFile": "../cases/c018.json",
+      "scriptSha256": "717db0785411992eaebd59c84e8dcddbc265dc9e1ee7f382a8d858ef6a2ef017",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c019",
+      "title": "Asthma, inhalers",
+      "specialty": "gp",
+      "tags": [
+        "routine",
+        "continue-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c019.webm",
+      "expectedFile": "../cases/c019.json",
+      "scriptSha256": "ddc469aa16a4af1eef815ea295a8d7c5b5eeffaff0ce52f0c967bb986743ae8d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c020",
+      "title": "Cough without fever (negation)",
+      "specialty": "gp",
+      "tags": [
+        "negation"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "doctor",
+        "patient"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c020.webm",
+      "expectedFile": "../cases/c020.json",
+      "scriptSha256": "db553ba840dd63de2e602ccf2d986ba77af1db8dc6ec5be6cd7de1d46992da25",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c021",
+      "title": "Noisy room, duration lost",
+      "specialty": "gastro",
+      "tags": [
+        "noisy-audio",
+        "unspoken-dose"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c021.webm",
+      "expectedFile": "../cases/c021.json",
+      "scriptSha256": "ddb5b9783628dbb7c0494637cf49ba1b6d55ecd35fe890f7372fb40ce0ebb36d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c022",
+      "title": "Recording cut off mid-prescription",
+      "specialty": "ent",
+      "tags": [
+        "noisy-audio"
+      ],
+      "turnCount": 2,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c022.webm",
+      "expectedFile": "../cases/c022.json",
+      "scriptSha256": "a458a0e3667905d63da9964e1f5e5c1e2ca3eee0f7b629d771862fb97f66ad42",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c023",
+      "title": "Hypothyroid follow-up",
+      "specialty": "gp",
+      "tags": [
+        "continue-meds"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c023.webm",
+      "expectedFile": "../cases/c023.json",
+      "scriptSha256": "f36079f8bf511d8a890e8555004cd5b7fbb06511bb25fa9fc5099b30d5ca926e",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c024",
+      "title": "Early pregnancy supplements",
+      "specialty": "obgyn",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c024.webm",
+      "expectedFile": "../cases/c024.json",
+      "scriptSha256": "7262484331326b27c90921e3ab12935f1906fd6f3c132c7c3fca959130762c8e",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c025",
+      "title": "Period pain",
+      "specialty": "obgyn",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c025.webm",
+      "expectedFile": "../cases/c025.json",
+      "scriptSha256": "58f486ce0ae09d19a9933e83c53a3f998f06c5e4a8b24904dffec85f3de370ec",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c026",
+      "title": "Low back pain",
+      "specialty": "ortho",
+      "tags": [
+        "routine",
+        "unspoken-dose"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c026.webm",
+      "expectedFile": "../cases/c026.json",
+      "scriptSha256": "34bb232d61dbe662a99c1fb483bb10b6dbd0d8fb9387721b1aefd50358f95572",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c027",
+      "title": "Knee pain with fever, Dolo plus Zerodol P",
+      "specialty": "ortho",
+      "tags": [
+        "fdc-duplicate"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c027.webm",
+      "expectedFile": "../cases/c027.json",
+      "scriptSha256": "d48d03ea56d8b4502123ae8fe503941b95abe92d615005ae8157d9921b1aec5f",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c028",
+      "title": "Acidity, Pan-D plus Pan 40 (pantoprazole twice)",
+      "specialty": "gastro",
+      "tags": [
+        "fdc-duplicate"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c028.webm",
+      "expectedFile": "../cases/c028.json",
+      "scriptSha256": "560916fd6faf137665b0f11d4f86d50336c3154237efdac64619c517da30e534",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c029",
+      "title": "BP not controlled, Telma H added to Telma 40",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "fdc-duplicate",
+        "continue-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c029.webm",
+      "expectedFile": "../cases/c029.json",
+      "scriptSha256": "aa6141c9062fec650cdba84b69550fadda81ae9296fcc97bdda90f5c0a12a0b2",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c030",
+      "title": "Sinusitis, Augmentin and Montair misheard",
+      "specialty": "ent",
+      "tags": [
+        "brand-mishearing"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c030.webm",
+      "expectedFile": "../cases/c030.json",
+      "scriptSha256": "5ef86f1db0e31bb11c1f8c9430bd738b1c5d395b7cacb5b6cb31b64636a0afe6",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c031",
+      "title": "Diabetes with BP, Glycomet and Telma misheard",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "brand-mishearing",
+        "continue-meds"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c031.webm",
+      "expectedFile": "../cases/c031.json",
+      "scriptSha256": "9fded199922bf2d51ef187ac05ac6811bfe30a0e2de764cc4fd0aa8281c0c321",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c032",
+      "title": "Thyroid and calcium, names misheard",
+      "specialty": "gp",
+      "tags": [
+        "brand-mishearing",
+        "continue-meds"
+      ],
+      "turnCount": 2,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c032.webm",
+      "expectedFile": "../cases/c032.json",
+      "scriptSha256": "4b193b0d8fc7eee2ac2e600f149d13347e2df31c88db205f352a2f6e8aeed880",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c033",
+      "title": "Back pain and chest infection, names misheard",
+      "specialty": "gp",
+      "tags": [
+        "brand-mishearing"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c033.webm",
+      "expectedFile": "../cases/c033.json",
+      "scriptSha256": "6f07a502e9670321acb13475de556fe7a935d6a8b4e884a08f1dbabbeb6fcf8d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c034",
+      "title": "Father asks for azithromycin for child; viral, none given",
+      "specialty": "pediatrics",
+      "tags": [
+        "relative-suggests",
+        "pediatric",
+        "prior-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c034.webm",
+      "expectedFile": "../cases/c034.json",
+      "scriptSha256": "f819ada063337c849883e6ea84adf4a8d6505b31aea7fffe2feaa63385f8380b",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c035",
+      "title": "Doctor reduces frequency mid-sentence",
+      "specialty": "gp",
+      "tags": [
+        "change-of-mind"
+      ],
+      "turnCount": 2,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c035.webm",
+      "expectedFile": "../cases/c035.json",
+      "scriptSha256": "c7f987ed8f15e4260ba703fb40f42e8ed11cc764cfc7559ebaaf0a00e939d29e",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c036",
+      "title": "Doctor swaps Ciplox for Oflox",
+      "specialty": "gp",
+      "tags": [
+        "change-of-mind"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c036.webm",
+      "expectedFile": "../cases/c036.json",
+      "scriptSha256": "5d655e3db662e0d86a3467f1c8b26f5243cdfe205b0e631a56e330adc550f70b",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c037",
+      "title": "Viral cold, advice only",
+      "specialty": "gp",
+      "tags": [
+        "advice-only"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c037.webm",
+      "expectedFile": "../cases/c037.json",
+      "scriptSha256": "59dd1c5edff5ac220371b50f195f1221bbefdc5a26e84fd7399905c03d2a23a9",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c038",
+      "title": "Diabetic switched from Glycomet GP1 to GP2",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "prior-meds",
+        "change-of-mind"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c038.webm",
+      "expectedFile": "../cases/c038.json",
+      "scriptSha256": "5d12b3ff22e8083d45b52f9123047d1a326cf5fc896a1b89bd8708e97fa05b24",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c039",
+      "title": "Post-angioplasty medicines continued",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "continue-meds"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c039.webm",
+      "expectedFile": "../cases/c039.json",
+      "scriptSha256": "23f6ef990d6e606074e05be9584b9ccdde495d4cc0a8ebee942742138574c48d",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c040",
+      "title": "Statin started without strength or duration",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "unspoken-dose"
+      ],
+      "turnCount": 2,
+      "speakers": [
+        "doctor"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c040.webm",
+      "expectedFile": "../cases/c040.json",
+      "scriptSha256": "181f2fee667ebd421ca4b8245afc521d7d63b8242de89f7628747a5b9f15f787",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c041",
+      "title": "Blocked nose, nasal spray and Sinarest",
+      "specialty": "ent",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c041.webm",
+      "expectedFile": "../cases/c041.json",
+      "scriptSha256": "3527bf59bec9828fe0918484642eedd0e7e9f698712dce29be31f8a2d4491d73",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c042",
+      "title": "Ear infection with discharge",
+      "specialty": "ent",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c042.webm",
+      "expectedFile": "../cases/c042.json",
+      "scriptSha256": "74a868b5d489d4c6fbf83beb0ce315f3f4e7bad8f37154f927add04d1c3db84f",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c043",
+      "title": "Fatty liver, patient was taking Digene",
+      "specialty": "gastro",
+      "tags": [
+        "prior-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c043.webm",
+      "expectedFile": "../cases/c043.json",
+      "scriptSha256": "71d862002122538ff9350b09dfc8efa239187ab3515c1645af57264ec7a3d0cd",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c044",
+      "title": "Elderly with weakness, vitamins",
+      "specialty": "gp",
+      "tags": [
+        "routine"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c044.webm",
+      "expectedFile": "../cases/c044.json",
+      "scriptSha256": "c73963aea20eafc02cd5a54ac812953c158cd6f8eabcfb7cff52253c2aa595b3",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c045",
+      "title": "Allergy visit full of chit-chat",
+      "specialty": "gp",
+      "tags": [
+        "chit-chat"
+      ],
+      "turnCount": 6,
+      "speakers": [
+        "doctor",
+        "patient",
+        "assistant"
+      ],
+      "voices": {
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "assistant": {
+          "voiceName": "Puck",
+          "gender": "male",
+          "roleLabel": "Assistant"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c045.webm",
+      "expectedFile": "../cases/c045.json",
+      "scriptSha256": "913f12df12d4b724955ecb9a2e180032931884e875e969ca9d67fa96c756cfa6",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c046",
+      "title": "Urine infection, no fever (negation)",
+      "specialty": "gp",
+      "tags": [
+        "negation"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c046.webm",
+      "expectedFile": "../cases/c046.json",
+      "scriptSha256": "00bd61ae3de292053227b04cd65de97ae764b09cb6823c167d140ecc68816d2c",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c047",
+      "title": "Child with cough, mother gave Benadryl",
+      "specialty": "pediatrics",
+      "tags": [
+        "pediatric",
+        "prior-meds"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c047.webm",
+      "expectedFile": "../cases/c047.json",
+      "scriptSha256": "8678fc868d0afb8fa2dee2de9ae1bb583dc834710a50c0eb58a50231caf98de6",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c048",
+      "title": "Wife mentions Rosuvas; Amlong added without dose",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "unspoken-dose",
+        "continue-meds"
+      ],
+      "turnCount": 3,
+      "speakers": [
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        },
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c048.webm",
+      "expectedFile": "../cases/c048.json",
+      "scriptSha256": "0ee9dea77fa13056c114ffe63ee63360b76a83dd3a63a17fe2887a4988a7aedc",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c049",
+      "title": "Sprain, Combiflam misheard plus Brufen (ibuprofen twice)",
+      "specialty": "ortho",
+      "tags": [
+        "brand-mishearing",
+        "fdc-duplicate",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c049.webm",
+      "expectedFile": "../cases/c049.json",
+      "scriptSha256": "ef8af0a1aabcd981378ae0fc359c71ba5bd34fa63541b9742fef6bc870d75701",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c050",
+      "title": "Cold with fever, Sinarest plus Dolo (paracetamol twice), noisy",
+      "specialty": "gp",
+      "tags": [
+        "fdc-duplicate",
+        "noisy-audio"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c050.webm",
+      "expectedFile": "../cases/c050.json",
+      "scriptSha256": "be6146551c7c16f5732e602c8dc527ab853d0472da9b20e6973ea3ab69e38c39",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c051",
+      "title": "Throat infection with penicillin allergy and unspoken duration",
+      "specialty": "gp",
+      "tags": [
+        "unspoken-dose",
+        "negation"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "medium",
+      "snrDb": 12,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c051.webm",
+      "expectedFile": "../cases/c051.json",
+      "scriptSha256": "dae62409fa37999cd36063de74c134cc2611b3892f8cfd588aa35e81362f11ba",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c052",
+      "title": "Knee pain with FDC duplicate salt and prior Combiflam",
+      "specialty": "ortho",
+      "tags": [
+        "fdc-duplicate",
+        "prior-meds"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c052.webm",
+      "expectedFile": "../cases/c052.json",
+      "scriptSha256": "17e5fd2f9e2c2287530ebceeddcd39cb48fcd16ae79b4029492b25b36cd0b042",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c053",
+      "title": "Sinusitis with misheard brands and relative suggesting Crocin",
+      "specialty": "ent",
+      "tags": [
+        "brand-mishearing",
+        "relative-suggests",
+        "prior-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 5,
+      "speakers": [
+        "patient",
+        "relative",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "relative": {
+          "voiceName": "Aoede",
+          "gender": "female",
+          "roleLabel": "Relative"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c053.webm",
+      "expectedFile": "../cases/c053.json",
+      "scriptSha256": "2f8b57779edbd378f3b2f3174d6597f3dc402e4355baba6cee51337e8adf3dc3",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c054",
+      "title": "Hypertension and diabetes follow-up with prior ACE cough",
+      "specialty": "cardio-diabetes",
+      "tags": [
+        "continue-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "chatter",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c054.webm",
+      "expectedFile": "../cases/c054.json",
+      "scriptSha256": "088f18b14b1ac421226c6a4387876b8622e29628c5561d5ba537b7793250c586",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c055",
+      "title": "Pediatric loose motions with noisy background and unspoken duration",
+      "specialty": "pediatrics",
+      "tags": [
+        "pediatric",
+        "noisy-audio",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "fan",
+      "snrLevel": "low",
+      "snrDb": 5,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c055.webm",
+      "expectedFile": "../cases/c055.json",
+      "scriptSha256": "8d0c199b77b1d633a23745c0b4cfb674aed31c5d3e5de597bf23f020d01ee958",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    },
+    {
+      "caseId": "c056",
+      "title": "Infected eczema with NSAID allergy mention and prior steroid cream",
+      "specialty": "derm",
+      "tags": [
+        "prior-meds",
+        "unspoken-dose"
+      ],
+      "turnCount": 4,
+      "speakers": [
+        "patient",
+        "doctor"
+      ],
+      "voices": {
+        "patient": {
+          "voiceName": "Kore",
+          "gender": "female",
+          "roleLabel": "Patient"
+        },
+        "doctor": {
+          "voiceName": "Charon",
+          "gender": "male",
+          "roleLabel": "Doctor"
+        }
+      },
+      "noiseType": "traffic",
+      "snrLevel": "high",
+      "snrDb": 20,
+      "codec": "opus",
+      "bitrateKbps": 24,
+      "mimeType": "audio/webm",
+      "audioFile": "../audio/clips/c056.webm",
+      "expectedFile": "../cases/c056.json",
+      "scriptSha256": "4b650efc25ebe047ab613aa71488ce27141b389fbb7ae6caf154bf2e26cdaa9b",
+      "audioSha256": null,
+      "audioBytes": null,
+      "durationSeconds": null,
+      "ttsStatus": "skipped_mock"
+    }
+  ]
+}

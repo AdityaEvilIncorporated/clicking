@@ -1,0 +1,80 @@
+{
+  "id": "c054",
+  "synthetic": true,
+  "title": "Hypertension and diabetes follow-up with prior ACE cough",
+  "specialty": "cardio-diabetes",
+  "tags": ["continue-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "BP aur sugar check karwana tha. Pichhli baar jo BP ki goli thi usse sukhi khansi ho rahi thi."
+    },
+    {
+      "speaker": "doctor",
+      "text": "BP aaj 140/90 hai. Telma 40 ek goli roz subah chalu rakho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Sugar ke liye Glycomet GP2 ek goli subah nashte se pehle, ek mahine ke liye."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ek mahine baad fasting sugar aur HbA1c karwa ke aana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "BP and diabetes follow-up, dry cough on previous BP medicine",
+        "source_quote": "BP aur sugar check karwana tha. Pichhli baar jo BP ki goli thi usse sukhi khansi ho rahi thi",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [
+      {
+        "name": "Fasting blood sugar",
+        "source_quote": "Ek mahine baad fasting sugar aur HbA1c karwa ke aana"
+      },
+      {
+        "name": "HbA1c",
+        "source_quote": "Ek mahine baad fasting sugar aur HbA1c karwa ke aana"
+      }
+    ],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": {
+      "after_days": 30,
+      "condition": "with fasting sugar and HbA1c reports",
+      "source_quote": "Ek mahine baad fasting sugar aur HbA1c karwa ke aana"
+    },
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Telma 40",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": null,
+        "route": "oral",
+        "instructions": "in the morning",
+        "source_quote": "Telma 40 ek goli roz subah chalu rakho",
+        "confidence": null
+      },
+      {
+        "brand": "Glycomet GP2",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": {
+          "value": 1,
+          "unit": "months"
+        },
+        "route": "oral",
+        "instructions": "before breakfast",
+        "source_quote": "Glycomet GP2 ek goli subah nashte se pehle, ek mahine ke liye",
+        "confidence": null
+      }
+    ]
+  }
+}

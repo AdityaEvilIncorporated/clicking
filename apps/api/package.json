@@ -10,12 +10,15 @@
   },
   "dependencies": {
     "@clinic-os/db": "workspace:*",
+    "@clinic-os/dock-fee-tally": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-reception-queue": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
     "@clinic-os/schemas": "workspace:*",
     "@clinic-os/station": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "hono": "5.0.3"
+    "hono": "5.0.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@clinic-os/config": "workspace:*",

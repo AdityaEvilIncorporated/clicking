@@ -1,7 +1,17 @@
 // Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
 // ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
 import { DockTierSchema, RoleSchema } from '@clinic-os/schemas';
-import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, uuid, date } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  date,
+} from 'drizzle-orm/pg-core';
 import {
   createdAt,
   DATA_REGIONS,
@@ -30,6 +40,8 @@ export const users = pgTable('users', {
   is_super_admin: boolean('is_super_admin').notNull().default(false),
   created_at: createdAt(),
   updated_at: updatedAt(),
+  /** Better Auth twoFactor plugin (control 0006, T-009). Mandatory for super admins. */
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
 });
 
 export const sessions = pgTable('sessions', {
@@ -41,6 +53,7 @@ export const sessions = pgTable('sessions', {
   expires_at: tz('expires_at').notNull(),
   ip_address: text('ip_address'),
   user_agent: text('user_agent'),
+  totp_verified_at: tz('totp_verified_at'),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -70,6 +83,36 @@ export const verifications = pgTable('verifications', {
   expires_at: tz('expires_at').notNull(),
   created_at: createdAt(),
   updated_at: updatedAt(),
+});
+
+/**
+ * The `users` table as Better Auth sees it (T-009): every column except is_super_admin.
+ * Drizzle names every column in an INSERT (as DEFAULT if unset) and Postgres needs INSERT
+ * privilege on each, so Better Auth (clinic_auth, no grant on is_super_admin) must not know the
+ * column at all. Same table, narrower view; use `users` everywhere else.
+ */
+export const authUsers = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  email_verified: boolean('email_verified').notNull().default(false),
+  full_name: text('full_name').notNull(),
+  image: text('image'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
+});
+
+/** Better Auth twoFactor plugin: TOTP secret + backup codes, encrypted by Better Auth. */
+export const twoFactors = pgTable('two_factors', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backup_codes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failed_verification_count: integer('failed_verification_count').notNull().default(0),
+  locked_until: tz('locked_until'),
 });
 
 // ───────────── Clinics and memberships ─────────────
@@ -232,12 +275,101 @@ export const clinicSyncState = pgTable('clinic_sync_state', {
   last_error: text('last_error'),
 });
 
+// ───────────── Per-clinic scribe gate (control 0007, T-021): counts only, no PHI ─────────────
+
+export const SCRIBE_EVAL_DATASETS = ['owner_clips', 'synthetic_gold'] as const;
+export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
+
+export const scribeEvalRuns = pgTable('scribe_eval_runs', {
+  id: id(),
+  clinic_id: clinicId(),
+  dataset: text('dataset', { enum: values(SCRIBE_EVAL_DATASETS) }).notNull(),
+  provider: text('provider').notNull(),
+  ai_mode: text('ai_mode', { enum: values(SCRIBE_AI_MODES) }).notNull(),
+  cases: integer('cases').notNull(),
+  tp: integer('tp').notNull(),
+  fp: integer('fp').notNull(),
+  fn: integer('fn').notNull(),
+  predicted_rows: integer('predicted_rows').notNull(),
+  hallucinated_rows: integer('hallucinated_rows').notNull(),
+  pipeline_version: text('pipeline_version').notNull(),
+  report_sha256: text('report_sha256'),
+  recorded_by: uuid('recorded_by').references(() => users.id),
+  recorded_at: tz('recorded_at').notNull().defaultNow(),
+});
+
+export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  live: boolean('live').notNull().default(false),
+  eval_run_id: uuid('eval_run_id').references(() => scribeEvalRuns.id),
+  changed_by: uuid('changed_by').references(() => users.id),
+  changed_at: tz('changed_at').notNull().defaultNow(),
+});
+
+// ───────────── Clinic staff invites (control 0008, T-026) ─────────────
+
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked'] as const;
+
+export const clinicInvites = pgTable('clinic_invites', {
+  id: id(),
+  clinic_id: clinicId(),
+  email: text('email').notNull(),
+  full_name: text('full_name').notNull(),
+  role: text('role', { enum: values(RoleSchema.options) }).notNull(),
+  doctor_profile: jsonb('doctor_profile'),
+  invited_by: uuid('invited_by')
+    .notNull()
+    .references(() => users.id),
+  status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
+  created_at: createdAt(),
+  accepted_at: tz('accepted_at'),
+});
+
+// ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
+
+export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const SYSTEM_DATA_MODES = ['synthetic', 'real'] as const;
+
+export const providerConfigs = pgTable('provider_configs', {
+  kind: text('kind', { enum: PROVIDER_KINDS }).primaryKey(),
+  provider_id: text('provider_id').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  secret_enc: text('secret_enc'),
+  secret_hints: jsonb('secret_hints').$type<Record<string, string>>().notNull().default({}),
+  version: integer('version').notNull().default(1),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: updatedAt(),
+});
+
+export const systemSettings = pgTable('system_settings', {
+  id: integer('id').primaryKey().default(1),
+  data_mode: text('data_mode', { enum: SYSTEM_DATA_MODES }).notNull().default('synthetic'),
+  real_mode_confirmed_at: tz('real_mode_confirmed_at'),
+  real_mode_confirmed_by: uuid('real_mode_confirmed_by').references(() => users.id),
+  version: integer('version').notNull().default(1),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: updatedAt(),
+});
+
+export const platformAuditEvents = pgTable('platform_audit_events', {
+  id: id(),
+  actor_user_id: uuid('actor_user_id').references(() => users.id),
+  action: text('action').notNull(),
+  target: text('target').notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  created_at: createdAt(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
   sessions,
   accounts,
   verifications,
+  two_factors: twoFactors,
   clinics,
   clinic_memberships: clinicMemberships,
   docks,
@@ -250,4 +382,10 @@ export const controlTables = {
   usage_meters: usageMeters,
   feature_flags: featureFlags,
   clinic_sync_state: clinicSyncState,
+  scribe_eval_runs: scribeEvalRuns,
+  clinic_scribe_settings: clinicScribeSettings,
+  clinic_invites: clinicInvites,
+  provider_configs: providerConfigs,
+  system_settings: systemSettings,
+  platform_audit_events: platformAuditEvents,
 } as const;

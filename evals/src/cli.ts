@@ -1,8 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { MockAdapter } from './adapters/mock';
+import { livePipelineAdapter, mockPipelineAdapter } from './adapters/pipeline';
 import type { ModelAdapter } from './adapters/types';
-import { VertexGeminiAdapter, vertexConfigFromEnv } from './adapters/vertex';
 import { GATE } from './gate';
 import { loadCases, loadFormulary, loadMockOutputs } from './load';
 import { runEval } from './run';
@@ -11,7 +10,9 @@ import { validateGold } from './validate-gold';
 import type { Formulary, GoldCase } from './types';
 
 /*
- * `pnpm evals [--adapter mock|vertex] [--json <file>] [--skip-self-test]`
+ * `pnpm evals [--adapter mock|vertex|azure_bedrock] [--json <file>] [--skip-self-test]`
+ * Every adapter runs the production scribe pipeline (@clinic-os/scribe, T-021) on a provider
+ * from createScribeProvider (T-019); `mock` = AI_MODE=mock replaying recorded outputs.
  * Exit 0 only if the gold set is valid, the self-test proves the gate, and the gate passes.
  * Prints case ids and numbers only: never transcripts or drafts (A1.3).
  */
@@ -19,6 +20,8 @@ import type { Formulary, GoldCase } from './types';
 const { values } = parseArgs({
   options: {
     adapter: { type: 'string', default: 'mock' },
+    dataset: { type: 'string', default: 'synthetic_gold' },
+    'pipeline-version': { type: 'string' },
     json: { type: 'string' },
     'skip-self-test': { type: 'boolean', default: false },
   },
@@ -26,10 +29,13 @@ const { values } = parseArgs({
 
 const pct = (x: number): string => `${(x * 100).toFixed(2)}%`;
 
-function makeAdapter(name: string, cases: readonly GoldCase[]): ModelAdapter {
-  if (name === 'mock') return new MockAdapter(cases, loadMockOutputs());
-  if (name === 'vertex') return new VertexGeminiAdapter(vertexConfigFromEnv());
-  throw new Error(`unknown adapter "${name}" (use mock or vertex)`);
+function makeAdapter(name: string, cases: readonly GoldCase[], formulary: Formulary): ModelAdapter {
+  if (name === 'mock') return mockPipelineAdapter(cases, formulary.brands, loadMockOutputs());
+  if (process.env.CI) throw new Error('network adapters never run in CI; use --adapter mock');
+  if (name === 'vertex' || name === 'azure_bedrock') {
+    return livePipelineAdapter(name, formulary.brands);
+  }
+  throw new Error(`unknown adapter "${name}" (use mock, vertex or azure_bedrock)`);
 }
 
 async function main(): Promise<number> {
@@ -54,7 +60,7 @@ async function main(): Promise<number> {
     }
   }
 
-  const adapter = makeAdapter(values.adapter, cases);
+  const adapter = makeAdapter(values.adapter, cases, formulary);
   if (adapter.network && process.env.CI) {
     console.error('evals: network adapters never run in CI; use --adapter mock');
     return 1;
@@ -84,7 +90,20 @@ async function main(): Promise<number> {
     if (notes.length) console.log(`  ${c.caseId}: ${notes.join('; ')}`);
   }
 
-  if (values.json) writeFileSync(values.json, `${JSON.stringify(report, null, 2)}\n`);
+  if (values.json) {
+    const dataset = values.dataset === 'owner_clips' ? 'owner_clips' : 'synthetic_gold';
+    const aiMode = values.adapter === 'mock' ? 'mock' : (process.env.AI_MODE ?? 'mock');
+    const pipelineVersion =
+      values['pipeline-version'] ?? process.env.GITHUB_SHA?.slice(0, 12) ?? 'local';
+    const output = {
+      ...report,
+      dataset,
+      provider: values.adapter,
+      aiMode,
+      pipelineVersion,
+    };
+    writeFileSync(values.json, `${JSON.stringify(output, null, 2)}\n`);
+  }
 
   if (!report.gate.pass) {
     console.error(

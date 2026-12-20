@@ -1,3 +1,4 @@
+import { ClinicDbError } from '@clinic-os/db/router';
 import {
   createDbEntitlements,
   createStaticEntitlements,
@@ -6,32 +7,99 @@ import {
   type DockVariables,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
+import { createDb } from '@clinic-os/db/client';
+import {
+  createClinicAuth,
+  sessionMiddleware,
+  TestEmailOtpProvider,
+  TestOtpInbox,
+  UnconfiguredEmailOtpProvider,
+  type ClinicAuth,
+  type EmailOtpProvider,
+} from '@clinic-os/station/auth';
+import {
+  DEFAULT_SNAPSHOT,
+  IntegrationRegistry,
+  type FetchLike,
+  type IntegrationEnv,
+  type RuntimeIntegrationsSnapshot,
+} from '@clinic-os/station/integrations';
+import {
+  createDbOutboxStore,
+  createRateLimitStorage,
+  createSseResponse,
+  selectRealtimeKind,
+  type RateLimitStorage,
+  type RealtimeBroker,
+} from '@clinic-os/station/realtime';
+import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { createDockApi } from '@clinic-os/station/server';
+import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
-import { withRequestDbs, type WaitUntil } from './db';
+import {
+  registerAdminIntegrationsRoutes,
+  type IntegrationRouteVariables,
+} from './admin-integrations-routes';
+import { registerAdminRoutes } from './admin-routes';
+import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
+import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
+import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import type { Env } from './env';
+import { registerPatientRoutes } from './patient-routes';
+import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
+//
+// Per /api request (T-018, T-009):
+//   1. request DBs: clinic_app on the control plane + the patient DB router, and Better Auth on
+//      the control plane as clinic_auth; all closed after the response (Workers can't share
+//      sockets between requests).
+//   2. session: the verified Better Auth session → c.var.session, and for an active membership
+//      c.var.clinic { userId, clinicId } + c.var.role (@clinic-os/station/auth).
+//   3. auth/onboarding routes, then the dock routes (requireDock + clinicTx via the router).
 
+export interface ApiVariables
+  extends DockVariables, AuthRouteVariables, SettingsRouteVariables, IntegrationRouteVariables {}
 export interface ApiEnv {
   Bindings: Env;
-  Variables: DockVariables;
+  Variables: ApiVariables;
 }
 
 export interface CreateAppOptions {
   docks?: readonly DockServerModule[];
   /** Fixed entitlements (tests). Without it, entitlements come from the database. */
   entitlements?: EntitlementSource;
-  /** Sets c.var.clinic. The real one is Better Auth (T-009); tests inject their own. */
+  /** Replaces the session middleware (tests set c.var.clinic themselves). */
   auth?: MiddlewareHandler<DockEnv>;
   /** Database URLs/key (tests). Default: the Worker's bindings, read per request (T-018). */
   databases?: {
     controlUrl: string;
     defaultPatientUrl: string;
     encryptionKey: string;
+    /** Control plane as clinic_auth (T-009). */
+    authUrl?: string;
   };
+  /** Optional realtime broker override for tests (T-016). */
+  realtime?: RealtimeBroker;
+  /** Auth bindings (tests). Default: the Worker's env. */
+  authEnv?: Pick<
+    Env,
+    'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'WEB_ORIGIN' | 'APP_ENV' | 'AUTH_OTP_PROVIDER'
+  >;
+  /** The test OTP inbox to use when AUTH_OTP_PROVIDER=test (tests read codes from it). */
+  testInbox?: TestOtpInbox;
+  /** Object storage adapter (defaults to GCS asia-south1 from env, or memory in dev/test). */
+  storage?: ObjectStorage;
+  /** Auth rate-limit overrides for tests (defaults to Upstash REST when set, else memory). */
+  rateLimit?: {
+    enabled?: boolean;
+    storage?: RateLimitStorage;
+  };
+  /** Optional provider registry & outbound fetch override for tests (T-028). */
+  integrationRegistry?: IntegrationRegistry;
+  integrationFetch?: FetchLike;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -43,30 +111,290 @@ function waitUntilOf(c: { executionCtx: WaitUntil }): WaitUntil | undefined {
   }
 }
 
+/** One inbox per isolate when AUTH_OTP_PROVIDER=test (wrangler dev keeps the isolate warm). */
+let isolateInbox: TestOtpInbox | undefined;
+/** One memory storage per isolate in development/test when GCS is not configured. */
+let isolateMemoryStorage: ObjectStorage | undefined;
+/** One memory rate-limit store per isolate when Upstash Redis env vars are absent. */
+let isolateRateLimitStorage: RateLimitStorage | undefined;
+/** Default provider config cache per isolate (short TTL, invalidated on admin changes). */
+const defaultIntegrationRegistry = new IntegrationRegistry();
+
+function buildIntegrationEnv(opts: CreateAppOptions, env: Env | undefined): IntegrationEnv {
+  return {
+    ...(env ?? {}),
+    ...(opts.authEnv?.APP_ENV !== undefined ? { APP_ENV: opts.authEnv.APP_ENV } : {}),
+    ...(opts.authEnv?.AUTH_OTP_PROVIDER !== undefined
+      ? { AUTH_OTP_PROVIDER: opts.authEnv.AUTH_OTP_PROVIDER }
+      : {}),
+    ...(opts.databases?.encryptionKey !== undefined
+      ? { CLINIC_DB_ENCRYPTION_KEY: opts.databases.encryptionKey }
+      : {}),
+  };
+}
+
+async function loadRuntimeSnapshot(
+  controlDb: RequestDbs['control']['db'],
+): Promise<RuntimeIntegrationsSnapshot> {
+  try {
+    const rows = await controlDb.execute<{ snapshot: RuntimeIntegrationsSnapshot }>(
+      sql`SELECT app.runtime_integrations_snapshot() AS snapshot`,
+    );
+    return rows[0]?.snapshot ?? DEFAULT_SNAPSHOT;
+  } catch {
+    return DEFAULT_SNAPSHOT;
+  }
+}
+
+async function resolveStorage(
+  opts: CreateAppOptions,
+  registry: IntegrationRegistry,
+  integrationEnv: IntegrationEnv,
+  snapshot: RuntimeIntegrationsSnapshot,
+  appEnv: string | undefined,
+): Promise<ObjectStorage | null> {
+  if (opts.storage) return opts.storage;
+  const hasGcsEnv = Boolean(integrationEnv.GCP_SA_KEY_JSON && integrationEnv.GCS_BUCKET);
+  const hasStorageCfg = snapshot.configs.some((c) => c.kind === 'storage' && c.enabled);
+  const isProdLike = appEnv === 'production' || appEnv === 'preview' || !appEnv;
+  if (!hasGcsEnv && !hasStorageCfg && isProdLike) {
+    return null;
+  }
+  try {
+    const { storage } = await registry.resolveStorageProvider(integrationEnv, snapshot, {
+      memoryFallback: (isolateMemoryStorage ??= createMemoryStorage()),
+      ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+    });
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Builds the API. Dock routes run on a per-request sub-app: Workers can't share a database
- * socket between requests, so each /api request that needs the database opens its own
- * clinic_app connections (withRequestDbs: control plane + the clinic's patient DB through the
- * T-018 router) and closes them after the response. Without a control-plane URL every dock is
- * off (entitlements fail closed). No auth middleware exists until T-009, so
- * dock routes answer 401 until then.
+ * Builds the API. Dock routes run on a per-request sub-app. Without a control-plane URL every
+ * dock is off (entitlements fail closed) and nobody is signed in.
  */
 export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const docks = opts.docks ?? serverDocks;
+  const registry =
+    opts.integrationRegistry ??
+    (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
   app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
   app.get('/health', (c) => c.json({ ok: true }));
 
-  if (opts.auth) app.use('/api/*', opts.auth as unknown as MiddlewareHandler<ApiEnv>);
+  const inboxFor = (cfg: AuthConfig | null | undefined): TestOtpInbox | undefined => {
+    if (cfg?.otpProvider !== 'test') return undefined;
+    if (opts.testInbox) return opts.testInbox;
+    isolateInbox ??= new TestOtpInbox();
+    return isolateInbox;
+  };
 
+  // 1. Request DBs + Integrations snapshot + Better Auth.
+  app.use('/api/*', async (c, next) => {
+    let cfg: AuthConfig | null;
+    try {
+      cfg = readAuthConfig({ ...c.env, ...opts.authEnv, ...authUrlOf(opts, c.env) });
+    } catch (err) {
+      if (err instanceof AuthConfigError) {
+        return c.json({ ok: false, code: 'AUTH_MISCONFIGURED', error: err.code }, 500);
+      }
+      throw err;
+    }
+    c.set('authConfig', cfg);
+    c.set('integrationRegistry', registry);
+    const integrationEnv = buildIntegrationEnv(opts, c.env);
+    const inbox = inboxFor(cfg);
+    if (inbox) c.set('testInbox', inbox);
+    if (opts.entitlements && !opts.databases) {
+      c.set(
+        'storage',
+        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+      );
+      return next();
+    }
+    const urls = {
+      control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
+      defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
+      encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
+    };
+    if (!urls.control) {
+      c.set(
+        'storage',
+        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+      );
+      return next();
+    }
+    const ctx = waitUntilOf(c);
+    return withRequestDbs(urls, ctx, async (dbs: RequestDbs) => {
+      c.set('dbs', dbs);
+      const snapshot = await registry.getSnapshot(() => loadRuntimeSnapshot(dbs.control.db));
+      c.set('integrationsSnapshot', snapshot);
+      c.set(
+        'storage',
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
+      );
+      const authUrl = authUrlOf(opts, c.env).AUTH_DATABASE_URL;
+      if (!cfg || !authUrl) return next();
+      // postgres.js connects lazily: a request that never touches auth opens no socket.
+      const authHandle = createDb(authUrl, { max: 1 });
+      try {
+        const rateLimitStorage =
+          opts.rateLimit?.storage ??
+          (c.env?.UPSTASH_REDIS_REST_URL && c.env?.UPSTASH_REDIS_REST_TOKEN
+            ? createRateLimitStorage(c.env)
+            : (isolateRateLimitStorage ??= createRateLimitStorage()));
+        const disableRateLimit =
+          opts.rateLimit?.enabled === undefined ? cfg.appEnv === 'test' : !opts.rateLimit.enabled;
+        let emailOtpProvider: EmailOtpProvider;
+        try {
+          const resolvedEmail = await registry.resolveEmailOtpProvider(integrationEnv, snapshot, {
+            ...(inbox ? { testInbox: inbox } : {}),
+            ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+          });
+          emailOtpProvider = resolvedEmail.provider;
+        } catch {
+          emailOtpProvider = inbox
+            ? new TestEmailOtpProvider(inbox)
+            : new UnconfiguredEmailOtpProvider();
+        }
+        c.set('emailOtpConfigured', emailOtpProvider.isConfigured());
+        const auth: ClinicAuth = createClinicAuth({
+          authDb: authHandle.db,
+          secret: cfg.secret,
+          baseURL: cfg.baseURL,
+          trustedOrigins: cfg.trustedOrigins,
+          emailOtpProvider,
+          rateLimitStorage,
+          disableRateLimit,
+        });
+        c.set('betterAuth', auth);
+        await next();
+      } finally {
+        const closing = authHandle.sql.end({ timeout: 5 });
+        if (ctx) ctx.waitUntil(closing);
+        else await closing;
+      }
+    });
+  });
+
+  // 2. Session → c.var.session / clinic / role.
+  app.use(
+    '/api/*',
+    (opts.auth as unknown as MiddlewareHandler<ApiEnv> | undefined) ??
+      (sessionMiddleware({
+        getAuth: (c) => c.get('betterAuth') as ClinicAuth | undefined,
+        getControl: (c) => (c.get('dbs') as RequestDbs | undefined)?.control.db,
+      }) as unknown as MiddlewareHandler<ApiEnv>),
+  );
+
+  // 3. Auth, workspace, onboarding, patients, settings, and admin routes.
+  registerAuthRoutes(app);
+  registerPatientRoutes(app);
+  registerSettingsRoutes(app);
+  registerAdminRoutes(app, {
+    publishClinicEvent: async (c, clinicId, event) => {
+      if (opts.realtime) {
+        await opts.realtime.publish(clinicId, event);
+        return;
+      }
+      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+      const env = buildIntegrationEnv(opts, apiCtx.env);
+      const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+      const urls = {
+        control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
+        defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
+        encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
+      };
+      const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
+      const hasEnvRt = Boolean(
+        env.REALTIME_PROVIDER ||
+          env.REALTIME_HUB ||
+          (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+      );
+      if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
+        if (hasPostgres || selectRealtimeKind(apiCtx.env ?? {}, hasPostgres) === 'postgres') return;
+      }
+      const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
+        ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+      });
+      if (broker.kind === 'postgres') return;
+      await broker.publish(clinicId, event);
+    },
+  });
+  registerAdminIntegrationsRoutes(app, {
+    registry,
+    getEncryptionKey: (c) => opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
+    getEnv: (c) => buildIntegrationEnv(opts, c.env),
+    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  });
+
+  // 3b. Realtime SSE stream (T-016).
+  app.get('/api/realtime/stream', async (c) => {
+    const clinic = c.get('clinic');
+    if (!clinic) return c.json({ error: 'unauthenticated' }, 401);
+    const lastEventId = c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? null;
+
+    if (opts.realtime) {
+      return createSseResponse(opts.realtime, clinic.clinicId, {
+        lastEventId,
+        signal: c.req.raw.signal,
+      });
+    }
+
+    const urls = {
+      control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
+      defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
+      encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
+    };
+    const dbs = c.get('dbs');
+    const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
+    if (dbs) {
+      try {
+        await dbs.clinicDb.ensureFresh(clinic);
+      } catch (err) {
+        if (err instanceof ClinicDbError) {
+          const status = err.code === 'invalid_clinic_id' ? 400 : 403;
+          return c.json({ error: err.code }, status);
+        }
+        throw err;
+      }
+    }
+
+    const env = buildIntegrationEnv(opts, c.env);
+    const snapshot = c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+    const postgresStore = hasPostgres
+      ? createDbOutboxStore((clinicId, fn) =>
+          withRequestDbs(urls, undefined, ({ clinicDb }) =>
+            clinicDb.withClinic({ userId: clinic.userId, clinicId }, fn),
+          ),
+        )
+      : undefined;
+
+    const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
+      ...(postgresStore ? { postgresStore } : {}),
+      ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+      maxPolls: 20,
+    });
+
+    return createSseResponse(broker, clinic.clinicId, {
+      lastEventId,
+      signal: c.req.raw.signal,
+    });
+  });
+
+  // 4. Docks.
   const dockApp = (
     clinic: DockVariables['clinic'],
+    role: DockVariables['role'],
     entitlements: EntitlementSource,
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
+      if (role) c.set('role', role);
       await next();
     });
     sub.route('/', createDockApi({ docks, entitlements, ...(clinicDb ? { clinicDb } : {}) }));
@@ -75,20 +403,21 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
 
   app.all('/api/*', async (c) => {
     const clinic = c.get('clinic');
-    if (opts.entitlements) return dockApp(clinic, opts.entitlements).fetch(c.req.raw);
-    const urls = {
-      control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
-      defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
-      encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
-    };
-    if (!urls.control) {
-      return dockApp(clinic, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
-    }
-    return withRequestDbs(urls, waitUntilOf(c), async ({ control, clinicDb }) =>
-      dockApp(clinic, createDbEntitlements(control.db), clinicDb).fetch(c.req.raw),
+    const role = c.get('role');
+    if (opts.entitlements) return dockApp(clinic, role, opts.entitlements).fetch(c.req.raw);
+    const dbs = c.get('dbs');
+    if (!dbs)
+      return dockApp(clinic, role, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
+    return dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(
+      c.req.raw,
     );
   });
   return app;
+}
+
+function authUrlOf(opts: CreateAppOptions, env: Env | undefined): Pick<Env, 'AUTH_DATABASE_URL'> {
+  const url = opts.databases?.authUrl ?? env?.AUTH_DATABASE_URL;
+  return url ? { AUTH_DATABASE_URL: url } : {};
 }
 
 export const app = createApp();

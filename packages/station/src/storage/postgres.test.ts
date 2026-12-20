@@ -96,6 +96,9 @@ describe('createPostgresAudioSweeper: checks before any I/O', () => {
     await expect(
       sw.put(`scribe-audio/${CLINIC_ID}/s/a.bin`, new Uint8Array(2048)),
     ).rejects.toBeInstanceOf(StorageLimitError);
+    for (const wide of ['', 'clinics/', `${P}/`, `${P}/rx/`]) {
+      await expect(sw.list(wide)).rejects.toBeInstanceOf(StorageKeyError);
+    }
   });
 });
 
@@ -127,6 +130,33 @@ describe('createPostgresStorage: checks before any I/O', () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(StorageLimitError);
     expect((err as StorageLimitError).code).toBe('object_too_large');
+  });
+
+  it('scribe-audio/ gets its own 16 MB cap (a 60-min session bundle), longest prefix wins', async () => {
+    const audio = `scribe-audio/${CLINIC_ID}/00000000-0000-4000-8000-0000000000cc/a.bin`;
+    const err = await make()
+      .put(audio, new Uint8Array(16 * 1024 * 1024 + 1))
+      .catch((e: unknown) => e);
+    expect((err as StorageLimitError).code).toBe('object_too_large');
+    // Under the cap it gets past the size check and reaches the DB (run() refuses here).
+    await expect(make().put(audio, new Uint8Array(11 * 1024 * 1024))).rejects.toThrow(
+      PostgresStorageError,
+    );
+    const custom = createPostgresStorage({
+      clinicId: CLINIC_ID,
+      run: noIo,
+      encryptionKey: KEY_A,
+      prefixMaxObjectBytes: { 'scribe-audio/': 10, [`scribe-audio/${CLINIC_ID}/`]: 20 },
+    });
+    await expect(custom.put(audio, new Uint8Array(15))).rejects.toThrow(PostgresStorageError);
+    expect(() =>
+      createPostgresStorage({
+        clinicId: CLINIC_ID,
+        run: noIo,
+        encryptionKey: KEY_A,
+        prefixMaxObjectBytes: { 'scribe-audio/': 26 * 1024 * 1024 },
+      }),
+    ).toThrow(RangeError);
   });
 
   it('refuses caps above the DB ceiling and odd content types', async () => {

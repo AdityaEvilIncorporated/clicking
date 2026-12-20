@@ -1,0 +1,90 @@
+{
+  "id": "c053",
+  "synthetic": true,
+  "title": "Sinusitis with misheard brands and relative suggesting Crocin",
+  "specialty": "ent",
+  "tags": ["brand-mishearing", "relative-suggests", "prior-meds", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Maathe mein bhaari-pan hai aur naak band hai chaar din se."
+    },
+    {
+      "speaker": "relative",
+      "text": "Doctor sahab, ghar pe Crocin Advance padi hai, wahi de dein kya?"
+    },
+    {
+      "speaker": "doctor",
+      "text": "Nahi, abhi infection ke liye Augmentin che sau pacchees ek goli subah shaam khane ke baad, paanch din."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Pet kharab na ho isliye Pan dee ek goli subah khali pet."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Naak kholne ke liye Otrivin do boond naak mein din mein do baar, teen din."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Frontal heaviness and nasal congestion for 4 days",
+        "source_quote": "Maathe mein bhaari-pan hai aur naak band hai chaar din se",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [],
+    "prior_meds_mentioned_not_prescribed": [
+      {
+        "name": "Crocin Advance",
+        "source_quote": "ghar pe Crocin Advance padi hai"
+      }
+    ],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Augmentin 625 Duo",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "BD",
+        "duration": {
+          "value": 5,
+          "unit": "days"
+        },
+        "route": "oral",
+        "instructions": "after food",
+        "source_quote": "Augmentin che sau pacchees ek goli subah shaam khane ke baad, paanch din",
+        "confidence": null
+      },
+      {
+        "brand": "Pan-D",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": null,
+        "route": "oral",
+        "instructions": "empty stomach in the morning",
+        "source_quote": "Pan dee ek goli subah khali pet",
+        "confidence": null
+      },
+      {
+        "brand": "Otrivin",
+        "generic_salt": null,
+        "dose": "2 drops",
+        "frequency": "BD",
+        "duration": {
+          "value": 3,
+          "unit": "days"
+        },
+        "route": "nasal",
+        "instructions": null,
+        "source_quote": "Otrivin do boond naak mein din mein do baar, teen din",
+        "confidence": null
+      }
+    ]
+  }
+}

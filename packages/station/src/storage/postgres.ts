@@ -21,7 +21,7 @@ import {
 
 /*
  * Encrypted object storage in the clinic's patient DB (T-029, D-031 no-Google fallback).
- * Same ObjectStorage interface as the GCS adapter; patient 0009 holds the tables.
+ * Same ObjectStorage interface as the GCS adapter; patient 0010 holds the tables.
  *
  *   put(key, body) ─ key rules + clinic segment + size caps ─► AES-256-GCM (HKDF `storage` key,
  *   AAD = key + content type) ─► one clinic-scoped transaction (RLS: clinic_id =
@@ -43,20 +43,35 @@ import {
 
 /** 5 MB per object (plaintext) unless configured. */
 export const POSTGRES_STORAGE_DEFAULT_MAX_OBJECT_BYTES = 5 * 1024 * 1024;
-/** 100 MB per clinic (plaintext, durable + transient) unless configured. */
+/** 100 MB of durable files per clinic (plaintext) unless configured. */
 export const POSTGRES_STORAGE_DEFAULT_MAX_CLINIC_BYTES = 100 * 1024 * 1024;
-/** The DB's hard ceiling per object (patient 0009 CHECK); the per-object cap can't exceed it. */
+/**
+ * 128 MB of raw audio in flight per clinic (plaintext) unless configured: five doctors each with
+ * a full 60-minute session (16 MB cap below) plus headroom. Audio lives ≤ 5 min after Finish.
+ */
+export const POSTGRES_STORAGE_DEFAULT_MAX_CLINIC_AUDIO_BYTES = 128 * 1024 * 1024;
+/**
+ * Per-prefix object caps; the longest matching prefix wins over maxObjectBytes. T-020 keeps one
+ * audio bundle per session: Opus ~24 kbps × MAX_SESSION_MS 60 min ≈ 10.8 MB, so 16 MB leaves
+ * room for container overhead and bitrate spikes.
+ */
+export const POSTGRES_STORAGE_DEFAULT_PREFIX_MAX_OBJECT_BYTES: Readonly<Record<string, number>> = {
+  'scribe-audio/': 16 * 1024 * 1024,
+};
+/** The DB's hard ceiling per object (patient 0010 CHECK); the per-object cap can't exceed it. */
 export const POSTGRES_STORAGE_HARD_MAX_OBJECT_BYTES = 25 * 1024 * 1024;
 
 /** Largest body the sweeper may write (its markers are empty). */
 export const POSTGRES_SWEEPER_MAX_OBJECT_BYTES = 1024;
+const SWEEPER_LIST_PREFIX =
+  /^(?:scribe-audio\/.*|clinics\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/audio\/.*)$/;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Raw consultation audio: `scribe-audio/<clinic>/…` (T-020) or `clinics/<clinic>/audio/…`.
- * Kept in storage_transient, never backed up. Mirrors app.storage_key_is_transient (patient 0009).
+ * Kept in storage_transient, never backed up. Mirrors app.storage_key_is_transient (patient 0010).
  */
 export function isTransientKey(key: string): boolean {
   const [root, , third] = key.split('/');
@@ -83,8 +98,15 @@ export interface PostgresStorageOptions {
   encryptionKey: string | StorageKey | Promise<StorageKey>;
   /** Largest object in bytes (plaintext). Default 5 MB, at most 25 MB. */
   maxObjectBytes?: number;
-  /** Largest total per clinic in bytes (plaintext, durable + transient). Default 100 MB. */
+  /**
+   * Caps for keys under a prefix, overriding maxObjectBytes (longest prefix wins; each at most
+   * 25 MB). Default POSTGRES_STORAGE_DEFAULT_PREFIX_MAX_OBJECT_BYTES (`scribe-audio/` 16 MB).
+   */
+  prefixMaxObjectBytes?: Readonly<Record<string, number>>;
+  /** Largest total of durable files per clinic in bytes (plaintext). Default 100 MB. */
   maxClinicBytes?: number;
+  /** Largest total of raw audio per clinic in bytes (plaintext). Default 128 MB. */
+  maxClinicAudioBytes?: number;
 }
 
 export type StorageLimitCode = 'object_too_large' | 'clinic_quota_exceeded';
@@ -143,6 +165,25 @@ export function createPostgresStorage(options: PostgresStorageOptions): ObjectSt
     options.maxClinicBytes ?? POSTGRES_STORAGE_DEFAULT_MAX_CLINIC_BYTES,
     Number.MAX_SAFE_INTEGER,
   );
+  const maxClinicAudio = checkLimit(
+    'maxClinicAudioBytes',
+    options.maxClinicAudioBytes ?? POSTGRES_STORAGE_DEFAULT_MAX_CLINIC_AUDIO_BYTES,
+    Number.MAX_SAFE_INTEGER,
+  );
+  const prefixCaps = Object.entries(
+    options.prefixMaxObjectBytes ?? POSTGRES_STORAGE_DEFAULT_PREFIX_MAX_OBJECT_BYTES,
+  )
+    .map(([p, v]): [string, number] => {
+      assertValidPrefix(p);
+      if (p === '') throw new RangeError('prefixMaxObjectBytes keys must not be empty');
+      return [
+        p,
+        checkLimit(`prefixMaxObjectBytes[${p}]`, v, POSTGRES_STORAGE_HARD_MAX_OBJECT_BYTES),
+      ];
+    })
+    .sort((a, b) => b[0].length - a[0].length);
+  const objectCapFor = (key: string): number =>
+    prefixCaps.find(([p]) => key.startsWith(p))?.[1] ?? maxObject;
   let keyP: Promise<StorageKey> | undefined;
   const storageKey = (): Promise<StorageKey> => {
     if (!keyP) {
@@ -194,10 +235,11 @@ export function createPostgresStorage(options: PostgresStorageOptions): ObjectSt
         throw new TypeError('contentType must be 1-255 characters with no control characters');
       }
       const bytes = toBytes(body);
-      if (bytes.byteLength > maxObject) {
+      const cap = objectCapFor(key);
+      if (bytes.byteLength > cap) {
         throw new StorageLimitError(
           'object_too_large',
-          `object is larger than the ${maxObject}-byte limit`,
+          `object is larger than the ${cap}-byte limit`,
         );
       }
       const blob = bytesToBase64(await encryptObject(await storageKey(), key, contentType, bytes));
@@ -207,15 +249,15 @@ export function createPostgresStorage(options: PostgresStorageOptions): ObjectSt
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${`clinic-os/storage/${clinicId}`}, 0))`,
         );
+        // Durable files and raw audio have separate quotas (audio is short-lived).
+        const quota = table === 'storage_transient' ? maxClinicAudio : maxClinic;
         const [row] = await tx.execute<{ used: string }>(sql`
-          SELECT ((SELECT coalesce(sum(size), 0) FROM public.storage_objects
-                    WHERE clinic_id = ${clinicId} AND key <> ${key})
-                + (SELECT coalesce(sum(size), 0) FROM public.storage_transient
-                    WHERE clinic_id = ${clinicId} AND key <> ${key}))::text AS used`);
-        if (Number(row?.used ?? 0) + size > maxClinic) {
+          SELECT coalesce(sum(size), 0)::text AS used FROM ${t(table)}
+           WHERE clinic_id = ${clinicId} AND key <> ${key}`);
+        if (Number(row?.used ?? 0) + size > quota) {
           throw new StorageLimitError(
             'clinic_quota_exceeded',
-            `clinic storage would exceed its ${maxClinic}-byte quota`,
+            `clinic ${table === 'storage_transient' ? 'audio' : 'file'} storage would exceed its ${quota}-byte quota`,
           );
         }
         await tx.execute(sql`
@@ -383,6 +425,13 @@ export function createPostgresAudioSweeper(options: PostgresAudioSweeperOptions)
 
     async list(listPrefix: string) {
       assertValidPrefix(listPrefix);
+      // Narrow scope: only under a raw-audio root (`scribe-audio/…`, or one clinic's
+      // `clinics/<id>/audio/…`). '' or `clinics/` would ask for more than the wipe needs.
+      if (!SWEEPER_LIST_PREFIX.test(listPrefix)) {
+        throw new StorageKeyError(
+          'the audio sweeper only lists under scribe-audio/ or clinics/<id>/audio/',
+        );
+      }
       const rows = await db('list', (tx) =>
         tx.execute<{ key: string }>(sql`
           SELECT key FROM public.storage_transient

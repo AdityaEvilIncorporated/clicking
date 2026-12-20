@@ -1,0 +1,77 @@
+{
+  "id": "c051",
+  "synthetic": true,
+  "title": "Throat infection with penicillin allergy and unspoken duration",
+  "specialty": "gp",
+  "tags": ["unspoken-dose", "negation"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Doctor sahab, gale mein bahut dard hai aur nigalne mein takleef hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Kisi dawai se allergy hai kya?"
+    },
+    {
+      "speaker": "patient",
+      "text": "Haan, penicillin aur amoxicillin se mujhe rashes aur khujli ho jaati hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Theek hai, Augmentin bilkul nahi denge. Azithral 500 ek goli roz ek baar lo."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Bukhar ho tab Dolo 650 ek goli le lena. Garam namak paani se garare karo."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Severe sore throat and difficulty swallowing",
+        "source_quote": "gale mein bahut dard hai aur nigalne mein takleef hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Avoid penicillin/amoxicillin due to allergy",
+        "source_quote": "Augmentin bilkul nahi denge"
+      },
+      {
+        "text": "Warm saline gargles",
+        "source_quote": "Garam namak paani se garare karo"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "ok",
+    "medications": [
+      {
+        "brand": "Azithral 500",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "OD",
+        "duration": null,
+        "route": "oral",
+        "instructions": null,
+        "source_quote": "Azithral 500 ek goli roz ek baar lo",
+        "confidence": null
+      },
+      {
+        "brand": "Dolo 650",
+        "generic_salt": null,
+        "dose": "1 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "if fever",
+        "source_quote": "Bukhar ho tab Dolo 650 ek goli le lena",
+        "confidence": null
+      }
+    ]
+  }
+}

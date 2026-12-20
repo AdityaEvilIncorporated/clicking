@@ -34,7 +34,7 @@ suite (`src/storage/contract.ts`).
   bucket outside ASIA-SOUTH1.
 - **Postgres** (`createPostgresStorage`, T-029, D-031): the no-Google fallback, and the default
   until a storage provider is configured. Objects live in the clinic's own patient DB (shared or
-  BYO), patient migration `0009_object_storage.sql`.
+  BYO), patient migration `0010_object_storage.sql`.
   - **Encrypted at rest:** AES-256-GCM. The key is HKDF-SHA256 of `CLINIC_DB_ENCRYPTION_KEY` with
     context `storage` (info `clinic-os/storage/v1`), different from the URL, mirror and
     integrations keys. The additional data binds each ciphertext to its key (which holds the clinic
@@ -49,9 +49,12 @@ suite (`src/storage/contract.ts`).
       encryptionKey: env.CLINIC_DB_ENCRYPTION_KEY,
     });
     ```
-  - **Caps:** 5 MB per object and 100 MB per clinic by default (`maxObjectBytes`,
-    `maxClinicBytes`, plaintext bytes, durable + audio). The DB refuses anything over 25 MB.
-    Supabase Free gives 500 MB per project, so keep PDFs small.
+  - **Caps (plaintext bytes):** 5 MB per object (`maxObjectBytes`), except keys under
+    `scribe-audio/`, which may be 16 MB so a full 60-minute session bundle fits (Opus ~24 kbps ×
+    60 min ≈ 11 MB; `prefixMaxObjectBytes`, longest prefix wins). Per clinic: 100 MB of durable
+    files (`maxClinicBytes`) and 128 MB of raw audio in flight (`maxClinicAudioBytes`), counted
+    apart. The DB refuses anything over 25 MB. Supabase Free gives 500 MB per project, so keep
+    PDFs small.
   - **Raw audio** (`isTransientKey`: `scribe-audio/…` and `clinics/<id>/audio/…`) goes to
     `storage_transient`. Backups dump that table's schema but never its rows, and the restore
     check fails if a backup holds any.
@@ -62,7 +65,8 @@ suite (`src/storage/contract.ts`).
 - **Audio sweeper** (`createPostgresAudioSweeper`): the 5-minute wipe's cron (T-020 `runSweep`
   over `scribe-audio/`) on a patient DB, across clinics, as the role `clinic_storage_sweeper`. It
   sees `storage_transient` only and has no SELECT on the ciphertext column: it can list, `head`,
-  delete and write empty markers, never read audio. Give it a login per patient DB (shared + each
+  delete and write empty markers, never read audio. `list()` only accepts prefixes under
+  `scribe-audio/` or one clinic's `clinics/<id>/audio/`. Give it a login per patient DB (shared + each
   BYO) and run it with `run: (fn) => sweeperDb.transaction(fn)`.
 - **Memory** (`createMemoryStorage`): tests and local dev.
 

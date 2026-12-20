@@ -17,6 +17,7 @@ import {
   createPostgresStorage,
   PostgresStorageError,
   StorageCryptoError,
+  StorageKeyError,
   StorageLimitError,
   type ObjectStorage,
 } from './index';
@@ -54,12 +55,18 @@ afterAll(async () => {
 });
 
 const ctx = (c: ClinicWorld) => ({ userId: c.doctorId, clinicId: c.clinicId });
-const storageFor = (c: ClinicWorld, extra: { maxClinicBytes?: number; key?: string } = {}) =>
+const storageFor = (
+  c: ClinicWorld,
+  extra: { maxClinicBytes?: number; maxClinicAudioBytes?: number; key?: string } = {},
+) =>
   createPostgresStorage({
     clinicId: c.clinicId,
     run: <T>(fn: (tx: Tx) => Promise<T>) => router.withClinic(ctx(c), fn),
     encryptionKey: extra.key ?? DEV_CLINIC_DB_ENCRYPTION_KEY,
     ...(extra.maxClinicBytes === undefined ? {} : { maxClinicBytes: extra.maxClinicBytes }),
+    ...(extra.maxClinicAudioBytes === undefined
+      ? {}
+      : { maxClinicAudioBytes: extra.maxClinicAudioBytes }),
   });
 
 /** Empties a clinic's storage as the migration owner (world.ts seeds one row per table). */
@@ -121,6 +128,20 @@ describe('postgres storage specifics', () => {
     expect((await rawRows(shared.a, t020))[0]?.table).toBe('storage_transient');
     expect((await rawRows(shared.a, `${pa}/audio/enc-1.webm`))[0]?.table).toBe('storage_transient');
     expect((await rawRows(shared.a, `${pa}/signatures/doc.png`))[0]?.table).toBe('storage_objects');
+  });
+
+  it('a 60-minute scribe-audio bundle (~11 MB) fits; 5 MB still caps other files', async () => {
+    const bundle = `scribe-audio/${shared.a.clinicId}/00000000-0000-4000-8000-00000000e001/a-0001766300000.bin`;
+    const body = new Uint8Array(11 * 1024 * 1024).map((_, i) => i % 251);
+    await expect(a.put(bundle, body)).resolves.toMatchObject({ size: body.length });
+    const got = await a.get(bundle);
+    expect(got?.size).toBe(body.length);
+    expect(got?.body[12345]).toBe(12345 % 251);
+    await a.delete(bundle);
+    expect(await rawRows(shared.a, bundle)).toHaveLength(0);
+    await expect(a.put(`${pa}/rx/big.pdf`, new Uint8Array(6 * 1024 * 1024))).rejects.toBeInstanceOf(
+      StorageLimitError,
+    );
   });
 
   it('5-minute audio wipe: delete() removes the row and its ciphertext for real', async () => {
@@ -191,15 +212,26 @@ describe('postgres storage specifics', () => {
     ).rejects.toBeInstanceOf(StorageCryptoError);
   });
 
-  it('per-clinic quota counts durable + transient, and an overwrite only counts once', async () => {
-    const q = storageFor(shared.a, { maxClinicBytes: 10 });
+  it('per-clinic quotas: durable and audio counted apart, an overwrite only counts once', async () => {
+    const q = storageFor(shared.a, { maxClinicBytes: 10, maxClinicAudioBytes: 8 });
     await q.put(`${pa}/rx/a`, new Uint8Array(4));
-    await q.put(`${pa}/audio/b`, new Uint8Array(4));
+    // Audio has its own quota: 8 bytes of audio don't eat into the 10-byte file quota…
+    await q.put(`${pa}/audio/b`, new Uint8Array(8));
+    await q.put(`${pa}/rx/b`, new Uint8Array(4));
+    // …and the audio quota is enforced on its own.
+    const audioErr = await q
+      .put(
+        `scribe-audio/${shared.a.clinicId}/00000000-0000-4000-8000-00000000d001/a.bin`,
+        new Uint8Array(1),
+      )
+      .catch((e: unknown) => e);
+    expect((audioErr as StorageLimitError).code).toBe('clinic_quota_exceeded');
     const err = await q.put(`${pa}/rx/c`, new Uint8Array(3)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(StorageLimitError);
     expect((err as StorageLimitError).code).toBe('clinic_quota_exceeded');
     expect(await rawRows(shared.a, `${pa}/rx/c`)).toHaveLength(0);
     await expect(q.put(`${pa}/rx/a`, new Uint8Array(6))).resolves.toMatchObject({ size: 6 });
+    await expect(q.put(`${pa}/rx/a`, new Uint8Array(7))).rejects.toBeInstanceOf(StorageLimitError);
     // Another clinic's usage doesn't count against A (B starts empty here).
     await wipe(shared.b);
     await storageFor(shared.b, { maxClinicBytes: 10 }).put(
@@ -309,7 +341,11 @@ describe('5-minute audio wipe across clinics: createPostgresAudioSweeper (clinic
     await expect(
       sweeper.get(`${root(shared.a, sessionA)}a-${T0.slice(3)}.bin`),
     ).rejects.toBeInstanceOf(PostgresStorageError);
-    await expect(sweeper.list(`clinics/${shared.a.clinicId}/`)).resolves.toEqual([]);
+    // Its list scope stays on raw-audio roots: no '' and no clinic root.
+    for (const wide of ['', 'clinics/', `clinics/${shared.a.clinicId}/`, 'scribe']) {
+      await expect(sweeper.list(wide), wide).rejects.toBeInstanceOf(StorageKeyError);
+    }
+    await expect(sweeper.list(`clinics/${shared.a.clinicId}/audio/`)).resolves.toEqual([]);
     for (const q of [
       'SELECT ciphertext FROM storage_transient LIMIT 1',
       'SELECT count(*) FROM storage_objects',
