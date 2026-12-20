@@ -38,6 +38,7 @@ export default async function setup(): Promise<void> {
         'clinic_security',
         'clinic_sync',
         'clinic_outbox',
+        'clinic_storage_sweeper',
       ]) {
         await admin.unsafe(`
           DO $$ BEGIN

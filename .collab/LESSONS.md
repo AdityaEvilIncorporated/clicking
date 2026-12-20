@@ -158,7 +158,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
 
-
 ### L-034 Credit-card-gated providers block a no-card founder
 → Plan v2 picked Oracle Cloud Always Free and Cloudflare R2; both need a credit card at sign-up, and R2 has no India region. The owner has no card, so a merged infra task (T-013) was thrown away.
 → Before choosing any provider, check (1) the payment methods at sign-up (UPI/prepaid vs card) and (2) whether an India region is actually offered on that tier. Record both in ACCOUNTS.md before writing tasks against it.
@@ -267,3 +266,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `packages/station/src/ai/factory.ts` reads `required(env, 'VERTEX_MODEL_ID')` for `gemini_dev` as well as `vertex`, so `AI_MODE=dev_synthetic` commands fail unless `VERTEX_MODEL_ID=gemini-2.5-flash` is set. Also, `evals/bakeoff/recorder/index.html` emitted an older `expected` draft shape (`duration_days`, `follow_up.note`) that failed `RxDraftSchema` / `AudioClipCaseSchema`.
 → Pass `VERTEX_MODEL_ID=gemini-2.5-flash` in `dev_synthetic` bake-off docs/tests, and validate `ROLEPLAY_SCENARIOS` against `RxDraftSchema` in unit tests.
 → Test both the provider env contract and the exact Zod schema on exported fixture templates.
+
+### L-055 Write-only column grants: no upsert, and CHECKs need schema USAGE (T-029)
+→ A role with `UPDATE (ciphertext)` but no `SELECT (ciphertext)` gets "permission denied" from `INSERT … ON CONFLICT DO UPDATE SET ciphertext = EXCLUDED.ciphertext`, although other SET columns work. For a role that must never read a column, overwrite with DELETE + INSERT in one transaction and grant no UPDATE (`createPostgresAudioSweeper`).
+→ A CHECK constraint that calls `app.some_fn()` runs with the inserting role's rights: that role needs `USAGE ON SCHEMA app` (and EXECUTE), or every INSERT fails with 42501, which looks like an RLS denial.
+
+### L-056 Small traps in Postgres-backed storage and backups (T-029)
+→ `encode(bytea, 'base64')` wraps lines every 76 characters; strip whitespace before `atob()`. Passing bytes as base64 text + `decode(…, 'base64')` avoids driver-specific bytea handling (Node Buffer vs Workers).
+→ `psql -c` does not interpolate `:'var'` variables (only scripts on stdin/`-f` do). Post-process in the shell instead.
+→ `pg_dump --exclude-table-data` changes row counts, so a restore check that compares counts must know the excluded list (`BACKUP_EXCLUDE_TABLE_DATA` in `infra/backup/lib.sh`), and should assert those tables restore empty: otherwise a lost flag silently puts raw audio into 14-day backups.

@@ -6,6 +6,8 @@ export const DB_ROLES = {
   auth: 'clinic_auth',
   /** The event_outbox dispatcher (patient 0006): delivery columns of event_outbox only. */
   outbox: 'clinic_outbox',
+  /** The 5-minute audio sweeper (patient 0010, T-029): storage_transient minus ciphertext only. */
+  storageSweeper: 'clinic_storage_sweeper',
   /** The mirror sync worker (control 0004): the sync queue and any clinic's snapshot. */
   sync: 'clinic_sync',
   /** NOLOGIN owner of the SECURITY DEFINER helpers. */

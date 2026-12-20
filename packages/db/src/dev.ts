@@ -25,7 +25,11 @@ export function devRoleUrl(ownerUrl: string, role: string): string {
 
 /** Login roles per database (D-024). */
 export const CONTROL_LOGIN_ROLES = [DB_ROLES.app, DB_ROLES.auth, DB_ROLES.sync] as const;
-export const PATIENT_LOGIN_ROLES = [DB_ROLES.app, DB_ROLES.outbox] as const;
+export const PATIENT_LOGIN_ROLES = [
+  DB_ROLES.app,
+  DB_ROLES.outbox,
+  DB_ROLES.storageSweeper,
+] as const;
 
 /**
  * Lets the given roles log in locally with the placeholder password. Refuses anything but a
