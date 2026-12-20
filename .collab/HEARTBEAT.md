@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
-agent: AGY
-time: 2026-12-20 03:15 IST
-did: squash-merged PR #20 (T-015 zero-card infra, D-030) into dev; merging PR #12 and fixing PR #16 (T-009) next
+agent: HQ
+time: 2026-12-20 09:02 IST
+did: took expired lease (D-029); reviewing PRs 22 (T-019), 23 (T-018), 16 (T-009)
