@@ -37,4 +37,23 @@ export interface Env {
   UPSTASH_REDIS_REST_TOKEN?: string;
   /** Optional realtime adapter override (`durable-object` | `upstash` | `postgres` | `memory`). */
   REALTIME_PROVIDER?: string;
+  /** AI residency mode (`mock` | `dev_synthetic` | `vertex_mumbai`) and optional env overrides. */
+  AI_MODE?: string;
+  VERTEX_MODEL_ID?: string;
+  GEMINI_DEV_SYNTHETIC_API_KEY?: string;
+  GCP_PROJECT_ID?: string;
+  GCP_LOCATION?: string;
+  AZURE_OPENAI_ENDPOINT?: string;
+  AZURE_OPENAI_REGION?: string;
+  AZURE_OPENAI_KEY?: string;
+  AZURE_OPENAI_TRANSCRIBE_DEPLOYMENT?: string;
+  AZURE_OPENAI_API_VERSION?: string;
+  AWS_REGION?: string;
+  AWS_ACCESS_KEY_ID?: string;
+  AWS_SECRET_ACCESS_KEY?: string;
+  AWS_SESSION_TOKEN?: string;
+  BEDROCK_MODEL_ID?: string;
+  /** Optional WhatsApp Cloud API credentials (defaults to wa.me deep links). */
+  WA_PHONE_NUMBER_ID?: string;
+  WA_ACCESS_TOKEN?: string;
 }

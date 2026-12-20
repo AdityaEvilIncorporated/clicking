@@ -327,6 +327,42 @@ export const clinicInvites = pgTable('clinic_invites', {
   accepted_at: tz('accepted_at'),
 });
 
+// ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
+
+export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const SYSTEM_DATA_MODES = ['synthetic', 'real'] as const;
+
+export const providerConfigs = pgTable('provider_configs', {
+  kind: text('kind', { enum: PROVIDER_KINDS }).primaryKey(),
+  provider_id: text('provider_id').notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
+  secret_enc: text('secret_enc'),
+  secret_hints: jsonb('secret_hints').$type<Record<string, string>>().notNull().default({}),
+  version: integer('version').notNull().default(1),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: updatedAt(),
+});
+
+export const systemSettings = pgTable('system_settings', {
+  id: integer('id').primaryKey().default(1),
+  data_mode: text('data_mode', { enum: SYSTEM_DATA_MODES }).notNull().default('synthetic'),
+  real_mode_confirmed_at: tz('real_mode_confirmed_at'),
+  real_mode_confirmed_by: uuid('real_mode_confirmed_by').references(() => users.id),
+  version: integer('version').notNull().default(1),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: updatedAt(),
+});
+
+export const platformAuditEvents = pgTable('platform_audit_events', {
+  id: id(),
+  actor_user_id: uuid('actor_user_id').references(() => users.id),
+  action: text('action').notNull(),
+  target: text('target').notNull(),
+  metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+  created_at: createdAt(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -349,4 +385,7 @@ export const controlTables = {
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
   clinic_invites: clinicInvites,
+  provider_configs: providerConfigs,
+  system_settings: systemSettings,
+  platform_audit_events: platformAuditEvents,
 } as const;

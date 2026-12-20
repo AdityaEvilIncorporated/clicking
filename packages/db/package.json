@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./testing": "./test/world.ts",
     "./client": "./src/client.ts",
+    "./crypto": "./src/crypto.ts",
     "./schema": "./src/schema.ts",
     "./router": "./src/router.ts",
     "./drugs": "./src/drugs/index.ts"

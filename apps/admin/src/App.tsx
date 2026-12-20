@@ -8,6 +8,7 @@ import {
   type AdminClinicDetail,
   type AdminClinicListItem,
   type AdminDockRequestItem,
+  type AdminIntegrationsResponse,
   type AdminOverviewResponse,
 } from './lib/admin-api';
 import { AdminLoginPage, type LoginPhase } from './pages/AdminLoginPage';
@@ -15,6 +16,7 @@ import { AdminOverviewPage } from './pages/AdminOverviewPage';
 import { ClinicDetailPage } from './pages/ClinicDetailPage';
 import { ClinicsDirectoryPage } from './pages/ClinicsDirectoryPage';
 import { RequestsInboxPage } from './pages/RequestsInboxPage';
+import { SystemPage } from './pages/SystemPage';
 
 export interface AppProps {
   initialPath?: string;
@@ -25,6 +27,7 @@ export interface AppProps {
   initialClinics?: AdminClinicListItem[];
   initialClinicDetail?: AdminClinicDetail;
   initialRequests?: AdminDockRequestItem[];
+  initialIntegrations?: AdminIntegrationsResponse;
 }
 
 export function App({
@@ -35,6 +38,7 @@ export function App({
   initialClinics,
   initialClinicDetail,
   initialRequests,
+  initialIntegrations,
 }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
@@ -168,15 +172,9 @@ export function App({
             </div>
           </div>
         ) : activeNav === 'system' ? (
-          <div className="flex-1 p-gutter-xl max-w-4xl mx-auto w-full flex flex-col gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-light-on-surface">
-              System &amp; AI Ops
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Ambient Scribe requires 0% hallucinated doses and ≥ 92% drug F1 on owner clips in
-              India (`vertex` / `azure_bedrock`, `vertex_mumbai`) before toggling live per clinic.
-            </p>
-          </div>
+          <SystemPage
+            {...(initialIntegrations ? { initialData: initialIntegrations } : {})}
+          />
         ) : (
           <AdminOverviewPage
             {...(initialOverview ? { initialData: initialOverview } : {})}
