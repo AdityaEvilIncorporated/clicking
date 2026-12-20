@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import type { ConsultWorkspaceDto } from '../src/lib/consult-api';
 import { idbCounts } from './scribe-harness';
 import { createInMemoryScribeServer } from '@clinic-os/dock-ambient-scribe/testing';
 
@@ -101,7 +102,7 @@ function makeExtractedScribeDraft() {
   };
 }
 
-function makeWorkspace() {
+function makeWorkspace(): ConsultWorkspaceDto {
   return {
     encounter: {
       id: ENCOUNTER_ID,
@@ -153,7 +154,7 @@ function makeWorkspace() {
     safety_alerts: [],
     missing: [],
     ambient_consent_granted: true,
-    scribe_mode: 'ambient_enabled',
+    scribe_mode: 'ambient',
     history: [],
   };
 }
@@ -412,6 +413,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/reception-queue?docks=reception-queue,ambient-scribe,quick-dictate');
     await expect(page.locator('[data-dock-page="reception-queue"]')).toBeVisible();
+    await expect(page.getByText('No patients waiting')).toBeVisible();
 
     await page.keyboard.press('n');
     await page.getByLabel('Phone or Name').fill('9820194821');
@@ -434,7 +436,8 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.waitForTimeout(1_200);
     await page.getByRole('button', { name: 'Finish' }).click();
 
-    await expect(page.getByText('Draft ready: 1 medicine. The audio has been deleted.')).toBeVisible();
+    await expect(page.getByText(/Draft ready:.*The audio has been deleted\./)).toBeVisible();
+    await expect(page.locator('[data-med-row="0"]')).toContainText('Dolo 650 Tab');
     // Verified immediate wipe (<= 5 min ceiling): zero audio objects in storage & zero IDB rows.
     expect(await storage.list('scribe-audio/')).toEqual([]);
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });

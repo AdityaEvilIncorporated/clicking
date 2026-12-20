@@ -39,11 +39,11 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 
 The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **all three** gates are open:
 1. **Platform Eval Gate (`T-021`):** A verified `pnpm evals --json` report recorded via `pnpm record-eval` in `scribe_eval_runs` (`>= 92%` drug F1, `0%` hallucinated doses).
-2. **Clinic Dock Switchboard (`T-010`):** Super Admin (`apps/admin`) → **Clinics** → `<Clinic>` → **Dock Switchboard** → toggle `ambient-scribe` **ON** (or **OFF**). Changes propagate over SSE (`RealtimeBroker`) to the clinic sidebar and `/consult` in `< 1 s`.
+2. **Clinic Dock Switchboard (`T-010`):** Super Admin (`apps/admin`) → **Clinics** → `<Clinic>` → **Dock Switchboard** → toggle `ambient-scribe` **ON** and switch **Ambient Scribe Live** (`#scribe-live-switch`) **ON**. Changes propagate over SSE (`RealtimeBroker`) to the clinic sidebar and `/consult` in `< 1 s`.
 3. **Patient DPDP Consent (`T-011`):** Reception checks **Ambient Recording Consent** during check-in (`ambient_consent_granted = true`).
 
 To **immediately disable Ambient Scribe** for a clinic:
-- In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip `ambient-scribe` **OFF**.
+- In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip **Ambient Scribe Live** (`#scribe-live-switch`) or the `ambient-scribe` dock toggle **OFF**.
 - Or, in `/system` → **Data Mode / Kill Switch**, disable the AI provider or switch the clinic to fallback mode.
 - The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Quick Dictate`, `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
 
