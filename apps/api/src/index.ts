@@ -10,6 +10,7 @@ import { createDockApi } from '@clinic-os/station/server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { withRequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
+import { runScheduled } from './cron';
 import type { Env } from './env';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
@@ -75,17 +76,22 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
 
   app.all('/api/*', async (c) => {
     const clinic = c.get('clinic');
-    if (opts.entitlements) return dockApp(clinic, opts.entitlements).fetch(c.req.raw);
+    // Dock handlers see the Worker bindings (c.env) and executionCtx of the outer request, e.g.
+    // ambient-scribe's GCS_BUCKET / AI_MODE (T-020). Bindings never include patient data.
+    const ctx = waitUntilOf(c);
+    const forward = (sub: Hono<DockEnv>) =>
+      sub.fetch(c.req.raw, c.env, ctx as unknown as Parameters<Hono['fetch']>[2]);
+    if (opts.entitlements) return forward(dockApp(clinic, opts.entitlements));
     const urls = {
       control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
       defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
       encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
     };
     if (!urls.control) {
-      return dockApp(clinic, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
+      return forward(dockApp(clinic, createStaticEntitlements({ enabled: [] })));
     }
-    return withRequestDbs(urls, waitUntilOf(c), async ({ control, clinicDb }) =>
-      dockApp(clinic, createDbEntitlements(control.db), clinicDb).fetch(c.req.raw),
+    return withRequestDbs(urls, ctx, async ({ control, clinicDb }) =>
+      forward(dockApp(clinic, createDbEntitlements(control.db), clinicDb)),
     );
   });
   return app;
@@ -93,6 +99,18 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
 
 export const app = createApp();
 
-export default app;
+/**
+ * The Worker module: fetch = the Hono app, scheduled = Workers Cron (wrangler.jsonc `triggers`).
+ * The every-minute cron runs the ambient-scribe audio sweeper (T-020, AGENTS A1.3).
+ */
+const worker = {
+  fetch: app.fetch,
+  scheduled(_controller: unknown, env: Env, ctx: WaitUntil): void {
+    ctx.waitUntil(runScheduled(env, ctx));
+  },
+};
+
+export default worker;
 export type { Env } from './env';
+export { runScheduled } from './cron';
 export { withRequestDb, withRequestDbs } from './db';

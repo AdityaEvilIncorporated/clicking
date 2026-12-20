@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@clinic-os/db": "workspace:*",
+    "@clinic-os/dock-ambient-scribe": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
     "@clinic-os/schemas": "workspace:*",

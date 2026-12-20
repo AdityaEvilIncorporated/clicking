@@ -4,8 +4,9 @@ import defaultApp, { app } from './index';
 // Extra route tests for the api hello Worker (T-002 sub-job).
 
 describe('api routes', () => {
-  it('default export is the same Hono app', () => {
-    expect(defaultApp).toBe(app);
+  it('default export is the Worker module: the Hono app's fetch plus the cron handler', () => {
+    expect(defaultApp.fetch).toBe(app.fetch);
+    expect(typeof defaultApp.scheduled).toBe('function');
   });
 
   it('GET / returns the full hello payload as JSON', async () => {

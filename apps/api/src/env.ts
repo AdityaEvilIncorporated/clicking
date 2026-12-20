@@ -9,4 +9,9 @@ export interface Env {
   DEFAULT_PATIENT_DATABASE_URL?: string;
   /** base64 32-byte key: decrypts clinics' own patient DB URLs and signs mirror refreshes. */
   CLINIC_DB_ENCRYPTION_KEY?: string;
+  /** GCS asia-south1 (T-015): ambient-scribe audio (T-020), signatures, Rx PDFs. */
+  GCP_SA_KEY_JSON?: string;
+  GCS_BUCKET?: string;
+  /** mock | dev_synthetic | vertex_mumbai (D-027, T-019). Unset = mock. */
+  AI_MODE?: string;
 }
