@@ -54,6 +54,7 @@
 2026-12-20 12:50 IST | HQ | — | owner order to AGY: T-016 → T-017 → (after T-009) T-011, T-010, T-026; all 10 secrets present
 2026-12-20 12:20 IST | CC | T-009 | PR #24 opened: port of PR 16 to Workers + control plane: control 0006 (two_factors, create_clinic_with_owner), patient 0009 (clinic_settings), Better Auth on clinic_auth, session middleware, A1 UI; gates green
 2026-12-20 12:25 IST | CC | T-021 | scribe pipeline (packages/scribe) + per-clinic eval gate (control 0007) + evals/bakeoff on createScribeProvider; gates green; PR to dev
+2026-12-20 12:55 IST | AGY | T-016 | prototyped Upstash SSE vs SQLite Durable Object in workerd (DO wins: 3.19ms p50 vs 204.73ms); implemented RealtimeBroker adapters (durable-object, upstash, postgres event_outbox fallback, memory) + /api/realtime/stream; gates green, PR opened to dev
 2026-12-20 13:05 IST | HQ | — | owner decision: synthetic TTS consult set (T-030 to write) + ~10 owner role-plays replace 30 clips; gate unchanged
 2026-12-20 13:02 IST | HQ | T-009 | PR #24 squash-merged into dev (gates on merge result: typecheck, lint, 579 unit, evals; CI green); #16 closed as superseded
 2026-12-20 13:05 IST | HQ | T-029 | PR #27 held: code conflicts with T-009 + patient migration 0009→0010; exact fixes commented

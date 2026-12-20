@@ -1,4 +1,6 @@
-/** Worker bindings (T-015, T-018, T-009). Values are Worker secrets / `.dev.vars`; names match `.env.example`. */
+import type { DurableObjectNamespaceLike } from '@clinic-os/station/realtime';
+
+/** Worker bindings (T-009, T-015, T-016, T-018). Values are Worker secrets / `.dev.vars`; names match `.env.example`. */
 export interface Env {
   /**
    * Control plane (users, clinics, memberships, plans, entitlements; never PHI, D-024), as the
@@ -25,4 +27,11 @@ export interface Env {
    * refused when APP_ENV is production or preview.
    */
   AUTH_OTP_PROVIDER?: string;
+  /** Per-clinic Durable Object hub for SSE fan-out (T-016, D-022). */
+  REALTIME_HUB?: DurableObjectNamespaceLike;
+  /** Optional Upstash Redis REST credentials (D-031). */
+  UPSTASH_REDIS_REST_URL?: string;
+  UPSTASH_REDIS_REST_TOKEN?: string;
+  /** Optional realtime adapter override (`durable-object` | `upstash` | `postgres` | `memory`). */
+  REALTIME_PROVIDER?: string;
 }
