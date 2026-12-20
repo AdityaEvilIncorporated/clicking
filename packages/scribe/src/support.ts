@@ -5,7 +5,14 @@ import type { RxDraftDrug } from '@clinic-os/schemas';
 import { canonicalText, numbersInTokens, numbersInValue, wordNumbersInValue } from './tokens';
 
 /** Fields the number check can clear. `strength` = the number in the brand ("Metformin 500"). */
-export const CHECKED_FIELDS = ['strength', 'dose', 'frequency', 'duration'] as const;
+export const CHECKED_FIELDS = [
+  'strength',
+  'dose',
+  'frequency',
+  'duration',
+  'route',
+  'instructions',
+] as const;
 export type CheckedField = (typeof CHECKED_FIELDS)[number];
 
 export interface SupportResult {
@@ -27,7 +34,7 @@ const FREQ_CUES: Readonly<Record<string, RegExp>> = {
   BD: /\b(bd|bid|twice|2 baar|2 bar|2 times|subah (aur )?shaam|subah (aur )?raat|morning (and )?(evening|night)|12 ghante|12 hours?)\b/,
   TDS: /\b(tds|tid|thrice|3 baar|3 bar|3 times)\b/,
   QID: /\b(qid|4 baar|4 bar|4 times)\b/,
-  HS: /\b(hs|raat|night|bedtime|sone|sote)\b/,
+  HS: /\b(hs|bedtime|sone|sote)\b/,
   SOS: /\b(sos|prn|zarurat|zaroorat|jarurat|jaroorat|need|needed|agar|jab|ho tab|ho toh|ho to|tab hi)\b/,
   STAT: /\b(stat|abhi|turant|immediately|now)\b/,
   ALT_DAY: /\b(alternate|chhod|chhodkar|doosre din|dusre din|every other)\b/,
@@ -85,6 +92,12 @@ export function doseSupported(dose: string, evidence: readonly string[]): boolea
   return [...numbersInValue(dose), ...wordNumbersInValue(dose)].every((n) => nums.has(n));
 }
 
+/** Every number in a text field (`instructions`, `route`) must be backed by the spoken evidence. */
+export function textNumbersSupported(text: string, evidence: readonly string[]): boolean {
+  const nums = numbersInTokens(evidence);
+  return [...numbersInValue(text), ...wordNumbersInValue(text)].every((n) => nums.has(n));
+}
+
 /** Numbers in a brand name, digits only ("Janumet 50/500" → [50, 500], "Glycomet GP2" → [2]). */
 export function brandNumbers(brand: string): number[] {
   return (brand.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
@@ -126,7 +139,7 @@ export function checkSupport(
       if (stripped !== '') brand = stripped;
     }
   }
-  let { dose, frequency, duration } = med;
+  let { dose, frequency, duration, route, instructions } = med;
   if (dose !== null && !doseSupported(dose, evidence)) {
     dose = null;
     removed.push('dose');
@@ -139,5 +152,13 @@ export function checkSupport(
     duration = null;
     removed.push('duration');
   }
-  return { med: { ...med, brand, dose, frequency, duration }, removed };
+  if (route !== null && !textNumbersSupported(route, evidence)) {
+    route = null;
+    removed.push('route');
+  }
+  if (instructions !== null && !textNumbersSupported(instructions, evidence)) {
+    instructions = null;
+    removed.push('instructions');
+  }
+  return { med: { ...med, brand, dose, frequency, duration, route, instructions }, removed };
 }

@@ -6,6 +6,7 @@ import {
   CompleteOnboardingSchema,
   OtpProviderNotConfiguredError,
   StubWhatsAppOtpProvider,
+  TOTP_FRESH_MS,
   TestEmailOtpProvider,
   TestOtpInbox,
   UnconfiguredEmailOtpProvider,
@@ -14,6 +15,7 @@ import {
   buildClinicSlug,
   extractCookieValue,
   generateNumericOtp,
+  isTotpFresh,
   normalizeIndianPhone,
   requestedClinicId,
   type AuthenticatedContext,
@@ -24,6 +26,7 @@ const CLINIC = '00000000-0000-4000-8000-0000000000c1';
 const ctx = (
   over: Partial<AuthenticatedContext['user']> = {},
   role: AuthenticatedContext['activeRole'] = 'owner',
+  totpVerifiedAt: string | null = null,
 ): AuthenticatedContext => ({
   user: {
     id: '00000000-0000-4000-8000-000000000001',
@@ -36,6 +39,7 @@ const ctx = (
   memberships: [],
   activeClinicId: role ? CLINIC : null,
   activeRole: role,
+  totp_verified_at: totpVerifiedAt,
 });
 
 describe('OTP providers (no logging, Worker-safe)', () => {
@@ -105,7 +109,7 @@ describe('session helpers', () => {
     expect(assertClinicRole(ctx(), ['owner']).clinicId).toBe(CLINIC);
   });
 
-  it('assertSuperAdmin requires the flag AND TOTP 2FA', () => {
+  it('assertSuperAdmin requires the flag, TOTP 2FA, AND a fresh TOTP check within 12h', () => {
     expect(() => assertSuperAdmin(ctx())).toThrow(/Super admin/);
     try {
       assertSuperAdmin(ctx({ is_super_admin: true }));
@@ -113,8 +117,33 @@ describe('session helpers', () => {
     } catch (e) {
       expect((e as AuthError).code).toBe('TWO_FACTOR_REQUIRED');
     }
+    // Session created before TOTP was enabled (totp_verified_at = null) is refused.
+    try {
+      assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', null));
+      expect.unreachable();
+    } catch (e) {
+      expect((e as AuthError).code).toBe('TWO_FACTOR_REQUIRED');
+    }
+    // Stale TOTP check (> 12h ago) is refused.
+    const now = Date.now();
+    const stale = new Date(now - TOTP_FRESH_MS - 1000).toISOString();
+    expect(isTotpFresh(stale, now)).toBe(false);
+    try {
+      assertSuperAdmin(
+        ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', stale),
+        now,
+      );
+      expect.unreachable();
+    } catch (e) {
+      expect((e as AuthError).code).toBe('TWO_FACTOR_REQUIRED');
+    }
+    const fresh = new Date(now - 60_000).toISOString();
+    expect(isTotpFresh(fresh, now)).toBe(true);
     expect(
-      assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true })).userId,
+      assertSuperAdmin(
+        ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', fresh),
+        now,
+      ).userId,
     ).toBeTruthy();
   });
 });

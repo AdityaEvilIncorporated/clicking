@@ -20,6 +20,8 @@ import type { Formulary, GoldCase } from './types';
 const { values } = parseArgs({
   options: {
     adapter: { type: 'string', default: 'mock' },
+    dataset: { type: 'string', default: 'synthetic_gold' },
+    'pipeline-version': { type: 'string' },
     json: { type: 'string' },
     'skip-self-test': { type: 'boolean', default: false },
   },
@@ -88,7 +90,20 @@ async function main(): Promise<number> {
     if (notes.length) console.log(`  ${c.caseId}: ${notes.join('; ')}`);
   }
 
-  if (values.json) writeFileSync(values.json, `${JSON.stringify(report, null, 2)}\n`);
+  if (values.json) {
+    const dataset = values.dataset === 'owner_clips' ? 'owner_clips' : 'synthetic_gold';
+    const aiMode = values.adapter === 'mock' ? 'mock' : (process.env.AI_MODE ?? 'mock');
+    const pipelineVersion =
+      values['pipeline-version'] ?? process.env.GITHUB_SHA?.slice(0, 12) ?? 'local';
+    const output = {
+      ...report,
+      dataset,
+      provider: values.adapter,
+      aiMode,
+      pipelineVersion,
+    };
+    writeFileSync(values.json, `${JSON.stringify(output, null, 2)}\n`);
+  }
 
   if (!report.gate.pass) {
     console.error(

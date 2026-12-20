@@ -18,6 +18,7 @@
     "test:db": "vitest run --config vitest.db.config.ts",
     "e2e": "playwright test",
     "evals": "pnpm --filter @clinic-os/evals run evals",
+    "record-eval": "tsx packages/scribe/src/db/record-eval.ts",
     "dock:new": "node tools/create-dock/index.mjs",
     "lint:manifests": "tsx tools/manifest-lint/index.ts",
     "dock:registry": "node tools/create-dock/registry.mjs",

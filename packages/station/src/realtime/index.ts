@@ -52,3 +52,11 @@ export {
   type CreateRealtimeBrokerOptions,
   type RealtimeSelectionEnv,
 } from './select';
+export {
+  createMemoryRateLimitStorage,
+  createRateLimitStorage,
+  createRedisRateLimitStorage,
+  type RateLimitConsumeResult,
+  type RateLimitRule,
+  type RateLimitStorage,
+} from './rate-limit';

@@ -213,6 +213,71 @@ describe('postProcess (deterministic steps after the model)', () => {
     expect(out.rx.medications[0]?.generic_salt).toBeNull();
   });
 
+  it('nulls "500 mg BD" put into instructions when dose is null', async () => {
+    const out = await postProcess({
+      draft: draftOf([
+        row({
+          brand: 'Glycomet',
+          dose: null,
+          instructions: '500 mg BD',
+          source_quote: 'Glycomet bhi de do',
+        }),
+      ]),
+      transcript: TRANSCRIPT,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(out.rx.medications[0]?.dose).toBeNull();
+    expect(out.rx.medications[0]?.instructions).toBeNull();
+    expect(out.review[0]?.removed).toContain('instructions');
+  });
+
+  it('drops ungrounded chief_complaints, diagnosis and advice (and non-doctor diagnosis/advice)', async () => {
+    const transcript = [
+      'PATIENT: Teen din se bukhar hai aur khansi bhi.',
+      'DOCTOR: Viral fever lag raha hai. Paani zyada peena.',
+    ].join('\n');
+    const out = await postProcess({
+      draft: draftOf([], {
+        chief_complaints: [
+          { text: 'Fever for 3 days', source_quote: 'Teen din se bukhar hai', confidence: 0.9 },
+          { text: 'Chest pain', source_quote: 'Seene mein tez dard hai', confidence: 0.9 },
+        ],
+        diagnosis: [
+          {
+            text: 'Viral fever',
+            certainty: 'provisional',
+            source_quote: 'Viral fever lag raha hai',
+            confidence: 0.8,
+          },
+          {
+            text: 'Pneumonia',
+            certainty: 'provisional',
+            source_quote: 'Bacterial pneumonia confirmed',
+            confidence: 0.4,
+          },
+          {
+            text: 'Self-diagnosed cough',
+            certainty: null,
+            source_quote: 'khansi bhi',
+            confidence: 0.5,
+          },
+        ],
+        advice: [
+          { text: 'Drink plenty of water', source_quote: 'Paani zyada peena' },
+          { text: 'Avoid cold drinks', source_quote: 'Thanda paani mat peena' },
+          { text: 'Patient quote', source_quote: 'Teen din se bukhar hai' },
+        ],
+      }),
+      transcript,
+      matcher: MASTER,
+      providerId: 'mock',
+    });
+    expect(out.rx.chief_complaints.map((c) => c.text)).toEqual(['Fever for 3 days']);
+    expect(out.rx.diagnosis.map((d) => d.text)).toEqual(['Viral fever']);
+    expect(out.rx.advice.map((a) => a.text)).toEqual(['Drink plenty of water']);
+  });
+
   it('step 4: safety alerts are attached (allergy blocks; duplicate salt warns) with medication indexes', async () => {
     const transcript =
       'DOCTOR: Augmentin 625 Duo ek goli din mein do baar, paanch din. Dolo 650 ek goli, Combiflam ek goli.';

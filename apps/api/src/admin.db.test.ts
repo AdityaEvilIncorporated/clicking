@@ -222,10 +222,10 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
     await s.control`
       INSERT INTO scribe_eval_runs (
         clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
-        predicted_rows, hallucinated_rows, pipeline_version
+        predicted_rows, hallucinated_rows, pipeline_version, report_sha256
       ) VALUES (
         ${onboardedClinicId}, 'owner_clips', 'vertex', 'vertex_mumbai',
-        10, 24, 1, 1, 25, 0, 'v1.0.0'
+        10, 24, 1, 1, 25, 0, 'v1.0.0', ${'b'.repeat(64)}
       )`;
 
     const detail = await adminBrowser.call(`/api/admin/clinics/${onboardedClinicId}`);

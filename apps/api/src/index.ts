@@ -18,9 +18,11 @@ import {
 } from '@clinic-os/station/auth';
 import {
   createDbOutboxStore,
+  createRateLimitStorage,
   createRealtimeBroker,
   createSseResponse,
   selectRealtimeKind,
+  type RateLimitStorage,
   type RealtimeBroker,
 } from '@clinic-os/station/realtime';
 import {
@@ -81,6 +83,11 @@ export interface CreateAppOptions {
   testInbox?: TestOtpInbox;
   /** Object storage adapter (defaults to GCS asia-south1 from env, or memory in dev/test). */
   storage?: ObjectStorage;
+  /** Auth rate-limit overrides for tests (defaults to Upstash REST when set, else memory). */
+  rateLimit?: {
+    enabled?: boolean;
+    storage?: RateLimitStorage;
+  };
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -96,6 +103,8 @@ function waitUntilOf(c: { executionCtx: WaitUntil }): WaitUntil | undefined {
 let isolateInbox: TestOtpInbox | undefined;
 /** One memory storage per isolate in development/test when GCS is not configured. */
 let isolateMemoryStorage: ObjectStorage | undefined;
+/** One memory rate-limit store per isolate when Upstash Redis env vars are absent. */
+let isolateRateLimitStorage: RateLimitStorage | undefined;
 
 function resolveStorage(
   opts: CreateAppOptions,
@@ -160,6 +169,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       // postgres.js connects lazily: a request that never touches auth opens no socket.
       const authHandle = createDb(authUrl, { max: 1 });
       try {
+        const rateLimitStorage =
+          opts.rateLimit?.storage ??
+          (c.env?.UPSTASH_REDIS_REST_URL && c.env?.UPSTASH_REDIS_REST_TOKEN
+            ? createRateLimitStorage(c.env)
+            : (isolateRateLimitStorage ??= createRateLimitStorage()));
+        const disableRateLimit =
+          opts.rateLimit?.enabled === undefined ? cfg.appEnv === 'test' : !opts.rateLimit.enabled;
         const auth: ClinicAuth = createClinicAuth({
           authDb: authHandle.db,
           secret: cfg.secret,
@@ -168,7 +184,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           emailOtpProvider: inbox
             ? new TestEmailOtpProvider(inbox)
             : new UnconfiguredEmailOtpProvider(),
-          disableRateLimit: cfg.appEnv === 'test',
+          rateLimitStorage,
+          disableRateLimit,
         });
         c.set('betterAuth', auth);
         await next();

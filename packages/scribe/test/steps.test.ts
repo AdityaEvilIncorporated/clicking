@@ -92,6 +92,27 @@ describe('step 1: source_quote grounding', () => {
     const l = parseTranscript('DOCTOR: Crocin\nPATIENT: Crocin');
     expect(groundQuote('Crocin', l).speaker).toBe('patient');
   });
+
+  it('requires a contiguous token window (small gap allowed) so a multi-drug line cannot cross-credit numbers', () => {
+    const multi = parseTranscript(
+      'DOCTOR: Metformin de do, aur Dolo 650 ek goli din mein teen baar paanch din.',
+    );
+    // "Metformin 650" tries to credit Dolo's strength to Metformin across 4 intervening tokens.
+    const cross = groundQuote('Metformin 650', multi);
+    expect(cross.grounded).toBe(false);
+    expect(cross.evidence).not.toEqual(['metformin', '650']);
+
+    // Even when 3 of 4 words match Metformin, 650 across the gap is excluded from evidence.
+    const tailCross = groundQuote('Metformin de do 650', multi);
+    expect(tailCross.evidence).toEqual(['metformin', 'de', 'do']);
+    expect(tailCross.evidence).not.toContain('650');
+
+    // A 1-token filler gap inside one drug's phrase still grounds cleanly.
+    const filler = parseTranscript('DOCTOR: Dolo 650 haan ek goli din mein teen baar');
+    const g = groundQuote('Dolo 650 ek goli din mein teen baar', filler);
+    expect(g.grounded).toBe(true);
+    expect(g.evidence).toContain('650');
+  });
 });
 
 describe('step 2: numbers must be said (planted invented dose → null)', () => {
@@ -152,11 +173,38 @@ describe('step 2: numbers must be said (planted invented dose → null)', () => 
     expect(r.removed).toEqual(['dose', 'frequency', 'duration']);
   });
 
+  it('nulls instructions and route when they carry unsupported numbers (e.g. "500 mg BD" while dose is null)', () => {
+    const r = checkSupport(
+      {
+        ...base,
+        dose: null,
+        route: 'oral 2' as RxDraftDrug['route'],
+        instructions: '500 mg BD',
+      },
+      ev('Metformin de do'),
+      never,
+    );
+    expect(r.med.dose).toBeNull();
+    expect(r.med.route).toBeNull();
+    expect(r.med.instructions).toBeNull();
+    expect(r.removed).toEqual(['route', 'instructions']);
+
+    const ok = checkSupport(
+      { ...base, instructions: 'after food, max 2 a day' },
+      ev('Metformin ek goli khane ke baad, din mein do se zyada nahi'),
+      never,
+    );
+    expect(ok.med.instructions).toBe('after food, max 2 a day');
+  });
+
   it('frequency cues per code', () => {
     expect(frequencySupported('TDS', ev('din mein teen baar'))).toBe(true);
     expect(frequencySupported('BD', ev('subah shaam'))).toBe(true);
     expect(frequencySupported('BD', ev('din mein do baar'))).toBe(true);
     expect(frequencySupported('HS', ev('raat ko sone se pehle'))).toBe(true);
+    // "raat" alone supports OD (once at night), NOT HS (bedtime).
+    expect(frequencySupported('OD', ev('raat ko'))).toBe(true);
+    expect(frequencySupported('HS', ev('raat ko'))).toBe(false);
     expect(frequencySupported('SOS', ev('bukhar ho to zarurat pe'))).toBe(true);
     expect(frequencySupported('Q8H', ev('har 8 ghante'))).toBe(true);
     expect(frequencySupported('TDS', ev('Dolo dena'))).toBe(false);
@@ -221,13 +269,14 @@ describe('scribe gate decision (pure, mirrors the SQL trigger)', () => {
     fn: 3,
     predictedRows: 62,
     hallucinatedRows: 0,
+    reportSha256: 'a'.repeat(64),
   };
 
   it('passes at 0% hallucinated doses and F1 ≥ 92%', () => {
     expect(scribeGateDecision(pass)).toMatchObject({ allowed: true, reason: 'ok' });
   });
 
-  it('fails without a run, on synthetic data, mock/non-India, any hallucination, low F1', () => {
+  it('fails without a run, on synthetic data, mock/non-India, missing hash, any hallucination, low F1', () => {
     expect(scribeGateDecision(null).reason).toBe('no_eval_run');
     expect(scribeGateDecision({ ...pass, dataset: 'synthetic_gold' }).reason).toBe(
       'not_owner_clips',
@@ -236,6 +285,7 @@ describe('scribe gate decision (pure, mirrors the SQL trigger)', () => {
     expect(scribeGateDecision({ ...pass, aiMode: 'dev_synthetic' }).reason).toBe(
       'provider_not_allowed',
     );
+    expect(scribeGateDecision({ ...pass, reportSha256: null }).reason).toBe('missing_report_hash');
     expect(scribeGateDecision({ ...pass, hallucinatedRows: 1 }).reason).toBe('hallucinated_doses');
     expect(scribeGateDecision({ ...pass, tp: 40, fn: 20 }).reason).toBe('drug_f1_below_gate');
   });

@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { TestOtpInbox } from '@clinic-os/station/auth';
+import { createMemoryRateLimitStorage } from '@clinic-os/station/realtime';
 import {
   buildWorld,
   CONTROL_APP_URL,
@@ -413,5 +414,138 @@ describe('T-009: privacy', () => {
       code: 'AUTH_MISCONFIGURED',
       error: 'test_otp_in_production',
     });
+  });
+});
+
+describe('T-031: auth hardening (distributed rate limits & fresh TOTP)', () => {
+  it('enforces OTP-send and sign-in rate limits across separate app instances via shared realtime storage', async () => {
+    const sharedStorage = createMemoryRateLimitStorage();
+    const sharedInbox = new TestOtpInbox();
+    const makeApp = () =>
+      createApp({
+        databases: {
+          controlUrl: CONTROL_APP_URL,
+          defaultPatientUrl: PATIENT_APP_URL,
+          encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+          authUrl: CONTROL_AUTH_URL,
+        },
+        authEnv: {
+          BETTER_AUTH_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
+          BETTER_AUTH_URL: 'http://localhost:8787',
+          WEB_ORIGIN: ORIGIN,
+          APP_ENV: 'development',
+          AUTH_OTP_PROVIDER: 'test',
+        },
+        testInbox: sharedInbox,
+        rateLimit: { enabled: true, storage: sharedStorage },
+      });
+
+    const app1 = makeApp();
+    const app2 = makeApp();
+    const ip = '198.51.100.42';
+    const rlEmail = `rl-${randomUUID()}@example.test`;
+
+    // 3 OTP sends across two separate isolates pass; the 4th is rate-limited (429).
+    for (const target of [app1, app2, app1]) {
+      const r = await target.request('/api/auth/email-otp/send-verification-otp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: ORIGIN,
+          'cf-connecting-ip': ip,
+        },
+        body: JSON.stringify({ email: rlEmail, type: 'sign-in' }),
+      });
+      expect(r.status).toBe(200);
+    }
+    const fourthSend = await app2.request('/api/auth/email-otp/send-verification-otp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: ORIGIN,
+        'cf-connecting-ip': ip,
+      },
+      body: JSON.stringify({ email: rlEmail, type: 'sign-in' }),
+    });
+    expect(fourthSend.status).toBe(429);
+
+    // 3 sign-in attempts across app1/app2 hit the shared limit on the 4th.
+    const signInIp = '198.51.100.43';
+    for (const target of [app1, app2, app1]) {
+      const r = await target.request('/api/auth/sign-in/email-otp', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: ORIGIN,
+          'cf-connecting-ip': signInIp,
+        },
+        body: JSON.stringify({ email: rlEmail, otp: '000000' }),
+      });
+      expect(r.status).toBeGreaterThanOrEqual(400);
+      expect(r.status).toBeLessThan(429);
+    }
+    const fourthSignIn = await app2.request('/api/auth/sign-in/email-otp', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: ORIGIN,
+        'cf-connecting-ip': signInIp,
+      },
+      body: JSON.stringify({ email: rlEmail, otp: '000000' }),
+    });
+    expect(fourthSignIn.status).toBe(429);
+  });
+
+  it('requires a fresh TOTP check on THIS session for admin routes and /two-factor/disable', async () => {
+    const email = `fresh-admin-${randomUUID()}@example.test`;
+    const preTotpBrowser = new Browser();
+    const enrolBrowser = new Browser();
+
+    // 1. User gets session S1 before TOTP is enabled.
+    await preTotpBrowser.signIn(email);
+    await s.control`UPDATE users SET is_super_admin = true WHERE email = ${email}`;
+
+    // 2. User enables + verifies TOTP in a second session S2.
+    await enrolBrowser.signIn(email);
+    const en = await enrolBrowser.call('/api/auth/two-factor/enable', { body: {} });
+    expect(en.status).toBe(200);
+    const secret = new URL(String(en.body.totpURI)).searchParams.get('secret') ?? '';
+    const ver = await enrolBrowser.call('/api/auth/two-factor/verify-totp', {
+      body: { code: totp(secret) },
+    });
+    expect(ver.status).toBe(200);
+
+    // S2 has a fresh TOTP verification, so /api/admin/whoami succeeds.
+    expect((await enrolBrowser.call('/api/admin/whoami')).status).toBe(200);
+
+    // S1 was created BEFORE TOTP was enabled (totp_verified_at is NULL) → refused everywhere!
+    const preAdmin = await preTotpBrowser.call('/api/admin/whoami');
+    expect(preAdmin.status).toBe(403);
+    expect(preAdmin.body.code).toBe('TWO_FACTOR_REQUIRED');
+
+    const preDisable = await preTotpBrowser.call('/api/auth/two-factor/disable', { body: {} });
+    expect(preDisable.status).toBe(403);
+
+    // 3. Age S2's totp_verified_at past 12 hours → refused until re-verified!
+    await s.control`
+      UPDATE sessions SET totp_verified_at = now() - interval '13 hours'
+       WHERE user_id = (SELECT id FROM users WHERE email = ${email})`;
+
+    const staleAdmin = await enrolBrowser.call('/api/admin/whoami');
+    expect(staleAdmin.status).toBe(403);
+    expect(staleAdmin.body.code).toBe('TWO_FACTOR_REQUIRED');
+
+    const staleDisable = await enrolBrowser.call('/api/auth/two-factor/disable', { body: {} });
+    expect(staleDisable.status).toBe(403);
+
+    // 4. Re-verifying TOTP refreshes totp_verified_at and restores admin + disable access.
+    const reVerify = await enrolBrowser.call('/api/auth/two-factor/verify-totp', {
+      body: { code: totp(secret) },
+    });
+    expect(reVerify.status).toBe(200);
+    expect((await enrolBrowser.call('/api/admin/whoami')).status).toBe(200);
+
+    const okDisable = await enrolBrowser.call('/api/auth/two-factor/disable', { body: {} });
+    expect(okDisable.status).toBe(200);
   });
 });

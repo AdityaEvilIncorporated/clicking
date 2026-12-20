@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ClinicRealtimeHubCore,
   createDurableObjectRealtime,
+  createMemoryRateLimitStorage,
   createMemoryRealtime,
   createMemoryRedis,
   createPostgresRealtime,
+  createRateLimitStorage,
   createRealtimeBroker,
+  createRedisRateLimitStorage,
   createSseResponse,
   createUpstashRealtime,
   createUpstashRedis,
@@ -440,5 +443,68 @@ describe('Provider selection (D-022 & D-031)', () => {
       postgresStore: createFakePostgresStore(),
     });
     expect(broker.kind).toBe('postgres');
+  });
+});
+
+describe('Auth rate-limit storage (T-031)', () => {
+  it('counts requests in memory Redis and resets after the window expires', async () => {
+    let now = 1_000_000;
+    const storage = createMemoryRateLimitStorage(() => now);
+    const rule = { window: 60, max: 3 };
+    expect(await storage.consume('1.2.3.4|/sign-in/email-otp', rule)).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+    expect(await storage.consume('1.2.3.4|/sign-in/email-otp', rule)).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+    expect(await storage.consume('1.2.3.4|/sign-in/email-otp', rule)).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+    const blocked = await storage.consume('1.2.3.4|/sign-in/email-otp', rule);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfter).toBe(60);
+
+    // Advance clock past the 60s window.
+    now += 61_000;
+    expect(await storage.consume('1.2.3.4|/sign-in/email-otp', rule)).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+  });
+
+  it('uses Upstash REST INCR/EXPIRE/TTL when UPSTASH_REDIS_REST_* are configured', async () => {
+    const mem = createMemoryRedis();
+    const commands: string[][] = [];
+    const fakeFetch = async (_url: string, init?: RequestInit): Promise<Response> => {
+      const args = JSON.parse(String(init?.body ?? '[]')) as string[];
+      commands.push(args);
+      const result = await mem.command(args);
+      return new Response(JSON.stringify({ result }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    };
+    const storage = createRateLimitStorage(
+      {
+        UPSTASH_REDIS_REST_URL: 'https://mumbai.upstash.io',
+        UPSTASH_REDIS_REST_TOKEN: 'tok',
+      },
+      fakeFetch,
+    );
+    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+      allowed: true,
+      retryAfter: null,
+    });
+    const third = await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 });
+    expect(third).toEqual({ allowed: false, retryAfter: 60 });
+    expect(commands.map((c) => c[0])).toEqual(['INCR', 'EXPIRE', 'INCR', 'INCR', 'TTL']);
+    expect(createRedisRateLimitStorage(mem)).toBeDefined();
   });
 });

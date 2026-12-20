@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseEvalReport } from '@clinic-os/scribe';
 import { MockAdapter } from '../adapters/mock';
 import { livePipelineAdapter, mockPipelineAdapter } from '../adapters/pipeline';
 import { GATE, evaluateGate } from '../gate';
@@ -137,5 +138,25 @@ describe('scribe pipeline adapter (T-021)', () => {
     expect(calls[0]).toMatch(
       /^https:\/\/asia-south1-aiplatform\.googleapis\.com\/.*\/locations\/asia-south1\//,
     );
+  });
+
+  it('T-031: parseEvalReport validates pnpm evals --json output, hashes it, and rejects tampered summaries', async () => {
+    const adapter = mockPipelineAdapter(cases, formulary.brands, loadMockOutputs());
+    const r = await runEval(adapter, cases, formulary);
+    const json = JSON.stringify({
+      ...r,
+      dataset: 'synthetic_gold',
+      provider: 'mock',
+      aiMode: 'mock',
+      pipelineVersion: 'v0.1.0',
+    });
+    const parsed = await parseEvalReport(json);
+    expect(parsed.metrics.cases).toBe(cases.length);
+    expect(parsed.metrics.reportSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const tampered = JSON.parse(json) as { summary: { hallucinatedRows: number } };
+    tampered.summary.hallucinatedRows = 99;
+    await expect(parseEvalReport(JSON.stringify(tampered))).rejects.toThrow(/do not match/);
+    await expect(parseEvalReport('{bad json')).rejects.toThrow(/invalid JSON/);
   });
 });

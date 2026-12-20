@@ -6,7 +6,10 @@ import type { AuthenticatedContext } from '@clinic-os/station/auth';
 import { evalRunSummary } from './admin-routes';
 import { createApp } from './index';
 
-function sessionFor(overrides: Partial<AuthenticatedContext['user']> = {}): AuthenticatedContext {
+function sessionFor(
+  overrides: Partial<AuthenticatedContext['user']> = {},
+  totpVerifiedAt: string | null = new Date().toISOString(),
+): AuthenticatedContext {
   return {
     user: {
       id: '00000000-0000-4000-8000-000000000100',
@@ -19,6 +22,7 @@ function sessionFor(overrides: Partial<AuthenticatedContext['user']> = {}): Auth
     memberships: [],
     activeClinicId: null,
     activeRole: null,
+    totp_verified_at: totpVerifiedAt,
   };
 }
 
@@ -55,6 +59,22 @@ describe('admin routes unit tests (T-010)', () => {
     const rNoTotp = await noTotpAdminApp.request('/api/admin/clinics');
     expect(rNoTotp.status).toBe(403);
     expect(await rNoTotp.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+
+    const staleTotpAdminApp = createApp({
+      auth: (async (c, next) => {
+        (c as unknown as { set: (k: string, v: unknown) => void }).set(
+          'session',
+          sessionFor(
+            { is_super_admin: true, two_factor_enabled: true },
+            new Date(Date.now() - 13 * 60 * 60 * 1000).toISOString(),
+          ),
+        );
+        await next();
+      }) as MiddlewareHandler<DockEnv>,
+    });
+    const rStale = await staleTotpAdminApp.request('/api/admin/clinics');
+    expect(rStale.status).toBe(403);
+    expect(await rStale.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
   });
 
   it('evaluates T-021 scribe gate rules deterministically', () => {
@@ -70,12 +90,14 @@ describe('admin routes unit tests (T-010)', () => {
       predicted_rows: 25,
       hallucinated_rows: 0,
       pipeline_version: 'v1.0.0',
+      report_sha256: 'a'.repeat(64),
       recorded_at: '2026-12-20T09:00:00Z',
     };
     const pass = evalRunSummary(base);
     expect(pass.passes_gate).toBe(true);
     expect(pass.f1).toBeCloseTo(0.96, 2);
 
+    expect(evalRunSummary({ ...base, report_sha256: null }).passes_gate).toBe(false);
     expect(evalRunSummary({ ...base, hallucinated_rows: 1 }).passes_gate).toBe(false);
     expect(evalRunSummary({ ...base, dataset: 'synthetic_gold' }).passes_gate).toBe(false);
     expect(evalRunSummary({ ...base, ai_mode: 'dev_synthetic' }).passes_gate).toBe(false);

@@ -53,6 +53,7 @@ export const sessions = pgTable('sessions', {
   expires_at: tz('expires_at').notNull(),
   ip_address: text('ip_address'),
   user_agent: text('user_agent'),
+  totp_verified_at: tz('totp_verified_at'),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -292,6 +293,7 @@ export const scribeEvalRuns = pgTable('scribe_eval_runs', {
   predicted_rows: integer('predicted_rows').notNull(),
   hallucinated_rows: integer('hallucinated_rows').notNull(),
   pipeline_version: text('pipeline_version').notNull(),
+  report_sha256: text('report_sha256'),
   recorded_by: uuid('recorded_by').references(() => users.id),
   recorded_at: tz('recorded_at').notNull().defaultNow(),
 });

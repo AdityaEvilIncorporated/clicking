@@ -6,8 +6,10 @@ import type { Tx } from '@clinic-os/db/client';
 import { matchDrug, type DrugMatch } from '@clinic-os/db/drugs';
 import { sql } from 'drizzle-orm';
 import {
+  parseEvalReport,
   scribeGateDecision,
   type ConsultScribeMode,
+  type EvalDataset,
   type EvalRunMetrics,
   type GateDecision,
   type GateReason,
@@ -127,6 +129,7 @@ interface RunRow extends Record<string, unknown> {
   fn: number;
   predicted_rows: number;
   hallucinated_rows: number;
+  report_sha256: string | null;
 }
 
 const toMetrics = (r: RunRow): EvalRunMetrics => ({
@@ -139,33 +142,46 @@ const toMetrics = (r: RunRow): EvalRunMetrics => ({
   fn: r.fn,
   predictedRows: r.predicted_rows,
   hallucinatedRows: r.hallucinated_rows,
+  reportSha256: r.report_sha256,
 });
 
 /**
- * Records an eval run (counts only). On the control plane as a super admin (clinic_app, admin
- * portal) or the migration owner (CLI). A failing run switches the clinic's scribe off (trigger).
+ * Records an eval run strictly from `pnpm evals --json` report output (no hand-typed metrics
+ * path). Stores the SHA-256 of the report JSON; control triggers enforce `recorded_at` and turn
+ * the scribe off automatically if the run fails.
  */
 export async function recordScribeEvalRun(
   tx: Tx,
   input: {
     clinicId: string;
-    metrics: EvalRunMetrics;
-    pipelineVersion: string;
+    reportJson: string;
+    dataset?: EvalDataset;
+    pipelineVersion?: string;
     recordedBy: string | null;
   },
-): Promise<{ id: string }> {
-  const m = input.metrics;
+): Promise<{ id: string; reportSha256: string }> {
+  let parsed: Awaited<ReturnType<typeof parseEvalReport>>;
+  try {
+    parsed = await parseEvalReport(input.reportJson, {
+      ...(input.dataset ? { dataset: input.dataset } : {}),
+      ...(input.pipelineVersion ? { pipelineVersion: input.pipelineVersion } : {}),
+    });
+  } catch {
+    throw new ScribeGateError('failed');
+  }
+  const m = parsed.metrics;
   try {
     const rows = (await tx.execute<{ id: string } & Record<string, unknown>>(sql`
       INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
-                                    predicted_rows, hallucinated_rows, pipeline_version, recorded_by)
+                                    predicted_rows, hallucinated_rows, pipeline_version,
+                                    report_sha256, recorded_by)
       VALUES (${input.clinicId}::uuid, ${m.dataset}, ${m.provider}, ${m.aiMode}, ${m.cases},
               ${m.tp}, ${m.fp}, ${m.fn}, ${m.predictedRows}, ${m.hallucinatedRows},
-              ${input.pipelineVersion}, ${input.recordedBy}::uuid)
+              ${parsed.pipelineVersion}, ${m.reportSha256}, ${input.recordedBy}::uuid)
       RETURNING id`)) as unknown as { id: string }[];
     const id = rows[0]?.id;
     if (!id) throw new ScribeGateError('failed');
-    return { id };
+    return { id, reportSha256: m.reportSha256 };
   } catch (err) {
     if (err instanceof ScribeGateError) throw err;
     throw new ScribeGateError(sqlState(err) === '42501' ? 'denied' : 'failed');
@@ -174,7 +190,8 @@ export async function recordScribeEvalRun(
 
 async function latestRun(tx: Tx, clinicId: string): Promise<RunRow | null> {
   const rows = (await tx.execute<RunRow>(sql`
-    SELECT id, dataset, provider, ai_mode, cases, tp, fp, fn, predicted_rows, hallucinated_rows
+    SELECT id, dataset, provider, ai_mode, cases, tp, fp, fn, predicted_rows,
+           hallucinated_rows, report_sha256
       FROM scribe_eval_runs WHERE clinic_id = ${clinicId}::uuid
      ORDER BY recorded_at DESC, id DESC LIMIT 1`)) as unknown as RunRow[];
   return rows[0] ?? null;
