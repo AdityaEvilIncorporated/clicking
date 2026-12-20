@@ -124,6 +124,14 @@ const PATIENT_TABLES: TableCase[] = [
     }),
     touch: 'use_count',
   },
+  {
+    table: 'clinic_settings',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'practice_type'],
+      vals: [x.b.clinicId, 'polyclinic'],
+    }),
+    touch: 'practice_type',
+  },
 ];
 
 /** Control-plane tables with a clinic_id (D-024). */

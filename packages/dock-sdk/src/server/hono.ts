@@ -1,5 +1,5 @@
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
-import type { DockManifest, Entitlement } from '@clinic-os/schemas';
+import type { DockManifest, Entitlement, Role } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ClinicContext, EntitlementSource } from '../entitlements';
@@ -14,6 +14,8 @@ import { meterStatus } from '../entitlements';
 export interface DockVariables {
   /** Set by the auth middleware (T-009). Absent = not signed in / no clinic selected. */
   clinic?: ClinicContext;
+  /** The caller's role in that clinic, from the verified session (T-009). */
+  role?: Role;
   /** Set by requireDock() for the rest of the request. */
   entitlement?: Entitlement;
   /** The entitlement source, set by the station when it mounts dock routers. */
@@ -37,7 +39,8 @@ export interface DockEnv {
 }
 
 /** Error bodies carry codes only, never clinic or patient data. */
-export type DockErrorCode = 'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted';
+export type DockErrorCode =
+  'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted' | 'role_not_allowed';
 
 /**
  * 401 without a clinic context, 403 when the clinic lacks the dock. Stores the entitlement in
@@ -97,6 +100,21 @@ export interface DockApi {
   manifest: DockManifest;
   /** Builds the dock's routes. Paths are relative to /api/d/<dock>. */
   build: (router: Hono<DockEnv>) => void;
+}
+
+/**
+ * 403 unless the verified session's role in the clinic is one of `roles` (T-009). Use after
+ * requireDock(), e.g. `router.post('/check-in', requireRole('receptionist', 'owner'), …)`.
+ */
+export function requireRole(...roles: Role[]) {
+  return createMiddleware<DockEnv>(async (c, next) => {
+    const role = c.get('role');
+    if (!c.get('clinic') || !role)
+      return c.json({ error: 'unauthenticated' satisfies DockErrorCode }, 401);
+    if (!roles.includes(role))
+      return c.json({ error: 'role_not_allowed' satisfies DockErrorCode }, 403);
+    await next();
+  });
 }
 
 /** Declares a dock API. `requireDock()` is applied by the station on mount, not by the dock. */

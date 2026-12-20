@@ -104,6 +104,7 @@ export function openStack(): Stack {
 export {
   BYO_APP_URL,
   CONTROL_APP_URL,
+  CONTROL_AUTH_URL,
   CONTROL_SYNC_URL,
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
@@ -236,6 +237,8 @@ export async function makeClinic(
           VALUES (${c.drugId}, ${c.clinicId}, ${`Testbrand ${tag}`}, 'testamol', 'custom')`;
   await p`INSERT INTO doctor_formulary (clinic_id, doctor_id, drug_id, use_count)
           VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
+  await p`INSERT INTO clinic_settings (clinic_id, practice_type, phone)
+          VALUES (${c.clinicId}, 'solo', ${`+9180000${String(90000 + n).slice(-5)}`})`;
   return c;
 }
 
