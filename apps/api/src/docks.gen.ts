@@ -7,12 +7,15 @@ import { manifest as d1m, settings as d1s } from '@clinic-os/dock-fee-tally/mani
 import { api as d1a, subscriptions as d1e } from '@clinic-os/dock-fee-tally/api';
 import { manifest as d2m, settings as d2s } from '@clinic-os/dock-hello-dock/manifest';
 import { api as d2a, subscriptions as d2e } from '@clinic-os/dock-hello-dock/api';
-import { manifest as d3m, settings as d3s } from '@clinic-os/dock-reception-queue/manifest';
-import { api as d3a, subscriptions as d3e } from '@clinic-os/dock-reception-queue/api';
+import { manifest as d3m, settings as d3s } from '@clinic-os/dock-quick-dictate/manifest';
+import { api as d3a, subscriptions as d3e } from '@clinic-os/dock-quick-dictate/api';
+import { manifest as d4m, settings as d4s } from '@clinic-os/dock-reception-queue/manifest';
+import { api as d4a, subscriptions as d4e } from '@clinic-os/dock-reception-queue/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
   { manifest: d1m, settings: d1s, api: d1a, subscriptions: d1e },
   { manifest: d2m, settings: d2s, api: d2a, subscriptions: d2e },
   { manifest: d3m, settings: d3s, api: d3a, subscriptions: d3e },
+  { manifest: d4m, settings: d4s, api: d4a, subscriptions: d4e },
 ];

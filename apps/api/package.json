@@ -13,6 +13,7 @@
     "@clinic-os/dock-ambient-scribe": "workspace:*",
     "@clinic-os/dock-fee-tally": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-quick-dictate": "workspace:*",
     "@clinic-os/dock-reception-queue": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
     "@clinic-os/safety": "workspace:*",
