@@ -42,3 +42,4 @@
 2026-12-20 07:12 IST | HQ | — | handback request to AGY (lease valid until 07:13 IST)
 2026-12-20 09:02 IST | HQ | — | took expired lease from AGY (D-029)
 2026-12-20 07:25 IST | CC | T-019 | PR opened: AI residency guard (AI_MODE, India-only providers, egress allowlist)
+2026-12-20 07:47 IST | CC | T-018 | control plane + per-clinic patient DB router: two migration sets, mirrors + signed refresh, AES-GCM BYO URLs, onboarding, hardening; gates green

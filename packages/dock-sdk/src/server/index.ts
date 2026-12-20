@@ -10,6 +10,7 @@ export {
   createDockRouter,
   defineDockApi,
   requireDock,
+  type ClinicTxRunner,
   type DockApi,
   type DockEnv,
   type DockErrorCode,

@@ -1,17 +1,26 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { APP_URL, buildWorld, ownerSql, type World } from '@clinic-os/db/testing';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  type World,
+} from '@clinic-os/db/testing';
 
 /*
  * T-015: postgres.js over Workers TCP sockets keeps the RLS contract (D-012, D-014).
  * Starts the test-only probe Worker (test/probe) in workerd via `wrangler dev`, pointed at the
- * throwaway clinic_os_test database as clinic_app, and checks withClinic inside the Worker.
+ * throwaway test databases as clinic_app, and checks withClinic inside the Worker. T-018: the
+ * Worker gets the control plane + the shared patient DB; clinic B lives on its own (BYO) patient
+ * DB, reached only through its encrypted URL, decrypted inside workerd.
  */
 const apiDir = fileURLToPath(new URL('..', import.meta.url));
 const PORT = 8799;
 const base = `http://127.0.0.1:${PORT}`;
-const owner = ownerSql();
+const s = openStack();
 let w: World;
 let worker: ChildProcess | undefined;
 let workerLog = '';
@@ -32,7 +41,7 @@ async function waitForWorker(timeoutMs: number): Promise<void> {
 }
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s, { b: 'byo' });
   worker = spawn(
     'pnpm',
     [
@@ -46,7 +55,11 @@ beforeAll(async () => {
       '--port',
       String(PORT),
       '--var',
-      `DATABASE_URL:${APP_URL}`,
+      `CONTROL_DATABASE_URL:${CONTROL_APP_URL}`,
+      '--var',
+      `DEFAULT_PATIENT_DATABASE_URL:${PATIENT_APP_URL}`,
+      '--var',
+      `CLINIC_DB_ENCRYPTION_KEY:${DEV_CLINIC_DB_ENCRYPTION_KEY}`,
     ],
     {
       cwd: apiDir,
@@ -64,7 +77,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   worker?.kill('SIGTERM');
-  await owner.end();
+  await s.end();
 });
 
 interface ProbeResult {
@@ -72,6 +85,8 @@ interface ProbeResult {
   ownCount: number;
   foreignCount: number;
   otherClinicCount: number;
+  routerRefusal: string;
+  database: string | null;
   afterCount: number;
   clinicSettingAfter: string | null;
   role: string | null;
@@ -98,15 +113,17 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
     expect(r.role).toBe('clinic_app');
     expect(r.ownCount).toBeGreaterThan(0);
     expect(r.ownClinicIds).toEqual([w.a.clinicId]);
+    expect(r.database).toBe('clinic_os_test_patient');
     expect(r.foreignCount).toBe(0);
-    // Not a member of clinic b: nothing, rather than b's rows.
+    // Not a member of clinic b: nothing, rather than b's rows; the router refuses up front.
     expect(r.otherClinicCount).toBe(0);
+    expect(r.routerRefusal).toBe('not_a_member');
     // SET LOCAL died with each transaction on the same connection.
     expect(r.afterCount).toBe(0);
     expect(r.clinicSettingAfter ?? '').toBe('');
   });
 
-  it('the other clinic sees only its own rows through the same Worker', async () => {
+  it('the other clinic (own BYO patient DB) sees only its own rows through the same Worker', async () => {
     const r = await probe({
       user: w.b.doctorId,
       clinic: w.b.clinicId,
@@ -114,6 +131,7 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
       foreignPatient: w.a.patientId,
     });
     expect(r.ownClinicIds).toEqual([w.b.clinicId]);
+    expect(r.database).toBe('clinic_os_test_byo');
     expect(r.foreignCount).toBe(0);
     expect(r.otherClinicCount).toBe(0);
   });
@@ -128,13 +146,17 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(403);
-    await owner`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
-                VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
+    await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+                    VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
+    // No refreshMirror here on purpose: the request's freshness check must pick up the change.
     const listOn = await fetch(`${base}/app/api/docks`, as(w.a.ownerId, w.a.clinicId));
     expect(((await listOn.json()) as { enabled: string[] }).enabled).toEqual(['hello-dock']);
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(200);
+    // The dock's own table is readable through the router (patient DB mirror is now fresh).
+    const items = await fetch(`${base}/app/api/d/hello-dock/items`, as(w.a.ownerId, w.a.clinicId));
+    expect(items.status).toBe(200);
     // Clinic B is still locked out, and a forged context (not a member of A) gets nothing.
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.b.ownerId, w.b.clinicId))).status,

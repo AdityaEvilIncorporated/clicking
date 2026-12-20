@@ -18,8 +18,19 @@ export interface DockVariables {
   entitlement?: Entitlement;
   /** The entitlement source, set by the station when it mounts dock routers. */
   entitlements?: EntitlementSource;
-  /** Database handle (connected as clinic_app), set by the station. Use clinicTx(). */
+  /**
+   * The clinic's patient DB (D-024, T-018), set by the station: the router from
+   * @clinic-os/db/router (membership + mirror freshness check, then withClinic on that clinic's
+   * own patient DB). Use clinicTx().
+   */
+  clinicDb?: ClinicTxRunner;
+  /** A single patient DB handle (connected as clinic_app). Tests only; clinicDb wins. */
   db?: Db;
+}
+
+/** What clinicTx needs from the per-clinic DB router (ClinicDbRouter satisfies it). */
+export interface ClinicTxRunner {
+  withClinic<T>(ctx: ClinicContext, fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 export interface DockEnv {
   Variables: DockVariables;
@@ -106,9 +117,11 @@ export function createDockRouter(api: DockApi, source?: EntitlementSource): Hono
  * under RLS and dk_<dock>_* rows are only visible while has_dock() is true.
  */
 export async function clinicTx<T>(c: Context<DockEnv>, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  const db = c.get('db');
   const ctx = c.get('clinic');
   if (!ctx) throw new Error('clinicTx: no clinic context (requireDock must run first)');
+  const router = c.get('clinicDb');
+  if (router) return router.withClinic(ctx, fn);
+  const db = c.get('db');
   if (!db) throw new Error('clinicTx: the station did not provide a database');
   return withClinic(db, ctx, fn);
 }

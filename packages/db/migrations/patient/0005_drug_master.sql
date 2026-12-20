@@ -1,4 +1,4 @@
--- T-008 · 0005: drug master pipeline (docs/05): salts, brand ingredients, matcher keys,
+-- T-008 · patient 0005 (T-018: patient DB, unchanged except the mirror references): drug master pipeline (docs/05): salts, brand ingredients, matcher keys,
 -- doctor_formulary, and the curated rule tables the deterministic safety checks read (D-015).
 --
 -- Global master rows (clinic_id NULL) come from the importer (tools/drug-import) run as the
@@ -96,8 +96,10 @@ CREATE INDEX alias_phonetics_alias_key_idx ON alias_phonetics (alias_key);
 
 CREATE TABLE doctor_formulary (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id     uuid NOT NULL REFERENCES clinics (id),
-  doctor_id     uuid NOT NULL REFERENCES users (id),
+  clinic_id     uuid NOT NULL REFERENCES clinic_mirror (clinic_id),
+  -- A user id from the control plane (no cross-DB foreign key); the policy below keeps it to
+  -- the clinic's active member doctors.
+  doctor_id     uuid NOT NULL,
   drug_id       uuid NOT NULL REFERENCES drugs_master (id) ON DELETE CASCADE,
   use_count     integer NOT NULL DEFAULT 0 CHECK (use_count >= 0),
   last_used_at  timestamptz,
@@ -112,14 +114,13 @@ DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['salts', 'allergy_groups', 'doctor_formulary'] LOOP
-    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
-    EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format('REVOKE ALL ON public.%I FROM PUBLIC', t);
+    PERFORM app.force_rls(format('public.%I', t)::regclass);
   END LOOP;
 END
 $$;
 
--- Global reference data: any signed-in user reads, only a super admin writes.
+-- Global reference data: any signed-in user reads; the importer writes as the migration owner
+-- (is_super_admin() is false in a patient DB, T-018).
 GRANT SELECT, INSERT, UPDATE, DELETE ON salts, allergy_groups TO clinic_app;
 DO $$
 DECLARE t text;
@@ -134,6 +135,19 @@ BEGIN
 END
 $$;
 
+-- The current clinic's active members (from the mirror), for write checks. clinic_app can't read
+-- clinic_members_cache directly.
+CREATE FUNCTION app.current_clinic_members() RETURNS TABLE (user_id uuid, role text)
+LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
+SET search_path = pg_catalog
+AS $$
+  SELECT m.user_id, m.role FROM public.clinic_members_cache m
+   WHERE m.clinic_id = app.current_clinic_id()
+$$;
+ALTER FUNCTION app.current_clinic_members() OWNER TO clinic_security;
+REVOKE ALL ON FUNCTION app.current_clinic_members() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.current_clinic_members() TO clinic_app;
+
 -- Clinic-scoped. On write, the drug must be one the clinic can see (global or its own custom
 -- brand; the subquery runs under the caller's RLS) and the doctor an active member of the clinic.
 -- Without these, a foreign key alone would let Clinic A point at Clinic B's custom brand id.
@@ -144,7 +158,6 @@ CREATE POLICY clinic_isolation ON doctor_formulary FOR ALL TO clinic_app
     clinic_id = app.current_clinic_id()
     AND drug_id IN (SELECT d.id FROM drugs_master d)
     AND doctor_id IN (
-      SELECT m.user_id FROM clinic_memberships m
-       WHERE m.clinic_id = app.current_clinic_id() AND m.active
+      SELECT m.user_id FROM app.current_clinic_members() m
     )
   );

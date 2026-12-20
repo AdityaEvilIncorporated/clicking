@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./testing": "./test/world.ts",
     "./client": "./src/client.ts",
-    "./schema": "./src/schema.ts"
+    "./schema": "./src/schema.ts",
+    "./router": "./src/router.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

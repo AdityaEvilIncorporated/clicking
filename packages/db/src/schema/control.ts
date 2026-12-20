@@ -1,0 +1,253 @@
+// Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
+// ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
+import { DockTierSchema, RoleSchema } from '@clinic-os/schemas';
+import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, uuid, date } from 'drizzle-orm/pg-core';
+import {
+  createdAt,
+  DATA_REGIONS,
+  DOCK_REQUEST_STATUSES,
+  id,
+  OVERRIDE_SOURCES,
+  SUBSCRIPTION_STATUSES,
+  tz,
+  updatedAt,
+  values,
+} from './shared';
+
+const clinicId = () =>
+  uuid('clinic_id')
+    .notNull()
+    .references(() => clinics.id);
+
+// ───────────── Better Auth ─────────────
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  email_verified: boolean('email_verified').notNull().default(false),
+  full_name: text('full_name').notNull(),
+  image: text('image'),
+  is_super_admin: boolean('is_super_admin').notNull().default(false),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const sessions = pgTable('sessions', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  expires_at: tz('expires_at').notNull(),
+  ip_address: text('ip_address'),
+  user_agent: text('user_agent'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const accounts = pgTable('accounts', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  account_id: text('account_id').notNull(),
+  provider_id: text('provider_id').notNull(),
+  access_token: text('access_token'),
+  refresh_token: text('refresh_token'),
+  id_token: text('id_token'),
+  access_token_expires_at: tz('access_token_expires_at'),
+  refresh_token_expires_at: tz('refresh_token_expires_at'),
+  scope: text('scope'),
+  password: text('password'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const verifications = pgTable('verifications', {
+  id: id(),
+  identifier: text('identifier').notNull(),
+  value: text('value').notNull(),
+  expires_at: tz('expires_at').notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+// ───────────── Clinics and memberships ─────────────
+
+export const clinics = pgTable('clinics', {
+  id: id(),
+  name: text('name').notNull(),
+  slug: text('slug').notNull().unique(),
+  city: text('city'),
+  state: text('state'),
+  timezone: text('timezone', { enum: ['Asia/Kolkata'] })
+    .notNull()
+    .default('Asia/Kolkata'),
+  data_region: text('data_region', { enum: DATA_REGIONS }).notNull(),
+  created_at: createdAt(),
+  /** AES-256-GCM ciphertext of a BYO patient DB's clinic_app URL (src/crypto.ts). NULL = shared DB. */
+  patient_db_url_enc: text('patient_db_url_enc'),
+  patient_db_region_note: text('patient_db_region_note'),
+  patient_db_verified_at: tz('patient_db_verified_at'),
+});
+
+export const clinicMemberships = pgTable('clinic_memberships', {
+  id: id(),
+  clinic_id: clinicId(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  role: text('role', { enum: values(RoleSchema.options) }).notNull(),
+  doctor_profile: jsonb('doctor_profile'),
+  active: boolean('active').notNull().default(true),
+  created_at: createdAt(),
+});
+
+// ───────────── Docks and entitlements ─────────────
+
+export const docks = pgTable('docks', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  tier: text('tier', { enum: values(DockTierSchema.options) }).notNull(),
+  description: text('description').notNull(),
+  created_at: createdAt(),
+});
+
+export const dockVersions = pgTable('dock_versions', {
+  id: id(),
+  dock_id: text('dock_id')
+    .notNull()
+    .references(() => docks.id),
+  version: text('version').notNull(),
+  manifest: jsonb('manifest').notNull(),
+  released_at: tz('released_at').notNull().defaultNow(),
+});
+
+export const plans = pgTable('plans', {
+  id: id(),
+  key: text('key').notNull().unique(),
+  name: text('name').notNull(),
+  monthly_price_paise: integer('monthly_price_paise').notNull(),
+  active: boolean('active').notNull().default(true),
+  created_at: createdAt(),
+});
+
+export const planDocks = pgTable(
+  'plan_docks',
+  {
+    plan_id: uuid('plan_id')
+      .notNull()
+      .references(() => plans.id, { onDelete: 'cascade' }),
+    dock_id: text('dock_id')
+      .notNull()
+      .references(() => docks.id),
+    meter_limits: jsonb('meter_limits')
+      .$type<Record<string, number | null>>()
+      .notNull()
+      .default({}),
+  },
+  (t) => [primaryKey({ columns: [t.plan_id, t.dock_id] })],
+);
+
+export const clinicSubscriptions = pgTable('clinic_subscriptions', {
+  id: id(),
+  clinic_id: clinicId(),
+  plan_id: uuid('plan_id')
+    .notNull()
+    .references(() => plans.id),
+  status: text('status', { enum: SUBSCRIPTION_STATUSES }).notNull(),
+  starts_at: tz('starts_at').notNull().defaultNow(),
+  ends_at: tz('ends_at'),
+  created_at: createdAt(),
+});
+
+export const clinicDockOverrides = pgTable(
+  'clinic_dock_overrides',
+  {
+    clinic_id: clinicId(),
+    dock_id: text('dock_id')
+      .notNull()
+      .references(() => docks.id),
+    enabled: boolean('enabled').notNull(),
+    source: text('source', { enum: OVERRIDE_SOURCES }).notNull(),
+    expires_at: tz('expires_at'),
+    reason: text('reason'),
+    created_by: uuid('created_by').references(() => users.id),
+    created_at: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.dock_id] })],
+);
+
+export const dockRequests = pgTable('dock_requests', {
+  id: id(),
+  clinic_id: clinicId(),
+  dock_id: text('dock_id')
+    .notNull()
+    .references(() => docks.id),
+  requested_by: uuid('requested_by')
+    .notNull()
+    .references(() => users.id),
+  note: text('note'),
+  status: text('status', { enum: DOCK_REQUEST_STATUSES }).notNull().default('open'),
+  created_at: createdAt(),
+  resolved_at: tz('resolved_at'),
+});
+
+export const usageMeters = pgTable(
+  'usage_meters',
+  {
+    clinic_id: clinicId(),
+    dock_id: text('dock_id')
+      .notNull()
+      .references(() => docks.id),
+    meter_key: text('meter_key').notNull(),
+    period_start: date('period_start', { mode: 'string' }).notNull(),
+    used: integer('used').notNull().default(0),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.dock_id, t.meter_key, t.period_start] })],
+);
+
+export const featureFlags = pgTable('feature_flags', {
+  id: id(),
+  key: text('key').notNull(),
+  clinic_id: uuid('clinic_id').references(() => clinics.id),
+  enabled: boolean('enabled').notNull().default(false),
+  description: text('description'),
+  created_at: createdAt(),
+});
+
+// ───────────── Patient DB routing + mirror sync queue (control 0004) ─────────────
+
+export const clinicSyncState = pgTable('clinic_sync_state', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  version: bigint('version', { mode: 'number' }).notNull().default(1),
+  synced_version: bigint('synced_version', { mode: 'number' }).notNull().default(0),
+  changed_at: tz('changed_at').notNull().defaultNow(),
+  synced_at: tz('synced_at'),
+  attempts: integer('attempts').notNull().default(0),
+  next_attempt_at: tz('next_attempt_at').notNull().defaultNow(),
+  last_error: text('last_error'),
+});
+
+/** Every control-plane table, keyed by its SQL name (drift and placement tests). */
+export const controlTables = {
+  users,
+  sessions,
+  accounts,
+  verifications,
+  clinics,
+  clinic_memberships: clinicMemberships,
+  docks,
+  dock_versions: dockVersions,
+  plans,
+  plan_docks: planDocks,
+  clinic_subscriptions: clinicSubscriptions,
+  clinic_dock_overrides: clinicDockOverrides,
+  dock_requests: dockRequests,
+  usage_meters: usageMeters,
+  feature_flags: featureFlags,
+  clinic_sync_state: clinicSyncState,
+} as const;

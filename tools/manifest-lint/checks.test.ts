@@ -60,11 +60,34 @@ describe('manifest-lint checks', () => {
   it('fails a migration that alters or writes core tables', () => {
     expect(foreignTableChanges('ALTER TABLE patients ADD COLUMN x int;', 'dk_a_')).toHaveLength(1);
     expect(foreignTableChanges('UPDATE clinics SET name = 1;', 'dk_a_')).toHaveLength(1);
-    expect(foreignTableChanges('CREATE INDEX i ON public.encounters (id);', 'dk_a_')).toHaveLength(1);
+    expect(foreignTableChanges('CREATE INDEX i ON public.encounters (id);', 'dk_a_')).toHaveLength(
+      1,
+    );
     expect(foreignTableChanges('ALTER TABLE dk_a_items ADD COLUMN x int;', 'dk_a_')).toEqual([]);
     expect(foreignInserts("INSERT INTO docks (id) VALUES ('a');", 'dk_a_', 'a')).toEqual([]);
     expect(foreignInserts("INSERT INTO docks (id) VALUES ('b');", 'dk_a_', 'a')).toHaveLength(1);
     expect(foreignInserts('INSERT INTO plan_docks VALUES (1);', 'dk_a_', 'a')).toHaveLength(1);
+  });
+
+  it('keeps the docks catalogue row in db/catalog.sql (control plane), dk_ tables in migrations (T-018)', () => {
+    const catalog = readFileSync(
+      new URL('../../docks/hello-dock/db/catalog.sql', import.meta.url),
+      'utf8',
+    );
+    expect(checkDock({ ...good(), catalog })).toEqual([]);
+    const inMigration = `INSERT INTO docks (id, name, tier, description) VALUES ('hello-dock', 'x', 'shell', 'x');\n${helloSql}`;
+    expect(
+      checkDock({ ...good(), migrations: [{ file: '0001_init.sql', sql: inMigration }] }).join(
+        '\n',
+      ),
+    ).toMatch(/belongs in db\/catalog\.sql/);
+    const bad = checkDock({
+      ...good(),
+      catalog:
+        "INSERT INTO docks (id) VALUES ('other');\nINSERT INTO dk_hello_dock_items (title) VALUES ('x');",
+    }).join('\n');
+    expect(bad).toMatch(/catalog\.sql: .*only its own docks row/);
+    expect(bad).toMatch(/dk_ tables live in patient DBs/);
   });
 
   it('fails a missing isolation test, settings without defaults, and a wrong folder', () => {
@@ -101,8 +124,18 @@ describe('manifest-lint checks', () => {
   });
 
   it('flags duplicate routes and capability providers across docks', () => {
-    const b = { ...manifest, id: 'other-dock', capabilities: { provides: ['x.do'], requires: ['y.do'] } };
-    const c = { ...manifest, id: 'third-dock', routes: [], sidebar: [], capabilities: { provides: ['x.do'], requires: [] } };
+    const b = {
+      ...manifest,
+      id: 'other-dock',
+      capabilities: { provides: ['x.do'], requires: ['y.do'] },
+    };
+    const c = {
+      ...manifest,
+      id: 'third-dock',
+      routes: [],
+      sidebar: [],
+      capabilities: { provides: ['x.do'], requires: [] },
+    };
     const [errs, warns] = checkAcross([manifest, b, c]);
     expect(errs.join('\n')).toMatch(/route \/hello-dock is declared by hello-dock and other-dock/);
     expect(errs.join('\n')).toMatch(/capability x\.do is provided by other-dock and third-dock/);

@@ -12,7 +12,8 @@ const stripSqlComments = (sql: string): string =>
 /** Table names created by a migration (`CREATE TABLE [IF NOT EXISTS] [public.]name`). */
 export function createdTables(sql: string): string[] {
   const out: string[] = [];
-  const re = /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+  const re =
+    /\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi;
   for (const m of stripSqlComments(sql).matchAll(re)) if (m[1]) out.push(m[1].toLowerCase());
   return out;
 }
@@ -84,6 +85,8 @@ export interface DockFacts {
   /** Keys of the dock's exported `subscriptions`, or null if the api module has none. */
   subscriptionTypes: string[] | null;
   migrations: { file: string; sql: string }[];
+  /** db/catalog.sql (control plane, T-018), or null/absent. */
+  catalog?: string | null;
   isolationTest: string | null;
   hasUi: boolean;
 }
@@ -135,7 +138,8 @@ export function checkDock(f: DockFacts): string[] {
   const rls = rlsEnabledTables(allSql);
   for (const t of created) {
     if (!t.startsWith(prefix)) errs.push(`migrations create ${t}: dock tables must be ${prefix}*`);
-    else if (!m.tables.includes(t)) errs.push(`migrations create ${t} but manifest.tables omits it`);
+    else if (!m.tables.includes(t))
+      errs.push(`migrations create ${t} but manifest.tables omits it`);
   }
   for (const t of m.tables) {
     if (!created.has(t)) errs.push(`manifest table ${t} is not created by db/migrations`);
@@ -151,8 +155,26 @@ export function checkDock(f: DockFacts): string[] {
   }
   for (const { file, sql } of f.migrations) {
     if (!/^\d{4}_[a-z0-9_]+\.sql$/.test(file)) errs.push(`migration ${file} must be NNNN_name.sql`);
-    for (const s of foreignTableChanges(sql, prefix)) errs.push(`${file}: touches a non-dock table: ${s}`);
-    for (const s of foreignInserts(sql, prefix, m.id)) errs.push(`${file}: ${s} (only dk_ tables and its own docks row)`);
+    for (const s of foreignTableChanges(sql, prefix))
+      errs.push(`${file}: touches a non-dock table: ${s}`);
+    for (const s of foreignInserts(sql, prefix, m.id))
+      errs.push(`${file}: ${s} (only dk_ tables and its own docks row)`);
+    // Dock migrations run in patient DBs (D-024); the docks catalogue is in the control plane.
+    if (/\binsert\s+into\s+(?:public\.)?docks\b/i.test(sql)) {
+      errs.push(
+        `${file}: the docks catalogue row belongs in db/catalog.sql (control plane), not db/migrations`,
+      );
+    }
+  }
+  if (f.catalog) {
+    if (createdTables(f.catalog).length > 0) errs.push('db/catalog.sql must not create tables');
+    for (const s of foreignInserts(f.catalog, prefix, m.id))
+      errs.push(`db/catalog.sql: ${s} (only its own docks row)`);
+    if (/\binsert\s+into\s+(?:public\.)?dk_/i.test(f.catalog)) {
+      errs.push(
+        'db/catalog.sql: dk_ tables live in patient DBs (use db/migrations or db/seed.sql)',
+      );
+    }
   }
   return errs;
 }

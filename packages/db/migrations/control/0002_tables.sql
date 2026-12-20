@@ -1,8 +1,7 @@
--- T-005 · 0002: Station + entitlement tables (docs/MASTER-PLAN.md §7).
--- Column names and allowed values mirror @clinic-os/schemas exactly; packages/db tests check it.
--- Timestamps are timestamptz (stored UTC, shown IST). Money is integer paise.
--- Cross-table references inside a clinic use composite (clinic_id, id) keys, so a row can never
--- point at another clinic's patient, encounter or user membership.
+-- T-018 · control 0002: control-plane tables (D-024). Moved unchanged from T-005's 0002 (plus the
+-- encrypted BYO patient DB columns on clinics). Zero PHI: no patients, consents, encounters,
+-- prescriptions, audit logs, drug master or dk_* tables here (test: control.db.test.ts).
+-- Timestamps are timestamptz (UTC, shown IST). Money is integer paise.
 
 -- ───────────── Better Auth tables (snake_case; mapped in packages/station/auth, T-009) ─────────────
 
@@ -57,7 +56,7 @@ CREATE TABLE verifications (
 );
 CREATE INDEX verifications_identifier_idx ON verifications (identifier);
 
--- ───────────── Clinics and people ─────────────
+-- ───────────── Clinics and memberships ─────────────
 
 CREATE TABLE clinics (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -68,7 +67,17 @@ CREATE TABLE clinics (
   timezone      text NOT NULL DEFAULT 'Asia/Kolkata' CHECK (timezone = 'Asia/Kolkata'),
   -- India only (AGENTS A1.4, D-009, T-014).
   data_region   text NOT NULL CHECK (data_region IN ('ap-mumbai-1', 'ap-hyderabad-1')),
-  created_at    timestamptz NOT NULL DEFAULT now()
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  -- Bring-your-own patient DB (D-024, T-018). NULL = the shared patient DB
+  -- (DEFAULT_PATIENT_DATABASE_URL). Otherwise the clinic_app URL of the clinic's own Mumbai
+  -- Postgres, AES-256-GCM encrypted under CLINIC_DB_ENCRYPTION_KEY by packages/db/src/crypto.ts
+  -- ('v1.' + base64url(iv | ciphertext | tag), AAD bound to the clinic id). Never plaintext.
+  patient_db_url_enc      text CHECK (patient_db_url_enc IS NULL OR patient_db_url_enc ~ '^v1\.[A-Za-z0-9_-]{40,}$'),
+  -- Where the owner confirmed that DB lives (must be Mumbai, D-019), recorded at onboarding.
+  patient_db_region_note  text CHECK (patient_db_region_note IS NULL OR btrim(patient_db_region_note) <> ''),
+  patient_db_verified_at  timestamptz,
+  CHECK ((patient_db_url_enc IS NULL) = (patient_db_region_note IS NULL)),
+  CHECK ((patient_db_url_enc IS NULL) = (patient_db_verified_at IS NULL))
 );
 
 CREATE TABLE clinic_memberships (
@@ -84,136 +93,6 @@ CREATE TABLE clinic_memberships (
   CHECK ((role = 'doctor') = (doctor_profile IS NOT NULL))
 );
 CREATE INDEX clinic_memberships_user_id_idx ON clinic_memberships (user_id);
-
-CREATE TABLE patients (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id     uuid NOT NULL REFERENCES clinics (id),
-  -- E.164 and NOT unique: families share a phone.
-  phone         text NOT NULL CHECK (phone ~ '^\+[1-9][0-9]{7,14}$'),
-  full_name     text NOT NULL CHECK (btrim(full_name) <> ''),
-  age_years     integer CHECK (age_years BETWEEN 0 AND 130),
-  sex           text CHECK (sex IN ('male', 'female', 'other')),
-  weight_kg     numeric(5, 2) CHECK (weight_kg > 0 AND weight_kg <= 400),
-  abha_number   text CHECK (abha_number ~ '^[0-9]{2}-?[0-9]{4}-?[0-9]{4}-?[0-9]{4}$'),
-  allergies     jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(allergies) = 'array'),
-  created_at    timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (clinic_id, id)
-);
-CREATE INDEX patients_clinic_phone_idx ON patients (clinic_id, phone);
-CREATE INDEX patients_full_name_trgm_idx ON patients USING gin (full_name gin_trgm_ops);
-
-CREATE TABLE consents (
-  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id        uuid NOT NULL REFERENCES clinics (id),
-  patient_id       uuid NOT NULL,
-  purpose          text NOT NULL CHECK (purpose IN ('ambient_recording', 'whatsapp_rx', 'abdm_share')),
-  granted          boolean NOT NULL,
-  notice_version   text NOT NULL CHECK (btrim(notice_version) <> ''),
-  language         text NOT NULL CHECK (language IN ('en', 'hi')),
-  recorded_by      uuid NOT NULL REFERENCES users (id),
-  recorded_at      timestamptz NOT NULL DEFAULT now(),
-  FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id)
-);
-CREATE INDEX consents_patient_idx ON consents (clinic_id, patient_id, purpose, recorded_at DESC);
-
-CREATE TABLE encounters (
-  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id        uuid NOT NULL REFERENCES clinics (id),
-  patient_id       uuid NOT NULL,
-  doctor_id        uuid REFERENCES users (id),
-  token_number     integer NOT NULL CHECK (token_number > 0),
-  status           text NOT NULL CHECK (status IN ('waiting', 'in_consult', 'completed', 'skipped', 'cancelled')),
-  queue_position   integer CHECK (queue_position >= 0),
-  vitals           jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(vitals) = 'object'),
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (clinic_id, id),
-  FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id),
-  CHECK (status = 'waiting' OR queue_position IS NULL),
-  CHECK (status NOT IN ('in_consult', 'completed') OR doctor_id IS NOT NULL)
-);
-CREATE INDEX encounters_queue_idx ON encounters (clinic_id, status, queue_position);
-
-CREATE TABLE prescriptions (
-  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id       uuid NOT NULL REFERENCES clinics (id),
-  encounter_id    uuid NOT NULL,
-  version         integer NOT NULL CHECK (version > 0),
-  status          text NOT NULL CHECK (status IN ('draft', 'approved')),
-  structured_rx   jsonb NOT NULL CHECK (jsonb_typeof(structured_rx) = 'object'),
-  ai_draft_rx     jsonb CHECK (ai_draft_rx IS NULL OR jsonb_typeof(ai_draft_rx) = 'object'),
-  edit_diff       jsonb CHECK (edit_diff IS NULL OR jsonb_typeof(edit_diff) = 'array'),
-  approved_at     timestamptz,
-  approved_by     uuid REFERENCES users (id),
-  created_at      timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (encounter_id, version),
-  FOREIGN KEY (clinic_id, encounter_id) REFERENCES encounters (clinic_id, id),
-  CHECK (
-    (status = 'approved' AND approved_at IS NOT NULL AND approved_by IS NOT NULL)
-    OR (status = 'draft' AND approved_at IS NULL AND approved_by IS NULL)
-  )
-);
-
--- ───────────── Drug master (T-008 fills it; global rows have clinic_id NULL) ─────────────
-
-CREATE TABLE drugs_master (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  -- NULL = global master row; set = that clinic's "Add Custom Brand" row.
-  clinic_id      uuid REFERENCES clinics (id),
-  brand_name     text NOT NULL CHECK (btrim(brand_name) <> ''),
-  generic_salt   text NOT NULL CHECK (btrim(generic_salt) <> ''),
-  strength       text,
-  dosage_form    text,
-  manufacturer   text,
-  schedule       text CHECK (schedule IN ('H', 'H1', 'X')),
-  source         text NOT NULL CHECK (source IN ('cdci', 'snomed_ct_india', 'brand_csv', 'custom')),
-  created_at     timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX drugs_master_brand_trgm_idx ON drugs_master USING gin (brand_name gin_trgm_ops);
-CREATE INDEX drugs_master_salt_trgm_idx ON drugs_master USING gin (generic_salt gin_trgm_ops);
-CREATE INDEX drugs_master_clinic_idx ON drugs_master (clinic_id);
-
-CREATE TABLE alias_phonetics (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  drug_id      uuid NOT NULL REFERENCES drugs_master (id) ON DELETE CASCADE,
-  alias        text NOT NULL CHECK (btrim(alias) <> ''),
-  dmetaphone   text NOT NULL,
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (drug_id, alias)
-);
-CREATE INDEX alias_phonetics_dmetaphone_idx ON alias_phonetics (dmetaphone);
-CREATE INDEX alias_phonetics_alias_trgm_idx ON alias_phonetics USING gin (alias gin_trgm_ops);
-
--- ───────────── Ports: event outbox and audit log ─────────────
-
-CREATE TABLE event_outbox (
-  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  clinic_id         uuid NOT NULL REFERENCES clinics (id),
-  type              text NOT NULL CHECK (type IN ('encounter.created', 'rx.approved', 'invoice.paid')),
-  idempotency_key   text NOT NULL CHECK (length(idempotency_key) BETWEEN 8 AND 200),
-  -- ids only, never names, phones or Rx text (AGENTS A1.3).
-  payload           jsonb NOT NULL CHECK (jsonb_typeof(payload) = 'object'),
-  version           integer NOT NULL DEFAULT 1 CHECK (version = 1),
-  occurred_at       timestamptz NOT NULL DEFAULT now(),
-  published_at      timestamptz,
-  attempts          integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
-  last_error        text,
-  UNIQUE (clinic_id, idempotency_key)
-);
-CREATE INDEX event_outbox_unpublished_idx ON event_outbox (occurred_at) WHERE published_at IS NULL;
-
-CREATE TABLE audit_logs (
-  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  -- NULL only for platform (super admin) actions.
-  clinic_id       uuid REFERENCES clinics (id),
-  actor_user_id   uuid REFERENCES users (id),
-  action          text NOT NULL CHECK (action ~ '^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$'),
-  entity_type     text NOT NULL CHECK (btrim(entity_type) <> ''),
-  entity_id       uuid,
-  -- ids and codes only, no PII (AGENTS A1.3).
-  metadata        jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(metadata) = 'object'),
-  occurred_at     timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX audit_logs_clinic_idx ON audit_logs (clinic_id, occurred_at DESC);
 
 -- ───────────── Docks and entitlements ─────────────
 

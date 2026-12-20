@@ -4,10 +4,11 @@ Loads the global drug master: an NRCeS CDCI / SNOMED CT India-style **salt file*
 map**, and a **brand CSV**. Never scrape 1mg/PharmEasy (AGENTS A1.4, docs/05).
 
 ```bash
-# Synthetic sample files (committed), into the local dev database:
+# Synthetic sample files (committed), into the local dev patient database:
 pnpm --filter @clinic-os/drug-import run import
-# Real files, added later by the owner (DATABASE_URL = migration owner role):
-DATABASE_URL=... pnpm --filter @clinic-os/drug-import run import -- \
+# Real files, added later by the owner, once per patient DB (shared and each BYO; D-024).
+# PATIENT_OWNER_DATABASE_URL = that DB's migration owner role:
+PATIENT_OWNER_DATABASE_URL=... pnpm --filter @clinic-os/drug-import run import -- \
   --salts salts.csv --allergies allergy_groups.csv --brands brands.csv
 ```
 

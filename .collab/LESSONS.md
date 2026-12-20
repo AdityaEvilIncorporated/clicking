@@ -198,3 +198,20 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Store `fetch` as `(input, init) => globalThis.fetch(input, init)`, not `const f = fetch` or `obj.fetch = fetch`: an unbound `fetch` throws "Illegal invocation" on Workers.
 → `RequestInfo` is a DOM-lib type; packages typechecked with only `types: ["node"]` (evals) can't see it. Use `string | URL | Request`.
 → An egress allowlist must also stop redirects: with `redirect: 'follow'` an allowed host can bounce the request elsewhere. The guard sets `redirect: 'manual'` under vertex_mumbai.
+
+### L-042 Migrating as a non-superuser owner (managed Postgres, T-018)
+→ `ALTER FUNCTION … OWNER TO clinic_security` needs the new owner to have CREATE on the function's schema, plus SET on the role (`GRANT clinic_security TO current_user WITH SET TRUE` in PG16). Without them a non-superuser migration fails with "permission denied for schema app" although it worked as superuser.
+→ FORCE RLS applies to the table owner too, so a non-superuser owner can't seed or import under it. Add a `migration_owner` policy `TO current_user` when forcing RLS (`app.force_rls()`), never BYPASSRLS.
+→ Test the way production runs: `pnpm test:db` migrates as `clinic_migrator` (NOSUPERUSER, NOBYPASSRLS, CREATEROLE), not the compose superuser.
+→ `infra/backup/pg-restore-check.sh` finds roles by grepping migrations for `CREATE ROLE <name>`; a `format('CREATE ROLE %I')` loop hides them and the restore fails on a missing role. Spell roles out.
+
+### L-043 drizzle() mutates the postgres.js client you hand it
+→ drizzle-orm's postgres-js driver swaps the client's json/jsonb (and date) serializers for pass-through ones, because Drizzle stringifies itself. A raw `sql.unsafe(text, [object])` on the SAME client afterwards fails with `ERR_INVALID_ARG_TYPE … Received an instance of Object/Array`. It only shows after the first drizzle() call, so tests pass alone and fail in a file.
+→ Give Drizzle its own postgres() client (`createDb()` does), never wrap a raw client that other code also uses (test `Stack.orm()`, db CLI seed).
+
+### L-044 Small traps in the DB split (T-018)
+→ Drizzle wraps driver errors as "Failed query: … params: …": assert on `err.cause.code` (SQLSTATE), and never pass that message on (params can hold secrets or ciphertext).
+→ `has_schema_privilege('anon', 'public', 'USAGE')` is true through PUBLIC on PG15+; check explicit ACL entries (`aclexplode(nspacl)`) to prove a hardening revoke.
+→ Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
+→ `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
+→ TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.

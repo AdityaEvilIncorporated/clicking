@@ -1,4 +1,4 @@
--- T-006 · 0006: event_outbox dispatcher role, retry backoff, and the dispatcher's dock check.
+-- T-006 · patient 0006: event_outbox dispatcher role, retry backoff, and the dispatcher's dock check.
 --
 -- clinic_outbox is the ONLY role the outbox dispatcher (packages/dock-sdk/server) connects as.
 -- It is deliberately narrow:
@@ -52,48 +52,8 @@ CREATE POLICY outbox_dispatch_update ON event_outbox FOR UPDATE TO clinic_outbox
   USING (published_at IS NULL)
   WITH CHECK (true);
 
--- The entitlement rule itself, with no caller guard. Not executable by any login role: only the
--- SECURITY DEFINER wrappers below (owned by clinic_security) call it, so the rule lives in one place.
-CREATE FUNCTION app.dock_enabled(p_clinic_id uuid, p_dock_id text) RETURNS boolean
-LANGUAGE sql STABLE PARALLEL SAFE
-SET search_path = pg_catalog
-AS $$
-  SELECT CASE
-    WHEN p_clinic_id IS NULL OR p_dock_id IS NULL THEN false
-    ELSE coalesce(
-      (SELECT o.enabled
-         FROM public.clinic_dock_overrides o
-        WHERE o.clinic_id = p_clinic_id
-          AND o.dock_id = p_dock_id
-          AND (o.expires_at IS NULL OR o.expires_at > now())),
-      EXISTS (
-        SELECT 1
-          FROM public.clinic_subscriptions s
-          JOIN public.plan_docks pd ON pd.plan_id = s.plan_id
-         WHERE s.clinic_id = p_clinic_id
-           AND pd.dock_id = p_dock_id
-           AND s.status IN ('trialing', 'active')
-           AND s.starts_at <= now()
-           AND (s.ends_at IS NULL OR s.ends_at > now())
-      )
-    )
-  END
-$$;
-ALTER FUNCTION app.dock_enabled(uuid, text) OWNER TO clinic_security;
-REVOKE ALL ON FUNCTION app.dock_enabled(uuid, text) FROM PUBLIC;
-
--- has_dock() keeps its signature, owner, grants and caller guard (0003); only the body now
--- delegates to dock_enabled().
-CREATE OR REPLACE FUNCTION app.has_dock(p_clinic_id uuid, p_dock_id text) RETURNS boolean
-LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
-SET search_path = pg_catalog
-AS $$
-  SELECT CASE
-    WHEN p_clinic_id IS NULL OR p_dock_id IS NULL THEN false
-    WHEN p_clinic_id IS DISTINCT FROM app.current_clinic_id() AND NOT app.is_super_admin() THEN false
-    ELSE app.dock_enabled(p_clinic_id, p_dock_id)
-  END
-$$;
+-- app.dock_enabled() and app.has_dock() are defined in patient 0003 (they read the mirrored
+-- clinic_docks_cache since T-018).
 
 -- The dispatcher's check: was the consumer dock on for the event's clinic? No "current clinic"
 -- guard, because the dispatcher has no user or clinic context. Executable by clinic_outbox only.
@@ -102,5 +62,6 @@ LANGUAGE sql STABLE SECURITY DEFINER PARALLEL SAFE
 SET search_path = pg_catalog
 AS $$ SELECT app.dock_enabled(p_clinic_id, p_dock_id) $$;
 ALTER FUNCTION app.outbox_has_dock(uuid, text) OWNER TO clinic_security;
+GRANT EXECUTE ON FUNCTION app.dock_enabled(uuid, text) TO clinic_security;
 REVOKE ALL ON FUNCTION app.outbox_has_dock(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.outbox_has_dock(uuid, text) TO clinic_outbox;

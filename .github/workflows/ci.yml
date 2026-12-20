@@ -83,28 +83,34 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      - name: Start Postgres + Redis + REST proxy (waits for healthchecks)
+      - name: Start both Postgres servers + Redis + REST proxy (waits for healthchecks)
         run: docker compose -f docker-compose.dev.yml up -d --wait
 
       - name: Check the services are healthy
         run: |
-          for svc in postgres redis redis-rest; do
+          for svc in postgres postgres-patient redis redis-rest; do
             id=$(docker compose -f docker-compose.dev.yml ps -q "$svc")
             state=$(docker inspect -f '{{.State.Health.Status}}' "$id")
             echo "$svc: $state"
             test "$state" = healthy
           done
           docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -tAc 'select version()' | grep 'PostgreSQL 16'
+          docker compose -f docker-compose.dev.yml exec -T postgres-patient psql -U clinic_dev -d clinic_os_patients -tAc 'select version()' | grep 'PostgreSQL 16'
           docker compose -f docker-compose.dev.yml exec -T redis redis-cli ping | grep PONG
 
-      - name: Migrations apply to the dev database (and are idempotent)
+      # D-024 / T-018: control plane on postgres (:5432), shared patient DB on postgres-patient (:5434).
+      - name: Migrations apply to both dev databases (and are idempotent)
         run: |
           pnpm --filter @clinic-os/db run migrate
-          pnpm --filter @clinic-os/db run migrate | grep 'migrations applied: none'
+          out=$(pnpm --filter @clinic-os/db run migrate)
+          echo "$out"
+          echo "$out" | grep -x 'control migrations applied: none'
+          echo "$out" | grep -x 'patient migrations applied: none'
           pnpm --filter @clinic-os/db run seed
 
-      # Recreates the throwaway clinic_os_test database: cross-clinic isolation on every
-      # clinic-scoped table, dk_ table without the dock, app-role escapes, append-only audit_logs.
+      # Recreates the throwaway test databases (control, shared patient, BYO patient) owned by a
+      # non-superuser migrator: cross-clinic isolation on every clinic-scoped table in both
+      # patient DBs, no PHI in the control plane, mirrors, router, app-role escapes, audit log.
       - name: DB tests (RLS isolation, has_dock, audit log, schema drift)
         run: pnpm test:db
 
@@ -117,27 +123,33 @@ jobs:
       # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
       # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
       # a fresh Postgres 16, identical per-table row counts; wrong key / recipient rejected.
-      - name: backup_reader role (D-030) is read-only
+      - name: backup_reader role (D-030) is read-only, on both databases
         run: |
-          psql_dev() { docker compose -f docker-compose.dev.yml exec -T postgres psql -U clinic_dev -d clinic_os_dev -v ON_ERROR_STOP=1 -q "$@"; }
-          psql_dev < infra/backup/create-backup-role.sql
-          psql_dev -c "ALTER ROLE backup_reader PASSWORD 'ci_only_not_secret'"
-          if docker compose -f docker-compose.dev.yml exec -T postgres psql -v ON_ERROR_STOP=1 \
-              "postgres://backup_reader:ci_only_not_secret@127.0.0.1:5432/clinic_os_dev" \
-              -c "INSERT INTO public.schema_migrations (name) VALUES ('should_fail')"; then
-            echo "backup_reader could write"; exit 1
-          fi
+          for target in postgres:clinic_os_dev postgres-patient:clinic_os_patients; do
+            svc=${target%%:*} db=${target#*:}
+            psql_dev() { docker compose -f docker-compose.dev.yml exec -T "$svc" psql -U clinic_dev -d "$db" -v ON_ERROR_STOP=1 -q "$@"; }
+            psql_dev < infra/backup/create-backup-role.sql
+            psql_dev -c "ALTER ROLE backup_reader PASSWORD 'ci_only_not_secret'"
+            if docker compose -f docker-compose.dev.yml exec -T "$svc" psql -v ON_ERROR_STOP=1 \
+                "postgres://backup_reader:ci_only_not_secret@127.0.0.1:5432/$db" \
+                -c "INSERT INTO public.schema_migrations (name) VALUES ('should_fail')"; then
+              echo "backup_reader could write to $db"; exit 1
+            fi
+          done
 
-      - name: Backup → GPG → restore round trip
+      - name: Backup → GPG → restore round trip (control plane and patient DB)
         env:
-          SOURCE_URL: postgres://backup_reader:ci_only_not_secret@127.0.0.1:5432/clinic_os_dev
-          COUNT_URL: postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev
           RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
         run: |
           docker run -d --name pg-scratch -e POSTGRES_PASSWORD=scratch_only_not_secret \
             -p 127.0.0.1:5433:5432 --health-cmd 'pg_isready -U postgres' --health-interval 1s postgres:16.11-alpine
           until [ "$(docker inspect -f '{{.State.Health.Status}}' pg-scratch)" = healthy ]; do sleep 1; done
-          infra/backup/ci-roundtrip.sh
+          for target in 5432/clinic_os_dev 5434/clinic_os_patients; do
+            echo "round trip: $target"
+            SOURCE_URL="postgres://backup_reader:ci_only_not_secret@127.0.0.1:$target" \
+            COUNT_URL="postgres://clinic_dev:dev_only_not_secret@127.0.0.1:$target" \
+              infra/backup/ci-roundtrip.sh
+          done
           docker rm -f pg-scratch
 
       - name: Stop services

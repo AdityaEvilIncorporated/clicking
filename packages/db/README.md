@@ -1,51 +1,67 @@
 # @clinic-os/db
 
-Postgres 16 schema, migrations, RLS and request-context helpers (T-005, D-009, D-012). Vanilla Postgres via `DATABASE_URL` only: no vendor SDKs.
+Postgres 16 schema, migrations, RLS and request-context helpers (T-005, D-009, D-012), split into a **control plane** and **per-clinic patient DBs** (D-024, T-018). Vanilla Postgres URLs only: no vendor SDKs.
+
+## Topology (D-024)
+| Database | Holds | App connects as |
+|---|---|---|
+| Control plane (`CONTROL_DATABASE_URL`) | users, auth tables, clinics, memberships, docks, plans, subscriptions, overrides, usage meters, feature flags, the per-clinic sync queue. **Never PHI** (`test/control.db.test.ts` fails if a PHI table or column appears) | `clinic_app`, `clinic_auth` (Better Auth), `clinic_sync` (mirror sync worker) |
+| Patient DB (`DEFAULT_PATIENT_DATABASE_URL`, or a clinic's own BYO DB) | patients, encounters, prescriptions, consents, audit_logs, event_outbox, drug master, `dk_*` dock tables, and three **mirrors**: `clinic_mirror`, `clinic_docks_cache`, `clinic_members_cache` | `clinic_app`, `clinic_outbox` |
+
+`getClinicDb(clinicId)` (in `src/router.ts`, `createClinicDbRouter`) returns the clinic's patient DB: the default one, or its own when `clinics.patient_db_url_enc` is set. Pools are kept in a bounded LRU (default 8); an evicted pool is closed. `router.withClinic(ctx, fn)` is what request code uses: it checks in the control plane that the user is an active member, refreshes the patient DB's mirrors if they are stale, then runs `withClinic` on the patient DB.
+
+### Why mirrors
+RLS can't join across databases. The patient DB's `app.current_clinic_id()` / `app.has_dock()` keep their signatures but read the mirrors. The control plane bumps `clinic_sync_state.version` in the same transaction as any membership, override, subscription or plan-dock change (triggers). Two paths copy it over:
+- per request: `router.ensureFresh()` compares the control version with the mirror's and refreshes when behind, or when `refresh_after` has passed (the next moment a dock switches on by the clock, e.g. a subscription start);
+- background: `syncPendingClinics()` (role `clinic_sync`) drains the queue with per-clinic backoff.
+
+A refresh is a JSON snapshot (`app.mirror_snapshot`, ids and roles only) **signed with HMAC-SHA256** and applied by `app.apply_clinic_mirror(payload, sig)`, which verifies the signature in SQL with a key the owner installed (`app.install_mirror_key`) and refuses replays. `clinic_app` cannot write the mirrors directly. Per-dock trial expiry is checked against the clock, so an expired trial closes without a refresh.
+
+### Encrypted BYO URLs
+`clinics.patient_db_url_enc` = `v1.` + base64url(12-byte random IV | ciphertext | 16-byte tag), AES-256-GCM with `CLINIC_DB_ENCRYPTION_KEY` (32 bytes, base64), additional data bound to the clinic id. WebCrypto only (`src/crypto.ts`), so the Worker can decrypt. Wrong key, tampering or another clinic's ciphertext fail with a fixed message; the URL and key are never logged. The same key derives (HKDF) the mirror-signing key. `clinic_app` cannot read the column; only a super admin can set it (`app.set_clinic_patient_db`).
+
+### BYO onboarding (`src/onboarding.ts`)
+`onboardByoPatientDb()` connects with the clinic DB's owner URL, requires Postgres ≥ 16 and `pg_trgm`, `fuzzystrmatch`, `pgcrypto`, runs the patient migrations, installs the mirror key, gives `clinic_app` a fresh random password (unless an app URL is given) and checks it is NOSUPERUSER/NOBYPASSRLS, requires an owner-confirmed region note naming Mumbai, then stores the encrypted URL as a super admin. Moving existing rows from the shared DB is a separate manual step.
 
 ## Layout
-- `migrations/NNNN_*.sql`: the source of truth for tables, roles, RLS policies, grants and triggers. Plain SQL, applied in order by `src/migrate.ts` (records them in `public.schema_migrations`, one transaction each, advisory-locked).
-- `src/schema.ts`: Drizzle tables for typed queries. Enum values come from `@clinic-os/schemas`. `test/schema.db.test.ts` fails on any drift from the migrated database; `src/schema.test.ts` fails if a column name or allowed value differs from the Zod contracts.
-- `src/client.ts`: `createDb(url)`, `withClinic(db, { userId, clinicId }, fn)`, `withUser(db, { userId }, fn)`.
-- `src/seed.ts`: synthetic seed (dock catalogue, one plan, two test clinics). No real data, ever.
+- `migrations/control/NNNN_*.sql` and `migrations/patient/NNNN_*.sql`: the source of truth (roles, tables, RLS, grants, triggers). Plain SQL, applied in order by `src/migrate.ts` (`migrateControl`, `migratePatient`), recorded in each DB's `schema_migrations` as `control/…`, `patient/…`, `docks/<id>/…`. One transaction each, advisory-locked.
+- `src/schema/control.ts`, `src/schema/patient.ts`: Drizzle tables per database (`src/schema.ts` re-exports both). `test/schema.db.test.ts` fails on drift from either migrated DB.
+- `src/client.ts`: `createDb(url)`, `withClinic(db, { userId, clinicId }, fn)`, `withUser(db, { userId }, fn)`. Worker code imports `@clinic-os/db/client` and `@clinic-os/db/router`, never the package root (node:fs).
+- `src/seed.ts`: synthetic seed (`seedControl`, `seedPatient`). No real data, ever.
+
+## Managed Postgres readiness
+Everything runs as a **non-superuser owner** with CREATEROLE (Supabase/Aiven style); `pnpm test:db` migrates as `clinic_migrator` (NOSUPERUSER, NOBYPASSRLS) to prove it. `app.force_rls(table)` enables + forces RLS and adds a `migration_owner` policy for the owner, so seeds, the drug importer and dock seeds work under FORCE RLS without BYPASSRLS. Both sets end with a Supabase hardening migration: `anon`/`authenticated` lose every privilege (including default privileges); a no-op where those roles don't exist.
 
 ## Roles
-| Role | Used by | Can |
+| Role | DB | Can |
 |---|---|---|
-| migration owner (`clinic_dev` locally) | `migrate`, `seed` | owns every table. Never used by the API |
-| `clinic_app` | the API | clinic data through RLS only. Not superuser, not owner, NOBYPASSRLS, member of no role |
-| `clinic_auth` | Better Auth (T-009) | `users`, `sessions`, `accounts`, `verifications` only; cannot set `is_super_admin` |
-| `clinic_outbox` | the event_outbox dispatcher (T-006, migration 0006) | `event_outbox` only: SELECT the delivery columns, UPDATE `published_at`/`attempts`/`last_error`/`next_attempt_at` of undelivered rows; `app.outbox_has_dock()`. No INSERT/DELETE, no other table, NOBYPASSRLS |
-| `clinic_security` | nobody logs in | owns the SECURITY DEFINER lookups (`current_clinic_id()`, `has_dock()` …) with SELECT-only policies |
+| migration owner | both | owns every table (via `migration_owner` policies). Never used by the API |
+| `clinic_app` | both | clinic data through RLS only. Not superuser, not owner, NOBYPASSRLS, member of no role. Cannot read `patient_db_url_enc` or write mirrors directly |
+| `clinic_auth` | control | `users`, `sessions`, `accounts`, `verifications` only; cannot set `is_super_admin` |
+| `clinic_sync` | control | the sync queue + `app.mirror_snapshot()` (ids/roles only) |
+| `clinic_outbox` | patient | `event_outbox` delivery columns only (T-006) |
+| `clinic_security` | both | nobody logs in; owns the SECURITY DEFINER helpers |
+| `backup_reader` | both | the one BYPASSRLS role (read-only, D-030, `infra/backup/create-backup-role.sql`) |
 
-Migrations create the roles `NOLOGIN`. Each environment gives `clinic_app`/`clinic_auth` a login and password from its secrets (T-013); locally `pnpm --filter @clinic-os/db dev-roles` sets the placeholder password (loopback databases only).
+Migrations create the roles `NOLOGIN`. Each environment gives them logins from its secrets; locally `pnpm --filter @clinic-os/db dev-roles` sets the placeholder password (loopback databases only).
 
 ## How RLS works
-Every table has RLS enabled and forced. The API runs each request in a transaction via `withClinic`, which calls `set_config('app.user_id', …, true)` and `set_config('app.clinic_id', …, true)` (= `SET LOCAL`, safe behind PgBouncer transaction pooling). Policies use `app.current_clinic_id()`, which returns the clinic only while the user has an **active membership** in it. Missing, empty or malformed settings become NULL and match nothing (deny, never error-open). Super admins see platform tables (docks, plans, subscriptions, overrides, dock requests), never another clinic's patients, encounters or prescriptions.
+Every table has RLS enabled and forced. Each request runs in a transaction via `withClinic`, which sets `app.user_id` / `app.clinic_id` with `set_config(…, true)` (= `SET LOCAL`). Policies use `app.current_clinic_id()`: the clinic only while the user is an **active member** (control: `clinic_memberships`; patient: `clinic_members_cache`). Missing or malformed settings become NULL and match nothing. Super admins see platform tables in the control plane, never another clinic's patient data (the patient DB has no super admin at all).
 
-Append-only: `audit_logs` and `consents` (triggers block UPDATE/DELETE, and TRUNCATE on audit_logs, even for the owner). Approved `prescriptions` versions are frozen, and a CHECK refuses `status = 'approved'` unless every medicine has generic_salt, dose, frequency and duration (D-007).
+Append-only: `audit_logs` and `consents`. Approved `prescriptions` are frozen, and a CHECK refuses `status = 'approved'` unless every medicine has generic_salt, dose, frequency and duration (D-007).
 
 ## Dock tables
-A dock migration creates `dk_<dock_id_with_underscores>_<name>` with `clinic_id uuid NOT NULL`, then:
-```sql
-SELECT app.enable_dock_rls('public.dk_reception_queue_tokens', 'reception-queue');
-```
-That checks the name and column, forces RLS, grants `clinic_app`, and adds the one policy `clinic_id = app.current_clinic_id() AND app.has_dock(clinic_id, '<dock>')`.
-
-Dock migrations live in `docks/<id>/db/migrations/NNNN_*.sql` (generated by `pnpm dock:new`). `migrateAll()` (used by the `migrate` CLI, `pnpm test:db` and infra `scripts/migrate.sh`) applies core migrations first, then each dock's in dock-id order, recorded as `docks/<id>/NNNN_*.sql`, so dock numbering never collides with core. `seed` also runs each dock's `db/seed.sql`.
+Dock migrations (`docks/<id>/db/migrations/NNNN_*.sql`) apply to **patient DBs**; FK `clinic_id` → `clinic_mirror (clinic_id)`, then `SELECT app.enable_dock_rls('public.dk_<dock>_<name>', '<dock>')`. The dock's catalogue row lives in `docks/<id>/db/catalog.sql` and applies to the **control plane** on every migrate (manifest-lint checks both).
 
 ## Commands (from the repo root)
 ```bash
-docker compose -f docker-compose.dev.yml up -d --wait
-pnpm --filter @clinic-os/db migrate     # DATABASE_URL or the local dev URL
-pnpm --filter @clinic-os/db seed        # synthetic only
-pnpm --filter @clinic-os/db dev-roles   # local logins for clinic_app / clinic_auth
-pnpm test:db                            # recreates clinic_os_test, migrates, runs *.db.test.ts
+docker compose -f docker-compose.dev.yml up -d --wait   # control :5432, patient :5434
+pnpm --filter @clinic-os/db migrate     # [all|control|patient]; CONTROL_/PATIENT_OWNER_DATABASE_URL or local dev
+pnpm --filter @clinic-os/db seed        # synthetic only, both DBs
+pnpm --filter @clinic-os/db dev-roles   # local logins for the app roles
+pnpm test:db                            # recreates the test DBs, migrates as a non-superuser, runs *.db.test.ts
 ```
+A non-local patient DB needs `CLINIC_DB_ENCRYPTION_KEY` for `migrate` (mirror key) and `seed`.
 
-## Drug master (T-008, migration 0005)
-- `salts` (NRCeS CDCI-style generics: classes, adult `max_daily_mg`) and `allergy_groups` (allergen → classes/salts): global, read by any signed-in user, written by a super admin or the importer.
-- `drugs_master` rows carry `ingredients` (`[{salt, strength_mg}]`, CHECKed), `drug_classes`, and generated matcher keys `brand_key` (`app.drug_key`) and `brand_phonetic` (`app.drug_phonetic`, Double Metaphone). One brand per clinic (`clinic_id NULL` = global).
-- `alias_phonetics.dmetaphone` must equal `app.drug_phonetic(alias)` (CHECK).
-- `doctor_formulary` is clinic-scoped; writes must point at a drug the clinic can see and an active member doctor.
-- `src/drugs`: `matchDrug` (formulary → exact → pg_trgm → dmetaphone + aliases, composite score, GREEN/AMBER/RED), `addCustomBrand` (owner/doctor only, `source = 'custom'`), `recordFormularyUse`, `loadSafetyRules` + `toSafetyMed` for `@clinic-os/safety`.
-- Data: `pnpm --filter @clinic-os/drug-import run import` (synthetic samples; see tools/drug-import/README.md).
+## Drug master (T-008)
+Lives in each patient DB. `salts`, `allergy_groups`, `drugs_master`, `alias_phonetics` are global (written by the owner/importer); `doctor_formulary` is clinic-scoped. `src/drugs`: `matchDrug`, `addCustomBrand`, `recordFormularyUse`, `loadSafetyRules`. Data: `PATIENT_OWNER_DATABASE_URL=… pnpm --filter @clinic-os/drug-import run import` once per patient DB (tools/drug-import/README.md).

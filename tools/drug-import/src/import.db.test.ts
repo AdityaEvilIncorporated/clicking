@@ -1,8 +1,8 @@
 import { createDb, withClinic } from '@clinic-os/db';
 import { matchDrug } from '@clinic-os/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { APP_URL } from '../../../packages/db/test/env';
-import { buildWorld, ownerSql, type World } from '../../../packages/db/test/world';
+import { PATIENT_APP_URL } from '../../../packages/db/test/env';
+import { buildWorld, openStack, type World } from '../../../packages/db/test/world';
 import { importDrugMaster, readDrugMaster } from './index';
 
 /*
@@ -11,15 +11,17 @@ import { importDrugMaster, readDrugMaster } from './index';
  * RLS. Strengths are test fixtures, not clinical guidance.
  */
 
-const owner = ownerSql();
-const handle = createDb(APP_URL, { max: 1 });
+// The drug master lives in the patient DB (D-024); imported by its migration owner.
+const s = openStack();
+const owner = s.patient;
+const handle = createDb(PATIENT_APP_URL, { max: 1 });
 let w: World;
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
 });
 afterAll(async () => {
-  await Promise.all([owner.end(), handle.sql.end()]);
+  await Promise.all([s.end(), handle.sql.end()]);
 });
 
 const match = (text: string, doctorId?: string) =>

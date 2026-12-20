@@ -2,6 +2,7 @@ import {
   createDockRouter,
   enabledDockIds,
   type DockEnv,
+  type ClinicTxRunner,
   type DockServerModule,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
@@ -18,11 +19,18 @@ import { Hono } from 'hono';
 export interface DockApiOptions {
   docks: readonly DockServerModule[];
   entitlements: EntitlementSource;
-  /** clinic_app database handle for dock handlers (clinicTx). Optional in tests. */
+  /** The per-clinic patient DB router (T-018) for dock handlers (clinicTx). */
+  clinicDb?: ClinicTxRunner;
+  /** A single clinic_app patient DB handle instead of the router. Tests only. */
   db?: Db;
 }
 
-export function createDockApi({ docks, entitlements, db }: DockApiOptions): Hono<DockEnv> {
+export function createDockApi({
+  docks,
+  entitlements,
+  clinicDb,
+  db,
+}: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
   for (const d of docks) {
     if (ids.has(d.manifest.id)) throw new Error(`dock ${d.manifest.id} registered twice`);
@@ -34,6 +42,7 @@ export function createDockApi({ docks, entitlements, db }: DockApiOptions): Hono
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('entitlements', entitlements);
+    if (clinicDb) c.set('clinicDb', clinicDb);
     if (db) c.set('db', db);
     await next();
   });

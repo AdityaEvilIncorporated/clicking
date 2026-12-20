@@ -3,7 +3,8 @@ import type { Sql } from 'postgres';
 /*
  * SYNTHETIC seed data only (AGENTS.md: no real patients, phones or doctors). Names are obviously
  * fake, phones use the +91 90000 00xxx test range, registration numbers are "TEST-". Idempotent:
- * fixed ids + ON CONFLICT DO NOTHING. Run as the migration owner after `migrate`.
+ * fixed ids + ON CONFLICT DO NOTHING. Run as the migration owner after `migrate`: seedControl on
+ * the control plane, seedPatient on the shared patient DB (D-024).
  */
 
 /** Dock catalogue from docs/MASTER-PLAN.md §6. */
@@ -57,7 +58,8 @@ const testDoctorProfile = (n: number) => ({
   signature_url: null,
 });
 
-export async function seed(sql: Sql): Promise<void> {
+/** Control plane: dock catalogue, plan, two clinics, users, memberships, subscriptions. */
+export async function seedControl(sql: Sql): Promise<void> {
   const I = SEED_IDS;
   await sql.begin(async (tx) => {
     for (const d of DOCK_CATALOG) {
@@ -134,7 +136,16 @@ export async function seed(sql: Sql): Promise<void> {
         VALUES (${m.clinic}, ${m.user}, ${m.role}, ${m.profile === null ? null : tx.json(m.profile)})
         ON CONFLICT (clinic_id, user_id) DO NOTHING`;
     }
+  });
+}
 
+/**
+ * Patient DB: three synthetic patients per seed clinic. The clinics must already be registered
+ * there (a mirror refresh, see `cli.ts seed`), because patients.clinic_id references clinic_mirror.
+ */
+export async function seedPatient(sql: Sql): Promise<void> {
+  const I = SEED_IDS;
+  await sql.begin(async (tx) => {
     let n = 0;
     for (const clinic of [I.clinicA, I.clinicB]) {
       for (let i = 1; i <= 3; i += 1) {
