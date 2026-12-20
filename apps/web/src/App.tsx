@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { DockProvider, findDockRoute } from '@clinic-os/dock-sdk/react';
 import { StationShell } from '@clinic-os/station/web';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
+import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { ReceptionPage } from './pages/ReceptionPage';
 import { UiKitPage } from './pages/UiKitPage';
 
 export interface AppProps {
@@ -11,12 +14,28 @@ export interface AppProps {
 }
 
 export function App({ initialPath, enabledDocks }: AppProps = {}) {
-  const pathname =
-    initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  const [pathname, setPathname] = useState<string>(
+    initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
+  );
 
-  if (pathname === '/ui-kit' || pathname.startsWith('/ui-kit/')) {
-    return <UiKitPage />;
-  }
+  useEffect(() => {
+    if (initialPath || typeof window === 'undefined') return;
+    const onPopState = () => setPathname(window.location.pathname);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [initialPath]);
+
+  const navigate = (nextPath: string) => {
+    if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
+    setPathname(nextPath);
+  };
+  const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
+
+  if (is('/ui-kit')) return <UiKitPage />;
+  // a1 (T-009, AGY's screens): sign-in, 3-minute setup, then the reception home.
+  if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
+  if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
+  if (is('/reception')) return <ReceptionPage onNavigate={navigate} />;
 
   if (findDockRoute(webDocks, pathname)) {
     return (
@@ -34,10 +53,20 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
       <p className="font-body text-body-md text-light-on-surface-variant">
         Doctor and reception app
       </p>
-      <div>
+      <div className="flex flex-wrap items-center gap-gutter-sm">
+        <a
+          href="/login"
+          onClick={(e) => {
+            e.preventDefault();
+            navigate('/login');
+          }}
+          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm transition-colors duration-state-change"
+        >
+          Sign in (/login)
+        </a>
         <a
           href="/ui-kit"
-          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm transition-colors duration-state-change"
+          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm transition-colors duration-state-change"
         >
           Open UI Kit (/ui-kit)
         </a>

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   buildWorld,
   CONTROL_APP_URL,
+  CONTROL_AUTH_URL,
   DEV_CLINIC_DB_ENCRYPTION_KEY,
   openStack,
   PATIENT_APP_URL,
@@ -60,6 +61,16 @@ beforeAll(async () => {
       `DEFAULT_PATIENT_DATABASE_URL:${PATIENT_APP_URL}`,
       '--var',
       `CLINIC_DB_ENCRYPTION_KEY:${DEV_CLINIC_DB_ENCRYPTION_KEY}`,
+      '--var',
+      `AUTH_DATABASE_URL:${CONTROL_AUTH_URL}`,
+      '--var',
+      'BETTER_AUTH_SECRET:test-only-secret-not-used-anywhere-else-0123456789',
+      '--var',
+      `BETTER_AUTH_URL:${base}`,
+      '--var',
+      'APP_ENV:test',
+      '--var',
+      'AUTH_OTP_PROVIDER:test',
     ],
     {
       cwd: apiDir,
@@ -182,5 +193,55 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
         foreignPatient: w.b.patientId,
       }),
     ).rejects.toThrow(/userId must be a uuid/);
+  });
+});
+
+describe('T-009 on workerd: Better Auth email OTP, onboarding and the session middleware', () => {
+  const jar = new Map<string, string>();
+  async function call(path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const h: Record<string, string> = { origin: 'http://localhost:5173', ...headers };
+    if (body !== undefined) h['content-type'] = 'application/json';
+    if (jar.size) h.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(`${base}/real${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: h,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    for (const sc of res.headers.getSetCookie()) {
+      const pair = sc.split(';')[0] ?? '';
+      const i = pair.indexOf('=');
+      if (i > 0) jar.set(pair.slice(0, i), pair.slice(i + 1));
+    }
+    const text = await res.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
+    return { status: res.status, body: (text ? JSON.parse(text) : {}) as Record<string, any> };
+  }
+
+  it('signs up with email OTP, onboards, and lands on an empty reception, all inside workerd', async () => {
+    const email = `wk-${Date.now()}@example.test`;
+    expect((await call('/api/me')).status).toBe(401);
+    const sent = await call('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
+    expect(sent.status).toBe(200);
+    const code = await call(`/api/auth/test-otp?recipient=${encodeURIComponent(email)}`);
+    expect(code.status).toBe(200);
+    const signIn = await call('/api/auth/sign-in/email-otp', { email, otp: code.body.otp });
+    expect(signIn.status).toBe(200);
+    const me = await call('/api/me');
+    expect(me.status).toBe(200);
+    expect(me.body.memberships).toEqual([]);
+    const done = await call('/api/onboarding/complete', {
+      clinic_name: 'Test Worker Clinic',
+      data_region: 'ap-mumbai-1',
+      letterhead: { mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 },
+    });
+    expect(done.status).toBe(201);
+    const boot = await call('/api/clinic/bootstrap');
+    expect(boot.status).toBe(200);
+    expect(boot.body).toMatchObject({ role: 'owner', queueCount: 0 });
+    const docksList = await call('/api/docks');
+    expect(docksList.status).toBe(200);
+    // Nothing about the user was logged by the Worker.
+    expect(workerLog).not.toContain(email);
+    expect(workerLog).not.toContain(String(code.body.otp));
   });
 });

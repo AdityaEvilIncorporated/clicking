@@ -118,6 +118,11 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
   r.on(['GET', 'POST'], '/api/auth/*', async (c) => {
     const auth = c.get('betterAuth');
     if (!auth) return fail(c, 503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not available');
+    // No mail transport yet (production until a Mumbai mail API is chosen): say so instead of
+    // letting Better Auth store a code that can never arrive.
+    if (c.req.path.endsWith('/send-verification-otp') && c.get('authConfig')?.otpProvider !== 'test') {
+      return fail(c, 503, 'OTP_NOT_CONFIGURED', 'Sign-in codes cannot be sent yet');
+    }
     try {
       return await auth.handler(c.req.raw);
     } catch (err) {

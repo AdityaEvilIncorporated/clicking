@@ -34,9 +34,7 @@ import type { Env } from './env';
 //      c.var.clinic { userId, clinicId } + c.var.role (@clinic-os/station/auth).
 //   3. auth/onboarding routes, then the dock routes (requireDock + clinicTx via the router).
 
-export interface ApiVariables extends DockVariables, AuthRouteVariables {
-  role?: import('@clinic-os/schemas').Role;
-}
+export interface ApiVariables extends DockVariables, AuthRouteVariables {}
 export interface ApiEnv {
   Bindings: Env;
   Variables: ApiVariables;
@@ -159,12 +157,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   // 4. Docks.
   const dockApp = (
     clinic: DockVariables['clinic'],
+    role: DockVariables['role'],
     entitlements: EntitlementSource,
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
+      if (role) c.set('role', role);
       await next();
     });
     sub.route('/', createDockApi({ docks, entitlements, ...(clinicDb ? { clinicDb } : {}) }));
@@ -173,10 +173,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
 
   app.all('/api/*', async (c) => {
     const clinic = c.get('clinic');
-    if (opts.entitlements) return dockApp(clinic, opts.entitlements).fetch(c.req.raw);
+    const role = c.get('role');
+    if (opts.entitlements) return dockApp(clinic, role, opts.entitlements).fetch(c.req.raw);
     const dbs = c.get('dbs');
-    if (!dbs) return dockApp(clinic, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
-    return dockApp(clinic, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(c.req.raw);
+    if (!dbs) return dockApp(clinic, role, createStaticEntitlements({ enabled: [] })).fetch(c.req.raw);
+    return dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb).fetch(c.req.raw);
   });
   return app;
 }

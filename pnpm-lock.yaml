@@ -149,6 +149,9 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@clinic-os/station':
         specifier: workspace:*
         version: link:../../packages/station
@@ -158,6 +161,9 @@ importers:
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)(postgres@3.4.11))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
       react:
         specifier: 19.3.1
         version: 19.3.1

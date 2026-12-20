@@ -64,6 +64,7 @@ class Browser {
       else this.jar.set(name, value);
     }
     const text = await res.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
     return { status: res.status, body: text ? (JSON.parse(text) as Record<string, any>) : {} };
   }
   has(name: string): boolean {
@@ -243,10 +244,12 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     const boot = await intruder.call('/api/clinic/bootstrap', { headers: { 'x-clinic-id': clinicId } });
     expect(boot.status).toBe(403);
     expect(boot.body.code).toBe('CLINIC_REQUIRED');
-    const forgedCookie = await intruder.call('/api/clinic/bootstrap', {
-      headers: { cookie: `clinic_os_clinic_id=${w.a.clinicId}` },
+    // A clinic it is not a member of, by header: no active clinic, so no clinic context.
+    const forged = await intruder.call('/api/clinic/bootstrap', {
+      headers: { 'x-clinic-id': w.a.clinicId },
     });
-    expect(forgedCookie.status).toBe(401); // the forged cookie header replaced the session cookie
+    expect(forged.status).toBe(403);
+    expect(forged.body.code).toBe('CLINIC_REQUIRED');
   });
 
   it('caps self-onboarding at 3 owned clinics per account', async () => {
@@ -358,7 +361,8 @@ describe('T-009: privacy', () => {
       headers: { 'content-type': 'application/json', origin: 'http://localhost:8787' },
       body: JSON.stringify({ email: `nomail-${randomUUID()}@example.test`, type: 'sign-in' }),
     });
-    expect(send.status).toBeGreaterThanOrEqual(400);
+    expect(send.status).toBe(503);
+    expect(await send.json()).toMatchObject({ code: 'OTP_NOT_CONFIGURED' });
   });
 
   it('refuses AUTH_OTP_PROVIDER=test in production', async () => {

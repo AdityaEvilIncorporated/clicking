@@ -70,3 +70,29 @@ describe('collectSubscribers()', () => {
     ).toThrow(/events\.consumes/);
   });
 });
+
+describe('requireRole (T-009)', () => {
+  it('401 without a session role, 403 for another role, 200 for an allowed one', async () => {
+    const { Hono } = await import('hono');
+    const { requireRole } = await import('./hono');
+    const build = (role?: 'owner' | 'receptionist') => {
+      const app = new Hono<import('./hono').DockEnv>();
+      app.use('*', async (c, next) => {
+        if (role) {
+          c.set('clinic', {
+            userId: '00000000-0000-4000-8000-000000000001',
+            clinicId: '00000000-0000-4000-8000-0000000000c1',
+          });
+          c.set('role', role);
+        }
+        await next();
+      });
+      app.get('/x', requireRole('receptionist', 'owner'), (c) => c.text('ok'));
+      app.get('/doctor-only', requireRole('doctor'), (c) => c.text('ok'));
+      return app;
+    };
+    expect((await build().request('/x')).status).toBe(401);
+    expect((await build('receptionist').request('/x')).status).toBe(200);
+    expect((await build('receptionist').request('/doctor-only')).status).toBe(403);
+  });
+});
