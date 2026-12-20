@@ -1,0 +1,308 @@
+import type { Allergy, DoctorProfile, Role, RxDraft, Sex } from '@clinic-os/schemas';
+import type { LetterheadConfig } from '@clinic-os/station/auth';
+
+export interface PatientSummary {
+  id: string;
+  clinic_id: string;
+  phone: string;
+  full_name: string;
+  age_years: number | null;
+  sex: Sex | null;
+  weight_kg: number | null;
+  abha_number: string | null;
+  allergies: Allergy[];
+  created_at: string;
+  last_visit_at: string | null;
+  family_count: number;
+}
+
+export interface PatientConsentItem {
+  id: string;
+  purpose: 'ambient_recording' | 'whatsapp_rx' | 'abdm_share';
+  granted: boolean;
+  notice_version: string;
+  language: 'en' | 'hi';
+  recorded_at: string;
+}
+
+export interface PatientEncounterItem {
+  id: string;
+  doctor_id: string | null;
+  token_number: number;
+  status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+  vitals: Record<string, string | number | undefined>;
+  created_at: string;
+}
+
+export interface PatientPrescriptionItem {
+  id: string;
+  encounter_id: string;
+  version: number;
+  status: 'draft' | 'approved';
+  structured_rx: RxDraft;
+  approved_at: string | null;
+  approved_by: string | null;
+  created_at: string;
+}
+
+export interface PatientDetailDto {
+  patient: Omit<PatientSummary, 'last_visit_at' | 'family_count'>;
+  familyMembers: {
+    id: string;
+    full_name: string;
+    age_years: number | null;
+    sex: Sex | null;
+  }[];
+  consents: PatientConsentItem[];
+  encounters: PatientEncounterItem[];
+  prescriptions: PatientPrescriptionItem[];
+}
+
+export interface ClinicMemberDto {
+  id: string;
+  user_id: string;
+  role: Role;
+  doctor_profile: DoctorProfile | null;
+  active: boolean;
+  created_at: string;
+  full_name: string;
+  email: string;
+}
+
+export interface ClinicInviteDto {
+  id: string;
+  email: string;
+  full_name: string;
+  role: Role;
+  status: 'pending' | 'accepted' | 'revoked';
+  created_at: string;
+}
+
+export interface SettingsResponseDto {
+  ok: true;
+  role: Role;
+  clinic: {
+    id: string;
+    name: string;
+    slug: string;
+    city: string | null;
+    state: string | null;
+    data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
+  } | null;
+  settings: {
+    practice_type: 'solo' | 'polyclinic' | 'specialty';
+    phone: string | null;
+    letterhead: LetterheadConfig;
+    owner_doctor_profile: DoctorProfile | null;
+    updated_at: string | null;
+  };
+  members: ClinicMemberDto[];
+  invites: ClinicInviteDto[];
+}
+
+export interface AuditLogEntryDto {
+  id: string;
+  actor_user_id: string | null;
+  actor_label: string;
+  actor_role: Role | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  metadata: Record<string, string | number | boolean | null>;
+  occurred_at: string;
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) return {} as T;
+  return JSON.parse(text) as T;
+}
+
+function assertOk<T extends { ok?: boolean; error?: string }>(res: Response, body: T, fallback: string): T {
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || fallback);
+  }
+  return body;
+}
+
+export function resolveSignatureImgSrc(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith('/api/settings/signature')) return url;
+  if (url.startsWith('data:image/')) return url;
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname === '/api/settings/signature') {
+      return `${parsed.pathname}${parsed.search}`;
+    }
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPatients(query = ''): Promise<PatientSummary[]> {
+  const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
+  const res = await fetch(`/api/patients${q}`, { credentials: 'include' });
+  const body = await readJson<{ ok: boolean; error?: string; patients?: PatientSummary[] }>(res);
+  assertOk(res, body, 'Failed to load patients');
+  return body.patients ?? [];
+}
+
+export async function createPatient(payload: {
+  full_name: string;
+  phone: string;
+  age_years: number | null;
+  sex: Sex | null;
+  weight_kg?: number | null;
+  abha_number?: string | null;
+  allergies?: Allergy[];
+}): Promise<PatientSummary> {
+  const res = await fetch('/api/patients', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; patient?: PatientSummary }>(res);
+  assertOk(res, body, 'Could not create patient');
+  if (!body.patient) throw new Error('Patient missing in response');
+  return body.patient;
+}
+
+export async function fetchPatientDetail(id: string): Promise<PatientDetailDto> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}`, { credentials: 'include' });
+  const body = await readJson<(PatientDetailDto & { ok: true }) | { ok: false; error?: string }>(res);
+  assertOk(res, body, 'Failed to load patient chart');
+  return body as PatientDetailDto;
+}
+
+export async function addPatientToQueue(id: string): Promise<{ token_number: number }> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}/queue`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; encounter?: { token_number: number } }>(
+    res,
+  );
+  assertOk(res, body, 'Could not add patient to queue');
+  return body.encounter ?? { token_number: 1 };
+}
+
+export async function exportPatientBundle(id: string): Promise<Record<string, unknown>> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}/export`, {
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; export?: Record<string, unknown> }>(
+    res,
+  );
+  assertOk(res, body, 'Could not export patient record');
+  return body.export ?? {};
+}
+
+export async function deleteOrErasePatient(id: string): Promise<'deleted' | 'erased'> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; mode?: 'deleted' | 'erased' }>(res);
+  assertOk(res, body, 'Could not remove patient data');
+  return body.mode ?? 'erased';
+}
+
+export async function fetchSettings(): Promise<SettingsResponseDto> {
+  const res = await fetch('/api/settings', { credentials: 'include' });
+  const body = await readJson<SettingsResponseDto | { ok: false; error?: string }>(res);
+  assertOk(res, body, 'Failed to load clinic settings');
+  return body as SettingsResponseDto;
+}
+
+export async function saveSettings(payload: {
+  clinic?: { name: string; city: string | null; state: string | null };
+  practice_type?: 'solo' | 'polyclinic' | 'specialty';
+  phone?: string | null;
+  letterhead?: LetterheadConfig;
+  owner_doctor_profile?: DoctorProfile | null;
+  doctor_full_name?: string;
+}): Promise<SettingsResponseDto['settings']> {
+  const res = await fetch('/api/settings', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    settings?: SettingsResponseDto['settings'];
+  }>(res);
+  assertOk(res, body, 'Could not save settings');
+  if (!body.settings) throw new Error('Settings missing in response');
+  return body.settings;
+}
+
+export async function uploadSignatureFile(file: File): Promise<{ key: string; signature_url: string }> {
+  const form = new FormData();
+  form.set('file', file);
+  const res = await fetch('/api/settings/signature', {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+  });
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    key?: string;
+    signature_url?: string;
+  }>(res);
+  assertOk(res, body, 'Could not upload signature');
+  return { key: body.key ?? '', signature_url: body.signature_url ?? '' };
+}
+
+export async function inviteClinicStaff(payload: {
+  email: string;
+  full_name: string;
+  role: Role;
+  doctor_profile: DoctorProfile | null;
+}): Promise<{ outcome: string }> {
+  const res = await fetch('/api/settings/staff/invite', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; outcome?: string }>(res);
+  assertOk(res, body, 'Could not send staff invite');
+  return { outcome: body.outcome ?? 'invited' };
+}
+
+export async function revokeClinicInvite(id: string): Promise<void> {
+  const res = await fetch(`/api/settings/staff/invites/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not revoke invite');
+}
+
+export async function fetchAuditLogs(filters?: {
+  action?: string;
+  entity_type?: string;
+}): Promise<AuditLogEntryDto[]> {
+  const params = new URLSearchParams();
+  if (filters?.action) params.set('action', filters.action);
+  if (filters?.entity_type) params.set('entity_type', filters.entity_type);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  const res = await fetch(`/api/audit-logs${qs}`, { credentials: 'include' });
+  const body = await readJson<{ ok: boolean; error?: string; logs?: AuditLogEntryDto[] }>(res);
+  assertOk(res, body, 'Failed to load audit log');
+  return body.logs ?? [];
+}
+
+export async function fetchEnabledDocks(): Promise<string[]> {
+  const res = await fetch('/api/docks', { credentials: 'include' });
+  if (!res.ok) return [];
+  const body = await readJson<{ enabled?: string[] }>(res);
+  return Array.isArray(body.enabled) ? body.enabled : [];
+}

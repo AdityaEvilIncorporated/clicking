@@ -66,3 +66,4 @@
 2026-12-20 13:16 IST | HQ | T-020,T-029 | fix instructions → msgs/to-claude (reviewer pass required on #27); no-sign-in-on-preview/prod gap in STATUS, msg to owner (mail/OTP provider, T-028 shortlist)
 2026-12-20 14:20 IST | AGY | — | took orchestrator lease per owner instruction (expires 18:20 IST); notified HQ in msgs/to-claude
 2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
+2026-12-20 14:30 IST | AGY | T-026 | PR opened: Patients a4 (/patients, /patients/:id, DPDP export/erasure) + Settings a11 (letterhead calibrator, signature upload, clinic_invites, audit log); typecheck/lint/619 unit/12 e2e green

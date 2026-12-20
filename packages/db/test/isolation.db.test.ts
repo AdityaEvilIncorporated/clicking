@@ -209,6 +209,14 @@ const CONTROL_TABLES: TableCase[] = [
     insertB: (x) => ({ cols: ['clinic_id', 'live'], vals: [x.b.clinicId, false] }),
     touch: 'live',
   },
+  {
+    table: 'clinic_invites',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'email', 'full_name', 'role', 'invited_by'],
+      vals: [x.b.clinicId, 'intruder@example.test', 'Intruder', 'nurse', x.a.ownerId],
+    }),
+    touch: 'full_name',
+  },
 ];
 
 /** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */

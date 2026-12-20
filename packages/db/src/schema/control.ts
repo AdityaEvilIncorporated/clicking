@@ -306,6 +306,25 @@ export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
   changed_at: tz('changed_at').notNull().defaultNow(),
 });
 
+// ───────────── Clinic staff invites (control 0008, T-026) ─────────────
+
+export const INVITE_STATUSES = ['pending', 'accepted', 'revoked'] as const;
+
+export const clinicInvites = pgTable('clinic_invites', {
+  id: id(),
+  clinic_id: clinicId(),
+  email: text('email').notNull(),
+  full_name: text('full_name').notNull(),
+  role: text('role', { enum: values(RoleSchema.options) }).notNull(),
+  doctor_profile: jsonb('doctor_profile'),
+  invited_by: uuid('invited_by')
+    .notNull()
+    .references(() => users.id),
+  status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
+  created_at: createdAt(),
+  accepted_at: tz('accepted_at'),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -327,4 +346,5 @@ export const controlTables = {
   clinic_sync_state: clinicSyncState,
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
+  clinic_invites: clinicInvites,
 } as const;
