@@ -1,3 +1,4 @@
+import { Font } from '@react-pdf/renderer';
 // Lazily registers self-hosted Noto Sans Devanagari for @react-pdf/renderer ONLY when Hindi PDF
 // generation is requested (AGENTS A2: strictly one language at a time, zero external font CDNs).
 let registered = false;
@@ -18,8 +19,7 @@ export async function ensurePdfDevanagariFont(): Promise<void> {
   if (registered) return;
   if (!registerPromise) {
     registerPromise = (async () => {
-      const [{ Font }, regularMod, boldMod] = await Promise.all([
-        import('@react-pdf/renderer'),
+      const [regularMod, boldMod] = await Promise.all([
         import(
           '@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff'
         ),

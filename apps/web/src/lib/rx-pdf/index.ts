@@ -1,10 +1,5 @@
-export {
-  RxPdfDocument,
-  blobToBase64,
-  buildRxPdfDocument,
-  generateRxPdfBlob,
-  printRxPdf,
-} from './document';
+export { RxPdfDocument, buildRxPdfDocument } from './document';
+export { blobToBase64, generateRxPdfBlob, printRxPdf } from './browser';
 export {
   DEFAULT_LETTERHEAD,
   MM_TO_PT,

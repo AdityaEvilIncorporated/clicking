@@ -449,7 +449,7 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
       ) : (
         /* Step 2: Unlocked Patient Rx Card (Single-Language Clean Output) */
         <>
-          <main className="flex-1 p-gutter-lg pb-24 flex flex-col gap-gutter-md">
+          <main className="flex-1 p-gutter-lg pb-gutter-xl flex flex-col gap-gutter-md">
             {/* Patient & Doctor Header */}
             <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
               <div className="min-w-0">
@@ -611,7 +611,7 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
             ) : null}
 
             {/* 1-Tap 5-Star Feedback */}
-            <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex items-center justify-between gap-gutter-sm">
+            <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-md flex flex-wrap items-center justify-between gap-gutter-xs">
               {rating ? (
                 <div className="flex items-center gap-gutter-xs text-safety-green font-label text-label-sm">
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
@@ -619,17 +619,17 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
                 </div>
               ) : (
                 <>
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                  <span className="font-label text-label-sm text-light-on-surface-variant whitespace-nowrap">
                     {t.feedbackPrompt}
                   </span>
-                  <div className="flex items-center gap-1">
+                  <div className="flex items-center gap-0.5">
                     {[1, 2, 3, 4, 5].map((star) => (
                       <button
                         key={star}
                         type="button"
                         aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
                         onClick={() => setRating(star)}
-                        className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-light-outline hover:text-safety-amber hover:bg-light-surface-container-low"
+                        className="min-w-[32px] min-h-[36px] flex items-center justify-center rounded-lg text-light-outline hover:text-safety-amber hover:bg-light-surface-container-low"
                       >
                         <Star className="w-5 h-5" aria-hidden="true" />
                       </button>
@@ -647,7 +647,7 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
           </main>
 
           {/* Sticky Bottom Official PDF Download CTA */}
-          <footer className="fixed bottom-0 w-full max-w-[390px] bg-light-surface border-t border-light-outline-variant p-gutter-md z-20">
+          <footer className="sticky bottom-0 w-full bg-light-surface border-t border-light-outline-variant p-gutter-md z-20">
             <button
               type="button"
               disabled={downloading}

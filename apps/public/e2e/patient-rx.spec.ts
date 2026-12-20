@@ -172,6 +172,7 @@ test('C2 PIN unlock -> Patient Rx Card with Morning/Afternoon/Night slots, EN/Hi
 
   await page.goto(`/p/rx/${TOKEN}`);
   await expect(page.getByText('Arogya Care Clinic')).toBeVisible();
+  await page.screenshot({ path: 'test-results/T-024-c2-pin.png', fullPage: false });
 
   // Enter valid PIN 1978 via tactile keypad.
   for (const digit of ['1', '9', '7', '8']) {
@@ -186,6 +187,7 @@ test('C2 PIN unlock -> Patient Rx Card with Morning/Afternoon/Night slots, EN/Hi
   await expect(page.getByText('1 Afternoon').first()).toBeVisible();
   await expect(page.getByText('1 Night').first()).toBeVisible();
   await expect(page.getByText('Take after food · For 5 days')).toBeVisible();
+  await page.screenshot({ path: 'test-results/T-024-c2-card.png', fullPage: true });
 
   // Switch to Hindi (strictly one language at a time).
   await page.getByLabel('Prescription language').selectOption('hi');
