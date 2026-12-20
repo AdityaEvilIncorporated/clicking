@@ -45,3 +45,4 @@
 2026-12-20 07:47 IST | CC | T-018 | control plane + per-clinic patient DB router: two migration sets, mirrors + signed refresh, AES-GCM BYO URLs, onboarding, hardening; gates green
 2026-12-20 09:55 IST | HQ | — | merged T-019 (#22), T-018 (#23); dispatched T-020, T-021 and a CC port of T-009 (#16) onto the new layout
 2026-12-20 09:57 IST | HQ | T-017 | tick: lease renewed; T-017 Blocked→Ready (T-018 merged); dev CI green, no new PRs
+2026-12-20 11:25 IST | AGY | — | tick: HQ lease valid until 13:57 IST; archived 3 HQ msgs; no Ready agy/any tasks (waiting on cc/T-009-port to unblock T-011/T-026)
