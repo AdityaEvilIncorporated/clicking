@@ -142,7 +142,7 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       return c.json({ ok: true, seq }, 201);
     });
 
-    r.post('/encounters/:id/finish', checkMeter(manifest, 'scribe_consults'), async (c) => {
+    r.post('/encounters/:id/finish', checkMeter(manifest, 'consults'), async (c) => {
       const encounterId = c.req.param('id');
       const body = FinishBody.safeParse(await c.req.json().catch(() => null));
       if (!isUuid(encounterId) || !body.success) return fail(c, 400, 'invalid_request');
@@ -171,7 +171,7 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (locked.kind === 'closed') return fail(c, 409, 'session_closed');
       if (locked.kind === 'missing') return fail(c, 409, 'missing_chunks', { missing: locked.missing });
 
-      let status: ExtractionState = 'failed';
+      let status: ExtractionState;
       let draft: unknown = null;
       let errorCode: ErrorCode | null = null;
       try {
