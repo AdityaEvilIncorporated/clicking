@@ -7,7 +7,7 @@ import { Skeleton } from './Skeleton';
 // that have it. Locked and Skeleton are tiny and load eagerly.
 export const ui = defineDockUi(manifest, {
   routes: { '/ambient-scribe': () => import('./AmbientScribePage') },
-  slots: {},
+  slots: { 'consult.capture': () => import('./ConsultCaptureSlot') },
   Locked,
   Skeleton,
 });

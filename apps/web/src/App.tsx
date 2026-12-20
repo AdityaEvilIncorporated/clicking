@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DockProvider, findDockRoute } from '@clinic-os/dock-sdk/react';
 import { StationShell } from '@clinic-os/station/web';
+import { ConsultPage } from './consult/ConsultPage';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
@@ -109,10 +110,24 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   }
   if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
 
+  const devDocks = devEnabledDocks();
+  const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
+
+  // a2 (T-022): the doctor's consult workspace. Dock fills (ambient scribe, quick dictation) mount
+  // through DockSlot, so the screen works the same with every dock off.
+  if (is('/consult')) {
+    const encounterId = pathname.startsWith('/consult/')
+      ? pathname.slice('/consult/'.length).split('/')[0] || null
+      : null;
+    return (
+      <DockProvider docks={webDocks} enabled={resolvedDocks}>
+        <ConsultPage encounterId={encounterId} onNavigate={navigate} />
+      </DockProvider>
+    );
+  }
+
   const dockPath = is('/billing') ? '/fee-tally' : pathname;
   if (findDockRoute(webDocks, dockPath)) {
-    const devDocks = devEnabledDocks();
-    const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
     return (
       <DockProvider docks={webDocks} enabled={resolvedDocks}>
         <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">

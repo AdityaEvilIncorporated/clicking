@@ -303,3 +303,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
 → A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
 
+### L-064 A dock slot that needs context must get it through DockSlot props
+→ `<DockSlot>` passed no props, so the ambient-scribe recorder could not be mounted in the consult screen (no encounter id). `DockSlot` now takes `props` (typed per slot, e.g. `ConsultSlotProps` in `@clinic-os/dock-sdk/react`) and `useDockSlotFilled(name)` lets the host hide a button whose slot has no fill. The host must validate whatever a fill hands back (the consult screen parses ScribeDraft/RxDraft and ignores anything else).
+
+### L-065 Approve must wait for a safety check of the exact Rx on screen
+→ Alerts computed for an older edit can leave Approve enabled for a new allergic drug for ~250 ms. The consult screen tags every edit with a revision and enables Approve only when the server's `/check` answer for that revision has no blockers; the server re-runs the checks on approve anyway (409 `APPROVAL_BLOCKED`).
+
+### L-066 Playwright and CSS `group-hover` tooltips
+→ Hovering the table row did not show a `hidden group-hover:block` tooltip because `.group` sat on a div inside the cell. Hover an element inside the `.group` (here the medicine name button); hidden elements are invisible to `getByRole`.
+

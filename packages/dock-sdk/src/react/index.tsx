@@ -20,6 +20,25 @@ import {
 /** A dynamic import of a module whose default export is a component. */
 export type DockLoader = () => Promise<{ default: ComponentType }>;
 
+/**
+ * A slot fill loader. Slot fills receive the props the host passes to <DockSlot props={…}>, so
+ * the component's props type is the slot's contract (e.g. ConsultSlotProps).
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each slot defines its own props contract
+export type DockSlotLoader = () => Promise<{ default: ComponentType<any> }>;
+
+/**
+ * Props the consult workspace (T-022) passes to the `consult.capture` and `consult.dictate`
+ * slots. `onDraft` receives the scribe output (a ScribeDraft, or an RxDraft from older seams);
+ * the host validates it, never trusts it.
+ */
+export interface ConsultSlotProps {
+  encounterId: string;
+  onDraft: (draft: unknown) => void;
+  /** The capture could not finish; the doctor continues by hand (or Quick Dictation). */
+  onFallback?: (reason: string) => void;
+}
+
 export interface DockLockedProps {
   dockId: string;
   /** Present when the shell can file a dock request (dock_requests). */
@@ -32,7 +51,7 @@ export interface DockUi {
   /** Route path (from manifest.routes) → page loader. */
   routes: Readonly<Record<string, DockLoader>>;
   /** Slot name (from manifest.slots) → loader. */
-  slots: Readonly<Record<string, DockLoader>>;
+  slots: Readonly<Record<string, DockSlotLoader>>;
   /** Shown on the dock's routes when the clinic doesn't have the dock. */
   Locked: ComponentType<DockLockedProps>;
   /** Suspense fallback while a lazy chunk loads (zero-CLS skeleton). */
@@ -57,8 +76,10 @@ export function defineDockUi(manifest: DockManifest, ui: Omit<DockUi, 'manifest'
 }
 
 // One React.lazy per loader, for the life of the page (re-creating it would remount).
-const lazyCache = new WeakMap<DockLoader, LazyExoticComponent<ComponentType>>();
-function lazyOf(loader: DockLoader): LazyExoticComponent<ComponentType> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- see DockSlotLoader
+type AnyComponent = ComponentType<any>;
+const lazyCache = new WeakMap<DockSlotLoader, LazyExoticComponent<AnyComponent>>();
+function lazyOf(loader: DockSlotLoader): LazyExoticComponent<AnyComponent> {
   let c = lazyCache.get(loader);
   if (!c) {
     c = lazy(loader);
@@ -183,20 +204,26 @@ export function DockRoute({ path, notFound = null }: { path: string; notFound?: 
  * for that slot, lazily. Disabled docks render nothing here (no lock cards inside clinical
  * screens, AGENTS A2 anti-clutter).
  */
-export function DockSlot({ name }: { name: string }) {
+export function DockSlot({ name, props }: { name: string; props?: object }) {
   const { docks, enabled } = useDockContext();
   const fills = docks.filter((d) => enabled.has(d.manifest.id) && d.slots[name]);
   return (
     <>
       {fills.map((d) => {
-        const Fill = lazyOf(d.slots[name] as DockLoader);
+        const Fill = lazyOf(d.slots[name] as DockSlotLoader);
         const { Skeleton } = d;
         return (
           <Suspense key={d.manifest.id} fallback={<Skeleton />}>
-            <Fill />
+            <Fill {...props} />
           </Suspense>
         );
       })}
     </>
   );
+}
+
+/** True when at least one enabled dock fills the slot (to show or hide the control that opens it). */
+export function useDockSlotFilled(name: string): boolean {
+  const { docks, enabled } = useDockContext();
+  return docks.some((d) => enabled.has(d.manifest.id) && Boolean(d.slots[name]));
 }

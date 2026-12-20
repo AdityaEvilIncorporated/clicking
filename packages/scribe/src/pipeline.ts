@@ -140,7 +140,7 @@ async function processRow(
   };
 }
 
-function unitsPerAdmin(med: RxDraftDrug): number | null {
+export function unitsPerAdmin(med: RxDraftDrug): number | null {
   if (med.frequency !== null && /-/.test(med.frequency)) return 1; // n-n-n counts units already
   if (med.dose === null) return null;
   const n = [...numbersInValue(med.dose), ...wordNumbersInValue(med.dose)][0];

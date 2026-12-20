@@ -47,6 +47,7 @@ import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
+import { registerConsultRoutes } from './consult-routes';
 import { registerPatientRoutes } from './patient-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
 
@@ -293,6 +294,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   // 3. Auth, workspace, onboarding, patients, settings, and admin routes.
   registerAuthRoutes(app);
   registerPatientRoutes(app);
+  registerConsultRoutes(app);
   registerSettingsRoutes(app);
   registerAdminRoutes(app, {
     publishClinicEvent: async (c, clinicId, event) => {
