@@ -4,9 +4,7 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-020 — ambient-scribe capture: recording, offline buffer, VAD, 5-min wipe — owner: cc — L — unblocked by T-015 (day 2)
 - T-016 — Realtime spike on Workers (SSE) — owner: cc — M — unblocked by T-015
-- T-021 — Scribe extraction → RxDraft (nulls, grounding, drug match, safety) + per-clinic eval gate — owner: cc — L — needs T-019 (day 2–3)
 
 ## Blocked (waiting on dependencies)
 - T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-009, T-020, T-021 (day 3–4)
@@ -22,13 +20,16 @@
 - T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: cc — M — needs T-018
 
 ## In progress
-- T-018 — Control plane + per-clinic patient DB router — owner: cc — L — plan v4 (D-024) — dispatched to CC 2026-12-20 02:55 IST
-- T-019 — AI residency guard (AI_MODE, dev-key block, India-only providers, egress allowlist) — owner: cc — M — plan v4 (D-027) — dispatched to CC 2026-12-20 02:55 IST
-- T-009 — Auth, roles, onboarding (a1) — owner: agy — M — PR #16 open (fixing Drizzle usePlural bug + rebasing onto T-015/0007)
+- T-021 — Scribe extraction → RxDraft (nulls, grounding, drug match, safety) + per-clinic eval gate — owner: cc — L — needs T-019 (day 2–3) — dispatched to CC 2026-12-20 09:55 IST (builds in packages/scribe)
+- T-020 — ambient-scribe capture: recording, offline buffer, VAD, 5-min wipe — owner: cc — L — unblocked by T-015 (day 2) — dispatched to CC 2026-12-20 09:55 IST
+- T-009 — Auth, roles, onboarding (a1) — owner: agy → CC port — M — PR #16 (AGY) ported onto T-015/T-018 layout by CC run 2026-12-20 09:55 IST (branch cc/T-009-port)
 
 ## Review
 
 ## Done
+- T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)
+- T-019 — AI residency guard — PR #22 merged 2026-12-20 09:20 IST
+- T-015 — Zero-card infra (Workers API, GCS storage, Upstash, GPG backups of both DBs, D-030) — PR #20 merged 2026-12-20 03:18 IST (AGY)
 - T-015 — Zero-card infra (Workers API, GCS storage, Upstash realtime, GPG pg_dump backups, Oracle/R2 removed) — PR #20 reviewed & squash-merged 2026-12-20 03:15 IST (AGY orchestrator; D-030)
 - T-006 — dock-sdk, station ports, `pnpm dock:new`, manifest-lint, dock matrix — PR #17 merged 2026-12-20 02:44 IST (HQ: outbox migration renumbered 0006, reviewed by hand)
 - T-008 — Drug master + matcher + deterministic safety checks — PR #15 merged 2026-12-20 02:33 IST (100% branch coverage; SOS max-dose gap noted for the Rx dock)
