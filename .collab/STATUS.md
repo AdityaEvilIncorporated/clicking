@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 12:54 IST by HQ (merged T-009 #24 + T-021 #25)
+updated: 2026-12-20 13:30 IST by HQ (T-009 #24 + T-021 #25 merged; owner accounts exist)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -58,8 +58,8 @@ updated: 2026-12-20 12:54 IST by HQ (merged T-009 #24 + T-021 #25)
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
-| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (Asia Pacific, synthetic data only) | dev | not set up (T-015, T-017; waits for owner accounts) |
-| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | not set up; deploy is owner-only (D-020) |
+| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (Asia Pacific, synthetic data only) | dev | accounts exist (owner, 12:45 IST): Aiven `cos-db-preview` is **PostgreSQL 18** (free plan has no version choice) vs local/CI PG 16; `PREVIEW_DATABASE_URL` secret set. Not deployed yet: T-017 (AGY) wires it and runs the migration smoke; it needs `CLOUDFLARE_API_TOKEN` from the owner |
+| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | accounts exist (Supabase `cos-control` + `cos-patients`, Mumbai, Session pooler URLs in secrets; Upstash `cos-redis` Mumbai). No migrations applied yet: applying migrations and the REVOKE hardening to production is part of the owner-run production workflow (T-017, B §3b), never an agent run. GCS/Vertex skipped for now (D-031) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |

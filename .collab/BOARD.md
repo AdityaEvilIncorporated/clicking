@@ -4,30 +4,32 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-029 — No-Google fallbacks: Postgres object storage + GitHub-artifact backups — owner: cc — M — D-031
-- T-016 — Realtime spike on Workers (SSE) — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-015
-- T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-018 (merged #23); preview needs owner's Aiven account, workflow can be written now
+- T-011 — reception-queue dock (a3) + consent — owner: agy — L — unblocked by T-009 (#24) (day 2–3)
+- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy — L — unblocked by T-009 (day 3–5)
+- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — owner: agy — M — unblocked by T-009 (day 3–4)
+- T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — unblocked by T-009 (D-031)
+- T-030 — Synthetic Hinglish consult audio set (AI Studio TTS, noise, Opus; audio never committed) — owner: any — M — owner decision 13:05 IST
+- T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate recorded_at, instructions number check, grounding window, Upstash rate limits, fresh TOTP) — owner: cc — M — before T-022 goes live
 
 ## Blocked (waiting on dependencies)
-- T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — needs T-009 port (D-031)
-- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-009, T-020, T-021 (day 3–4)
-- T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-021, T-022 (day 4)
+- T-012 — ASR/LLM bake-off (synthetic set first, then owner's ~10 real-voice role-plays) — owner: cc — M — needs T-030 (D-031)
+- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-020 (#26 held; T-009, T-021 merged) (day 3–4)
+- T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-022 (T-021 merged) (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
-- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — owner: agy — M — needs T-009 (day 3–4)
 - T-027 — fee-tally dock a6 — owner: agy — M — needs T-011 (day 5)
-- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy — L — needs T-009 (day 3–5)
-- T-011 — reception-queue dock (a3) + consent — owner: agy — L — needs T-009 (day 2–3)
-- T-012 — Verify GA Flash model ID in asia-south1 + ASR/LLM bake-off (synthetic) — owner: cc — M — needs T-019; AI Studio key + 30 synthetic clips (owner) (day 2; D-031)
 
 ## In progress
-- T-021 — Scribe extraction → RxDraft (nulls, grounding, drug match, safety) + per-clinic eval gate — owner: cc — L — needs T-019 (day 2–3) — dispatched to CC 2026-12-20 09:55 IST (builds in packages/scribe)
-- T-020 — ambient-scribe capture: recording, offline buffer, VAD, 5-min wipe — owner: cc — L — unblocked by T-015 (day 2) — dispatched to CC 2026-12-20 09:55 IST
-- T-009 — Auth, roles, onboarding (a1) — owner: agy → CC port — M — PR #16 (AGY) ported onto T-015/T-018 layout by CC run 2026-12-20 09:55 IST (branch cc/T-009-port)
+- T-016 — Realtime spike on Workers (SSE) — owner: agy (claimed 12:39 IST) — M
+- T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — owner: agy (claimed) — M — also owns the migration smoke: preview by agents; production migrations only via the owner-run workflow (B §3b)
 
 ## Review
+- T-020 — ambient-scribe capture — PR #26 — HQ held 13:10 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009; exact fixes in the PR comment — owner: cc
+- T-029 — No-Google fallbacks — PR #27 — HQ held 13:05 IST: code conflicts with T-009 + patient migration must become 0010; exact fixes in the PR comment — owner: cc
 
 ## Done
+- T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:25 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
+- T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 13:02 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
 - T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)
 - T-019 — AI residency guard — PR #22 merged 2026-12-20 09:20 IST
 - T-015 — Zero-card infra (Workers API, GCS storage, Upstash, GPG backups of both DBs, D-030) — PR #20 merged 2026-12-20 03:18 IST (AGY)
