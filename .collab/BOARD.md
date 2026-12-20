@@ -7,7 +7,7 @@
 - (none)
 
 ## Blocked (waiting on dependencies)
-- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-020 (#26 held; T-009, T-021 merged) (day 3–4)
+- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — Ready (T-020, T-009, T-021 merged) (day 3–4)
 - T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-022 (T-021 merged) (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
@@ -16,7 +16,7 @@
 - (none)
 
 ## Review
-- T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
+- T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
 
 ## Done
 - T-029 — No-Google fallbacks (Postgres object storage, GitHub-artifact backups) — PR #27 merged 2026-12-20 20:57 IST (HQ: sweeper INSERT grant to drop in T-020 if unused)
