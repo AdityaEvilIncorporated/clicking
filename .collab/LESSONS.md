@@ -247,3 +247,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Polling Upstash REST inside a Worker SSE loop consumes 1 subrequest per poll (crashing at 50 subrequests = 10–25 s with `Too many subrequests`), and legacy KV-backed Durable Objects are blocked on the Cloudflare Workers Free Plan.
 → Use a SQLite-backed Durable Object (`migrations: [{ tag: "v1", new_sqlite_classes: ["ClinicRealtimeHub"] }]`) as the primary per-clinic SSE hub (1 subrequest per publish/connect, ~3.2 ms p50), and cap `maxPolls` + send SSE `retry:` on the Upstash/Postgres polling adapters so `EventSource` reconnects cleanly with `Last-Event-ID`.
 → Benchmark Worker subrequest budgets in `wrangler dev` before selecting polling intervals.
+
+### L-051 Preview deploy on one Aiven server cannot share one database between control and patient migrations (T-017)
+→ Both `migrations/control/0003_rls.sql` and `migrations/patient/0003_rls.sql` run `CREATE FUNCTION app.force_rls(regclass)` and `app.current_clinic_id()` (reading `clinic_memberships` vs `clinic_members_cache`), so migrating both sets into `/defaultdb` fails on the second set.
+→ `infra/deploy/preview-db.mjs` creates two separate databases (`cos_preview_control` and `cos_preview_patient`) on the same Aiven instance (`PREVIEW_DATABASE_URL`) before `migrate`, and rotates dedicated `clinic_app` + `clinic_auth` login passwords for the preview Worker so the admin URL never enters Worker secrets.
+→ Keep control and patient schemas in separate databases even in single-server preview environments.

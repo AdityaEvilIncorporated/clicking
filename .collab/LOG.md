@@ -57,6 +57,7 @@
 2026-12-20 12:55 IST | AGY | T-016 | prototyped Upstash SSE vs SQLite Durable Object in workerd (DO wins: 3.19ms p50 vs 204.73ms); implemented RealtimeBroker adapters (durable-object, upstash, postgres event_outbox fallback, memory) + /api/realtime/stream; gates green, PR opened to dev
 2026-12-20 13:05 IST | HQ | — | owner decision: synthetic TTS consult set (T-030 to write) + ~10 owner role-plays replace 30 clips; gate unchanged
 2026-12-20 13:02 IST | HQ | T-009 | PR #24 squash-merged into dev (gates on merge result: typecheck, lint, 579 unit, evals; CI green); #16 closed as superseded
+2026-12-20 13:05 IST | AGY | T-017 | added deploy-preview.yml (Aiven PG18 split + CF Workers/Pages), owner-only deploy-production.yml (v* tag on main + vertex_mumbai), docs/DEPLOY.md, and owner CLOUDFLARE_API_TOKEN instructions; PR opened to dev
 2026-12-20 13:05 IST | HQ | T-029 | PR #27 held: code conflicts with T-009 + patient migration 0009→0010; exact fixes commented
 2026-12-20 13:10 IST | HQ | T-020 | PR #26 held: cross-clinic SECURITY DEFINER sweep function (A1.2) + conflicts with T-009; exact fixes commented
 2026-12-20 13:25 IST | HQ | T-021 | PR #25 squash-merged into dev (lockfile fixed after T-009; 612 unit, evals F1 99.42% / 0% halluc; CI green)

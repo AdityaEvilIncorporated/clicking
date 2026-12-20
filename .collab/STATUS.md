@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 13:45 IST by AGY (T-016 realtime SSE merged with dev)
+updated: 2026-12-20 14:22 IST by AGY (T-016 #28 + T-017 #29 merged into dev)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -53,12 +53,13 @@ updated: 2026-12-20 13:45 IST by AGY (T-016 realtime SSE merged with dev)
 | `packages/ui` kit + `apps/web` `/ui-kit` (s1) | WORKS (merged, PR #8) | 2026-12-20 | AGY | locked Stitch tokens, verbatim `motion.css`, 14 motion/skeleton/edge components, self-hosted fonts, 0 CLS & reduced-motion verified in Chromium |
 | Encrypted backups of control + patient DB (`db-backup.yml` 6-hourly + monthly restore test; `keepalive.yml` daily) | WORKS (scripts, local + CI round trip) | 2026-12-20 | CC | T-015, D-025, D-030. GPG public-key only (owner's private key offline). CI: `backup_reader` from `create-backup-role.sql` is read-only and dumps past FORCE RLS; throwaway key pair round trip restores into a fresh PG16 with identical row counts; wrong key/recipient rejected. Monthly test checks real backups' age/sha256/recipient (can't decrypt) + live round trip. `owner-restore.sh` tested (exec mode). Skips with a notice until secrets exist; schedules run only from `main`. UNTESTED against Supabase/GCS |
 | ~~`infra/oracle-docker`~~ | REMOVED (T-015, D-018) | 2026-12-20 | CC | lessons kept (L-026..L-028) |
+| Deploy workflows (`deploy-preview.yml`, `deploy-production.yml`, `docs/DEPLOY.md`, `infra/deploy/preview-db.mjs`) | WRITTEN (awaiting `CLOUDFLARE_API_TOKEN` for live preview run) | 2026-12-20 | AGY | T-017 (D-020, D-024, D-027, D-031). Preview creates `cos_preview_control` + `cos_preview_patient` on Aiven PG18 (`PREVIEW_DATABASE_URL`), provisions ephemeral `clinic_app` + `clinic_auth` logins, migrates + seeds synthetic data, deploys Workers `preview` + Pages `dev`; skips cleanly with `::notice::` when secrets are missing. Production is owner-only (`github.actor == 'AdityaEvilIncorporated'` + `v*` tag on `main`), migrates Supabase `cos-control` + `cos-patients`, forces `APP_ENV=production` and `AI_MODE=vertex_mumbai`, and strips/blocks `GEMINI_DEV_SYNTHETIC_API_KEY`. |
 
 ## Environments
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
-| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (Asia Pacific, synthetic data only) | dev | accounts exist (owner, 12:45 IST): Aiven `cos-db-preview` is **PostgreSQL 18** (free plan has no version choice) vs local/CI PG 16; `PREVIEW_DATABASE_URL` secret set. Not deployed yet: T-017 (AGY) wires it and runs the migration smoke; it needs `CLOUDFLARE_API_TOKEN` from the owner |
+| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (PostgreSQL 18, Asia Pacific, synthetic data only) | dev | accounts + `PREVIEW_DATABASE_URL` ready; workflow written (T-017), awaits `CLOUDFLARE_API_TOKEN` for live preview smoke |
 | production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | accounts exist (Supabase `cos-control` + `cos-patients`, Mumbai, Session pooler URLs in secrets; Upstash `cos-redis` Mumbai). No migrations applied yet: applying migrations and the REVOKE hardening to production is part of the owner-run production workflow (T-017, B §3b), never an agent run. GCS/Vertex skipped for now (D-031) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
