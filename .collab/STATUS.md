@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 13:10 IST by AGY (T-017 deploy workflows)
+updated: 2026-12-20 13:35 IST by AGY (T-017 deploy workflows merged with dev)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -59,8 +59,8 @@ updated: 2026-12-20 13:10 IST by AGY (T-017 deploy workflows)
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
-| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (PostgreSQL 18, Asia Pacific, synthetic data only) | dev | accounts + `PREVIEW_DATABASE_URL` ready; workflow written (T-017), awaits `CLOUDFLARE_API_TOKEN` |
-| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | Supabase + Cloudflare accounts ready; deploy is owner-only (D-020) |
+| preview | CF Pages + Workers `preview`; DB = Aiven Free `cos-db-preview` (PostgreSQL 18, Asia Pacific, synthetic data only) | dev | accounts + `PREVIEW_DATABASE_URL` ready; workflow written (T-017), awaits `CLOUDFLARE_API_TOKEN` for live preview smoke |
+| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | accounts exist (Supabase `cos-control` + `cos-patients`, Mumbai, Session pooler URLs in secrets; Upstash `cos-redis` Mumbai). No migrations applied yet: applying migrations and the REVOKE hardening to production is part of the owner-run production workflow (T-017, B §3b), never an agent run. GCS/Vertex skipped for now (D-031) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |
