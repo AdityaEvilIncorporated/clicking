@@ -1,7 +1,14 @@
-import { evaluateGate, type GateResult } from '../src/gate';
-import { scoreCase, summarize, type CaseScore, type Summary } from '../src/metrics';
-import type { GoldCase } from '../src/types';
+import type { SafetyRules } from '@clinic-os/safety';
 import type { EvalDataset, EvalReportJson } from '@clinic-os/scribe';
+import { evaluateGate, type GateResult } from '../src/gate';
+import {
+  scoreCase,
+  summarize,
+  type CaseScore,
+  type EvalSafetyAlert,
+  type Summary,
+} from '../src/metrics';
+import type { GoldCase } from '../src/types';
 import type { AudioBakeoffAdapter } from './adapters/types';
 import { CANDIDATE_PRICING, DEFAULT_INR_PER_USD, estimateCostInr } from './pricing';
 import type { AudioClipCase, BakeoffCandidateId } from './types';
@@ -49,6 +56,7 @@ export async function runBakeoffCandidate(
   items: readonly BakeoffClipItem[],
   formulary: readonly string[],
   inrPerUsd: number = DEFAULT_INR_PER_USD,
+  rules?: SafetyRules,
 ): Promise<BakeoffCandidateReport> {
   const scores: CaseScore[] = [];
   const latencies: number[] = [];
@@ -58,6 +66,7 @@ export async function runBakeoffCandidate(
   for (const item of items) {
     const gold = toGoldCase(item.clip);
     let rawDraft: unknown;
+    let alerts: readonly EvalSafetyAlert[] = [];
     try {
       const result = await adapter.extractAudio({
         caseId: item.clip.id,
@@ -65,8 +74,19 @@ export async function runBakeoffCandidate(
         mimeType: item.clip.mimeType,
         durationSeconds: item.clip.durationSeconds,
         formulary,
+        ...(item.clip.patientAllergies
+          ? {
+              patient: {
+                age_years: null,
+                weight_kg: null,
+                allergies: item.clip.patientAllergies,
+              },
+            }
+          : {}),
+        ...(rules ? { rules } : {}),
       });
       rawDraft = result.rawDraft;
+      alerts = result.alerts ?? [];
       latencies.push(result.latencyMs);
       costsInr.push(estimateCostInr(result.usage, pricing, inrPerUsd));
     } catch (err) {
@@ -74,7 +94,15 @@ export async function runBakeoffCandidate(
       latencies.push(0);
       costsInr.push(0);
     }
-    scores.push(scoreCase(gold, rawDraft));
+    scores.push(
+      scoreCase(gold, rawDraft, {
+        alerts,
+        ...(item.clip.expectedFlags ? { expectedFlags: item.clip.expectedFlags } : {}),
+        ...(item.clip.notPrescribedMentions
+          ? { notPrescribedMentions: item.clip.notPrescribedMentions }
+          : {}),
+      }),
+    );
   }
 
   const summary = summarize(scores);
@@ -157,6 +185,7 @@ export function formatBenchmarkMarkdown(
   const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
   const inr = (n: number) => `₹${n.toFixed(2)}`;
   const ms = (n: number) => `${Math.round(n)} ms`;
+  const showFlags = reports.some((r) => (r.summary.expectedFlags ?? 0) > 0);
 
   const rows = reports.map((r) =>
     [
@@ -165,6 +194,7 @@ export function formatBenchmarkMarkdown(
       pct(r.summary.drugF1),
       pct(r.summary.doseHallucinationRate),
       pct(r.summary.nullCorrectness),
+      ...(showFlags ? [pct(r.summary.flagRecall ?? 1)] : []),
       ms(r.p50LatencyMs),
       ms(r.p95LatencyMs),
       inr(r.avgCostInr),
@@ -178,6 +208,62 @@ export function formatBenchmarkMarkdown(
         ? 'AI Studio, synthetic (D-031)'
         : 'Offline Harness Dry-Run';
 
+  const header = [
+    'Candidate',
+    'Gate',
+    'Drug F1',
+    'Dose Hallucination',
+    'Null-Correctness',
+    ...(showFlags ? ['Flag Recall'] : []),
+    'p50 Latency',
+    'p95 Latency',
+    'Avg ₹/consult',
+  ];
+  const align = [
+    ':---',
+    ':---:',
+    ':---:',
+    ':---:',
+    ':---:',
+    ...(showFlags ? [':---:'] : []),
+    ':---:',
+    ':---:',
+    ':---:',
+  ];
+
+  const failureLines: string[] = [];
+  for (const r of reports) {
+    const failedCases = r.cases.filter(
+      (c) =>
+        !c.schemaValid ||
+        c.genericSaltViolations > 0 ||
+        c.hallucinatedRows > 0 ||
+        c.fn > 0 ||
+        c.fp > 0 ||
+        c.missedFlags.length > 0 ||
+        c.notPrescribedLeaks > 0,
+    );
+    if (failedCases.length > 0) {
+      failureLines.push(`### Per-Case Failures — ${r.label}`);
+      for (const c of failedCases) {
+        const parts: string[] = [];
+        if (!c.schemaValid) parts.push(`schemaInvalid(${c.schemaError ?? 'invalid'})`);
+        if (c.hallucinatedRows > 0) {
+          parts.push(
+            `doseIssues=[${c.doseIssues.map((d) => `${d.brand}:${d.field}:${d.kind}`).join(', ')}]`,
+          );
+        }
+        if (c.missedBrands.length > 0) parts.push(`missed=[${c.missedBrands.join(', ')}]`);
+        if (c.extraBrands.length > 0) parts.push(`extra=[${c.extraBrands.join(', ')}]`);
+        if (c.missedFlags.length > 0) parts.push(`missedFlags=[${c.missedFlags.join(', ')}]`);
+        if (c.leakedNotPrescribed.length > 0) {
+          parts.push(`leakedNotPrescribed=[${c.leakedNotPrescribed.join(', ')}]`);
+        }
+        failureLines.push(`- \`${c.caseId}\`: ${parts.join('; ')}`);
+      }
+    }
+  }
+
   return [
     `# ASR/LLM Bake-Off Results (${heading})`,
     '',
@@ -186,9 +272,10 @@ export function formatBenchmarkMarkdown(
     `- **Synthetic clips scored:** ${meta.clipCount}`,
     '- **Gate (AGENTS A3):** Drug F1 >= 92.00%, Dose hallucination = 0.00%, 0 schema/salt violations.',
     '',
-    '| Candidate | Gate | Drug F1 | Dose Hallucination | Null-Correctness | p50 Latency | p95 Latency | Avg ₹/consult |',
-    '| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |',
+    `| ${header.join(' | ')} |`,
+    `| ${align.join(' | ')} |`,
     ...rows.map((row) => `| ${row} |`),
+    ...(failureLines.length > 0 ? ['', ...failureLines] : []),
     '',
   ].join('\n');
 }

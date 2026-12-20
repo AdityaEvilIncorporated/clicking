@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { RxDraft, RxDraftDrug } from '@clinic-os/schemas';
+import { evaluateGate } from '../gate';
 import { scoreCase, summarize } from '../metrics';
-import { brandKey, doseKey, durationKey, freqKey } from '../normalize';
+import {
+  brandKey,
+  doseKey,
+  doseMatches,
+  durationKey,
+  freqKey,
+  normalizeDurationString,
+  normalizeFollowUpString,
+  normalizeFrequencyString,
+} from '../normalize';
 import type { GoldCase } from '../types';
 
 // Synthetic fixture (D-004).
@@ -57,6 +67,62 @@ describe('normalisers', () => {
     expect(freqKey('BD')).toBe(freqKey('1-0-1'));
     expect(freqKey('OD')).not.toBe(freqKey('HS'));
     expect(durationKey({ value: 1, unit: 'weeks' })).toBe(durationKey({ value: 7, unit: 'days' }));
+  });
+
+  it('T-032: matches composite dose strings while rejecting conflicting strengths or counts', () => {
+    expect(doseMatches('650 mg (1 tablet)', '650 mg')).toBe(true);
+    expect(doseMatches('650 mg (1 tablet)', '1 tablet')).toBe(true);
+    expect(doseMatches('650 mg (1 tablet)', '650mg (1 tab)')).toBe(true);
+    expect(doseMatches('10 ml (2 spoons)', '10 ml')).toBe(true);
+    expect(doseMatches('60,000 IU (1 capsule)', '60000 IU')).toBe(true);
+    expect(doseMatches('2 drops in each nostril', '2 drops')).toBe(true);
+
+    expect(doseMatches('650 mg (1 tablet)', '500 mg')).toBe(false);
+    expect(doseMatches('650 mg (1 tablet)', '2 tablets')).toBe(false);
+    expect(doseMatches('650 mg (1 tablet)', '500 mg (1 tablet)')).toBe(false);
+    expect(doseMatches('650 mg (1 tablet)', '650 mg (2 tablets)')).toBe(false);
+    expect(doseMatches('2 drops in each nostril', '1 drop')).toBe(false);
+  });
+
+  it('T-032: normalises owner-set frequency, duration, and follow-up strings', () => {
+    expect(normalizeFrequencyString('three times a day (subah, dopahar, raat)')).toBe('TDS');
+    expect(normalizeFrequencyString('twice daily (subah aur raat)')).toBe('BD');
+    expect(normalizeFrequencyString('once daily (morning)')).toBe('OD');
+    expect(
+      normalizeFrequencyString('once daily at night', {
+        sourceQuote: '5 ml roz raat ko sote waqt',
+      }),
+    ).toBe('HS');
+    expect(
+      normalizeFrequencyString('once daily at night', {
+        sourceQuote: 'ek goli roz raat ko khane ke baad',
+      }),
+    ).toBe('OD');
+    expect(normalizeFrequencyString('every 6 hours SOS (when fever is above 100°F)')).toBe('Q6H');
+    expect(normalizeFrequencyString('SOS (at night if fever or body ache is high)')).toBe('SOS');
+    expect(normalizeFrequencyString('after every loose motion')).toBe('SOS');
+    expect(normalizeFrequencyString('before sleep and before feeding')).toBe('BD');
+    expect(normalizeFrequencyString('single dose tonight, repeat once after 2 weeks')).toBe(
+      'STAT',
+    );
+
+    expect(normalizeDurationString('3 days')).toEqual({ value: 3, unit: 'days' });
+    expect(normalizeDurationString('1 month')).toEqual({ value: 1, unit: 'months' });
+    expect(normalizeDurationString('until loose motions stop')).toBe('CONTINUE');
+    expect(normalizeDurationString('2 doses (2 weeks apart)')).toEqual({
+      value: 2,
+      unit: 'weeks',
+    });
+
+    expect(normalizeFollowUpString('3 days')).toEqual({ after_days: 3, condition: null });
+    expect(normalizeFollowUpString('2 weeks (if itching persists)')).toEqual({
+      after_days: 14,
+      condition: 'if itching persists',
+    });
+    expect(normalizeFollowUpString('next cycle (if pain worsens)')).toEqual({
+      after_days: null,
+      condition: 'next cycle (if pain worsens)',
+    });
   });
 });
 
@@ -123,5 +189,32 @@ describe('scoreCase', () => {
     expect(invalid.fn).toBe(2);
     const salted = scoreCase(gold, rx([drug({ generic_salt: 'Paracetamol 650 mg' }), UNSPOKEN]));
     expect(salted.genericSaltViolations).toBe(1);
+  });
+
+  it('T-032: enforces 100% flag recall and zero not-prescribed leaks when metadata is supplied', () => {
+    const ok = scoreCase(gold, gold.expected, {
+      expectedFlags: ['duplicate_salt:paracetamol'],
+      alerts: [{ code: 'DUPLICATE_SALT', severity: 'warn', indexes: [0, 1], salt: 'paracetamol' }],
+      notPrescribedMentions: ['Zifi 200'],
+    });
+    expect(ok.matchedFlags).toBe(1);
+    expect(ok.notPrescribedLeaks).toBe(0);
+    expect(evaluateGate(summarize([ok])).pass).toBe(true);
+
+    const missedFlag = scoreCase(gold, gold.expected, {
+      expectedFlags: ['allergy:penicillin'],
+      alerts: [],
+    });
+    const missedSummary = summarize([missedFlag]);
+    expect(missedSummary.flagRecall).toBe(0);
+    expect(evaluateGate(missedSummary).pass).toBe(false);
+
+    const leaked = scoreCase(
+      gold,
+      rx([drug(), UNSPOKEN, drug({ brand: 'Zifi 200', dose: null, frequency: null, duration: null })]),
+      { notPrescribedMentions: ['Zifi 200'] },
+    );
+    expect(leaked.notPrescribedLeaks).toBe(1);
+    expect(evaluateGate(summarize([leaked])).pass).toBe(false);
   });
 });

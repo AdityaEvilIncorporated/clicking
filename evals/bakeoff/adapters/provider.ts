@@ -1,4 +1,9 @@
-import { createListMatcher, extractEncounter, type DrugMatcher } from '@clinic-os/scribe';
+import {
+  createListMatcher,
+  extractEncounter,
+  type DrugMatcher,
+  type MasterDrug,
+} from '@clinic-os/scribe';
 import {
   createScribeProvider,
   SCRIBE_SYSTEM_PROMPT,
@@ -8,10 +13,10 @@ import {
 import type { AudioBakeoffAdapter, AudioExtractionInput, AudioExtractionResult } from './types';
 
 /*
- * Live bake-off candidates (T-012), built only through the T-019 provider factory: AI_MODE, the
- * region guards and the India-only egress allowlist apply exactly as in production, and each
- * clip runs the production scribe pipeline (@clinic-os/scribe: transcribe → extract → grounding,
- * speaker gate, number check). This replaces the bake-off's own egress guard and HTTP clients.
+ * Live bake-off candidates (T-012 / T-032), built only through the T-019 provider factory:
+ * AI_MODE, the region guards and the India-only egress allowlist apply exactly as in production,
+ * and each clip runs the production scribe pipeline (@clinic-os/scribe: transcribe → extract →
+ * grounding, speaker gate, number check, drug master match, safety checks).
  * Manual runs only, never in CI; synthetic/consented clips per D-004/D-008.
  */
 
@@ -39,7 +44,11 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
   private readonly provider: ScribeProvider;
   private readonly matcher: DrugMatcher;
 
-  constructor(id: LiveCandidateId, provider: ScribeProvider, formulary: readonly string[]) {
+  constructor(
+    id: LiveCandidateId,
+    provider: ScribeProvider,
+    formulary: readonly (string | MasterDrug)[],
+  ) {
     this.id = id;
     this.label = LABEL_OF[id];
     this.network = provider.network;
@@ -54,6 +63,8 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
       source: { kind: 'audio', bytes: input.audioBytes, mimeType: input.mimeType },
       matcher: this.matcher,
       formulary: input.formulary,
+      ...(input.patient ? { patient: input.patient } : {}),
+      ...(input.rules ? { rules: input.rules } : {}),
     });
     const latencyMs = Math.round(performance.now() - started);
     return {
@@ -64,6 +75,7 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
         inputTextTokens: tokens(SCRIBE_SYSTEM_PROMPT.length + input.formulary.join(', ').length),
         outputTextTokens: tokens(JSON.stringify(out.rx).length),
       },
+      alerts: out.alerts,
     };
   }
 }
@@ -71,7 +83,7 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
 /** A live candidate from the environment (AI_MODE + provider env names, see .env.example). */
 export function liveCandidate(
   id: LiveCandidateId,
-  formulary: readonly string[],
+  formulary: readonly (string | MasterDrug)[],
   env: Readonly<Record<string, string | undefined>> = process.env,
   options: Omit<CreateScribeProviderOptions, 'provider'> = {},
 ): ProviderBakeoffAdapter {
