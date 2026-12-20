@@ -50,6 +50,7 @@ import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
 import { registerPatientRoutes } from './patient-routes';
+import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
@@ -325,10 +326,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     await broker.publish(clinicId, event);
   };
 
-  // 3. Auth, workspace, onboarding, consult, patients, settings, and admin routes.
+  // 3. Auth, workspace, onboarding, consult, patients, rx share/public C2, settings, and admin routes.
   registerAuthRoutes(app);
   registerConsultRoutes(app, { publishClinicEvent });
   registerPatientRoutes(app);
+  registerRxShareRoutes(app);
   registerSettingsRoutes(app);
   registerAdminRoutes(app, { publishClinicEvent });
   registerAdminIntegrationsRoutes(app, {

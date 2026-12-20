@@ -281,6 +281,40 @@ export const storageTransient = pgTable('storage_transient', storageColumns(), (
   primaryKey({ columns: [t.clinic_id, t.key] }),
 ]);
 
+// ───────────── Rx share tokens (patient 0011, T-024) ─────────────
+
+export interface RxShareDoctorMeta {
+  name?: string | null;
+  qualifications?: string[];
+  registration_number?: string | null;
+  council?: string | null;
+}
+
+export const rxShareTokens = pgTable('rx_share_tokens', {
+  id: id(),
+  clinic_id: clinicId(),
+  prescription_id: uuid('prescription_id')
+    .notNull()
+    .references(() => prescriptions.id, { onDelete: 'cascade' }),
+  patient_id: uuid('patient_id').notNull(),
+  token_hash: text('token_hash').notNull().unique(),
+  pin_hash: text('pin_hash').notNull(),
+  pdf_storage_key: text('pdf_storage_key').notNull(),
+  language: text('language', { enum: values(LanguageSchema.options) })
+    .notNull()
+    .default('en'),
+  clinic_name: text('clinic_name').notNull().default(''),
+  doctor_meta: jsonb('doctor_meta').$type<RxShareDoctorMeta>().notNull().default({}),
+  failed_attempts: integer('failed_attempts').notNull().default(0),
+  locked_until: tz('locked_until'),
+  expires_at: tz('expires_at')
+    .notNull()
+    .default(sql`(now() + interval '30 days')`),
+  created_by: uuid('created_by').notNull(),
+  created_at: createdAt(),
+  last_accessed_at: tz('last_accessed_at'),
+});
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -300,4 +334,5 @@ export const patientTables = {
   clinic_settings: clinicSettings,
   storage_objects: storageObjects,
   storage_transient: storageTransient,
+  rx_share_tokens: rxShareTokens,
 } as const;

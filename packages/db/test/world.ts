@@ -266,6 +266,12 @@ export async function makeClinic(
       [c.clinicId, `clinics/${c.clinicId}/${dir}/test.bin`],
     );
   }
+  // T-024 rx_share_tokens: one share token row per clinic pointing at its approved Rx.
+  const seedTokenHash = `${c.clinicId.replaceAll('-', '')}${c.approvedPrescriptionId.replaceAll('-', '')}`;
+  await p`INSERT INTO rx_share_tokens (clinic_id, prescription_id, patient_id, token_hash, pin_hash, pdf_storage_key, language, clinic_name, created_by)
+          VALUES (${c.clinicId}, ${c.approvedPrescriptionId}, ${c.patientId}, ${seedTokenHash},
+                  'pbkdf2_sha256$60000$00000000000000000000000000000000$0000000000000000000000000000000000000000000000000000000000000000',
+                  ${`clinics/${c.clinicId}/rx/${c.approvedPrescriptionId}/v1.pdf`}, 'en', ${`Test Clinic ${tag}`}, ${c.doctorId})`;
   return c;
 }
 
