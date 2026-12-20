@@ -59,7 +59,8 @@ function isAiHost(host: string): boolean {
 function isNonIndiaAiHost(host: string): boolean {
   if (BLOCKED_AI_HOSTS.some((b) => isOrSub(host, b))) return true;
   if (host === 'aiplatform.googleapis.com') return true;
-  if (host.endsWith('-aiplatform.googleapis.com')) return host !== 'asia-south1-aiplatform.googleapis.com';
+  if (host.endsWith('-aiplatform.googleapis.com'))
+    return host !== 'asia-south1-aiplatform.googleapis.com';
   const bedrock = /^bedrock(?:-runtime)?(?:-fips)?\.([a-z0-9-]+)\.amazonaws\.com$/.exec(host);
   if (bedrock) return bedrock[1] !== 'ap-south-1' && bedrock[1] !== 'ap-south-2';
   if (host.endsWith('.api.cognitive.microsoft.com')) {
@@ -74,7 +75,7 @@ export interface EgressPolicy {
   allowHosts?: readonly string[];
 }
 
-function urlOf(input: RequestInfo | URL): URL {
+function urlOf(input: string | URL | Request): URL {
   const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   try {
     return new URL(raw);
@@ -84,12 +85,13 @@ function urlOf(input: RequestInfo | URL): URL {
 }
 
 /** Throws AiError('egress') when the policy refuses the URL. */
-export function assertEgressAllowed(input: RequestInfo | URL, policy: EgressPolicy): void {
+export function assertEgressAllowed(input: string | URL | Request, policy: EgressPolicy): void {
   const url = urlOf(input);
   const host = normaliseHost(url.hostname);
   switch (policy.mode) {
     case 'mock':
-      if (isAiHost(host)) throw new AiError('egress', `egress: AI host ${host} blocked (AI_MODE=mock)`);
+      if (isAiHost(host))
+        throw new AiError('egress', `egress: AI host ${host} blocked (AI_MODE=mock)`);
       return;
     case 'dev_synthetic':
       if (host !== DEV_GEMINI_HOST && BLOCKED_AI_HOSTS.some((b) => isOrSub(host, b))) {
@@ -97,8 +99,10 @@ export function assertEgressAllowed(input: RequestInfo | URL, policy: EgressPoli
       }
       return;
     case 'vertex_mumbai': {
-      if (url.protocol !== 'https:') throw new AiError('egress', `egress: HTTPS required for ${host}`);
-      if (isNonIndiaAiHost(host)) throw new AiError('egress', `egress: non-India AI host ${host} blocked`);
+      if (url.protocol !== 'https:')
+        throw new AiError('egress', `egress: HTTPS required for ${host}`);
+      if (isNonIndiaAiHost(host))
+        throw new AiError('egress', `egress: non-India AI host ${host} blocked`);
       const extra = (policy.allowHosts ?? []).map(normaliseHost);
       if ((INDIA_ALLOWED_HOSTS as readonly string[]).includes(host) || extra.includes(host)) return;
       throw new AiError('egress', `egress: host ${host} is not on the production allowlist`);
@@ -124,7 +128,9 @@ export function createEgressFetch(policy: EgressPolicy, baseFetch?: FetchLike): 
 }
 
 /** Hosts to add from config: the Upstash REST host, and an Azure resource declared centralindia. */
-export function egressAllowHostsFromEnv(env: Readonly<Record<string, string | undefined>>): string[] {
+export function egressAllowHostsFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
   const hosts: string[] = [];
   const add = (raw: string | undefined): void => {
     if (!raw) return;
@@ -135,6 +141,7 @@ export function egressAllowHostsFromEnv(env: Readonly<Record<string, string | un
     }
   };
   add(env.UPSTASH_REDIS_REST_URL);
-  if ((env.AZURE_OPENAI_REGION ?? '').trim().toLowerCase() === 'centralindia') add(env.AZURE_OPENAI_ENDPOINT);
+  if ((env.AZURE_OPENAI_REGION ?? '').trim().toLowerCase() === 'centralindia')
+    add(env.AZURE_OPENAI_ENDPOINT);
   return hosts;
 }

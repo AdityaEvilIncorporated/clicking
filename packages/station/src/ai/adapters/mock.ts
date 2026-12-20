@@ -59,7 +59,8 @@ export class MockProvider implements ScribeProvider {
   }
 
   extract(transcript: Transcript, _options?: ExtractOptions): Promise<RxDraft> {
-    if (transcript.text.trim() === '') return Promise.reject(new AiError('input', 'transcript is empty'));
+    if (transcript.text.trim() === '')
+      return Promise.reject(new AiError('input', 'transcript is empty'));
     return Promise.resolve(structuredClone(this.draft));
   }
 

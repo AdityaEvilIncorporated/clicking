@@ -21,7 +21,10 @@ export function parseDraftText(text: string, providerId: string): RxDraft {
     const paths = parsed.error.issues.map((i) => i.path.map(String).join('.') || '(root)');
     const shown = paths.slice(0, 3).join(', ');
     const more = paths.length > 3 ? ` (+${paths.length - 3} more)` : '';
-    throw new AiError('provider', `${providerId}: response failed RxDraft validation at ${shown}${more}`);
+    throw new AiError(
+      'provider',
+      `${providerId}: response failed RxDraft validation at ${shown}${more}`,
+    );
   }
   // Salt comes from the drug master, never the model (D-007): the allergy and duplicate-salt
   // checks must not run on a model-supplied salt.

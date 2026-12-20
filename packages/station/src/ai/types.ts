@@ -27,10 +27,14 @@ export interface ScribeProvider extends Transcriber, Extractor {
   /** True when the provider makes network calls. Such providers never run in CI. */
   readonly network: boolean;
   /** Single-pass audio → RxDraft, for providers that take audio directly (Vertex, Gemini dev). */
-  extractFromAudio?(audio: Uint8Array, mimeType: string, options?: ExtractOptions): Promise<RxDraft>;
+  extractFromAudio?(
+    audio: Uint8Array,
+    mimeType: string,
+    options?: ExtractOptions,
+  ): Promise<RxDraft>;
 }
 
-export type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export const PROVIDER_IDS = ['mock', 'gemini_dev', 'vertex', 'azure_bedrock'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];

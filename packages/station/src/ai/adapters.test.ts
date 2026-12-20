@@ -17,14 +17,22 @@ const vertex = (fetch: ReturnType<typeof fakeFetch>['fetch']): VertexProvider =>
 describe('parseDraftText', () => {
   it('accepts fenced JSON and forces generic_salt to null (drug master fills it)', () => {
     const withSalt = structuredClone(MOCK_DRAFT);
-    withSalt.medications[0] = { ...withSalt.medications[0]!, generic_salt: 'Paracetamol 650 mg' };
+    withSalt.medications = withSalt.medications.map((m) => ({
+      ...m,
+      generic_salt: 'Paracetamol 650 mg',
+    }));
     const draft = parseDraftText('```json\n' + JSON.stringify(withSalt) + '\n```', 'test');
     expect(draft.medications[0]?.generic_salt).toBeNull();
   });
 
   it('keeps unspoken values null', () => {
     const d = structuredClone(MOCK_DRAFT);
-    d.medications[0] = { ...d.medications[0]!, dose: null, frequency: null, duration: null };
+    d.medications = d.medications.map((m) => ({
+      ...m,
+      dose: null,
+      frequency: null,
+      duration: null,
+    }));
     const draft = parseDraftText(JSON.stringify(d), 'test');
     expect(draft.medications[0]).toMatchObject({ dose: null, frequency: null, duration: null });
   });
@@ -45,12 +53,17 @@ describe('VertexProvider', () => {
       generationConfig: { responseMimeType: string };
     };
     expect(body.generationConfig.responseMimeType).toBe('text/plain');
-    expect(body.contents[0]?.parts[0]?.inlineData?.data).toBe(btoa(String.fromCharCode(...SYNTH_AUDIO)));
+    expect(body.contents[0]?.parts[0]?.inlineData?.data).toBe(
+      btoa(String.fromCharCode(...SYNTH_AUDIO)),
+    );
   });
 
   it('extract sends the system prompt and the RxDraft JSON schema', async () => {
     const f = fakeFetch(() => geminiText(JSON.stringify(MOCK_DRAFT)));
-    const draft = await vertex(f.fetch).extract({ text: 'DOCTOR: synthetic' }, { formulary: ['Dolo 650'] });
+    const draft = await vertex(f.fetch).extract(
+      { text: 'DOCTOR: synthetic' },
+      { formulary: ['Dolo 650'] },
+    );
     expect(draft).toEqual(MOCK_DRAFT);
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       systemInstruction: unknown;
@@ -73,12 +86,12 @@ describe('VertexProvider', () => {
   });
 
   it('maps HTTP errors and bad shapes to provider errors', async () => {
-    await expect(vertex(fakeFetch(() => new Response('x', { status: 503 })).fetch).extract({ text: 'a' })).rejects.toThrow(
-      /HTTP 503/,
-    );
-    await expect(vertex(fakeFetch(() => new Response('{"x":1}')).fetch).extract({ text: 'a' })).rejects.toThrow(
-      /unexpected response shape/,
-    );
+    await expect(
+      vertex(fakeFetch(() => new Response('x', { status: 503 })).fetch).extract({ text: 'a' }),
+    ).rejects.toThrow(/HTTP 503/);
+    await expect(
+      vertex(fakeFetch(() => new Response('{"x":1}')).fetch).extract({ text: 'a' }),
+    ).rejects.toThrow(/unexpected response shape/);
   });
 });
 

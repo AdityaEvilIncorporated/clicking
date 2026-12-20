@@ -47,7 +47,9 @@ describe('signSigV4 (Web Crypto)', () => {
   it('adds the session token and content hash when asked', async () => {
     const headers = await signSigV4({
       method: 'POST',
-      url: new URL('https://bedrock-runtime.ap-south-1.amazonaws.com/model/in.anthropic.claude-x%3A0/invoke'),
+      url: new URL(
+        'https://bedrock-runtime.ap-south-1.amazonaws.com/model/in.anthropic.claude-x%3A0/invoke',
+      ),
       headers: { 'content-type': 'application/json' },
       body: '{}',
       region: 'ap-south-1',

@@ -1,7 +1,14 @@
 // AI provider layer (T-019, D-027). Import from '@clinic-os/station/ai'. Runs on Workers and Node
 // (fetch + Web Crypto only, no vendor SDKs). Get providers only through createScribeProvider.
 export { AiError, type AiErrorCode } from './errors';
-export { AI_MODES, AiModeSchema, parseAiEnv, type AiEnv, type AiMode, type AiStartupConfig } from './mode';
+export {
+  AI_MODES,
+  AiModeSchema,
+  parseAiEnv,
+  type AiEnv,
+  type AiMode,
+  type AiStartupConfig,
+} from './mode';
 export { createScribeProvider, type CreateScribeProviderOptions } from './factory';
 export {
   PROVIDER_IDS,

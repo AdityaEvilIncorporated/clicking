@@ -14,13 +14,13 @@ export interface VertexAudioConfig {
 }
 
 export function vertexAudioConfigFromEnv(env: NodeJS.ProcessEnv = process.env): VertexAudioConfig {
-  const missing = ['GCP_PROJECT_ID', 'VERTEX_MODEL', 'GCP_ACCESS_TOKEN'].filter((k) => !env[k]);
+  const missing = ['GCP_PROJECT_ID', 'VERTEX_MODEL_ID', 'GCP_ACCESS_TOKEN'].filter((k) => !env[k]);
   if (missing.length > 0) {
     throw new Error(`vertex-audio needs env vars: ${missing.join(', ')}`);
   }
   return {
     projectId: env.GCP_PROJECT_ID ?? '',
-    model: assertSupportedVertexModel(env.VERTEX_MODEL ?? ''),
+    model: assertSupportedVertexModel(env.VERTEX_MODEL_ID ?? ''),
     accessToken: env.GCP_ACCESS_TOKEN ?? '',
   };
 }

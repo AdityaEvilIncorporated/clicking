@@ -13,10 +13,13 @@ describe('parseAiEnv (AI_MODE, D-027)', () => {
     expect(parseAiEnv({ AI_MODE: mode }).mode).toBe(mode);
   });
 
-  it.each(['vertex', 'VERTEX_MUMBAI', 'prod', 'openai', 'dev'])('throws on unknown value %s', (mode) => {
-    expect(() => parseAiEnv({ AI_MODE: mode })).toThrow(AiError);
-    expect(() => parseAiEnv({ AI_MODE: mode })).toThrow(/AI_MODE must be one of/);
-  });
+  it.each(['vertex', 'VERTEX_MUMBAI', 'prod', 'openai', 'dev'])(
+    'throws on unknown value %s',
+    (mode) => {
+      expect(() => parseAiEnv({ AI_MODE: mode })).toThrow(AiError);
+      expect(() => parseAiEnv({ AI_MODE: mode })).toThrow(/AI_MODE must be one of/);
+    },
+  );
 
   it('does not echo the bad value', () => {
     try {

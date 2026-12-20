@@ -57,7 +57,11 @@ export class AzureTranscriber implements Transcriber {
     const mime = checkAudio(audio, mimeType);
     const form = new FormData();
     // Neutral file name: never a patient, case or encounter id.
-    form.append('file', new Blob([new Uint8Array(audio)], { type: mime }), `audio.${EXT[mime] ?? 'bin'}`);
+    form.append(
+      'file',
+      new Blob([new Uint8Array(audio)], { type: mime }),
+      `audio.${EXT[mime] ?? 'bin'}`,
+    );
     form.append('response_format', 'json');
     const res = await this.fetchImpl(this.url, {
       method: 'POST',

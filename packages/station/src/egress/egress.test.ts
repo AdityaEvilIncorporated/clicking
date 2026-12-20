@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { AiError } from '../ai/errors';
 import { fakeFetch } from '../ai/test-helpers';
-import { BLOCKED_AI_HOSTS, INDIA_ALLOWED_HOSTS, assertEgressAllowed, createEgressFetch, egressAllowHostsFromEnv } from '.';
+import {
+  BLOCKED_AI_HOSTS,
+  INDIA_ALLOWED_HOSTS,
+  assertEgressAllowed,
+  createEgressFetch,
+  egressAllowHostsFromEnv,
+} from '.';
 
 const prod = { mode: 'vertex_mumbai' as const };
 
@@ -14,7 +20,9 @@ describe('egress allowlist: AI_MODE=vertex_mumbai', () => {
   });
 
   it.each(BLOCKED_AI_HOSTS)('blocks %s even when added to allowHosts', (host) => {
-    expect(() => assertEgressAllowed(`https://${host}/`, { ...prod, allowHosts: [host] })).toThrow(/non-India/);
+    expect(() => assertEgressAllowed(`https://${host}/`, { ...prod, allowHosts: [host] })).toThrow(
+      /non-India/,
+    );
   });
 
   it.each([
@@ -40,12 +48,18 @@ describe('egress allowlist: AI_MODE=vertex_mumbai', () => {
   });
 
   it('requires HTTPS', () => {
-    expect(() => assertEgressAllowed('http://asia-south1-aiplatform.googleapis.com/', prod)).toThrow(/HTTPS/);
+    expect(() =>
+      assertEgressAllowed('http://asia-south1-aiplatform.googleapis.com/', prod),
+    ).toThrow(/HTTPS/);
   });
 
   it('accepts Request and URL inputs', () => {
-    expect(() => assertEgressAllowed(new Request('https://api.anthropic.com/v1'), prod)).toThrow(AiError);
-    expect(() => assertEgressAllowed(new URL('https://storage.googleapis.com/b'), prod)).not.toThrow();
+    expect(() => assertEgressAllowed(new Request('https://api.anthropic.com/v1'), prod)).toThrow(
+      AiError,
+    );
+    expect(() =>
+      assertEgressAllowed(new URL('https://storage.googleapis.com/b'), prod),
+    ).not.toThrow();
   });
 
   it('allows hosts derived from env (Upstash, declared-centralindia Azure)', () => {
@@ -55,13 +69,20 @@ describe('egress allowlist: AI_MODE=vertex_mumbai', () => {
       AZURE_OPENAI_REGION: 'centralindia',
     });
     expect(allowHosts).toEqual(['example-mumbai.upstash.io', 'cos-india.openai.azure.com']);
-    expect(() => assertEgressAllowed('https://example-mumbai.upstash.io/get/x', { ...prod, allowHosts })).not.toThrow();
-    expect(() => assertEgressAllowed('https://other.openai.azure.com/', { ...prod, allowHosts })).toThrow();
+    expect(() =>
+      assertEgressAllowed('https://example-mumbai.upstash.io/get/x', { ...prod, allowHosts }),
+    ).not.toThrow();
+    expect(() =>
+      assertEgressAllowed('https://other.openai.azure.com/', { ...prod, allowHosts }),
+    ).toThrow();
   });
 
   it('does not add an Azure host whose region is not declared centralindia', () => {
     expect(
-      egressAllowHostsFromEnv({ AZURE_OPENAI_ENDPOINT: 'https://x.openai.azure.com', AZURE_OPENAI_REGION: 'eastus' }),
+      egressAllowHostsFromEnv({
+        AZURE_OPENAI_ENDPOINT: 'https://x.openai.azure.com',
+        AZURE_OPENAI_REGION: 'eastus',
+      }),
     ).toEqual([]);
   });
 
@@ -81,7 +102,9 @@ describe('egress allowlist: AI_MODE=vertex_mumbai', () => {
 describe('egress: AI_MODE=dev_synthetic', () => {
   const dev = { mode: 'dev_synthetic' as const };
   it('allows the Gemini dev endpoint and ordinary hosts', () => {
-    expect(() => assertEgressAllowed('https://generativelanguage.googleapis.com/v1beta/x', dev)).not.toThrow();
+    expect(() =>
+      assertEgressAllowed('https://generativelanguage.googleapis.com/v1beta/x', dev),
+    ).not.toThrow();
     expect(() => assertEgressAllowed('http://127.0.0.1:8079/', dev)).not.toThrow();
   });
   it.each(['api.openai.com', 'api.anthropic.com', 'api.elevenlabs.io'])('blocks %s', (host) => {

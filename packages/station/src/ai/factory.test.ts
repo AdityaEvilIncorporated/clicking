@@ -62,7 +62,9 @@ describe('createScribeProvider: AI_MODE=dev_synthetic', () => {
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
     );
     expect(f.calls[0]?.url).not.toContain('synthetic-test-key');
-    expect((f.calls[0]?.init?.headers as Record<string, string>)['x-goog-api-key']).toBe('synthetic-test-key');
+    expect((f.calls[0]?.init?.headers as Record<string, string>)['x-goog-api-key']).toBe(
+      'synthetic-test-key',
+    );
   });
 
   it('throws when the dev key is missing', () => {
@@ -101,17 +103,21 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
       getVertexAccessToken: () => Promise.resolve('minted-token'),
     });
     await p.extract({ text: 'DOCTOR: synthetic' });
-    expect((f.calls[0]?.init?.headers as Record<string, string>).authorization).toBe('Bearer minted-token');
-  });
-
-  it('throws if the dev key is set', () => {
-    expect(codeOf(() => createScribeProvider({ ...VERTEX_ENV, GEMINI_DEV_SYNTHETIC_API_KEY: 'x' }))).toBe(
-      'residency',
+    expect((f.calls[0]?.init?.headers as Record<string, string>).authorization).toBe(
+      'Bearer minted-token',
     );
   });
 
+  it('throws if the dev key is set', () => {
+    expect(
+      codeOf(() => createScribeProvider({ ...VERTEX_ENV, GEMINI_DEV_SYNTHETIC_API_KEY: 'x' })),
+    ).toBe('residency');
+  });
+
   it('throws if the dev adapter is requested', () => {
-    expect(codeOf(() => createScribeProvider(VERTEX_ENV, { provider: 'gemini_dev' }))).toBe('residency');
+    expect(codeOf(() => createScribeProvider(VERTEX_ENV, { provider: 'gemini_dev' }))).toBe(
+      'residency',
+    );
   });
 
   it('throws if the mock is requested (no fake drafts in production)', () => {
@@ -121,20 +127,28 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
   it.each(['us-central1', 'europe-west4', 'global', 'asia-south2', 'asia-southeast1'])(
     'refuses Vertex location %s',
     (loc) => {
-      expect(codeOf(() => createScribeProvider({ ...VERTEX_ENV, GCP_LOCATION: loc }))).toBe('residency');
+      expect(codeOf(() => createScribeProvider({ ...VERTEX_ENV, GCP_LOCATION: loc }))).toBe(
+        'residency',
+      );
     },
   );
 
   it.each(['gemini-live-2.5-flash-native-audio', 'gemini-2.5-flash-live-preview'])(
     'refuses the retired Live model %s',
     (model) => {
-      expect(codeOf(() => createScribeProvider({ ...VERTEX_ENV, VERTEX_MODEL_ID: model }))).toBe('residency');
+      expect(codeOf(() => createScribeProvider({ ...VERTEX_ENV, VERTEX_MODEL_ID: model }))).toBe(
+        'residency',
+      );
     },
   );
 
   it('throws on missing Vertex config', () => {
-    expect(() => createScribeProvider({ ...VERTEX_ENV, VERTEX_MODEL_ID: '' })).toThrow(/VERTEX_MODEL_ID/);
-    expect(() => createScribeProvider({ ...VERTEX_ENV, GCP_PROJECT_ID: '' })).toThrow(/GCP_PROJECT_ID/);
+    expect(() => createScribeProvider({ ...VERTEX_ENV, VERTEX_MODEL_ID: '' })).toThrow(
+      /VERTEX_MODEL_ID/,
+    );
+    expect(() => createScribeProvider({ ...VERTEX_ENV, GCP_PROJECT_ID: '' })).toThrow(
+      /GCP_PROJECT_ID/,
+    );
   });
 
   it('builds the Azure centralindia → Bedrock India fallback', async () => {
@@ -143,7 +157,10 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
         ? json({ text: 'DOCTOR: synthetic' })
         : json({ content: [{ type: 'text', text: JSON.stringify(MOCK_DRAFT) }] }),
     );
-    const p = createScribeProvider({ ...VERTEX_ENV, ...FALLBACK_ENV }, { provider: 'azure_bedrock', fetch: f.fetch });
+    const p = createScribeProvider(
+      { ...VERTEX_ENV, ...FALLBACK_ENV },
+      { provider: 'azure_bedrock', fetch: f.fetch },
+    );
     const draft = await p.extract(await p.transcribe(SYNTH_AUDIO, 'audio/webm'));
     expect(draft.medications).toHaveLength(1);
     expect(f.calls.map((c) => new URL(c.url).hostname)).toEqual([
@@ -155,7 +172,9 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
 
   it.each(['us-east-1', 'eu-west-1', 'ap-southeast-1'])('refuses Bedrock region %s', (region) => {
     const env = { ...VERTEX_ENV, ...FALLBACK_ENV, AWS_REGION: region };
-    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe('residency');
+    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe(
+      'residency',
+    );
   });
 
   it.each([
@@ -165,7 +184,9 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
     'meta.llama3-70b',
   ])('refuses Bedrock model %s', (model) => {
     const env = { ...VERTEX_ENV, ...FALLBACK_ENV, BEDROCK_MODEL_ID: model };
-    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe('residency');
+    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe(
+      'residency',
+    );
   });
 
   it.each([
@@ -181,7 +202,9 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
       AZURE_OPENAI_ENDPOINT: endpoint,
       ...(region ? { AZURE_OPENAI_REGION: region } : {}),
     };
-    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe('residency');
+    expect(codeOf(() => createScribeProvider(env, { provider: 'azure_bedrock' }))).toBe(
+      'residency',
+    );
   });
 
   it('accepts an Azure custom subdomain declared centralindia, and allows its host through egress', async () => {
@@ -203,5 +226,63 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
     expect(() =>
       createScribeProvider(VERTEX_ENV, { provider: 'openai' as unknown as 'vertex' }),
     ).toThrow(/unknown provider/);
+  });
+});
+
+describe('createScribeProvider: Vertex token from GCP_SA_KEY_JSON', () => {
+  it('mints a cloud-platform token through the egress guard and uses it', async () => {
+    const pair = await crypto.subtle.generateKey(
+      {
+        name: 'RSASSA-PKCS1-v1_5',
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: 'SHA-256',
+      },
+      true,
+      ['sign', 'verify'],
+    );
+    const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+    const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...pkcs8))}\n-----END PRIVATE KEY-----\n`;
+    const key = JSON.stringify({
+      client_email: 'synthetic@cos-synthetic-test.iam.gserviceaccount.com',
+      private_key: pem,
+    });
+    const f = fakeFetch((req) =>
+      req.url.startsWith('https://oauth2.googleapis.com/')
+        ? json({ access_token: 'sa-minted', expires_in: 3600 })
+        : geminiText(JSON.stringify(MOCK_DRAFT)),
+    );
+    const env = { ...VERTEX_ENV, GCP_ACCESS_TOKEN: '', GCP_SA_KEY_JSON: key };
+    await createScribeProvider(env, { fetch: f.fetch }).extract({ text: 'DOCTOR: synthetic' });
+    expect(f.calls.map((c) => new URL(c.url).hostname)).toEqual([
+      'oauth2.googleapis.com',
+      'asia-south1-aiplatform.googleapis.com',
+    ]);
+    const assertion = new URLSearchParams(String(f.calls[0]?.init?.body)).get('assertion') ?? '';
+    const claims = JSON.parse(
+      atob((assertion.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/')),
+    ) as { scope: string };
+    expect(claims.scope).toBe('https://www.googleapis.com/auth/cloud-platform');
+    expect((f.calls[1]?.init?.headers as Record<string, string>).authorization).toBe(
+      'Bearer sa-minted',
+    );
+  });
+
+  it('refuses a malformed key without echoing it', () => {
+    try {
+      createScribeProvider({ ...VERTEX_ENV, GCP_SA_KEY_JSON: '{"private_key":"leak-me"}' });
+      expect.unreachable();
+    } catch (e) {
+      expect((e as Error).message).toMatch(/GCP_SA_KEY_JSON/);
+      expect((e as Error).message).not.toContain('leak-me');
+    }
+  });
+
+  it('fails the call, not construction, when no token source exists', async () => {
+    const p = createScribeProvider(
+      { ...VERTEX_ENV, GCP_ACCESS_TOKEN: '' },
+      { fetch: fakeFetch(() => json({})).fetch },
+    );
+    await expect(p.extract({ text: 'a' })).rejects.toThrow(/GCP_SA_KEY_JSON or GCP_ACCESS_TOKEN/);
   });
 });

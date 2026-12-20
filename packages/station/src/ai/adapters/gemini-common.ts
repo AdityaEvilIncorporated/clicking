@@ -81,7 +81,11 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     return parseDraftText(text, this.id);
   }
 
-  async extractFromAudio(audio: Uint8Array, mimeType: string, options?: ExtractOptions): Promise<RxDraft> {
+  async extractFromAudio(
+    audio: Uint8Array,
+    mimeType: string,
+    options?: ExtractOptions,
+  ): Promise<RxDraft> {
     const mime = checkAudio(audio, mimeType);
     const text = await this.generate(
       [

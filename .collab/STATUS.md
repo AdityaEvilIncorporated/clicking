@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-20 03:20 IST by CC (T-015: plan v4 backups, merged dev incl. PR 19)
+updated: 2026-12-20 07:20 IST by CC (T-019: AI residency guard, provider factory, egress allowlist)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -38,6 +38,7 @@ updated: 2026-12-20 03:20 IST by CC (T-015: plan v4 backups, merged dev incl. PR
 | Zod contracts (`@clinic-os/schemas`) | WORKS (merged, PR #2) | 2026-12-20 | CC | 77 tests; RxDraft vs ApprovableRx null-dose gate, outbox events, dock manifest, entitlements |
 | Scribe eval harness (`evals/`) | WORKS (merged, PR #6) | 2026-12-20 | CC | 50 synthetic cases, 86 medicines; mock: F1 99.42%, 0% hallucinated doses; self-test proves gate fails; CI job `.github/workflows/evals.yml` on scribe paths. Vertex adapter UNTESTED live (needs owner's Vertex project) |
 | ASR/LLM bake-off harness (`evals/bakeoff/`, T-012 prep) | WORKS (offline harness + recorder; live run awaits owner Vertex project) | 2026-12-20 | AGY | India-only egress guard (`asia-south1`, `centralindia`, `ap-south-1/2`), `VertexAudioAdapter` + `--verify-vertex`, `AzureBedrockFallbackAdapter` (SigV4), Opus 24 kbps local recorder (`evals/bakeoff/recorder/index.html`), 6 unit tests, `docs/benchmarks/asr-llm-bakeoff.md`. Live model-ID check & 30-clip run UNTESTED until owner sets up GCP Vertex |
+| AI residency guard + provider factory (`@clinic-os/station/ai`, `@clinic-os/station/egress`, T-019) | WORKS (unit, fake fetch) | 2026-12-20 | CC | `AI_MODE` mock/dev_synthetic/vertex_mumbai (Zod, default mock, unknown throws); dev key throws under vertex_mumbai; `createScribeProvider` → `transcribe(bytes, mime)`, `extract(transcript)` → RxDraft (generic_salt forced null), `extractFromAudio` on Vertex/Gemini. Adapters: Vertex asia-south1 generateContent (token from GCP_SA_KEY_JSON or GCP_ACCESS_TOKEN), Azure centralindia gpt-4o-transcribe + Bedrock India `in.anthropic.claude-*` (Web Crypto SigV4, AWS test vectors pass), Gemini dev, mock. Egress fetch wrapper: strict India allowlist in vertex_mumbai. fetch + Web Crypto only; bundles platform-neutral. 110 tests incl. no-PII. UNTESTED live (no accounts); not yet wired into apps/api (T-021) |
 | Apps hello pages (web, admin, public) | WORKS (local) | 2026-12-19 | CC | not deployed; Cloudflare not set up |
 | API on Cloudflare Workers (`GET /`, `/health`, `withRequestDb`) | WORKS (local workerd) | 2026-12-20 | CC | T-015. e2e runs it under `wrangler dev`; `pnpm test:db` runs a test-only Worker that checks `withClinic` over postgres.js TCP sockets as clinic_app (rows scoped, no leak after tx). NOT deployed (preview T-017; prod owner-only) |
 | `@clinic-os/station/storage` (interface + GCS asia-south1 + memory) | WORKS (unit) | 2026-12-20 | CC | T-015. fetch + Web Crypto, no SDK; refuses a bucket outside ASIA-SOUTH1. Tested against a fake GCS JSON API; UNTESTED against real GCS (no bucket yet) |
@@ -65,7 +66,7 @@ updated: 2026-12-20 03:20 IST by CC (T-015: plan v4 backups, merged dev incl. PR
 | Redis | Upstash, Mumbai (ap-south-1), single region | Listed in Upstash regions; free-tier Mumbai to confirm at sign-up |
 | Files + backups | GCS asia-south1, one bucket `GCS_BUCKET` (backups under `backups/{control,patient}/`) | Adapter and backup workflow refuse other locations |
 | API compute | Cloudflare Workers, placement hint `aws:ap-south-1` | Placement hints: whether the Free plan honours them is not documented |
-| AI | Vertex asia-south1 | T-012 |
+| AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
 (none)

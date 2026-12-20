@@ -1,5 +1,6 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import { createEgressFetch, egressAllowHostsFromEnv } from '../egress';
+import { parseServiceAccountKey, serviceAccountTokenProvider } from '../storage/gcs-auth';
 import { AzureTranscriber, AZURE_DEFAULT_API_VERSION } from './adapters/azure';
 import { BedrockExtractor } from './adapters/bedrock';
 import { CombinedProvider } from './adapters/combined';
@@ -9,7 +10,13 @@ import { VertexProvider } from './adapters/vertex';
 import { AiError } from './errors';
 import { parseAiEnv, type AiEnv, type AiMode } from './mode';
 import { VERTEX_LOCATION } from './region';
-import { PROVIDER_IDS, type FetchLike, type ProviderId, type ScribeProvider, type Transcript } from './types';
+import {
+  PROVIDER_IDS,
+  type FetchLike,
+  type ProviderId,
+  type ScribeProvider,
+  type Transcript,
+} from './types';
 
 /*
  * The only way to get an AI provider (D-027, CLAUDE.md). Which providers each mode allows:
@@ -37,8 +44,8 @@ export interface CreateScribeProviderOptions {
   /** Base fetch (tests inject a fake). It is always wrapped by the egress guard. */
   fetch?: FetchLike;
   /**
-   * Vertex OAuth token source, e.g. a service-account JWT exchange from GCP_SA_KEY_JSON.
-   * Without it, GCP_ACCESS_TOKEN (a short-lived gcloud token, manual runs only) is used.
+   * Vertex OAuth token source. Without it: GCP_SA_KEY_JSON (service-account JWT grant), else
+   * GCP_ACCESS_TOKEN (a short-lived gcloud token, manual runs only).
    */
   getVertexAccessToken?: () => Promise<string>;
   /** Extra hosts for the vertex_mumbai egress allowlist. */
@@ -55,7 +62,38 @@ function required(env: AiEnv, key: string): string {
   return v;
 }
 
-export function createScribeProvider(env: AiEnv, options: CreateScribeProviderOptions = {}): ScribeProvider {
+export const CLOUD_PLATFORM_SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
+
+/**
+ * Vertex token source from env: a service-account key (GCP_SA_KEY_JSON, minted via the T-015
+ * Web Crypto JWT grant through the egress guard) or, for manual runs, a short-lived
+ * GCP_ACCESS_TOKEN from `gcloud auth print-access-token`.
+ */
+function vertexTokenFromEnv(env: AiEnv, fetch: FetchLike): () => Promise<string> {
+  const saJson = val(env, 'GCP_SA_KEY_JSON');
+  if (saJson) {
+    let key: ReturnType<typeof parseServiceAccountKey>;
+    try {
+      key = parseServiceAccountKey(saJson);
+    } catch {
+      throw new AiError('config', 'GCP_SA_KEY_JSON is not a valid service-account key');
+    }
+    const provider = serviceAccountTokenProvider(key, {
+      scope: CLOUD_PLATFORM_SCOPE,
+      fetch: (input, init) => fetch(input, init),
+    });
+    return () => provider.getToken();
+  }
+  const staticToken = val(env, 'GCP_ACCESS_TOKEN');
+  if (staticToken) return () => Promise.resolve(staticToken);
+  return () =>
+    Promise.reject(new AiError('config', 'vertex: set GCP_SA_KEY_JSON or GCP_ACCESS_TOKEN'));
+}
+
+export function createScribeProvider(
+  env: AiEnv,
+  options: CreateScribeProviderOptions = {},
+): ScribeProvider {
   const { mode } = parseAiEnv(env);
   const provider = options.provider ?? DEFAULT_PROVIDER[mode];
   if (!(PROVIDER_IDS as readonly string[]).includes(provider)) {
@@ -84,12 +122,7 @@ export function createScribeProvider(env: AiEnv, options: CreateScribeProviderOp
       });
 
     case 'vertex': {
-      const staticToken = val(env, 'GCP_ACCESS_TOKEN');
-      const getAccessToken =
-        options.getVertexAccessToken ??
-        (staticToken
-          ? () => Promise.resolve(staticToken)
-          : () => Promise.reject(new AiError('config', 'vertex: no token source (getVertexAccessToken or GCP_ACCESS_TOKEN)')));
+      const getAccessToken = options.getVertexAccessToken ?? vertexTokenFromEnv(env, egressFetch);
       return new VertexProvider({
         projectId: required(env, 'GCP_PROJECT_ID'),
         location: val(env, 'GCP_LOCATION') || VERTEX_LOCATION,

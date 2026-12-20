@@ -25,7 +25,10 @@ export function checkAudio(audio: Uint8Array, mimeType: string): string {
   }
   const bare = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
   if (!(SUPPORTED_AUDIO_MIME_TYPES as readonly string[]).includes(bare)) {
-    throw new AiError('input', `unsupported audio type (use ${SUPPORTED_AUDIO_MIME_TYPES.join(', ')})`);
+    throw new AiError(
+      'input',
+      `unsupported audio type (use ${SUPPORTED_AUDIO_MIME_TYPES.join(', ')})`,
+    );
   }
   return bare;
 }
