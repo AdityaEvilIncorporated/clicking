@@ -30,6 +30,8 @@ export const users = pgTable('users', {
   is_super_admin: boolean('is_super_admin').notNull().default(false),
   created_at: createdAt(),
   updated_at: updatedAt(),
+  /** Better Auth twoFactor plugin (control 0006, T-009). Mandatory for super admins. */
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
 });
 
 export const sessions = pgTable('sessions', {
@@ -70,6 +72,36 @@ export const verifications = pgTable('verifications', {
   expires_at: tz('expires_at').notNull(),
   created_at: createdAt(),
   updated_at: updatedAt(),
+});
+
+/**
+ * The `users` table as Better Auth sees it (T-009): every column except is_super_admin.
+ * Drizzle names every column in an INSERT (as DEFAULT if unset) and Postgres needs INSERT
+ * privilege on each, so Better Auth (clinic_auth, no grant on is_super_admin) must not know the
+ * column at all. Same table, narrower view; use `users` everywhere else.
+ */
+export const authUsers = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  email_verified: boolean('email_verified').notNull().default(false),
+  full_name: text('full_name').notNull(),
+  image: text('image'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
+});
+
+/** Better Auth twoFactor plugin: TOTP secret + backup codes, encrypted by Better Auth. */
+export const twoFactors = pgTable('two_factors', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backup_codes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failed_verification_count: integer('failed_verification_count').notNull().default(0),
+  locked_until: tz('locked_until'),
 });
 
 // ───────────── Clinics and memberships ─────────────
@@ -238,6 +270,7 @@ export const controlTables = {
   sessions,
   accounts,
   verifications,
+  two_factors: twoFactors,
   clinics,
   clinic_memberships: clinicMemberships,
   docks,
