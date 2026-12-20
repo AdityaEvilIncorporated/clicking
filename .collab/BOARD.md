@@ -4,8 +4,8 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-016 — Realtime spike on Workers (SSE) — owner: cc — M — unblocked by T-015
-- T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: cc — M — unblocked by T-018 (merged #23); preview needs owner's Aiven account, workflow can be written now
+- T-016 — Realtime spike on Workers (SSE) — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-015
+- T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-018 (merged #23); preview needs owner's Aiven account, workflow can be written now
 
 ## Blocked (waiting on dependencies)
 - T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-009, T-020, T-021 (day 3–4)
