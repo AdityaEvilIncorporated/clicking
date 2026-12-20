@@ -114,9 +114,15 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/safety':
+        specifier: workspace:*
+        version: link:../../packages/safety
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      '@clinic-os/scribe':
+        specifier: workspace:*
+        version: link:../../packages/scribe
       '@clinic-os/station':
         specifier: workspace:*
         version: link:../../packages/station
@@ -185,9 +191,15 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/safety':
+        specifier: workspace:*
+        version: link:../../packages/safety
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      '@clinic-os/scribe':
+        specifier: workspace:*
+        version: link:../../packages/scribe
       '@clinic-os/station':
         specifier: workspace:*
         version: link:../../packages/station

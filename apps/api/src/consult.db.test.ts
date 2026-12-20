@@ -1,0 +1,478 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  CONTROL_AUTH_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  type World,
+} from '@clinic-os/db/testing';
+import { RxApprovedPayloadSchema, type RxDraft } from '@clinic-os/schemas';
+import { SCRIBE_DRAFT_VERSION, type ScribeDraft } from '@clinic-os/scribe';
+import { TestOtpInbox } from '@clinic-os/station/auth';
+import { createMemoryRealtime } from '@clinic-os/station/realtime';
+import { createMemoryStorage } from '@clinic-os/station/storage';
+import { safetyAlertKey } from './consult-routes';
+import { createApp } from './index';
+
+/*
+ * T-022 end-to-end Consultation Workspace API + Postgres 16 RLS tests (D-024 topology):
+ *   - Strict cross-clinic RLS isolation across GET / PUT draft / PATCH vitals / POST approve / queue
+ *   - Drug master typeahead search (`GET /api/drugs/search`)
+ *   - Working draft persistence with deterministic ALLERGY block alert + missing fields
+ *   - Deterministic approval gates: null dose (400 INCOMPLETE_RX), unconfirmed RED ungrounded row
+ *     (409 UNGROUNDED_UNCONFIRMED), unoverridden allergy block (409 SAFETY_OVERRIDE_REQUIRED)
+ *   - Successful immutable approval -> approved prescription, completed encounter, zero-PII audit_logs,
+ *     strict event_outbox payload, and realtime `rx.approved` publication.
+ */
+const s = openStack();
+const inbox = new TestOtpInbox();
+const storage = createMemoryStorage();
+const realtime = createMemoryRealtime();
+const ORIGIN = 'http://localhost:5173';
+
+const app = createApp({
+  databases: {
+    controlUrl: CONTROL_APP_URL,
+    defaultPatientUrl: PATIENT_APP_URL,
+    encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+    authUrl: CONTROL_AUTH_URL,
+  },
+  authEnv: {
+    BETTER_AUTH_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
+    BETTER_AUTH_URL: 'http://localhost:8787',
+    WEB_ORIGIN: ORIGIN,
+    APP_ENV: 'test',
+    AUTH_OTP_PROVIDER: 'test',
+  },
+  testInbox: inbox,
+  storage,
+  realtime,
+});
+
+let w: World;
+let allergyPatientId: string;
+let consultEncounterId: string;
+let augmentinDrugId: string;
+
+const ALLERGY_PATIENT_NAME = 'Synthetic Allergy Patient';
+const ALLERGY_PATIENT_PHONE = '+919000077123';
+
+class Browser {
+  private jar = new Map<string, string>();
+  async call(
+    path: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ) {
+    const headers: Record<string, string> = { origin: ORIGIN, ...init.headers };
+    if (init.body !== undefined) headers['content-type'] = 'application/json';
+    const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    if (cookie) headers.cookie = cookie;
+    const res = await app.request(path, {
+      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+      headers,
+      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    });
+    for (const sc of res.headers.getSetCookie()) {
+      const [pair] = sc.split(';');
+      const eq = pair?.indexOf('=') ?? -1;
+      if (!pair || eq < 0) continue;
+      const name = pair.slice(0, eq).trim();
+      const value = pair.slice(eq + 1).trim();
+      if (!value || /max-age=0/i.test(sc)) this.jar.delete(name);
+      else this.jar.set(name, value);
+    }
+    const text = await res.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
+    return { status: res.status, body: text ? (JSON.parse(text) as Record<string, any>) : {} };
+  }
+
+  async signIn(email: string) {
+    const sent = await this.call('/api/auth/email-otp/send-verification-otp', {
+      body: { email, type: 'sign-in' },
+    });
+    expect(sent.status).toBe(200);
+    const code = inbox.take('email', email);
+    expect(code?.otp).toMatch(/^\d{6}$/);
+    const res = await this.call('/api/auth/sign-in/email-otp', {
+      body: { email, otp: code?.otp },
+    });
+    expect(res.status).toBe(200);
+    return res;
+  }
+}
+
+function makeSyntheticDraft(opts: { dose: string | null }): {
+  rx: RxDraft;
+  aiDraft: ScribeDraft;
+} {
+  const med0: RxDraft['medications'][number] = {
+    brand: 'Augmentin 625',
+    generic_salt: 'amoxicillin + clavulanic acid',
+    dose: opts.dose,
+    frequency: 'BD',
+    duration: { value: 5, unit: 'days' },
+    route: 'oral',
+    instructions: 'after food',
+    source_quote: 'Augmentin 625 subah shaam paanch din',
+    confidence: 0.91,
+  };
+  const med1: RxDraft['medications'][number] = {
+    brand: 'PhantomCet 10',
+    generic_salt: 'cetirizine 10 mg',
+    dose: '1 tablet',
+    frequency: 'OD',
+    duration: { value: 3, unit: 'days' },
+    route: 'oral',
+    instructions: 'at night',
+    source_quote: 'PhantomCet raat ko',
+    confidence: 0.4,
+  };
+
+  const rx: RxDraft = {
+    chief_complaints: [{ text: 'Sore throat 3 days', source_quote: 'gale mein dard', confidence: 0.9 }],
+    diagnosis: [
+      {
+        text: 'Acute tonsillitis',
+        certainty: 'provisional',
+        source_quote: 'tonsillitis hai',
+        confidence: 0.85,
+      },
+    ],
+    investigations: [],
+    advice: [{ text: 'Warm saline gargles', source_quote: 'garare karna' }],
+    prior_meds_mentioned_not_prescribed: [],
+    follow_up: { after_days: 5, condition: 'review if fever persists', source_quote: 'paanch din baad' },
+    audio_quality: 'ok',
+    medications: [med0, med1],
+  };
+
+  const aiDraft: ScribeDraft = {
+    version: SCRIBE_DRAFT_VERSION,
+    rx: {
+      ...rx,
+      medications: [{ ...med0, dose: null }, med1],
+    },
+    review: [
+      {
+        status: 'AMBER',
+        flags: ['NEEDS_INPUT', 'SAFETY_BLOCK'],
+        grounding: { overlap: 0.9, speaker: 'doctor' },
+        needs_doctor_input: ['dose'],
+        removed: [],
+        match: {
+          drug_id: augmentinDrugId,
+          brand: 'Augmentin 625',
+          generic_salt: 'amoxicillin + clavulanic acid',
+          score: 0.96,
+          band: 'GREEN',
+        },
+        candidates: [],
+      },
+      {
+        status: 'RED',
+        flags: ['UNGROUNDED'],
+        grounding: { overlap: 0.18, speaker: 'doctor' },
+        needs_doctor_input: [],
+        removed: [],
+        match: null,
+        candidates: [],
+      },
+    ],
+    alerts: [
+      {
+        code: 'ALLERGY',
+        severity: 'block',
+        indexes: [0],
+        allergen: 'penicillin',
+      },
+    ],
+    moved_to_prior_meds: 0,
+    approvable_as_is: false,
+    provider: 'mock',
+  };
+
+  return { rx, aiDraft };
+}
+
+beforeAll(async () => {
+  w = await buildWorld(s);
+  const p = s.patient;
+
+  // Curated allergy group rule: penicillin -> penicillins + amoxicillin.
+  await p`
+    INSERT INTO allergy_groups (allergen, covers, source)
+    VALUES ('penicillin', ARRAY['penicillins', 'amoxicillin'], 'sample')
+    ON CONFLICT (allergen) DO UPDATE SET covers = ARRAY['penicillins', 'amoxicillin']
+  `;
+
+  // Seed Augmentin 625 in Clinic A's drug master with amoxicillin ingredient + penicillins class.
+  augmentinDrugId = randomUUID();
+  await p`
+    INSERT INTO drugs_master (
+      id, clinic_id, brand_name, generic_salt, strength, dosage_form, schedule, source, ingredients, drug_classes
+    )
+    VALUES (
+      ${augmentinDrugId},
+      ${w.a.clinicId},
+      'Augmentin 625',
+      'amoxicillin + clavulanic acid',
+      '625 mg',
+      'tablet',
+      'H',
+      'custom',
+      ${p.json([
+        { salt: 'amoxicillin', strength_mg: 500 },
+        { salt: 'clavulanic acid', strength_mg: 125 },
+      ])},
+      ARRAY['penicillins']
+    )
+  `;
+
+  // Seed a patient with Penicillin allergy and a fresh waiting encounter in Clinic A.
+  allergyPatientId = randomUUID();
+  consultEncounterId = randomUUID();
+  await p`
+    INSERT INTO patients (id, clinic_id, phone, full_name, age_years, sex, weight_kg, allergies)
+    VALUES (
+      ${allergyPatientId},
+      ${w.a.clinicId},
+      ${ALLERGY_PATIENT_PHONE},
+      ${ALLERGY_PATIENT_NAME},
+      38,
+      'female',
+      62,
+      ${p.json([{ substance: 'Penicillin', reaction: 'Hives', severity: 'severe' }])}
+    )
+  `;
+  await p`
+    INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+    VALUES (${consultEncounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 7, 'waiting', 1)
+  `;
+});
+
+afterAll(async () => {
+  await s.end();
+});
+
+describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
+  it('enforces cross-clinic RLS isolation across consult endpoints and drug search', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const doctorB = new Browser();
+    await doctorB.signIn(`doctor-${w.b.doctorId}@example.test`);
+
+    const completeDraft = makeSyntheticDraft({ dose: '1 tablet' }).rx;
+
+    // Clinic A doctor cannot GET, PUT /draft, PATCH /vitals, or POST /approve Clinic B's encounter.
+    expect((await doctorA.call(`/api/consult/${w.b.encounterId}`)).status).toBe(404);
+    expect(
+      (
+        await doctorA.call(`/api/consult/${w.b.encounterId}/draft`, {
+          method: 'PUT',
+          body: { rx: completeDraft },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await doctorA.call(`/api/consult/${w.b.encounterId}/vitals`, {
+          method: 'PATCH',
+          body: { bp: '130/84', pulse: 78 },
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await doctorA.call(`/api/consult/${w.b.encounterId}/approve`, {
+          method: 'POST',
+          body: { rx: completeDraft },
+        })
+      ).status,
+    ).toBe(404);
+
+    // Clinic A queue never leaks Clinic B encounters.
+    const queueA = await doctorA.call('/api/consult/queue');
+    expect(queueA.status).toBe(200);
+    const encIdsA = queueA.body.items.map((i: { encounter_id: string }) => i.encounter_id);
+    expect(encIdsA).toContain(consultEncounterId);
+    expect(encIdsA).not.toContain(w.b.encounterId);
+
+    // Drug search returns Clinic A's Augmentin 625 for Clinic A, never for Clinic B.
+    const searchA = await doctorA.call('/api/drugs/search?q=Augmentin');
+    expect(searchA.status).toBe(200);
+    expect(searchA.body.matches).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          drug_id: augmentinDrugId,
+          brand_name: 'Augmentin 625',
+          generic_salt: 'amoxicillin + clavulanic acid',
+        }),
+      ]),
+    );
+
+    const searchB = await doctorB.call('/api/drugs/search?q=Augmentin');
+    expect(searchB.status).toBe(200);
+    expect(
+      searchB.body.matches.some((m: { drug_id: string }) => m.drug_id === augmentinDrugId),
+    ).toBe(false);
+  });
+
+  it('saves draft with allergy alert, enforces all approval gates, and writes immutable Rx + audit + outbox + realtime', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+
+    // 1. Save draft with null dose on Augmentin 625 + RED ungrounded row.
+    const { rx: draftRx, aiDraft } = makeSyntheticDraft({ dose: null });
+    const saveRes = await doctorA.call(`/api/consult/${consultEncounterId}/draft`, {
+      method: 'PUT',
+      body: { rx: draftRx, ai_draft: aiDraft },
+    });
+    expect(saveRes.status).toBe(200);
+    expect(saveRes.body.prescription.version).toBe(1);
+    expect(saveRes.body.prescription.status).toBe('draft');
+    expect(saveRes.body.missing).toEqual([{ index: 0, field: 'dose' }]);
+    const allergyAlert = saveRes.body.safety_alerts.find(
+      (a: { code: string; severity: string }) => a.code === 'ALLERGY' && a.severity === 'block',
+    );
+    expect(allergyAlert).toBeDefined();
+    expect(allergyAlert).toMatchObject({
+      code: 'ALLERGY',
+      severity: 'block',
+      indexes: [0],
+      allergen: 'penicillin',
+    });
+
+    // 2. Approve blocked on null dose (400 INCOMPLETE_RX), prescription stays draft.
+    const blockedNullRes = await doctorA.call(`/api/consult/${consultEncounterId}/approve`, {
+      method: 'POST',
+      body: { rx: draftRx },
+    });
+    expect(blockedNullRes.status).toBe(400);
+    expect(blockedNullRes.body.code).toBe('INCOMPLETE_RX');
+    expect(blockedNullRes.body.missing).toEqual([{ index: 0, field: 'dose' }]);
+
+    const afterNullWs = await doctorA.call(`/api/consult/${consultEncounterId}`);
+    expect(afterNullWs.status).toBe(200);
+    expect(afterNullWs.body.workspace.prescription.status).toBe('draft');
+
+    // 3. Approve blocked on unconfirmed RED ungrounded row (409 UNGROUNDED_UNCONFIRMED).
+    const { rx: resolvedRx } = makeSyntheticDraft({ dose: '1 tablet' });
+    const blockedUngroundedRes = await doctorA.call(`/api/consult/${consultEncounterId}/approve`, {
+      method: 'POST',
+      body: { rx: resolvedRx, confirmed_ungrounded_indexes: [] },
+    });
+    expect(blockedUngroundedRes.status).toBe(409);
+    expect(blockedUngroundedRes.body.code).toBe('UNGROUNDED_UNCONFIRMED');
+    expect(blockedUngroundedRes.body.unconfirmed_indexes).toEqual([1]);
+
+    // 4. Approve blocked on Penicillin allergy without override reason (409 SAFETY_OVERRIDE_REQUIRED).
+    const expectedKey = safetyAlertKey(allergyAlert);
+    const blockedAllergyRes = await doctorA.call(`/api/consult/${consultEncounterId}/approve`, {
+      method: 'POST',
+      body: {
+        rx: resolvedRx,
+        confirmed_ungrounded_indexes: [1],
+        overrides: {},
+      },
+    });
+    expect(blockedAllergyRes.status).toBe(409);
+    expect(blockedAllergyRes.body.code).toBe('SAFETY_OVERRIDE_REQUIRED');
+    expect(blockedAllergyRes.body.missing_override_keys).toEqual([expectedKey]);
+
+    // 5. Approve succeeds once dose is resolved, ungrounded row confirmed, and allergy override given.
+    const sub = await realtime.subscribe(w.a.clinicId);
+    const approvedRes = await doctorA.call(`/api/consult/${consultEncounterId}/approve`, {
+      method: 'POST',
+      body: {
+        rx: resolvedRx,
+        confirmed_ungrounded_indexes: [1],
+        overrides: {
+          [expectedKey]: 'Patient previously tolerated oral amoxicillin safely',
+        },
+      },
+    });
+    expect(approvedRes.status).toBe(200);
+    expect(approvedRes.body.ok).toBe(true);
+    expect(approvedRes.body.prescription).toMatchObject({
+      version: 1,
+      status: 'approved',
+      approved_by: w.a.doctorId,
+    });
+    expect(typeof approvedRes.body.prescription.approved_at).toBe('string');
+    expect(approvedRes.body.prescription.edit_diff).toMatchObject({
+      had_ai_draft: true,
+      edited_meds: 1,
+      changed_fields: ['medications.dose'],
+      override_keys: [expectedKey],
+    });
+    const approvedPrescriptionId = approvedRes.body.prescription.id as string;
+
+    // Verify realtime broker published `rx.approved` for Clinic A.
+    const nextEvent = await sub[Symbol.asyncIterator]().next();
+    sub.close();
+    expect(nextEvent.done).toBe(false);
+    expect(nextEvent.value).toMatchObject({
+      clinicId: w.a.clinicId,
+      type: 'rx.approved',
+      payload: {
+        prescription_id: approvedPrescriptionId,
+        encounter_id: consultEncounterId,
+        patient_id: allergyPatientId,
+        prescription_version: 1,
+      },
+    });
+
+    // Verify database state: immutable prescription, completed encounter, zero-PII audit log, strict outbox.
+    const [rxRow] = await s.patient`
+      SELECT status, approved_by, approved_at, edit_diff
+      FROM prescriptions
+      WHERE id = ${approvedPrescriptionId}
+    `;
+    expect(rxRow?.status).toBe('approved');
+    expect(rxRow?.approved_by).toBe(w.a.doctorId);
+    expect(rxRow?.approved_at).not.toBeNull();
+    expect(rxRow?.edit_diff).toMatchObject({
+      had_ai_draft: true,
+      edited_meds: 1,
+      override_keys: [expectedKey],
+    });
+
+    const [encRow] = await s.patient`
+      SELECT status FROM encounters WHERE id = ${consultEncounterId}
+    `;
+    expect(encRow?.status).toBe('completed');
+
+    const [auditRow] = await s.patient`
+      SELECT action, entity_type, entity_id, actor_user_id, metadata
+      FROM audit_logs
+      WHERE clinic_id = ${w.a.clinicId}
+        AND action = 'rx.approved'
+        AND entity_id = ${approvedPrescriptionId}
+    `;
+    expect(auditRow).toBeDefined();
+    expect(auditRow?.entity_type).toBe('prescription');
+    expect(auditRow?.actor_user_id).toBe(w.a.doctorId);
+    const auditMetadataText = JSON.stringify(auditRow?.metadata ?? {});
+    expect(auditMetadataText).not.toContain(ALLERGY_PATIENT_NAME);
+    expect(auditMetadataText).not.toContain(ALLERGY_PATIENT_PHONE);
+
+    const [outboxRow] = await s.patient`
+      SELECT type, payload
+      FROM event_outbox
+      WHERE clinic_id = ${w.a.clinicId}
+        AND type = 'rx.approved'
+        AND idempotency_key = ${`rx.approved:${approvedPrescriptionId}:v1`}
+    `;
+    expect(outboxRow).toBeDefined();
+    expect(RxApprovedPayloadSchema.parse(outboxRow?.payload)).toEqual({
+      prescription_id: approvedPrescriptionId,
+      encounter_id: consultEncounterId,
+      patient_id: allergyPatientId,
+      prescription_version: 1,
+      approved_by: w.a.doctorId,
+    });
+  });
+});

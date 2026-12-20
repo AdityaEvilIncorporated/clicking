@@ -10,6 +10,7 @@ export interface ClinicChromeProps {
   subtitle?: string;
   offline?: boolean;
   onNavigate?: (path: string) => void;
+  headerLeft?: ReactNode;
   headerRight?: ReactNode;
   children: ReactNode;
 }
@@ -33,6 +34,7 @@ export function ClinicChrome({
   subtitle,
   offline = false,
   onNavigate,
+  headerLeft,
   headerRight,
   children,
 }: ClinicChromeProps) {
@@ -52,14 +54,17 @@ export function ClinicChrome({
       <OfflineHairlineBar offline={offline} />
 
       <header className="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between sticky top-0 z-30 print:hidden">
-        <div className="flex items-center gap-gutter-sm">
-          <div className="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">
-            C
+        <div className="flex items-center gap-gutter-lg min-w-0">
+          <div className="flex items-center gap-gutter-sm shrink-0">
+            <div className="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">
+              C
+            </div>
+            <span className="font-title text-title-md text-light-on-surface">
+              {clinicName}
+              {subtitle ? ` · ${subtitle}` : ''}
+            </span>
           </div>
-          <span className="font-title text-title-md text-light-on-surface">
-            {clinicName}
-            {subtitle ? ` · ${subtitle}` : ''}
-          </span>
+          {headerLeft}
         </div>
         {headerRight ? <div className="flex items-center gap-gutter-md">{headerRight}</div> : null}
       </header>
