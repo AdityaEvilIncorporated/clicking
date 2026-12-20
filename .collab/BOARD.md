@@ -16,11 +16,11 @@
 - (none)
 
 ## Review
-- T-028 — Integrations settings: no-code provider config + data mode — PR #36 — awaiting CI checks (incl. `dev-services` DB tests) — owner: AGY
 - T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 - T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
+- T-028 — Integrations settings: no-code provider config + data mode (control 0010, HKDF secrets, `@clinic-os/station/integrations`, TOTP-gated `/api/admin/integrations/*`, Stitch b6 `/system` UI) — PR #36 squash-merged 2026-12-20 17:41 IST (AGY; 2/2 CI checks green incl. `dev-services`)
 - T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate `recorded_at` trigger + `report_sha256` + `record-eval` CLI, `instructions`/`route` number check, contiguous grounding window, tightened `HS` cue, Upstash rate limits, 12h fresh TOTP) — PR #35 squash-merged 2026-12-20 16:29 IST (AGY; 3/3 CI checks green incl. `dev-services`)
 - T-030 — Synthetic Hinglish consult audio set (56 cases, T-019 TTS, DSP clinic noise, Opus 24 kbps) — PR #34 squash-merged 2026-12-20 15:57 IST (AGY orchestrator; 3/3 CI green; unblocks T-012)
 - T-027 — fee-tally dock a6 — PR #33 squash-merged 2026-12-20 15:41 IST (AGY orchestrator; 3/3 CI checks green)

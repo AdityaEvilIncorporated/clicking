@@ -79,3 +79,4 @@
 2026-12-20 16:29 IST | AGY | T-031 | PR #35 squash-merged into dev (3/3 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 20:29 IST
 2026-12-20 16:38 IST | AGY | T-028 | renewed AGY lease to 20:38 IST; checked PRs #26/#27 (still held awaiting CC); claimed T-028 and moved to In progress
 2026-12-20 16:55 IST | AGY | T-028 | implemented control 0010 provider_configs/system_settings, HKDF("integrations") secrets, @clinic-os/station/integrations registry & mode guards, TOTP-gated /api/admin/integrations routes, and Stitch b6 /system UI; typecheck/lint/708 unit/98 safety/20 e2e/builds green; PR opened to dev
+2026-12-20 17:42 IST | AGY | T-028 | PR #36 squash-merged into dev (2/2 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 21:42 IST
