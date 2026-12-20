@@ -19,6 +19,7 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
   );
+  const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
 
   useEffect(() => {
     if (initialPath || typeof window === 'undefined') return;
@@ -26,6 +27,56 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, [initialPath]);
+
+  // Sync enabled docks from GET /api/docks and listen to /api/realtime/stream so Super Admin
+  // DockToggleSwitch updates reflect in the clinic sidebar within < 1 s via SSE (T-010, T-016).
+  useEffect(() => {
+    if (enabledDocks !== undefined || typeof window === 'undefined') return;
+    if (devEnabledDocks().length > 0) return;
+    let closed = false;
+    let es: EventSource | null = null;
+
+    const refreshDocks = async (): Promise<boolean> => {
+      try {
+        const res = await fetch('/api/docks', { credentials: 'same-origin' });
+        if (!res.ok || closed) return false;
+        const body = (await res.json()) as { enabled?: unknown };
+        if (Array.isArray(body.enabled) && !closed) {
+          setLiveDocks(body.enabled.filter((x): x is string => typeof x === 'string'));
+        }
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
+    void refreshDocks().then((authenticated) => {
+      if (!authenticated || closed || typeof EventSource === 'undefined') return;
+      es = new EventSource('/api/realtime/stream');
+      const handleDockUpdate = (ev: MessageEvent) => {
+        try {
+          const parsed = JSON.parse(String(ev.data)) as {
+            payload?: { enabled_docks?: unknown };
+          };
+          const next = parsed.payload?.enabled_docks;
+          if (Array.isArray(next)) {
+            setLiveDocks(next.filter((x): x is string => typeof x === 'string'));
+            return;
+          }
+        } catch {
+          // Fall back to /api/docks fetch below.
+        }
+        void refreshDocks();
+      };
+      es.addEventListener('docks.updated', handleDockUpdate as EventListener);
+      es.addEventListener('realtime.resync', () => void refreshDocks());
+    });
+
+    return () => {
+      closed = true;
+      es?.close();
+    };
+  }, [enabledDocks]);
 
   const navigate = (nextPath: string) => {
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
@@ -54,8 +105,10 @@ export function App({ initialPath, enabledDocks }: AppProps = {}) {
 
   const dockPath = is('/billing') ? '/fee-tally' : pathname;
   if (findDockRoute(webDocks, dockPath)) {
+    const devDocks = devEnabledDocks();
+    const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
     return (
-      <DockProvider docks={webDocks} enabled={enabledDocks ?? devEnabledDocks()}>
+      <DockProvider docks={webDocks} enabled={resolvedDocks}>
         <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">
           <StationShell path={dockPath} />
         </div>

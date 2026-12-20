@@ -257,3 +257,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `apps/api/src/docks.db.test.ts` and `apps/api/test/workers-rls.db.test.ts` asserted `enabled` equaled `[]` before override, and `['hello-dock']` after, which held only while `hello-dock` (`tier: 'shell'`) was the sole dock in `serverDocks`. Once `reception-queue` (`tier: 'mvp'`, enabled by `planMvp` in `buildWorld`) was registered, `/api/docks` returned `['reception-queue']` and both tests failed.
 → Assert `not.toContain('hello-dock')` before the override and `toContain('hello-dock')` after, instead of hard-coding an exact array on `serverDocks`.
 → Never hard-code exact `/api/docks` arrays in tests using `buildWorld` + `serverDocks` as new `mvp` docks are added.
+
+### L-053 `manifest.name` containing `&` fails `dock-matrix-test` HTML substring assertion
+→ `react-dom/static` `prerender()` HTML-escapes `&` in `LockedFeatureCard` (`Billing & Day Close is not active` → `Billing &amp; Day Close is not active`), so `tools/dock-matrix-test/matrix.test.tsx`'s `expect(out).toContain(\`${d.manifest.name} is not active\`)` failed.
+→ Keep `manifest.name` free of `&` (e.g. `Fee Tally` instead of `Billing & Day Close`), while using full titles in page headings and route `title` fields.
+→ Avoid HTML-sensitive characters (`&`, `<`, `>`) in dock `manifest.name`.
