@@ -1,7 +1,17 @@
 // Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
 // ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
 import { DockTierSchema, RoleSchema } from '@clinic-os/schemas';
-import { bigint, boolean, integer, jsonb, pgTable, primaryKey, text, uuid, date } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+  date,
+} from 'drizzle-orm/pg-core';
 import {
   createdAt,
   DATA_REGIONS,
@@ -30,6 +40,8 @@ export const users = pgTable('users', {
   is_super_admin: boolean('is_super_admin').notNull().default(false),
   created_at: createdAt(),
   updated_at: updatedAt(),
+  /** Better Auth twoFactor plugin (control 0006, T-009). Mandatory for super admins. */
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
 });
 
 export const sessions = pgTable('sessions', {
@@ -70,6 +82,36 @@ export const verifications = pgTable('verifications', {
   expires_at: tz('expires_at').notNull(),
   created_at: createdAt(),
   updated_at: updatedAt(),
+});
+
+/**
+ * The `users` table as Better Auth sees it (T-009): every column except is_super_admin.
+ * Drizzle names every column in an INSERT (as DEFAULT if unset) and Postgres needs INSERT
+ * privilege on each, so Better Auth (clinic_auth, no grant on is_super_admin) must not know the
+ * column at all. Same table, narrower view; use `users` everywhere else.
+ */
+export const authUsers = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  email_verified: boolean('email_verified').notNull().default(false),
+  full_name: text('full_name').notNull(),
+  image: text('image'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+  two_factor_enabled: boolean('two_factor_enabled').notNull().default(false),
+});
+
+/** Better Auth twoFactor plugin: TOTP secret + backup codes, encrypted by Better Auth. */
+export const twoFactors = pgTable('two_factors', {
+  id: id(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backup_codes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failed_verification_count: integer('failed_verification_count').notNull().default(0),
+  locked_until: tz('locked_until'),
 });
 
 // ───────────── Clinics and memberships ─────────────
@@ -232,12 +274,45 @@ export const clinicSyncState = pgTable('clinic_sync_state', {
   last_error: text('last_error'),
 });
 
+// ───────────── Per-clinic scribe gate (control 0007, T-021): counts only, no PHI ─────────────
+
+export const SCRIBE_EVAL_DATASETS = ['owner_clips', 'synthetic_gold'] as const;
+export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
+
+export const scribeEvalRuns = pgTable('scribe_eval_runs', {
+  id: id(),
+  clinic_id: clinicId(),
+  dataset: text('dataset', { enum: values(SCRIBE_EVAL_DATASETS) }).notNull(),
+  provider: text('provider').notNull(),
+  ai_mode: text('ai_mode', { enum: values(SCRIBE_AI_MODES) }).notNull(),
+  cases: integer('cases').notNull(),
+  tp: integer('tp').notNull(),
+  fp: integer('fp').notNull(),
+  fn: integer('fn').notNull(),
+  predicted_rows: integer('predicted_rows').notNull(),
+  hallucinated_rows: integer('hallucinated_rows').notNull(),
+  pipeline_version: text('pipeline_version').notNull(),
+  recorded_by: uuid('recorded_by').references(() => users.id),
+  recorded_at: tz('recorded_at').notNull().defaultNow(),
+});
+
+export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  live: boolean('live').notNull().default(false),
+  eval_run_id: uuid('eval_run_id').references(() => scribeEvalRuns.id),
+  changed_by: uuid('changed_by').references(() => users.id),
+  changed_at: tz('changed_at').notNull().defaultNow(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
   sessions,
   accounts,
   verifications,
+  two_factors: twoFactors,
   clinics,
   clinic_memberships: clinicMemberships,
   docks,
@@ -250,4 +325,6 @@ export const controlTables = {
   usage_meters: usageMeters,
   feature_flags: featureFlags,
   clinic_sync_state: clinicSyncState,
+  scribe_eval_runs: scribeEvalRuns,
+  clinic_scribe_settings: clinicScribeSettings,
 } as const;

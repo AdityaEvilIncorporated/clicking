@@ -1,5 +1,6 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import { MockAdapter } from './adapters/mock';
+import { mockPipelineAdapter } from './adapters/pipeline';
 import { runEval } from './run';
 import type { Formulary, GoldCase } from './types';
 
@@ -92,6 +93,25 @@ export async function runSelfTest(
       name,
       ok: !r.gate.pass && hit !== undefined,
       detail: hit ?? `gate did not report "${expectFailure}" (pass=${String(r.gate.pass)})`,
+    });
+  }
+
+  // The same planted defects through the scribe pipeline (T-021): its deterministic steps must
+  // remove them, so the gate passes with 0 hallucinated rows.
+  const fixed: [string, Map<string, RxDraft>][] = [
+    ['pipeline nulls the planted invented dose', plantInventedDose(cases)],
+    ['pipeline keeps the patient-mentioned drug out', plantUnprescribedDrug(cases)],
+  ];
+  for (const [name, outputs] of fixed) {
+    const r = await runEval(
+      mockPipelineAdapter(cases, formulary.brands, outputs, name),
+      cases,
+      formulary,
+    );
+    checks.push({
+      name,
+      ok: r.gate.pass && r.summary.hallucinatedRows === 0,
+      detail: r.gate.failures.join('; ') || '0 hallucinated rows, gate passes',
     });
   }
   return checks;

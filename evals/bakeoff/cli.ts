@@ -1,17 +1,9 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { loadCases, loadFormulary } from '../src/load';
-import {
-  AzureBedrockFallbackAdapter,
-  azureBedrockConfigFromEnv,
-} from './adapters/azure-bedrock';
 import { MockBakeoffAdapter } from './adapters/mock';
+import { liveCandidate, verifyVertex as verifyVertexModel } from './adapters/provider';
 import type { AudioBakeoffAdapter } from './adapters/types';
-import {
-  VertexAudioAdapter,
-  verifyVertexModelId,
-  vertexAudioConfigFromEnv,
-} from './adapters/vertex-audio';
 import {
   formatBenchmarkMarkdown,
   runBakeoffCandidate,
@@ -94,11 +86,8 @@ async function main(): Promise<void> {
     if (isCi) {
       throw new Error('bakeoff: --verify-vertex is manual-only and refused when CI is set');
     }
-    const cfg = vertexAudioConfigFromEnv();
-    const res = await verifyVertexModelId(cfg);
-    console.log(
-      `vertex-verify: OK region=${res.region} model=${res.model} latencyMs=${res.latencyMs}`,
-    );
+    const res = await verifyVertexModel();
+    console.log(`vertex-verify: OK region=asia-south1 latencyMs=${res.latencyMs}`);
     return;
   }
 
@@ -127,10 +116,7 @@ async function main(): Promise<void> {
     if (isCi) {
       throw new Error(`bakeoff: live network candidate "${id}" is refused when CI is set`);
     }
-    if (id === 'vertex-audio') {
-      return new VertexAudioAdapter(vertexAudioConfigFromEnv());
-    }
-    return new AzureBedrockFallbackAdapter(azureBedrockConfigFromEnv());
+    return liveCandidate(id, formulary.brands);
   });
 
   const reports: BakeoffCandidateReport[] = [];

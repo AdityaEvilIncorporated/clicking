@@ -1,0 +1,234 @@
+// DB side of the scribe (T-021). Patient DB: the drug matcher port and draft persistence, inside a
+// transaction from getClinicDb()/withClinic() so RLS scopes every row. Control plane: the
+// per-clinic scribe gate (eval runs + live switch, control migration 0007, no PHI).
+// Errors carry a code only: driver messages can quote parameters (L-044).
+import type { Tx } from '@clinic-os/db/client';
+import { matchDrug, type DrugMatch } from '@clinic-os/db/drugs';
+import { sql } from 'drizzle-orm';
+import {
+  scribeGateDecision,
+  type ConsultScribeMode,
+  type EvalRunMetrics,
+  type GateDecision,
+  type GateReason,
+} from '../gate';
+import type { DrugCandidate, DrugMatcher } from '../matcher';
+import { ScribeDraftSchema, type ScribeDraft } from '../schema';
+
+// ───────────── Patient DB: drug matcher port ─────────────
+
+const toCandidate = (m: DrugMatch): DrugCandidate => ({
+  drug: {
+    id: m.drug.id,
+    brand: m.drug.brand_name,
+    genericSalt: m.drug.generic_salt,
+    strength: m.drug.strength,
+    form: m.drug.dosage_form,
+    schedule: m.drug.schedule,
+    ingredients: m.drug.ingredients,
+    drugClasses: m.drug.drug_classes,
+  },
+  score: m.score,
+  band: m.band,
+});
+
+/** T-008's matchDrug (formulary → exact → trigram → phonetic) as the pipeline's DrugMatcher. */
+export function createDbDrugMatcher(tx: Tx, opts: { doctorId?: string | null } = {}): DrugMatcher {
+  return {
+    async match(text: string, limit: number): Promise<DrugCandidate[]> {
+      const matches = await matchDrug(tx, { text, doctorId: opts.doctorId ?? null, limit });
+      return matches.map(toCandidate);
+    },
+  };
+}
+
+// ───────────── Patient DB: draft persistence ─────────────
+
+export type ScribeDbErrorCode = 'invalid_draft' | 'exists' | 'denied' | 'failed';
+
+export class ScribeDbError extends Error {
+  readonly code: ScribeDbErrorCode;
+  constructor(code: ScribeDbErrorCode, message: string) {
+    super(message);
+    this.name = 'ScribeDbError';
+    this.code = code;
+  }
+}
+
+const sqlState = (err: unknown): string | undefined => {
+  const e = err as { code?: unknown; cause?: { code?: unknown } };
+  const code = e.cause?.code ?? e.code;
+  return typeof code === 'string' ? code : undefined;
+};
+
+/**
+ * Saves the scribe output as version 1 of the encounter's prescription: `ai_draft_rx` = the whole
+ * ScribeDraft (kept unchanged for the edit diff), `structured_rx` = its RxDraft, the doctor's
+ * working copy. Status is `draft`; approval still needs ApprovableRxSchema and the DB CHECK.
+ */
+export async function saveAiDraft(
+  tx: Tx,
+  input: { encounterId: string; draft: ScribeDraft },
+): Promise<{ prescriptionId: string }> {
+  const parsed = ScribeDraftSchema.safeParse(input.draft);
+  if (!parsed.success) throw new ScribeDbError('invalid_draft', 'scribe draft failed validation');
+  const draft = parsed.data;
+  try {
+    const rows = (await tx.execute<{ id: string } & Record<string, unknown>>(sql`
+      INSERT INTO prescriptions (clinic_id, encounter_id, version, status, structured_rx, ai_draft_rx)
+      VALUES (app.current_clinic_id(), ${input.encounterId}::uuid, 1, 'draft',
+              ${JSON.stringify(draft.rx)}::text::jsonb, ${JSON.stringify(draft)}::text::jsonb)
+      RETURNING id`)) as unknown as { id: string }[];
+    const id = rows[0]?.id;
+    if (!id) throw new ScribeDbError('failed', 'draft was not saved');
+    return { prescriptionId: id };
+  } catch (err) {
+    if (err instanceof ScribeDbError) throw err;
+    const code = sqlState(err);
+    if (code === '23505') throw new ScribeDbError('exists', 'this encounter already has version 1');
+    if (code === '42501' || code === '23502' || code === '23503') {
+      throw new ScribeDbError('denied', 'draft not allowed for this clinic or encounter');
+    }
+    throw new ScribeDbError('failed', `draft save failed${code ? ` (${code})` : ''}`);
+  }
+}
+
+/** Reads the stored ScribeDraft of an encounter's version 1 (null if none is visible). */
+export async function loadAiDraft(tx: Tx, encounterId: string): Promise<ScribeDraft | null> {
+  const rows = (await tx.execute<{ d: unknown } & Record<string, unknown>>(sql`
+    SELECT ai_draft_rx AS d FROM prescriptions
+     WHERE encounter_id = ${encounterId}::uuid AND version = 1`)) as unknown as { d: unknown }[];
+  const d = rows[0]?.d;
+  if (d === undefined || d === null) return null;
+  const parsed = ScribeDraftSchema.safeParse(d);
+  if (!parsed.success) throw new ScribeDbError('invalid_draft', 'stored scribe draft is invalid');
+  return parsed.data;
+}
+
+// ───────────── Control plane: the per-clinic scribe gate ─────────────
+
+export class ScribeGateError extends Error {
+  readonly reason: GateReason | 'gate_rejected' | 'denied' | 'failed';
+  constructor(reason: GateReason | 'gate_rejected' | 'denied' | 'failed') {
+    super(`scribe gate: ${reason}`);
+    this.name = 'ScribeGateError';
+    this.reason = reason;
+  }
+}
+
+interface RunRow extends Record<string, unknown> {
+  id: string;
+  dataset: EvalRunMetrics['dataset'];
+  provider: string;
+  ai_mode: string;
+  cases: number;
+  tp: number;
+  fp: number;
+  fn: number;
+  predicted_rows: number;
+  hallucinated_rows: number;
+}
+
+const toMetrics = (r: RunRow): EvalRunMetrics => ({
+  dataset: r.dataset,
+  provider: r.provider,
+  aiMode: r.ai_mode,
+  cases: r.cases,
+  tp: r.tp,
+  fp: r.fp,
+  fn: r.fn,
+  predictedRows: r.predicted_rows,
+  hallucinatedRows: r.hallucinated_rows,
+});
+
+/**
+ * Records an eval run (counts only). On the control plane as a super admin (clinic_app, admin
+ * portal) or the migration owner (CLI). A failing run switches the clinic's scribe off (trigger).
+ */
+export async function recordScribeEvalRun(
+  tx: Tx,
+  input: {
+    clinicId: string;
+    metrics: EvalRunMetrics;
+    pipelineVersion: string;
+    recordedBy: string | null;
+  },
+): Promise<{ id: string }> {
+  const m = input.metrics;
+  try {
+    const rows = (await tx.execute<{ id: string } & Record<string, unknown>>(sql`
+      INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+                                    predicted_rows, hallucinated_rows, pipeline_version, recorded_by)
+      VALUES (${input.clinicId}::uuid, ${m.dataset}, ${m.provider}, ${m.aiMode}, ${m.cases},
+              ${m.tp}, ${m.fp}, ${m.fn}, ${m.predictedRows}, ${m.hallucinatedRows},
+              ${input.pipelineVersion}, ${input.recordedBy}::uuid)
+      RETURNING id`)) as unknown as { id: string }[];
+    const id = rows[0]?.id;
+    if (!id) throw new ScribeGateError('failed');
+    return { id };
+  } catch (err) {
+    if (err instanceof ScribeGateError) throw err;
+    throw new ScribeGateError(sqlState(err) === '42501' ? 'denied' : 'failed');
+  }
+}
+
+async function latestRun(tx: Tx, clinicId: string): Promise<RunRow | null> {
+  const rows = (await tx.execute<RunRow>(sql`
+    SELECT id, dataset, provider, ai_mode, cases, tp, fp, fn, predicted_rows, hallucinated_rows
+      FROM scribe_eval_runs WHERE clinic_id = ${clinicId}::uuid
+     ORDER BY recorded_at DESC, id DESC LIMIT 1`)) as unknown as RunRow[];
+  return rows[0] ?? null;
+}
+
+/**
+ * Turns the ambient scribe on or off for a clinic. On requires the latest eval run to pass the
+ * gate; the DB trigger re-checks it, so no caller (super admin included) can override it.
+ */
+export async function setScribeLive(
+  tx: Tx,
+  input: { clinicId: string; live: boolean; changedBy: string | null },
+): Promise<{ live: boolean; evalRunId: string | null }> {
+  const latest = await latestRun(tx, input.clinicId);
+  if (input.live) {
+    const decision = scribeGateDecision(latest ? toMetrics(latest) : null);
+    if (!decision.allowed) throw new ScribeGateError(decision.reason);
+  }
+  const runId = latest?.id ?? null;
+  try {
+    await tx.execute(sql`
+      INSERT INTO clinic_scribe_settings (clinic_id, live, eval_run_id, changed_by)
+      VALUES (${input.clinicId}::uuid, ${input.live}, ${runId}::uuid, ${input.changedBy}::uuid)
+      ON CONFLICT (clinic_id) DO UPDATE
+        SET live = EXCLUDED.live, eval_run_id = EXCLUDED.eval_run_id, changed_by = EXCLUDED.changed_by`);
+  } catch (err) {
+    const code = sqlState(err);
+    // The DB trigger refused (e.g. a newer run landed between the check and the write).
+    if (code === '23514') throw new ScribeGateError('gate_rejected');
+    throw new ScribeGateError(code === '42501' ? 'denied' : 'failed');
+  }
+  return { live: input.live, evalRunId: runId };
+}
+
+export interface ScribeModeInfo {
+  mode: ConsultScribeMode;
+  live: boolean;
+  evalRunId: string | null;
+  gate: GateDecision;
+}
+
+/** What the consult screen may offer: ambient only when the switch is on AND the gate still passes. */
+export async function getScribeMode(tx: Tx, clinicId: string): Promise<ScribeModeInfo> {
+  const rows = (await tx.execute<{ live: boolean } & Record<string, unknown>>(sql`
+    SELECT live FROM clinic_scribe_settings WHERE clinic_id = ${clinicId}::uuid`)) as unknown as {
+    live: boolean;
+  }[];
+  const live = rows[0]?.live ?? false;
+  const latest = await latestRun(tx, clinicId);
+  const gate = scribeGateDecision(latest ? toMetrics(latest) : null);
+  return {
+    mode: live && gate.allowed ? 'ambient' : 'dictation_or_manual',
+    live,
+    evalRunId: latest?.id ?? null,
+    gate,
+  };
+}

@@ -216,12 +216,34 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
 → TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
 
-### L-045 Exporting a Durable Object (`cloudflare:workers`) from `apps/api/src/index.ts` breaks Vitest in Node
+### L-045 Better Auth throws "Drizzle schema mismatch" when two drizzle-orm copies are installed (T-009, PR 16's CI failure)
+→ Symptom: `BetterAuthError: Drizzle schema mismatch` although every table and column is mapped. Station typecheck also fails with "Types have separate declarations of a private property 'shouldInlineParams'".
+→ Cause: better-auth depends on kysely, and drizzle-orm has an optional kysely peer. pnpm then installs drizzle-orm twice (`…_kysely@0.29.10_…` for station/better-auth, plain for @clinic-os/db). The adapter's schema check uses `is(table, Table)` from its copy, our tables come from the other copy, so it "finds" no tables.
+→ Fix: `kysely` pinned in the root devDependencies (resolve-peers-from-workspace-root), so every package resolves the same drizzle-orm. An `overrides: drizzle-orm>kysely: '-'` does NOT remove a peer.
+→ Prevent: `packages/station/src/auth/auth.test.ts` asserts Better Auth's adapter and @clinic-os/db resolve the same drizzle-orm path. After adding any package that pulls in kysely, check `ls node_modules/.pnpm | grep ^drizzle-orm` shows one entry in the lockfile.
+
+### L-046 Better Auth on a least-privilege role: INSERT names every Drizzle column, and its logger prints SQL params
+→ Symptom: OTP sign-up fails with "permission denied for table users" as clinic_auth, which has column grants that exclude `is_super_admin`. Better Auth's default logger then prints the failed query with its params (the user's email) to the console.
+→ Cause: Drizzle writes `DEFAULT` for unset columns, and Postgres needs INSERT privilege on every listed column. The logger is on by default at error level.
+→ Fix: give Better Auth a narrower Drizzle view of the same table (`authUsers`, no `is_super_admin`) and a custom `logger` that prints a redacted first line only (`redactAuthLog`: no params, emails or digit runs). OTP sign-up stores `name: 'New user'` (full_name is NOT NULL); onboarding sets the doctor's name. (AGY hit the empty-name half of this in PR 16.)
+→ Prevent: auth DB tests spy on console and fail on any email or 6-digit run.
+
+### L-047 Better Auth's twoFactor plugin does not challenge email-OTP sign-in
+→ Its after-hook only matches `/sign-in/email`, `/sign-in/username` and `/sign-in/phone-number`, so an account with TOTP on gets a full session from an email code alone.
+→ Fix: `otpSignInTwoFactor()` (packages/station/src/auth/better-auth.ts) applies the same challenge to `/sign-in/email-otp` (delete the new session, store the challenge, set the signed `two_factor` cookie); `/two-factor/verify-totp` completes it. `assertSuperAdmin` also requires `two_factor_enabled`.
+→ Prevent: `apps/api/src/auth.db.test.ts` signs a TOTP-enabled admin in with an email code and expects `twoFactorRedirect` and no session. Re-check on every Better Auth upgrade (it relies on the cookie name `two_factor`).
+### L-048 Deterministic "was it said?" checks for Hinglish (T-021 scribe number check)
+→ Tokenize letters and digits apart ("GP2" → "gp 2", "q8h" → "q 8 h"), or a brand strength glued to letters is never found in the quote and gets stripped (Glycomet GP2 → "Glycomet GP"; the row then scores as an *unprescribed* drug with doses = a hallucination in evals).
+→ Hindi "do" is both 2 and the verb "give" ("Metformin de do"). Count it as 2 except after a verb stem (de, kar, likh, le …), or a model's invented "2 tablets" looks supported.
+→ Read numbers only from the quote words that really occur in the matched transcript line (LCS), never from the model's quote: a model can insert "500" into an otherwise-verbatim quote and still pass a 70% overlap.
+→ Measure over-nulling on the gold set (gold value present, pipeline nulled it): time-of-day cues ("raat ko", "dopahar" = OD; "subah … raat" = BD; "dard ho tab" = SOS) took it from 17 to 1 of 233 fields. Unsure → null, never keep.
+
+### L-049 Exporting a Durable Object (`cloudflare:workers`) from `apps/api/src/index.ts` breaks Vitest in Node
 → Adding `export { ClinicRealtimeHub } from './realtime-hub'` (which imports `cloudflare:workers`) to `apps/api/src/index.ts` or using ambient `DurableObjectNamespace` in `env.ts` causes Node-based Vitest tests (`routes.test.ts`, `dock-matrix-test`) and `tsconfig.node.json` to fail with missing `DurableObjectNamespace` or `ERR_UNKNOWN_BUILTIN_MODULE: cloudflare:workers`.
 → Keep `apps/api/src/index.ts` runtime-agnostic Hono, export `ClinicRealtimeHub` from a dedicated Wrangler entrypoint `apps/api/src/worker.ts` (`"main": "src/worker.ts"` in `wrangler.jsonc`), and use structural interfaces (`DurableObjectNamespaceLike`) in `env.ts` and `@clinic-os/station/realtime`.
 → Separate Worker-only bindings (`cloudflare:workers`) from Hono app modules that are tested in Node.
 
-### L-046 Upstash REST SSE polling in Workers hits the 50-subrequest limit; Free-tier DOs require `new_sqlite_classes`
+### L-050 Upstash REST SSE polling in Workers hits the 50-subrequest limit; Free-tier DOs require `new_sqlite_classes`
 → Polling Upstash REST inside a Worker SSE loop consumes 1 subrequest per poll (crashing at 50 subrequests = 10–25 s with `Too many subrequests`), and legacy KV-backed Durable Objects are blocked on the Cloudflare Workers Free Plan.
 → Use a SQLite-backed Durable Object (`migrations: [{ tag: "v1", new_sqlite_classes: ["ClinicRealtimeHub"] }]`) as the primary per-clinic SSE hub (1 subrequest per publish/connect, ~3.2 ms p50), and cap `maxPolls` + send SSE `retry:` on the Upstash/Postgres polling adapters so `EventSource` reconnects cleanly with `Last-Event-ID`.
 → Benchmark Worker subrequest budgets in `wrangler dev` before selecting polling intervals.
