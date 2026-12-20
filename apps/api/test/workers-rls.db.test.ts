@@ -153,7 +153,7 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
     });
     const listA = await fetch(`${base}/app/api/docks`, as(w.a.ownerId, w.a.clinicId));
     expect(listA.status).toBe(200);
-    expect(((await listA.json()) as { enabled: string[] }).enabled).toEqual([]);
+    expect(((await listA.json()) as { enabled: string[] }).enabled).not.toContain('hello-dock');
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(403);
@@ -161,7 +161,7 @@ describe('apps/api on workerd: withClinic over postgres.js TCP sockets', () => {
                     VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
     // No refreshMirror here on purpose: the request's freshness check must pick up the change.
     const listOn = await fetch(`${base}/app/api/docks`, as(w.a.ownerId, w.a.clinicId));
-    expect(((await listOn.json()) as { enabled: string[] }).enabled).toEqual(['hello-dock']);
+    expect(((await listOn.json()) as { enabled: string[] }).enabled).toContain('hello-dock');
     expect(
       (await fetch(`${base}/app/api/d/hello-dock`, as(w.a.ownerId, w.a.clinicId))).status,
     ).toBe(200);

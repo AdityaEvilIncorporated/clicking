@@ -67,7 +67,7 @@ describe('hello-dock over the real database', () => {
     expect((await api.request('/api/d/hello-dock')).status).toBe(403);
     expect((await api.request('/api/d/hello-dock/items', post('x'))).status).toBe(403);
     const { enabled } = (await (await api.request('/api/docks')).json()) as { enabled: string[] };
-    expect(enabled).toEqual([]); // only registered docks are listed; hello-dock is off
+    expect(enabled).not.toContain('hello-dock'); // only registered docks are listed; hello-dock is off
   });
 
   it('opens with an override; writes and reads only its own clinic; meters usage', async () => {

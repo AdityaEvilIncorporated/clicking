@@ -107,11 +107,13 @@ export function createQueueSseResponse(opts: SseStreamOptions): Response {
   const encoder = new TextEncoder();
   const pollMs = opts.pollIntervalMs ?? (opts.hub.redis.kind === 'upstash' ? 2500 : 0);
   const keepaliveMs = opts.keepaliveMs ?? 25_000;
+  const maxPolls = 40;
   let cleanup = (): void => undefined;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       let closed = false;
+      let pollCount = 0;
       let lastVersion = await opts.hub.getVersion(opts.clinicId).catch(() => 0);
 
       const safeEnqueue = (chunk: Uint8Array) => {
@@ -142,6 +144,12 @@ export function createQueueSseResponse(opts: SseStreamOptions): Response {
       const pollTimer =
         pollMs > 0
           ? setInterval(() => {
+              pollCount += 1;
+              if (pollCount > maxPolls) {
+                safeEnqueue(encoder.encode(`retry: ${pollMs}\n\n`));
+                close();
+                return;
+              }
               void opts.hub
                 .getVersion(opts.clinicId)
                 .then((v) => {
