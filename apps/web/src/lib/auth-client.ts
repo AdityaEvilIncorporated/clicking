@@ -1,0 +1,147 @@
+import { createAuthClient } from 'better-auth/react';
+import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
+
+export const authClient = createAuthClient({
+  baseURL: typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:5173',
+  basePath: '/api/auth',
+  plugins: [emailOTPClient(), twoFactorClient()],
+});
+
+export interface WorkspaceMembershipDto {
+  clinic_id: string;
+  clinic_name: string;
+  clinic_slug: string;
+  city: string | null;
+  role: 'owner' | 'doctor' | 'receptionist' | 'nurse';
+}
+
+export interface MeResponseDto {
+  ok: true;
+  user: {
+    id: string;
+    email: string;
+    full_name: string;
+    is_super_admin: boolean;
+    two_factor_enabled: boolean;
+  };
+  memberships: WorkspaceMembershipDto[];
+  activeClinicId: string | null;
+  activeRole: 'owner' | 'doctor' | 'receptionist' | 'nurse' | null;
+}
+
+export interface OnboardingPayload {
+  clinic_name: string;
+  city: string | null;
+  state: string | null;
+  data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
+  practice_type: 'solo' | 'polyclinic' | 'specialty';
+  phone: string | null;
+  doctor: {
+    full_name: string;
+    registration_number: string;
+    council: string;
+    qualifications: string[];
+    specialty: string | null;
+    signature_url: string | null;
+  } | null;
+  letterhead: {
+    mode: 'blank' | 'preprinted';
+    paper_size: 'A4' | 'A5';
+    top_margin_mm: number;
+    bottom_margin_mm: number;
+  };
+}
+
+export interface ClinicBootstrapDto {
+  ok: true;
+  role: 'owner' | 'doctor' | 'receptionist' | 'nurse';
+  clinic: {
+    id: string;
+    name: string;
+    slug: string;
+    city: string | null;
+    state: string | null;
+    data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
+  } | null;
+  settings: {
+    practice_type: 'solo' | 'polyclinic' | 'specialty';
+    phone: string | null;
+    letterhead: {
+      mode: 'blank' | 'preprinted';
+      paper_size: 'A4' | 'A5';
+      top_margin_mm: number;
+      bottom_margin_mm: number;
+    };
+  } | null;
+  queueCount: number;
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) return {} as T;
+  return JSON.parse(text) as T;
+}
+
+export async function fetchMe(): Promise<MeResponseDto | null> {
+  const res = await fetch('/api/me', { credentials: 'include' });
+  if (res.status === 401) return null;
+  const body = await readJson<MeResponseDto | { ok: false; error?: string }>(res);
+  if (!res.ok || !('ok' in body) || !body.ok) {
+    throw new Error(('error' in body && body.error) || 'Failed to load account');
+  }
+  return body;
+}
+
+export async function selectWorkspace(clinicId: string): Promise<void> {
+  const res = await fetch('/api/workspaces/select', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ clinic_id: clinicId }),
+  });
+  if (!res.ok) {
+    const body = await readJson<{ error?: string }>(res);
+    throw new Error(body.error || 'Could not select clinic workspace');
+  }
+}
+
+export async function completeOnboarding(payload: OnboardingPayload): Promise<{
+  clinic: { id: string; name: string; slug: string };
+}> {
+  const res = await fetch('/api/onboarding/complete', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; clinic?: { id: string; name: string; slug: string } }>(res);
+  if (!res.ok || !body.ok || !body.clinic) {
+    throw new Error(body.error || 'Could not complete clinic setup');
+  }
+  return { clinic: body.clinic };
+}
+
+export async function sendWhatsAppOtp(phone: string): Promise<{ status: string; provider: string }> {
+  const res = await fetch('/api/auth/whatsapp-otp/send', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; status?: string; provider?: string }>(
+    res,
+  );
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Could not send WhatsApp OTP');
+  }
+  return { status: body.status ?? 'stubbed', provider: body.provider ?? 'waba-stub' };
+}
+
+export async function fetchClinicBootstrap(): Promise<ClinicBootstrapDto> {
+  const res = await fetch('/api/clinic/bootstrap', { credentials: 'include' });
+  const body = await readJson<ClinicBootstrapDto | { ok: false; error?: string }>(res);
+  if (!res.ok || !('ok' in body) || !body.ok) {
+    throw new Error(('error' in body && body.error) || 'Failed to load clinic workspace');
+  }
+  return body;
+}

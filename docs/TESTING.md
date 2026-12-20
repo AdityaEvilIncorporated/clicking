@@ -45,6 +45,9 @@ pnpm --filter @clinic-os/db seed          # synthetic seed, both DBs
 - Bundle check (no deploy): `pnpm --filter @clinic-os/app-api build` → `apps/api/dist/`. Deploys: preview T-017, production owner-only (D-020).
 - `pnpm test:db` includes `apps/api/test/workers-rls.db.test.ts`: it starts a test-only Worker in workerd and checks `withClinic` over postgres.js TCP sockets as `clinic_app`, the T-018 router inside workerd (clinic B on its own BYO DB, URL decrypted in the Worker), plus the real `createApp()` dock routes with per-request connections.
 - Set `WRANGLER_SEND_METRICS=false` (L-022).
+- Auth (T-009): for sign-in in dev also set `AUTH_DATABASE_URL` (clinic_auth dev URL on the control DB), `BETTER_AUTH_SECRET` (any 32+ chars locally), `BETTER_AUTH_URL=http://localhost:5173`, `APP_ENV=development`, `AUTH_OTP_PROVIDER=test`. The web dev server proxies `/api` to :8787, so cookies are same-origin. Read a sign-in code with `GET /api/auth/test-otp?recipient=<email>` (test provider only; codes are never logged).
+- `pnpm test:db` also runs `apps/api/src/auth.db.test.ts` (email OTP sign-up → onboarding → reception bootstrap, admin TOTP, clinic limit, retries, no PII in logs) and the same sign-up inside workerd (`workers-rls.db.test.ts`).
+- Live a1 e2e (optional, local): start the API as above against the test or dev DBs, then `E2E_LIVE_DB=1 pnpm exec playwright test apps/web/e2e/auth-onboarding.spec.ts --project=web`. CI's e2e runs the same spec with `/api` mocked.
 
 ## Backups (T-015)
 - Scripts in `infra/backup/`, workflows `db-backup.yml` and `keepalive.yml`; setup and owner restore in `docs/BACKUPS.md`.
