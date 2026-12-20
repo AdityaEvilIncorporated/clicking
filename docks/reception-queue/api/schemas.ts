@@ -1,0 +1,88 @@
+import {
+  AllergySchema,
+  LanguageSchema,
+  PhoneSchema,
+  SexSchema,
+  UuidSchema,
+  VitalsSchema,
+} from '@clinic-os/schemas';
+import { z } from 'zod';
+
+export const FeeStatusSchema = z.enum(['upi', 'cash', 'due']);
+export type FeeStatus = z.infer<typeof FeeStatusSchema>;
+
+export const ConsentInputSchema = z.strictObject({
+  ambient_recording: z.boolean(),
+  whatsapp_rx: z.boolean().default(false),
+  language: LanguageSchema.default('en'),
+  notice_version: z.string().trim().min(1).max(40).default('2026-12-v1'),
+});
+
+export const NewPatientInputSchema = z.strictObject({
+  phone: z.string().trim().min(8).max(20),
+  full_name: z.string().trim().min(1).max(120),
+  age_years: z.number().int().min(0).max(130).nullable().default(null),
+  sex: SexSchema.nullable().default(null),
+  allergies: z.array(AllergySchema).default([]),
+});
+
+export const CheckInInputSchema = z
+  .strictObject({
+    patient_id: UuidSchema.optional(),
+    new_patient: NewPatientInputSchema.optional(),
+    doctor_id: UuidSchema.nullable().optional(),
+    vitals: VitalsSchema.optional(),
+    allergies: z.array(AllergySchema).optional(),
+    fee_status: FeeStatusSchema.default('due'),
+    fee_amount_paise: z.number().int().min(0).max(5_000_000).default(50_000),
+    consent: ConsentInputSchema,
+  })
+  .refine((v) => Boolean(v.patient_id) !== Boolean(v.new_patient), {
+    message: 'Provide either patient_id or new_patient',
+    path: ['patient_id'],
+  });
+
+export const ReorderQueueInputSchema = z.strictObject({
+  ordered_encounter_ids: z.array(UuidSchema).min(1).max(200),
+});
+
+export const CallNextInputSchema = z.strictObject({
+  doctor_id: UuidSchema.optional(),
+});
+
+export const UpdateFeeInputSchema = z.strictObject({
+  fee_status: FeeStatusSchema,
+  fee_amount_paise: z.number().int().min(0).max(5_000_000).optional(),
+});
+
+/** Normalizes 10-digit Indian mobile numbers (e.g. `98201 44120`) to E.164 `+919820144120`. */
+export function normalizePatientPhone(raw: string): string | null {
+  const compact = raw.replace(/[\s\-()]/g, '');
+  const digitsOnly = compact.startsWith('+') ? compact.slice(1) : compact;
+  if (!/^\d{8,15}$/.test(digitsOnly)) return null;
+  let normalized = compact;
+  if (/^[6-9]\d{9}$/.test(compact)) {
+    normalized = `+91${compact}`;
+  } else if (/^91[6-9]\d{9}$/.test(compact)) {
+    normalized = `+${compact}`;
+  } else if (/^0[6-9]\d{9}$/.test(compact)) {
+    normalized = `+91${compact.slice(1)}`;
+  }
+  const parsed = PhoneSchema.safeParse(normalized);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Formats integer token_number (e.g. 12) as `A-12`. */
+export function formatTokenLabel(tokenNumber: number, prefix = 'A'): string {
+  return `${prefix}-${String(tokenNumber).padStart(2, '0')}`;
+}
+
+/**
+ * Deterministic DPDP gate (D-004): a consultation may record audio only when the latest
+ * `ambient_recording` consent row for the patient has `granted = true`.
+ */
+export function isRecordingConsentGranted(
+  latestConsent: { granted: boolean } | null | undefined,
+): boolean {
+  return latestConsent?.granted === true;
+}

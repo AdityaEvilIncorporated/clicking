@@ -252,3 +252,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Both `migrations/control/0003_rls.sql` and `migrations/patient/0003_rls.sql` run `CREATE FUNCTION app.force_rls(regclass)` and `app.current_clinic_id()` (reading `clinic_memberships` vs `clinic_members_cache`), so migrating both sets into `/defaultdb` fails on the second set.
 → `infra/deploy/preview-db.mjs` creates two separate databases (`cos_preview_control` and `cos_preview_patient`) on the same Aiven instance (`PREVIEW_DATABASE_URL`) before `migrate`, and rotates dedicated `clinic_app` + `clinic_auth` login passwords for the preview Worker so the admin URL never enters Worker secrets.
 → Keep control and patient schemas in separate databases even in single-server preview environments.
+
+### L-052 `/api/docks` tests that assert `toEqual([])` break once the first `mvp`-tier dock is registered
+→ `apps/api/src/docks.db.test.ts` and `apps/api/test/workers-rls.db.test.ts` asserted `enabled` equaled `[]` before override, and `['hello-dock']` after, which held only while `hello-dock` (`tier: 'shell'`) was the sole dock in `serverDocks`. Once `reception-queue` (`tier: 'mvp'`, enabled by `planMvp` in `buildWorld`) was registered, `/api/docks` returned `['reception-queue']` and both tests failed.
+→ Assert `not.toContain('hello-dock')` before the override and `toContain('hello-dock')` after, instead of hard-coding an exact array on `serverDocks`.
+→ Never hard-code exact `/api/docks` arrays in tests using `buildWorld` + `serverDocks` as new `mvp` docks are added.
