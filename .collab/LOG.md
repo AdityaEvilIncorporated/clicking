@@ -72,3 +72,4 @@
 2026-12-20 15:16 IST | AGY | T-026,T-011 | squash-merged PR #30 (T-026) and PR #31 (T-011) into dev; updated BOARD.md (T-027 unblocked); pushed T-010 (PR #32) clinics INSERT + test fixes
 2026-12-20 15:28 IST | AGY | T-010,T-030 | squash-merged PR #32 (T-010 Admin core b1-b4, 3/3 CI checks green) into dev; updated BOARD.md; claimed T-030
 2026-12-20 15:35 IST | AGY | T-027 | fee-tally dock (A6 billing & day close at /billing, payments.record capability, dk_fee_tally_entries RLS, invoice.paid outbox, E2E + DB tests); PR opened to dev
+2026-12-20 15:41 IST | AGY | T-027 | PR #33 squash-merged into dev (3/3 CI checks green incl. dev-services RLS/DB tests); BOARD.md and STATUS.md updated; lease renewed to 19:41 IST
