@@ -11,6 +11,7 @@
 # Creates the roles the dump needs (NOLOGIN; roles are cluster objects, not in pg_dump), restores
 # with owners kept (SECURITY DEFINER helpers must stay owned by clinic_security), then checks:
 #   - schema_migrations has rows; every public table except it has RLS enabled and forced;
+#   - tables in BACKUP_EXCLUDE_TABLE_DATA (raw audio, T-029) restored with no rows;
 #   - per-table row counts (printed as "table<TAB>count", no data). If expected-counts.tsv is
 #     given (from count-rows.sh on the source), the counts must match exactly.
 # KEEP_RESTORED=1 leaves the restored database in place (owner-restore.sh).
@@ -83,6 +84,15 @@ unforced=$(tq "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.
   WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> 'schema_migrations'
     AND NOT (c.relrowsecurity AND c.relforcerowsecurity)")
 [ "$unforced" -eq 0 ] || { echo "restore check failed: $unforced tables lost forced RLS" >&2; exit 1; }
+
+# Raw audio never leaves the patient DB (T-029): excluded tables must restore with no rows.
+for t in $BACKUP_EXCLUDE_TABLE_DATA; do
+  [[ "$t" =~ ^[a-z_]+\.[a-z_]+$ ]] || { echo "bad BACKUP_EXCLUDE_TABLE_DATA entry" >&2; exit 1; }
+  if [ "$(tq "SELECT to_regclass('$t') IS NOT NULL")" = t ]; then
+    leaked=$(tq "SELECT count(*) FROM $t")
+    [ "$leaked" -eq 0 ] || { echo "restore check failed: $t has $leaked rows in the backup" >&2; exit 1; }
+  fi
+done
 
 PG_ENV=TARGET_URL "$here/count-rows.sh" TARGET_URL > "$work/counts.tsv"
 tables=$(wc -l < "$work/counts.tsv" | tr -d ' ')

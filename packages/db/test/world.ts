@@ -16,6 +16,8 @@ import {
   PATIENT_APP_URL,
   PATIENT_OUTBOX_URL,
   PATIENT_OWNER_URL,
+  PATIENT_SWEEPER_URL,
+  BYO_SWEEPER_URL,
 } from './env';
 
 /*
@@ -102,6 +104,8 @@ export function openStack(): Stack {
 }
 
 export {
+  PATIENT_SWEEPER_URL,
+  BYO_SWEEPER_URL,
   BYO_APP_URL,
   CONTROL_APP_URL,
   CONTROL_SYNC_URL,
@@ -236,6 +240,18 @@ export async function makeClinic(
           VALUES (${c.drugId}, ${c.clinicId}, ${`Testbrand ${tag}`}, 'testamol', 'custom')`;
   await p`INSERT INTO doctor_formulary (clinic_id, doctor_id, drug_id, use_count)
           VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
+  // T-029 object storage: one durable file and one raw-audio object (well-formed fake ciphertext:
+  // version byte 1, then IV + body + tag of zeros; the DB never sees a real key).
+  for (const [table, dir] of [
+    ['storage_objects', 'rx'],
+    ['storage_transient', 'audio'],
+  ] as const) {
+    await p.unsafe(
+      `INSERT INTO ${table} (clinic_id, key, content_type, size, ciphertext)
+       VALUES ($1, $2, 'application/octet-stream', 3, decode('01' || repeat('00', 31), 'hex'))`,
+      [c.clinicId, `clinics/${c.clinicId}/${dir}/test.bin`],
+    );
+  }
   return c;
 }
 

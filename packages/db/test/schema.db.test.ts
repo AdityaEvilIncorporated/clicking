@@ -64,6 +64,8 @@ for (const [label, conn, tables] of DRIFT) {
             PgNumericNumber: 'numeric',
             PgDateString: 'date',
             PgArray: '_text',
+            // customType columns (bytea, T-029) name their SQL type themselves.
+            PgCustomColumn: col.getSQLType(),
           }[col.columnType];
           expect(udt, `${name}.${col.name} type (${col.columnType})`).toBe(expected);
         }

@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  customType,
   integer,
   jsonb,
   numeric,
@@ -92,9 +93,7 @@ export const consents = pgTable('consents', {
   granted: boolean('granted').notNull(),
   notice_version: text('notice_version').notNull(),
   language: text('language', { enum: values(LanguageSchema.options) }).notNull(),
-  recorded_by: uuid('recorded_by')
-    .notNull()
-    ,
+  recorded_by: uuid('recorded_by').notNull(),
   recorded_at: tz('recorded_at').notNull().defaultNow(),
 });
 
@@ -136,7 +135,10 @@ export const salts = pgTable('salts', {
   id: id(),
   name: text('name').notNull().unique(),
   cdci_code: text('cdci_code').unique(),
-  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
   source: text('source', { enum: SALT_SOURCES }).notNull(),
   created_at: createdAt(),
@@ -164,7 +166,10 @@ export const drugsMaster = pgTable('drugs_master', {
   schedule: text('schedule', { enum: DRUG_SCHEDULES }),
   source: text('source', { enum: DRUG_SOURCES }).notNull(),
   ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull().default([]),
-  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
   brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
   created_at: createdAt(),
@@ -186,9 +191,7 @@ export const aliasPhonetics = pgTable('alias_phonetics', {
 export const doctorFormulary = pgTable('doctor_formulary', {
   id: id(),
   clinic_id: clinicId(),
-  doctor_id: uuid('doctor_id')
-    .notNull()
-    ,
+  doctor_id: uuid('doctor_id').notNull(),
   drug_id: uuid('drug_id')
     .notNull()
     .references(() => drugsMaster.id, { onDelete: 'cascade' }),
@@ -224,6 +227,34 @@ export const auditLogs = pgTable('audit_logs', {
   occurred_at: tz('occurred_at').notNull().defaultNow(),
 });
 
+// ───────────── Object storage (patient 0009, T-029) ─────────────
+// AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
+// adapter, never these tables directly: it encrypts, checks the key rules and enforces the caps.
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+});
+
+const storageColumns = () => ({
+  clinic_id: clinicId(),
+  key: text('key').notNull(),
+  content_type: text('content_type').notNull(),
+  size: integer('size').notNull(),
+  ciphertext: bytea('ciphertext').notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+/** Durable files (Rx PDFs, signatures): every key except clinics/<id>/audio/…; backed up. */
+export const storageObjects = pgTable('storage_objects', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
+/** Raw audio only (clinics/<id>/audio/…): wiped within 5 minutes, rows never backed up. */
+export const storageTransient = pgTable('storage_transient', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -240,4 +271,6 @@ export const patientTables = {
   doctor_formulary: doctorFormulary,
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
+  storage_objects: storageObjects,
+  storage_transient: storageTransient,
 } as const;

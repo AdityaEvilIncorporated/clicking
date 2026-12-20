@@ -124,6 +124,22 @@ const PATIENT_TABLES: TableCase[] = [
     }),
     touch: 'use_count',
   },
+  // T-029: encrypted object storage. Rows are valid in every other way (key under B's prefix,
+  // ciphertext of the right shape), so a refusal can only come from RLS.
+  ...(['storage_objects', 'storage_transient'] as const).map((table): TableCase => ({
+    table,
+    insertB: (x) => ({
+      cols: ['clinic_id', 'key', 'content_type', 'size', 'ciphertext'],
+      vals: [
+        x.b.clinicId,
+        `clinics/${x.b.clinicId}/${table === 'storage_transient' ? 'audio' : 'rx'}/intruder.bin`,
+        'application/octet-stream',
+        1,
+        Buffer.concat([Buffer.from([1]), Buffer.alloc(29)]),
+      ],
+    }),
+    touch: 'content_type',
+  })),
 ];
 
 /** Control-plane tables with a clinic_id (D-024). */

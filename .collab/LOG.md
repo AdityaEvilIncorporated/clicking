@@ -52,3 +52,4 @@
 2026-12-20 12:25 IST | HQ | — | D-031: pluggable providers via Integrations form, AI Studio for testing, no-Google fallbacks; T-028, T-029 added
 2026-12-20 12:45 IST | HQ | — | owner accounts created (Supabase x2 Mumbai, Aiven preview PG18, Upstash Mumbai, Cloudflare, AI Studio); 8/10 secrets added; msg to-claude
 2026-12-20 12:50 IST | HQ | — | owner order to AGY: T-016 → T-017 → (after T-009) T-011, T-010, T-026; all 10 secrets present
+2026-12-20 12:50 IST | CC | T-029 | Postgres object storage (encrypted, RLS, real delete, audio sweeper role) + GitHub-artifact backup target; raw audio excluded from backups; all gates green; PR to dev

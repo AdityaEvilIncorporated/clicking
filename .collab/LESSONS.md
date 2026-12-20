@@ -215,3 +215,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
 → `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
 → TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
+
+### L-045 Write-only column grants: no upsert, and CHECKs need schema USAGE (T-029)
+→ A role with `UPDATE (ciphertext)` but no `SELECT (ciphertext)` gets "permission denied" from `INSERT … ON CONFLICT DO UPDATE SET ciphertext = EXCLUDED.ciphertext`, although other SET columns work. For a role that must never read a column, overwrite with DELETE + INSERT in one transaction and grant no UPDATE (`createPostgresAudioSweeper`).
+→ A CHECK constraint that calls `app.some_fn()` runs with the inserting role's rights: that role needs `USAGE ON SCHEMA app` (and EXECUTE), or every INSERT fails with 42501, which looks like an RLS denial.
+
+### L-046 Small traps in Postgres-backed storage and backups (T-029)
+→ `encode(bytea, 'base64')` wraps lines every 76 characters; strip whitespace before `atob()`. Passing bytes as base64 text + `decode(…, 'base64')` avoids driver-specific bytea handling (Node Buffer vs Workers).
+→ `psql -c` does not interpolate `:'var'` variables (only scripts on stdin/`-f` do). Post-process in the shell instead.
+→ `pg_dump --exclude-table-data` changes row counts, so a restore check that compares counts must know the excluded list (`BACKUP_EXCLUDE_TABLE_DATA` in `infra/backup/lib.sh`), and should assert those tables restore empty: otherwise a lost flag silently puts raw audio into 14-day backups.

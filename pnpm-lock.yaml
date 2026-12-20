@@ -340,6 +340,9 @@ importers:
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../schemas
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@cloudflare/workers-types@5.20261217.1)(postgres@3.4.11)
       hono:
         specifier: 5.0.3
         version: 5.0.3

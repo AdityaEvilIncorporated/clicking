@@ -49,3 +49,6 @@ export const CONTROL_SYNC_URL = roleUrl('control', DB_ROLES.sync);
 export const PATIENT_APP_URL = roleUrl('patient', DB_ROLES.app);
 export const PATIENT_OUTBOX_URL = roleUrl('patient', DB_ROLES.outbox);
 export const BYO_APP_URL = roleUrl('byo', DB_ROLES.app);
+/** The audio sweeper's role (patient 0009, T-029). */
+export const PATIENT_SWEEPER_URL = roleUrl('patient', DB_ROLES.storageSweeper);
+export const BYO_SWEEPER_URL = roleUrl('byo', DB_ROLES.storageSweeper);

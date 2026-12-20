@@ -1,4 +1,4 @@
-# Backups (T-015, D-025, D-030)
+# Backups (T-015, T-029, D-025, D-030, D-031)
 
 ## What runs
 - `.github/workflows/db-backup.yml`, every 6 hours (00:17, 06:17, 12:17, 18:17 UTC): `pg_dump` of the **control plane** and the **shared patient DB** as `backup_reader`, encrypted to the owner's **public** GPG key, uploaded to `gs://$GCS_BUCKET/backups/control/` and `…/patient/` as `clinic-os-<db>-<UTC stamp>.dump.gpg` plus a `.sha256`. The bucket must be in asia-south1 (checked every run).
@@ -6,6 +6,16 @@
 - `.github/workflows/keepalive.yml`, daily: `SELECT 1` on both DBs and an Upstash `PING` (Supabase free projects pause when idle).
 - Every job skips with a notice until its secrets exist. Schedules only run from `main`. GitHub emails the owner when a scheduled run fails.
 - BYO patient databases (a clinic's own Postgres) are backed up by their owner (D-025).
+- **Raw audio is never backed up** (T-029). `pg-backup.sh` leaves out the rows of `public.storage_transient` (consultation audio, deleted within 5 minutes), keeping its schema; the list is `BACKUP_EXCLUDE_TABLE_DATA` in `infra/backup/lib.sh`. `count-rows.sh` reports such tables as `excluded`, and `pg-restore-check.sh` fails if one restores with any rows. Durable files in `storage_objects` (Rx PDFs, signatures) are in the backup, still AES-256-GCM-encrypted under `CLINIC_DB_ENCRYPTION_KEY` inside the GPG layer: **keep that key with your private GPG key**, or restored files can't be read.
+
+## No-Google target: private GitHub artifact (synthetic data only, D-031)
+While Google Cloud isn't set up, backups can go to GitHub instead of GCS:
+- Set the **repository variable** (not a secret) `BACKUP_TARGET=github-artifact`: Settings → Secrets and variables → Actions → Variables. Still needed as secrets: `BACKUP_GPG_PUBLIC_KEY`, `BACKUP_CONTROL_DATABASE_URL`, `BACKUP_PATIENT_DATABASE_URL`.
+- Each run uploads the same GPG-encrypted dump + `.sha256` as the workflow artifact `db-backup-control` / `db-backup-patient`, kept **14 days**. Artifacts of a private repo are visible only to people with access to it.
+- Every run prints a notice that this target is for **synthetic data only**. It is refused when the repository is public or the repository variable `DATA_MODE` is `real`. GitHub storage is not in India: before real patient data, set up GCS asia-south1 (or another India target) and delete the variable.
+- If `GCP_SA_KEY_JSON` and `GCS_BUCKET` are set, GCS is used and the variable is ignored.
+- The monthly restore test reads the newest unexpired artifact the same way as a GCS backup: age ≤ 13 h, sha256, recipient = your key, plus the live round trip.
+- Restore on your Mac: download the artifact from the run page (Actions → DB backup → a run → Artifacts) or with `gh run download <run-id> -n db-backup-patient -D ~/Downloads/`, unzip, then run `owner-restore.sh` as below.
 
 ## One-time setup (owner)
 1. **GPG key pair** on your own computer (Mac user `adi`):
