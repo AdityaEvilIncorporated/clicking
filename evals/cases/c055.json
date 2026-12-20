@@ -1,0 +1,69 @@
+{
+  "id": "c055",
+  "synthetic": true,
+  "title": "Pediatric loose motions with noisy background and unspoken duration",
+  "specialty": "pediatrics",
+  "tags": ["pediatric", "noisy-audio", "unspoken-dose"],
+  "transcript": [
+    {
+      "speaker": "patient",
+      "text": "Bacche ko subah se chaar baar patli tatti aur ek baar ulti hui hai. Wazan chauda kilo hai."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Dehydration nahi hai par pani ki kami na ho isliye Electral ek packet ek litre paani mein ghol kar thoda thoda pilate raho."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Ulti aaye tab Ondem 4 aadhi goli chusne ke liye dena."
+    },
+    {
+      "speaker": "doctor",
+      "text": "Agar baccha sust lage ya peshab kam ho toh turant wapas dikhana."
+    }
+  ],
+  "expected": {
+    "chief_complaints": [
+      {
+        "text": "Loose motions 4 times and 1 episode of vomiting since morning",
+        "source_quote": "subah se chaar baar patli tatti aur ek baar ulti hui hai",
+        "confidence": null
+      }
+    ],
+    "diagnosis": [],
+    "investigations": [],
+    "advice": [
+      {
+        "text": "Return immediately if child looks lethargic or passes less urine",
+        "source_quote": "Agar baccha sust lage ya peshab kam ho toh turant wapas dikhana"
+      }
+    ],
+    "prior_meds_mentioned_not_prescribed": [],
+    "follow_up": null,
+    "audio_quality": "noisy",
+    "medications": [
+      {
+        "brand": "Electral",
+        "generic_salt": null,
+        "dose": "1 packet in 1 L water",
+        "frequency": null,
+        "duration": null,
+        "route": "oral",
+        "instructions": "give small sips frequently",
+        "source_quote": "Electral ek packet ek litre paani mein ghol kar thoda thoda pilate raho",
+        "confidence": null
+      },
+      {
+        "brand": "Ondem 4",
+        "generic_salt": null,
+        "dose": "0.5 tablet",
+        "frequency": "SOS",
+        "duration": null,
+        "route": "oral",
+        "instructions": "if vomiting",
+        "source_quote": "Ulti aaye tab Ondem 4 aadhi goli chusne ke liye dena",
+        "confidence": null
+      }
+    ]
+  }
+}

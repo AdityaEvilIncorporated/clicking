@@ -1,0 +1,5 @@
+# Synthetic audio files are NEVER committed (D-004, T-030).
+# Generated Opus clips and per-clip manifests live locally in clips/ (or CI artifacts) only.
+*
+!.gitignore
+!README.md

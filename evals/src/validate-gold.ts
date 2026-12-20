@@ -7,7 +7,7 @@ import type { CaseTag, Formulary, GoldCase } from './types';
  * the gate meaningless, so these are hard failures.
  */
 
-export const EXPECTED_CASE_COUNT = 50;
+export const EXPECTED_CASE_COUNT = 56;
 
 /** Tags the set must cover (T-007 acceptance: tricky cases). */
 export const REQUIRED_TAGS: readonly CaseTag[] = [
