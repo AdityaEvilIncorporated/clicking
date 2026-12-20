@@ -1,0 +1,435 @@
+import { expect, test } from '@playwright/test';
+
+const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';
+const PATIENT_A_ID = '00000000-0000-4000-8000-0000000000p1';
+const PATIENT_B_ID = '00000000-0000-4000-8000-0000000000p2';
+const ENCOUNTER_ID = '00000000-0000-4000-8000-0000000000e1';
+
+// Minimal valid 1x1 PNG (67 bytes) for signature upload verification.
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
+  test('patient directory, longitudinal profile, queue check-in, letterhead save, signature upload, and audit viewer', async ({
+    page,
+  }, testInfo) => {
+    const externalCdnRequests: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (url.includes('fonts.googleapis.com') || url.includes('fonts.gstatic.com')) {
+        externalCdnRequests.push(url);
+      }
+    });
+
+    let savedLetterhead = {
+      mode: 'preprinted',
+      paper_size: 'A4',
+      top_margin_mm: 42,
+      bottom_margin_mm: 24,
+      left_margin_mm: 16,
+    };
+    let savedSignatureUrl: string | null = null;
+    const invites: {
+      id: string;
+      email: string;
+      full_name: string;
+      role: string;
+      status: string;
+      created_at: string;
+    }[] = [];
+
+    const patients = [
+      {
+        id: PATIENT_A_ID,
+        clinic_id: CLINIC_ID,
+        phone: '+919000044120',
+        full_name: 'Test Patient Alpha',
+        age_years: 48,
+        sex: 'male',
+        weight_kg: 72,
+        abha_number: '91-4420-8812-1904',
+        allergies: [{ substance: 'Penicillin', reaction: 'Rash', severity: 'severe' }],
+        created_at: '2026-12-19T08:00:00.000Z',
+        last_visit_at: '2026-12-19T09:00:00.000Z',
+        family_count: 2,
+      },
+      {
+        id: PATIENT_B_ID,
+        clinic_id: CLINIC_ID,
+        phone: '+919000044120',
+        full_name: 'Test Patient Beta',
+        age_years: 44,
+        sex: 'female',
+        weight_kg: 61,
+        abha_number: null,
+        allergies: [],
+        created_at: '2026-12-19T08:05:00.000Z',
+        last_visit_at: '2026-12-14T09:00:00.000Z',
+        family_count: 2,
+      },
+    ];
+
+    const auditLogs: {
+      id: string;
+      actor_user_id: string;
+      actor_label: string;
+      actor_role: string;
+      action: string;
+      entity_type: string;
+      entity_id: string;
+      metadata: Record<string, string>;
+      occurred_at: string;
+    }[] = [
+      {
+        id: '00000000-0000-4000-8000-0000000000l1',
+        actor_user_id: '00000000-0000-4000-8000-0000000001a1',
+        actor_label: 'Dr. Test Owner',
+        actor_role: 'owner',
+        action: 'clinic.created',
+        entity_type: 'clinic',
+        entity_id: CLINIC_ID,
+        metadata: { practice_type: 'solo' },
+        occurred_at: '2026-12-19T08:00:00.000Z',
+      },
+    ];
+
+    await page.route('**/api/**', async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      const method = route.request().method();
+
+      if (path === '/api/me') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            user: {
+              id: '00000000-0000-4000-8000-0000000001a1',
+              email: 'owner.a@example.test',
+              full_name: 'Dr. Test Owner',
+              is_super_admin: false,
+              two_factor_enabled: false,
+            },
+            memberships: [
+              {
+                clinic_id: CLINIC_ID,
+                clinic_name: 'Test Clinic Alpha',
+                clinic_slug: 'test-clinic-alpha',
+                city: 'Bengaluru',
+                role: 'owner',
+              },
+            ],
+            activeClinicId: CLINIC_ID,
+            activeRole: 'owner',
+          }),
+        });
+        return;
+      }
+
+      if (path === '/api/clinic/bootstrap') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            role: 'owner',
+            clinic: {
+              id: CLINIC_ID,
+              name: 'Test Clinic Alpha',
+              slug: 'test-clinic-alpha',
+              city: 'Bengaluru',
+              state: 'Karnataka',
+              data_region: 'ap-mumbai-1',
+            },
+            settings: {
+              practice_type: 'solo',
+              phone: '+919000012345',
+              letterhead: savedLetterhead,
+            },
+            queueCount: 0,
+          }),
+        });
+        return;
+      }
+
+      if (path === '/api/docks') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ enabled: ['reception-queue'] }),
+        });
+        return;
+      }
+
+      if (path === '/api/patients' && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, patients }),
+        });
+        return;
+      }
+
+      if (path === `/api/patients/${PATIENT_A_ID}` && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            patient: patients[0],
+            familyMembers: [
+              { id: PATIENT_B_ID, full_name: 'Test Patient Beta', age_years: 44, sex: 'female' },
+            ],
+            consents: [],
+            encounters: [
+              {
+                id: ENCOUNTER_ID,
+                doctor_id: null,
+                token_number: 1,
+                status: 'completed',
+                vitals: { bp_sys: 138, pulse: 82, weight_kg: 72 },
+                created_at: '2026-12-19T09:00:00.000Z',
+              },
+            ],
+            prescriptions: [
+              {
+                id: '00000000-0000-4000-8000-0000000000r1',
+                encounter_id: ENCOUNTER_ID,
+                version: 1,
+                status: 'approved',
+                structured_rx: {
+                  audio_quality: null,
+                  chief_complaints: [],
+                  diagnosis: [{ text: 'Acute Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+                  medications: [
+                    {
+                      brand: 'Dolo 650',
+                      generic_salt: 'Paracetamol 650 mg',
+                      dose: '1 tablet',
+                      frequency: '1-1-1',
+                      duration: { value: 5, unit: 'days' },
+                      route: 'oral',
+                      instructions: 'after food',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
+                  investigations: [],
+                  advice: [],
+                  follow_up: null,
+                  prior_meds_mentioned_not_prescribed: [],
+                },
+                approved_at: '2026-12-19T09:15:00.000Z',
+                approved_by: '00000000-0000-4000-8000-0000000001a1',
+                created_at: '2026-12-19T09:05:00.000Z',
+              },
+            ],
+          }),
+        });
+        return;
+      }
+
+      if (path === `/api/patients/${PATIENT_A_ID}/queue` && method === 'POST') {
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, encounter: { id: ENCOUNTER_ID, token_number: 14 } }),
+        });
+        return;
+      }
+
+      if (path === `/api/patients/${PATIENT_A_ID}/export` && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, export: { patient: patients[0] } }),
+        });
+        return;
+      }
+
+      if (path === '/api/settings' && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            role: 'owner',
+            clinic: {
+              id: CLINIC_ID,
+              name: 'Test Clinic Alpha',
+              slug: 'test-clinic-alpha',
+              city: 'Bengaluru',
+              state: 'Karnataka',
+              data_region: 'ap-mumbai-1',
+            },
+            settings: {
+              practice_type: 'solo',
+              phone: '+919000012345',
+              letterhead: savedLetterhead,
+              owner_doctor_profile: {
+                registration_number: 'TEST-48291',
+                council: 'Test Medical Council',
+                qualifications: ['MBBS', 'MD'],
+                specialty: 'General Medicine',
+                signature_url: savedSignatureUrl,
+              },
+              updated_at: '2026-12-19T08:00:00.000Z',
+            },
+            members: [
+              {
+                id: '00000000-0000-4000-8000-0000000000m1',
+                user_id: '00000000-0000-4000-8000-0000000001a1',
+                role: 'owner',
+                doctor_profile: null,
+                active: true,
+                created_at: '2026-12-19T08:00:00.000Z',
+                full_name: 'Dr. Test Owner',
+                email: 'owner.a@example.test',
+              },
+            ],
+            invites,
+          }),
+        });
+        return;
+      }
+
+      if (path === '/api/settings' && method === 'PUT') {
+        const body = route.request().postDataJSON() as { letterhead?: typeof savedLetterhead };
+        if (body.letterhead) savedLetterhead = body.letterhead;
+        auditLogs.unshift({
+          id: '00000000-0000-4000-8000-0000000000l2',
+          actor_user_id: '00000000-0000-4000-8000-0000000001a1',
+          actor_label: 'Dr. Test Owner',
+          actor_role: 'owner',
+          action: 'clinic.settings_updated',
+          entity_type: 'clinic',
+          entity_id: CLINIC_ID,
+          metadata: { sections: 'letterhead' },
+          occurred_at: '2026-12-20T08:30:00.000Z',
+        });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            settings: {
+              practice_type: 'solo',
+              phone: '+919000012345',
+              letterhead: savedLetterhead,
+              owner_doctor_profile: null,
+              updated_at: '2026-12-20T08:30:00.000Z',
+            },
+          }),
+        });
+        return;
+      }
+
+      if (path === '/api/settings/signature' && method === 'POST') {
+        const key = `clinics/${CLINIC_ID}/signatures/test-sig.png`;
+        savedSignatureUrl = `http://localhost:5173/api/settings/signature?key=${encodeURIComponent(key)}`;
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, key, size: TINY_PNG.byteLength, signature_url: savedSignatureUrl }),
+        });
+        return;
+      }
+
+      if (path === '/api/settings/signature' && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'image/png',
+          body: TINY_PNG,
+        });
+        return;
+      }
+
+      if (path === '/api/settings/staff/invite' && method === 'POST') {
+        const body = route.request().postDataJSON() as { email: string; full_name: string; role: string };
+        invites.push({
+          id: '00000000-0000-4000-8000-0000000000i1',
+          email: body.email,
+          full_name: body.full_name,
+          role: body.role,
+          status: 'pending',
+          created_at: '2026-12-20T08:31:00.000Z',
+        });
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, outcome: 'invited' }),
+        });
+        return;
+      }
+
+      if (path === '/api/audit-logs' && method === 'GET') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, logs: auditLogs }),
+        });
+        return;
+      }
+
+      await route.continue();
+    });
+
+    // 1. Patients Directory + Longitudinal Chart (/patients)
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/patients');
+    await expect(page.getByRole('heading', { name: 'Patients' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Test Patient Alpha · 48M' })).toBeVisible();
+    await expect(page.getByText('Acute Viral Fever')).toBeVisible();
+    await expect(page.getByText('Allergy: Penicillin')).toBeVisible();
+
+    await page.screenshot({ path: testInfo.outputPath('a4-patients-desktop.png') });
+
+    // 1-click Add to Queue
+    await page.getByRole('button', { name: 'Add to Queue' }).first().click();
+    await expect(page.getByText('Token #14 added to queue')).toBeVisible();
+
+    // 2. Settings: Letterhead Calibrator + Save + Signature Upload + Staff Invite + Audit Log
+    await page.goto('/settings');
+    await expect(page.getByRole('heading', { name: 'Letterhead Calibrator' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'A5' }).click();
+    await expect(page.getByRole('button', { name: 'A5' })).toHaveAttribute('aria-pressed', 'true');
+    const topSlider = page.getByLabel('Top Header Margin (mm)');
+    await topSlider.fill('50');
+    await expect(page.locator('#val-top')).toHaveText('50 mm');
+
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-letterhead.png') });
+
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByText('Settings saved')).toBeVisible();
+    expect(savedLetterhead).toMatchObject({ paper_size: 'A5', top_margin_mm: 50 });
+
+    // Doctor Profile & Signature upload
+    await page.getByRole('button', { name: 'Doctor Profile & Signature' }).click();
+    await page.getByLabel('Upload doctor signature').setInputFiles({
+      name: 'signature.png',
+      mimeType: 'image/png',
+      buffer: TINY_PNG,
+    });
+    await expect(page.getByText('Signature uploaded to storage')).toBeVisible();
+    await expect(page.getByAltText('Uploaded doctor signature')).toBeVisible();
+
+    // Team & Roles invite
+    await page.getByRole('button', { name: 'Team & Roles' }).click();
+    await page.getByPlaceholder('Priya Nair').fill('Test Nurse');
+    await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
+    await page.getByRole('button', { name: 'Send Invite' }).click();
+    await expect(page.getByText('Pending invite')).toBeVisible();
+
+    // Audit Log viewer
+    await page.getByRole('button', { name: 'Audit Log' }).click();
+    await expect(page.getByText('clinic.settings_updated')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-audit.png') });
+
+    // Confirm offline-safe fonts & bundled SVG icons only
+    expect(externalCdnRequests).toEqual([]);
+  });
+});

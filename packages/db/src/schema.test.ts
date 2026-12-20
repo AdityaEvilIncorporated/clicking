@@ -72,7 +72,13 @@ describe('Drizzle tables match @clinic-os/schemas', () => {
       getTableConfig(table)
         .columns.map((c) => c.name)
         .filter((c) => !(c in zod.shape));
-    expect(extra(users, UserSchema).sort()).toEqual(['email_verified', 'image', 'updated_at']);
+    // two_factor_enabled: Better Auth twoFactor plugin (T-009), server-only.
+    expect(extra(users, UserSchema).sort()).toEqual([
+      'email_verified',
+      'image',
+      'two_factor_enabled',
+      'updated_at',
+    ]);
     expect(extra(patients, PatientSchema)).toEqual([]);
     // BYO patient DB routing (T-018): server-only, never part of the ClinicSchema contract.
     expect(extra(clinics, ClinicSchema).sort()).toEqual([

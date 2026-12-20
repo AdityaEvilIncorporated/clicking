@@ -1,9 +1,271 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import type {
+  AdminClinicDetail,
+  AdminClinicListItem,
+  AdminDockRequestItem,
+  AdminIntegrationsResponse,
+  AdminOverviewResponse,
+} from './lib/admin-api';
 
-describe('admin App', () => {
-  it('renders the hello heading', () => {
-    expect(renderToString(<App />)).toContain('Hello from admin');
+const OVERVIEW: AdminOverviewResponse = {
+  ok: true,
+  kpis: {
+    total_clinics: 2,
+    active_clinics: 2,
+    mrr_paise: 499800,
+    pending_requests: 1,
+    monthly_cogs_paise: 12400,
+    cogs_guardrail_paise: 100000,
+    scribe_live_clinics: 1,
+    eval_runs_count: 3,
+  },
+  pending_requests: [
+    {
+      id: 'req-1',
+      clinic_id: 'clinic-1',
+      clinic_name: 'Test Clinic Alpha',
+      clinic_city: 'Bengaluru',
+      dock_id: 'lab-lite',
+      note: 'Need barcode print',
+      status: 'open',
+      created_at: '2026-12-20T09:00:00Z',
+    },
+  ],
+  quota_alerts: [],
+  plans: [{ id: 'plan-1', key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true }],
+};
+
+const CLINICS: AdminClinicListItem[] = [
+  {
+    id: 'clinic-1',
+    name: 'Test Clinic Alpha',
+    slug: 'test-clinic-alpha',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    data_region: 'ap-mumbai-1',
+    created_at: '2026-12-20T00:00:00Z',
+    subscription_status: 'active',
+    plan_id: 'plan-1',
+    plan_name: 'Growth',
+    monthly_price_paise: 249900,
+    active_docks_count: 4,
+    doctor_count: 2,
+    staff_count: 3,
+    month_consults: 240,
+    scribe_live: false,
+    latest_eval: null,
+  },
+];
+
+const DETAIL: AdminClinicDetail = {
+  ok: true,
+  clinic: {
+    id: 'clinic-1',
+    name: 'Test Clinic Alpha',
+    slug: 'test-clinic-alpha',
+    city: 'Bengaluru',
+    state: 'Karnataka',
+    timezone: 'Asia/Kolkata',
+    data_region: 'ap-mumbai-1',
+    created_at: '2026-12-20T00:00:00Z',
+  },
+  subscription: {
+    id: 'sub-1',
+    plan_id: 'plan-1',
+    status: 'active',
+    starts_at: '2026-12-20T00:00:00Z',
+    ends_at: null,
+  },
+  plans: OVERVIEW.plans,
+  docks: [
+    {
+      id: 'ambient-scribe',
+      name: 'Ambient Scribe',
+      tier: 'mvp',
+      description: 'AI Scribe',
+      enabled: true,
+      source: 'plan',
+      expires_at: null,
+      reason: null,
+      meter_used: 240,
+      meter_limit: 600,
+    },
+    {
+      id: 'mini-pharmacy',
+      name: 'Mini Pharmacy',
+      tier: 'v2',
+      description: 'FEFO pharmacy',
+      enabled: false,
+      source: 'off',
+      expires_at: null,
+      reason: null,
+      meter_used: 0,
+      meter_limit: null,
+    },
+  ],
+  members: [],
+  requests: [],
+  scribe: {
+    live: false,
+    eval_run_id: null,
+    changed_at: null,
+    latest_eval: null,
+    recent_evals: [],
+  },
+};
+
+const REQUESTS: AdminDockRequestItem[] = [
+  {
+    id: 'req-1',
+    clinic_id: 'clinic-1',
+    clinic_name: 'Test Clinic Alpha',
+    clinic_city: 'Bengaluru',
+    dock_id: 'lab-lite',
+    dock_name: 'Lab Lite',
+    dock_tier: 'v2',
+    plan_name: 'Growth',
+    monthly_price_paise: 249900,
+    requested_by: 'user-1',
+    note: 'Need CBC barcode print',
+    status: 'open',
+    created_at: '2026-12-20T09:00:00Z',
+    resolved_at: null,
+  },
+];
+
+describe('admin App (T-010, Stitch B1-B4)', () => {
+  it('renders B1 Admin Login & mandatory TOTP 2FA gate when unauthenticated', () => {
+    const html = renderToString(<App initialAuthState="unauthenticated" initialPath="/login" />);
+    expect(html).toContain('Clinic OS · Super Admin');
+    expect(html).toContain('Mandatory TOTP verification');
+    expect(html).toContain('Send Sign-In Code');
+
+    const totpHtml = renderToString(
+      <App initialAuthState="unauthenticated" initialLoginPhase="totp" initialPath="/login" />,
+    );
+    expect(totpHtml).toContain('6-Digit Authenticator Code');
+    expect(totpHtml).not.toContain('material-symbols-outlined');
+  });
+
+  it('renders B2 Overview with Obsidian sidebar and 5 KPIs', () => {
+    const html = renderToString(
+      <App initialAuthState="authenticated" initialPath="/" initialOverview={OVERVIEW} />,
+    );
+    expect(html).toContain('bg-obsidian');
+    expect(html).toContain('Executive Command Overview');
+    expect(html).toContain('Active Clinics');
+    expect(html).toContain('AI + WA COGS');
+    expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('renders B3a Clinics Directory and B3 Dock Switchboard with Scribe Gate disabled until eval passes', () => {
+    const dirHtml = renderToString(
+      <App initialAuthState="authenticated" initialPath="/clinics" initialClinics={CLINICS} />,
+    );
+    expect(dirHtml).toContain('Clinics Directory');
+    expect(dirHtml).toContain('Test Clinic Alpha');
+
+    const detailHtml = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/clinics/clinic-1"
+        initialClinicDetail={DETAIL}
+      />,
+    );
+    expect(detailHtml).toContain('Dock Switchboard');
+    expect(detailHtml).toContain('Ambient Scribe Live Gate (T-021)');
+    expect(detailHtml).toContain('Gate Blocked');
+    expect(detailHtml).toContain('Live Clinic Sidebar Preview');
+    expect(detailHtml).toContain('disabled=""');
+  });
+
+  it('renders B4 Requests Inbox with 1-click decision actions', () => {
+    const html = renderToString(
+      <App initialAuthState="authenticated" initialPath="/requests" initialRequests={REQUESTS} />,
+    );
+    expect(html).toContain('Lab Lite Request');
+    expect(html).toContain('Approve Included');
+    expect(html).toContain('Grant 14-Day Trial');
+    expect(html).toContain('Decline');
+  });
+
+  it('renders B6 System & Integrations with write-only secret hints and Real Mode guard', () => {
+    const integrations: AdminIntegrationsResponse = {
+      ok: true,
+      data_mode: 'synthetic',
+      real_mode_confirmed_at: null,
+      real_mode_eligible: {
+        ok: false,
+        checks: {
+          india_ai_configured: false,
+          india_ai_tested: false,
+          scribe_eval_passed: false,
+          no_synthetic_providers: true,
+        },
+        reasons: ['Configure an India-only AI provider (vertex or azure_bedrock)'],
+      },
+      catalog: [
+        {
+          kind: 'ai',
+          providerId: 'gemini_dev',
+          label: 'Google AI Studio (gemini-2.5-flash)',
+          description: 'Synthetic only',
+          residency: 'synthetic_only',
+          allowedInRealMode: false,
+          fields: [
+            {
+              name: 'modelId',
+              label: 'Model ID',
+              type: 'text',
+              required: true,
+              secret: false,
+              defaultValue: 'gemini-2.5-flash',
+            },
+            {
+              name: 'apiKey',
+              label: 'AI Studio API Key',
+              type: 'password',
+              required: true,
+              secret: true,
+            },
+          ],
+        },
+      ],
+      configs: [
+        {
+          kind: 'ai',
+          provider_id: 'gemini_dev',
+          enabled: true,
+          settings: { modelId: 'gemini-2.5-flash' },
+          secret_hints: { apiKey: '…9876' },
+          has_secret: true,
+          version: 2,
+          updated_at: '2026-12-20T11:00:00Z',
+        },
+      ],
+      resolved: {
+        ai: { provider_id: 'gemini_dev', source: 'config' },
+        storage: { provider_id: 'memory', source: 'default' },
+        realtime: { provider_id: 'postgres', source: 'default' },
+        whatsapp: { provider_id: 'wa_me', source: 'default' },
+        email: { provider_id: 'dev_display', source: 'default' },
+      },
+      audit: [],
+    };
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={integrations}
+      />,
+    );
+    expect(html).toContain('System, AI Ops &amp; Integrations');
+    expect(html).toContain('Data Mode &amp; India Residency Gate');
+    expect(html).toContain('set · …9876');
+    expect(html).toContain('AI Scribe Pipeline');
+    expect(html).toContain('Email OTP');
+    expect(html).not.toContain('material-symbols-outlined');
   });
 });

@@ -15,13 +15,26 @@ interface ProbeEnv {
   CONTROL_DATABASE_URL?: string;
   DEFAULT_PATIENT_DATABASE_URL?: string;
   CLINIC_DB_ENCRYPTION_KEY?: string;
+  AUTH_DATABASE_URL?: string;
+  BETTER_AUTH_SECRET?: string;
+  BETTER_AUTH_URL?: string;
+  APP_ENV?: string;
+  AUTH_OTP_PROVIDER?: string;
 }
+
+// /real/*: the real API app with the real session middleware (Better Auth on the control plane,
+// test OTP inbox), exactly as the Worker serves it (T-009).
+const realApi = createApp();
 
 export default {
   async fetch(request: Request, env: ProbeEnv, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     // /app/*: the real API app (per-request DB, dock entitlements via has_dock) with a test
     // auth middleware that takes the clinic context from headers. Test-only, never deployed.
+    if (url.pathname.startsWith('/real/')) {
+      const inner = new Request(new URL(url.pathname.slice(5) + url.search, url), request);
+      return realApi.fetch(inner, env, ctx);
+    }
     if (url.pathname.startsWith('/app/')) {
       const api = createApp({
         auth: async (c, next) => {

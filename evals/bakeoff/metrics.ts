@@ -1,6 +1,7 @@
 import { evaluateGate, type GateResult } from '../src/gate';
 import { scoreCase, summarize, type CaseScore, type Summary } from '../src/metrics';
 import type { GoldCase } from '../src/types';
+import type { EvalDataset, EvalReportJson } from '@clinic-os/scribe';
 import type { AudioBakeoffAdapter } from './adapters/types';
 import { CANDIDATE_PRICING, DEFAULT_INR_PER_USD, estimateCostInr } from './pricing';
 import type { AudioClipCase, BakeoffCandidateId } from './types';
@@ -94,9 +95,64 @@ export async function runBakeoffCandidate(
   };
 }
 
+const GATE_PROVIDER_OF: Record<BakeoffCandidateId, string> = {
+  'mock-vertex': 'mock',
+  'mock-azure-bedrock': 'mock',
+  'gemini-dev': 'gemini_dev',
+  'vertex-audio': 'vertex',
+  'azure-asr-bedrock-llm': 'azure_bedrock',
+};
+
+/**
+ * Converts a bake-off candidate report into the exact `EvalReportJsonSchema` shape consumed by
+ * `pnpm record-eval` (T-021 / T-031 per-clinic scribe gate).
+ */
+export function toScribeEvalReportJson(
+  report: BakeoffCandidateReport,
+  opts: {
+    dataset: EvalDataset;
+    aiMode: 'mock' | 'dev_synthetic' | 'vertex_mumbai';
+    pipelineVersion: string;
+  },
+): EvalReportJson {
+  const provider = GATE_PROVIDER_OF[report.candidateId];
+  return {
+    adapter: `pipeline:${provider}`,
+    dataset: opts.dataset,
+    provider,
+    aiMode: opts.aiMode,
+    pipelineVersion: opts.pipelineVersion,
+    summary: {
+      cases: report.summary.cases,
+      tp: report.summary.tp,
+      fp: report.summary.fp,
+      fn: report.summary.fn,
+      predictedRows: report.summary.predictedRows,
+      hallucinatedRows: report.summary.hallucinatedRows,
+    },
+    gate: {
+      pass: report.gate.pass,
+      failures: [...report.gate.failures],
+    },
+    cases: report.cases.map((c) => ({
+      caseId: c.caseId,
+      tp: c.tp,
+      fp: c.fp,
+      fn: c.fn,
+      predictedRows: c.predictedRows,
+      hallucinatedRows: c.hallucinatedRows,
+    })),
+  };
+}
+
 export function formatBenchmarkMarkdown(
   reports: readonly BakeoffCandidateReport[],
-  meta: { dateIso: string; clipCount: number; mode: 'mock' | 'live' },
+  meta: {
+    dateIso: string;
+    clipCount: number;
+    mode: 'mock' | 'dev_synthetic' | 'live';
+    datasetLabel?: string;
+  },
 ): string {
   const pct = (n: number) => `${(n * 100).toFixed(2)}%`;
   const inr = (n: number) => `₹${n.toFixed(2)}`;
@@ -115,10 +171,18 @@ export function formatBenchmarkMarkdown(
     ].join(' | '),
   );
 
+  const heading =
+    meta.mode === 'live'
+      ? 'Live India Endpoints'
+      : meta.mode === 'dev_synthetic'
+        ? 'AI Studio, synthetic (D-031)'
+        : 'Offline Harness Dry-Run';
+
   return [
-    `# ASR/LLM Bake-Off Results (${meta.mode === 'live' ? 'Live India Endpoints' : 'Offline Harness Dry-Run'})`,
+    `# ASR/LLM Bake-Off Results (${heading})`,
     '',
     `- **Run date:** ${meta.dateIso}`,
+    ...(meta.datasetLabel ? [`- **Dataset:** ${meta.datasetLabel}`] : []),
     `- **Synthetic clips scored:** ${meta.clipCount}`,
     '- **Gate (AGENTS A3):** Drug F1 >= 92.00%, Dose hallucination = 0.00%, 0 schema/salt violations.',
     '',

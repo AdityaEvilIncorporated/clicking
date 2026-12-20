@@ -1,0 +1,310 @@
+// The 3-minute clinic setup (a1, T-009), across the D-024 split:
+//   1. control plane (clinic_app, withUser): app.create_clinic_with_owner() → clinic + OWNER
+//      membership + pilot subscription; its triggers bump clinic_sync_state for the mirror.
+//   2. patient DB (getClinicDb router → withClinic): the mirror refresh happens in ensureFresh,
+//      then the clinic's settings/letterhead and the `clinic.created` audit row are written.
+// Step 2 is idempotent (ensureClinicWorkspace), so a failed patient DB write can be retried
+// with the returned clinic id without creating a second clinic. Worker-safe.
+import { and, count, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { withClinic, withUser, type Db } from '@clinic-os/db/client';
+import type { ClinicDbRouter } from '@clinic-os/db/router';
+import { auditLogs, clinics, clinicSettings, encounters, users } from '@clinic-os/db/schema';
+import { DoctorProfileSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
+
+export const LetterheadConfigSchema = z.strictObject({
+  mode: z.enum(['blank', 'preprinted']).default('blank'),
+  paper_size: z.enum(['A4', 'A5']).default('A4'),
+  top_margin_mm: z.number().int().min(12).max(64).default(28),
+  bottom_margin_mm: z.number().int().min(12).max(48).default(24),
+  left_margin_mm: z.number().int().min(8).max(40).default(16),
+});
+export type LetterheadConfig = z.infer<typeof LetterheadConfigSchema>;
+
+export const OnboardingDoctorInputSchema = z.strictObject({
+  full_name: z.string().trim().min(1, 'Doctor name is required').max(120),
+  registration_number: z.string().trim().min(1, 'Registration number is required').max(40),
+  council: z.string().trim().min(1).max(120).default('State Medical Council'),
+  qualifications: z.array(z.string().trim().min(1).max(40)).min(1).max(10),
+  specialty: z.string().trim().min(1).max(80).nullable().default(null),
+  signature_url: z.url().nullable().default(null),
+});
+
+export const CompleteOnboardingSchema = z.strictObject({
+  /** Retry of step 2 for a clinic this user already owns (after PATIENT_DB_UNAVAILABLE). */
+  clinic_id: z.uuid().optional(),
+  clinic_name: z.string().trim().min(1, 'Clinic name is required').max(120),
+  city: z.string().trim().min(1).max(80).nullable().default(null),
+  state: z.string().trim().min(1).max(80).nullable().default(null),
+  data_region: z.enum(['ap-mumbai-1', 'ap-hyderabad-1']).default('ap-mumbai-1'),
+  practice_type: z.enum(['solo', 'polyclinic', 'specialty']).default('solo'),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+[1-9][0-9]{7,14}$/, 'Phone must be in +91… format')
+    .nullable()
+    .default(null),
+  doctor: OnboardingDoctorInputSchema.nullable().default(null),
+  letterhead: LetterheadConfigSchema.default({
+    mode: 'blank',
+    paper_size: 'A4',
+    top_margin_mm: 28,
+    bottom_margin_mm: 24,
+    left_margin_mm: 16,
+  }),
+});
+export type CompleteOnboardingInput = z.infer<typeof CompleteOnboardingSchema>;
+
+export type OnboardingErrorCode = 'CLINIC_LIMIT' | 'NOT_OWNER' | 'PATIENT_DB_UNAVAILABLE';
+
+export class OnboardingError extends Error {
+  override readonly name = 'OnboardingError';
+  constructor(
+    readonly code: OnboardingErrorCode,
+    message: string,
+    /** Set for PATIENT_DB_UNAVAILABLE: the clinic exists, retry with this id. */
+    readonly clinicId?: string,
+  ) {
+    super(message);
+  }
+}
+
+export function buildClinicSlug(name: string, suffix?: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  const bytes = crypto.getRandomValues(new Uint8Array(3));
+  const hex = suffix ?? Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${base.length > 0 ? base : 'clinic'}-${hex}`;
+}
+
+export interface ClinicSummary {
+  id: string;
+  name: string;
+  slug: string;
+  city: string | null;
+  state: string | null;
+  data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
+}
+
+export interface ClinicSettingsDto {
+  practice_type: 'solo' | 'polyclinic' | 'specialty';
+  phone: string | null;
+  letterhead: LetterheadConfig;
+  owner_doctor_profile: DoctorProfile | null;
+}
+
+export interface OnboardingResult {
+  clinic: ClinicSummary;
+  membership: { clinic_id: string; user_id: string; role: Role };
+  settings: ClinicSettingsDto;
+}
+
+export interface OnboardingDbs {
+  /** Control plane as clinic_app. */
+  control: Db;
+  /** The per-clinic patient DB router (T-018). */
+  clinicDb: Pick<ClinicDbRouter, 'withClinic'>;
+}
+
+function pgCode(err: unknown): { code: string | undefined; hint: string | undefined } {
+  const cause = (err as { cause?: { code?: string; hint?: string } })?.cause;
+  const direct = err as { code?: string; hint?: string };
+  return { code: cause?.code ?? direct?.code, hint: cause?.hint ?? direct?.hint };
+}
+
+async function readClinic(control: Db, userId: string, clinicId: string): Promise<ClinicSummary> {
+  return withClinic(control, { userId, clinicId }, async (tx) => {
+    const [clinic] = await tx
+      .select({
+        id: clinics.id,
+        name: clinics.name,
+        slug: clinics.slug,
+        city: clinics.city,
+        state: clinics.state,
+        data_region: clinics.data_region,
+      })
+      .from(clinics)
+      .where(eq(clinics.id, clinicId));
+    if (!clinic) throw new OnboardingError('NOT_OWNER', 'Clinic not found for this account');
+    return clinic;
+  });
+}
+
+/**
+ * Step 2, idempotent: refreshes the patient DB mirror (router.ensureFresh), upserts the clinic's
+ * settings and writes `clinic.created` to the clinic's audit log once. Owner only (RLS).
+ */
+export async function ensureClinicWorkspace(
+  clinicDb: OnboardingDbs['clinicDb'],
+  ctx: { userId: string; clinicId: string },
+  settings: ClinicSettingsDto,
+  audit: { data_region: string },
+): Promise<void> {
+  await clinicDb.withClinic(ctx, async (tx) => {
+    await tx
+      .insert(clinicSettings)
+      .values({
+        clinic_id: ctx.clinicId,
+        practice_type: settings.practice_type,
+        phone: settings.phone,
+        letterhead: settings.letterhead,
+        owner_doctor_profile: settings.owner_doctor_profile,
+      })
+      .onConflictDoUpdate({
+        target: clinicSettings.clinic_id,
+        set: {
+          practice_type: settings.practice_type,
+          phone: settings.phone,
+          letterhead: settings.letterhead,
+          owner_doctor_profile: settings.owner_doctor_profile,
+          updated_at: sql`now()`,
+        },
+      });
+    const [done] = await tx
+      .select({ n: count() })
+      .from(auditLogs)
+      .where(and(eq(auditLogs.clinic_id, ctx.clinicId), eq(auditLogs.action, 'clinic.created')));
+    if (Number(done?.n ?? 0) === 0) {
+      await tx.insert(auditLogs).values({
+        clinic_id: ctx.clinicId,
+        actor_user_id: ctx.userId,
+        action: 'clinic.created',
+        entity_type: 'clinic',
+        entity_id: ctx.clinicId,
+        // ids and codes only (A1.3)
+        metadata: { data_region: audit.data_region, practice_type: settings.practice_type },
+      });
+    }
+  });
+}
+
+/**
+ * Creates the caller's clinic (or finishes one that `clinic_id` names) and its workspace.
+ * `ownedClinicIds`: the caller's active owner memberships (from the verified session context),
+ * used to authorise a retry.
+ */
+export async function completeClinicOnboarding(
+  dbs: OnboardingDbs,
+  userId: string,
+  ownedClinicIds: readonly string[],
+  rawInput: unknown,
+): Promise<OnboardingResult> {
+  const input = CompleteOnboardingSchema.parse(rawInput);
+  const ownerDoctorProfile: DoctorProfile | null = input.doctor
+    ? DoctorProfileSchema.parse({
+        registration_number: input.doctor.registration_number,
+        council: input.doctor.council,
+        qualifications: input.doctor.qualifications,
+        specialty: input.doctor.specialty,
+        signature_url: input.doctor.signature_url,
+      })
+    : null;
+
+  let clinicId: string;
+  if (input.clinic_id) {
+    if (!ownedClinicIds.includes(input.clinic_id)) {
+      throw new OnboardingError('NOT_OWNER', 'Only the clinic owner can finish its setup');
+    }
+    clinicId = input.clinic_id;
+  } else {
+    try {
+      clinicId = await withUser(dbs.control, { userId }, async (tx) => {
+        const rows = await tx.execute<{ id: string }>(sql`
+          SELECT app.create_clinic_with_owner(
+            ${input.clinic_name}, ${buildClinicSlug(input.clinic_name)},
+            ${input.city}, ${input.state}, ${input.data_region}
+          ) AS id`);
+        const id = rows[0]?.id;
+        if (!id) throw new Error('create_clinic_with_owner returned no id');
+        if (input.doctor?.full_name) {
+          await tx
+            .update(users)
+            .set({ full_name: input.doctor.full_name, updated_at: sql`now()` })
+            .where(eq(users.id, userId));
+        }
+        return id;
+      });
+    } catch (err) {
+      const { code, hint } = pgCode(err);
+      if (code === '23514' && hint === 'clinic_limit') {
+        throw new OnboardingError('CLINIC_LIMIT', 'This account already owns 3 clinics');
+      }
+      throw err;
+    }
+  }
+
+  const settings: ClinicSettingsDto = {
+    practice_type: input.practice_type,
+    phone: input.phone,
+    letterhead: input.letterhead,
+    owner_doctor_profile: ownerDoctorProfile,
+  };
+  try {
+    await ensureClinicWorkspace(dbs.clinicDb, { userId, clinicId }, settings, {
+      data_region: input.data_region,
+    });
+  } catch {
+    // The clinic exists in the control plane; the client retries with clinic_id.
+    throw new OnboardingError(
+      'PATIENT_DB_UNAVAILABLE',
+      'Clinic created, but its records could not be set up yet. Try again.',
+      clinicId,
+    );
+  }
+
+  const clinic = await readClinic(dbs.control, userId, clinicId);
+  return {
+    clinic,
+    membership: { clinic_id: clinicId, user_id: userId, role: 'owner' },
+    settings,
+  };
+}
+
+export interface ClinicBootstrap {
+  clinic: ClinicSummary;
+  settings: ClinicSettingsDto | null;
+  /** Patients waiting right now (the reception empty state shows at 0). */
+  queueCount: number;
+}
+
+/** What the reception home needs after sign-in: clinic (control), settings + queue (patient DB). */
+export async function getClinicBootstrapState(
+  dbs: OnboardingDbs,
+  ctx: { userId: string; clinicId: string },
+): Promise<ClinicBootstrap> {
+  const clinic = await readClinic(dbs.control, ctx.userId, ctx.clinicId);
+  const { settings, queueCount } = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+    const [row] = await tx
+      .select({
+        practice_type: clinicSettings.practice_type,
+        phone: clinicSettings.phone,
+        letterhead: clinicSettings.letterhead,
+        owner_doctor_profile: clinicSettings.owner_doctor_profile,
+      })
+      .from(clinicSettings)
+      .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+    const [q] = await tx
+      .select({ n: count() })
+      .from(encounters)
+      .where(inArray(encounters.status, ['waiting', 'in_consult']));
+    return { settings: row ?? null, queueCount: Number(q?.n ?? 0) };
+  });
+  return {
+    clinic,
+    settings: settings
+      ? {
+          practice_type: settings.practice_type,
+          phone: settings.phone,
+          letterhead: LetterheadConfigSchema.parse(settings.letterhead),
+          owner_doctor_profile: settings.owner_doctor_profile
+            ? DoctorProfileSchema.parse(settings.owner_doctor_profile)
+            : null,
+        }
+      : null,
+    queueCount,
+  };
+}

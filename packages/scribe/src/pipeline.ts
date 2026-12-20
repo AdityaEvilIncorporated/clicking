@@ -1,0 +1,296 @@
+// The scribe pipeline (T-021, docs/04 §1–§4): audio or transcript → T-019 provider (AI_MODE) →
+// RxDraft → deterministic post-processing (grounding, speaker gate, number check, drug master
+// match, safety checks) → ScribeDraft. Only the extraction step uses a model; everything after
+// it is plain TypeScript. Nothing here logs: transcripts, drafts and audio never leave the call.
+import {
+  adminsPerDay,
+  hasBlockingAlert,
+  runSafetyChecks,
+  type SafetyMed,
+  type SafetyPatient,
+  type SafetyRules,
+} from '@clinic-os/safety';
+import { ApprovableRxSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schemas';
+import type { ScribeProvider, Transcript } from '@clinic-os/station/ai';
+import { groundQuote, type Grounding } from './grounding';
+import type { DrugCandidate, DrugMatcher, MasterDrug } from './matcher';
+import {
+  SCRIBE_DRAFT_VERSION,
+  type Candidate,
+  type MedReview,
+  type NeedsInputField,
+  type ReviewFlag,
+  type ReviewStatus,
+  type ScribeDraft,
+} from './schema';
+import { brandNumbers, checkSupport, type CheckedField } from './support';
+import { baseKey, numbersInValue, wordNumbersInValue } from './tokens';
+import { parseTranscript, type TranscriptLine } from './transcript';
+
+/** How many master candidates to fetch (the single-strength check needs more than the top 3). */
+const MATCH_LIMIT = 10;
+
+export const NO_PATIENT: SafetyPatient = { age_years: null, weight_kg: null, allergies: [] };
+export const NO_RULES: SafetyRules = { max_daily_mg: {}, allergy_map: {} };
+
+export type ScribeSource =
+  | { kind: 'audio'; bytes: Uint8Array; mimeType: string }
+  | { kind: 'transcript'; transcript: Transcript };
+
+export interface ExtractEncounterInput {
+  /** From createScribeProvider (T-019): AI_MODE decides which providers are allowed. */
+  provider: ScribeProvider;
+  source: ScribeSource;
+  matcher: DrugMatcher;
+  /** The doctor's formulary brand names, passed to the model to resolve mishearings. */
+  formulary?: readonly string[];
+  patient?: SafetyPatient;
+  /** Curated tables (loadSafetyRules); without them no max-dose or allergy-group claim is made. */
+  rules?: SafetyRules;
+}
+
+export interface PostProcessInput {
+  draft: RxDraft;
+  /** Speaker-labelled transcript text (DOCTOR: …). */
+  transcript: string;
+  matcher: DrugMatcher;
+  patient?: SafetyPatient;
+  rules?: SafetyRules;
+  providerId: string;
+}
+
+/**
+ * The one entry point T-020 (ambient-scribe dock) and the evals call. Always two-stage
+ * (transcribe, then extract from text) so every source_quote can be checked against the transcript.
+ */
+export async function extractEncounter(input: ExtractEncounterInput): Promise<ScribeDraft> {
+  const transcript =
+    input.source.kind === 'audio'
+      ? await input.provider.transcribe(input.source.bytes, input.source.mimeType)
+      : input.source.transcript;
+  const draft = await input.provider.extract(
+    transcript,
+    input.formulary ? { formulary: input.formulary } : {},
+  );
+  return postProcess({
+    draft,
+    transcript: transcript.text,
+    matcher: input.matcher,
+    ...(input.patient ? { patient: input.patient } : {}),
+    ...(input.rules ? { rules: input.rules } : {}),
+    providerId: input.provider.id,
+  });
+}
+
+interface Row {
+  med: RxDraftDrug;
+  grounding: Grounding;
+  removed: CheckedField[];
+  candidates: DrugCandidate[];
+  match: DrugCandidate | null;
+}
+
+const toCandidate = (c: DrugCandidate): Candidate => ({
+  drug_id: c.drug.id,
+  brand: c.drug.brand,
+  generic_salt: c.drug.genericSalt,
+  score: Math.min(1, Math.max(0, c.score)),
+  band: c.band,
+});
+
+/** True when the master has exactly one product for this brand and its name carries `n`. */
+function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]) {
+  const key = baseKey(brand);
+  const same = candidates.filter((c) => baseKey(c.drug.brand) === key);
+  const distinct = new Set(same.map((c) => c.drug.brand.toLowerCase()));
+  return (n: number): boolean =>
+    distinct.size === 1 && same.length > 0 && brandNumbers(same[0]?.drug.brand ?? '').includes(n);
+}
+
+async function processRow(
+  raw: RxDraftDrug,
+  lines: readonly TranscriptLine[],
+  matcher: DrugMatcher,
+): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
+  // generic_salt never comes from the model (D-007): keep its text only as a name to match on.
+  const name = raw.brand ?? raw.generic_salt ?? '';
+  const med: RxDraftDrug = { ...raw, brand: name, generic_salt: null };
+  const grounding = groundQuote(raw.source_quote, lines);
+
+  // Speaker gate (docs/04 §4): a grounded order said by anyone but the doctor is not prescribed.
+  if (grounding.grounded && grounding.speaker !== 'doctor') {
+    return { prior: { name, source_quote: raw.source_quote } };
+  }
+
+  // An ungrounded row has no evidence, so every number-bearing field is removed.
+  const evidence = grounding.grounded ? grounding.evidence : [];
+  let candidates = await matcher.match(name, MATCH_LIMIT);
+  const support = checkSupport(med, evidence, singleStrengthCheck(name, candidates));
+  if (support.med.brand !== name) {
+    candidates = await matcher.match(support.med.brand ?? '', MATCH_LIMIT);
+  }
+  const best = candidates[0];
+  const match = grounding.grounded && best?.band === 'GREEN' ? best : null;
+  return {
+    med: { ...support.med, generic_salt: match?.drug.genericSalt ?? null },
+    grounding,
+    removed: support.removed,
+    candidates,
+    match,
+  };
+}
+
+function unitsPerAdmin(med: RxDraftDrug): number | null {
+  if (med.frequency !== null && /-/.test(med.frequency)) return 1; // n-n-n counts units already
+  if (med.dose === null) return null;
+  const n = [...numbersInValue(med.dose), ...wordNumbersInValue(med.dose)][0];
+  return n !== undefined && n > 0 ? n : null;
+}
+
+function toSafetyMed(drug: MasterDrug, med: RxDraftDrug): SafetyMed | null {
+  const salts =
+    drug.ingredients.length > 0
+      ? drug.ingredients.map((i) => ({ salt: i.salt, strength_mg: i.strength_mg }))
+      : (drug.genericSalt ?? '')
+          .split('+')
+          .map((s) => s.trim())
+          .filter((s) => s !== '')
+          .map((salt) => ({ salt, strength_mg: null }));
+  if (salts.length === 0) return null;
+  return {
+    brand: drug.brand,
+    salts,
+    schedule: drug.schedule ?? 'OTC',
+    drug_classes: drug.drugClasses,
+    form: drug.form,
+    units_per_admin: unitsPerAdmin(med),
+    admins_per_day: adminsPerDay(med.frequency),
+  };
+}
+
+const REQUIRED: readonly ('dose' | 'frequency' | 'duration')[] = ['dose', 'frequency', 'duration'];
+
+/** Deterministic post-processing of a model draft. Exported for unit tests and evals. */
+export async function postProcess(input: PostProcessInput): Promise<ScribeDraft> {
+  const lines = parseTranscript(input.transcript);
+  const rows: Row[] = [];
+  const prior = [...input.draft.prior_meds_mentioned_not_prescribed];
+  const priorKeys = new Set(prior.map((p) => baseKey(p.name)));
+  let moved = 0;
+
+  for (const raw of input.draft.medications) {
+    const out = await processRow(raw, lines, input.matcher);
+    if ('prior' in out) {
+      moved += 1;
+      const key = baseKey(out.prior.name);
+      if (out.prior.name !== '' && !priorKeys.has(key)) {
+        priorKeys.add(key);
+        prior.push(out.prior);
+      }
+    } else {
+      rows.push(out);
+    }
+  }
+
+  // Step 4: deterministic safety checks (T-008) on rows with a master drug (GREEN, or the
+  // best AMBER guess so an allergy shows before the doctor confirms).
+  const safetyIndex: number[] = [];
+  const safetyMeds: SafetyMed[] = [];
+  rows.forEach((row, i) => {
+    const best = row.candidates[0];
+    const drug =
+      row.match?.drug ?? (row.grounding.grounded && best?.band === 'AMBER' ? best.drug : null);
+    const sm = drug ? toSafetyMed(drug, row.med) : null;
+    if (sm) {
+      safetyIndex.push(i);
+      safetyMeds.push(sm);
+    }
+  });
+  const alerts = runSafetyChecks({
+    patient: input.patient ?? NO_PATIENT,
+    medications: safetyMeds,
+    rules: input.rules ?? NO_RULES,
+  }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
+
+  const chiefComplaints = input.draft.chief_complaints.filter(
+    (c) => groundQuote(c.source_quote, lines).grounded,
+  );
+  const diagnosis = input.draft.diagnosis.filter((d) => {
+    const g = groundQuote(d.source_quote, lines);
+    return g.grounded && g.speaker === 'doctor';
+  });
+  const advice = input.draft.advice.filter((a) => {
+    const g = groundQuote(a.source_quote, lines);
+    return g.grounded && g.speaker === 'doctor';
+  });
+
+  const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts));
+  const rx: RxDraft = {
+    ...input.draft,
+    chief_complaints: chiefComplaints,
+    diagnosis,
+    advice,
+    prior_meds_mentioned_not_prescribed: prior,
+    medications: rows.map((r) => r.med),
+  };
+  return {
+    version: SCRIBE_DRAFT_VERSION,
+    rx,
+    review,
+    alerts,
+    moved_to_prior_meds: moved,
+    approvable_as_is:
+      ApprovableRxSchema.safeParse(rx).success &&
+      review.every((r) => r.status !== 'RED') &&
+      !hasBlockingAlert(alerts),
+    provider: input.providerId,
+  };
+}
+
+function reviewRow(
+  row: Row,
+  index: number,
+  alerts: readonly { severity: string; indexes: readonly number[] }[],
+): MedReview {
+  const best = row.candidates[0];
+  const needs: NeedsInputField[] = [];
+  if (row.match === null) needs.push('drug');
+  if (row.removed.includes('strength')) needs.push('strength');
+  for (const f of REQUIRED) if (row.med[f] === null) needs.push(f);
+
+  const mine = alerts.filter((a) => a.indexes.includes(index));
+  const flags: ReviewFlag[] = [];
+  if (!row.grounding.grounded) flags.push('UNGROUNDED');
+  if (!best) flags.push('NOT_IN_MASTER');
+  else if (best.band !== 'GREEN') flags.push('LOW_MATCH');
+  if (row.removed.length > 0) flags.push('VALUE_REMOVED');
+  if (needs.some((n) => n !== 'drug')) flags.push('NEEDS_INPUT');
+  if (mine.some((a) => a.severity === 'block')) flags.push('SAFETY_BLOCK');
+  if (mine.some((a) => a.severity === 'warn')) flags.push('SAFETY_WARN');
+
+  let status: ReviewStatus = 'GREEN';
+  if (
+    flags.includes('UNGROUNDED') ||
+    flags.includes('NOT_IN_MASTER') ||
+    flags.includes('NEEDS_INPUT') ||
+    flags.includes('SAFETY_BLOCK') ||
+    best?.band === 'RED'
+  ) {
+    status = 'RED';
+  } else if (flags.includes('LOW_MATCH') || flags.includes('SAFETY_WARN')) {
+    status = 'AMBER';
+  }
+
+  return {
+    status,
+    flags,
+    grounding: {
+      overlap: Math.round(row.grounding.overlap * 1e4) / 1e4,
+      speaker: row.grounding.speaker,
+    },
+    needs_doctor_input: needs,
+    removed: row.removed,
+    match: row.match ? toCandidate(row.match) : null,
+    candidates: row.candidates.slice(0, 3).map(toCandidate),
+  };
+}

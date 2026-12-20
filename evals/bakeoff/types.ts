@@ -29,6 +29,7 @@ export type AudioClipCase = z.infer<typeof AudioClipCaseSchema>;
 export const BakeoffCandidateIdSchema = z.enum([
   'mock-vertex',
   'mock-azure-bedrock',
+  'gemini-dev',
   'vertex-audio',
   'azure-asr-bedrock-llm',
 ]);

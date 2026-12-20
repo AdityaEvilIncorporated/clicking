@@ -92,9 +92,7 @@ export const consents = pgTable('consents', {
   granted: boolean('granted').notNull(),
   notice_version: text('notice_version').notNull(),
   language: text('language', { enum: values(LanguageSchema.options) }).notNull(),
-  recorded_by: uuid('recorded_by')
-    .notNull()
-    ,
+  recorded_by: uuid('recorded_by').notNull(),
   recorded_at: tz('recorded_at').notNull().defaultNow(),
 });
 
@@ -136,7 +134,10 @@ export const salts = pgTable('salts', {
   id: id(),
   name: text('name').notNull().unique(),
   cdci_code: text('cdci_code').unique(),
-  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
   source: text('source', { enum: SALT_SOURCES }).notNull(),
   created_at: createdAt(),
@@ -164,7 +165,10 @@ export const drugsMaster = pgTable('drugs_master', {
   schedule: text('schedule', { enum: DRUG_SCHEDULES }),
   source: text('source', { enum: DRUG_SOURCES }).notNull(),
   ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull().default([]),
-  drug_classes: text('drug_classes').array().notNull().default(sql`'{}'`),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
   brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
   created_at: createdAt(),
@@ -186,9 +190,7 @@ export const aliasPhonetics = pgTable('alias_phonetics', {
 export const doctorFormulary = pgTable('doctor_formulary', {
   id: id(),
   clinic_id: clinicId(),
-  doctor_id: uuid('doctor_id')
-    .notNull()
-    ,
+  doctor_id: uuid('doctor_id').notNull(),
   drug_id: uuid('drug_id')
     .notNull()
     .references(() => drugsMaster.id, { onDelete: 'cascade' }),
@@ -224,6 +226,32 @@ export const auditLogs = pgTable('audit_logs', {
   occurred_at: tz('occurred_at').notNull().defaultNow(),
 });
 
+// ───────────── Clinic settings (patient 0009, T-009) ─────────────
+
+export const PRACTICE_TYPES = ['solo', 'polyclinic', 'specialty'] as const;
+
+export interface LetterheadSettings {
+  mode: 'blank' | 'preprinted';
+  paper_size: 'A4' | 'A5';
+  top_margin_mm: number;
+  bottom_margin_mm: number;
+  left_margin_mm?: number;
+}
+
+export const clinicSettings = pgTable('clinic_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinicMirror.clinic_id),
+  practice_type: text('practice_type', { enum: PRACTICE_TYPES }).notNull().default('solo'),
+  phone: text('phone'),
+  letterhead: jsonb('letterhead')
+    .$type<LetterheadSettings>()
+    .notNull()
+    .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  owner_doctor_profile: jsonb('owner_doctor_profile'),
+  updated_at: updatedAt(),
+});
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -240,4 +268,5 @@ export const patientTables = {
   doctor_formulary: doctorFormulary,
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
+  clinic_settings: clinicSettings,
 } as const;

@@ -4,30 +4,34 @@
 - M3–M5 tasks: written when M2 completes (see PLAN.md)
 
 ## Ready
-- T-029 — No-Google fallbacks: Postgres object storage + GitHub-artifact backups — owner: cc — M — D-031
-- T-016 — Realtime spike on Workers (SSE) — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-015
-- T-017 — Preview (Aiven) + owner-only production (Supabase ×2) deploy workflow — owner: any (AGY preferred while Claude usage is limited) — M — unblocked by T-018 (merged #23); preview needs owner's Aiven account, workflow can be written now
+- (none)
 
 ## Blocked (waiting on dependencies)
-- T-028 — Integrations settings: no-code provider config + data mode — owner: cc — L — needs T-009 port (D-031)
-- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-009, T-020, T-021 (day 3–4)
-- T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-021, T-022 (day 4)
+- T-022 — Consultation workspace a2 — owner: cc (AGY screenshots) — L — needs T-020 (#26 held; T-009, T-021 merged) (day 3–4)
+- T-023 — Quick Dictation + Repeat Last Rx — owner: cc — M — needs T-022 (T-021 merged) (day 4)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — owner: cc — M — needs T-022 (day 4)
 - T-025 — Pilot hardening + v1.0 release — owner: cc — M — needs T-020..T-024, T-011, T-017 (day 5–6)
-- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — owner: agy — M — needs T-009 (day 3–4)
-- T-027 — fee-tally dock a6 — owner: agy — M — needs T-011 (day 5)
-- T-010 — Admin core b1–b4 (+ scribe gate display) — owner: agy — L — needs T-009 (day 3–5)
-- T-011 — reception-queue dock (a3) + consent — owner: agy — L — needs T-009 (day 2–3)
-- T-012 — Verify GA Flash model ID in asia-south1 + ASR/LLM bake-off (synthetic) — owner: cc — M — needs T-019; AI Studio key + 30 synthetic clips (owner) (day 2; D-031)
 
 ## In progress
-- T-021 — Scribe extraction → RxDraft (nulls, grounding, drug match, safety) + per-clinic eval gate — owner: cc — L — needs T-019 (day 2–3) — dispatched to CC 2026-12-20 09:55 IST (builds in packages/scribe)
-- T-020 — ambient-scribe capture: recording, offline buffer, VAD, 5-min wipe — owner: cc — L — unblocked by T-015 (day 2) — dispatched to CC 2026-12-20 09:55 IST
-- T-009 — Auth, roles, onboarding (a1) — owner: agy → CC port — M — PR #16 (AGY) ported onto T-015/T-018 layout by CC run 2026-12-20 09:55 IST (branch cc/T-009-port)
+- (none)
 
 ## Review
+- T-020 — ambient-scribe capture — PR #26 — HQ held 13:00 IST: cross-clinic SECURITY DEFINER sweep function (A1.2) + code conflicts with T-009 — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
+- T-029 — No-Google fallbacks — PR #27 — HQ held 12:59 IST: code conflicts with T-009 + patient migration must become 0010; needs a reviewer pass (cross-clinic `clinic_storage_sweeper` list scope, 5 MB cap vs ~11 MB scribe bundle) before merge — owner: cc — fixes in msgs/to-claude/20261220-1315-HQ-fix-PR26-PR27.md
 
 ## Done
+- T-012 — ASR/LLM bake-off harness + dev-only `/dev/recorder` (`gemini-dev` D-031, `--json` gate export, 56-case offline dry-run; live AI Studio/Vertex runs on `~/ClinicOS-clips` await owner keys/clips per `msgs/to-owner/20261220-1755-AGY-t012-live-bakeoff.md`) — PR #37 squash-merged 2026-12-20 17:55 IST (AGY; 3/3 CI checks green incl. `evals` & `dev-services`)
+- T-028 — Integrations settings: no-code provider config + data mode (control 0010, HKDF secrets, `@clinic-os/station/integrations`, TOTP-gated `/api/admin/integrations/*`, Stitch b6 `/system` UI) — PR #36 squash-merged 2026-12-20 17:41 IST (AGY; 2/2 CI checks green incl. `dev-services`)
+- T-031 — Hardening follow-ups from T-009/T-021 reviews (eval-gate `recorded_at` trigger + `report_sha256` + `record-eval` CLI, `instructions`/`route` number check, contiguous grounding window, tightened `HS` cue, Upstash rate limits, 12h fresh TOTP) — PR #35 squash-merged 2026-12-20 16:29 IST (AGY; 3/3 CI checks green incl. `dev-services`)
+- T-030 — Synthetic Hinglish consult audio set (56 cases, T-019 TTS, DSP clinic noise, Opus 24 kbps) — PR #34 squash-merged 2026-12-20 15:57 IST (AGY orchestrator; 3/3 CI green; unblocks T-012)
+- T-027 — fee-tally dock a6 — PR #33 squash-merged 2026-12-20 15:41 IST (AGY orchestrator; 3/3 CI checks green)
+- T-010 — Admin core b1–b4 (+ scribe gate display + SSE sidebar sync) — PR #32 squash-merged 2026-12-20 15:28 IST (AGY orchestrator; 3/3 CI checks green)
+- T-011 — reception-queue dock (a3) + consent — PR #31 squash-merged 2026-12-20 15:16 IST (AGY orchestrator; 3/3 CI checks green; unblocks T-027)
+- T-026 — Patients a4 + Settings/Letterhead/Audit a11 — PR #30 squash-merged 2026-12-20 15:09 IST (AGY orchestrator; CI checks + dev-services green)
+- T-017 — Preview (Aiven PG18) + owner-only production deploy workflow — PR #29 squash-merged 2026-12-20 14:22 IST (AGY orchestrator; L-051; awaits `CLOUDFLARE_API_TOKEN` for live preview smoke)
+- T-016 — Realtime spike on Workers (SSE: SQLite DO hub + Upstash + Postgres fallback) — PR #28 squash-merged 2026-12-20 14:21 IST (AGY orchestrator; D-032)
+- T-021 — Scribe extraction → RxDraft + eval gate — PR #25 merged 2026-12-20 13:05 IST (HQ: F1 99.42%, 0% hallucinated doses; follow-ups → T-031)
+- T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 12:58 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
 - T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)
 - T-019 — AI residency guard — PR #22 merged 2026-12-20 09:20 IST
 - T-015 — Zero-card infra (Workers API, GCS storage, Upstash, GPG backups of both DBs, D-030) — PR #20 merged 2026-12-20 03:18 IST (AGY)

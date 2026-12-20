@@ -3,6 +3,8 @@ import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres, { type Sql } from 'postgres';
 import * as schema from './schema';
 
+export { sql } from 'drizzle-orm';
+
 export type Schema = typeof schema;
 export type Db = PostgresJsDatabase<Schema>;
 /** The transaction handle passed to withClinic / withUser callbacks. */

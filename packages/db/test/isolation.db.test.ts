@@ -124,6 +124,14 @@ const PATIENT_TABLES: TableCase[] = [
     }),
     touch: 'use_count',
   },
+  {
+    table: 'clinic_settings',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'practice_type'],
+      vals: [x.b.clinicId, 'polyclinic'],
+    }),
+    touch: 'practice_type',
+  },
 ];
 
 /** Control-plane tables with a clinic_id (D-024). */
@@ -175,6 +183,39 @@ const CONTROL_TABLES: TableCase[] = [
       vals: [x.b.clinicId, 'intruder.flag', true],
     }),
     touch: 'enabled',
+  },
+  {
+    table: 'scribe_eval_runs',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'dataset',
+        'provider',
+        'ai_mode',
+        'cases',
+        'tp',
+        'fp',
+        'fn',
+        'predicted_rows',
+        'hallucinated_rows',
+        'pipeline_version',
+      ],
+      vals: [x.b.clinicId, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 0, 0, 60, 0, 'intruder'],
+    }),
+    touch: 'cases',
+  },
+  {
+    table: 'clinic_scribe_settings',
+    insertB: (x) => ({ cols: ['clinic_id', 'live'], vals: [x.b.clinicId, false] }),
+    touch: 'live',
+  },
+  {
+    table: 'clinic_invites',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'email', 'full_name', 'role', 'invited_by'],
+      vals: [x.b.clinicId, 'intruder@example.test', 'Intruder', 'nurse', x.a.ownerId],
+    }),
+    touch: 'full_name',
   },
 ];
 

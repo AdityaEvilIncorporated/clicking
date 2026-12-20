@@ -11,10 +11,15 @@
   },
   "dependencies": {
     "@clinic-os/dock-ambient-scribe": "workspace:*",
+    "@clinic-os/dock-fee-tally": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-reception-queue": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/schemas": "workspace:*",
     "@clinic-os/station": "workspace:*",
     "@clinic-os/ui": "workspace:*",
+    "better-auth": "1.7.31",
+    "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

@@ -160,3 +160,125 @@ export async function signMirrorPayload(keys: ClinicDbKeys, payload: string): Pr
   const sig = await crypto.subtle.sign('HMAC', keys.mirror, enc.encode(payload));
   return toHex(new Uint8Array(sig));
 }
+
+// ───────────── Integrations secrets (T-028, HKDF context "integrations") ─────────────
+
+export const INTEGRATION_SECRET_PREFIX = 'v1.';
+export type IntegrationCryptoKey = CryptoKey;
+
+function validateBase64Key32(base64Key: string | undefined): Uint8Array<ArrayBuffer> {
+  if (typeof base64Key !== 'string' || !/^[A-Za-z0-9+/]{43}=$/.test(base64Key.trim())) {
+    throw new ClinicDbCryptoError('CLINIC_DB_ENCRYPTION_KEY must be 32 bytes, base64 encoded');
+  }
+  const raw = fromBase64(base64Key.trim());
+  if (raw.length !== 32) {
+    throw new ClinicDbCryptoError('CLINIC_DB_ENCRYPTION_KEY must be 32 bytes, base64 encoded');
+  }
+  return raw;
+}
+
+/**
+ * Derives an AES-256-GCM key for `provider_configs.secret_enc` via HKDF-SHA256 with context
+ * `integrations` from `CLINIC_DB_ENCRYPTION_KEY` (T-028). Non-extractable.
+ */
+export async function deriveIntegrationsKey(
+  base64Key: string | undefined,
+): Promise<IntegrationCryptoKey> {
+  const raw = validateBase64Key32(base64Key);
+  const hkdf = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(32),
+      info: enc.encode('integrations'),
+    },
+    hkdf,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+const integrationAad = (kind: string, providerId: string) =>
+  enc.encode(`clinic-os/provider_configs/v1/${kind}/${providerId}`);
+
+/** Encrypts a secret key-value map for `provider_configs.secret_enc`. Random 12-byte IV per save. */
+export async function encryptIntegrationSecrets(
+  key: IntegrationCryptoKey,
+  kind: string,
+  providerId: string,
+  secrets: Record<string, string>,
+): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const payload = JSON.stringify(secrets);
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv,
+        additionalData: integrationAad(kind, providerId),
+        tagLength: TAG_BYTES * 8,
+      },
+      key,
+      enc.encode(payload),
+    ),
+  );
+  const out = new Uint8Array(iv.length + ct.length);
+  out.set(iv);
+  out.set(ct, iv.length);
+  return INTEGRATION_SECRET_PREFIX + toBase64Url(out);
+}
+
+/** Decrypts `provider_configs.secret_enc`. Throws fixed error on tampering, wrong key, or moved slot. */
+export async function decryptIntegrationSecrets(
+  key: IntegrationCryptoKey,
+  kind: string,
+  providerId: string,
+  ciphertext: string,
+): Promise<Record<string, string>> {
+  if (!ciphertext.startsWith(INTEGRATION_SECRET_PREFIX)) {
+    throw new ClinicDbCryptoError('provider_configs secret_enc has an unknown format');
+  }
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = fromBase64Url(ciphertext.slice(INTEGRATION_SECRET_PREFIX.length));
+  } catch {
+    throw new ClinicDbCryptoError('provider_configs secret_enc has an unknown format');
+  }
+  if (bytes.length < IV_BYTES + TAG_BYTES + 2) {
+    throw new ClinicDbCryptoError('provider_configs secret_enc is too short');
+  }
+  try {
+    const pt = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: bytes.slice(0, IV_BYTES),
+        additionalData: integrationAad(kind, providerId),
+        tagLength: TAG_BYTES * 8,
+      },
+      key,
+      bytes.slice(IV_BYTES),
+    );
+    const parsed: unknown = JSON.parse(dec.decode(pt));
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('bad shape');
+    }
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+  } catch {
+    throw new ClinicDbCryptoError(
+      'provider_configs secret_enc failed authentication (wrong key or tampered)',
+    );
+  }
+}
+
+/** Returns a write-only masked suffix (`…1234`) safe for UI/API display. */
+export function maskSecretValue(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length <= 4) return '••••';
+  return `…${trimmed.slice(-4)}`;
+}

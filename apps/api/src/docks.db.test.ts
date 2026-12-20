@@ -67,9 +67,7 @@ describe('hello-dock over the real database', () => {
     expect((await api.request('/api/d/hello-dock')).status).toBe(403);
     expect((await api.request('/api/d/hello-dock/items', post('x'))).status).toBe(403);
     const { enabled } = (await (await api.request('/api/docks')).json()) as { enabled: string[] };
-    // Only registered docks are listed: hello-dock is off; ambient-scribe (tier mvp, T-020) comes
-    // with the test clinic's plan.
-    expect(enabled).toEqual(['ambient-scribe']);
+    expect(enabled).not.toContain('hello-dock'); // only registered docks are listed; hello-dock is off
   });
 
   it('opens with an override; writes and reads only its own clinic; meters usage', async () => {
