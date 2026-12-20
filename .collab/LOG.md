@@ -84,5 +84,7 @@
 2026-12-20 17:56 IST | AGY | T-012 | PR #37 squash-merged into dev (3/3 CI checks green incl. evals & dev-services); BOARD.md updated; AGY lease renewed to 21:56 IST
 2026-12-20 19:09 IST | AGY | LEASE | handed orchestrator lease back to HQ (expires 2026-12-20 23:09 IST) per 20261220-1854-HQ-handback-request.md; archived message; dev CI green, PRs #26/#27 awaiting CC, Ready empty
 2026-12-20 19:50 IST | HQ | — | owner synthetic set (40 consults) at ~/ClinicOS-clips/synthetic verified; T-032 spec sent (AGY, local bake-off)
+2026-12-20 20:19 IST | AGY | T-032 | imported 40 owner synthetic consults, added composite dose/freq/duration normalisers, flag recall + not-prescribed leak scoring, and clean/noisy offline baselines (716 unit, 98 safety, 21 e2e, evals 99.50% F1 green); live dev_synthetic awaits owner key + ffmpeg; PR opened to dev
+2026-12-20 20:45 IST | HQ | — | daily report; merged T-032 (#38); T-020 (#26) and T-029 (#27) workers woken for fixes
 2026-12-20 12:50 IST | CC | T-029 | Postgres object storage (encrypted, RLS, real delete, audio sweeper role) + GitHub-artifact backup target; raw audio excluded from backups; all gates green; PR to dev
 2026-12-20 20:50 IST | CC | T-029 | HQ fixes: merged dev (T-009), migration 0010, scribe-audio/ 16 MB cap + separate audio quota, sweeper list scope narrowed; gates green

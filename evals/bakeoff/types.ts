@@ -11,7 +11,7 @@ export const AudioMimeTypeSchema = z.enum([
 export type AudioMimeType = z.infer<typeof AudioMimeTypeSchema>;
 
 /**
- * Manifest for one synthetic/consented Hinglish audio clip used in the T-012 bake-off.
+ * Manifest for one synthetic/consented Hinglish audio clip used in the T-012 / T-032 bake-off.
  * Audio bytes stay local (git-ignored) and are never committed to the repo (D-004).
  */
 export const AudioClipCaseSchema = z.strictObject({
@@ -23,6 +23,10 @@ export const AudioClipCaseSchema = z.strictObject({
   durationSeconds: z.number().positive().max(1800),
   expected: RxDraftSchema,
   referenceTranscript: z.array(TurnSchema).min(1).optional(),
+  expectedFlags: z.array(z.string().trim().min(1)).optional(),
+  notPrescribedMentions: z.array(z.string().trim().min(1)).optional(),
+  patientAllergies: z.array(z.string().trim().min(1)).optional(),
+  drugSalts: z.record(z.string().trim().min(1), z.string().trim().min(1)).optional(),
 });
 export type AudioClipCase = z.infer<typeof AudioClipCaseSchema>;
 
