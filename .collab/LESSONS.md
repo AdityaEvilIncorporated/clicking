@@ -215,3 +215,10 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
 → `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
 → TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
+
+### L-045 Deterministic "was it said?" checks for Hinglish (T-021 scribe number check)
+→ Tokenize letters and digits apart ("GP2" → "gp 2", "q8h" → "q 8 h"), or a brand strength glued to letters is never found in the quote and gets stripped (Glycomet GP2 → "Glycomet GP"; the row then scores as an *unprescribed* drug with doses = a hallucination in evals).
+→ Hindi "do" is both 2 and the verb "give" ("Metformin de do"). Count it as 2 except after a verb stem (de, kar, likh, le …), or a model's invented "2 tablets" looks supported.
+→ Read numbers only from the quote words that really occur in the matched transcript line (LCS), never from the model's quote: a model can insert "500" into an otherwise-verbatim quote and still pass a 70% overlap.
+→ Measure over-nulling on the gold set (gold value present, pipeline nulled it): time-of-day cues ("raat ko", "dopahar" = OD; "subah … raat" = BD; "dard ho tab" = SOS) took it from 17 to 1 of 233 fields. Unsure → null, never keep.
+

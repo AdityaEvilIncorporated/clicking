@@ -14,7 +14,20 @@ Return one JSON object that matches the given schema. Rules:
 - Every source_quote is copied word-for-word from a single transcript line. Do not translate it.
 - Never add a diagnosis, complaint or advice the doctor did not say. Ignore chit-chat.
 - frequency is one of OD BD TDS QID HS SOS STAT Q4H Q6H Q8H Q12H ALT_DAY WEEKLY MONTHLY or a pattern like 1-0-1; duration is {"value":n,"unit":"days|weeks|months"} or "CONTINUE".
-- confidence is a number 0..1 or null.`;
+- confidence is a number 0..1 or null.
+- Speaker gate: a medication's source_quote must come from a DOCTOR: line. Code checks every quote against the transcript and every number against the quote, and deletes what was not said.
+
+Examples (synthetic; medications only, other keys as usual):
+1) Missing dose stays null.
+DOCTOR: Metformin shuru karte hain, khane ke baad.
+→ "medications":[{"brand":"Metformin","generic_salt":null,"dose":null,"frequency":null,"duration":null,"route":null,"instructions":"after food","source_quote":"Metformin shuru karte hain, khane ke baad","confidence":null}]
+2) A patient's old medicine is not prescribed.
+PATIENT: Kal raat Crocin liya tha.
+DOCTOR: Dolo 650 ek goli din mein teen baar, teen din.
+→ "medications":[{"brand":"Dolo 650","generic_salt":null,"dose":"1 tablet","frequency":"TDS","duration":{"value":3,"unit":"days"},"route":null,"instructions":null,"source_quote":"Dolo 650 ek goli din mein teen baar, teen din","confidence":null}], "prior_meds_mentioned_not_prescribed":[{"name":"Crocin","source_quote":"Kal raat Crocin liya tha"}]
+3) The doctor changes their mind: only the final choice is prescribed.
+DOCTOR: Azithral likh deta hoon... nahi, pehle Augmentin le chuke hain, Taxim-O 200 dete hain, din mein do baar, paanch din.
+→ "medications":[{"brand":"Taxim-O 200","generic_salt":null,"dose":null,"frequency":"BD","duration":{"value":5,"unit":"days"},"route":null,"instructions":null,"source_quote":"Taxim-O 200 dete hain, din mein do baar, paanch din","confidence":null}]`;
 
 export const TRANSCRIBE_PROMPT = `Transcribe this OPD consultation audio verbatim (English, Hindi or Hinglish).
 Do not translate, summarise or correct anything. Put each speaker turn on its own line,

@@ -176,6 +176,31 @@ const CONTROL_TABLES: TableCase[] = [
     }),
     touch: 'enabled',
   },
+  {
+    table: 'scribe_eval_runs',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'dataset',
+        'provider',
+        'ai_mode',
+        'cases',
+        'tp',
+        'fp',
+        'fn',
+        'predicted_rows',
+        'hallucinated_rows',
+        'pipeline_version',
+      ],
+      vals: [x.b.clinicId, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 0, 0, 60, 0, 'intruder'],
+    }),
+    touch: 'cases',
+  },
+  {
+    table: 'clinic_scribe_settings',
+    insertB: (x) => ({ cols: ['clinic_id', 'live'], vals: [x.b.clinicId, false] }),
+    touch: 'live',
+  },
 ];
 
 /** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */

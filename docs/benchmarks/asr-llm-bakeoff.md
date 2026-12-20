@@ -6,12 +6,13 @@ Status: **Harness ready; awaiting live run with owner's Vertex AI Mumbai (`asia-
 1. **Primary (`vertex-audio`):** Vertex AI Mumbai (`asia-south1`) standard multimodal `gemini-2.5-flash` (`generateContent` with inline Opus audio bytes — NOT retired `gemini-live-2.5-flash-native-audio`).
 2. **Fallback (`azure-asr-bedrock-llm`):** Azure OpenAI `centralindia` (`gpt-4o-transcribe`) → AWS Bedrock India (`ap-south-1`/`ap-south-2`, `in.anthropic.claude-*`).
 
-All non-India production endpoints (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, `generativelanguage.googleapis.com`) are hard-blocked by `evals/bakeoff/egress.ts`.
+Live candidates are built only through the T-019 provider factory (`createScribeProvider`), so `AI_MODE`, the region guards and the India-only egress allowlist (`@clinic-os/station/egress`) block every non-India endpoint (`api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io`, `generativelanguage.googleapis.com`). Each clip runs the production scribe pipeline (`@clinic-os/scribe`: transcribe → extract → grounding, speaker gate, number check). The old `evals/bakeoff/egress.ts` is retired (T-021). Token counts are estimated (~4 chars/token); the provider layer does not report usage.
 
 ## How to Run Live (Owner / Post-Account Setup)
 
 ### Step 1 — Verify Active `gemini-2.5-flash` Model ID on Vertex `asia-south1`
 ```bash
+AI_MODE=vertex_mumbai \
 GCP_PROJECT_ID=<your-project> \
 VERTEX_MODEL_ID=gemini-2.5-flash \
 GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) \
