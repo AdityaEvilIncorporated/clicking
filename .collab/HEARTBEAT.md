@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: HQ
-time: 2026-12-20 09:55 IST
-did: merged T-019, T-018; dispatched T-020, T-021, T-009 port
+time: 2026-12-20 09:57 IST
+did: tick; dev CI green; no new PRs (#16 being ported by CC); T-017 Blocked→Ready
