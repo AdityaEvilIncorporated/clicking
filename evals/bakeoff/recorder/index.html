@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Clinic OS — Dev-Only Synthetic Audio Recorder (T-012)</title>
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --well: #f1f5f9;
+        --border: #e2e8f0;
+        --ink: #0f172a;
+        --muted: #475569;
+        --teal: #0f766e;
+        --teal-hover: #115e59;
+        --indigo: #4f46e5;
+        --amber-bg: #fef3c7;
+        --amber-ink: #78350f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        padding: 24px;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .banner {
+        background: var(--amber-bg);
+        color: var(--amber-ink);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+      }
+      p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input {
+        height: 40px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 140px 1fr;
+        gap: 12px;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      button {
+        min-height: 40px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button.primary {
+        background: var(--indigo);
+        border-color: var(--indigo);
+        color: #ffffff;
+      }
+      button.teal {
+        background: var(--teal);
+        border-color: var(--teal);
+        color: #ffffff;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .timer {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+        font-size: 14px;
+        padding: 6px 10px;
+        background: var(--well);
+        border-radius: 999px;
+      }
+      audio {
+        width: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="banner">
+        DEV-ONLY · SYNTHETIC / CONSENTED CLIPS ONLY (D-004). Never record real patients. Files stay
+        100% local on this computer — zero uploads.
+      </div>
+      <div>
+        <h1>T-012 Synthetic Hinglish Clip Recorder</h1>
+        <p>
+          Records Opus 24 kbps (<code>audio/webm;codecs=opus</code>) via MediaRecorder and saves
+          <code>&lt;id&gt;.webm</code> + starter manifest <code>&lt;id&gt;.json</code> locally for
+          <code>evals/bakeoff/clips/</code> (git-ignored).
+        </p>
+      </div>
+
+      <div class="row">
+        <label>
+          Case ID
+          <input id="caseId" value="c001" pattern="^c\d{3}$" />
+        </label>
+        <label>
+          Synthetic Title
+          <input id="caseTitle" value="Viral fever with Dolo 650 and unspoken Pan-D dose" />
+        </label>
+      </div>
+
+      <div class="controls">
+        <button id="startBtn" class="primary" type="button">Start Recording (24 kbps Opus)</button>
+        <button id="stopBtn" type="button" disabled>Finish</button>
+        <span id="timer" class="timer">00:00</span>
+      </div>
+
+      <p id="status">Idle · Ready to record.</p>
+      <audio id="preview" controls hidden></audio>
+
+      <div class="controls">
+        <button id="downloadAudio" class="teal" type="button" disabled>Download .webm</button>
+        <button id="downloadManifest" type="button" disabled>Download .json manifest</button>
+      </div>
+    </main>
+
+    <script>
+      const startBtn = document.getElementById('startBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const timerEl = document.getElementById('timer');
+      const statusEl = document.getElementById('status');
+      const previewEl = document.getElementById('preview');
+      const downloadAudioBtn = document.getElementById('downloadAudio');
+      const downloadManifestBtn = document.getElementById('downloadManifest');
+      const caseIdInput = document.getElementById('caseId');
+      const caseTitleInput = document.getElementById('caseTitle');
+
+      let recorder = null;
+      let chunks = [];
+      let blob = null;
+      let startedAt = 0;
+      let durationSeconds = 0;
+      let tickInterval = null;
+
+      function fmt(sec) {
+        const m = String(Math.floor(sec / 60)).padStart(2, '0');
+        const s = String(Math.floor(sec % 60)).padStart(2, '0');
+        return `${m}:${s}`;
+      }
+
+      startBtn.addEventListener('click', async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+          });
+          const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : 'audio/webm';
+          recorder = new MediaRecorder(stream, {
+            mimeType,
+            audioBitsPerSecond: 24000,
+          });
+          chunks = [];
+          recorder.ondataavailable = (ev) => {
+            if (ev.data.size > 0) chunks.push(ev.data);
+          };
+          recorder.onstop = () => {
+            stream.getTracks().forEach((t) => t.stop());
+            clearInterval(tickInterval);
+            durationSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+            blob = new Blob(chunks, { type: 'audio/webm' });
+            previewEl.src = URL.createObjectURL(blob);
+            previewEl.hidden = false;
+            downloadAudioBtn.disabled = false;
+            downloadManifestBtn.disabled = false;
+            const kb = (blob.size / 1024).toFixed(1);
+            statusEl.textContent = `Recorded ${durationSeconds}s (${kb} KB, 24 kbps Opus). Save both files into evals/bakeoff/clips/.`;
+          };
+
+          startedAt = Date.now();
+          recorder.start();
+          startBtn.disabled = true;
+          stopBtn.disabled = false;
+          downloadAudioBtn.disabled = true;
+          downloadManifestBtn.disabled = true;
+          statusEl.textContent = 'Listening · recording locally at 24 kbps Opus...';
+          tickInterval = setInterval(() => {
+            timerEl.textContent = fmt((Date.now() - startedAt) / 1000);
+          }, 250);
+        } catch (err) {
+          statusEl.textContent = `Microphone error: ${err instanceof Error ? err.message : String(err)}`;
+        }
+      });
+
+      stopBtn.addEventListener('click', () => {
+        if (recorder && recorder.state !== 'inactive') {
+          recorder.stop();
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      });
+
+      function triggerDownload(dataBlob, filename) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(dataBlob);
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      }
+
+      downloadAudioBtn.addEventListener('click', () => {
+        if (!blob) return;
+        const id = caseIdInput.value.trim() || 'c001';
+        triggerDownload(blob, `${id}.webm`);
+      });
+
+      downloadManifestBtn.addEventListener('click', () => {
+        const id = caseIdInput.value.trim() || 'c001';
+        const title = caseTitleInput.value.trim() || 'Synthetic OPD consultation';
+        const manifest = {
+          id,
+          synthetic: true,
+          title,
+          audioFile: `${id}.webm`,
+          mimeType: 'audio/webm',
+          durationSeconds: Math.max(1, durationSeconds),
+          expected: {
+            chief_complaints: [],
+            diagnosis: [],
+            medications: [],
+            investigations: [],
+            advice: [],
+            follow_up: null,
+            prior_meds_mentioned_not_prescribed: [],
+            audio_quality: 'ok',
+          },
+        };
+        const jsonBlob = new Blob([JSON.stringify(manifest, null, 2) + '\n'], {
+          type: 'application/json',
+        });
+        triggerDownload(jsonBlob, `${id}.json`);
+      });
+    </script>
+  </body>
+</html>

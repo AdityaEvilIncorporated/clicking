@@ -1,4 +1,4 @@
-import type { Tx } from '@clinic-os/db';
+import type { Tx } from '@clinic-os/db/client';
 import {
   OutboxEventSchema,
   type DockManifest,

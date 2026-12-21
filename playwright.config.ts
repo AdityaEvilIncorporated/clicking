@@ -5,12 +5,8 @@ const apps = [
   { name: 'web', port: 5173, cmd: 'pnpm --filter @clinic-os/app-web dev' },
   { name: 'admin', port: 5174, cmd: 'pnpm --filter @clinic-os/app-admin dev' },
   { name: 'public', port: 5175, cmd: 'pnpm --filter @clinic-os/app-public dev' },
-  // api: build the same bundle the Docker image runs, then start it on Node.
-  {
-    name: 'api',
-    port: 8787,
-    cmd: 'pnpm --filter @clinic-os/app-api build && pnpm --filter @clinic-os/app-api start',
-  },
+  // api: the Worker in workerd via `wrangler dev` (T-015), same runtime as Cloudflare.
+  { name: 'api', port: 8787, cmd: 'pnpm --filter @clinic-os/app-api dev' },
 ] as const;
 
 export default defineConfig({

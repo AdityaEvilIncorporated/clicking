@@ -1,0 +1,249 @@
+name: DB backup
+
+# T-015 (D-025, D-030): every 6 hours, pg_dump the control-plane DB and the shared patient DB as
+# backup_reader, GPG-encrypt to the owner's PUBLIC key (BACKUP_GPG_PUBLIC_KEY; the private key is
+# offline with the owner, CI never holds one) and upload to gs://$GCS_BUCKET/backups/{control,patient}/.
+# Monthly restore test: (a) the newest real backup per DB is fresh (≤ 13 h), its sha256 matches
+# and it is encrypted to the owner's key; (b) a live round trip per DB with a throwaway key pair
+# generated in CI: dump → encrypt → decrypt → restore into a scratch Postgres → checks.
+# Secrets by name only. A missing secret skips that part with a notice instead of failing.
+# Schedules only run from the default branch (main). Owner restore: docs/BACKUPS.md.
+#
+# No-Google fallback (T-029, D-031): when GCP_SA_KEY_JSON / GCS_BUCKET are absent and the repo
+# variable BACKUP_TARGET is `github-artifact`, the same GPG-encrypted dumps are uploaded as a
+# private workflow artifact (`db-backup-<db>`, 14 days) instead, and the restore test checks the
+# newest such artifact the same way. SYNTHETIC DATA ONLY: GitHub storage is not in India, so the
+# target is refused when the repo is public or the repo variable DATA_MODE is `real`. Before real
+# data the owner picks an India target (GCS asia-south1 or another). GCS wins when both are set.
+
+on:
+  schedule:
+    - cron: '17 */6 * * *' # backup: 00:17, 06:17, 12:17, 18:17 UTC
+    - cron: '43 3 1 * *' # restore test: 1st of the month, 09:13 IST
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: What to run
+        type: choice
+        options: [backup, restore-test]
+        default: backup
+
+permissions:
+  contents: read
+  # Restore test: list and download this repo's own backup artifacts (github-artifact target).
+  actions: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+env:
+  PG_CLIENT_IMAGE: postgres:16.11-alpine
+
+jobs:
+  backup:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '17 */6 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'backup')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [control, patient]
+    env:
+      DB_NAME: ${{ matrix.db }}
+      BACKUP_DATABASE_URL: ${{ matrix.db == 'control' && secrets.BACKUP_CONTROL_DATABASE_URL || secrets.BACKUP_PATIENT_DATABASE_URL }}
+      BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+      BACKUP_TARGET: ${{ vars.BACKUP_TARGET }}
+      DATA_MODE: ${{ vars.DATA_MODE }}
+      REPO_PRIVATE: ${{ github.event.repository.private }}
+    steps:
+      - name: Check secrets and pick the target (skip with a notice if anything is missing)
+        id: secrets
+        run: |
+          url_name="BACKUP_${DB_NAME^^}_DATABASE_URL"
+          missing=()
+          [ -n "$BACKUP_DATABASE_URL" ] || missing+=("$url_name")
+          [ -n "$BACKUP_GPG_PUBLIC_KEY" ] || missing+=(BACKUP_GPG_PUBLIC_KEY)
+          if [ -n "$GCP_SA_KEY_JSON" ] && [ -n "$GCS_BUCKET" ]; then
+            target=gcs
+          elif [ "$BACKUP_TARGET" = github-artifact ]; then
+            target=github-artifact
+          else
+            target=none
+            missing+=("GCP_SA_KEY_JSON + GCS_BUCKET (or repo variable BACKUP_TARGET=github-artifact)")
+          fi
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::notice title=${DB_NAME} DB backup skipped::Missing: ${missing[*]}. See .collab/ACCOUNTS.md."
+            echo "target=none" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$target" = github-artifact ]; then
+            # D-031: GitHub storage is outside India, so synthetic data only, and never public.
+            if [ "$REPO_PRIVATE" != true ]; then
+              echo "::error title=${DB_NAME} DB backup refused::github-artifact target needs a private repository."
+              exit 1
+            fi
+            if [ "$DATA_MODE" = real ]; then
+              echo "::error title=${DB_NAME} DB backup refused::github-artifact target is for synthetic data only (D-031), but DATA_MODE=real. Configure the India GCS target."
+              exit 1
+            fi
+            echo "::notice title=${DB_NAME} DB backup → GitHub artifact::Synthetic data only (D-031). GitHub storage is not in India; pick an India target (GCS asia-south1) before real patient data."
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.target != 'none'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.target == 'gcs'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.target == 'gcs'
+
+      - name: Bucket is in asia-south1 (D-019)
+        if: steps.secrets.outputs.target == 'gcs'
+        run: |
+          loc=$(gcloud storage buckets describe "gs://$GCS_BUCKET" --format='value(location)')
+          [ "${loc^^}" = ASIA-SOUTH1 ] || { echo "::error::bucket location is $loc, not ASIA-SOUTH1"; exit 1; }
+
+      - name: pg_dump + encrypt to the owner's public key + verify
+        if: steps.secrets.outputs.target != 'none'
+        run: |
+          stamp=$(date -u +%Y%m%dT%H%M%SZ)
+          echo "BACKUP_FILE=$RUNNER_TEMP/clinic-os-$DB_NAME-$stamp.dump.gpg" >> "$GITHUB_ENV"
+          infra/backup/pg-backup.sh "$RUNNER_TEMP/clinic-os-$DB_NAME-$stamp.dump.gpg"
+
+      - name: Upload to GCS
+        if: steps.secrets.outputs.target == 'gcs'
+        run: gcloud storage cp "$BACKUP_FILE" "$BACKUP_FILE.sha256" "gs://$GCS_BUCKET/backups/$DB_NAME/"
+
+      # Only the GPG ciphertext and its sha256 go up; the private key never exists in CI.
+      - name: Upload as a private workflow artifact (synthetic data only, D-031)
+        if: steps.secrets.outputs.target == 'github-artifact'
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ matrix.db }}
+          path: |
+            ${{ env.BACKUP_FILE }}
+            ${{ env.BACKUP_FILE }}.sha256
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Remove local files
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/clinic-os-*.dump.gpg*
+
+  restore-test:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '43 3 1 * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.mode == 'restore-test')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [control, patient]
+    services:
+      scratch:
+        image: postgres:16.11-alpine
+        env:
+          POSTGRES_PASSWORD: scratch_only_not_secret
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      DB_NAME: ${{ matrix.db }}
+      BACKUP_DATABASE_URL: ${{ matrix.db == 'control' && secrets.BACKUP_CONTROL_DATABASE_URL || secrets.BACKUP_PATIENT_DATABASE_URL }}
+      BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+      GCP_SA_KEY_JSON: ${{ secrets.GCP_SA_KEY_JSON }}
+      GCS_BUCKET: ${{ secrets.GCS_BUCKET }}
+      BACKUP_TARGET: ${{ vars.BACKUP_TARGET }}
+      GH_TOKEN: ${{ github.token }}
+      RESTORE_ADMIN_URL: postgres://postgres:scratch_only_not_secret@127.0.0.1:5433/postgres
+      # The newest backup must be younger than this (catches a stopped backup schedule).
+      MAX_BACKUP_AGE_HOURS: '13'
+    steps:
+      - name: Check secrets (skip parts with a notice)
+        id: secrets
+        run: |
+          url_name="BACKUP_${DB_NAME^^}_DATABASE_URL"
+          if [ -n "$BACKUP_GPG_PUBLIC_KEY" ] && [ -n "$GCP_SA_KEY_JSON" ] && [ -n "$GCS_BUCKET" ]; then
+            echo "stored=gcs" >> "$GITHUB_OUTPUT"
+          elif [ -n "$BACKUP_GPG_PUBLIC_KEY" ] && [ "$BACKUP_TARGET" = github-artifact ]; then
+            echo "stored=github-artifact" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=${DB_NAME}: stored-backup check skipped::Needs BACKUP_GPG_PUBLIC_KEY plus GCP_SA_KEY_JSON and GCS_BUCKET (or repo variable BACKUP_TARGET=github-artifact). See .collab/ACCOUNTS.md."
+            echo "stored=none" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$BACKUP_DATABASE_URL" ]; then
+            echo "live=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=${DB_NAME}: live round trip skipped::Missing secret ${url_name}. See .collab/ACCOUNTS.md."
+            echo "live=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.stored != 'none' || steps.secrets.outputs.live == 'true'
+
+      - uses: google-github-actions/auth@v3
+        if: steps.secrets.outputs.stored == 'gcs'
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY_JSON }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.secrets.outputs.stored == 'gcs'
+
+      - name: Fetch the newest stored backup (GCS)
+        if: steps.secrets.outputs.stored == 'gcs'
+        run: |
+          latest=$(gcloud storage ls "gs://$GCS_BUCKET/backups/$DB_NAME/clinic-os-$DB_NAME-*.dump.gpg" | sort | tail -1)
+          [ -n "$latest" ] || { echo "::error::no backups in gs://$GCS_BUCKET/backups/$DB_NAME/"; exit 1; }
+          gcloud storage cp "$latest" "$latest.sha256" "$RUNNER_TEMP/"
+          echo "STORED_FILE=$RUNNER_TEMP/$(basename "$latest")" >> "$GITHUB_ENV"
+
+      # The newest unexpired db-backup-<db> artifact of this repo (the API lists newest first).
+      - name: Fetch the newest stored backup (GitHub artifact, synthetic data only)
+        if: steps.secrets.outputs.stored == 'github-artifact'
+        run: |
+          echo "::notice title=${DB_NAME}: GitHub artifact backups::Synthetic data only (D-031)."
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=db-backup-$DB_NAME&per_page=20" \
+            --jq '[.artifacts[] | select(.expired | not)][0].id // empty')
+          [ -n "$id" ] || { echo "::error::no unexpired db-backup-$DB_NAME artifact"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/artifact"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/artifact.zip"
+          unzip -q -o "$RUNNER_TEMP/artifact.zip" -d "$RUNNER_TEMP/artifact"
+          rm -f "$RUNNER_TEMP/artifact.zip"
+          latest=$(find "$RUNNER_TEMP/artifact" -maxdepth 1 -name "clinic-os-$DB_NAME-*.dump.gpg" | sort | tail -1)
+          [ -n "$latest" ] || { echo "::error::artifact $id holds no clinic-os-$DB_NAME-*.dump.gpg"; exit 1; }
+          echo "STORED_FILE=$latest" >> "$GITHUB_ENV"
+
+      # (a) The real backups can't be decrypted here (the private key is offline), so check what
+      # can be checked without it: freshness, integrity and recipient. Same for both targets.
+      - name: Newest stored backup is fresh, intact and encrypted to the owner's key
+        if: steps.secrets.outputs.stored != 'none'
+        run: |
+          stamp=$(basename "$STORED_FILE" | sed -E 's/^clinic-os-[a-z]+-([0-9]{8}T[0-9]{6}Z)\.dump\.gpg$/\1/')
+          ts=$(echo "$stamp" | sed -E 's/(....)(..)(..)T(..)(..)(..)Z/\1-\2-\3 \4:\5:\6/')
+          age_h=$(( ( $(date -u +%s) - $(date -u -d "$ts" +%s) ) / 3600 ))
+          echo "newest backup: $(basename "$STORED_FILE") (${age_h} h old)"
+          [ "$age_h" -le "$MAX_BACKUP_AGE_HOURS" ] || { echo "::error::newest $DB_NAME backup is ${age_h} h old"; exit 1; }
+          infra/backup/verify-backup.sh "$STORED_FILE"
+
+      # (b) Live round trip with a throwaway key pair generated in CI (never the owner's key).
+      - name: Live round trip (dump as backup_reader → encrypt → decrypt → restore → checks)
+        if: steps.secrets.outputs.live == 'true'
+        env:
+          SOURCE_URL: ${{ env.BACKUP_DATABASE_URL }}
+        run: infra/backup/ci-roundtrip.sh
+
+      - name: Remove local files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP"/clinic-os-*.dump.gpg* "$RUNNER_TEMP/artifact" "$RUNNER_TEMP/artifact.zip"

@@ -1,0 +1,410 @@
+import type { SafetyAlert, Schedule } from '@clinic-os/safety';
+import type {
+  Allergy,
+  ApprovableRx,
+  DoctorProfile,
+  Duration,
+  EditDiff,
+  MissingRxField,
+  RxDraft,
+  Sex,
+} from '@clinic-os/schemas';
+import type { ScribeDraft } from '@clinic-os/scribe';
+
+export interface ConsultQueueItemDto {
+  encounter_id: string;
+  token_number: number;
+  status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+  queue_position: number | null;
+  created_at: string;
+  patient: {
+    id: string;
+    full_name: string;
+    age_years: number | null;
+    sex: Sex | null;
+    allergies: Allergy[];
+  };
+}
+
+export interface DrugSearchMatchDto {
+  drug_id: string;
+  brand_name: string;
+  generic_salt: string;
+  strength: string | null;
+  dosage_form: string | null;
+  schedule: Schedule;
+  score: number;
+  band: 'GREEN' | 'AMBER' | 'RED';
+  ingredients: { salt: string; strength_mg: number | null }[];
+  drug_classes: string[];
+}
+
+export interface ConsultLetterheadDto {
+  mode: 'blank' | 'preprinted';
+  paper_size: 'A4' | 'A5';
+  top_margin_mm: number;
+  bottom_margin_mm: number;
+  left_margin_mm?: number;
+}
+
+export interface ConsultHistoryItemDto {
+  id: string;
+  encounter_id: string;
+  version: number;
+  structured_rx: RxDraft;
+  approved_at: string | null;
+}
+
+export interface ConsultWorkspaceDto {
+  encounter: {
+    id: string;
+    token_number: number;
+    status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+    vitals: Record<string, string | number | undefined>;
+    created_at: string;
+  };
+  patient: {
+    id: string;
+    full_name: string;
+    phone: string;
+    age_years: number | null;
+    sex: Sex | null;
+    weight_kg: number | null;
+    abha_number: string | null;
+    allergies: Allergy[];
+  };
+  clinic: {
+    id: string;
+    name: string;
+    city: string | null;
+    state: string | null;
+    letterhead: ConsultLetterheadDto;
+    doctor_name: string;
+    doctor_profile: DoctorProfile | null;
+  };
+  prescription: {
+    id: string | null;
+    version: number;
+    status: 'draft' | 'approved';
+    structured_rx: RxDraft;
+    ai_draft_rx: ScribeDraft | null;
+    approved_at: string | null;
+    approved_by: string | null;
+  };
+  safety_alerts: SafetyAlert[];
+  missing: MissingRxField[];
+  ambient_consent_granted: boolean;
+  scribe_mode: 'ambient' | 'dictation_or_manual';
+  history: ConsultHistoryItemDto[];
+}
+
+export interface VitalsPatchPayload {
+  bp?: string;
+  temp_f?: number | null;
+  weight_kg?: number | null;
+  pulse?: number | null;
+  spo2?: number | null;
+}
+
+export interface ConsultSafetyCheckResponseDto {
+  alerts: SafetyAlert[];
+  missing: MissingRxField[];
+  matchedDrugIds: (string | null)[];
+  approvable: boolean;
+}
+
+export interface ConsultSaveDraftResponseDto {
+  prescription: {
+    id: string;
+    version: number;
+    status: 'draft' | 'approved';
+    structured_rx: RxDraft;
+    approved_at: string | null;
+    approved_by: string | null;
+  };
+  safety_alerts: SafetyAlert[];
+  missing: MissingRxField[];
+}
+
+export interface ConsultApprovePayload {
+  rx: RxDraft;
+  ai_draft?: ScribeDraft | null;
+  overrides?: Record<string, string>;
+  confirmed_ungrounded_indexes?: number[];
+}
+
+export interface ConsultApproveResponseDto {
+  prescription: {
+    id: string;
+    version: number;
+    status: 'approved';
+    structured_rx: ApprovableRx;
+    edit_diff: EditDiff | null;
+    approved_at: string | null;
+    approved_by: string | null;
+  };
+  safety_alerts: SafetyAlert[];
+  handoff: {
+    encounter_id: string;
+    prescription_id: string;
+    version: number;
+  };
+}
+
+export class ConsultApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly payload: Record<string, unknown>;
+
+  constructor(status: number, code: string, message: string, payload: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'ConsultApiError';
+    this.status = status;
+    this.code = code;
+    this.payload = payload;
+  }
+}
+
+/**
+ * Stable deterministic key for a SafetyAlert matching `apps/api/src/consult-routes.ts`
+ * so frontend override inputs and backend validation agree identically.
+ */
+export function safetyAlertKey(alert: SafetyAlert): string {
+  const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
+  const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
+  const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
+  return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
+}
+
+/**
+ * Finds indexes of RED UNGROUNDED medications from `aiDraft` that are still present in `rx`
+ * without explicit doctor confirmation. Matches `apps/api/src/consult-routes.ts`.
+ */
+export function findUnconfirmedUngrounded(
+  aiDraft: ScribeDraft | null,
+  rx: RxDraft,
+  confirmedIndexes: ReadonlySet<number>,
+): number[] {
+  if (!aiDraft) return [];
+  const ungroundedQuotes = new Set<string>();
+  const ungroundedBrands = new Set<string>();
+  const ungroundedSalts = new Set<string>();
+  aiDraft.review.forEach((rev, idx) => {
+    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+      const m = aiDraft.rx.medications[idx];
+      if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
+      if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
+      if (!m?.source_quote && !m?.brand && m?.generic_salt) {
+        ungroundedSalts.add(m.generic_salt.trim().toLowerCase());
+      }
+    }
+  });
+  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
+    return [];
+  }
+
+  const pending: number[] = [];
+  rx.medications.forEach((m, idx) => {
+    if (confirmedIndexes.has(idx)) return;
+    const q = (m.source_quote ?? '').trim().toLowerCase();
+    const b = (m.brand ?? '').trim().toLowerCase();
+    const s = (m.generic_salt ?? '').trim().toLowerCase();
+    if (
+      (q && ungroundedQuotes.has(q)) ||
+      (b && ungroundedBrands.has(b)) ||
+      (!q && !b && s && ungroundedSalts.has(s))
+    ) {
+      pending.push(idx);
+    }
+  });
+  return pending;
+}
+
+export function emptyRxDraft(): RxDraft {
+  return {
+    chief_complaints: [],
+    diagnosis: [],
+    investigations: [],
+    advice: [],
+    prior_meds_mentioned_not_prescribed: [],
+    follow_up: null,
+    audio_quality: null,
+    medications: [],
+  };
+}
+
+export function formatDurationShort(duration: Duration | null): string {
+  if (!duration) return '';
+  if (duration === 'CONTINUE') return 'Continue';
+  if (duration.unit === 'days') return `${duration.value}d`;
+  if (duration.unit === 'weeks') return `${duration.value}w`;
+  return `${duration.value}m`;
+}
+
+export function formatDurationLong(duration: Duration | null): string {
+  if (!duration) return '';
+  if (duration === 'CONTINUE') return 'Continue';
+  const unitLabel =
+    duration.value === 1 ? duration.unit.slice(0, -1) : duration.unit;
+  return `${duration.value} ${unitLabel}`;
+}
+
+async function readJson<T>(res: Response): Promise<T> {
+  const text = await res.text();
+  if (!text) return {} as T;
+  return JSON.parse(text) as T;
+}
+
+function assertOk<T extends { ok?: boolean; code?: string; error?: string }>(
+  res: Response,
+  body: T,
+  fallback: string,
+): T {
+  if (!res.ok || !body.ok) {
+    throw new ConsultApiError(
+      res.status,
+      body.code ?? 'REQUEST_FAILED',
+      body.error ?? fallback,
+      body as Record<string, unknown>,
+    );
+  }
+  return body;
+}
+
+export async function fetchConsultQueue(): Promise<ConsultQueueItemDto[]> {
+  const res = await fetch('/api/consult/queue', { credentials: 'include' });
+  const body = await readJson<{
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    items?: ConsultQueueItemDto[];
+  }>(res);
+  assertOk(res, body, 'Failed to load consultation queue');
+  return body.items ?? [];
+}
+
+export async function fetchConsultWorkspace(
+  encounterId?: string | null,
+): Promise<ConsultWorkspaceDto | null> {
+  const url = encounterId
+    ? `/api/consult/${encodeURIComponent(encounterId)}`
+    : '/api/consult/active';
+  const res = await fetch(url, { credentials: 'include' });
+  const body = await readJson<{
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    workspace?: ConsultWorkspaceDto | null;
+  }>(res);
+  assertOk(res, body, 'Failed to load consultation workspace');
+  return body.workspace ?? null;
+}
+
+export async function patchConsultVitals(
+  encounterId: string,
+  vitals: VitalsPatchPayload,
+): Promise<Record<string, string | number>> {
+  const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/vitals`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(vitals),
+  });
+  const body = await readJson<{
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    vitals?: Record<string, string | number>;
+  }>(res);
+  assertOk(res, body, 'Could not update vitals');
+  return body.vitals ?? {};
+}
+
+export async function searchDrugs(query: string): Promise<DrugSearchMatchDto[]> {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const res = await fetch(`/api/drugs/search?q=${encodeURIComponent(trimmed)}`, {
+    credentials: 'include',
+  });
+  const body = await readJson<{
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    matches?: DrugSearchMatchDto[];
+  }>(res);
+  assertOk(res, body, 'Drug search failed');
+  return body.matches ?? [];
+}
+
+export async function checkConsultSafety(
+  encounterId: string,
+  rx: RxDraft,
+): Promise<ConsultSafetyCheckResponseDto> {
+  const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/safety-check`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ rx }),
+  });
+  const body = await readJson<
+    { ok?: boolean; code?: string; error?: string } & Partial<ConsultSafetyCheckResponseDto>
+  >(res);
+  assertOk(res, body, 'Could not run safety check');
+  return {
+    alerts: body.alerts ?? [],
+    missing: body.missing ?? [],
+    matchedDrugIds: body.matchedDrugIds ?? [],
+    approvable: body.approvable ?? false,
+  };
+}
+
+export async function saveConsultDraft(
+  encounterId: string,
+  rx: RxDraft,
+  aiDraft?: ScribeDraft | null,
+): Promise<ConsultSaveDraftResponseDto> {
+  const payload: { rx: RxDraft; ai_draft?: ScribeDraft | null } = { rx };
+  if (aiDraft !== undefined) payload.ai_draft = aiDraft;
+  const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/draft`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<
+    { ok?: boolean; code?: string; error?: string } & Partial<ConsultSaveDraftResponseDto>
+  >(res);
+  assertOk(res, body, 'Could not save prescription draft');
+  if (!body.prescription) {
+    throw new ConsultApiError(500, 'INVALID_RESPONSE', 'Draft response missing prescription');
+  }
+  return {
+    prescription: body.prescription,
+    safety_alerts: body.safety_alerts ?? [],
+    missing: body.missing ?? [],
+  };
+}
+
+export async function approveConsultRx(
+  encounterId: string,
+  payload: ConsultApprovePayload,
+): Promise<ConsultApproveResponseDto> {
+  const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/approve`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<
+    { ok?: boolean; code?: string; error?: string } & Partial<ConsultApproveResponseDto>
+  >(res);
+  assertOk(res, body, 'Could not approve prescription');
+  if (!body.prescription || !body.handoff) {
+    throw new ConsultApiError(500, 'INVALID_RESPONSE', 'Approval response missing prescription');
+  }
+  return {
+    prescription: body.prescription,
+    safety_alerts: body.safety_alerts ?? [],
+    handoff: body.handoff,
+  };
+}

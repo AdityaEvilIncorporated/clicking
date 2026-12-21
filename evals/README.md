@@ -7,12 +7,19 @@ drafts be validated directly against `RxDraftSchema` from `@clinic-os/schemas`).
 ## Run
 
 ```sh
-pnpm evals                                   # mock adapter: what CI runs (no network, no keys)
+pnpm evals                                   # mock provider: what CI runs (no network, no keys)
 pnpm evals --json evals-report.json          # also write the full report
 # Manual live run, synthetic cases only, Vertex AI Mumbai (asia-south1). Refused when CI is set.
-GCP_PROJECT_ID=... VERTEX_MODEL=<gemini model id> \
+AI_MODE=vertex_mumbai GCP_PROJECT_ID=... VERTEX_MODEL_ID=<gemini model id> \
 GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) pnpm evals --adapter vertex
+# or --adapter azure_bedrock (Azure centralindia ASR + Bedrock India; env names in .env.example)
 ```
+
+Since T-021 every adapter runs the **production scribe pipeline** (`@clinic-os/scribe`
+`extractEncounter`): provider from `createScribeProvider` (T-019, `AI_MODE`) → model draft →
+deterministic grounding, speaker gate, number check and drug match. What is scored is what
+ships. `mock` = `AI_MODE=mock` replaying `mock/c###.json` (or the gold draft) as the model output.
+The drug master in evals is `formulary.json` (no salts), so `generic_salt` stays null.
 
 Each run: (1) checks the gold set, (2) runs the gate self-test, (3) scores the adapter and
 applies the gate. Exit code 1 if any step fails. Output has case ids and numbers only.
@@ -29,8 +36,8 @@ paths. The unit tests in `src/__tests__/` also run in the main `pnpm test`.
 | `mock/c###.json` | recorded outputs replayed by the mock adapter (others echo gold) |
 | `src/metrics.ts` | drug F1, dose hallucination, null-correctness, source_quote verbatim |
 | `src/gate.ts` | thresholds and gate (plus contract checks: valid RxDraft, null generic_salt) |
-| `src/self-test.ts` | proves the gate fails on a planted invented dose, an unprescribed drug and F1 < 92% |
-| `src/adapters/` | `ModelAdapter` interface, `mock`, `vertex` (Gemini on Vertex, Mumbai) |
+| `src/self-test.ts` | proves the gate fails on a planted invented dose, an unprescribed drug and F1 < 92% (raw), and that the pipeline removes the first two |
+| `src/adapters/` | `ModelAdapter` interface, raw `mock` (gate self-test), `pipeline` (mock / vertex / azure_bedrock through the scribe pipeline) |
 | `src/validate-gold.ts` | hard checks on the gold set itself |
 
 ## Gold conventions (extractive only, A1.3)

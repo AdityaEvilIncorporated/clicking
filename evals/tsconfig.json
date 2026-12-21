@@ -1,5 +1,5 @@
 {
   "extends": "@clinic-os/config/tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["src"]
+  "include": ["src", "bakeoff", "synthetic-audio"]
 }

@@ -10,6 +10,7 @@ event_outbox or `capability()`; tables `dk_hello_dock_*` with RLS via `app.enabl
 | `manifest.ts` | manifest (routes, sidebar, slots, events, tables, meters) + settings schema |
 | `api/index.ts` | routes under `/api/d/hello-dock/*` (requireDock applied by the station), event subscriptions |
 | `ui/` | lazy page(s), `Locked` (LockedFeatureCard), `Skeleton` |
-| `db/migrations/` | this dock's SQL, applied after core migrations, recorded as `docks/hello-dock/NNNN_*.sql` |
+| `db/catalog.sql` | the dock's catalogue row, applied to the control plane on every migrate |
+| `db/migrations/` | this dock's tables, applied to every patient DB after the patient migrations, recorded as `docks/hello-dock/NNNN_*.sql` |
 | `db/seed.sql` | synthetic seed for the test clinics |
 | `tests/` | manifest, API gate, UI lock/lazy, and the cross-clinic isolation test (`pnpm test:db`) |

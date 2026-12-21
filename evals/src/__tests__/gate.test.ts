@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { parseEvalReport } from '@clinic-os/scribe';
 import { MockAdapter } from '../adapters/mock';
-import { VertexGeminiAdapter } from '../adapters/vertex';
+import { livePipelineAdapter, mockPipelineAdapter } from '../adapters/pipeline';
 import { GATE, evaluateGate } from '../gate';
 import { loadCases, loadFormulary, loadMockOutputs } from '../load';
 import { runEval } from '../run';
@@ -23,6 +24,8 @@ describe('gate self-test', () => {
       ['planted invented dose fails', true],
       ['planted unprescribed drug with dose fails', true],
       ['planted low recall (F1 < 92%) fails', true],
+      ['pipeline nulls the planted invented dose', true],
+      ['pipeline keeps the patient-mentioned drug out', true],
     ]);
   });
 
@@ -72,34 +75,88 @@ describe('CI run (mock adapter)', () => {
   });
 });
 
-describe('vertex adapter', () => {
-  it('is Mumbai-only, sends the strict schema, and logs no body on error', async () => {
-    const calls: { url: string; body: string }[] = [];
-    const fakeFetch = ((url: string, init: { body: string }) => {
-      calls.push({ url, body: init.body });
-      return Promise.resolve(new Response('{"leak":"transcript"}', { status: 500 }));
-    }) as unknown as typeof fetch;
-    const adapter = new VertexGeminiAdapter({
-      projectId: 'test-project',
-      model: 'test-model',
-      accessToken: 'not-a-real-token',
-      fetchImpl: fakeFetch,
-    });
+describe('scribe pipeline adapter (T-021)', () => {
+  it('pnpm evals scores the production pipeline over the mock provider and passes the gate', async () => {
+    const adapter = mockPipelineAdapter(cases, formulary.brands, loadMockOutputs());
+    expect(adapter.network).toBe(false);
+    expect(adapter.id).toBe('pipeline:mock');
+    const r = await runEval(adapter, cases, formulary);
+    expect(r.gate.pass).toBe(true);
+    expect(r.summary.hallucinatedRows).toBe(0);
+    expect(r.summary.genericSaltViolations).toBe(0);
+  });
+
+  it('turns the raw planted invented dose (which fails the gate) into a passing null', async () => {
+    const planted = plantInventedDose(cases);
+    const raw = await runEval(new MockAdapter(cases, planted), cases, formulary);
+    expect(raw.gate.pass).toBe(false);
+    const piped = await runEval(
+      mockPipelineAdapter(cases, formulary.brands, planted),
+      cases,
+      formulary,
+    );
+    expect(piped.gate.pass).toBe(true);
+    expect(piped.summary.hallucinatedRows).toBe(0);
+  });
+
+  it('live adapters go through createScribeProvider: refused in AI_MODE=mock', () => {
+    expect(() => livePipelineAdapter('vertex', formulary.brands, { AI_MODE: 'mock' })).toThrow(
+      /not allowed when AI_MODE=mock/,
+    );
+  });
+
+  it('vertex runs the same pipeline, Mumbai only, and leaks no body on error', async () => {
+    const calls: string[] = [];
+    const adapter = livePipelineAdapter(
+      'vertex',
+      formulary.brands,
+      {
+        AI_MODE: 'vertex_mumbai',
+        GCP_PROJECT_ID: 'test-project',
+        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+      },
+      {
+        getVertexAccessToken: () => Promise.resolve('not-a-real-token'),
+        fetch: (input) => {
+          calls.push(String(input instanceof Request ? input.url : input));
+          return Promise.resolve(new Response('{"leak":"SYNTHETIC-MARKER"}', { status: 500 }));
+        },
+      },
+    );
     expect(adapter.network).toBe(true);
+    expect(adapter.id).toBe('pipeline:vertex');
     const first = cases[0];
     if (!first) throw new Error('no cases');
-    await expect(
-      adapter.extract({
-        caseId: first.id,
-        transcript: first.transcript,
-        formulary: formulary.brands,
-      }),
-    ).rejects.toThrow(/^vertex: HTTP 500 for c001$/);
-    expect(calls[0]?.url).toMatch(
+    const err = await adapter
+      .extract({ caseId: first.id, transcript: first.transcript, formulary: formulary.brands })
+      .then(
+        () => null,
+        (e: unknown) => e,
+      );
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).message)).not.toContain('SYNTHETIC-MARKER');
+    expect(calls[0]).toMatch(
       /^https:\/\/asia-south1-aiplatform\.googleapis\.com\/.*\/locations\/asia-south1\//,
     );
-    expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+  });
+
+  it('T-031: parseEvalReport validates pnpm evals --json output, hashes it, and rejects tampered summaries', async () => {
+    const adapter = mockPipelineAdapter(cases, formulary.brands, loadMockOutputs());
+    const r = await runEval(adapter, cases, formulary);
+    const json = JSON.stringify({
+      ...r,
+      dataset: 'synthetic_gold',
+      provider: 'mock',
+      aiMode: 'mock',
+      pipelineVersion: 'v0.1.0',
     });
+    const parsed = await parseEvalReport(json);
+    expect(parsed.metrics.cases).toBe(cases.length);
+    expect(parsed.metrics.reportSha256).toMatch(/^[0-9a-f]{64}$/);
+
+    const tampered = JSON.parse(json) as { summary: { hallucinatedRows: number } };
+    tampered.summary.hallucinatedRows = 99;
+    await expect(parseEvalReport(JSON.stringify(tampered))).rejects.toThrow(/do not match/);
+    await expect(parseEvalReport('{bad json')).rejects.toThrow(/invalid JSON/);
   });
 });

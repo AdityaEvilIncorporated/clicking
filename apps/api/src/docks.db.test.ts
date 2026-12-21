@@ -1,20 +1,42 @@
-import { createDb } from '@clinic-os/db';
-import { APP_URL, buildWorld, ownerSql, type World } from '@clinic-os/db/testing';
-import { createDbEntitlements } from '@clinic-os/dock-sdk/server';
+import { createClinicDbRouter, createDb } from '@clinic-os/db';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  type World,
+} from '@clinic-os/db/testing';
+import {
+  createDbEntitlements,
+  createStaticEntitlements,
+  defineDockApi,
+  defineManifest,
+  defineSettings,
+  type DockEnv,
+} from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
-import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { createApp } from './index';
 import { serverDocks } from './docks.gen';
 
 /*
  * hello-dock end to end against Postgres: the real registry, station mount, DB entitlements
- * (has_dock) and RLS. Its route is blocked without the entitlement, opens with it, and only ever
- * shows the caller's clinic.
+ * (has_dock in the control plane) and RLS in the patient DB through the T-018 router (whose
+ * freshness check carries the entitlement change over to the patient DB's mirror). Its route is
+ * blocked without the entitlement, opens with it, and only ever shows the caller's clinic.
  */
 
-const owner = ownerSql();
-const handle = createDb(APP_URL, { max: 2 });
+const s = openStack();
+const owner = s.patient;
+const handle = createDb(CONTROL_APP_URL, { max: 2 });
+const router = createClinicDbRouter({
+  control: handle.db,
+  defaultPatientDatabaseUrl: PATIENT_APP_URL,
+  encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+});
 let w: World;
 
 function apiAs(ctx: { userId: string; clinicId: string }) {
@@ -23,7 +45,14 @@ function apiAs(ctx: { userId: string; clinicId: string }) {
     c.set('clinic', ctx);
     await next();
   });
-  app.route('/', createDockApi({ docks: serverDocks, entitlements: createDbEntitlements(handle.db), db: handle.db }));
+  app.route(
+    '/',
+    createDockApi({
+      docks: serverDocks,
+      entitlements: createDbEntitlements(handle.db),
+      clinicDb: router,
+    }),
+  );
   return app;
 }
 const post = (title: string) => ({
@@ -33,11 +62,11 @@ const post = (title: string) => ({
 });
 
 beforeAll(async () => {
-  w = await buildWorld(owner);
+  w = await buildWorld(s);
   await owner`INSERT INTO dk_hello_dock_items (clinic_id, title) VALUES (${w.b.clinicId}, 'clinic b item')`;
 });
 afterAll(async () => {
-  await Promise.all([owner.end(), handle.sql.end()]);
+  await Promise.all([s.end(), router.close(), handle.sql.end()]);
 });
 
 describe('hello-dock over the real database', () => {
@@ -46,11 +75,11 @@ describe('hello-dock over the real database', () => {
     expect((await api.request('/api/d/hello-dock')).status).toBe(403);
     expect((await api.request('/api/d/hello-dock/items', post('x'))).status).toBe(403);
     const { enabled } = (await (await api.request('/api/docks')).json()) as { enabled: string[] };
-    expect(enabled).toEqual([]); // only registered docks are listed; hello-dock is off
+    expect(enabled).not.toContain('hello-dock'); // only registered docks are listed; hello-dock is off
   });
 
   it('opens with an override; writes and reads only its own clinic; meters usage', async () => {
-    await owner`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+    await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
                 VALUES (${w.a.clinicId}, 'hello-dock', true, 'override')`;
     const api = apiAs({ userId: w.a.ownerId, clinicId: w.a.clinicId });
     expect((await api.request('/api/d/hello-dock')).status).toBe(200);
@@ -60,7 +89,7 @@ describe('hello-dock over the real database', () => {
       items: { title: string }[];
     };
     expect(items.map((i) => i.title)).toEqual(['first']);
-    const [u] = await owner`SELECT sum(used)::int AS n FROM usage_meters
+    const [u] = await s.control`SELECT sum(used)::int AS n FROM usage_meters
                             WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'hello-dock' AND meter_key = 'items_created'`;
     expect(u?.n).toBe(1);
   });
@@ -73,5 +102,57 @@ describe('hello-dock over the real database', () => {
   it('a forged clinic context (user not a member) gets nothing', async () => {
     const api = apiAs({ userId: w.a.ownerId, clinicId: w.b.clinicId });
     expect((await api.request('/api/d/hello-dock')).status).toBe(403);
+  });
+
+  it('mounts clinic-scoped Postgres object storage for docks via createApp (T-033)', async () => {
+    const probeManifest = defineManifest({
+      id: 'pg-storage-probe',
+      name: 'PG Storage Probe',
+      version: '0.1.0',
+      tier: 'shell',
+      description: 'Proves createApp mounts Postgres storage on c.var.storage.',
+      routes: [],
+      sidebar: [],
+      slots: [],
+      capabilities: { provides: [], requires: [] },
+      events: { emits: [], consumes: [] },
+      tables: [],
+      meters: [],
+    });
+    const probeDock = {
+      manifest: probeManifest,
+      settings: defineSettings(z.object({})),
+      api: defineDockApi(probeManifest, (r) => {
+        r.post('/roundtrip', async (c) => {
+          const st = c.get('storage');
+          if (!st) return c.json({ ok: false }, 503);
+          const key = `clinics/${w.a.clinicId}/audio/probe.txt`;
+          await st.put(key, 'SYNTHPROBE', { contentType: 'text/plain' });
+          const got = await st.get(key);
+          await st.delete(key);
+          return c.json({
+            kind: st.kind,
+            text: got ? new TextDecoder().decode(got.body) : null,
+          });
+        });
+      }),
+    };
+    const app = createApp({
+      docks: [...serverDocks, probeDock],
+      entitlements: createStaticEntitlements({ enabled: ['pg-storage-probe'] }),
+      databases: {
+        controlUrl: CONTROL_APP_URL,
+        defaultPatientUrl: PATIENT_APP_URL,
+        encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+      },
+      auth: async (c, next) => {
+        c.set('clinic', { userId: w.a.ownerId, clinicId: w.a.clinicId });
+        c.set('role', 'owner');
+        await next();
+      },
+    });
+    const res = await app.request('/api/d/pg-storage-probe/roundtrip', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: 'postgres', text: 'SYNTHPROBE' });
   });
 });

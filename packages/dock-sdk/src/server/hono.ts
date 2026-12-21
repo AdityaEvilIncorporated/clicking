@@ -1,5 +1,5 @@
-import { withClinic, type Db, type Tx } from '@clinic-os/db';
-import type { DockManifest, Entitlement } from '@clinic-os/schemas';
+import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
+import type { DockManifest, Entitlement, Role, RxDraft } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ClinicContext, EntitlementSource } from '../entitlements';
@@ -11,22 +11,72 @@ import { meterStatus } from '../entitlements';
  * route that forgot the middleware can't read dk_<dock>_* rows for a clinic without the dock.
  */
 
+/** Minimal structural ObjectStorage port provided by the station (`@clinic-os/station/storage`). */
+export interface DockObjectStorage {
+  readonly kind: string;
+  put(
+    key: string,
+    body: Uint8Array | string,
+    options?: { contentType?: string },
+  ): Promise<{ key: string; size: number; contentType: string }>;
+  get(
+    key: string,
+  ): Promise<{ key: string; size: number; contentType: string; body: Uint8Array } | null>;
+  head(key: string): Promise<{ key: string; size: number; contentType: string } | null>;
+  delete(key: string): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+}
+
+/** Minimal structural ScribeProvider port provided by the station (`@clinic-os/station/ai`). */
+export interface DockAiProvider {
+  readonly id: string;
+  readonly network: boolean;
+  transcribe(audio: Uint8Array, mimeType: string): Promise<{ text: string }>;
+  extract(
+    transcript: { text: string },
+    options?: { formulary?: readonly string[] },
+  ): Promise<RxDraft>;
+  extractFromAudio?(
+    audio: Uint8Array,
+    mimeType: string,
+    options?: { formulary?: readonly string[] },
+  ): Promise<RxDraft>;
+}
+
 export interface DockVariables {
   /** Set by the auth middleware (T-009). Absent = not signed in / no clinic selected. */
   clinic?: ClinicContext;
+  /** The caller's role in that clinic, from the verified session (T-009). */
+  role?: Role;
   /** Set by requireDock() for the rest of the request. */
   entitlement?: Entitlement;
   /** The entitlement source, set by the station when it mounts dock routers. */
   entitlements?: EntitlementSource;
-  /** Database handle (connected as clinic_app), set by the station. Use clinicTx(). */
+  /**
+   * The clinic's patient DB (D-024, T-018), set by the station: the router from
+   * @clinic-os/db/router (membership + mirror freshness check, then withClinic on that clinic's
+   * own patient DB). Use clinicTx().
+   */
+  clinicDb?: ClinicTxRunner;
+  /** A single patient DB handle (connected as clinic_app). Tests only; clinicDb wins. */
   db?: Db;
+  /** Station-resolved object storage (GCS / Postgres fallback / memory), null when unconfigured. */
+  storage?: DockObjectStorage | null;
+  /** Lazy station resolver for the active AI scribe provider (IntegrationRegistry / env). */
+  resolveAiProvider?: () => Promise<DockAiProvider>;
+}
+
+/** What clinicTx needs from the per-clinic DB router (ClinicDbRouter satisfies it). */
+export interface ClinicTxRunner {
+  withClinic<T>(ctx: ClinicContext, fn: (tx: Tx) => Promise<T>): Promise<T>;
 }
 export interface DockEnv {
   Variables: DockVariables;
 }
 
 /** Error bodies carry codes only, never clinic or patient data. */
-export type DockErrorCode = 'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted';
+export type DockErrorCode =
+  'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted' | 'role_not_allowed';
 
 /**
  * 401 without a clinic context, 403 when the clinic lacks the dock. Stores the entitlement in
@@ -88,6 +138,21 @@ export interface DockApi {
   build: (router: Hono<DockEnv>) => void;
 }
 
+/**
+ * 403 unless the verified session's role in the clinic is one of `roles` (T-009). Use after
+ * requireDock(), e.g. `router.post('/check-in', requireRole('receptionist', 'owner'), …)`.
+ */
+export function requireRole(...roles: Role[]) {
+  return createMiddleware<DockEnv>(async (c, next) => {
+    const role = c.get('role');
+    if (!c.get('clinic') || !role)
+      return c.json({ error: 'unauthenticated' satisfies DockErrorCode }, 401);
+    if (!roles.includes(role))
+      return c.json({ error: 'role_not_allowed' satisfies DockErrorCode }, 403);
+    await next();
+  });
+}
+
 /** Declares a dock API. `requireDock()` is applied by the station on mount, not by the dock. */
 export function defineDockApi(manifest: DockManifest, build: DockApi['build']): DockApi {
   return { manifest, build };
@@ -106,9 +171,11 @@ export function createDockRouter(api: DockApi, source?: EntitlementSource): Hono
  * under RLS and dk_<dock>_* rows are only visible while has_dock() is true.
  */
 export async function clinicTx<T>(c: Context<DockEnv>, fn: (tx: Tx) => Promise<T>): Promise<T> {
-  const db = c.get('db');
   const ctx = c.get('clinic');
   if (!ctx) throw new Error('clinicTx: no clinic context (requireDock must run first)');
+  const router = c.get('clinicDb');
+  if (router) return router.withClinic(ctx, fn);
+  const db = c.get('db');
   if (!db) throw new Error('clinicTx: the station did not provide a database');
   return withClinic(db, ctx, fn);
 }

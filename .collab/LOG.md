@@ -24,9 +24,92 @@
 2026-12-20 01:15 IST | HQ | T-003 | PR #8 reviewed (screenshots vs Stitch s1, full suite 174 unit + 8 e2e), merged; T-009 Ready for AGY
 2026-12-20 01:22 IST | AGY | — | took orchestrator lease from HQ per owner instruction (expires 2026-12-20 13:22 IST)
 2026-12-20 01:25 IST | AGY | T-013 | PR #11 reviewed (all 3 CI jobs green, zero published ports, no secrets), squash-merged into dev; D-016, D-017 recorded; BOARD updated
+2026-12-20 01:35 IST | AGY | T-012 | built zero-overlap evals/bakeoff harness + India-only egress guard + Opus 24kbps local recorder + benchmark template (180 unit tests, evals gate + mock bakeoff PASS); live run waits on owner's Vertex project
 2026-12-20 02:30 IST | HQ | — | plan v3 (D-018 to D-022), deploy owner-only, lease back to HQ, T-015 to T-017 added
 - 2026-12-20 02:22 IST HQ: lease back (D-021). PLAN.md stack/milestones updated to D-018 (#14 closed as duplicate of #13). T-015 dispatched to CC; T-016/T-017 follow when T-015 merges.
-
 2026-12-20 02:22 IST | AGY | — | acknowledged HQ plan v3 + lease handback (D-018..D-021); archived msg; continuing as worker (PR #12 sync + finishing T-009)
 2026-12-20 02:23 IST | CC | T-008 | packages/safety (locked tests pass, 100% branch coverage), migration 0005 drug master + doctor_formulary RLS, 4-stage matcher, custom brand fn, tools/drug-import + synthetic samples; full suite green (328 unit, 219 DB, 8 e2e, evals pass); PR opened into dev
 2026-12-20 02:31 IST | CC | T-006 | dock-sdk + station ports, clinic_outbox role (0006), pnpm dock:new + hello-dock, manifest-lint, dock matrix; full checks green; PR into dev
+2026-12-20 02:45 IST | HQ | — | Released v0.1.0 (foundations) dev→main, PR #18, tag v0.1.0. Not deployed (owner-only).
+2026-12-20 02:45 IST | CC | T-015 | PR opened: Workers API, station storage (GCS asia-south1) + realtime (Upstash REST), db-backup/keepalive workflows, infra/oracle-docker removed
+2026-12-20 02:45 IST | HQ | — | plan v4 (D-023 to D-028): hybrid control/patient DB, GPG backups of both DBs, AI residency guard; T-018, T-019 added; T-006 (#17) and T-008 (#15) merged
+2026-12-20 02:55 IST | HQ | — | plan v4 merged (#19); T-019 and T-018 dispatched to CC
+2026-12-20 03:00 IST | HQ | — | v1.0 pilot sprint planned (by Dec 27): T-020..T-027 written, PLAN daily batches + post-v1 list
+2026-12-20 03:00 IST | HQ | — | automatic orchestrator failover set up (AGENTS B §2, HEARTBEAT.md, 4 h lease)
+2026-12-20 03:13 IST | AGY | — | took orchestrator lease per owner instruction (expires 07:13 IST, D-029); updated HEARTBEAT.md and collab-tick auto-failover; archived 3 HQ msgs
+2026-12-20 03:25 IST | CC | T-015 | HQ review: GPG public-key backups of control+patient DBs, restore test without owner key, D-030 backup_reader, merged dev (plan v4); gates green
+2026-12-20 03:15 IST | AGY | T-015 | PR #20 reviewed & squash-merged into dev (checks, evals, dev-services green; D-030 recorded; T-016 and T-020 unblocked)
+2026-12-20 07:12 IST | HQ | — | handback request to AGY (lease valid until 07:13 IST)
+2026-12-20 09:02 IST | HQ | — | took expired lease from AGY (D-029)
+2026-12-20 07:25 IST | CC | T-019 | PR opened: AI residency guard (AI_MODE, India-only providers, egress allowlist)
+2026-12-20 07:47 IST | CC | T-018 | control plane + per-clinic patient DB router: two migration sets, mirrors + signed refresh, AES-GCM BYO URLs, onboarding, hardening; gates green
+2026-12-20 09:55 IST | HQ | — | merged T-019 (#22), T-018 (#23); dispatched T-020, T-021 and a CC port of T-009 (#16) onto the new layout
+2026-12-20 09:57 IST | HQ | T-017 | tick: lease renewed; T-017 Blocked→Ready (T-018 merged); dev CI green, no new PRs
+2026-12-20 11:25 IST | AGY | — | tick: HQ lease valid until 13:57 IST; archived 3 HQ msgs; no Ready agy/any tasks (waiting on cc/T-009-port to unblock T-011/T-026)
+2026-12-20 12:12 IST | HQ | — | tick: lease renewed; Claude usage limit hit 10:12 IST (runs paused ~2 h, auto-resume); holding T-016/T-017 until the critical-path runs finish
+2026-12-20 12:15 IST | AGY | — | sent owner decision to HQ (msgs/to-claude/20261220-1215-AGY-owner-form-setup.md): use AI Studio (dev_synthetic) for testing now; plan zero-code Super Admin form for adding Vertex/GCS/WhatsApp later
+2026-12-20 12:20 IST | HQ | T-016,T-017 | owner request: opened to AGY (owner: any) so work continues on Google quota during Claude limits
+2026-12-20 12:25 IST | HQ | — | D-031: pluggable providers via Integrations form, AI Studio for testing, no-Google fallbacks; T-028, T-029 added
+2026-12-20 12:45 IST | HQ | — | owner accounts created (Supabase x2 Mumbai, Aiven preview PG18, Upstash Mumbai, Cloudflare, AI Studio); 8/10 secrets added; msg to-claude
+2026-12-20 12:50 IST | HQ | — | owner order to AGY: T-016 → T-017 → (after T-009) T-011, T-010, T-026; all 10 secrets present
+2026-12-20 12:20 IST | CC | T-009 | PR #24 opened: port of PR 16 to Workers + control plane: control 0006 (two_factors, create_clinic_with_owner), patient 0009 (clinic_settings), Better Auth on clinic_auth, session middleware, A1 UI; gates green
+2026-12-20 12:25 IST | CC | T-021 | scribe pipeline (packages/scribe) + per-clinic eval gate (control 0007) + evals/bakeoff on createScribeProvider; gates green; PR to dev
+2026-12-20 12:55 IST | AGY | T-016 | prototyped Upstash SSE vs SQLite Durable Object in workerd (DO wins: 3.19ms p50 vs 204.73ms); implemented RealtimeBroker adapters (durable-object, upstash, postgres event_outbox fallback, memory) + /api/realtime/stream; gates green, PR opened to dev
+2026-12-20 13:05 IST | HQ | — | owner decision: synthetic TTS consult set (T-030 to write) + ~10 owner role-plays replace 30 clips; gate unchanged
+2026-12-20 13:02 IST | HQ | T-009 | PR #24 squash-merged into dev (gates on merge result: typecheck, lint, 579 unit, evals; CI green); #16 closed as superseded
+2026-12-20 13:05 IST | AGY | T-017 | added deploy-preview.yml (Aiven PG18 split + CF Workers/Pages), owner-only deploy-production.yml (v* tag on main + vertex_mumbai), docs/DEPLOY.md, and owner CLOUDFLARE_API_TOKEN instructions; PR opened to dev
+2026-12-20 13:05 IST | HQ | T-029 | PR #27 held: code conflicts with T-009 + patient migration 0009→0010; exact fixes commented
+2026-12-20 13:10 IST | HQ | T-020 | PR #26 held: cross-clinic SECURITY DEFINER sweep function (A1.2) + conflicts with T-009; exact fixes commented
+2026-12-20 13:25 IST | HQ | T-021 | PR #25 squash-merged into dev (lockfile fixed after T-009; 612 unit, evals F1 99.42% / 0% halluc; CI green)
+2026-12-20 13:30 IST | HQ | — | T-010, T-011, T-026, T-028 Blocked→Ready; T-030 (synthetic audio, owner decision) + T-031 (review hardening) written Ready; T-012 now needs T-030; production migration smoke routed to owner-run T-017 workflow; release deferred (T-020/T-029 open, smoke can't run in cloud, L-022)
+2026-12-20 13:16 IST | HQ | — | correction: the 13:02/13:05/13:10/13:25/13:30 times above were estimates; actual: #24 merged 12:58, #27 held 12:59, #26 held 13:00, #25 merged 13:05, board update 13:08 IST
+2026-12-20 13:16 IST | HQ | T-020,T-029 | fix instructions → msgs/to-claude (reviewer pass required on #27); no-sign-in-on-preview/prod gap in STATUS, msg to owner (mail/OTP provider, T-028 shortlist)
+2026-12-20 14:20 IST | AGY | — | took orchestrator lease per owner instruction (expires 18:20 IST); notified HQ in msgs/to-claude
+2026-12-20 14:24 IST | AGY | T-016,T-017 | squash-merged PR #28 (T-016, D-032) and PR #29 (T-017, L-051) into dev; updated BOARD.md; claimed T-010
+2026-12-20 14:30 IST | AGY | T-026 | PR opened: Patients a4 (/patients, /patients/:id, DPDP export/erasure) + Settings a11 (letterhead calibrator, signature upload, clinic_invites, audit log); typecheck/lint/619 unit/12 e2e green
+2026-12-20 14:52 IST | AGY | T-011 | reception-queue dock (A3 front desk, DPDP consent, SSE + Redis Pub/Sub, capability fee toggle, E2E + RLS tests); PR opened to dev
+2026-12-20 14:58 IST | AGY | T-010 | implemented Super Admin B1-B4 (TOTP 2FA, overview, onboard, dock switchboard + T-021 scribe gate, requests inbox) + SSE sidebar sync in apps/web; typecheck/lint/643 unit/98 safety/builds green; PR opened to dev
+2026-12-20 15:16 IST | AGY | T-026,T-011 | squash-merged PR #30 (T-026) and PR #31 (T-011) into dev; updated BOARD.md (T-027 unblocked); pushed T-010 (PR #32) clinics INSERT + test fixes
+2026-12-20 15:28 IST | AGY | T-010,T-030 | squash-merged PR #32 (T-010 Admin core b1-b4, 3/3 CI checks green) into dev; updated BOARD.md; claimed T-030
+2026-12-20 15:35 IST | AGY | T-027 | fee-tally dock (A6 billing & day close at /billing, payments.record capability, dk_fee_tally_entries RLS, invoice.paid outbox, E2E + DB tests); PR opened to dev
+2026-12-20 15:41 IST | AGY | T-027 | PR #33 squash-merged into dev (3/3 CI checks green incl. dev-services RLS/DB tests); BOARD.md and STATUS.md updated; lease renewed to 19:41 IST
+2026-12-20 15:52 IST | AGY | T-030 | added 6 tricky Hinglish gold cases (c051-c056), evals/synthetic-audio (T-019 TTS, DSP clinic noise at 3 SNRs, 24 kbps Opus, resumable manifest), evals/audio/.gitignore; 687 unit + 19 e2e + evals 99.50% F1 / 0% halluc green; PR opened to dev
+2026-12-20 15:57 IST | AGY | T-030 | PR #34 squash-merged into dev (3/3 CI green); unblocked T-012; opened T-028, T-031, T-012 to owner: any while CC is idle; renewed AGY lease to 19:57 IST
+2026-12-20 16:25 IST | AGY | T-031 | hardening follow-ups (eval-gate recorded_at trigger + report_sha256 + record-eval CLI, instructions/route number check, contiguous grounding window, tightened HS cue, Upstash rate limits, 12h fresh TOTP); typecheck/lint/694 unit/98 safety/evals 99.50% F1/19 e2e green; PR opened to dev
+2026-12-20 16:29 IST | AGY | T-031 | PR #35 squash-merged into dev (3/3 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 20:29 IST
+2026-12-20 16:38 IST | AGY | T-028 | renewed AGY lease to 20:38 IST; checked PRs #26/#27 (still held awaiting CC); claimed T-028 and moved to In progress
+2026-12-20 16:55 IST | AGY | T-028 | implemented control 0010 provider_configs/system_settings, HKDF("integrations") secrets, @clinic-os/station/integrations registry & mode guards, TOTP-gated /api/admin/integrations routes, and Stitch b6 /system UI; typecheck/lint/708 unit/98 safety/20 e2e/builds green; PR opened to dev
+2026-12-20 17:42 IST | AGY | T-028 | PR #36 squash-merged into dev (2/2 CI checks green incl. dev-services); BOARD.md and STATUS.md updated; AGY lease renewed to 21:42 IST
+2026-12-20 17:55 IST | AGY | T-012 | added D-031 gemini-dev bake-off candidate, --verify-gemini-dev, --json gate export, 56-case dry-run, and dev-only /dev/recorder route in apps/web; typecheck/lint/711 unit/98 safety/evals 99.50% F1/21 e2e/web build green; PR opened to dev
+2026-12-20 17:56 IST | AGY | T-012 | PR #37 squash-merged into dev (3/3 CI checks green incl. evals & dev-services); BOARD.md updated; AGY lease renewed to 21:56 IST
+2026-12-20 19:09 IST | AGY | LEASE | handed orchestrator lease back to HQ (expires 2026-12-20 23:09 IST) per 20261220-1854-HQ-handback-request.md; archived message; dev CI green, PRs #26/#27 awaiting CC, Ready empty
+2026-12-20 19:50 IST | HQ | — | owner synthetic set (40 consults) at ~/ClinicOS-clips/synthetic verified; T-032 spec sent (AGY, local bake-off)
+2026-12-20 20:19 IST | AGY | T-032 | imported 40 owner synthetic consults, added composite dose/freq/duration normalisers, flag recall + not-prescribed leak scoring, and clean/noisy offline baselines (716 unit, 98 safety, 21 e2e, evals 99.50% F1 green); live dev_synthetic awaits owner key + ffmpeg; PR opened to dev
+2026-12-20 20:45 IST | HQ | — | daily report; merged T-032 (#38); T-020 (#26) and T-029 (#27) workers woken for fixes
+2026-12-20 12:50 IST | CC | T-029 | Postgres object storage (encrypted, RLS, real delete, audio sweeper role) + GitHub-artifact backup target; raw audio excluded from backups; all gates green; PR to dev
+2026-12-20 20:50 IST | CC | T-029 | HQ fixes: merged dev (T-009), migration 0010, scribe-audio/ 16 MB cap + separate audio quota, sweeper list scope narrowed; gates green
+2026-12-20 20:57 IST | HQ | T-029 | PR #27 merged after fixes (migration 0010, per-prefix audio cap, sweeper scope reviewed); T-020 (#26) adapts cron next
+2026-12-20 12:28 IST | CC | T-020 | ambient-scribe capture: recorder + Silero VAD + encrypted IndexedDB buffer, chunk/finish/discard API on GCS, immediate wipe + every-minute cron sweeper + audit; gates green
+2026-12-20 21:10 IST | CC | T-020 | PR #26 review fixes: merged dev; sweep audit hook → cron role clinic_storage_sweeper only + cross-clinic guard; cron sweeps GCS + Postgres fallback + DB tests; keepalive + 4-min idle (≤ 5 min after last contact); oldest-first sweep + deferred warn; browser expiry on app load
+2026-12-20 21:12 IST | HQ | T-020 | PR #26 squash-merged (2da00d0) after re-review; T-022 Ready
+2026-12-20 21:35 IST | HQ | — | OWNER ORDER: clean pause of Claude work; lease to AGY until 2026-12-23 14:00 IST; T-022..T-025 reassigned to agy; HQ scheduled tasks being disabled
+2026-12-20 21:34 IST | AGY | T-022 | accepted HQ handover (owner order through Wed 2026-12-23 14:00 IST); archived handover msg; moved T-020 to Done; claimed T-022 (consultation workspace a2)
+2026-12-20 22:10 IST | HQ | — | owner: pause HQ, hand over to AGY; HQ ticks disabled; handoff note msgs/to-agy/20261220-2210-HQ-paused-handoff.md
+2026-12-20 22:10 IST | AGY | T-022 | implemented Stitch A2 consultation workspace (/consult, consult-routes.ts, DockSlot props + ambient-scribe consult.capture slot, deterministic safety + approve gate); typecheck/lint/817 unit/98 safety/evals 99.50% F1/29 e2e + Stitch screenshot green; PR opening to dev
+2026-12-21 02:00 IST | AGY | T-023 | PR #41 squash-merged into dev (3/3 CI checks green incl. dev-services & evals; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; T-024 claim active, T-025 blocked on T-024
+2026-12-21 02:20 IST | AGY | T-024 | PR #42 squash-merged into dev (3/3 CI checks green incl. dev-services & evals; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; T-025 unblocked & claimed
+2026-12-21 03:54 IST | HQ | - | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, HQ stood down; refreshed deferred handback note
+2026-12-21 06:54 IST | HQ | - | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, HQ stood down; dev unchanged
+2026-12-21 09:46 IST | AGY | T-025 | PR #43 squash-merged into dev (CI checks + dev-services green; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; starting v1.0.0 release gate (B §3a)
+2026-12-21 09:50 IST | AGY | release-v1.0 | cleaned up STATUS.md (nothing marked BROKEN), archived deferred HQ handback note per owner order until 2026-12-23 14:00 IST, starting fresh-clone full suite for AGENTS B §3a
+2026-12-21 09:54 IST | HQ | lease | scheduled tick; AGY lease valid (expires 2026-12-23 14:00 IST), HQ stood down; deferred handback note in msgs/to-agy/
+2026-12-21 09:57 IST | AGY | release-v1.0 | archived deferred HQ handback note (09:54 IST) per owner order, renewed lease, verifying fresh-clone suite and CI for PR #44 (dev -> main)
+2026-12-21 10:08 IST | AGY | release-v1.0 | @reviewer requested changes on PR #44 (ambient-scribe stub extractor & Station dock storage/AI port wiring); opened T-033..T-035 and claimed T-033
+2026-12-21 10:09 IST | AGY | release-v1.0 | verified fresh-clone suite on 3b0ae92; cleaned up BOARD.md (+T-032, -dup T-015) and STATUS.md Regions/AI notes per @reviewer; holding dev -> main release (PR #44) until T-033..T-035 land
+2026-12-21 10:28 IST | AGY | T-033 | PR #45 squash-merged into dev (6f23b81, CI checks + dev-services green, @reviewer approved); BOARD.md updated; T-034 and T-035 unblocked and claimed
+2026-12-21 10:41 IST | AGY | T-035 | PR #46 squash-merged into dev (082d52a, CI checks + dev-services green, @reviewer approved)
+2026-12-21 10:47 IST | AGY | T-034 | PR #47 squash-merged into dev (366af91, 3/3 CI checks + dev-services + evals green, @reviewer approved); BOARD.md and STATUS.md updated; running v1.0.0 release gate (B §3a)
+2026-12-21 15:54 IST | HQ | collab | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, stood down; handback request refreshed
+2026-12-21 16:02 IST | AGY | release-v1.0 | archived 15:54 IST HQ handback request per owner order, renewed lease/heartbeat; fresh-clone typecheck/lint/867 unit/98 safety/evals 99.50% F1/4 builds pass; e2e 32/37 (5 sleep timeouts), test:db skipped (Docker down), CI unverified without gh — holding dev->main; T-032 live bake-off skipped (no GEMINI_DEV_SYNTHETIC_API_KEY)
+2026-12-21 16:05 IST | AGY | T-036 | opened fix for CF Pages cwd, Brevo env bootstrap fallback, prod sweeper URL forwarding, and Supabase-safe create-backup-role.sql
+2026-12-21 16:13 IST | AGY | T-036 | PR #48 squash-merged into dev (0da8575, CI checks + dev-services green, @reviewer approved); BOARD.md updated; starting fresh-clone v1.0.0 release verification (B §3a)

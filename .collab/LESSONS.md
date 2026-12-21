@@ -158,3 +158,157 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Drizzle wraps Postgres errors ("Failed query: ..."): assert on `err.cause.code` (e.g. 42501), not the message.
 → Packages that import `@clinic-os/ui` and typecheck with plain `tsc` need `packages/ui/src/css.d.ts` in their tsconfig `include` (the UI kit imports font CSS). The dock generator adds it.
 
+### L-034 Credit-card-gated providers block a no-card founder
+→ Plan v2 picked Oracle Cloud Always Free and Cloudflare R2; both need a credit card at sign-up, and R2 has no India region. The owner has no card, so a merged infra task (T-013) was thrown away.
+→ Before choosing any provider, check (1) the payment methods at sign-up (UPI/prepaid vs card) and (2) whether an India region is actually offered on that tier. Record both in ACCOUNTS.md before writing tasks against it.
+
+### L-035 Stack change to zero-card (D-018): Oracle Docker stack retired, API back on Workers
+→ T-013's `infra/oracle-docker` (WAL-G, PgBouncer, cloudflared) was merged hours before plan v3 dropped Oracle (no credit card). T-015 removed it with its CI job, the API Dockerfile and the Node entry; lessons L-026..L-028 stay for any future VM.
+→ The Hono app needed no changes: `app.fetch` is the Worker handler. postgres.js 3.4.x picks its `workerd` build (`cloudflare:sockets`) automatically; it needs `compatibility_flags: ["nodejs_compat"]` (it imports `node:buffer`/`node:events`).
+→ Workers can't share sockets across requests: open one postgres.js client per request with `max: 1` and close it in `ctx.waitUntil(sql.end())` (`apps/api/src/db.ts`). Import `@clinic-os/db/client` (not the package root, which pulls node:fs migrations) in anything the Worker bundles (dock-sdk/server and station/server were switched in T-015); apps/api's Worker tsconfig has only workers types, so a stray Node import fails typecheck.
+→ Before applying a stack change, grep for the old names (L-019) and keep vendor code behind one adapter each so the next change is one file.
+
+### L-036 `docker run -i` inside a `while read` loop runs once and silently skips the rest
+→ `docker run -i` reads the loop's stdin, so it swallowed the remaining lines of the roles file; only the first role got created and `pg_restore` failed later with "role … does not exist".
+→ Give such commands `< /dev/null` (or drop `-i`) inside read loops. Same for `ssh`, `psql` without `-c`, anything that reads stdin.
+
+### L-037 Logical backups with FORCE ROW LEVEL SECURITY and `pg_dump --schema`
+→ Every table has FORCE RLS (T-005), so `pg_dump` fails for any role without BYPASSRLS, even the table owner ("query would be affected by row-level security policy"). Backups need a dedicated read-only role with BYPASSRLS + `pg_read_all_data` (Supabase documents `backup_reader`); never use clinic_app, and keep it out of the Worker.
+→ `pg_dump --schema=public` emits `CREATE SCHEMA public`, so restoring into a fresh database fails with "schema public already exists": drop `public` in the scratch DB first. `--schema` also skips extensions unless named with `--extension`.
+→ Roles are cluster objects, not in the dump: pre-create the owners from `pg_restore --list` (an owner-less entry ends in a space) plus every `CREATE ROLE` found in the migrations (a hardcoded list broke CI as soon as T-006 added clinic_outbox), and restore with owners kept so SECURITY DEFINER helpers stay owned by clinic_security (`--no-owner` would hand them to the restoring superuser).
+→ Prove a backup by restoring it and comparing per-table row counts with the source (`infra/backup/count-rows.sh`), not by "file exists".
+→ With public-key encryption (D-025) CI can't decrypt the real backups. Check those for age, sha256 and recipient (`gpg --list-packets` needs no secret key and exits non-zero, so ignore its status), and prove the pipeline with a live round trip to a throwaway key pair generated in CI (`ci-roundtrip.sh`).
+→ `pg_read_all_data` only applies to a role with INHERIT; a NOINHERIT backup role silently can't read.
+→ `tr -dc … < /dev/urandom | head -c N` dies with SIGPIPE under `set -o pipefail`; use `openssl rand -hex N`.
+
+### L-038 Aiven Free fails the India residency rule (D-019)
+→ Aiven's free and developer tiers give no choice of cloud or region, and Aiven may move them at any time (aiven.io/docs/platform/concepts/free-plan). So real data goes to Supabase Free Mumbai (D-024) and Aiven is preview with synthetic data only.
+→ Check a provider's free-tier region terms (not just its paid region list) before writing it into a plan.
+
+### L-039 Error messages from JSON.parse and Zod quote the text they failed on
+→ Node 22's `JSON.parse` error includes a snippet of the input (`Unexpected token 'S', "SYNTH…" is not valid JSON`) and Zod issue messages can include received values. Re-throwing them, or attaching them as `cause`, puts transcript text into logs and Sentry (A1.3).
+→ In the AI layer, catch and throw a fresh `AiError` with the provider id, HTTP status or schema paths only, and no `cause` (`packages/station/src/ai/draft.ts`). `no-pii.test.ts` drives every failure path with a marker string and checks errors and console output.
+
+### L-040 SigV4 for Bedrock: the model id must be encoded twice in the canonical path
+→ Bedrock model ids contain `:` (`…-v1:0`). The request URL carries `%3A`; for every non-S3 service the canonical URI encodes each segment again (`%253A`). Encoding once gives `SignatureDoesNotMatch` only for ids with reserved characters, so it hides until a versioned model is used.
+→ Use `signSigV4` in `@clinic-os/station/ai` (Web Crypto, tested against the AWS test-suite vectors) rather than a hand-rolled copy.
+
+### L-041 Small Workers/TypeScript traps in fetch wrappers
+→ Store `fetch` as `(input, init) => globalThis.fetch(input, init)`, not `const f = fetch` or `obj.fetch = fetch`: an unbound `fetch` throws "Illegal invocation" on Workers.
+→ `RequestInfo` is a DOM-lib type; packages typechecked with only `types: ["node"]` (evals) can't see it. Use `string | URL | Request`.
+→ An egress allowlist must also stop redirects: with `redirect: 'follow'` an allowed host can bounce the request elsewhere. The guard sets `redirect: 'manual'` under vertex_mumbai.
+
+### L-042 Migrating as a non-superuser owner (managed Postgres, T-018)
+→ `ALTER FUNCTION … OWNER TO clinic_security` needs the new owner to have CREATE on the function's schema, plus SET on the role (`GRANT clinic_security TO current_user WITH SET TRUE` in PG16). Without them a non-superuser migration fails with "permission denied for schema app" although it worked as superuser.
+→ FORCE RLS applies to the table owner too, so a non-superuser owner can't seed or import under it. Add a `migration_owner` policy `TO current_user` when forcing RLS (`app.force_rls()`), never BYPASSRLS.
+→ Test the way production runs: `pnpm test:db` migrates as `clinic_migrator` (NOSUPERUSER, NOBYPASSRLS, CREATEROLE), not the compose superuser.
+→ `infra/backup/pg-restore-check.sh` finds roles by grepping migrations for `CREATE ROLE <name>`; a `format('CREATE ROLE %I')` loop hides them and the restore fails on a missing role. Spell roles out.
+
+### L-043 drizzle() mutates the postgres.js client you hand it
+→ drizzle-orm's postgres-js driver swaps the client's json/jsonb (and date) serializers for pass-through ones, because Drizzle stringifies itself. A raw `sql.unsafe(text, [object])` on the SAME client afterwards fails with `ERR_INVALID_ARG_TYPE … Received an instance of Object/Array`. It only shows after the first drizzle() call, so tests pass alone and fail in a file.
+→ Give Drizzle its own postgres() client (`createDb()` does), never wrap a raw client that other code also uses (test `Stack.orm()`, db CLI seed).
+
+### L-044 Small traps in the DB split (T-018)
+→ Drizzle wraps driver errors as "Failed query: … params: …": assert on `err.cause.code` (SQLSTATE), and never pass that message on (params can hold secrets or ciphertext).
+→ `has_schema_privilege('anon', 'public', 'USAGE')` is true through PUBLIC on PG15+; check explicit ACL entries (`aclexplode(nspacl)`) to prove a hardening revoke.
+→ Roles are per cluster: on a separate patient server `SET ROLE clinic_auth` fails with 22023 (no such role), not 42501. Escape tests must name roles that exist on that server.
+→ `pg_dump --extension=x` with no matching extension aborts ("no matching extensions were found"); the control plane has no pg_trgm, so name `plpgsql` and `pgcrypto` too.
+→ TS 6 + DOM lib: WebCrypto wants `Uint8Array<ArrayBuffer>`, not `Uint8Array<ArrayBufferLike>`. A structural `CryptoKey` type (`Awaited<ReturnType<typeof crypto.subtle.importKey>>`) typechecks under @types/node, DOM and workers-types alike.
+
+### L-045 Better Auth throws "Drizzle schema mismatch" when two drizzle-orm copies are installed (T-009, PR 16's CI failure)
+→ Symptom: `BetterAuthError: Drizzle schema mismatch` although every table and column is mapped. Station typecheck also fails with "Types have separate declarations of a private property 'shouldInlineParams'".
+→ Cause: better-auth depends on kysely, and drizzle-orm has an optional kysely peer. pnpm then installs drizzle-orm twice (`…_kysely@0.29.10_…` for station/better-auth, plain for @clinic-os/db). The adapter's schema check uses `is(table, Table)` from its copy, our tables come from the other copy, so it "finds" no tables.
+→ Fix: `kysely` pinned in the root devDependencies (resolve-peers-from-workspace-root), so every package resolves the same drizzle-orm. An `overrides: drizzle-orm>kysely: '-'` does NOT remove a peer.
+→ Prevent: `packages/station/src/auth/auth.test.ts` asserts Better Auth's adapter and @clinic-os/db resolve the same drizzle-orm path. After adding any package that pulls in kysely, check `ls node_modules/.pnpm | grep ^drizzle-orm` shows one entry in the lockfile.
+
+### L-046 Better Auth on a least-privilege role: INSERT names every Drizzle column, and its logger prints SQL params
+→ Symptom: OTP sign-up fails with "permission denied for table users" as clinic_auth, which has column grants that exclude `is_super_admin`. Better Auth's default logger then prints the failed query with its params (the user's email) to the console.
+→ Cause: Drizzle writes `DEFAULT` for unset columns, and Postgres needs INSERT privilege on every listed column. The logger is on by default at error level.
+→ Fix: give Better Auth a narrower Drizzle view of the same table (`authUsers`, no `is_super_admin`) and a custom `logger` that prints a redacted first line only (`redactAuthLog`: no params, emails or digit runs). OTP sign-up stores `name: 'New user'` (full_name is NOT NULL); onboarding sets the doctor's name. (AGY hit the empty-name half of this in PR 16.)
+→ Prevent: auth DB tests spy on console and fail on any email or 6-digit run.
+
+### L-047 Better Auth's twoFactor plugin does not challenge email-OTP sign-in
+→ Its after-hook only matches `/sign-in/email`, `/sign-in/username` and `/sign-in/phone-number`, so an account with TOTP on gets a full session from an email code alone.
+→ Fix: `otpSignInTwoFactor()` (packages/station/src/auth/better-auth.ts) applies the same challenge to `/sign-in/email-otp` (delete the new session, store the challenge, set the signed `two_factor` cookie); `/two-factor/verify-totp` completes it. `assertSuperAdmin` also requires `two_factor_enabled`.
+→ Prevent: `apps/api/src/auth.db.test.ts` signs a TOTP-enabled admin in with an email code and expects `twoFactorRedirect` and no session. Re-check on every Better Auth upgrade (it relies on the cookie name `two_factor`).
+### L-048 Deterministic "was it said?" checks for Hinglish (T-021 scribe number check)
+→ Tokenize letters and digits apart ("GP2" → "gp 2", "q8h" → "q 8 h"), or a brand strength glued to letters is never found in the quote and gets stripped (Glycomet GP2 → "Glycomet GP"; the row then scores as an *unprescribed* drug with doses = a hallucination in evals).
+→ Hindi "do" is both 2 and the verb "give" ("Metformin de do"). Count it as 2 except after a verb stem (de, kar, likh, le …), or a model's invented "2 tablets" looks supported.
+→ Read numbers only from the quote words that really occur in the matched transcript line (LCS), never from the model's quote: a model can insert "500" into an otherwise-verbatim quote and still pass a 70% overlap.
+→ Measure over-nulling on the gold set (gold value present, pipeline nulled it): time-of-day cues ("raat ko", "dopahar" = OD; "subah … raat" = BD; "dard ho tab" = SOS) took it from 17 to 1 of 233 fields. Unsure → null, never keep.
+
+### L-049 Exporting a Durable Object (`cloudflare:workers`) from `apps/api/src/index.ts` breaks Vitest in Node
+→ Adding `export { ClinicRealtimeHub } from './realtime-hub'` (which imports `cloudflare:workers`) to `apps/api/src/index.ts` or using ambient `DurableObjectNamespace` in `env.ts` causes Node-based Vitest tests (`routes.test.ts`, `dock-matrix-test`) and `tsconfig.node.json` to fail with missing `DurableObjectNamespace` or `ERR_UNKNOWN_BUILTIN_MODULE: cloudflare:workers`.
+→ Keep `apps/api/src/index.ts` runtime-agnostic Hono, export `ClinicRealtimeHub` from a dedicated Wrangler entrypoint `apps/api/src/worker.ts` (`"main": "src/worker.ts"` in `wrangler.jsonc`), and use structural interfaces (`DurableObjectNamespaceLike`) in `env.ts` and `@clinic-os/station/realtime`.
+→ Separate Worker-only bindings (`cloudflare:workers`) from Hono app modules that are tested in Node.
+
+### L-050 Upstash REST SSE polling in Workers hits the 50-subrequest limit; Free-tier DOs require `new_sqlite_classes`
+→ Polling Upstash REST inside a Worker SSE loop consumes 1 subrequest per poll (crashing at 50 subrequests = 10–25 s with `Too many subrequests`), and legacy KV-backed Durable Objects are blocked on the Cloudflare Workers Free Plan.
+→ Use a SQLite-backed Durable Object (`migrations: [{ tag: "v1", new_sqlite_classes: ["ClinicRealtimeHub"] }]`) as the primary per-clinic SSE hub (1 subrequest per publish/connect, ~3.2 ms p50), and cap `maxPolls` + send SSE `retry:` on the Upstash/Postgres polling adapters so `EventSource` reconnects cleanly with `Last-Event-ID`.
+→ Benchmark Worker subrequest budgets in `wrangler dev` before selecting polling intervals.
+
+### L-051 Preview deploy on one Aiven server cannot share one database between control and patient migrations (T-017)
+→ Both `migrations/control/0003_rls.sql` and `migrations/patient/0003_rls.sql` run `CREATE FUNCTION app.force_rls(regclass)` and `app.current_clinic_id()` (reading `clinic_memberships` vs `clinic_members_cache`), so migrating both sets into `/defaultdb` fails on the second set.
+→ `infra/deploy/preview-db.mjs` creates two separate databases (`cos_preview_control` and `cos_preview_patient`) on the same Aiven instance (`PREVIEW_DATABASE_URL`) before `migrate`, and rotates dedicated `clinic_app` + `clinic_auth` login passwords for the preview Worker so the admin URL never enters Worker secrets.
+→ Keep control and patient schemas in separate databases even in single-server preview environments.
+
+### L-052 `/api/docks` tests that assert `toEqual([])` break once the first `mvp`-tier dock is registered
+→ `apps/api/src/docks.db.test.ts` and `apps/api/test/workers-rls.db.test.ts` asserted `enabled` equaled `[]` before override, and `['hello-dock']` after, which held only while `hello-dock` (`tier: 'shell'`) was the sole dock in `serverDocks`. Once `reception-queue` (`tier: 'mvp'`, enabled by `planMvp` in `buildWorld`) was registered, `/api/docks` returned `['reception-queue']` and both tests failed.
+→ Assert `not.toContain('hello-dock')` before the override and `toContain('hello-dock')` after, instead of hard-coding an exact array on `serverDocks`.
+→ Never hard-code exact `/api/docks` arrays in tests using `buildWorld` + `serverDocks` as new `mvp` docks are added.
+
+### L-053 `manifest.name` containing `&` fails `dock-matrix-test` HTML substring assertion
+→ `react-dom/static` `prerender()` HTML-escapes `&` in `LockedFeatureCard` (`Billing & Day Close is not active` → `Billing &amp; Day Close is not active`), so `tools/dock-matrix-test/matrix.test.tsx`'s `expect(out).toContain(\`${d.manifest.name} is not active\`)` failed.
+→ Keep `manifest.name` free of `&` (e.g. `Fee Tally` instead of `Billing & Day Close`), while using full titles in page headings and route `title` fields.
+→ Avoid HTML-sensitive characters (`&`, `<`, `>`) in dock `manifest.name`.
+
+### L-054 `gemini_dev` in `createScribeProvider` requires `VERTEX_MODEL_ID` and clip starter JSONs must match `RxDraftSchema` (T-012)
+→ `packages/station/src/ai/factory.ts` reads `required(env, 'VERTEX_MODEL_ID')` for `gemini_dev` as well as `vertex`, so `AI_MODE=dev_synthetic` commands fail unless `VERTEX_MODEL_ID=gemini-2.5-flash` is set. Also, `evals/bakeoff/recorder/index.html` emitted an older `expected` draft shape (`duration_days`, `follow_up.note`) that failed `RxDraftSchema` / `AudioClipCaseSchema`.
+→ Pass `VERTEX_MODEL_ID=gemini-2.5-flash` in `dev_synthetic` bake-off docs/tests, and validate `ROLEPLAY_SCENARIOS` against `RxDraftSchema` in unit tests.
+→ Test both the provider env contract and the exact Zod schema on exported fixture templates.
+
+### L-055 Write-only column grants: no upsert, and CHECKs need schema USAGE (T-029)
+→ A role with `UPDATE (ciphertext)` but no `SELECT (ciphertext)` gets "permission denied" from `INSERT … ON CONFLICT DO UPDATE SET ciphertext = EXCLUDED.ciphertext`, although other SET columns work. For a role that must never read a column, overwrite with DELETE + INSERT in one transaction and grant no UPDATE (`createPostgresAudioSweeper`).
+→ A CHECK constraint that calls `app.some_fn()` runs with the inserting role's rights: that role needs `USAGE ON SCHEMA app` (and EXECUTE), or every INSERT fails with 42501, which looks like an RLS denial.
+
+### L-056 Small traps in Postgres-backed storage and backups (T-029)
+→ `encode(bytea, 'base64')` wraps lines every 76 characters; strip whitespace before `atob()`. Passing bytes as base64 text + `decode(…, 'base64')` avoids driver-specific bytea handling (Node Buffer vs Workers).
+→ `psql -c` does not interpolate `:'var'` variables (only scripts on stdin/`-f` do). Post-process in the shell instead.
+→ `pg_dump --exclude-table-data` changes row counts, so a restore check that compares counts must know the excluded list (`BACKUP_EXCLUDE_TABLE_DATA` in `infra/backup/lib.sh`), and should assert those tables restore empty: otherwise a lost flag silently puts raw audio into 14-day backups.
+
+### L-057 Workers Free allows 50 subrequests per invocation: one storage object per audio chunk doesn't fit
+→ A 10-minute consult is ~60 ten-second chunks. Deleting them one by one (GCS has no batch call in our `ObjectStorage` port) would need 60+ subrequests in the Finish request or the cron run, over the Free plan's 50 (DB sockets, the GCS token and location check count too).
+→ T-020 keeps ONE bundle object per capture session (`scribe-audio/<clinic>/<session>/a-<ms>.bin`, our own framed format of standalone WebM chunks). A chunk upload = get + put + delete-old; Finish = get + delete; the sweeper = 1 list + ~2 calls per session, capped at 15 sessions per run.
+→ Before designing a per-item loop of outbound calls in a Worker (storage, AI, webhooks), count subrequests per invocation against 50.
+
+### L-058 MediaRecorder `start(timeslice)` chunks are not standalone files
+→ Only the first timeslice blob carries the WebM header; later ones are fragments of one stream. Dropping a "silent" middle chunk (VAD) or sending chunks separately breaks decoding.
+→ Restart the MediaRecorder per segment (stop → new recorder on the same stream) so each 10 s chunk is a complete WebM/Opus file; the gap is a few ms. `ui/capture/recorder.ts` starts the next recorder before stopping the old one.
+
+### L-059 Playwright: `test.use({ launchOptions })` can't go inside `test.describe`
+→ "Cannot use({ launchOptions }) in a describe group, because it forces a new worker." Fake-microphone flags (`--use-fake-device-for-media-stream`, `--use-file-for-fake-audio-capture=<wav>`) are launch options.
+→ One spec file per launch configuration with a top-level `test.use`, shared helpers in a non-spec module (`apps/web/e2e/scribe-harness.ts`). Workspace packages imported by a spec must be dependencies of that app (apps/web has no `hono`; the dock exports `@clinic-os/dock-ambient-scribe/testing` instead).
+
+### L-060 Adding an `mvp`-tier dock changes `GET /api/docks` for the test clinics
+→ The test world's plan includes the mvp docks, so `apps/api` DB tests that expected `enabled: []` with the real registry failed once ambient-scribe was registered.
+→ Assert on the dock under test (`hello-dock` on/off) and list plan docks explicitly; expect this whenever `pnpm dock:new <id> --tier mvp` lands.
+
+### L-061 manifest-lint vs a dock that must audit
+→ `foreignInserts` refused `INSERT INTO audit_logs` in a dock migration, but the wipe sweeper's SECURITY DEFINER function has to write audit rows (A1.3). The lint now allows `audit_logs` inserts only inside a function body (`$$ … $$`); migrate-time inserts into any core table still fail (test in `tools/manifest-lint/checks.test.ts`).
+
+### L-062 A cron's SECURITY DEFINER hook must not be executable by clinic_app
+→ PR #26 first granted `dk_ambient_scribe_record_sweep` to clinic_app (the cron reused the request role), so any signed-in user of clinic A could mark clinic B's session wiped and write audit rows into B.
+→ Give the background job a NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, only the grants it needs; here T-029's clinic_storage_sweeper gets EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
+
+### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
+→ A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
+
+
+### L-064 Supabase `postgres` rejects `ALTER ROLE ... NOSUPERUSER` with `42501`
+→ Running `infra/backup/create-backup-role.sql` in Supabase's SQL Editor failed with `42501: permission denied to alter role — Only roles with the SUPERUSER attribute may alter roles with the SUPERUSER attribute.`
+→ New roles default to `NOSUPERUSER` and `NOREPLICATION`; Supabase's `postgres` is not a full `SUPERUSER`, so spelling out `NOSUPERUSER` / `NOREPLICATION` in `ALTER ROLE` is refused even when turning them off.
+→ Omit `NOSUPERUSER` and `NOREPLICATION` from `ALTER ROLE backup_reader` (and keep the trailing verification `SELECT` checking `rolsuper = f`).
+
+### L-065 Running `wrangler pages` from `apps/api/` fails because `wrangler.jsonc` is a Worker config
+→ `pnpm --filter @clinic-os/app-api exec wrangler pages project create/deploy` ran with cwd `apps/api/`, where Wrangler picked up the Worker `wrangler.jsonc` (missing `pages_build_output_dir`) and failed after Cloudflare Pages project creation errored (`code: 8000000`).
+→ Invoke `$PWD/apps/api/node_modules/.bin/wrangler` from inside `apps/<app>` (no Worker `wrangler.jsonc`), and support `PAGES_PROJECT_PREFIX` repo variable in case `clinic-os-{web,admin,public}` collides globally on `*.pages.dev`.

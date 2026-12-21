@@ -63,6 +63,37 @@ describe('dock UI (port 2)', () => {
     expect(on).toContain('demo pane');
   });
 
+  it('forwards props to enabled slot fills and renders nothing when disabled', async () => {
+    const capture = vi.fn<DockLoader>(async () => ({
+      default: (props) => <p>{`capture:${String(props.encounterId ?? 'none')}`}</p>,
+    }));
+    const ui = defineDockUi(
+      { ...baseManifest, slots: ['consult.capture'] },
+      {
+        routes: { '/demo-dock': async () => ({ default: () => <p>demo</p> }) },
+        slots: { 'consult.capture': capture },
+        Locked: () => <p>locked</p>,
+        Skeleton: () => <p>skeleton</p>,
+      },
+    );
+
+    const off = await html(
+      <DockProvider docks={[ui]} enabled={[]}>
+        <DockSlot name="consult.capture" props={{ encounterId: 'enc-1' }} />
+      </DockProvider>,
+    );
+    expect(off).toBe('');
+    expect(capture).not.toHaveBeenCalled();
+
+    const on = await html(
+      <DockProvider docks={[ui]} enabled={['demo-dock']}>
+        <DockSlot name="consult.capture" props={{ encounterId: 'enc-1' }} />
+      </DockProvider>,
+    );
+    expect(on).toContain('capture:enc-1');
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
+
   it('unknown routes render the notFound fallback', async () => {
     const { ui } = makeUi();
     const out = await html(

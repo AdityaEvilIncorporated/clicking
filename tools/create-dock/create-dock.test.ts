@@ -23,6 +23,7 @@ const REQUIRED = [
   'ui/index.ts',
   'ui/Locked.tsx',
   'ui/Skeleton.tsx',
+  'db/catalog.sql',
   'db/migrations/0001_init.sql',
   'db/seed.sql',
   'tests/isolation.db.test.ts',
@@ -44,7 +45,9 @@ describe('pnpm dock:new', () => {
     const sql = readFileSync(path.join(dir, 'db/migrations/0001_init.sql'), 'utf8');
     expect(sql).toContain('CREATE TABLE dk_demo_notes_items');
     expect(sql).toContain('clinic_id   uuid NOT NULL');
-    expect(sql).toContain("SELECT app.enable_dock_rls('public.dk_demo_notes_items', 'demo-notes');");
+    expect(sql).toContain(
+      "SELECT app.enable_dock_rls('public.dk_demo_notes_items', 'demo-notes');",
+    );
     expect(readFileSync(path.join(dir, 'ui/Locked.tsx'), 'utf8')).toContain('LockedFeatureCard');
     expect(readFileSync(path.join(dir, 'ui/Skeleton.tsx'), 'utf8')).toContain('TableSkeleton');
     expect(readFileSync(path.join(dir, 'ui/index.ts'), 'utf8')).toContain(

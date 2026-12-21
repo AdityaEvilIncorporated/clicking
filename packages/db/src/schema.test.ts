@@ -9,7 +9,7 @@ import {
 } from '@clinic-os/schemas';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
-import { DB_PACKAGE, DEV_DATABASE_URL, POSTGRES_MAJOR } from './index';
+import { DB_PACKAGE, DEV_DATABASE_URL, DEV_PATIENT_DATABASE_URL, POSTGRES_MAJOR } from './index';
 import { isLoopbackUrl } from './dev';
 import {
   clinicMemberships,
@@ -72,9 +72,20 @@ describe('Drizzle tables match @clinic-os/schemas', () => {
       getTableConfig(table)
         .columns.map((c) => c.name)
         .filter((c) => !(c in zod.shape));
-    expect(extra(users, UserSchema).sort()).toEqual(['email_verified', 'image', 'updated_at']);
+    // two_factor_enabled: Better Auth twoFactor plugin (T-009), server-only.
+    expect(extra(users, UserSchema).sort()).toEqual([
+      'email_verified',
+      'image',
+      'two_factor_enabled',
+      'updated_at',
+    ]);
     expect(extra(patients, PatientSchema)).toEqual([]);
-    expect(extra(clinics, ClinicSchema)).toEqual([]);
+    // BYO patient DB routing (T-018): server-only, never part of the ClinicSchema contract.
+    expect(extra(clinics, ClinicSchema).sort()).toEqual([
+      'patient_db_region_note',
+      'patient_db_url_enc',
+      'patient_db_verified_at',
+    ]);
     expect(extra(encounters, EncounterSchema)).toEqual([]);
     expect(extra(prescriptions, PrescriptionSchema)).toEqual([]);
     expect(extra(consents, ConsentSchema)).toEqual([]);
@@ -91,6 +102,8 @@ describe('@clinic-os/db constants', () => {
   it('dev URL points at loopback only, and the loopback guard rejects remote hosts', () => {
     expect(DEV_DATABASE_URL).toMatch(/@127\.0\.0\.1:5432\//);
     expect(isLoopbackUrl(DEV_DATABASE_URL)).toBe(true);
+    expect(DEV_PATIENT_DATABASE_URL).toMatch(/@127\.0\.0\.1:5434\//);
+    expect(isLoopbackUrl(DEV_PATIENT_DATABASE_URL)).toBe(true);
     expect(isLoopbackUrl('postgres://u:p@localhost:5432/x')).toBe(true);
     expect(isLoopbackUrl('postgres://u:p@db.internal:5432/x')).toBe(false);
     expect(isLoopbackUrl('postgres://u:p@10.0.0.5:5432/x')).toBe(false);

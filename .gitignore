@@ -15,5 +15,12 @@ blob-report/
 .wrangler/
 .dev.vars
 evals-report.json
-# server-only API secrets (infra/oracle-docker, T-013)
-infra/oracle-docker/api.env
+# encrypted backup files from scripts/backup (never commit, even encrypted)
+*.dump
+*.dump.gpg
+# local synthetic audio clips for T-012 bake-off (never commit audio)
+evals/bakeoff/clips/*.webm
+evals/bakeoff/clips/*.ogg
+evals/bakeoff/clips/*.wav
+evals/bakeoff/clips/*.mp3
+evals/bakeoff/clips/*.m4a

@@ -1,4 +1,4 @@
-import { withClinic, type Db } from '@clinic-os/db';
+import { withClinic, type Db } from '@clinic-os/db/client';
 import { EntitlementSchema, type DockManifest, type Entitlement } from '@clinic-os/schemas';
 import { sql } from 'drizzle-orm';
 import { meterPeriodStart, type ClinicContext, type EntitlementSource } from '../entitlements';

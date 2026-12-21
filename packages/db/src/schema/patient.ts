@@ -1,0 +1,338 @@
+// Drizzle schema of a PATIENT database (D-024, T-018): the shared Mumbai patient DB and every BYO
+// one. The SQL in ../../migrations/patient is the source of truth; test/schema.db.test.ts fails on
+// drift. User ids are plain uuids here (the users table is in the control plane).
+import {
+  ConsentPurposeSchema,
+  EncounterStatusSchema,
+  EventTypeSchema,
+  LanguageSchema,
+  PrescriptionStatusSchema,
+  RoleSchema,
+  SexSchema,
+} from '@clinic-os/schemas';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  customType,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  primaryKey,
+  text,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import {
+  ALLERGY_GROUP_SOURCES,
+  createdAt,
+  DRUG_SCHEDULES,
+  DRUG_SOURCES,
+  id,
+  SALT_SOURCES,
+  tz,
+  updatedAt,
+  values,
+} from './shared';
+
+const clinicId = () =>
+  uuid('clinic_id')
+    .notNull()
+    .references(() => clinicMirror.clinic_id);
+
+// ───────────── Mirrors of control-plane decisions (patient 0002 / 0007) ─────────────
+
+export const clinicMirror = pgTable('clinic_mirror', {
+  clinic_id: uuid('clinic_id').primaryKey(),
+  version: bigint('version', { mode: 'number' }).notNull(),
+  snapshot_at: tz('snapshot_at').notNull(),
+  refresh_after: tz('refresh_after'),
+  synced_at: tz('synced_at').notNull().defaultNow(),
+});
+
+export const clinicDocksCache = pgTable(
+  'clinic_docks_cache',
+  {
+    clinic_id: clinicId(),
+    dock_id: text('dock_id').notNull(),
+    expires_at: tz('expires_at'),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.dock_id] })],
+);
+
+export const clinicMembersCache = pgTable(
+  'clinic_members_cache',
+  {
+    clinic_id: clinicId(),
+    user_id: uuid('user_id').notNull(),
+    role: text('role', { enum: values(RoleSchema.options) }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.user_id] })],
+);
+
+// ───────────── Patients and the consultation record ─────────────
+
+export const patients = pgTable('patients', {
+  id: id(),
+  clinic_id: clinicId(),
+  phone: text('phone').notNull(),
+  full_name: text('full_name').notNull(),
+  age_years: integer('age_years'),
+  sex: text('sex', { enum: values(SexSchema.options) }),
+  weight_kg: numeric('weight_kg', { precision: 5, scale: 2, mode: 'number' }),
+  abha_number: text('abha_number'),
+  allergies: jsonb('allergies').notNull().default([]),
+  created_at: createdAt(),
+});
+
+export const consents = pgTable('consents', {
+  id: id(),
+  clinic_id: clinicId(),
+  patient_id: uuid('patient_id').notNull(),
+  purpose: text('purpose', { enum: values(ConsentPurposeSchema.options) }).notNull(),
+  granted: boolean('granted').notNull(),
+  notice_version: text('notice_version').notNull(),
+  language: text('language', { enum: values(LanguageSchema.options) }).notNull(),
+  recorded_by: uuid('recorded_by').notNull(),
+  recorded_at: tz('recorded_at').notNull().defaultNow(),
+});
+
+export const encounters = pgTable('encounters', {
+  id: id(),
+  clinic_id: clinicId(),
+  patient_id: uuid('patient_id').notNull(),
+  doctor_id: uuid('doctor_id'),
+  token_number: integer('token_number').notNull(),
+  status: text('status', { enum: values(EncounterStatusSchema.options) }).notNull(),
+  queue_position: integer('queue_position'),
+  vitals: jsonb('vitals').notNull().default({}),
+  created_at: createdAt(),
+});
+
+export const prescriptions = pgTable('prescriptions', {
+  id: id(),
+  clinic_id: clinicId(),
+  encounter_id: uuid('encounter_id').notNull(),
+  version: integer('version').notNull(),
+  status: text('status', { enum: values(PrescriptionStatusSchema.options) }).notNull(),
+  structured_rx: jsonb('structured_rx').notNull(),
+  ai_draft_rx: jsonb('ai_draft_rx'),
+  edit_diff: jsonb('edit_diff'),
+  approved_at: tz('approved_at'),
+  approved_by: uuid('approved_by'),
+  created_at: createdAt(),
+});
+
+// ───────────── Drug master ─────────────
+
+/** One active ingredient of a brand, as stored in `drugs_master.ingredients` (0005). */
+export interface DrugIngredient {
+  salt: string;
+  strength_mg: number | null;
+}
+
+export const salts = pgTable('salts', {
+  id: id(),
+  name: text('name').notNull().unique(),
+  cdci_code: text('cdci_code').unique(),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
+  source: text('source', { enum: SALT_SOURCES }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const allergyGroups = pgTable('allergy_groups', {
+  allergen: text('allergen').primaryKey(),
+  covers: text('covers').array().notNull(),
+  source: text('source', { enum: ALLERGY_GROUP_SOURCES }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const drugsMaster = pgTable('drugs_master', {
+  id: id(),
+  clinic_id: uuid('clinic_id').references(() => clinicMirror.clinic_id),
+  brand_name: text('brand_name').notNull(),
+  /** Display string, e.g. `amoxicillin + clavulanic acid`. The checks use `ingredients`. */
+  generic_salt: text('generic_salt').notNull(),
+  strength: text('strength'),
+  dosage_form: text('dosage_form'),
+  manufacturer: text('manufacturer'),
+  /** NULL = not scheduled (OTC). */
+  schedule: text('schedule', { enum: DRUG_SCHEDULES }),
+  source: text('source', { enum: DRUG_SOURCES }).notNull(),
+  ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull().default([]),
+  drug_classes: text('drug_classes')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
+  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const aliasPhonetics = pgTable('alias_phonetics', {
+  id: id(),
+  drug_id: uuid('drug_id')
+    .notNull()
+    .references(() => drugsMaster.id, { onDelete: 'cascade' }),
+  alias: text('alias').notNull(),
+  /** Must equal `app.drug_phonetic(alias)` (CHECK). */
+  dmetaphone: text('dmetaphone').notNull(),
+  alias_key: text('alias_key').generatedAlwaysAs(sql`app.drug_key(alias)`),
+  created_at: createdAt(),
+});
+
+export const doctorFormulary = pgTable('doctor_formulary', {
+  id: id(),
+  clinic_id: clinicId(),
+  doctor_id: uuid('doctor_id').notNull(),
+  drug_id: uuid('drug_id')
+    .notNull()
+    .references(() => drugsMaster.id, { onDelete: 'cascade' }),
+  use_count: integer('use_count').notNull().default(0),
+  last_used_at: tz('last_used_at'),
+  created_at: createdAt(),
+});
+
+// ───────────── Ports ─────────────
+
+export const eventOutbox = pgTable('event_outbox', {
+  id: id(),
+  clinic_id: clinicId(),
+  type: text('type', { enum: values(EventTypeSchema.options) }).notNull(),
+  idempotency_key: text('idempotency_key').notNull(),
+  payload: jsonb('payload').notNull(),
+  version: integer('version').notNull().default(1),
+  occurred_at: tz('occurred_at').notNull().defaultNow(),
+  published_at: tz('published_at'),
+  attempts: integer('attempts').notNull().default(0),
+  last_error: text('last_error'),
+  next_attempt_at: tz('next_attempt_at').notNull().defaultNow(),
+});
+
+export const auditLogs = pgTable('audit_logs', {
+  id: id(),
+  clinic_id: uuid('clinic_id').references(() => clinicMirror.clinic_id),
+  actor_user_id: uuid('actor_user_id'),
+  action: text('action').notNull(),
+  entity_type: text('entity_type').notNull(),
+  entity_id: uuid('entity_id'),
+  metadata: jsonb('metadata').notNull().default({}),
+  occurred_at: tz('occurred_at').notNull().defaultNow(),
+});
+
+// ───────────── Clinic settings (patient 0009, T-009) ─────────────
+
+export const PRACTICE_TYPES = ['solo', 'polyclinic', 'specialty'] as const;
+
+export interface LetterheadSettings {
+  mode: 'blank' | 'preprinted';
+  paper_size: 'A4' | 'A5';
+  top_margin_mm: number;
+  bottom_margin_mm: number;
+  left_margin_mm?: number;
+}
+
+export const clinicSettings = pgTable('clinic_settings', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinicMirror.clinic_id),
+  practice_type: text('practice_type', { enum: PRACTICE_TYPES }).notNull().default('solo'),
+  phone: text('phone'),
+  letterhead: jsonb('letterhead')
+    .$type<LetterheadSettings>()
+    .notNull()
+    .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  owner_doctor_profile: jsonb('owner_doctor_profile'),
+  updated_at: updatedAt(),
+});
+
+// ───────────── Object storage (patient 0010, T-029) ─────────────
+// AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
+// adapter, never these tables directly: it encrypts, checks the key rules and enforces the caps.
+
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => 'bytea',
+});
+
+const storageColumns = () => ({
+  clinic_id: clinicId(),
+  key: text('key').notNull(),
+  content_type: text('content_type').notNull(),
+  size: integer('size').notNull(),
+  ciphertext: bytea('ciphertext').notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+/** Durable files (Rx PDFs, signatures): every key except clinics/<id>/audio/…; backed up. */
+export const storageObjects = pgTable('storage_objects', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
+/** Raw audio only (clinics/<id>/audio/…): wiped within 5 minutes, rows never backed up. */
+export const storageTransient = pgTable('storage_transient', storageColumns(), (t) => [
+  primaryKey({ columns: [t.clinic_id, t.key] }),
+]);
+
+// ───────────── Rx share tokens (patient 0011, T-024) ─────────────
+
+export interface RxShareDoctorMeta {
+  name?: string | null;
+  qualifications?: string[];
+  registration_number?: string | null;
+  council?: string | null;
+}
+
+export const rxShareTokens = pgTable('rx_share_tokens', {
+  id: id(),
+  clinic_id: clinicId(),
+  prescription_id: uuid('prescription_id')
+    .notNull()
+    .references(() => prescriptions.id, { onDelete: 'cascade' }),
+  patient_id: uuid('patient_id').notNull(),
+  token_hash: text('token_hash').notNull().unique(),
+  pin_hash: text('pin_hash').notNull(),
+  pdf_storage_key: text('pdf_storage_key').notNull(),
+  language: text('language', { enum: values(LanguageSchema.options) })
+    .notNull()
+    .default('en'),
+  clinic_name: text('clinic_name').notNull().default(''),
+  doctor_meta: jsonb('doctor_meta').$type<RxShareDoctorMeta>().notNull().default({}),
+  failed_attempts: integer('failed_attempts').notNull().default(0),
+  locked_until: tz('locked_until'),
+  expires_at: tz('expires_at')
+    .notNull()
+    .default(sql`(now() + interval '30 days')`),
+  created_by: uuid('created_by').notNull(),
+  created_at: createdAt(),
+  last_accessed_at: tz('last_accessed_at'),
+});
+
+/** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
+export const patientTables = {
+  clinic_mirror: clinicMirror,
+  clinic_docks_cache: clinicDocksCache,
+  clinic_members_cache: clinicMembersCache,
+  patients,
+  consents,
+  encounters,
+  prescriptions,
+  salts,
+  allergy_groups: allergyGroups,
+  drugs_master: drugsMaster,
+  alias_phonetics: aliasPhonetics,
+  doctor_formulary: doctorFormulary,
+  event_outbox: eventOutbox,
+  audit_logs: auditLogs,
+  clinic_settings: clinicSettings,
+  storage_objects: storageObjects,
+  storage_transient: storageTransient,
+  rx_share_tokens: rxShareTokens,
+} as const;

@@ -46,6 +46,7 @@ for (const id of listDocks(root)) {
               .map(([k]) => k)
           : null,
       migrations,
+      catalog: read(path.join(root, dir, 'db/catalog.sql')),
       isolationTest: read(path.join(root, dir, 'tests/isolation.db.test.ts')),
       hasUi: existsSync(path.join(root, dir, 'ui/index.ts')),
     };

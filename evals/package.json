@@ -5,10 +5,15 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "evals": "tsx src/cli.ts"
+    "evals": "tsx src/cli.ts",
+    "bakeoff": "tsx bakeoff/cli.ts",
+    "import-owner-set": "tsx bakeoff/import-owner-set.ts",
+    "synthetic-audio": "tsx synthetic-audio/cli.ts"
   },
   "dependencies": {
     "@clinic-os/schemas": "workspace:*",
+    "@clinic-os/scribe": "workspace:*",
+    "@clinic-os/station": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
