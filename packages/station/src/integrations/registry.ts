@@ -90,6 +90,9 @@ export interface IntegrationEnv {
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
   AUTH_OTP_PROVIDER?: string;
+  BREVO_API_KEY?: string;
+  BREVO_FROM_EMAIL?: string;
+  BREVO_FROM_NAME?: string;
   WA_PHONE_NUMBER_ID?: string;
   WA_ACCESS_TOKEN?: string;
 }
@@ -614,6 +617,20 @@ export class IntegrationRegistry {
         };
       }
       throw new IntegrationConfigError(`Unknown email provider: ${cfg.provider_id}`);
+    }
+
+    // Bootstrap env fallback (avoids first-login chicken-and-egg before /system → Integrations is reachable).
+    // Active DB config above always wins so Super Admin UI changes take precedence.
+    if (val(env.BREVO_API_KEY) !== '' && val(env.BREVO_FROM_EMAIL) !== '') {
+      return {
+        provider: new BrevoEmailOtpProvider({
+          apiKey: val(env.BREVO_API_KEY),
+          fromEmail: val(env.BREVO_FROM_EMAIL),
+          fromName: val(env.BREVO_FROM_NAME) || 'Clinic OS',
+          ...(options.fetch ? { fetch: options.fetch } : {}),
+        }),
+        meta: { kind: 'email', providerId: 'brevo', source: 'env', dataMode },
+      };
     }
 
     // Default: dev_display in synthetic non-prod when inbox is mounted; else unconfigured (fail closed 503).

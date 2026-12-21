@@ -111,3 +111,4 @@
 2026-12-21 10:47 IST | AGY | T-034 | PR #47 squash-merged into dev (366af91, 3/3 CI checks + dev-services + evals green, @reviewer approved); BOARD.md and STATUS.md updated; running v1.0.0 release gate (B §3a)
 2026-12-21 15:54 IST | HQ | collab | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, stood down; handback request refreshed
 2026-12-21 16:02 IST | AGY | release-v1.0 | archived 15:54 IST HQ handback request per owner order, renewed lease/heartbeat; fresh-clone typecheck/lint/867 unit/98 safety/evals 99.50% F1/4 builds pass; e2e 32/37 (5 sleep timeouts), test:db skipped (Docker down), CI unverified without gh — holding dev->main; T-032 live bake-off skipped (no GEMINI_DEV_SYNTHETIC_API_KEY)
+2026-12-21 16:05 IST | AGY | T-036 | opened fix for CF Pages cwd, Brevo env bootstrap fallback, prod sweeper URL forwarding, and Supabase-safe create-backup-role.sql

@@ -34,6 +34,10 @@ jobs:
       BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
       WEB_ORIGIN: ${{ secrets.WEB_ORIGIN }}
       AUTH_OTP_PROVIDER: ${{ secrets.AUTH_OTP_PROVIDER }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      BREVO_FROM_EMAIL: ${{ vars.BREVO_FROM_EMAIL || secrets.BREVO_FROM_EMAIL }}
+      BREVO_FROM_NAME: ${{ vars.BREVO_FROM_NAME || secrets.BREVO_FROM_NAME }}
+      PAGES_PROJECT_PREFIX: ${{ vars.PAGES_PROJECT_PREFIX }}
       GEMINI_DEV_SYNTHETIC_API_KEY: ${{ secrets.GEMINI_DEV_SYNTHETIC_API_KEY }}
       VERTEX_MODEL_ID: ${{ secrets.VERTEX_MODEL_ID }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
@@ -108,10 +112,12 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: |
           set -euo pipefail
+          WRANGLER="$PWD/apps/api/node_modules/.bin/wrangler"
+          prefix="${PAGES_PROJECT_PREFIX:-clinic-os}"
           for app in web admin public; do
-            proj="clinic-os-$app"
-            pnpm --filter @clinic-os/app-api exec wrangler pages project create "$proj" --production-branch main || true
-            pnpm --filter @clinic-os/app-api exec wrangler pages deploy "$PWD/apps/$app/dist" --project-name "$proj" --branch dev \
+            proj="${prefix}-${app}"
+            (cd "$PWD/apps/$app" && "$WRANGLER" pages project create "$proj" --production-branch main || true)
+            (cd "$PWD/apps/$app" && "$WRANGLER" pages deploy dist --project-name "$proj" --branch dev) \
               | tee "$RUNNER_TEMP/pages-$app.log"
           done
 

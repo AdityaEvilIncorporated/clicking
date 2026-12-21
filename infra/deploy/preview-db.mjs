@@ -12,6 +12,9 @@ const OPTIONAL_SHARED_SECRETS = [
   'BETTER_AUTH_URL',
   'WEB_ORIGIN',
   'AUTH_OTP_PROVIDER',
+  'BREVO_API_KEY',
+  'BREVO_FROM_EMAIL',
+  'BREVO_FROM_NAME',
   'VERTEX_MODEL_ID',
   'UPSTASH_REDIS_REST_URL',
   'UPSTASH_REDIS_REST_TOKEN',
@@ -34,6 +37,7 @@ const OPTIONAL_PROD_ONLY_SECRETS = [
   'AWS_SECRET_ACCESS_KEY',
   'AWS_SESSION_TOKEN',
   'BEDROCK_MODEL_ID',
+  'STORAGE_SWEEPER_DATABASE_URL',
 ];
 
 /** Replaces the database name in a Postgres URL while keeping credentials, host, port and query. */
