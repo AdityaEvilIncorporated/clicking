@@ -231,9 +231,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const inbox = inboxFor(cfg);
     if (inbox) c.set('testInbox', inbox);
     if (opts.entitlements && !opts.databases) {
+      const snapshot = opts.integrationRegistry
+        ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
+        : DEFAULT_SNAPSHOT;
+      c.set('integrationsSnapshot', snapshot);
       c.set(
         'storage',
-        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
       );
       return next();
     }
@@ -243,9 +247,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
     };
     if (!urls.control) {
+      const snapshot = opts.integrationRegistry
+        ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
+        : DEFAULT_SNAPSHOT;
+      c.set('integrationsSnapshot', snapshot);
       c.set(
         'storage',
-        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
       );
       return next();
     }

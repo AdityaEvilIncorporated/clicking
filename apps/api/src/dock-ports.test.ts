@@ -1,3 +1,4 @@
+import { deriveIntegrationsKey, encryptIntegrationSecrets } from '@clinic-os/db/crypto';
 import {
   createStaticEntitlements,
   defineDockApi,
@@ -33,9 +34,53 @@ const TEST_DOCK_SETTINGS = defineSettings(z.object({}));
 
 const CLINIC_A = '00000000-0000-4000-8000-0000000000a1';
 const USER_A = '00000000-0000-4000-8000-00000000a0a1';
+const TEST_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64');
 
 describe('station dock ports (T-033)', () => {
-  it('forwards station storage and IntegrationRegistry AI resolver to dock handlers', async () => {
+  it('forwards station storage and decrypts DB-configured AI provider via IntegrationRegistry', async () => {
+    const fetchCalls: string[] = [];
+    const mockedFetch = async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      fetchCalls.push(url);
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      chief_complaints: [],
+                      diagnosis: [],
+                      investigations: [],
+                      advice: [],
+                      prior_meds_mentioned_not_prescribed: [],
+                      follow_up: null,
+                      audio_quality: 'ok',
+                      medications: [
+                        {
+                          brand: 'Dolo 650',
+                          generic_salt: null,
+                          dose: '1 tablet',
+                          frequency: 'BD',
+                          duration: { value: 3, unit: 'days' },
+                          route: 'oral',
+                          instructions: null,
+                          source_quote: 'DOCTOR: Dolo 650 1 tablet BD 3 days',
+                          confidence: 0.99,
+                        },
+                      ],
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    };
+
     const probeDock = {
       manifest: TEST_DOCK_MANIFEST,
       settings: TEST_DOCK_SETTINGS,
@@ -44,25 +89,31 @@ describe('station dock ports (T-033)', () => {
           const storage = c.get('storage');
           const resolveAi = c.get('resolveAiProvider');
           const ai = resolveAi ? await resolveAi() : null;
+          const draft = ai ? await ai.extract({ text: 'DOCTOR: Dolo 650 1 tablet BD 3 days' }) : null;
           return c.json({
             storageKind: storage?.kind ?? null,
             aiId: ai?.id ?? null,
+            meds: draft?.medications.map((m) => m.brand) ?? [],
           });
         });
       }),
     };
 
-    const storage = createMemoryStorage();
+    const key = await deriveIntegrationsKey(TEST_ENCRYPTION_KEY);
+    const secretEnc = await encryptIntegrationSecrets(key, 'ai', 'gemini_dev', {
+      apiKey: 'test-synthetic-api-key-1234',
+    });
+
     const snapshot: RuntimeIntegrationsSnapshot = {
       data_mode: 'synthetic',
       settings_version: 2,
       configs: [
         {
           kind: 'ai',
-          provider_id: 'mock',
+          provider_id: 'gemini_dev',
           enabled: true,
-          settings: {},
-          secret_enc: null,
+          settings: { modelId: 'gemini-2.5-flash' },
+          secret_enc: secretEnc,
           version: 1,
         },
       ],
@@ -78,16 +129,25 @@ describe('station dock ports (T-033)', () => {
         c.set('role', 'doctor');
         await next();
       },
-      storage,
+      storage: createMemoryStorage(),
       integrationRegistry: registry,
+      integrationFetch: mockedFetch,
     });
 
-    const res = await app.request('/api/d/port-probe/probe');
+    const res = await app.fetch(new Request('http://localhost/api/d/port-probe/probe'), {
+      CLINIC_DB_ENCRYPTION_KEY: TEST_ENCRYPTION_KEY,
+    });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ storageKind: 'memory', aiId: 'mock' });
+    expect(await res.json()).toEqual({
+      storageKind: 'memory',
+      aiId: 'gemini_dev:gemini-2.5-flash',
+      meds: ['Dolo 650'],
+    });
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0]).toContain('generativelanguage.googleapis.com');
   });
 
-  it('fails closed on storage and rejects synthetic AI keys in production mode', async () => {
+  it('throws IntegrationModeError in real mode and fails closed on unconfigured storage', async () => {
     let caught: unknown = null;
     const probeDock = {
       manifest: TEST_DOCK_MANIFEST,
@@ -106,6 +166,24 @@ describe('station dock ports (T-033)', () => {
       }),
     };
 
+    const registry = new IntegrationRegistry({ ttlMs: 60_000 });
+    await registry.getSnapshot(() =>
+      Promise.resolve({
+        data_mode: 'real',
+        settings_version: 2,
+        configs: [
+          {
+            kind: 'ai',
+            provider_id: 'gemini_dev',
+            enabled: true,
+            settings: { modelId: 'gemini-2.5-flash' },
+            secret_enc: null,
+            version: 1,
+          },
+        ],
+      }),
+    );
+
     const realApp = createApp({
       docks: [probeDock],
       entitlements: createStaticEntitlements({ enabled: ['port-probe'] }),
@@ -121,14 +199,12 @@ describe('station dock ports (T-033)', () => {
         APP_ENV: 'production',
         AUTH_OTP_PROVIDER: 'none',
       },
+      integrationRegistry: registry,
     });
-    const res = await realApp.fetch(new Request('https://api.example.test/api/d/port-probe/probe'), {
-      AI_MODE: 'vertex_mumbai',
-      GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-key-blocked',
-    });
+
+    const res = await realApp.fetch(new Request('https://api.example.test/api/d/port-probe/probe'));
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: 'mode_guard', hasStorage: false });
-    expect(caught).toBeTruthy();
-    expect(IntegrationModeError).toBeDefined();
+    expect(caught).toBeInstanceOf(IntegrationModeError);
   });
 });
