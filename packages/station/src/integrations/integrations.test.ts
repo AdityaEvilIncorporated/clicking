@@ -303,6 +303,113 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
       ),
     ).rejects.toBeInstanceOf(IntegrationModeError);
   });
+
+  it('supports Brevo env bootstrap in preview/production/real mode and lets DB config override it', async () => {
+    const registry = new IntegrationRegistry();
+    const emptyReal: RuntimeIntegrationsSnapshot = {
+      data_mode: 'real',
+      settings_version: 1,
+      configs: [],
+    };
+
+    const okFetch = fakeFetch(() => new Response('{"messageId":"m-1"}', { status: 201 }));
+    const fromEnv = await registry.resolveEmailOtpProvider(
+      {
+        APP_ENV: 'production',
+        BREVO_API_KEY: 'xkeysib-bootstrap',
+        BREVO_FROM_EMAIL: 'otp@example.test',
+        BREVO_FROM_NAME: 'Clinic OS Test',
+      },
+      emptyReal,
+      { fetch: okFetch.fetch },
+    );
+    expect(fromEnv.provider.isConfigured()).toBe(true);
+    expect(fromEnv.meta).toMatchObject({
+      kind: 'email',
+      providerId: 'brevo',
+      source: 'env',
+      dataMode: 'real',
+    });
+    await fromEnv.provider.sendOtp({ email: 'doc@example.test', otp: '123456', type: 'sign-in' });
+    expect(okFetch.calls[0]?.url).toBe('https://api.brevo.com/v3/smtp/email');
+    expect(okFetch.calls[0]?.headers.get('api-key')).toBe('xkeysib-bootstrap');
+
+    // Missing BREVO_FROM_EMAIL still fails closed (503).
+    const missingFrom = await registry.resolveEmailOtpProvider(
+      { APP_ENV: 'preview', BREVO_API_KEY: 'xkeysib-bootstrap' },
+      emptyReal,
+    );
+    expect(missingFrom.provider.isConfigured()).toBe(false);
+    expect(missingFrom.meta).toMatchObject({
+      kind: 'email',
+      providerId: 'none',
+      source: 'default',
+    });
+
+    // Active DB config (including explicit 'none' or 'zeptomail') overrides the env bootstrap.
+    const disabledInDb: RuntimeIntegrationsSnapshot = {
+      data_mode: 'real',
+      settings_version: 2,
+      configs: [
+        {
+          kind: 'email',
+          provider_id: 'none',
+          enabled: true,
+          settings: {},
+          secret_enc: null,
+          version: 1,
+        },
+      ],
+    };
+    const overridden = await registry.resolveEmailOtpProvider(
+      {
+        APP_ENV: 'production',
+        BREVO_API_KEY: 'xkeysib-bootstrap',
+        BREVO_FROM_EMAIL: 'otp@example.test',
+      },
+      disabledInDb,
+    );
+    expect(overridden.provider.isConfigured()).toBe(false);
+    expect(overridden.meta).toMatchObject({
+      kind: 'email',
+      providerId: 'none',
+      source: 'config',
+    });
+
+    const key = await deriveIntegrationsKey(ENC_KEY);
+    const enc = await encryptIntegrationSecrets(key, 'email', 'zeptomail', {
+      apiKey: 'Zoho-enczapikey db-key',
+    });
+    const zeptoInDb: RuntimeIntegrationsSnapshot = {
+      data_mode: 'real',
+      settings_version: 3,
+      configs: [
+        {
+          kind: 'email',
+          provider_id: 'zeptomail',
+          enabled: true,
+          settings: { fromEmail: 'noreply@example.in', fromName: 'Clinic' },
+          secret_enc: enc,
+          version: 1,
+        },
+      ],
+    };
+    const zeptoResolved = await registry.resolveEmailOtpProvider(
+      {
+        APP_ENV: 'production',
+        CLINIC_DB_ENCRYPTION_KEY: ENC_KEY,
+        BREVO_API_KEY: 'xkeysib-bootstrap',
+        BREVO_FROM_EMAIL: 'otp@example.test',
+      },
+      zeptoInDb,
+    );
+    expect(zeptoResolved.provider.isConfigured()).toBe(true);
+    expect(zeptoResolved.meta).toMatchObject({
+      kind: 'email',
+      providerId: 'zeptomail',
+      source: 'config',
+    });
+  });
 });
 
 describe('connection test probes and email/whatsapp adapters', () => {

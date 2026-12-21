@@ -18,7 +18,9 @@ END
 $$;
 
 -- INHERIT is needed for pg_read_all_data's privileges to apply.
-ALTER ROLE backup_reader LOGIN INHERIT BYPASSRLS NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION;
+-- Omit NOSUPERUSER/NOREPLICATION explicitly: both default to false on new roles, and Supabase's
+-- non-superuser `postgres` fails with 42501 when ALTER ROLE specifies NOSUPERUSER.
+ALTER ROLE backup_reader LOGIN INHERIT BYPASSRLS NOCREATEDB NOCREATEROLE;
 -- Read-only sessions, even if a write privilege were ever granted by mistake.
 ALTER ROLE backup_reader SET default_transaction_read_only = on;
 GRANT pg_read_all_data TO backup_reader;

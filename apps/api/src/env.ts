@@ -33,6 +33,10 @@ export interface Env {
    * refused when APP_ENV is production or preview.
    */
   AUTH_OTP_PROVIDER?: string;
+  /** Optional Brevo email OTP bootstrap credentials (used when no DB email config is active). */
+  BREVO_API_KEY?: string;
+  BREVO_FROM_EMAIL?: string;
+  BREVO_FROM_NAME?: string;
   /** GCS asia-south1 storage for doctor signatures & Rx PDFs (T-015, T-026). */
   GCP_SA_KEY_JSON?: string;
   GCS_BUCKET?: string;

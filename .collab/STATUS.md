@@ -89,4 +89,4 @@ updated: 2026-12-21 10:48 IST by AGY (T-033..T-035 merged, v1.0.0 release gate)
 - (none)
 
 ## Owner pre-launch configuration (by design, not broken)
-- **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until the owner plugs in Zoho ZeptoMail (`api.zeptomail.in`) or Brevo (`api.brevo.com`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
+- **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.

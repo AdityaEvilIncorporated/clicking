@@ -39,11 +39,16 @@ jobs:
       CONTROL_DATABASE_URL: ${{ secrets.CONTROL_DATABASE_URL }}
       DEFAULT_PATIENT_DATABASE_URL: ${{ secrets.DEFAULT_PATIENT_DATABASE_URL }}
       AUTH_DATABASE_URL: ${{ secrets.AUTH_DATABASE_URL }}
+      STORAGE_SWEEPER_DATABASE_URL: ${{ secrets.STORAGE_SWEEPER_DATABASE_URL }}
       CLINIC_DB_ENCRYPTION_KEY: ${{ secrets.CLINIC_DB_ENCRYPTION_KEY }}
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
       WEB_ORIGIN: ${{ secrets.WEB_ORIGIN }}
       AUTH_OTP_PROVIDER: ${{ secrets.AUTH_OTP_PROVIDER }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      BREVO_FROM_EMAIL: ${{ vars.BREVO_FROM_EMAIL || secrets.BREVO_FROM_EMAIL }}
+      BREVO_FROM_NAME: ${{ vars.BREVO_FROM_NAME }}
+      PAGES_PROJECT_PREFIX: ${{ vars.PAGES_PROJECT_PREFIX }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
       GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
@@ -136,10 +141,12 @@ jobs:
       - name: Deploy Pages apps (web, admin, public production)
         run: |
           set -euo pipefail
+          WRANGLER="$PWD/apps/api/node_modules/.bin/wrangler"
+          prefix="${PAGES_PROJECT_PREFIX:-clinic-os}"
           for app in web admin public; do
-            proj="clinic-os-$app"
-            pnpm --filter @clinic-os/app-api exec wrangler pages project create "$proj" --production-branch main || true
-            pnpm --filter @clinic-os/app-api exec wrangler pages deploy "$PWD/apps/$app/dist" --project-name "$proj" --branch main \
+            proj="${prefix}-${app}"
+            (cd "$PWD/apps/$app" && "$WRANGLER" pages project create "$proj" --production-branch main || true)
+            (cd "$PWD/apps/$app" && "$WRANGLER" pages deploy dist --project-name "$proj" --branch main) \
               | tee "$RUNNER_TEMP/pages-$app.log"
           done
 

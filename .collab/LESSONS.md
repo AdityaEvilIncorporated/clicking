@@ -303,3 +303,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
 → A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
 
+
+### L-064 Supabase `postgres` rejects `ALTER ROLE ... NOSUPERUSER` with `42501`
+→ Running `infra/backup/create-backup-role.sql` in Supabase's SQL Editor failed with `42501: permission denied to alter role — Only roles with the SUPERUSER attribute may alter roles with the SUPERUSER attribute.`
+→ New roles default to `NOSUPERUSER` and `NOREPLICATION`; Supabase's `postgres` is not a full `SUPERUSER`, so spelling out `NOSUPERUSER` / `NOREPLICATION` in `ALTER ROLE` is refused even when turning them off.
+→ Omit `NOSUPERUSER` and `NOREPLICATION` from `ALTER ROLE backup_reader` (and keep the trailing verification `SELECT` checking `rolsuper = f`).
+
+### L-065 Running `wrangler pages` from `apps/api/` fails because `wrangler.jsonc` is a Worker config
+→ `pnpm --filter @clinic-os/app-api exec wrangler pages project create/deploy` ran with cwd `apps/api/`, where Wrangler picked up the Worker `wrangler.jsonc` (missing `pages_build_output_dir`) and failed after Cloudflare Pages project creation errored (`code: 8000000`).
+→ Invoke `$PWD/apps/api/node_modules/.bin/wrangler` from inside `apps/<app>` (no Worker `wrangler.jsonc`), and support `PAGES_PROJECT_PREFIX` repo variable in case `clinic-os-{web,admin,public}` collides globally on `*.pages.dev`.
