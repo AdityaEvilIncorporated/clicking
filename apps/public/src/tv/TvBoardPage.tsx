@@ -171,9 +171,7 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
   const headerSubtitle = doctorDisplay ? `${doctorDisplay} · ${cabinLabel}` : cabinLabel;
   const showName = board?.settings.showPatientName === true;
   const showQrFooter = board?.settings.showQrFooter ?? true;
-  const qrPath =
-    board?.settings.qrCheckinPath ??
-    (board?.clinic.slug ? `/p/checkin/${board.clinic.slug}` : 'Ask Reception');
+  const qrPath = board?.settings.qrCheckinPath ?? 'Ask Reception';
   const nowServing = board?.nowServing ?? null;
   const nextTokens = (board?.nextTokens ?? []).slice(0, 5);
 

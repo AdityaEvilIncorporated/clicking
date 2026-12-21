@@ -108,4 +108,46 @@ describe('public TV board routes (T-044)', () => {
     expect(text).toContain('"token":"A-14"');
     expect(text).toContain('"token":"A-15"');
   });
+
+  it('ignores broker.streamResponse and filters out non-TV internal clinic events', async () => {
+    const realtime = createMemoryRealtime();
+    const doLikeBroker = {
+      kind: 'durable-object' as const,
+      publish: realtime.publish.bind(realtime),
+      subscribe: realtime.subscribe.bind(realtime),
+      streamResponse: async () => new Response('id: raw-do-leak\nevent: docks.updated\ndata: {}\n\n'),
+    };
+    const app = createApp({
+      realtime: doLikeBroker,
+      publicTv: {
+        sseHeartbeatMs: 0,
+        sseMaxDurationMs: 250,
+        lookupBoardState: async () => sampleResolved(),
+      },
+    });
+
+    const streamRes = await app.request(`/api/public/tv/${DEVICE_CODE}/stream`);
+    expect(streamRes.status).toBe(200);
+    await realtime.publish(CLINIC_ID, {
+      type: 'docks.updated',
+      payload: { dockId: 'billing' },
+    });
+    const text = await streamRes.text();
+    expect(text).toContain('event: board.snapshot');
+    expect(text).not.toContain('docks.updated');
+    expect(text).not.toContain('raw-do-leak');
+  });
+
+  it('does not 500 in real mode when DO/Upstash are unconfigured on /stream', async () => {
+    const app = createApp({
+      publicTv: {
+        sseHeartbeatMs: 0,
+        sseMaxDurationMs: 120,
+        lookupBoardState: async () => sampleResolved(),
+      },
+    });
+    const streamRes = await app.request(`/api/public/tv/${DEVICE_CODE}/stream`);
+    expect(streamRes.status).toBe(200);
+    expect(await streamRes.text()).toContain('event: board.snapshot');
+  });
 });

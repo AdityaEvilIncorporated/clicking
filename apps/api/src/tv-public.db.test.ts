@@ -124,15 +124,24 @@ describe('Public TV Board DB integration (T-044)', () => {
     };
     expect(namedBody.nowServing?.displayName).toBeTruthy();
 
-    // SSE stream emits initial board.snapshot and updates when queue.updated is published
+    // SSE stream emits initial board.snapshot (A-14), then re-queries fresh DB on queue.updated (A-15)
     const streamRes = await app.request(`/api/public/tv/${deviceCodeA}/stream`);
     expect(streamRes.status).toBe(200);
+    await s.patient.unsafe(
+      `UPDATE public.encounters SET status = 'completed' WHERE clinic_id = $1 AND token_number = 14`,
+      [w.a.clinicId],
+    );
+    await s.patient.unsafe(
+      `UPDATE public.encounters SET status = 'in_consult', queue_position = NULL WHERE clinic_id = $1 AND token_number = 15`,
+      [w.a.clinicId],
+    );
     await realtime.publish(w.a.clinicId, {
       type: 'queue.updated',
-      payload: { source: 'test' },
+      payload: { source: 'test', token_number: 15 },
     });
     const sseText = await streamRes.text();
     expect(sseText).toContain('event: board.snapshot');
-    expect(sseText).toContain('A-14');
+    expect(sseText).toContain('"token":"A-14"');
+    expect(sseText).toContain('"token":"A-15"');
   });
 });

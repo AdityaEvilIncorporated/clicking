@@ -58,7 +58,11 @@ import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './c
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
-import { registerPublicTvRoutes, type PublicTvRouteOptions } from './tv-public-routes';
+import {
+  registerPublicTvRoutes,
+  resolveTvBoardWithDbs,
+  type PublicTvRouteOptions,
+} from './tv-public-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
@@ -397,12 +401,37 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
       const env = buildIntegrationEnv(opts, apiCtx.env);
       const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
-      if (env.REALTIME_PROVIDER === 'postgres') return null;
+      const hasEnvRt = Boolean(
+        (env.REALTIME_PROVIDER && env.REALTIME_PROVIDER !== 'postgres') ||
+          env.REALTIME_HUB ||
+          (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+      );
+      if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
+        return null;
+      }
       const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
         ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
         maxPolls: 15,
       });
+      if (broker.kind === 'postgres') return null;
       return broker;
+    },
+    refreshBoardState: async (c, deviceCode) => {
+      if (opts.publicTv?.lookupBoardState) {
+        return opts.publicTv.lookupBoardState(deviceCode);
+      }
+      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+      const urls = {
+        control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
+        defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
+        encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
+      };
+      if (!urls.control || !urls.defaultPatient || !urls.encryptionKey) {
+        return null;
+      }
+      return withRequestDbs(urls, undefined, (freshDbs) =>
+        resolveTvBoardWithDbs(freshDbs, deviceCode),
+      );
     },
     ...opts.publicTv,
   });

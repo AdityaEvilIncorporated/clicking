@@ -50,8 +50,12 @@ export interface ResolvedTvBoard {
 export interface PublicTvRouteOptions {
   /** Resolves the clinic's RealtimeBroker for SSE updates (defaults to app's RealtimeBroker). */
   resolveRealtimeBroker?: (c: C) => Promise<RealtimeBroker | null>;
+  /** Opens a fresh short-lived DB handle when refreshing board state inside an active SSE stream. */
+  refreshBoardState?: (c: C, deviceCode: string) => Promise<ResolvedTvBoard | null>;
   /** Max SSE stream duration in ms before closing cleanly so EventSource reconnects (L-050). */
   sseMaxDurationMs?: number;
+  /** Max event-driven DB refreshes per SSE stream before closing cleanly (L-050). */
+  sseMaxRefreshes?: number;
   /** Heartbeat interval in ms (default 15_000; 0 disables). */
   sseHeartbeatMs?: number;
   /** Optional test override so unit tests can run without Postgres. */
@@ -61,6 +65,7 @@ export interface PublicTvRouteOptions {
 const DEVICE_CODE_WITH_CLINIC_RE = /^tv-([0-9a-f]{32})-([a-z0-9]{6,24})$/i;
 const DEVICE_CODE_RE = /^tv-[a-z0-9]{6,32}-[a-z0-9]{6,24}$/i;
 const DEFAULT_TOKEN_PREFIX = 'A';
+const DEFAULT_MAX_SSE_REFRESHES = 10;
 const RELEVANT_EVENTS = new Set(['queue.updated', 'encounter.created', 'rx.approved']);
 
 class DbNotConfiguredError extends Error {}
@@ -180,19 +185,13 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
   };
 }
 
-async function resolveBoardState(
-  c: C,
+export async function resolveTvBoardWithDbs(
+  dbs: NonNullable<ReturnType<C['get']>>,
   deviceCode: string,
-  opts: PublicTvRouteOptions,
 ): Promise<ResolvedTvBoard | null> {
   if (!DEVICE_CODE_RE.test(deviceCode)) return null;
-  if (opts.lookupBoardState) {
-    return opts.lookupBoardState(deviceCode);
-  }
   const clinicId = clinicIdFromDeviceCode(deviceCode);
   if (!clinicId) return null;
-
-  const dbs = needDbs(c);
   try {
     const patientDb = await dbs.clinicDb.getClinicDb(clinicId);
     return await queryTvBoardState(patientDb, deviceCode);
@@ -202,6 +201,18 @@ async function resolveBoardState(
     }
     throw err;
   }
+}
+
+async function resolveBoardState(
+  c: C,
+  deviceCode: string,
+  opts: PublicTvRouteOptions,
+): Promise<ResolvedTvBoard | null> {
+  if (!DEVICE_CODE_RE.test(deviceCode)) return null;
+  if (opts.lookupBoardState) {
+    return opts.lookupBoardState(deviceCode);
+  }
+  return resolveTvBoardWithDbs(needDbs(c), deviceCode);
 }
 
 function handleError(c: C, err: unknown): Response {
@@ -252,18 +263,10 @@ export function registerPublicTvRoutes<E extends { Variables: SettingsRouteVaria
       const lastEventId = c.req.header('last-event-id') ?? c.req.query('lastEventId') ?? null;
       const broker = opts.resolveRealtimeBroker ? await opts.resolveRealtimeBroker(c) : null;
 
-      if (broker?.streamResponse) {
-        return broker.streamResponse(initial.clinicId, {
-          lastEventId,
-          signal: c.req.raw.signal,
-          retryMs: 3000,
-          maxDurationMs: opts.sseMaxDurationMs ?? 25_000,
-        });
-      }
-
       const encoder = new TextEncoder();
       const heartbeatMs = opts.sseHeartbeatMs ?? 15_000;
       const maxDurationMs = opts.sseMaxDurationMs ?? 25_000;
+      const maxRefreshes = opts.sseMaxRefreshes ?? DEFAULT_MAX_SSE_REFRESHES;
       const sub = broker
         ? await broker.subscribe(initial.clinicId, {
             lastEventId,
@@ -274,6 +277,7 @@ export function registerPublicTvRoutes<E extends { Variables: SettingsRouteVaria
       let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
       let lifetimeTimer: ReturnType<typeof setTimeout> | undefined;
       let closed = false;
+      let refreshes = 0;
 
       const cleanup = (): void => {
         if (closed) return;
@@ -316,9 +320,13 @@ export function registerPublicTvRoutes<E extends { Variables: SettingsRouteVaria
                 for await (const msg of sub as AsyncIterable<RealtimeMessage>) {
                   if (closed) break;
                   if (!RELEVANT_EVENTS.has(msg.type)) continue;
-                  const fresh = await resolveBoardState(c, deviceCode, opts);
+                  refreshes += 1;
+                  const fresh = opts.refreshBoardState
+                    ? await opts.refreshBoardState(c, deviceCode)
+                    : await resolveBoardState(c, deviceCode, opts);
                   if (!fresh) break;
                   controller.enqueue(encoder.encode(encodeSnapshotFrame(msg.id, fresh.snapshot)));
+                  if (refreshes >= maxRefreshes) break;
                 }
               } catch {
                 // Close stream cleanly so EventSource reconnects
