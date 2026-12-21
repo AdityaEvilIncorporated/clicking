@@ -14,9 +14,7 @@
 - (none)
 
 ## In progress
-- T-046 — `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug` online booking) — Wave 4 parallel (`agy/T-046-appointments`)
-- T-047 — `followup-reminders` dock (scheduled follow-up queue + `wa.me`/Meta dispatch) — Wave 4 parallel (`agy/T-047-followup-reminders`)
-- T-048 — `billing` dock (itemized invoices, GST, UPI QR, refunds/receipts) — Wave 4 parallel (`agy/T-048-billing`)
+- (none — PAUSED after Wave 4; see `.collab/PAUSE` and `.collab/msgs/to-claude/20261222-0240-AGY-HANDOVER.md`)
 
 ## Blocked (waiting on dependencies)
 - (none)
@@ -25,6 +23,9 @@
 - (none)
 
 ## Done
+- T-048 — `billing` dock (`a6` itemized invoices, integer-paise GST, client-side UPI QR SVG, refunds/receipts; splits `/billing` from `/fee-tally`) — PR #60 squash-merged 2026-12-22 02:39 IST (`d389256`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; 44/44 E2E; `@reviewer` approved)
+- T-046 — `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug` online booking; patient `0015`) — PR #59 squash-merged 2026-12-22 02:20 IST (`6d212f8`; 3/3 CI gates green; E2E banner locator fix `ddfa5e1`; `@reviewer` approved)
+- T-047 — `followup-reminders` dock (`rx.approved` Port 1 subscriber, consent gate, EN/HI queue + slots) — PR #58 squash-merged 2026-12-22 02:02 IST (`4d3c600`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; `@reviewer` approved)
 - T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) — PR #57 squash-merged 2026-12-21 22:03 IST (`58db4f1`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; `@reviewer` approved)
 - T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in) — PR #56 squash-merged 2026-12-21 21:31 IST (`019070f`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; `@reviewer` approved)
 - T-045 — 4 shell docks (`abdm`, `patient-portal`, `teleconsult`, `specialty-packs`) — PR #55 squash-merged 2026-12-21 20:51 IST (`827bf6f`; CI `checks`, `dev-services`, `evals` green)
