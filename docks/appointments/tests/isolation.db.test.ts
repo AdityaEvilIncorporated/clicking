@@ -210,6 +210,38 @@ describe('dk_appointments_* isolation & lifecycle', () => {
          AND action = 'appointment.checked_in'`;
     expect(JSON.stringify(audit?.metadata)).not.toContain('Sunita');
 
+    // Checked-in booking must reject reverting status or moving its slot (409 invalid_transition).
+    for (const invalidPatch of [
+      { status: 'booked' },
+      { status: 'cancelled' },
+      { status: 'no_show' },
+      { slotTime: '12:00' },
+    ]) {
+      const blocked = await hono.request(`/api/d/appointments/bookings/${created.booking.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(invalidPatch),
+      });
+      expect(blocked.status).toBe(409);
+      expect((await blocked.json()) as { error: string }).toMatchObject({
+        error: 'invalid_transition',
+      });
+    }
+
+    // Completing a checked-in booking succeeds, and subsequent status changes are blocked.
+    const completeRes = await hono.request(`/api/d/appointments/bookings/${created.booking.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'completed' }),
+    });
+    expect(completeRes.status).toBe(200);
+    const reopenRes = await hono.request(`/api/d/appointments/bookings/${created.booking.id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'booked' }),
+    });
+    expect(reopenRes.status).toBe(409);
+
     // Patch status -> no_show on a new booking
     const secondRes = await hono.request('/api/d/appointments/bookings', {
       method: 'POST',

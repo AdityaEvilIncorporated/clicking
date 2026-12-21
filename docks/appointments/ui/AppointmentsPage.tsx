@@ -94,7 +94,6 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true);
 
   // Right-side New Appointment drawer state (matches Stitch a7 65/35 layout).
-  const [patientInput, setPatientInput] = useState('');
   const [patientName, setPatientName] = useState('');
   const [patientPhone, setPatientPhone] = useState('');
   const [slotDate, setSlotDate] = useState<string>(() => todayIst());
@@ -155,20 +154,10 @@ export default function AppointmentsPage() {
     setFeedback(null);
   }
 
-  function handlePatientFieldChange(val: string) {
-    setPatientInput(val);
-    const digits = val.replace(/\D/g, '');
-    if (digits.length >= 10) {
-      setPatientPhone(val.trim());
-    } else {
-      setPatientName(val.trim());
-    }
-  }
-
   async function handleCreateBooking(e: FormEvent) {
     e.preventDefault();
-    const resolvedPhone = patientPhone.trim() || (patientInput.replace(/\D/g, '').length >= 10 ? patientInput.trim() : '');
-    const resolvedName = patientName.trim() || (resolvedPhone ? 'Walk-in Patient' : patientInput.trim());
+    const resolvedPhone = patientPhone.trim();
+    const resolvedName = patientName.trim();
 
     if (!resolvedPhone) {
       setFeedback({ kind: 'error', text: 'Enter a valid 10-digit WhatsApp mobile number.' });
@@ -179,14 +168,13 @@ export default function AppointmentsPage() {
     setFeedback(null);
     try {
       const created = await createBooking({
-        patientName: resolvedName || 'Patient',
+        patientName: resolvedName || 'Walk-in Patient',
         patientPhone: resolvedPhone,
         doctorId: drawerDoctorId || null,
         slotDate,
         slotTime,
         reason: reason.trim() || null,
       });
-      setPatientInput('');
       setPatientName('');
       setPatientPhone('');
       setReason('');
@@ -498,8 +486,8 @@ export default function AppointmentsPage() {
               </span>
               <input
                 type="tel"
-                value={patientPhone || patientInput}
-                onChange={(e) => handlePatientFieldChange(e.target.value)}
+                value={patientPhone}
+                onChange={(e) => setPatientPhone(e.target.value)}
                 placeholder="+91 98..."
                 className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
               />

@@ -666,7 +666,35 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       const nextTime = parsed.data.slotTime ? normalizeSlotTime(parsed.data.slotTime) : null;
 
       try {
-        const updated = await clinicTx(c, async (tx) => {
+        const result = await clinicTx(c, async (tx) => {
+          const [existing] = await tx.execute<{ status: BookingRow['status'] }>(sql`
+            SELECT status
+              FROM dk_appointments_bookings
+             WHERE id = ${idCheck.data}::uuid
+               AND clinic_id = ${ctx.clinicId}::uuid
+             FOR UPDATE
+          `);
+          if (!existing) return { kind: 'not_found' as const };
+
+          const movesSlot =
+            parsed.data.slotDate !== undefined ||
+            parsed.data.slotTime !== undefined ||
+            hasDoctor;
+          const nextStatus = parsed.data.status;
+
+          if (
+            existing.status === 'completed' &&
+            (movesSlot || (nextStatus !== undefined && nextStatus !== 'completed'))
+          ) {
+            return { kind: 'invalid_transition' as const, status: existing.status };
+          }
+          if (
+            existing.status === 'checked_in' &&
+            (movesSlot || (nextStatus !== undefined && nextStatus !== 'completed'))
+          ) {
+            return { kind: 'invalid_transition' as const, status: existing.status };
+          }
+
           const rows = await tx.execute<BookingRow>(sql`
             UPDATE dk_appointments_bookings
                SET status = coalesce(${parsed.data.status ?? null}, status),
@@ -694,7 +722,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                       updated_at::text AS updated_at
           `);
           const row = rows[0];
-          if (!row) return null;
+          if (!row) return { kind: 'not_found' as const };
 
           await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
@@ -712,14 +740,20 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
             )
           `);
 
-          return row;
+          return { kind: 'ok' as const, row };
         });
 
-        if (!updated) {
+        if (result.kind === 'not_found') {
           return c.json({ ok: false, error: 'not_found' }, 404);
         }
+        if (result.kind === 'invalid_transition') {
+          return c.json(
+            { ok: false, error: 'invalid_transition', status: result.status },
+            409,
+          );
+        }
 
-        return c.json({ ok: true, booking: serializeBooking(updated, new Map()) });
+        return c.json({ ok: true, booking: serializeBooking(result.row, new Map()) });
       } catch (err) {
         if (sqlCodeOf(err) === '23505') {
           return c.json({ ok: false, error: 'slot_taken' }, 409);
