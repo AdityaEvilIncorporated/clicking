@@ -107,3 +107,5 @@
 2026-12-21 10:08 IST | AGY | release-v1.0 | @reviewer requested changes on PR #44 (ambient-scribe stub extractor & Station dock storage/AI port wiring); opened T-033..T-035 and claimed T-033
 2026-12-21 10:09 IST | AGY | release-v1.0 | verified fresh-clone suite on 3b0ae92; cleaned up BOARD.md (+T-032, -dup T-015) and STATUS.md Regions/AI notes per @reviewer; holding dev -> main release (PR #44) until T-033..T-035 land
 2026-12-21 10:28 IST | AGY | T-033 | PR #45 squash-merged into dev (6f23b81, CI checks + dev-services green, @reviewer approved); BOARD.md updated; T-034 and T-035 unblocked and claimed
+2026-12-21 10:41 IST | AGY | T-035 | PR #46 squash-merged into dev (082d52a, CI checks + dev-services green, @reviewer approved)
+2026-12-21 10:47 IST | AGY | T-034 | PR #47 squash-merged into dev (366af91, 3/3 CI checks + dev-services + evals green, @reviewer approved); BOARD.md and STATUS.md updated; running v1.0.0 release gate (B §3a)
