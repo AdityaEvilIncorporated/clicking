@@ -92,8 +92,11 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
   await expect(page.getByRole('heading', { name: 'त्वरित सेल्फ चेक-इन' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Quick Self Check-In' })).toHaveCount(0);
 
-  // Switch back to EN and submit
+  // Switch back to EN, test + New flow, then select Ramesh 48M and submit
   await page.getByRole('button', { name: 'EN' }).click();
+  await page.getByRole('button', { name: '+ New' }).click();
+  await expect(page.getByLabel('Full Name')).toBeVisible();
+  await page.getByRole('button', { name: 'Ramesh 48M' }).click();
   await page.getByRole('button', { name: 'Get Token' }).click();
 
   await expect(page.getByText('Checked In')).toBeVisible();
@@ -104,6 +107,6 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(hasOverflow).toBe(false);
-  expect(devanagariRequests.length).toBeGreaterThan(0);
+  await expect.poll(() => devanagariRequests.length).toBeGreaterThan(0);
   expect(externalRequests).toEqual([]);
 });

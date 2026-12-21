@@ -44,7 +44,13 @@ RETURNS TABLE (
 LANGUAGE plpgsql STABLE SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
+DECLARE
+  v_ctx uuid;
 BEGIN
+  v_ctx := app.current_clinic_id();
+  IF v_ctx IS NOT NULL AND v_ctx IS DISTINCT FROM p_clinic_id THEN
+    RAISE EXCEPTION 'not allowed for another clinic' USING ERRCODE = '42501';
+  END IF;
   IF p_clinic_id IS NULL OR NOT app.dock_enabled(p_clinic_id, 'qr-checkin') THEN
     RAISE EXCEPTION 'qr-checkin dock is not enabled' USING ERRCODE = '42501';
   END IF;
@@ -91,6 +97,7 @@ LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog
 AS $$
 DECLARE
+  v_ctx           uuid;
   v_patient_id    uuid;
   v_display_name  text;
   v_encounter_id  uuid;
@@ -101,6 +108,10 @@ DECLARE
   v_lang          text := coalesce(nullif(btrim(p_language), ''), 'en');
   v_symptom       text := nullif(left(btrim(coalesce(p_symptom_chip, '')), 80), '');
 BEGIN
+  v_ctx := app.current_clinic_id();
+  IF v_ctx IS NOT NULL AND v_ctx IS DISTINCT FROM p_clinic_id THEN
+    RAISE EXCEPTION 'not allowed for another clinic' USING ERRCODE = '42501';
+  END IF;
   IF p_clinic_id IS NULL OR NOT app.dock_enabled(p_clinic_id, 'qr-checkin') THEN
     RAISE EXCEPTION 'qr-checkin dock is not enabled' USING ERRCODE = '42501';
   END IF;

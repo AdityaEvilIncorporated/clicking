@@ -4,7 +4,12 @@
 // Exposes zero allergies, clinical notes, or Rx history; writes zero-PII audit & outbox rows.
 import type { Db } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
-import type { RealtimeEventInput } from '@clinic-os/station/realtime';
+import {
+  createMemoryRateLimitStorage,
+  createRateLimitStorage,
+  type RateLimitStorage,
+  type RealtimeEventInput,
+} from '@clinic-os/station/realtime';
 import { sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -39,6 +44,15 @@ export interface PublicSubmitResultRow {
 export interface PublicCheckinRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. `queue.updated`) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
+  /** Rate limit overrides for `/lookup` and `/submit` (defaults to Upstash when configured, else memory). */
+  rateLimit?: {
+    enabled?: boolean;
+    storage?: RateLimitStorage;
+    lookupMax?: number;
+    lookupWindowSeconds?: number;
+    submitMax?: number;
+    submitWindowSeconds?: number;
+  };
   /** Optional test overrides so unit tests can run without Postgres. */
   lookupClinicBySlug?: (slug: string) => Promise<PublicClinicSlugRow | null>;
   lookupFamily?: (clinicId: string, phone: string) => Promise<PublicFamilyChipRow[]>;
@@ -83,8 +97,22 @@ function fail(
   status: 400 | 403 | 404 | 429 | 503,
   code: string,
   error: string,
+  headers?: Record<string, string>,
 ) {
-  return c.json({ ok: false, code, error }, status);
+  return c.json({ ok: false, code, error }, status, headers);
+}
+
+const DEFAULT_LOOKUP_MAX = 20;
+const DEFAULT_LOOKUP_WINDOW_SEC = 60;
+const DEFAULT_SUBMIT_MAX = 15;
+const DEFAULT_SUBMIT_WINDOW_SEC = 60;
+
+function extractClientIpKey(c: C): string {
+  const cfIp = c.req.header('cf-connecting-ip')?.trim();
+  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
+  const raw = cfIp || xff || 'local';
+  const cleaned = raw.replace(/[^a-zA-Z0-9.:_-]/g, '').slice(0, 64);
+  return cleaned || 'local';
 }
 
 function sqlCodeOf(err: unknown): string | null {
@@ -194,6 +222,43 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
   opts: PublicCheckinRouteOptions = {},
 ): void {
   const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
+  const fallbackStore = opts.rateLimit?.storage ?? createMemoryRateLimitStorage();
+
+  async function enforceRateLimit(
+    c: C,
+    bucket: 'lookup' | 'submit',
+    slug: string,
+  ): Promise<Response | null> {
+    if (opts.rateLimit?.enabled === false) return null;
+    const env = (c as unknown as { env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string } }).env;
+    const store =
+      opts.rateLimit?.storage ??
+      (env?.UPSTASH_REDIS_REST_URL && env?.UPSTASH_REDIS_REST_TOKEN
+        ? createRateLimitStorage(env)
+        : fallbackStore);
+    const max =
+      bucket === 'lookup'
+        ? (opts.rateLimit?.lookupMax ?? DEFAULT_LOOKUP_MAX)
+        : (opts.rateLimit?.submitMax ?? DEFAULT_SUBMIT_MAX);
+    const window =
+      bucket === 'lookup'
+        ? (opts.rateLimit?.lookupWindowSeconds ?? DEFAULT_LOOKUP_WINDOW_SEC)
+        : (opts.rateLimit?.submitWindowSeconds ?? DEFAULT_SUBMIT_WINDOW_SEC);
+    // Key strictly on slug + client IP (never phone numbers or patient names).
+    const key = `qr-${bucket}:${slug}:${extractClientIpKey(c)}`;
+    const result = await store.consume(key, { window, max });
+    if (!result.allowed) {
+      const retryAfter = String(result.retryAfter ?? window);
+      return fail(
+        c,
+        429,
+        'RATE_LIMITED',
+        'Too many check-in attempts. Please wait a moment before trying again.',
+        { 'retry-after': retryAfter },
+      );
+    }
+    return null;
+  }
 
   r.get('/api/public/checkin/:slug/info', async (c) => {
     try {
@@ -228,6 +293,9 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
   r.post('/api/public/checkin/:slug/lookup', async (c) => {
     try {
       const slug = c.req.param('slug').trim().toLowerCase();
+      const limited = await enforceRateLimit(c, 'lookup', slug);
+      if (limited) return limited;
+
       const raw: unknown = await c.req.json().catch(() => ({}));
       const parsed = LookupBodySchema.parse(raw);
       const phone = normalizePublicCheckinPhone(parsed.phone);
@@ -268,6 +336,9 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
   r.post('/api/public/checkin/:slug/submit', async (c) => {
     try {
       const slug = c.req.param('slug').trim().toLowerCase();
+      const limited = await enforceRateLimit(c, 'submit', slug);
+      if (limited) return limited;
+
       const raw: unknown = await c.req.json().catch(() => ({}));
       const parsed = SubmitBodySchema.parse(raw);
       const phone = normalizePublicCheckinPhone(parsed.phone);

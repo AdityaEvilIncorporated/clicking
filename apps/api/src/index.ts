@@ -383,7 +383,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerConsultRoutes(app, { publishClinicEvent });
   registerPatientRoutes(app);
   registerRxShareRoutes(app);
-  registerPublicCheckinRoutes(app, { publishClinicEvent, ...opts.publicCheckin });
+  registerPublicCheckinRoutes(app, {
+    publishClinicEvent,
+    ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
+    ...opts.publicCheckin,
+  });
   registerSettingsRoutes(app);
   registerOwnerRoutes(app);
   registerAdminRoutes(app, { publishClinicEvent });

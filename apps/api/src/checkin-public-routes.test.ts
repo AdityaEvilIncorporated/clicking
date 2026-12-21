@@ -165,4 +165,75 @@ describe('public QR self-check-in API routes (T-043)', () => {
     });
     expect(bad.status).toBe(400);
   });
+
+  it('rate-limits repeated /lookup and /submit calls with 429 RATE_LIMITED and Retry-After', async () => {
+    const app = createApp({
+      entitlements: createStaticEntitlements({ enabled: ['qr-checkin'] }),
+      storage: createMemoryStorage(),
+      publicCheckin: {
+        rateLimit: { lookupMax: 2, lookupWindowSeconds: 60, submitMax: 1, submitWindowSeconds: 60 },
+        lookupClinicBySlug: async () => ({
+          id: CLINIC_A,
+          name: 'Arogya Care Clinic',
+          slug: 'arogya-care-clinic',
+          city: null,
+          state: null,
+          qr_checkin_enabled: true,
+        }),
+        lookupFamily: async () => [],
+        submitCheckin: async () => ({
+          encounter_id: '00000000-0000-4000-8000-000000000701',
+          patient_id: '00000000-0000-4000-8000-000000000501',
+          token_number: 19,
+          waiting_ahead: 0,
+          display_name: 'Sunita',
+        }),
+      },
+    });
+
+    const ipHeader = { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.10' };
+    for (let i = 0; i < 2; i++) {
+      const ok = await app.request('/api/public/checkin/arogya-care-clinic/lookup', {
+        method: 'POST',
+        headers: ipHeader,
+        body: JSON.stringify({ phone: '9820144120' }),
+      });
+      expect(ok.status).toBe(200);
+    }
+    const blockedLookup = await app.request('/api/public/checkin/arogya-care-clinic/lookup', {
+      method: 'POST',
+      headers: ipHeader,
+      body: JSON.stringify({ phone: '9820144120' }),
+    });
+    expect(blockedLookup.status).toBe(429);
+    expect(blockedLookup.headers.get('retry-after')).toBeTruthy();
+    expect((await blockedLookup.json()) as { code: string }).toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+
+    const firstSubmit = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
+      method: 'POST',
+      headers: ipHeader,
+      body: JSON.stringify({
+        phone: '9820144120',
+        fullName: 'Sunita Test',
+        ageYears: 44,
+        sex: 'female',
+      }),
+    });
+    expect(firstSubmit.status).toBe(201);
+
+    const blockedSubmit = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
+      method: 'POST',
+      headers: ipHeader,
+      body: JSON.stringify({
+        phone: '9820144120',
+        fullName: 'Sunita Test',
+        ageYears: 44,
+        sex: 'female',
+      }),
+    });
+    expect(blockedSubmit.status).toBe(429);
+    expect(blockedSubmit.headers.get('retry-after')).toBeTruthy();
+  });
 });
