@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-21 21:58 IST
-did: activated .collab/PAUSE kill switch per owner order; 0 background tasks and 0 builders running; PR #57 (T-044 tv-board) left open pending resume; owner setup at 21 GitHub Secrets + 3 Variables (BETTER_AUTH_URL and WEB_ORIGIN saved)
+time: 2026-12-21 22:17 IST
+did: removed .collab/PAUSE per owner resume order; marked Wave 3 complete (T-044 PR #57 merged 58db4f1; 45/54 tasks done); launched Wave 4 parallel builders (T-046 appointments, T-047 followup-reminders, T-048 billing)
