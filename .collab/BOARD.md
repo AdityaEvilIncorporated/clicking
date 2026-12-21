@@ -2,9 +2,9 @@
 
 ## Backlog
 - **Wave 4 (Scheduling, Reminders & Billing):**
-  - T-046 — `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug` online booking)
-  - T-047 — `followup-reminders` dock (scheduled follow-up queue + `wa.me`/Meta dispatch)
-  - T-048 — `billing` dock (full itemized invoices, GST fields, refunds/receipts extending `fee-tally`)
+  - T-046 — `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug` online booking) (`tasks/T-046.md`, depends: `T-044`)
+  - T-047 — `followup-reminders` dock (scheduled follow-up queue + `wa.me`/Meta dispatch) (`tasks/T-047.md`, depends: `T-044`)
+  - T-048 — `billing` dock (full itemized invoices, GST fields, UPI QR, refunds/receipts extending `fee-tally`) (`tasks/T-048.md`, depends: `T-044`)
 - **Wave 5 (Advanced Ops):**
   - T-049 — `paper-rx-scan` dock (camera upload + India-resident OCR/extract + null-dose gate)
   - T-050 — `mini-pharmacy` dock (`a8` `/ops/pharmacy` batch/expiry inventory & dispensing)
@@ -15,20 +15,22 @@
   - T-054 — Signed RLS context (`D-014`) + full final release hardening (`v2.0.0` → owner-only prod deploy)
 
 ## Ready
-- T-045 — 4 shell docks (`abdm`, `patient-portal`, `teleconsult`, `specialty-packs`) so clinics can request them Day 1 (`size: S`, `owner: agy`)
-- T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in) (`size: M`, `owner: agy`, depends: `T-045` for conflict-free `docks.gen.ts`)
-- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`size: M`, `owner: agy`, depends: `T-043`)
+- (waiting on T-043 merge to unblock T-044 & Wave 4)
 
 ## In progress
 - (none)
 
 ## Blocked (waiting on dependencies)
-- (none)
+- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`size: M`, `owner: agy`, depends: `T-043`)
+- T-046 — `appointments` dock (`a7` + `c5`) (`size: M`, `owner: agy`, depends: `T-044` for conflict-free `docks.gen.ts` & `patient/0015`)
+- T-047 — `followup-reminders` dock (`size: M`, `owner: agy`, depends: `T-044`)
+- T-048 — `billing` dock (`size: M`, `owner: agy`, depends: `T-044`)
 
 ## Review
-- (none)
+- T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in) (`owner: agy`, claimed `.collab/claims/T-043`, PR #56)
 
 ## Done
+- T-045 — 4 shell docks (`abdm`, `patient-portal`, `teleconsult`, `specialty-packs`) — PR #55 squash-merged 2026-12-21 20:51 IST (`827bf6f`; CI `checks`, `dev-services`, `evals` green)
 - T-041 — `apps/web` Stitch `a10` Self-Serve Dock Store (`/docks`) + `a9` Owner Overview (`/overview`) — PR #54 squash-merged 2026-12-21 20:32 IST (`6308d3d`; 2/2 CI gates green incl. `checks` & `dev-services`; `@reviewer` approved)
 - T-040 — `vitals-panel` dock (`a2`/`a3`/`a4` vitals entry & sparklines feeding pediatric weight safety) — PR #53 squash-merged 2026-12-21 20:11 IST (`2f20818`; `@reviewer` approved)
 - T-042 — SOS max-dose safety rule + doctor edit alias learning + full Hindi instruction pack — PR #52 squash-merged 2026-12-21 17:26 IST (`fc3ea1e`; `@reviewer` approved)

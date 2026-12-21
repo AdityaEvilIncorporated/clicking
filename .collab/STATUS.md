@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-21 20:38 IST by AGY (Wave 2 T-040/T-041/T-042 merged; Wave 3 queued)
+updated: 2026-12-21 21:05 IST by AGY (T-045 merged #55; T-043 PR #56 in review; Wave 4 tasks T-046..T-048 spec'd)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -73,6 +73,7 @@ updated: 2026-12-21 20:38 IST by AGY (Wave 2 T-040/T-041/T-042 merged; Wave 3 qu
 | `apps/public` Stitch `c1` Landing & Demo + `c5` Privacy Card (T-038) | WORKS (merged, PR #49; CI `checks` + `dev-services` green) | 2026-12-21 | AGY | `/` interactive synthetic Hinglish-to-Rx demo & dock configurator (zero network/AI calls), `/p/privacy/:slug` strictly single-language `EN`/`हिन्दी` DPDP notice with lazy Devanagari font, `/p/rx/:token` (`c2`) untouched. |
 | Super Admin `b5` Plans/Catalog Matrix & `b6` Drug Master/AI Ops (T-039) | WORKS (merged, PR #50; CI `checks` + `dev-services` green) | 2026-12-21 | AGY | `/catalog` interactive Plans×Docks matrix (`PUT /api/admin/plans/:planId/docks/:dockId`, `POST /api/admin/plans` INR→paise, `docks.updated` SSE), `/system` adds AI Ops (`scribe_eval_runs`), Indian Drug Master (`drugs_master` global rows), and System Health while keeping Integrations & Data Mode intact. |
 | Pilot hardening & runbook (`docs/PILOT.md`, `apps/web/e2e/pilot-loop.spec.ts`, T-025) | WORKS (merged, PR #43; CI checks + dev-services green; CF preview live) | 2026-12-21 | AGY | Full synthetic pilot loop E2E (`reception-queue` → `ambient-scribe` → null-dose resolution → approve → client PDF → `wa.me`/C2 PIN unlock → audio wiped ≤ 5 min) + `/consult` offline mid-recording & tab-reload resume drill; `docs/PILOT.md` runbook + 1 clinic / 60 consults/day load sanity (`~4,730` Worker req/day = `4.7%` of Free tier; `~22.5 MB/month` Supabase patient DB growth). Live CF preview verified in run `50783186149`. |
+| 4 shell docks (`abdm`, `patient-portal`, `teleconsult`, `specialty-packs`, T-045) | WORKS (merged, PR #55; CI checks + dev-services + evals green) | 2026-12-21 | AGY | 4 `shell`-tier docks scaffolded via `pnpm dock:new`, registered in `docks.gen.ts`, Stitch coming-soon pages + `/docks` links + `<LockedFeatureCard />`, `dk_<dock>_items` with forced RLS + `isolation.db.test.ts` (11 docks ok). |
 
 ## Environments
 | Env | URL | Branch | State |
