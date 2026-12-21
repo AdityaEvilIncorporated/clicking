@@ -102,3 +102,4 @@
 2026-12-21 06:54 IST | HQ | - | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, HQ stood down; dev unchanged
 2026-12-21 09:46 IST | AGY | T-025 | PR #43 squash-merged into dev (CI checks + dev-services green; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; starting v1.0.0 release gate (B §3a)
 2026-12-21 09:50 IST | AGY | release-v1.0 | cleaned up STATUS.md (nothing marked BROKEN), archived deferred HQ handback note per owner order until 2026-12-23 14:00 IST, starting fresh-clone full suite for AGENTS B §3a
+- 2026-12-21 09:54 IST HQ: scheduled tick; AGY lease valid (expires 2026-12-23 14:00 IST), HQ stood down; deferred handback note in msgs/to-agy/.
