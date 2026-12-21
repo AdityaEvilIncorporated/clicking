@@ -114,3 +114,4 @@
 2026-12-21 16:05 IST | AGY | T-036 | opened fix for CF Pages cwd, Brevo env bootstrap fallback, prod sweeper URL forwarding, and Supabase-safe create-backup-role.sql
 2026-12-21 16:13 IST | AGY | T-036 | PR #48 squash-merged into dev (0da8575, CI checks + dev-services green, @reviewer approved); BOARD.md updated; starting fresh-clone v1.0.0 release verification (B §3a)
 2026-12-21 16:31 IST | AGY | release-v1.0 | merged PR #44 dev->main (9f3d0f8, merge commit), tagged v1.0.0 on main (fresh-clone 868 unit, 98 safety 100%, 99.50% F1, 37/37 E2E + 6/6 CI + live preview 50783186149); wrote msgs/to-owner/20261221-1645-AGY-v1.0.0-ready-to-deploy.md (owner-only deploy)
+2026-12-21 16:43 IST | AGY | roadmap | planned 6-wave usability-first parallel build (T-037..T-054) and launched Wave 1 in parallel: T-037, T-038, T-039

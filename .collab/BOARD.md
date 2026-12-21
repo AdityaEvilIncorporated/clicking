@@ -1,13 +1,34 @@
 # Board (orchestrator edits only)
 
 ## Backlog
-- M3–M5 tasks: written when M2 completes (see PLAN.md)
+- **Wave 2 (Frontend + Daily Usability):**
+  - T-040 — `vitals-panel` dock (`a2`/`a3` vitals entry & sparklines feeding pediatric weight safety)
+  - T-041 — `apps/web` `a10` Self-Serve Dock Store (`/docks`) + `a9` Owner Overview (`/overview`)
+  - T-042 — `bilingual-rx` dock (full Hindi instruction phrasing + Devanagari Rx templates) + SOS max-dose & alias learning polish
+- **Wave 3 (Front-Desk Wow & Patient Self-Service):**
+  - T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in)
+  - T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display)
+  - T-045 — 4 shell docks (`abdm`, `patient-portal`, `teleconsult`, `specialty-packs`) so clinics can request them Day 1
+- **Wave 4 (Scheduling, Reminders & Billing):**
+  - T-046 — `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug` online booking)
+  - T-047 — `followup-reminders` dock (scheduled follow-up queue + `wa.me`/Meta dispatch)
+  - T-048 — `billing` dock (full itemized invoices, GST fields, refunds/receipts extending `fee-tally`)
+- **Wave 5 (Advanced Ops):**
+  - T-049 — `paper-rx-scan` dock (camera upload + India-resident OCR/extract + null-dose gate)
+  - T-050 — `mini-pharmacy` dock (`a8` `/ops/pharmacy` batch/expiry inventory & dispensing)
+  - T-051 — `lab-lite` dock (`a8` `/ops/lab` orders, sample status, PDF results)
+- **Wave 6 (Scale, Security & Final Launch):**
+  - T-052 — `analytics` dock (extends `a9` KPIs/trends/cohorts) + `multi-location` dock (branch switcher & rollup)
+  - T-053 — `whatsapp-delivery` Meta Cloud API webhook/sender + BYO patient-DB onboarding UI
+  - T-054 — Signed RLS context (`D-014`) + full final release hardening (`v2.0.0` → owner-only prod deploy)
 
 ## Ready
 - (none)
 
 ## In progress
-- (none)
+- T-037 — `templates-formulary` dock (`a5` `/templates` + `/consult` quick-apply) — Wave 1 parallel (`agy/T-037-templates-formulary`)
+- T-038 — `apps/public` Stitch `c1` Landing & Demo + `c5` Privacy Card — Wave 1 parallel (`agy/T-038-public-landing-privacy`)
+- T-039 — `apps/admin` Stitch `b5` Plans/Catalog Matrix + `b6` Drug Master & AI Ops — Wave 1 parallel (`agy/T-039-admin-catalog-system-ops`)
 
 ## Blocked (waiting on dependencies)
 - (none)
