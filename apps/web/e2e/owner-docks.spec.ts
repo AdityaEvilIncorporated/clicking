@@ -237,11 +237,11 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/overview');
     await expect(page.getByRole('heading', { name: 'Clinic Performance' })).toBeVisible();
-    await expect(page.getByText('312')).toBeVisible();
-    await expect(page.getByText('₹1,84,200')).toBeVisible();
-    await expect(page.getByText('76% UPI · 24% Cash')).toBeVisible();
-    await expect(page.getByText('11 min')).toBeVisible();
-    await expect(page.getByText('84%')).toBeVisible();
+    await expect(page.getByText('312', { exact: true })).toBeVisible();
+    await expect(page.getByText('₹1,84,200', { exact: true })).toBeVisible();
+    await expect(page.getByText('76% UPI · 24% Cash', { exact: true })).toBeVisible();
+    await expect(page.getByText('11 min', { exact: true })).toBeVisible();
+    await expect(page.getByText('84%', { exact: true })).toBeVisible();
     await expect(page.getByText('Acute Viral Fever')).toBeVisible();
 
     const digestCheckbox = page.getByLabel('9 PM WhatsApp Daily Digest');
