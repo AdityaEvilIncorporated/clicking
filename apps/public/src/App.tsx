@@ -1,4 +1,6 @@
 import type { Language } from '@clinic-os/schemas';
+import { QrCheckInPage } from './checkin/QrCheckInPage';
+import type { CheckInClinicMeta, IssuedTokenResult } from './checkin/format';
 import { LandingPage } from './landing/LandingPage';
 import { PrivacyCardPage } from './privacy/PrivacyCardPage';
 import { PatientRxPage } from './rx-card/PatientRxPage';
@@ -13,16 +15,26 @@ export interface AppProps {
   initialRxCard?: PatientRxCardData;
   /** Optional initial language override for C5 privacy card (for SSR / unit testing). */
   initialPrivacyLanguage?: Language;
+  /** Optional preloaded C4 clinic metadata (for SSR / unit testing). */
+  initialCheckinMeta?: CheckInClinicMeta;
+  /** Optional initial language override for C4 check-in (for SSR / unit testing). */
+  initialCheckinLanguage?: Language;
+  /** Optional preloaded C4 token result (for SSR / unit testing). */
+  initialCheckinToken?: IssuedTokenResult;
 }
 
 const RX_ROUTE_RE = /^\/p\/rx\/([^/]+)\/?$/;
 const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
+const CHECKIN_ROUTE_RE = /^\/p\/checkin\/([^/]+)\/?$/;
 
 export function App({
   initialPath,
   initialRxMeta,
   initialRxCard,
   initialPrivacyLanguage,
+  initialCheckinMeta,
+  initialCheckinLanguage,
+  initialCheckinToken,
 }: AppProps = {}) {
   const pathname =
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
@@ -46,6 +58,19 @@ export function App({
       <PrivacyCardPage
         slug={slug}
         {...(initialPrivacyLanguage ? { initialLanguage: initialPrivacyLanguage } : {})}
+      />
+    );
+  }
+
+  const checkinMatch = CHECKIN_ROUTE_RE.exec(pathname);
+  if (checkinMatch?.[1]) {
+    const slug = decodeURIComponent(checkinMatch[1]);
+    return (
+      <QrCheckInPage
+        slug={slug}
+        {...(initialCheckinMeta ? { initialMeta: initialCheckinMeta } : {})}
+        {...(initialCheckinLanguage ? { initialLanguage: initialCheckinLanguage } : {})}
+        {...(initialCheckinToken ? { initialToken: initialCheckinToken } : {})}
       />
     );
   }

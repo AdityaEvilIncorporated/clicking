@@ -54,6 +54,7 @@ import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
+import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './checkin-public-routes';
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
@@ -109,6 +110,8 @@ export interface CreateAppOptions {
   /** Optional provider registry & outbound fetch override for tests (T-028). */
   integrationRegistry?: IntegrationRegistry;
   integrationFetch?: FetchLike;
+  /** Optional public QR check-in route overrides for unit tests (T-043). */
+  publicCheckin?: PublicCheckinRouteOptions;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -380,6 +383,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerConsultRoutes(app, { publishClinicEvent });
   registerPatientRoutes(app);
   registerRxShareRoutes(app);
+  registerPublicCheckinRoutes(app, {
+    publishClinicEvent,
+    ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
+    ...opts.publicCheckin,
+  });
   registerSettingsRoutes(app);
   registerOwnerRoutes(app);
   registerAdminRoutes(app, { publishClinicEvent });
