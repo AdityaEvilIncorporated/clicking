@@ -56,6 +56,14 @@ let deviceCodeB = '';
 
 beforeAll(async () => {
   w = await buildWorld(s);
+  // buildWorld seeds a tv-board override; clear it so this test verifies 403 -> 200 enablement.
+  await s.control`
+    DELETE FROM clinic_dock_overrides
+     WHERE clinic_id IN (${w.a.clinicId}, ${w.b.clinicId})
+       AND dock_id = 'tv-board'`;
+  await refreshMirror(s, w.a.clinicId);
+  await refreshMirror(s, w.b.clinicId);
+
   deviceCodeA = `tv-${w.a.clinicId.replace(/-/g, '')}-pub00001`;
   deviceCodeB = `tv-${w.b.clinicId.replace(/-/g, '')}-pub00001`;
 
@@ -67,6 +75,11 @@ beforeAll(async () => {
        ($1, $2, 'Lobby TV A', 'Cabin 1', 'Arogya Care Clinic', 'arogya-care-clinic', 'Dr. Ananya Sharma', false, true, $3),
        ($4, $5, 'Lobby TV B', 'Cabin 2', 'Sunrise Clinic', 'sunrise-clinic', 'Dr. Vikram Mehta', false, true, $6)`,
     [w.a.clinicId, deviceCodeA, w.a.ownerId, w.b.clinicId, deviceCodeB, w.b.ownerId],
+  );
+
+  await s.patient.unsafe(
+    `UPDATE public.encounters SET status = 'completed' WHERE clinic_id = $1 AND id = $2`,
+    [w.a.clinicId, w.a.encounterId],
   );
 
   await s.patient.unsafe(

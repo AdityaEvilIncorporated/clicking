@@ -22,7 +22,13 @@ let w: World;
 
 beforeAll(async () => {
   w = await buildWorld(s);
+  // buildWorld seeds a tv-board override; clear it so this suite verifies off -> on -> off transitions.
+  await s.control`
+    DELETE FROM clinic_dock_overrides
+     WHERE clinic_id IN (${w.a.clinicId}, ${w.b.clinicId})
+       AND dock_id = ${DOCK}`;
   for (const c of [w.a, w.b]) {
+    await refreshMirror(s, c.clinicId);
     const code = `tv-${c.clinicId.replace(/-/g, '')}-seed0001`;
     await owner.unsafe(
       `INSERT INTO public.${TABLE} (
@@ -79,7 +85,8 @@ describe(`${TABLE} isolation`, () => {
   it('opens for Clinic A once enabled, and Clinic A still cannot read or write Clinic B rows', async () => {
     for (const c of [w.a, w.b]) {
       await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
-                      VALUES (${c.clinicId}, ${DOCK}, true, 'override')`;
+                      VALUES (${c.clinicId}, ${DOCK}, true, 'override')
+                      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = true`;
       await refreshMirror(s, c.clinicId);
     }
 
