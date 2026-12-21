@@ -37,7 +37,7 @@ export function normalizeTerm(s: string): string {
   return s.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-const isPositive = (n: number | null): n is number =>
+const isPositive = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /** Rounds to 6 decimals so float noise (0.1 + 0.2) can't push an exact limit over. */
@@ -123,9 +123,12 @@ export function checkDuplicateSalts(meds: readonly SafetyMed[]): SafetyAlert[] {
 
 // ───────────── Max daily dose, summed across brands (block) ─────────────
 
-function limitIndex(rules: SafetyRules): Map<string, number> {
+function positiveLimitMap(
+  source: Readonly<Record<string, number>> | undefined,
+): Map<string, number> {
   const map = new Map<string, number>();
-  for (const [salt, limit] of Object.entries(rules.max_daily_mg)) {
+  if (source === undefined) return map;
+  for (const [salt, limit] of Object.entries(source)) {
     if (!isPositive(limit)) continue;
     const key = normalizeTerm(salt);
     const prev = map.get(key);
@@ -135,27 +138,51 @@ function limitIndex(rules: SafetyRules): Map<string, number> {
   return map;
 }
 
+function resolveRowAdmins(med: SafetyMed, isSos: boolean): number | null {
+  const base = isPositive(med.admins_per_day) ? med.admins_per_day : null;
+  if (!isSos || !isPositive(med.max_admins_per_day)) return base;
+  return base === null ? med.max_admins_per_day : Math.max(base, med.max_admins_per_day);
+}
+
 /**
  * mg/day per salt = strength × units per administration × administrations per day, summed over
  * every row that contains the salt. A row whose strength, units or frequency is unknown adds
  * nothing (no claim is made from a guess), but rows that are known still count.
+ *
+ * For SOS/PRN rows (`is_sos: true`), an explicit ceiling is used when present (`max_admins_per_day`
+ * on the row, or curated `rules.max_sos_admins_per_day` per salt). If no ceiling is provided, no
+ * frequency is invented; only a single administration that alone exceeds `max_daily_mg` is flagged.
  */
 export function checkMaxDailyDose(meds: readonly SafetyMed[], rules: SafetyRules): SafetyAlert[] {
-  const limits = limitIndex(rules);
-  const totals = new Map<string, { mg: number; rows: number[] }>();
+  const limits = positiveLimitMap(rules.max_daily_mg);
+  const sosCeilings = positiveLimitMap(rules.max_sos_admins_per_day);
+  const totals = new Map<string, { mg: number; rows: number[]; hasSos: boolean }>();
   meds.forEach((med, i) => {
-    if (!isPositive(med.units_per_admin) || !isPositive(med.admins_per_day)) return;
-    const perDay = med.units_per_admin * med.admins_per_day;
+    if (!isPositive(med.units_per_admin)) return;
+    const isSos = med.is_sos === true;
+    const rowAdmins = resolveRowAdmins(med, isSos);
     const mgBySalt = new Map<string, number>();
     for (const s of med.salts) {
       const salt = normalizeTerm(s.salt);
-      if (!limits.has(salt) || !isPositive(s.strength_mg)) continue;
-      mgBySalt.set(salt, (mgBySalt.get(salt) ?? 0) + s.strength_mg * perDay);
+      const limit = limits.get(salt);
+      if (limit === undefined || !isPositive(s.strength_mg)) continue;
+      let admins = rowAdmins;
+      if (admins === null && isSos) {
+        const curated = sosCeilings.get(salt);
+        if (curated !== undefined) {
+          admins = curated;
+        } else if (round6(s.strength_mg * med.units_per_admin) > limit) {
+          admins = 1;
+        }
+      }
+      if (admins === null) continue;
+      mgBySalt.set(salt, (mgBySalt.get(salt) ?? 0) + s.strength_mg * med.units_per_admin * admins);
     }
     for (const [salt, mg] of mgBySalt) {
-      const t = totals.get(salt) ?? { mg: 0, rows: [] };
+      const t = totals.get(salt) ?? { mg: 0, rows: [], hasSos: false };
       t.mg += mg;
       t.rows.push(i);
+      if (isSos) t.hasSos = true;
       totals.set(salt, t);
     }
   });
@@ -164,7 +191,14 @@ export function checkMaxDailyDose(meds: readonly SafetyMed[], rules: SafetyRules
     const limit = limits.get(salt);
     const total = round6(t.mg);
     if (limit !== undefined && total > limit) {
-      alerts.push(makeAlert('MAX_DAILY_DOSE', t.rows, { salt, total_mg: total, limit_mg: limit }));
+      alerts.push(
+        makeAlert('MAX_DAILY_DOSE', t.rows, {
+          salt,
+          total_mg: total,
+          limit_mg: limit,
+          ...(t.hasSos ? { includes_sos: true } : {}),
+        }),
+      );
     }
   }
   return alerts;

@@ -14,5 +14,5 @@ export {
   runSafetyChecks,
   SEVERITY,
 } from './checks';
-export { adminsPerDay } from './frequency';
+export { adminsPerDay, isSosFrequency, sosAdminsPerDay } from './frequency';
 export type * from './types';
