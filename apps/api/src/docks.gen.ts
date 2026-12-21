@@ -13,6 +13,8 @@ import { manifest as d4m, settings as d4s } from '@clinic-os/dock-reception-queu
 import { api as d4a, subscriptions as d4e } from '@clinic-os/dock-reception-queue/api';
 import { manifest as d5m, settings as d5s } from '@clinic-os/dock-templates-formulary/manifest';
 import { api as d5a, subscriptions as d5e } from '@clinic-os/dock-templates-formulary/api';
+import { manifest as d6m, settings as d6s } from '@clinic-os/dock-vitals-panel/manifest';
+import { api as d6a, subscriptions as d6e } from '@clinic-os/dock-vitals-panel/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
@@ -21,4 +23,5 @@ export const serverDocks: readonly DockServerModule[] = [
   { manifest: d3m, settings: d3s, api: d3a, subscriptions: d3e },
   { manifest: d4m, settings: d4s, api: d4a, subscriptions: d4e },
   { manifest: d5m, settings: d5s, api: d5a, subscriptions: d5e },
+  { manifest: d6m, settings: d6s, api: d6a, subscriptions: d6e },
 ];

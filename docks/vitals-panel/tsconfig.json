@@ -1,0 +1,21 @@
+{
+  "extends": "@clinic-os/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "manifest.ts",
+    "api",
+    "ui",
+    "tests",
+    "../../packages/ui/src/css.d.ts"
+  ]
+}
