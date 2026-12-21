@@ -16,6 +16,7 @@
 - (none)
 
 ## Done
+- T-036 — CF Pages deploy cwd fix, Brevo OTP bootstrap, prod sweeper URL, Supabase-safe backup SQL — PR #48 squash-merged 2026-12-21 16:13 IST (`0da8575`; `CI/checks` + `CI/dev-services` green; `@reviewer` approved)
 - T-034 — Wire @clinic-os/scribe & Station ports into ambient-scribe — PR #47 squash-merged 2026-12-21 10:47 IST (3/3 CI gates green incl. `checks`, `dev-services`, `evals`; @reviewer approved)
 - T-035 — Wire Station AI resolver port into quick-dictate — PR #46 squash-merged 2026-12-21 10:41 IST (CI `checks` + `dev-services` green; @reviewer approved)
 - T-033 — Station dock ports for storage and AI provider resolution — PR #45 squash-merged 2026-12-21 10:28 IST (CI `checks` + `dev-services` green; @reviewer approved; unblocks T-034 & T-035)
