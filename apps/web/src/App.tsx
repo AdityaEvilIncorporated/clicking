@@ -134,11 +134,7 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   const devDocks = devEnabledDocks();
   const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
 
-  const dockPath = is('/billing')
-    ? '/fee-tally'
-    : is('/templates')
-      ? '/templates-formulary'
-      : pathname;
+  const dockPath = is('/templates') ? '/templates-formulary' : pathname;
   if (findDockRoute(webDocks, dockPath)) {
     return (
       <DockProvider docks={webDocks} enabled={resolvedDocks}>

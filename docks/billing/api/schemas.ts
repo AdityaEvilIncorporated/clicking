@@ -1,0 +1,264 @@
+import { z } from 'zod';
+
+export const InvoiceStatusSchema = z.enum(['due', 'paid', 'partially_refunded', 'refunded']);
+export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
+
+export const PaymentMethodSchema = z.enum(['cash', 'upi', 'card', 'other']);
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+
+export const LineItemCategorySchema = z.enum([
+  'consultation',
+  'procedure',
+  'consumable',
+  'other',
+]);
+export type LineItemCategory = z.infer<typeof LineItemCategorySchema>;
+
+export const UuidParamSchema = z.uuid();
+
+export const DateParamSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD');
+
+export const GstinSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 alphanumeric characters');
+
+export const GST_SLAB_OPTIONS = [
+  { bps: 0, label: '0%' },
+  { bps: 500, label: '5%' },
+  { bps: 1200, label: '12%' },
+  { bps: 1800, label: '18%' },
+  { bps: 2800, label: '28%' },
+] as const;
+
+export const LineItemInputSchema = z.strictObject({
+  category: LineItemCategorySchema.default('consultation'),
+  description: z.string().trim().min(1).max(160),
+  quantity: z.number().int().min(1).max(1000).default(1),
+  unit_price_paise: z.number().int().min(0).max(50_000_000),
+  gst_bps: z.number().int().min(0).max(2800).default(0),
+});
+export type LineItemInput = z.infer<typeof LineItemInputSchema>;
+
+export const CreateInvoiceInputSchema = z.strictObject({
+  patient_id: z.uuid(),
+  encounter_id: z.uuid().nullable().optional(),
+  line_items: z.array(LineItemInputSchema).min(1).max(50),
+  clinic_gstin: GstinSchema.nullable().optional(),
+  payment_method: PaymentMethodSchema.nullable().optional(),
+  upi_reference: z.string().trim().min(1).max(80).nullable().optional(),
+  note: z.string().trim().max(240).nullable().optional(),
+  invoice_date: DateParamSchema.optional(),
+  settle_immediately: z.boolean().optional(),
+});
+export type CreateInvoiceInput = z.infer<typeof CreateInvoiceInputSchema>;
+
+export const SettleInvoiceInputSchema = z.strictObject({
+  payment_method: PaymentMethodSchema,
+  upi_reference: z.string().trim().min(1).max(80).nullable().optional(),
+});
+export type SettleInvoiceInput = z.infer<typeof SettleInvoiceInputSchema>;
+
+export const RefundInvoiceInputSchema = z.strictObject({
+  amount_paise: z.number().int().positive().max(50_000_000),
+  method: PaymentMethodSchema,
+  reason: z.string().trim().min(1).max(240),
+  reference: z.string().trim().min(1).max(80).nullable().optional(),
+});
+export type RefundInvoiceInput = z.infer<typeof RefundInvoiceInputSchema>;
+
+export interface CalculatedLineItem {
+  category: LineItemCategory;
+  description: string;
+  quantity: number;
+  unit_price_paise: number;
+  gst_bps: number;
+  taxable_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  line_total_paise: number;
+  sort_order: number;
+}
+
+export interface CalculatedInvoiceTotals {
+  line_items: CalculatedLineItem[];
+  subtotal_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  total_paise: number;
+}
+
+export const MAX_PG_INT32 = 2_147_483_647;
+
+/**
+ * Deterministic integer-paise GST calculation for one line item.
+ * Rounds total GST half-up in integer arithmetic (`floor((taxable * bps + 5000) / 10000)`),
+ * then splits evenly into CGST + SGST so `cgst + sgst === total_gst` always holds with zero leak.
+ */
+export function calculateLineItemTotals(
+  item: LineItemInput,
+  sortOrder = 0,
+): CalculatedLineItem {
+  const quantity = Math.trunc(item.quantity);
+  const unitPricePaise = Math.trunc(item.unit_price_paise);
+  const gstBps = Math.trunc(item.gst_bps);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    throw new Error('quantity must be a positive integer');
+  }
+  if (!Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0) {
+    throw new Error('unit_price_paise must be a non-negative integer');
+  }
+  if (!Number.isSafeInteger(gstBps) || gstBps < 0 || gstBps > 2800) {
+    throw new Error('gst_bps must be an integer between 0 and 2800');
+  }
+
+  const taxablePaise = quantity * unitPricePaise;
+  if (!Number.isSafeInteger(taxablePaise) || taxablePaise > MAX_PG_INT32) {
+    throw new Error('taxable_paise exceeds Postgres int4 range');
+  }
+  const totalGstPaise = Math.floor((taxablePaise * gstBps + 5000) / 10000);
+  const cgstPaise = Math.floor(totalGstPaise / 2);
+  const sgstPaise = totalGstPaise - cgstPaise;
+  const lineTotalPaise = taxablePaise + cgstPaise + sgstPaise;
+  if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise > MAX_PG_INT32) {
+    throw new Error('line_total_paise exceeds Postgres int4 range');
+  }
+
+  return {
+    category: item.category,
+    description: item.description.trim(),
+    quantity,
+    unit_price_paise: unitPricePaise,
+    gst_bps: gstBps,
+    taxable_paise: taxablePaise,
+    cgst_paise: cgstPaise,
+    sgst_paise: sgstPaise,
+    line_total_paise: lineTotalPaise,
+    sort_order: sortOrder,
+  };
+}
+
+/** Deterministic integer-paise rollup across all line items of an invoice. */
+export function calculateInvoiceTotals(items: readonly LineItemInput[]): CalculatedInvoiceTotals {
+  const calculated = items.map((item, idx) => calculateLineItemTotals(item, idx));
+  let subtotalPaise = 0;
+  let cgstPaise = 0;
+  let sgstPaise = 0;
+  let totalPaise = 0;
+
+  for (const line of calculated) {
+    subtotalPaise += line.taxable_paise;
+    cgstPaise += line.cgst_paise;
+    sgstPaise += line.sgst_paise;
+    totalPaise += line.line_total_paise;
+  }
+
+  if (subtotalPaise > MAX_PG_INT32 || totalPaise > MAX_PG_INT32) {
+    throw new Error('invoice total exceeds Postgres int4 range');
+  }
+
+  return {
+    line_items: calculated,
+    subtotal_paise: subtotalPaise,
+    cgst_paise: cgstPaise,
+    sgst_paise: sgstPaise,
+    total_paise: totalPaise,
+  };
+}
+
+/** Current YYYY-MM-DD in IST (Asia/Kolkata). */
+export function todayIstDate(now: Date = new Date()): string {
+  const ist = new Date(now.getTime() + 330 * 60_000);
+  const yyyy = ist.getUTCFullYear();
+  const mm = String(ist.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(ist.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/** Formats sequential invoice number, e.g. ("INV", "2026-12-21", 1) -> "INV-20261221-0001". */
+export function formatInvoiceNumber(prefix: string, dateStr: string, seqNumber: number): string {
+  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'INV';
+  const compactDate = dateStr.replaceAll('-', '');
+  const seq = String(Math.max(1, Math.trunc(seqNumber))).padStart(4, '0');
+  return `${cleanPrefix}-${compactDate}-${seq}`;
+}
+
+/** Formats integer paise to INR string without floats, e.g. 50000 -> "₹500", 11850 -> "₹118.50". */
+export function formatInrFromPaise(paise: number): string {
+  const safe = Number.isFinite(paise) ? Math.trunc(paise) : 0;
+  const negative = safe < 0;
+  const abs = Math.abs(safe);
+  const rupees = Math.floor(abs / 100);
+  const rem = abs % 100;
+  const formatted = rupees.toLocaleString('en-IN');
+  const body = rem === 0 ? `₹${formatted}` : `₹${formatted}.${String(rem).padStart(2, '0')}`;
+  return negative ? `-${body}` : body;
+}
+
+/** Converts integer INR paise into exact decimal rupees string (e.g. 50050 -> "500.50") without float drift. */
+export function paiseToDecimalRupees(paise: number): string {
+  const safe = Math.max(0, Math.trunc(paise));
+  const rupees = Math.floor(safe / 100);
+  const rem = safe % 100;
+  return `${rupees}.${String(rem).padStart(2, '0')}`;
+}
+
+/** Parses a user-entered rupee string (e.g. "500.50") into integer paise without floating-point errors. */
+export function parseRupeesToPaise(raw: string): number | null {
+  const cleaned = raw.trim().replaceAll(',', '');
+  if (!cleaned) return null;
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const whole = Number(match[1]);
+  const fracStr = (match[2] ?? '').padEnd(2, '0');
+  const frac = fracStr ? Number(fracStr) : 0;
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return null;
+  const total = whole * 100 + frac;
+  return Number.isSafeInteger(total) ? total : null;
+}
+
+/** Formats GST basis points to percentage label, e.g. 1800 -> "18%", 250 -> "2.5%". */
+export function formatGstPercent(gstBps: number): string {
+  const bps = Math.max(0, Math.trunc(gstBps));
+  const whole = Math.floor(bps / 100);
+  const rem = bps % 100;
+  if (rem === 0) return `${whole}%`;
+  const frac = String(rem).padStart(2, '0').replace(/0+$/, '');
+  return `${whole}.${frac}%`;
+}
+
+/** Builds a static NPCI UPI payment URI (`upi://pay?...`) using exact integer-derived INR amount. */
+export function buildUpiUri(params: {
+  vpa: string;
+  payeeName: string;
+  amountPaise: number;
+  transactionNote: string;
+  transactionRef?: string;
+}): string | null {
+  const vpa = params.vpa.trim();
+  if (!vpa || !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9.-]+$/.test(vpa)) return null;
+  const amount = Math.max(0, Math.trunc(params.amountPaise));
+  if (amount <= 0) return null;
+
+  const query = new URLSearchParams({
+    pa: vpa,
+    pn: params.payeeName.trim().slice(0, 60) || 'Clinic OS',
+    am: paiseToDecimalRupees(amount),
+    cu: 'INR',
+    tn: params.transactionNote.trim().slice(0, 60),
+  });
+  if (params.transactionRef?.trim()) {
+    query.set('tr', params.transactionRef.trim().slice(0, 35));
+  }
+  return `upi://pay?${query.toString()}`;
+}
+
+/** Formula-safe CSV cell escaper for daily ledger export. */
+export function csvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${neutralized.replaceAll('"', '""')}"`;
+}
