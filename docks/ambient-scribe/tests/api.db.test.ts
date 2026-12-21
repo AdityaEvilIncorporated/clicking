@@ -98,7 +98,13 @@ describe('ambient-scribe over the real database', () => {
 
     const res = await finish(a, w.a.encounterId, sid, [0, 1]);
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { wiped: boolean }).wiped).toBe(true);
+    const finishBody = (await res.json()) as {
+      wiped: boolean;
+      draft: { version: number; rx: { medications: { brand: string }[] } };
+    };
+    expect(finishBody.wiped).toBe(true);
+    expect(finishBody.draft.version).toBe(1);
+    expect(finishBody.draft.rx.medications[0]?.brand).toBe('Dolo 650');
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
     const [done] = await s.patient`SELECT extraction, wipe_reason, finished_at IS NOT NULL AS finished FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
     expect(done).toEqual({ extraction: 'done', wipe_reason: 'extracted', finished: true });
@@ -106,6 +112,16 @@ describe('ambient-scribe over the real database', () => {
     expect(audit).toEqual([{ actor_user_id: w.a.doctorId, action: 'scribe.audio_wiped', metadata: { reason: 'extracted', objects: 1, by: 'request' } }]);
     const usage = await s.control`SELECT meter_key, used FROM usage_meters WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'ambient-scribe' ORDER BY meter_key`;
     expect(usage.map((u) => u.meter_key)).toEqual(['audio_chunks', 'consults']);
+
+    // On a fresh encounter without version 1, /finish persists ai_draft_rx via saveAiDraft.
+    const freshEnc = randomUUID();
+    await s.patient`INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status)
+                    VALUES (${freshEnc}, ${w.a.clinicId}, ${w.a.patientId}, ${w.a.doctorId}, 2, 'in_consult')`;
+    const freshSid = randomUUID();
+    expect((await chunk(a, freshEnc, freshSid, 0)).status).toBe(201);
+    expect((await finish(a, freshEnc, freshSid, [0])).status).toBe(200);
+    const [savedRx] = await s.patient`SELECT version, status, ai_draft_rx IS NOT NULL AS has_ai_draft FROM prescriptions WHERE encounter_id = ${freshEnc} AND version = 1`;
+    expect(savedRx).toEqual({ version: 1, status: 'draft', has_ai_draft: true });
   });
 
   it("another clinic can neither see, extend nor finish Clinic A's session", async () => {

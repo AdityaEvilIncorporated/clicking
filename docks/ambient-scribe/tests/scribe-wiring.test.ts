@@ -1,0 +1,278 @@
+import {
+  createDockRouter,
+  createStaticEntitlements,
+  type DockAiProvider,
+  type DockEnv,
+} from '@clinic-os/dock-sdk/server';
+import type { RxDraft } from '@clinic-os/schemas';
+import { ScribeDraftSchema, type MasterDrug, type ScribeDraft } from '@clinic-os/scribe';
+import { AiError, createScribeProvider, MockProvider, type FetchLike } from '@clinic-os/station/ai';
+import { IntegrationModeError } from '@clinic-os/station/integrations';
+import { createMemoryStorage } from '@clinic-os/station/storage';
+import { Hono } from 'hono';
+import { describe, expect, it, vi } from 'vitest';
+import { createAmbientScribeApi, defaultDeps } from '../api';
+import { createScribeExtractor } from '../api/extraction';
+import { AUDIO_ROOT } from '../api/keys';
+import { createMemoryScribeStore } from '../api/repo';
+import { CLINIC_A, ENC_A, SESSION, USER_A, chunk, finish, putChunk } from './helpers';
+
+const SAMPLE_DRUGS: MasterDrug[] = [
+  {
+    id: '00000000-0000-4000-8000-00000000d001',
+    brand: 'Dolo 650',
+    genericSalt: 'Paracetamol 650 mg',
+    strength: '650 mg',
+    form: 'tablet',
+    schedule: null,
+    ingredients: [{ salt: 'paracetamol', strength_mg: 650 }],
+    drugClasses: ['analgesic'],
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d002',
+    brand: 'Augmentin 625',
+    genericSalt: 'Amoxicillin 500 mg + Clavulanic Acid 125 mg',
+    strength: '625 mg',
+    form: 'tablet',
+    schedule: 'H',
+    ingredients: [
+      { salt: 'amoxicillin', strength_mg: 500 },
+      { salt: 'clavulanic acid', strength_mg: 125 },
+    ],
+    drugClasses: ['penicillin'],
+  },
+];
+
+function makeStationApp(opts: {
+  storage?: ReturnType<typeof createMemoryStorage> | null;
+  resolveAiProvider?: () => Promise<DockAiProvider>;
+  drugs?: MasterDrug[];
+  allergies?: string[];
+  formulary?: string[];
+} = {}) {
+  const storage = opts.storage === undefined ? createMemoryStorage() : opts.storage;
+  const store = createMemoryScribeStore({
+    drugs: opts.drugs ?? SAMPLE_DRUGS,
+    rules: {
+      max_daily_mg: { paracetamol: 4000 },
+      allergy_map: { penicillin: ['amoxicillin'] },
+    },
+  });
+  store.encounterContexts.set(`${CLINIC_A}/${ENC_A}`, {
+    encounterId: ENC_A,
+    patientId: '00000000-0000-4000-8000-000000000p01',
+    doctorId: USER_A,
+    patient: {
+      age_years: 34,
+      weight_kg: 68,
+      allergies: opts.allergies ?? ['penicillin'],
+    },
+    formulary: opts.formulary ?? ['Dolo 650', 'Augmentin 625'],
+  });
+  const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
+  const api = createAmbientScribeApi({
+    ...defaultDeps,
+    repo: () => repo,
+  });
+
+  const app = new Hono<DockEnv>();
+  app.use('*', async (c, next) => {
+    c.set('clinic', { clinicId: CLINIC_A, userId: USER_A });
+    if (opts.storage !== undefined) c.set('storage', storage);
+    else c.set('storage', storage);
+    if (opts.resolveAiProvider) c.set('resolveAiProvider', opts.resolveAiProvider);
+    await next();
+  });
+  app.route(
+    '/api/d/ambient-scribe',
+    createDockRouter(api, createStaticEntitlements({ enabled: ['ambient-scribe'] })),
+  );
+  return { app, storage, store };
+}
+
+describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () => {
+  it('uses Station c.var.storage and fails closed (503) when c.var.storage is null', async () => {
+    const nullStorage = makeStationApp({ storage: null });
+    const resNull = await putChunk(
+      { app: nullStorage.app } as Parameters<typeof putChunk>[0],
+      0,
+    );
+    expect(resNull.status).toBe(503);
+    expect(await resNull.json()).toEqual({ error: 'storage_unavailable' });
+
+    const withStorage = makeStationApp();
+    const resOk = await putChunk(
+      { app: withStorage.app } as Parameters<typeof putChunk>[0],
+      0,
+    );
+    expect(resOk.status).toBe(201);
+    expect(await withStorage.storage?.list(AUDIO_ROOT)).toHaveLength(1);
+  });
+
+  it('completes /finish under AI_MODE=vertex_mumbai with mocked Vertex fetch, returns ScribeDraft, persists ai_draft_rx, and wipes audio', async () => {
+    const rxDraft: RxDraft = {
+      chief_complaints: [{ text: 'Fever and sore throat', source_quote: 'Gale mein dard aur bukhar hai', confidence: 0.94 }],
+      diagnosis: [{ text: 'Acute pharyngitis', certainty: 'provisional', source_quote: 'Throat infection lag raha hai', confidence: 0.88 }],
+      investigations: [],
+      advice: [{ text: 'Warm salt water gargles', source_quote: 'Garam paani se garare kijiye' }],
+      prior_meds_mentioned_not_prescribed: [],
+      follow_up: { after_days: 3, condition: null, source_quote: 'Teen din baad milna' },
+      audio_quality: 'ok',
+      medications: [
+        {
+          brand: 'Augmentin 625',
+          generic_salt: null,
+          dose: '1 tablet',
+          frequency: 'BD',
+          duration: { value: 5, unit: 'days' },
+          route: 'oral',
+          instructions: 'after food',
+          source_quote: 'Augmentin 625 ek goli subah shaam paanch din khane ke baad',
+          confidence: 0.96,
+        },
+      ],
+    };
+
+    const vertexFetch = vi.fn<FetchLike>((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      expect(url).toContain('asia-south1-aiplatform.googleapis.com');
+      const bodyText = typeof init?.body === 'string' ? init.body : '';
+      const isExtract = bodyText.includes('responseJsonSchema');
+      const reply = isExtract
+        ? JSON.stringify(rxDraft)
+        : [
+            'PATIENT: Gale mein dard aur bukhar hai.',
+            'DOCTOR: Throat infection lag raha hai. Augmentin 625 ek goli subah shaam paanch din khane ke baad. Garam paani se garare kijiye. Teen din baad milna.',
+          ].join('\n');
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: reply }] } }],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    });
+
+    const { app, storage, store } = makeStationApp({
+      resolveAiProvider: () =>
+        Promise.resolve(
+          createScribeProvider(
+            {
+              AI_MODE: 'vertex_mumbai',
+              GCP_PROJECT_ID: 'clinic-os-mumbai-test',
+              GCP_ACCESS_TOKEN: 'ya29.test-synthetic-token',
+              VERTEX_MODEL_ID: 'gemini-2.5-flash',
+            },
+            { fetch: (input, init) => vertexFetch(input, init) },
+          ),
+        ),
+    });
+
+    expect((await putChunk({ app } as Parameters<typeof putChunk>[0], 0)).status).toBe(201);
+    const res = await finish({ app } as Parameters<typeof finish>[0], [0]);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { draft: ScribeDraft; wiped: boolean };
+    expect(body.wiped).toBe(true);
+    expect(ScribeDraftSchema.safeParse(body.draft).success).toBe(true);
+    expect(body.draft.provider).toBe('vertex:gemini-2.5-flash');
+    expect(body.draft.rx.medications[0]?.brand).toBe('Augmentin 625');
+    expect(body.draft.rx.medications[0]?.generic_salt).toBe('Amoxicillin 500 mg + Clavulanic Acid 125 mg');
+    // Penicillin allergy from patient context triggers deterministic ALLERGY block alert.
+    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(true);
+    expect(body.draft.approvable_as_is).toBe(false);
+
+    // Persisted as version 1 ai_draft_rx when absent, and audio wiped immediately.
+    expect(store.prescriptions.get(`${CLINIC_A}/${ENC_A}`)).toEqual(body.draft);
+    expect(await storage?.list(AUDIO_ROOT)).toEqual([]);
+    expect(store.audit.at(-1)?.metadata.reason).toBe('extracted');
+    expect(vertexFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips saving version 1 when ai_draft_rx already exists on the encounter', async () => {
+    const existingDraft: ScribeDraft = {
+      version: 1,
+      provider: 'mock',
+      moved_to_prior_meds: 0,
+      approvable_as_is: true,
+      alerts: [],
+      rx: {
+        chief_complaints: [],
+        diagnosis: [],
+        investigations: [],
+        advice: [],
+        prior_meds_mentioned_not_prescribed: [],
+        follow_up: null,
+        audio_quality: 'ok',
+        medications: [],
+      },
+      review: [],
+    };
+    const { app, store } = makeStationApp({
+      resolveAiProvider: () => Promise.resolve(new MockProvider()),
+    });
+    store.prescriptions.set(`${CLINIC_A}/${ENC_A}`, existingDraft);
+
+    expect((await putChunk({ app } as Parameters<typeof putChunk>[0], 0)).status).toBe(201);
+    const res = await finish({ app } as Parameters<typeof finish>[0], [0]);
+    expect(res.status).toBe(200);
+    // Existing v1 prescription stays intact.
+    expect(store.prescriptions.get(`${CLINIC_A}/${ENC_A}`)).toEqual(existingDraft);
+  });
+
+  it('maps IntegrationModeError and AiError(config/residency) to 503 extraction_unavailable and zeroes audio buffers', async () => {
+    for (const thrown of [
+      new IntegrationModeError('gemini_dev is refused in real data mode'),
+      new AiError('residency', 'non-India region blocked'),
+      new AiError('config', 'GCP_PROJECT_ID is not set'),
+    ]) {
+      const { app, storage, store } = makeStationApp({
+        resolveAiProvider: () => Promise.reject(thrown),
+      });
+      await putChunk({ app } as Parameters<typeof putChunk>[0], 0);
+      const res = await finish({ app } as Parameters<typeof finish>[0], [0]);
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ error: 'extraction_unavailable', wiped: true });
+      expect(await storage?.list(AUDIO_ROOT)).toEqual([]);
+      expect(store.sessions.get(SESSION)?.wipeReason).toBe('extraction_failed');
+    }
+
+    // Direct buffer zeroing check on createScribeExtractor (success and failure).
+    const store = createMemoryScribeStore();
+    store.encounters.add(`${CLINIC_A}/${ENC_A}`);
+    const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
+
+    const okBytes = chunk(0);
+    const okExtractor = createScribeExtractor({
+      resolveProvider: () => new MockProvider(),
+      repo,
+    });
+    await okExtractor.extract({
+      clinicId: CLINIC_A,
+      encounterId: ENC_A,
+      sessionId: SESSION,
+      chunks: [{ seq: 0, bytes: okBytes, mimeType: 'audio/webm' }],
+    });
+    expect(okBytes.every((b) => b === 0)).toBe(true);
+
+    const errBytes = chunk(1);
+    const failExtractor = createScribeExtractor({
+      resolveProvider: () => ({
+        id: 'leaky',
+        network: false,
+        transcribe: () => Promise.reject(new Error('SYNTHAUDIO transcript leaked')),
+        extract: () => Promise.reject(new Error('SYNTHAUDIO')),
+      }),
+      repo,
+    });
+    await expect(
+      failExtractor.extract({
+        clinicId: CLINIC_A,
+        encounterId: ENC_A,
+        sessionId: SESSION,
+        chunks: [{ seq: 1, bytes: errBytes, mimeType: 'audio/webm' }],
+      }),
+    ).rejects.toThrow('extraction_failed');
+    expect(errBytes.every((b) => b === 0)).toBe(true);
+  });
+});

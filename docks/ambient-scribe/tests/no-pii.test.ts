@@ -1,9 +1,11 @@
 import { createMemoryStorage } from '@clinic-os/station/storage';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUDIO_ROOT, bundleKey } from '../api/keys';
+import { createScribeExtractor } from '../api/extraction';
+import { createMemoryScribeStore } from '../api/repo';
 import { runSweep } from '../api/wipe';
 import { createFetchTransport } from '../ui/capture/transport';
-import { CLINIC_A, SESSION, discard, finish, harness, putChunk } from './helpers';
+import { CLINIC_A, ENC_A, SESSION, USER_A, discard, finish, harness, putChunk } from './helpers';
 
 /*
  * AGENTS A1.3: no audio, transcript or patient data in logs. Every path below runs with audio
@@ -52,6 +54,22 @@ describe('no audio or patient data in logs or error bodies', () => {
     await putChunk(broken, 0, { session: s2 });
     broken.storage.get = () => Promise.reject(new Error(`gcs said ${MARKER}`));
     bodies.push(await (await finish(broken, [0], { session: s2 })).text());
+
+    const memStore = createMemoryScribeStore();
+    memStore.encounters.add(`${CLINIC_A}/${ENC_A}`);
+    const scribeH = harness({
+      extractor: createScribeExtractor({
+        resolveProvider: () => ({
+          id: 'leaky-vertex',
+          network: true,
+          transcribe: () => Promise.reject(new Error(`${MARKER} transcript ${SESSION}`)),
+          extract: () => Promise.reject(new Error(`${MARKER} transcript ${SESSION}`)),
+        }),
+        repo: memStore.forRequest({ clinicId: CLINIC_A, userId: USER_A }),
+      }),
+    });
+    await putChunk(scribeH, 0);
+    bodies.push(await (await finish(scribeH, [0])).text());
 
     const storage = createMemoryStorage();
     await storage.put(bundleKey(CLINIC_A, SESSION, 1), MARKER);

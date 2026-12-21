@@ -3,6 +3,7 @@ import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { ui } from '../ui';
 import AmbientScribeSlot from '../ui/AmbientScribeSlot';
+import { draftMedicineCount } from '../ui/AmbientScribeRecorder';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -57,5 +58,12 @@ describe('ambient-scribe ui', () => {
       </DockProvider>,
     );
     expect(slotDisabled).toBe('');
+  });
+
+  it('counts medicines for both ScribeDraft (draft.rx.medications) and RxDraft (draft.medications)', () => {
+    expect(draftMedicineCount(null)).toBe(0);
+    expect(draftMedicineCount({ medications: [{ brand: 'Dolo 650' }] })).toBe(1);
+    expect(draftMedicineCount({ version: 1, rx: { medications: [{ brand: 'Dolo 650' }, { brand: 'Pan 40' }] } })).toBe(2);
+    expect(draftMedicineCount({ version: 1, rx: { medications: [] } })).toBe(0);
   });
 });

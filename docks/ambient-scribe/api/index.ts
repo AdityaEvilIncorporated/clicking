@@ -4,7 +4,7 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
-import type { AiEnv } from '@clinic-os/station/ai';
+import { createScribeProvider, type AiEnv } from '@clinic-os/station/ai';
 import { createGcsStorageFromEnv, type GcsEnv, type ObjectStorage } from '@clinic-os/station/storage';
 import type { Context } from 'hono';
 import { z } from 'zod';
@@ -12,7 +12,7 @@ import { manifest } from '../manifest';
 import { decodeBundle, encodeBundle, upsertFrame, type AudioFrame } from './bundle';
 import {
   CHUNK_MIME_TYPE,
-  createStubExtractor,
+  createScribeExtractor,
   ExtractionUnavailableError,
   type ScribeExtractor,
 } from './extraction';
@@ -51,7 +51,7 @@ export interface AmbientScribeEnv extends GcsEnv {
 export interface AmbientScribeDeps {
   storage: (c: Context<DockEnv>) => ObjectStorage;
   repo: (c: Context<DockEnv>) => ScribeRepo;
-  extractor: (c: Context<DockEnv>) => ScribeExtractor;
+  extractor: (c: Context<DockEnv>, repo?: ScribeRepo) => ScribeExtractor;
   now: () => number;
 }
 
@@ -59,9 +59,23 @@ const envOf = (c: Context<DockEnv>): AmbientScribeEnv =>
   ((c as unknown as { env?: AmbientScribeEnv }).env ?? {}) as AmbientScribeEnv;
 
 export const defaultDeps: AmbientScribeDeps = {
-  storage: (c) => createGcsStorageFromEnv(envOf(c)),
+  storage: (c) => {
+    const stationStorage = c.get('storage');
+    if (stationStorage !== undefined) {
+      if (!stationStorage) throw new Error('storage_unavailable');
+      return stationStorage;
+    }
+    return createGcsStorageFromEnv(envOf(c));
+  },
   repo: (c) => createSqlRepo(c),
-  extractor: (c) => createStubExtractor(envOf(c) as AiEnv),
+  extractor: (c, repo) =>
+    createScribeExtractor({
+      resolveProvider: async () => {
+        const resolver = c.get('resolveAiProvider');
+        return resolver ? await resolver() : createScribeProvider(envOf(c) as AiEnv);
+      },
+      repo: repo ?? createSqlRepo(c),
+    }),
   now: () => Date.now(),
 };
 
@@ -183,10 +197,13 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       let status: ExtractionState;
       let draft: unknown = null;
       let errorCode: ErrorCode | null = null;
+      let bundleBody: Uint8Array | null = null;
+      let frames: AudioFrame[] = [];
       try {
         const bundle = locked.objectKey ? await storage.get(locked.objectKey) : null;
-        const frames = bundle ? decodeBundle(bundle.body) : [];
-        draft = await deps.extractor(c).extract({
+        bundleBody = bundle?.body ?? null;
+        frames = bundle ? decodeBundle(bundle.body) : [];
+        draft = await deps.extractor(c, repo).extract({
           clinicId,
           encounterId,
           sessionId,
@@ -197,6 +214,9 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
         // Never log or return the error itself: provider errors can quote transcript text (L-039).
         status = err instanceof ExtractionUnavailableError ? 'unavailable' : 'failed';
         errorCode = status === 'unavailable' ? 'extraction_unavailable' : 'extraction_failed';
+      } finally {
+        bundleBody?.fill(0);
+        for (const f of frames) f.bytes.fill(0);
       }
 
       const reason: WipeReason = status === 'done' ? 'extracted' : 'extraction_failed';
@@ -292,4 +312,4 @@ export const subscriptions: DockSubscriptions = {};
 export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS, KEEPALIVE_MS, type SweepResult } from './wipe';
 export { createSqlSweepAudit, createMemoryScribeStore, type SweepAudit } from './repo';
 export type { ScribeExtractor, ScribeExtractionInput, ScribeAudioChunk } from './extraction';
-export { createStubExtractor, ExtractionUnavailableError } from './extraction';
+export { createScribeExtractor, createStubExtractor, ExtractionUnavailableError } from './extraction';
