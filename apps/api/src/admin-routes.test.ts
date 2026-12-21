@@ -29,8 +29,17 @@ function sessionFor(
 describe('admin routes unit tests (T-010)', () => {
   it('enforces 401/403 super-admin and TOTP 2FA gates across all /api/admin/* endpoints', async () => {
     const anonApp = createApp();
-    for (const path of ['/api/admin/overview', '/api/admin/clinics', '/api/admin/requests']) {
-      const res = await anonApp.request(path);
+    for (const [method, path] of [
+      ['GET', '/api/admin/overview'],
+      ['GET', '/api/admin/clinics'],
+      ['GET', '/api/admin/requests'],
+      ['GET', '/api/admin/catalog'],
+      ['POST', '/api/admin/plans'],
+      ['PUT', '/api/admin/plans/00000000-0000-4000-8000-000000000001/docks/hello-dock'],
+      ['GET', '/api/admin/system/drugs'],
+      ['GET', '/api/admin/system/ai-ops'],
+    ] as const) {
+      const res = await anonApp.request(path, { method });
       expect(res.status).toBe(401);
     }
 
@@ -75,6 +84,67 @@ describe('admin routes unit tests (T-010)', () => {
     const rStale = await staleTotpAdminApp.request('/api/admin/clinics');
     expect(rStale.status).toBe(403);
     expect(await rStale.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+
+    const rStaleCatalog = await staleTotpAdminApp.request('/api/admin/catalog');
+    expect(rStaleCatalog.status).toBe(403);
+    expect(await rStaleCatalog.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+
+    const rStaleDrugs = await staleTotpAdminApp.request('/api/admin/system/drugs');
+    expect(rStaleDrugs.status).toBe(403);
+    expect(await rStaleDrugs.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+
+    const rStaleAiOps = await staleTotpAdminApp.request('/api/admin/system/ai-ops');
+    expect(rStaleAiOps.status).toBe(403);
+    expect(await rStaleAiOps.json()).toMatchObject({ code: 'TWO_FACTOR_REQUIRED' });
+  });
+
+  it('validates payloads and query params on T-039 catalog/plan/drug endpoints', async () => {
+    const adminApp = createApp({
+      auth: (async (c, next) => {
+        (c as unknown as { set: (k: string, v: unknown) => void }).set('session', sessionFor());
+        await next();
+      }) as MiddlewareHandler<DockEnv>,
+    });
+
+    // Invalid planId UUID
+    const badToggle = await adminApp.request('/api/admin/plans/not-a-uuid/docks/hello-dock', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ enabled: true }),
+    });
+    expect(badToggle.status).toBe(400);
+    expect(await badToggle.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    // No DB configured -> 503 on valid admin call
+    const noDbCatalog = await adminApp.request('/api/admin/catalog');
+    expect(noDbCatalog.status).toBe(503);
+
+    const noDbCreatePlan = await adminApp.request('/api/admin/plans', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        key: 'growth_plus',
+        name: 'Growth Plus',
+        monthly_price_paise: 349900,
+      }),
+    });
+    expect(noDbCreatePlan.status).toBe(503);
+
+    // Invalid schedule param on drug master search
+    const badSchedule = await adminApp.request('/api/admin/system/drugs?schedule=INVALID');
+    expect(badSchedule.status).toBe(400);
+    expect(await badSchedule.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    // Invalid page param on drug master search
+    const badPage = await adminApp.request('/api/admin/system/drugs?page=0');
+    expect(badPage.status).toBe(400);
+    expect(await badPage.json()).toMatchObject({ code: 'VALIDATION_ERROR' });
+
+    const noDbDrugs = await adminApp.request('/api/admin/system/drugs?q=dolo');
+    expect(noDbDrugs.status).toBe(503);
+
+    const noDbAiOps = await adminApp.request('/api/admin/system/ai-ops');
+    expect(noDbAiOps.status).toBe(503);
   });
 
   it('evaluates T-021 scribe gate rules deterministically', () => {

@@ -259,4 +259,71 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
     expect(resolved.status).toBe(200);
     expect(resolved.body.enabled_docks).toContain('hello-dock');
   });
+
+  it('manages plans & dock catalog matrix with audit events and reads ai-ops + global drug master (T-039)', async () => {
+    const planKey = `test_plan_${randomUUID().slice(0, 8)}`;
+    const createdPlan = await adminBrowser.call('/api/admin/plans', {
+      body: {
+        key: planKey,
+        name: 'Test Growth Plus',
+        monthly_price_paise: 349900,
+        active: true,
+        dock_ids: ['hello-dock'],
+      },
+    });
+    expect(createdPlan.status).toBe(201);
+    expect(createdPlan.body.plan.monthly_price_paise).toBe(349900);
+    expect(createdPlan.body.plan.dock_ids).toContain('hello-dock');
+    const planId = createdPlan.body.plan.id as string;
+
+    // Duplicate plan key returns 409.
+    const dupPlan = await adminBrowser.call('/api/admin/plans', {
+      body: {
+        key: planKey,
+        name: 'Duplicate',
+        monthly_price_paise: 199900,
+      },
+    });
+    expect(dupPlan.status).toBe(409);
+
+    // Disable dock in plan and confirm audit row exists.
+    const offRes = await adminBrowser.call(`/api/admin/plans/${planId}/docks/hello-dock`, {
+      method: 'PUT',
+      body: { enabled: false },
+    });
+    expect(offRes.status).toBe(200);
+    expect(offRes.body.dock_ids).not.toContain('hello-dock');
+
+    const onRes = await adminBrowser.call(`/api/admin/plans/${planId}/docks/hello-dock`, {
+      method: 'PUT',
+      body: { enabled: true },
+    });
+    expect(onRes.status).toBe(200);
+    expect(onRes.body.dock_ids).toContain('hello-dock');
+
+    const auditRows = await s.control`
+      SELECT action, target FROM platform_audit_events
+      WHERE target IN (${`plan:${planKey}`}, ${`plan:${planId}:hello-dock`})
+    `;
+    expect(auditRows.some((r) => r.action === 'plan.created')).toBe(true);
+    expect(auditRows.some((r) => r.action === 'plan.dock_updated')).toBe(true);
+
+    const catalog = await adminBrowser.call('/api/admin/catalog');
+    expect(catalog.status).toBe(200);
+    expect(catalog.body.plans.some((p: { id: string }) => p.id === planId)).toBe(true);
+    expect(catalog.body.docks.some((d: { id: string }) => d.id === 'hello-dock')).toBe(true);
+
+    // AI Ops returns metrics only (no transcripts/recorded_by/report_sha256).
+    const aiOps = await adminBrowser.call('/api/admin/system/ai-ops');
+    expect(aiOps.status).toBe(200);
+    expect(aiOps.body.summary.total_runs).toBeGreaterThanOrEqual(1);
+    expect(aiOps.body.runs[0]).not.toHaveProperty('report_sha256');
+    expect(aiOps.body.runs[0]).not.toHaveProperty('recorded_by');
+
+    // Drug master returns global rows only (zero clinic custom rows / PHI).
+    const drugs = await adminBrowser.call('/api/admin/system/drugs?page=1&pageSize=10');
+    expect(drugs.status).toBe(200);
+    expect(drugs.body.stats).toBeDefined();
+    expect(Array.isArray(drugs.body.items)).toBe(true);
+  });
 });

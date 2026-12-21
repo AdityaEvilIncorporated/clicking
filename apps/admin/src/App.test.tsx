@@ -2,9 +2,12 @@ import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
 import type {
+  AdminAiOpsResponse,
+  AdminCatalogResponse,
   AdminClinicDetail,
   AdminClinicListItem,
   AdminDockRequestItem,
+  AdminDrugsResponse,
   AdminIntegrationsResponse,
   AdminOverviewResponse,
 } from './lib/admin-api';
@@ -266,6 +269,137 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('set · …9876');
     expect(html).toContain('AI Scribe Pipeline');
     expect(html).toContain('Email OTP');
+    expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('renders B5 Plans & Dock Catalog matrix with tier badges and Create Plan CTA (T-039)', () => {
+    const catalog: AdminCatalogResponse = {
+      ok: true,
+      plans: [
+        {
+          id: 'plan-1',
+          key: 'starter',
+          name: 'Starter',
+          monthly_price_paise: 149900,
+          active: true,
+          dock_ids: ['ambient-scribe'],
+          active_clinics_count: 1,
+        },
+        {
+          id: 'plan-2',
+          key: 'growth',
+          name: 'Growth',
+          monthly_price_paise: 249900,
+          active: true,
+          dock_ids: ['ambient-scribe', 'reception-queue'],
+          active_clinics_count: 2,
+        },
+      ],
+      docks: [
+        {
+          id: 'ambient-scribe',
+          name: 'Ambient Scribe',
+          tier: 'mvp',
+          description: 'AI Scribe dock',
+          plan_count: 2,
+        },
+        {
+          id: 'reception-queue',
+          name: 'Reception Queue',
+          tier: 'v1',
+          description: 'Queue dock',
+          plan_count: 1,
+        },
+      ],
+      plan_docks: [],
+    };
+    const html = renderToString(
+      <App initialAuthState="authenticated" initialPath="/catalog" initialCatalog={catalog} />,
+    );
+    expect(html).toContain('Plans, Catalog &amp; Entitlement Matrix');
+    expect(html).toContain('Create Plan');
+    expect(html).toContain('Ambient Scribe');
+    expect(html).toContain('MVP');
+    expect(html).toContain('V1');
+    expect(html).toContain('Included');
+    expect(html).toContain('OFF');
+    expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('accepts initialAiOps and initialDrugs on B6 /system without regressing Integrations tab (T-039)', () => {
+    const integrations: AdminIntegrationsResponse = {
+      ok: true,
+      data_mode: 'synthetic',
+      real_mode_confirmed_at: null,
+      real_mode_eligible: {
+        ok: false,
+        checks: {
+          india_ai_configured: false,
+          india_ai_tested: false,
+          scribe_eval_passed: true,
+          no_synthetic_providers: true,
+        },
+        reasons: [],
+      },
+      catalog: [],
+      configs: [],
+      resolved: {
+        ai: { provider_id: 'mock', source: 'default' },
+        storage: { provider_id: 'postgres', source: 'default' },
+        realtime: { provider_id: 'postgres', source: 'default' },
+        whatsapp: { provider_id: 'wa_me', source: 'default' },
+        email: { provider_id: 'dev_display', source: 'default' },
+      },
+      audit: [],
+    };
+    const aiOps: AdminAiOpsResponse = {
+      ok: true,
+      summary: {
+        total_runs: 1,
+        passing_runs: 1,
+        latest_f1: 0.96,
+        best_f1: 0.96,
+        total_hallucinated_rows: 0,
+        latest_passing_run: null,
+        scribe_live_clinics: 1,
+        gate_threshold: { min_f1: 0.92, max_hallucinated_rows: 0 },
+      },
+      runs: [],
+      health: {
+        data_mode: 'synthetic',
+        scribe_live_clinics: 1,
+        total_clinics: 2,
+        pending_requests: 0,
+        audit_events_count: 5,
+      },
+    };
+    const drugs: AdminDrugsResponse = {
+      ok: true,
+      stats: {
+        total_drugs: 1,
+        total_salts: 1,
+        total_aliases: 2,
+        schedule_counts: { H: 1, H1: 0, X: 0, otc: 0 },
+      },
+      items: [],
+      page: 1,
+      page_size: 20,
+      total: 1,
+      total_pages: 1,
+    };
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={integrations}
+        initialAiOps={aiOps}
+        initialDrugs={drugs}
+      />,
+    );
+    expect(html).toContain('AI Operations');
+    expect(html).toContain('Indian Drug Master');
+    expect(html).toContain('System Health &amp; Audit');
+    expect(html).toContain('Data Mode &amp; India Residency Gate');
     expect(html).not.toContain('material-symbols-outlined');
   });
 });
