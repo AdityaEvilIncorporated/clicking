@@ -190,8 +190,13 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
   );
 }
 
-function draftMedicineCount(draft: unknown): number {
-  if (draft && typeof draft === 'object' && 'medications' in draft) {
+export function draftMedicineCount(draft: unknown): number {
+  if (!draft || typeof draft !== 'object') return 0;
+  if ('rx' in draft && draft.rx && typeof draft.rx === 'object' && 'medications' in draft.rx) {
+    const m = (draft.rx as { medications: unknown }).medications;
+    return Array.isArray(m) ? m.length : 0;
+  }
+  if ('medications' in draft) {
     const m = (draft as { medications: unknown }).medications;
     return Array.isArray(m) ? m.length : 0;
   }

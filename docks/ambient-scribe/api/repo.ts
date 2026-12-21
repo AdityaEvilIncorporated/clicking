@@ -1,5 +1,16 @@
-import { clinicTx, sql, type DockEnv } from '@clinic-os/dock-sdk/server';
 import type { Db, Tx } from '@clinic-os/db/client';
+import { loadSafetyRules } from '@clinic-os/db/drugs';
+import { clinicTx, sql, type DockEnv } from '@clinic-os/dock-sdk/server';
+import type { SafetyPatient, SafetyRules } from '@clinic-os/safety';
+import {
+  createListMatcher,
+  NO_PATIENT,
+  NO_RULES,
+  type DrugMatcher,
+  type MasterDrug,
+  type ScribeDraft,
+} from '@clinic-os/scribe';
+import { createDbDrugMatcher, saveAiDraft, ScribeDbError } from '@clinic-os/scribe/db';
 import type { Context } from 'hono';
 
 /*
@@ -34,6 +45,19 @@ export interface SessionRow {
   wipedAt: Date | null;
 }
 
+export interface EncounterContext {
+  encounterId: string;
+  patientId: string;
+  doctorId: string | null;
+  patient: SafetyPatient;
+  formulary: string[];
+}
+
+export interface ExtractionDbDeps {
+  matcher: DrugMatcher;
+  rules: SafetyRules;
+}
+
 export interface SessionTx {
   /** The locked row, or null if it does not exist (and wasn't created). */
   readonly row: SessionRow | null;
@@ -49,6 +73,18 @@ export interface SessionTx {
 export interface ScribeRepo {
   /** Is the encounter visible to the current clinic (RLS)? */
   encounterExists(encounterId: string): Promise<boolean>;
+  /** Resolves encounter + safety-only patient attributes (no name/phone) in current clinic. */
+  getEncounterContext(encounterId: string): Promise<EncounterContext | null>;
+  /** Runs `fn` with a clinic-scoped DrugMatcher and curated SafetyRules. */
+  withExtractionDeps<T>(
+    doctorId: string | null,
+    fn: (deps: ExtractionDbDeps) => Promise<T>,
+  ): Promise<T>;
+  /** Persists `ai_draft_rx` via `saveAiDraft` when prescription version 1 does not already exist. */
+  saveDraftIfMissing(
+    encounterId: string,
+    draft: ScribeDraft,
+  ): Promise<{ saved: boolean; prescriptionId?: string }>;
   /** Runs fn with the session row locked; `create` inserts it first when missing. */
   withSession<T>(
     sessionId: string,
@@ -91,6 +127,34 @@ type Row = {
   wiped_at: Date | string | null;
 };
 
+interface EncounterRow extends Record<string, unknown> {
+  encounter_id: string;
+  patient_id: string;
+  doctor_id: string | null;
+  age_years: number | null;
+  weight_kg: string | number | null;
+  allergies: unknown;
+}
+
+function parseAllergies(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && item.trim() !== '') {
+      out.push(item.trim());
+    } else if (
+      item !== null &&
+      typeof item === 'object' &&
+      'substance' in item &&
+      typeof (item as { substance?: unknown }).substance === 'string'
+    ) {
+      const s = ((item as { substance: string }).substance ?? '').trim();
+      if (s !== '') out.push(s);
+    }
+  }
+  return out;
+}
+
 const date = (v: Date | string): Date => (v instanceof Date ? v : new Date(v));
 const dateOrNull = (v: Date | string | null): Date | null => (v === null ? null : date(v));
 
@@ -128,6 +192,78 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
         tx.execute(sql`SELECT 1 FROM encounters WHERE id = ${encounterId}::uuid`),
       );
       return rows.length > 0;
+    },
+
+    async getEncounterContext(encounterId) {
+      return run(async (tx) => {
+        const rows = (await tx.execute<EncounterRow>(sql`
+          SELECT e.id AS encounter_id,
+                 e.patient_id,
+                 e.doctor_id,
+                 p.age_years,
+                 p.weight_kg,
+                 p.allergies
+            FROM encounters e
+            JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+           WHERE e.id = ${encounterId}::uuid
+           LIMIT 1`)) as unknown as EncounterRow[];
+        const row = rows[0];
+        if (!row) return null;
+
+        let formulary: string[] = [];
+        if (row.doctor_id) {
+          const fRows = (await tx.execute<{ brand_name: string } & Record<string, unknown>>(sql`
+            SELECT d.brand_name
+              FROM doctor_formulary f
+              JOIN drugs_master d ON d.id = f.drug_id
+             WHERE f.doctor_id = ${row.doctor_id}::uuid
+             ORDER BY f.use_count DESC, d.brand_name ASC
+             LIMIT 50`)) as unknown as { brand_name: string }[];
+          formulary = fRows.map((r) => r.brand_name);
+        }
+
+        const weight =
+          row.weight_kg === null || row.weight_kg === undefined ? null : Number(row.weight_kg);
+        return {
+          encounterId: row.encounter_id,
+          patientId: row.patient_id,
+          doctorId: row.doctor_id,
+          patient: {
+            age_years: row.age_years,
+            weight_kg: weight !== null && Number.isFinite(weight) ? weight : null,
+            allergies: parseAllergies(row.allergies),
+          },
+          formulary,
+        };
+      });
+    },
+
+    async withExtractionDeps(doctorId, fn) {
+      return run(async (tx) => {
+        const matcher = createDbDrugMatcher(tx, { doctorId });
+        const rules = await loadSafetyRules(tx);
+        return fn({ matcher, rules });
+      });
+    },
+
+    async saveDraftIfMissing(encounterId, draft) {
+      return run(async (tx) => {
+        const existing = (await tx.execute<{ id: string } & Record<string, unknown>>(sql`
+          SELECT id FROM prescriptions
+           WHERE encounter_id = ${encounterId}::uuid
+             AND version = 1
+           LIMIT 1`)) as unknown as { id: string }[];
+        if (existing[0]) return { saved: false };
+        try {
+          const { prescriptionId } = await saveAiDraft(tx, { encounterId, draft });
+          return { saved: true, prescriptionId };
+        } catch (err) {
+          if (err instanceof ScribeDbError && err.code === 'exists') {
+            return { saved: false };
+          }
+          throw err;
+        }
+      });
     },
 
     withSession(sessionId, opts, fn) {
@@ -229,6 +365,10 @@ export interface MemoryScribeStore {
   sessions: Map<string, SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }>;
   chunks: Map<string, Map<number, number>>;
   encounters: Set<string>;
+  encounterContexts: Map<string, EncounterContext>;
+  prescriptions: Map<string, ScribeDraft>;
+  drugs: MasterDrug[];
+  rules: SafetyRules;
   audit: MemoryAuditRow[];
   /** Repo for one request as this clinic/user. */
   forRequest(ctx: { clinicId: string; userId: string }): ScribeRepo;
@@ -238,12 +378,18 @@ export interface MemoryScribeStore {
 }
 
 /** In-memory repo with the SQL repo's semantics (per-clinic visibility, one lock per session). */
-export function createMemoryScribeStore(opts: { now?: () => number } = {}): MemoryScribeStore {
+export function createMemoryScribeStore(
+  opts: { now?: () => number; drugs?: MasterDrug[]; rules?: SafetyRules } = {},
+): MemoryScribeStore {
   const locks = new Map<string, Promise<unknown>>();
   const store: MemoryScribeStore = {
     sessions: new Map(),
     chunks: new Map(),
     encounters: new Set(),
+    encounterContexts: new Map(),
+    prescriptions: new Map(),
+    drugs: opts.drugs ?? [],
+    rules: opts.rules ?? NO_RULES,
     audit: [],
     now: opts.now ?? (() => Date.now()),
     forRequest(ctx) {
@@ -253,7 +399,34 @@ export function createMemoryScribeStore(opts: { now?: () => number } = {}): Memo
       };
       return {
         encounterExists: (encounterId) =>
-          Promise.resolve(store.encounters.has(`${ctx.clinicId}/${encounterId}`)),
+          Promise.resolve(
+            store.encounters.has(`${ctx.clinicId}/${encounterId}`) ||
+              store.encounterContexts.has(`${ctx.clinicId}/${encounterId}`),
+          ),
+        getEncounterContext: (encounterId) => {
+          const key = `${ctx.clinicId}/${encounterId}`;
+          const explicit = store.encounterContexts.get(key);
+          if (explicit) return Promise.resolve(explicit);
+          if (!store.encounters.has(key)) return Promise.resolve(null);
+          return Promise.resolve({
+            encounterId,
+            patientId: encounterId,
+            doctorId: null,
+            patient: NO_PATIENT,
+            formulary: [],
+          });
+        },
+        withExtractionDeps: (_doctorId, fn) =>
+          fn({
+            matcher: createListMatcher(store.drugs),
+            rules: store.rules,
+          }),
+        saveDraftIfMissing: (encounterId, draft) => {
+          const key = `${ctx.clinicId}/${encounterId}`;
+          if (store.prescriptions.has(key)) return Promise.resolve({ saved: false });
+          store.prescriptions.set(key, draft);
+          return Promise.resolve({ saved: true, prescriptionId: encounterId });
+        },
         async withSession(sessionId, o, fn) {
           const prev = locks.get(sessionId) ?? Promise.resolve();
           let release: () => void = () => undefined;

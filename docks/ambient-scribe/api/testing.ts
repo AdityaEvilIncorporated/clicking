@@ -1,8 +1,9 @@
 import { createDockRouter, createStaticEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
+import { MockProvider } from '@clinic-os/station/ai';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
 import { createAmbientScribeApi } from './index';
-import { createStubExtractor } from './extraction';
+import { createScribeExtractor } from './extraction';
 import { createMemoryScribeStore, type MemoryScribeStore } from './repo';
 
 /**
@@ -17,10 +18,15 @@ export function createInMemoryScribeServer(opts: { clinicId: string; userId: str
   const storage = createMemoryStorage();
   const store = createMemoryScribeStore();
   for (const e of opts.encounterIds) store.encounters.add(`${opts.clinicId}/${e}`);
+  const repo = store.forRequest({ clinicId: opts.clinicId, userId: opts.userId });
   const api = createAmbientScribeApi({
     storage: () => storage,
-    repo: () => store.forRequest({ clinicId: opts.clinicId, userId: opts.userId }),
-    extractor: () => createStubExtractor({ AI_MODE: 'mock' }),
+    repo: () => repo,
+    extractor: () =>
+      createScribeExtractor({
+        resolveProvider: () => new MockProvider(),
+        repo,
+      }),
     now: () => Date.now(),
   });
   const app = new Hono<DockEnv>();
