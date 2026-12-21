@@ -9,16 +9,22 @@ import {
   Mail,
   MessageCircle,
   Radio,
+  Search,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import {
   disableAdminIntegration,
   getAdminIntegrations,
+  getAdminSystemAiOps,
+  getAdminSystemDrugs,
   saveAdminIntegration,
   testAdminIntegration,
   updateAdminDataMode,
+  type AdminAiOpsResponse,
   type AdminDataMode,
+  type AdminDrugScheduleFilter,
+  type AdminDrugsResponse,
   type AdminIntegrationKind,
   type AdminIntegrationsResponse,
   type AdminProviderConfig,
@@ -27,6 +33,8 @@ import {
 
 export interface SystemPageProps {
   initialData?: AdminIntegrationsResponse;
+  initialAiOps?: AdminAiOpsResponse;
+  initialDrugs?: AdminDrugsResponse;
 }
 
 type SystemTab = 'integrations' | 'ai' | 'drug' | 'health';
@@ -103,7 +111,7 @@ function buildInitialDrafts(data: AdminIntegrationsResponse): Record<AdminIntegr
   return out;
 }
 
-export function SystemPage({ initialData }: SystemPageProps) {
+export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPageProps) {
   const [tab, setTab] = useState<SystemTab>('integrations');
   const [data, setData] = useState<AdminIntegrationsResponse | null>(initialData ?? null);
   const [drafts, setDrafts] = useState<Record<AdminIntegrationKind, CardDraft> | null>(
@@ -117,6 +125,58 @@ export function SystemPage({ initialData }: SystemPageProps) {
   const [cardFeedback, setCardFeedback] = useState<
     Partial<Record<AdminIntegrationKind, { ok: boolean; message: string }>>
   >({});
+
+  // Stitch b6 AI Ops state
+  const [aiOps, setAiOps] = useState<AdminAiOpsResponse | null>(initialAiOps ?? null);
+  const [aiOpsLoading, setAiOpsLoading] = useState(false);
+  const [aiOpsError, setAiOpsError] = useState<string | null>(null);
+  const [aiOpsAttempted, setAiOpsAttempted] = useState(Boolean(initialAiOps));
+
+  // Stitch b6 Drug Master state
+  const [drugs, setDrugs] = useState<AdminDrugsResponse | null>(initialDrugs ?? null);
+  const [drugsLoading, setDrugsLoading] = useState(false);
+  const [drugsError, setDrugsError] = useState<string | null>(null);
+  const [drugsAttempted, setDrugsAttempted] = useState(Boolean(initialDrugs));
+  const [drugQuery, setDrugQuery] = useState('');
+  const [drugSchedule, setDrugSchedule] = useState<AdminDrugScheduleFilter>('all');
+  const [drugPage, setDrugPage] = useState(1);
+
+  async function loadAiOps() {
+    setAiOpsLoading(true);
+    setAiOpsError(null);
+    setAiOpsAttempted(true);
+    try {
+      const res = await getAdminSystemAiOps();
+      setAiOps(res);
+    } catch (err) {
+      setAiOpsError(err instanceof Error ? err.message : 'Unable to load AI eval metrics');
+    } finally {
+      setAiOpsLoading(false);
+    }
+  }
+
+  async function loadDrugs(q: string, schedule: AdminDrugScheduleFilter, page: number) {
+    setDrugsLoading(true);
+    setDrugsError(null);
+    setDrugsAttempted(true);
+    try {
+      const res = await getAdminSystemDrugs({ q, schedule, page, pageSize: 20 });
+      setDrugs(res);
+    } catch (err) {
+      setDrugsError(err instanceof Error ? err.message : 'Unable to load drug master');
+    } finally {
+      setDrugsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if ((tab === 'ai' || tab === 'health') && !aiOpsAttempted && !aiOpsLoading) {
+      void loadAiOps();
+    }
+    if (tab === 'drug' && !drugsAttempted && !drugsLoading) {
+      void loadDrugs(drugQuery, drugSchedule, drugPage);
+    }
+  }, [tab, aiOpsAttempted, aiOpsLoading, drugsAttempted, drugsLoading, drugQuery, drugSchedule, drugPage]);
 
   async function refresh(preserveDrafts = false) {
     if (!preserveDrafts) setLoading(true);
@@ -661,7 +721,7 @@ export function SystemPage({ initialData }: SystemPageProps) {
 
           {tab === 'ai' && (
             <section className="flex flex-col gap-gutter-lg">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-gutter-md tabular-nums">
                 <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
                   <span className="font-label text-label-sm text-light-on-surface-variant">
                     Active AI Provider
@@ -681,17 +741,37 @@ export function SystemPage({ initialData }: SystemPageProps) {
                   <p
                     className={cn(
                       'font-title text-title-md mt-gutter-xs',
-                      data.real_mode_eligible.checks.scribe_eval_passed
+                      data.real_mode_eligible.checks.scribe_eval_passed ||
+                        (aiOps?.summary.passing_runs ?? 0) > 0
                         ? 'text-safety-green'
                         : 'text-safety-amber',
                     )}
                   >
-                    {data.real_mode_eligible.checks.scribe_eval_passed
+                    {data.real_mode_eligible.checks.scribe_eval_passed ||
+                    (aiOps?.summary.passing_runs ?? 0) > 0
                       ? 'Passed (0% Hallucinations)'
                       : 'Awaiting owner_clips eval'}
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
                     Requires 0% hallucinated doses &amp; ≥ 92% drug F1
+                  </p>
+                </div>
+
+                <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Eval Runs Summary
+                  </span>
+                  <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
+                    {aiOps
+                      ? `${aiOps.summary.passing_runs} / ${aiOps.summary.total_runs} passing`
+                      : aiOpsLoading
+                        ? 'Loading…'
+                        : '—'}
+                  </p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {aiOps?.summary.best_f1 !== null && aiOps?.summary.best_f1 !== undefined
+                      ? `Best F1 ${(aiOps.summary.best_f1 * 100).toFixed(1)}% · ${aiOps.summary.total_hallucinated_rows} halluc.`
+                      : 'No eval runs recorded yet'}
                   </p>
                 </div>
 
@@ -703,70 +783,399 @@ export function SystemPage({ initialData }: SystemPageProps) {
                     ≤ ₹1,000 / clinic / mo
                   </p>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Zero credit card stack · Mumbai residency
+                    {aiOps
+                      ? `${aiOps.summary.scribe_live_clinics} clinics live · Mumbai residency`
+                      : 'Zero credit card stack · Mumbai residency'}
                   </p>
                 </div>
+              </div>
+
+              <div
+                data-testid="ai-ops-runs"
+                className="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden shadow-card"
+              >
+                <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+                  <div>
+                    <h2 className="font-title text-title-md text-light-on-surface">
+                      Scribe Eval Gate Runs
+                    </h2>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      Metrics only — zero transcripts, audio, PII, or secrets are stored or returned.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={aiOpsLoading}
+                    onClick={() => void loadAiOps()}
+                    className="min-h-[36px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50"
+                  >
+                    {aiOpsLoading ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                </div>
+
+                {aiOpsError && !aiOps ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+                    Eval run history unavailable ({aiOpsError}).
+                  </p>
+                ) : !aiOps || aiOps.runs.length === 0 ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+                    No scribe eval runs recorded yet. Runs are imported strictly from{' '}
+                    <code className="font-mono text-mono-sm">pnpm evals --json</code> via{' '}
+                    <code className="font-mono text-mono-sm">pnpm record-eval</code>.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+                          <th className="py-gutter-sm px-gutter-lg">Clinic &amp; Dataset</th>
+                          <th className="py-gutter-sm px-gutter-md">Provider / Mode</th>
+                          <th className="py-gutter-sm px-gutter-md text-right">Cases</th>
+                          <th className="py-gutter-sm px-gutter-md text-right">Drug F1</th>
+                          <th className="py-gutter-sm px-gutter-md text-right">Halluc.</th>
+                          <th className="py-gutter-sm px-gutter-md">Gate</th>
+                          <th className="py-gutter-sm px-gutter-lg text-right">Recorded</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
+                        {aiOps.runs.map((run) => (
+                          <tr key={run.id}>
+                            <td className="py-gutter-sm px-gutter-lg">
+                              <p className="font-label text-label-sm text-light-on-surface">
+                                {run.clinic_name}
+                              </p>
+                              <p className="font-mono text-mono-sm text-light-on-surface-variant">
+                                {run.dataset} · {run.pipeline_version}
+                              </p>
+                            </td>
+                            <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
+                              {run.provider} · {run.ai_mode}
+                            </td>
+                            <td className="py-gutter-sm px-gutter-md text-right">{run.cases}</td>
+                            <td className="py-gutter-sm px-gutter-md text-right font-mono text-mono-sm">
+                              {(run.f1 * 100).toFixed(1)}%
+                            </td>
+                            <td
+                              className={cn(
+                                'py-gutter-sm px-gutter-md text-right font-mono text-mono-sm',
+                                run.hallucinated_rows === 0 ? 'text-safety-green' : 'text-safety-red',
+                              )}
+                            >
+                              {run.hallucinated_rows}
+                            </td>
+                            <td className="py-gutter-sm px-gutter-md">
+                              <span
+                                className={cn(
+                                  'px-gutter-sm py-0.5 rounded-full font-label text-label-sm',
+                                  run.passes_gate
+                                    ? 'bg-safety-green-bg text-on-safety-green-bg'
+                                    : 'bg-safety-amber-bg text-on-safety-amber-bg',
+                                )}
+                              >
+                                {run.passes_gate ? 'Pass' : 'Blocked'}
+                              </span>
+                            </td>
+                            <td className="py-gutter-sm px-gutter-lg text-right text-light-on-surface-variant">
+                              {new Date(run.recorded_at).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </section>
           )}
 
           {tab === 'drug' && (
-            <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card flex flex-col gap-gutter-sm">
-              <h2 className="font-title text-title-md text-light-on-surface">
-                Indian Drug Master (NRCeS CDCI / SNOMED CT India)
-              </h2>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Deterministic allergy, duplicate-salt (FDC), Schedule H1/X, and paediatric max-dose
-                rules run in pure TypeScript/SQL (`@clinic-os/safety`). Bulk brand CSV imports run
-                via `@clinic-os/drug-import` without scraping 1mg/PharmEasy.
-              </p>
+            <section className="flex flex-col gap-gutter-lg">
+              {drugs && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md tabular-nums">
+                  <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Global Brands
+                    </span>
+                    <p className="font-headline text-headline-md text-light-on-surface mt-gutter-xs">
+                      {drugs.stats.total_drugs.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Unique Salts
+                    </span>
+                    <p className="font-headline text-headline-md text-light-on-surface mt-gutter-xs">
+                      {drugs.stats.total_salts.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                  <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Scheduled (H / H1 / X)
+                    </span>
+                    <p className="font-title text-title-md text-light-on-surface mt-gutter-xs font-mono">
+                      {drugs.stats.schedule_counts.H} / {drugs.stats.schedule_counts.H1} /{' '}
+                      {drugs.stats.schedule_counts.X}
+                    </p>
+                  </div>
+                  <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      Phonetic Aliases
+                    </span>
+                    <p className="font-headline text-headline-md text-light-on-surface mt-gutter-xs">
+                      {drugs.stats.total_aliases.toLocaleString('en-IN')}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div
+                data-testid="drug-master-panel"
+                className="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden shadow-card"
+              >
+                <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-md">
+                  <div>
+                    <h2 className="font-title text-title-md text-light-on-surface">
+                      Indian Drug Master (NRCeS CDCI / SNOMED CT India)
+                    </h2>
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      Deterministic safety rules (`@clinic-os/safety`). Zero 1mg/PharmEasy scraping.
+                    </p>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setDrugPage(1);
+                      void loadDrugs(drugQuery, drugSchedule, 1);
+                    }}
+                    className="flex flex-wrap items-center gap-gutter-xs"
+                  >
+                    <div className="relative">
+                      <Search
+                        className="w-4 h-4 text-light-outline absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        aria-label="Search drugs"
+                        value={drugQuery}
+                        onChange={(e) => setDrugQuery(e.target.value)}
+                        placeholder="Brand, salt, or alias…"
+                        className="min-h-[36px] pl-8 pr-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface"
+                      />
+                    </div>
+                    <select
+                      aria-label="Filter by schedule"
+                      value={drugSchedule}
+                      onChange={(e) => {
+                        const next = e.target.value as AdminDrugScheduleFilter;
+                        setDrugSchedule(next);
+                        setDrugPage(1);
+                        void loadDrugs(drugQuery, next, 1);
+                      }}
+                      className="min-h-[36px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface"
+                    >
+                      <option value="all">All Schedules</option>
+                      <option value="H">Schedule H</option>
+                      <option value="H1">Schedule H1</option>
+                      <option value="X">Schedule X</option>
+                      <option value="otc">OTC / Unscheduled</option>
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={drugsLoading}
+                      className="min-h-[36px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover disabled:opacity-50"
+                    >
+                      Search
+                    </button>
+                  </form>
+                </div>
+
+                {drugsError ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-safety-red">{drugsError}</p>
+                ) : drugsLoading && !drugs ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+                    Loading drug master…
+                  </p>
+                ) : !drugs || drugs.items.length === 0 ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+                    No matching drugs found in the global reference catalog.
+                  </p>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+                            <th className="py-gutter-sm px-gutter-lg">Brand &amp; Salt</th>
+                            <th className="py-gutter-sm px-gutter-md">Strength / Form</th>
+                            <th className="py-gutter-sm px-gutter-md">Schedule</th>
+                            <th className="py-gutter-sm px-gutter-md">Hinglish Alias Phonetics</th>
+                            <th className="py-gutter-sm px-gutter-lg text-right">Source</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-light-outline-variant font-body text-body-sm">
+                          {drugs.items.map((drug) => (
+                            <tr key={drug.id}>
+                              <td className="py-gutter-md px-gutter-lg">
+                                <p className="font-label text-label-lg text-light-on-surface">
+                                  {drug.brand_name}
+                                </p>
+                                <p className="text-light-on-surface-variant">{drug.generic_salt}</p>
+                              </td>
+                              <td className="py-gutter-md px-gutter-md text-light-on-surface-variant">
+                                {[drug.strength, drug.dosage_form].filter(Boolean).join(' · ') || '—'}
+                              </td>
+                              <td className="py-gutter-md px-gutter-md">
+                                <span
+                                  className={cn(
+                                    'px-gutter-sm py-0.5 rounded font-mono text-mono-sm',
+                                    drug.schedule === 'X'
+                                      ? 'bg-safety-red-bg text-on-safety-red-bg'
+                                      : drug.schedule === 'H1'
+                                        ? 'bg-safety-amber-bg text-on-safety-amber-bg'
+                                        : drug.schedule === 'H'
+                                          ? 'bg-ai-indigo-soft text-ai-indigo'
+                                          : 'bg-light-surface-container text-light-on-surface-variant',
+                                  )}
+                                >
+                                  {drug.schedule ?? 'OTC'}
+                                </span>
+                              </td>
+                              <td className="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
+                                {drug.aliases.length > 0 ? drug.aliases.join(', ') : '—'}
+                              </td>
+                              <td className="py-gutter-md px-gutter-lg text-right font-mono text-mono-sm text-light-on-surface-variant">
+                                {drug.source}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="px-gutter-lg py-gutter-sm border-t border-light-outline-variant flex items-center justify-between font-body text-body-sm text-light-on-surface-variant tabular-nums">
+                      <span>
+                        Page {drugs.page} of {drugs.total_pages} · {drugs.total.toLocaleString('en-IN')}{' '}
+                        matching
+                      </span>
+                      <div className="flex items-center gap-gutter-xs">
+                        <button
+                          type="button"
+                          disabled={drugsLoading || drugs.page <= 1}
+                          onClick={() => {
+                            const prevPage = Math.max(1, drugs.page - 1);
+                            setDrugPage(prevPage);
+                            void loadDrugs(drugQuery, drugSchedule, prevPage);
+                          }}
+                          className="min-h-[32px] px-gutter-sm rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface disabled:opacity-40"
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          disabled={drugsLoading || drugs.page >= drugs.total_pages}
+                          onClick={() => {
+                            const nextPage = Math.min(drugs.total_pages, drugs.page + 1);
+                            setDrugPage(nextPage);
+                            void loadDrugs(drugQuery, drugSchedule, nextPage);
+                          }}
+                          className="min-h-[32px] px-gutter-sm rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface disabled:opacity-40"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             </section>
           )}
 
           {tab === 'health' && (
-            <section className="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden shadow-card">
-              <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
-                <h2 className="font-title text-title-md text-light-on-surface">
-                  Integrations &amp; Platform Audit Trail
-                </h2>
-                <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                  {data.audit.length} recent events
-                </span>
+            <section className="flex flex-col gap-gutter-lg">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md tabular-nums">
+                <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Realtime &amp; Outbox
+                  </span>
+                  <p className="font-title text-title-md text-safety-green mt-gutter-xs">
+                    {data.resolved.realtime?.provider_id ?? 'postgres'} · Healthy
+                  </p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {aiOps ? `${aiOps.health.pending_requests} open dock requests` : 'SSE active'}
+                  </p>
+                </div>
+                <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Storage &amp; Residency
+                  </span>
+                  <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
+                    {data.resolved.storage?.provider_id ?? 'postgres'} · ap-south-1
+                  </p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    Audio wiped ≤ 5 min post-consult
+                  </p>
+                </div>
+                <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Platform Control &amp; Mode
+                  </span>
+                  <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
+                    {data.data_mode === 'real' ? 'Real Patient Mode' : 'Synthetic Mode'}
+                  </p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">
+                    {aiOps
+                      ? `${aiOps.health.total_clinics} clinics · ${aiOps.health.audit_events_count} audit events`
+                      : `${data.audit.length} recent audit events`}
+                  </p>
+                </div>
               </div>
-              {data.audit.length === 0 ? (
-                <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
-                  No configuration changes recorded yet.
-                </p>
-              ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
-                      <th className="py-gutter-sm px-gutter-lg">Action</th>
-                      <th className="py-gutter-sm px-gutter-md">Target</th>
-                      <th className="py-gutter-sm px-gutter-md">Metadata</th>
-                      <th className="py-gutter-sm px-gutter-lg text-right">Time</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
-                    {data.audit.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="py-gutter-sm px-gutter-lg font-mono text-mono-sm text-light-on-surface">
-                          {ev.action}
-                        </td>
-                        <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
-                          {ev.target}
-                        </td>
-                        <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
-                          {JSON.stringify(ev.metadata)}
-                        </td>
-                        <td className="py-gutter-sm px-gutter-lg text-right text-light-on-surface-variant">
-                          {new Date(ev.created_at).toLocaleString()}
-                        </td>
+
+              <div className="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden shadow-card">
+                <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
+                  <h2 className="font-title text-title-md text-light-on-surface">
+                    Integrations &amp; Platform Audit Trail
+                  </h2>
+                  <span className="font-mono text-mono-sm text-light-on-surface-variant">
+                    {data.audit.length} recent events
+                  </span>
+                </div>
+                {data.audit.length === 0 ? (
+                  <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
+                    No configuration changes recorded yet.
+                  </p>
+                ) : (
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
+                        <th className="py-gutter-sm px-gutter-lg">Action</th>
+                        <th className="py-gutter-sm px-gutter-md">Target</th>
+                        <th className="py-gutter-sm px-gutter-md">Metadata</th>
+                        <th className="py-gutter-sm px-gutter-lg text-right">Time</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                    </thead>
+                    <tbody className="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
+                      {data.audit.map((ev) => (
+                        <tr key={ev.id}>
+                          <td className="py-gutter-sm px-gutter-lg font-mono text-mono-sm text-light-on-surface">
+                            {ev.action}
+                          </td>
+                          <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
+                            {ev.target}
+                          </td>
+                          <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
+                            {JSON.stringify(ev.metadata)}
+                          </td>
+                          <td className="py-gutter-sm px-gutter-lg text-right text-light-on-surface-variant">
+                            {new Date(ev.created_at).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </section>
           )}
         </>

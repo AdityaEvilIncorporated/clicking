@@ -5,14 +5,18 @@ import {
   ApiClientError,
   getAdminWhoAmI,
   signOutAdmin,
+  type AdminAiOpsResponse,
+  type AdminCatalogResponse,
   type AdminClinicDetail,
   type AdminClinicListItem,
   type AdminDockRequestItem,
+  type AdminDrugsResponse,
   type AdminIntegrationsResponse,
   type AdminOverviewResponse,
 } from './lib/admin-api';
 import { AdminLoginPage, type LoginPhase } from './pages/AdminLoginPage';
 import { AdminOverviewPage } from './pages/AdminOverviewPage';
+import { CatalogPage } from './pages/CatalogPage';
 import { ClinicDetailPage } from './pages/ClinicDetailPage';
 import { ClinicsDirectoryPage } from './pages/ClinicsDirectoryPage';
 import { RequestsInboxPage } from './pages/RequestsInboxPage';
@@ -27,7 +31,10 @@ export interface AppProps {
   initialClinics?: AdminClinicListItem[];
   initialClinicDetail?: AdminClinicDetail;
   initialRequests?: AdminDockRequestItem[];
+  initialCatalog?: AdminCatalogResponse;
   initialIntegrations?: AdminIntegrationsResponse;
+  initialAiOps?: AdminAiOpsResponse;
+  initialDrugs?: AdminDrugsResponse;
 }
 
 export function App({
@@ -38,7 +45,10 @@ export function App({
   initialClinics,
   initialClinicDetail,
   initialRequests,
+  initialCatalog,
   initialIntegrations,
+  initialAiOps,
+  initialDrugs,
 }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
@@ -154,26 +164,14 @@ export function App({
             {...(initialRequests ? { initialRequests } : {})}
           />
         ) : activeNav === 'catalog' ? (
-          <div className="flex-1 p-gutter-xl max-w-4xl mx-auto w-full flex flex-col gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-light-on-surface">
-              Plans &amp; Dock Catalog
-            </h1>
-            <p className="font-body text-body-md text-light-on-surface-variant">
-              Manage per-clinic plans and dock overrides inside Clinics → Manage → Dock Switchboard.
-            </p>
-            <div>
-              <button
-                type="button"
-                onClick={() => navigate('/clinics')}
-                className="min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary font-label text-label-sm"
-              >
-                Open Clinics Switchboard
-              </button>
-            </div>
-          </div>
+          <CatalogPage
+            {...(initialCatalog ? { initialData: initialCatalog } : {})}
+          />
         ) : activeNav === 'system' ? (
           <SystemPage
             {...(initialIntegrations ? { initialData: initialIntegrations } : {})}
+            {...(initialAiOps ? { initialAiOps } : {})}
+            {...(initialDrugs ? { initialDrugs } : {})}
           />
         ) : (
           <AdminOverviewPage

@@ -4,6 +4,7 @@
 // Zero PHI exists in the control plane; no PII or secrets are ever logged.
 import { withUser } from '@clinic-os/db/client';
 import {
+  aliasPhonetics,
   clinicDockOverrides,
   clinicMemberships,
   clinicScribeSettings,
@@ -11,15 +12,19 @@ import {
   clinics,
   dockRequests,
   docks,
+  drugsMaster,
   planDocks,
   plans,
+  platformAuditEvents,
+  salts,
   scribeEvalRuns,
+  systemSettings,
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
 import { AuthError, assertSuperAdmin } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
@@ -67,6 +72,37 @@ const ResolveRequestSchema = z.strictObject({
   reason: z.string().trim().max(240).nullable().optional(),
 });
 
+const CreatePlanSchema = z.strictObject({
+  key: z
+    .string()
+    .trim()
+    .min(2, 'Plan key is required')
+    .max(48)
+    .regex(/^[a-z][a-z0-9_]*$/, 'Key must be lowercase snake_case starting with a letter'),
+  name: z.string().trim().min(1, 'Plan name is required').max(80),
+  monthly_price_paise: z.number().int().min(0).max(100_000_000),
+  active: z.boolean().default(true),
+  dock_ids: z.array(DockIdSchema).max(40).default([]),
+});
+
+const PlanDockToggleSchema = z.strictObject({
+  enabled: z.boolean(),
+  meter_limits: z.record(z.string(), z.number().int().min(0).nullable()).optional(),
+});
+
+const DrugSearchQuerySchema = z.object({
+  q: z.string().trim().max(80).optional(),
+  schedule: z.enum(['all', 'H', 'H1', 'X', 'otc']).default('all'),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+const TIER_ORDER: Record<string, number> = { mvp: 0, v1: 1, v2: 2, shell: 3 };
+
+function escapeLike(input: string): string {
+  return input.replace(/[\\%_]/g, '\\$&');
+}
+
 class DbNotConfiguredError extends Error {}
 
 function fail(
@@ -102,6 +138,9 @@ function handleError(c: C, err: unknown): Response {
   if (pgCode === '23503') {
     return fail(c, 400, 'INVALID_REFERENCE', 'Referenced clinic, dock, or plan does not exist');
   }
+  if (pgCode === '23505') {
+    return fail(c, 409, 'DUPLICATE_KEY', 'A record with that unique key already exists');
+  }
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
 }
 
@@ -109,6 +148,12 @@ function needControlDb(c: C) {
   const dbs = c.get('dbs');
   if (!dbs) throw new DbNotConfiguredError('Control database is not configured');
   return dbs.control.db;
+}
+
+function needDefaultPatientDb(c: C) {
+  const dbs = c.get('dbs');
+  if (!dbs) throw new DbNotConfiguredError('Patient database is not configured');
+  return dbs.getDefaultPatientDb();
 }
 
 function makeSlug(name: string): string {
@@ -984,6 +1029,505 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
       }
 
       return c.json({ ok: true, request: resolved.request, enabled_docks: resolved.enabledDocks });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ───────────── Plans & Dock Catalog Matrix (T-039, Stitch b5) ─────────────
+
+  r.get('/api/admin/catalog', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const control = needControlDb(c);
+
+      const catalog = await withUser(control, { userId }, async (tx) => {
+        const [planRows, dockRows, planDockRows, subRows] = await Promise.all([
+          tx.select().from(plans).orderBy(asc(plans.monthly_price_paise), asc(plans.created_at)),
+          tx.select().from(docks).orderBy(asc(docks.id)),
+          tx.select().from(planDocks),
+          tx
+            .select({ plan_id: clinicSubscriptions.plan_id, status: clinicSubscriptions.status })
+            .from(clinicSubscriptions),
+        ]);
+
+        const docksByPlan = new Map<string, string[]>();
+        const plansByDock = new Map<string, number>();
+        for (const pd of planDockRows) {
+          const list = docksByPlan.get(pd.plan_id) ?? [];
+          list.push(pd.dock_id);
+          docksByPlan.set(pd.plan_id, list);
+          plansByDock.set(pd.dock_id, (plansByDock.get(pd.dock_id) ?? 0) + 1);
+        }
+
+        const activeClinicsByPlan = new Map<string, number>();
+        for (const s of subRows) {
+          if (s.status === 'active' || s.status === 'trialing') {
+            activeClinicsByPlan.set(s.plan_id, (activeClinicsByPlan.get(s.plan_id) ?? 0) + 1);
+          }
+        }
+
+        const sortedDocks = [...dockRows].sort((a, b) => {
+          const tDiff = (TIER_ORDER[a.tier] ?? 9) - (TIER_ORDER[b.tier] ?? 9);
+          return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+        });
+
+        return {
+          plans: planRows.map((p) => ({
+            id: p.id,
+            key: p.key,
+            name: p.name,
+            monthly_price_paise: p.monthly_price_paise,
+            active: p.active,
+            created_at: p.created_at,
+            dock_ids: (docksByPlan.get(p.id) ?? []).sort(),
+            active_clinics_count: activeClinicsByPlan.get(p.id) ?? 0,
+          })),
+          docks: sortedDocks.map((d) => ({
+            id: d.id,
+            name: d.name,
+            tier: d.tier,
+            description: d.description,
+            plan_count: plansByDock.get(d.id) ?? 0,
+          })),
+          plan_docks: planDockRows.map((pd) => ({
+            plan_id: pd.plan_id,
+            dock_id: pd.dock_id,
+            meter_limits: pd.meter_limits,
+          })),
+        };
+      });
+
+      return c.json({ ok: true, ...catalog });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/admin/plans', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const control = needControlDb(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = CreatePlanSchema.parse(raw);
+
+      const created = await withUser(control, { userId }, async (tx) => {
+        const [plan] = await tx
+          .insert(plans)
+          .values({
+            key: input.key,
+            name: input.name,
+            monthly_price_paise: input.monthly_price_paise,
+            active: input.active,
+          })
+          .returning();
+        if (!plan) throw new Error('plan insert returned no row');
+
+        const assignedDockIds: string[] = [];
+        if (input.dock_ids.length > 0) {
+          const validDocks = await tx
+            .select({ id: docks.id })
+            .from(docks)
+            .where(inArray(docks.id, input.dock_ids));
+          for (const d of validDocks) {
+            await tx
+              .insert(planDocks)
+              .values({ plan_id: plan.id, dock_id: d.id, meter_limits: {} })
+              .onConflictDoNothing();
+            assignedDockIds.push(d.id);
+          }
+        }
+        assignedDockIds.sort();
+
+        await tx.insert(platformAuditEvents).values({
+          actor_user_id: userId,
+          action: 'plan.created',
+          target: `plan:${plan.key}`,
+          metadata: {
+            plan_id: plan.id,
+            monthly_price_paise: plan.monthly_price_paise,
+            active: plan.active,
+            dock_count: assignedDockIds.length,
+          },
+        });
+
+        return {
+          ...plan,
+          dock_ids: assignedDockIds,
+          active_clinics_count: 0,
+        };
+      });
+
+      return c.json({ ok: true, plan: created }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.put('/api/admin/plans/:planId/docks/:dockId', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const planId = UuidSchema.safeParse(c.req.param('planId'));
+      const dockId = DockIdSchema.safeParse(c.req.param('dockId'));
+      if (!planId.success || !dockId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid plan or dock id');
+      }
+      const control = needControlDb(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = PlanDockToggleSchema.parse(raw);
+
+      const updated = await withUser(control, { userId }, async (tx) => {
+        const [plan] = await tx
+          .select({ id: plans.id, key: plans.key })
+          .from(plans)
+          .where(eq(plans.id, planId.data))
+          .limit(1);
+        if (!plan) return { error: 'plan_not_found' as const };
+
+        const [dock] = await tx
+          .select({ id: docks.id })
+          .from(docks)
+          .where(eq(docks.id, dockId.data))
+          .limit(1);
+        if (!dock) return { error: 'dock_not_found' as const };
+
+        if (input.enabled) {
+          if (input.meter_limits !== undefined) {
+            await tx
+              .insert(planDocks)
+              .values({
+                plan_id: planId.data,
+                dock_id: dockId.data,
+                meter_limits: input.meter_limits,
+              })
+              .onConflictDoUpdate({
+                target: [planDocks.plan_id, planDocks.dock_id],
+                set: { meter_limits: input.meter_limits },
+              });
+          } else {
+            await tx
+              .insert(planDocks)
+              .values({
+                plan_id: planId.data,
+                dock_id: dockId.data,
+                meter_limits: {},
+              })
+              .onConflictDoNothing();
+          }
+        } else {
+          await tx
+            .delete(planDocks)
+            .where(and(eq(planDocks.plan_id, planId.data), eq(planDocks.dock_id, dockId.data)));
+        }
+
+        await tx.insert(platformAuditEvents).values({
+          actor_user_id: userId,
+          action: 'plan.dock_updated',
+          target: `plan:${planId.data}:${dockId.data}`,
+          metadata: {
+            plan_key: plan.key,
+            dock_id: dockId.data,
+            enabled: input.enabled,
+          },
+        });
+
+        const [remaining, subs] = await Promise.all([
+          tx
+            .select({ dock_id: planDocks.dock_id })
+            .from(planDocks)
+            .where(eq(planDocks.plan_id, planId.data)),
+          tx
+            .select({
+              clinic_id: clinicSubscriptions.clinic_id,
+              status: clinicSubscriptions.status,
+            })
+            .from(clinicSubscriptions)
+            .where(eq(clinicSubscriptions.plan_id, planId.data)),
+        ]);
+
+        const affectedClinicIds = [
+          ...new Set(
+            subs
+              .filter((s) => s.status === 'active' || s.status === 'trialing')
+              .map((s) => s.clinic_id),
+          ),
+        ];
+        const enabledByClinic: Array<{ clinicId: string; enabledDocks: string[] }> = [];
+        for (const cid of affectedClinicIds) {
+          enabledByClinic.push({
+            clinicId: cid,
+            enabledDocks: await resolveClinicEnabledDocks(tx, cid),
+          });
+        }
+
+        return {
+          dockIds: remaining.map((pd) => pd.dock_id).sort(),
+          enabledByClinic,
+        };
+      });
+
+      if ('error' in updated) {
+        return fail(
+          c,
+          404,
+          'NOT_FOUND',
+          updated.error === 'plan_not_found' ? 'Plan not found' : 'Dock not found',
+        );
+      }
+
+      for (const entry of updated.enabledByClinic) {
+        await emit(c, entry.clinicId, {
+          type: 'docks.updated',
+          payload: {
+            clinic_id: entry.clinicId,
+            dock_id: dockId.data,
+            enabled: input.enabled,
+            enabled_docks: entry.enabledDocks,
+          },
+        });
+      }
+
+      return c.json({
+        ok: true,
+        plan_id: planId.data,
+        dock_id: dockId.data,
+        enabled: input.enabled,
+        dock_ids: updated.dockIds,
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ───────────── System Drug Master & AI Ops (T-039, Stitch b6) ─────────────
+
+  r.get('/api/admin/system/drugs', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const query = DrugSearchQuerySchema.parse({
+        q: c.req.query('q'),
+        schedule: c.req.query('schedule') ?? 'all',
+        page: c.req.query('page') ?? 1,
+        pageSize: c.req.query('pageSize') ?? 20,
+      });
+      const patientDb = needDefaultPatientDb(c);
+      const offset = (query.page - 1) * query.pageSize;
+
+      const result = await withUser(patientDb, { userId }, async (tx) => {
+        // Strictly global reference rows (clinic_id IS NULL) — zero clinic custom rows or PHI.
+        const filters = [isNull(drugsMaster.clinic_id)];
+        if (query.schedule === 'otc') {
+          filters.push(isNull(drugsMaster.schedule));
+        } else if (query.schedule !== 'all') {
+          filters.push(eq(drugsMaster.schedule, query.schedule));
+        }
+        if (query.q && query.q.length > 0) {
+          const pattern = `%${escapeLike(query.q)}%`;
+          const aliasMatches = tx
+            .select({ drug_id: aliasPhonetics.drug_id })
+            .from(aliasPhonetics)
+            .where(ilike(aliasPhonetics.alias, pattern));
+          const searchCond = or(
+            ilike(drugsMaster.brand_name, pattern),
+            ilike(drugsMaster.generic_salt, pattern),
+            ilike(drugsMaster.manufacturer, pattern),
+            inArray(drugsMaster.id, aliasMatches),
+          );
+          if (searchCond) filters.push(searchCond);
+        }
+
+        const whereClause = and(...filters);
+
+        const [scheduleRows, saltCountRows, aliasCountRows, totalRows, pageRows] = await Promise.all([
+          tx
+            .select({
+              schedule: drugsMaster.schedule,
+              total: count(),
+            })
+            .from(drugsMaster)
+            .where(isNull(drugsMaster.clinic_id))
+            .groupBy(drugsMaster.schedule),
+          tx.select({ total: count() }).from(salts),
+          tx
+            .select({ total: count() })
+            .from(aliasPhonetics)
+            .innerJoin(drugsMaster, eq(drugsMaster.id, aliasPhonetics.drug_id))
+            .where(isNull(drugsMaster.clinic_id)),
+          tx.select({ total: count() }).from(drugsMaster).where(whereClause),
+          tx
+            .select({
+              id: drugsMaster.id,
+              brand_name: drugsMaster.brand_name,
+              generic_salt: drugsMaster.generic_salt,
+              strength: drugsMaster.strength,
+              dosage_form: drugsMaster.dosage_form,
+              manufacturer: drugsMaster.manufacturer,
+              schedule: drugsMaster.schedule,
+              source: drugsMaster.source,
+            })
+            .from(drugsMaster)
+            .where(whereClause)
+            .orderBy(asc(drugsMaster.brand_name), asc(drugsMaster.id))
+            .limit(query.pageSize)
+            .offset(offset),
+        ]);
+
+        const drugIds = pageRows.map((d) => d.id);
+        const aliasRows =
+          drugIds.length > 0
+            ? await tx
+                .select({
+                  drug_id: aliasPhonetics.drug_id,
+                  alias: aliasPhonetics.alias,
+                })
+                .from(aliasPhonetics)
+                .where(inArray(aliasPhonetics.drug_id, drugIds))
+                .orderBy(asc(aliasPhonetics.alias))
+            : [];
+
+        const aliasesByDrug = new Map<string, string[]>();
+        for (const al of aliasRows) {
+          const list = aliasesByDrug.get(al.drug_id) ?? [];
+          list.push(al.alias);
+          aliasesByDrug.set(al.drug_id, list);
+        }
+
+        const scheduleCounts = { H: 0, H1: 0, X: 0, otc: 0 };
+        let totalDrugs = 0;
+        for (const row of scheduleRows) {
+          const n = Number(row.total);
+          totalDrugs += n;
+          if (row.schedule === 'H') scheduleCounts.H = n;
+          else if (row.schedule === 'H1') scheduleCounts.H1 = n;
+          else if (row.schedule === 'X') scheduleCounts.X = n;
+          else scheduleCounts.otc += n;
+        }
+
+        const total = Number(totalRows[0]?.total ?? 0);
+        return {
+          stats: {
+            total_drugs: totalDrugs,
+            total_salts: Number(saltCountRows[0]?.total ?? 0),
+            total_aliases: Number(aliasCountRows[0]?.total ?? 0),
+            schedule_counts: scheduleCounts,
+          },
+          items: pageRows.map((d) => ({
+            ...d,
+            aliases: aliasesByDrug.get(d.id) ?? [],
+          })),
+          page: query.page,
+          page_size: query.pageSize,
+          total,
+          total_pages: Math.max(1, Math.ceil(total / query.pageSize)),
+        };
+      });
+
+      return c.json({ ok: true, ...result });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/admin/system/ai-ops', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const control = needControlDb(c);
+
+      const data = await withUser(control, { userId }, async (tx) => {
+        const [evalRows, scribeRows, clinicRows, openReqRows, sysRows, auditCountRows] =
+          await Promise.all([
+            tx
+              .select({
+                id: scribeEvalRuns.id,
+                clinic_id: scribeEvalRuns.clinic_id,
+                dataset: scribeEvalRuns.dataset,
+                provider: scribeEvalRuns.provider,
+                ai_mode: scribeEvalRuns.ai_mode,
+                cases: scribeEvalRuns.cases,
+                tp: scribeEvalRuns.tp,
+                fp: scribeEvalRuns.fp,
+                fn: scribeEvalRuns.fn,
+                predicted_rows: scribeEvalRuns.predicted_rows,
+                hallucinated_rows: scribeEvalRuns.hallucinated_rows,
+                pipeline_version: scribeEvalRuns.pipeline_version,
+                report_sha256: scribeEvalRuns.report_sha256,
+                recorded_at: scribeEvalRuns.recorded_at,
+              })
+              .from(scribeEvalRuns)
+              .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
+              .limit(50),
+            tx.select({ live: clinicScribeSettings.live }).from(clinicScribeSettings),
+            tx.select({ id: clinics.id, name: clinics.name }).from(clinics),
+            tx
+              .select({ total: count() })
+              .from(dockRequests)
+              .where(eq(dockRequests.status, 'open')),
+            tx
+              .select({ data_mode: systemSettings.data_mode })
+              .from(systemSettings)
+              .where(eq(systemSettings.id, 1))
+              .limit(1),
+            tx.select({ total: count() }).from(platformAuditEvents),
+          ]);
+
+        const clinicNameById = new Map(clinicRows.map((cl) => [cl.id, cl.name]));
+        const runs = evalRows.map((row) => {
+          const summary = evalRunSummary(row);
+          return {
+            id: summary.id,
+            clinic_id: row.clinic_id,
+            clinic_name: clinicNameById.get(row.clinic_id) ?? 'Clinic',
+            dataset: summary.dataset,
+            provider: summary.provider,
+            ai_mode: summary.ai_mode,
+            cases: summary.cases,
+            tp: summary.tp,
+            fp: summary.fp,
+            fn: summary.fn,
+            predicted_rows: summary.predicted_rows,
+            hallucinated_rows: summary.hallucinated_rows,
+            pipeline_version: summary.pipeline_version,
+            has_report_hash: Boolean(
+              row.report_sha256 && /^[0-9a-f]{64}$/.test(row.report_sha256),
+            ),
+            recorded_at: summary.recorded_at,
+            f1: summary.f1,
+            passes_gate: summary.passes_gate,
+          };
+        });
+
+        const passingRuns = runs.filter((r) => r.passes_gate);
+        const totalHallucinatedRows = runs.reduce((sum, r) => sum + r.hallucinated_rows, 0);
+        const bestF1 = runs.length > 0 ? Math.max(...runs.map((r) => r.f1)) : null;
+        const latestF1 = runs[0]?.f1 ?? null;
+        const scribeLiveClinics = scribeRows.filter((s) => s.live).length;
+
+        return {
+          summary: {
+            total_runs: runs.length,
+            passing_runs: passingRuns.length,
+            latest_f1: latestF1,
+            best_f1: bestF1,
+            total_hallucinated_rows: totalHallucinatedRows,
+            latest_passing_run: passingRuns[0] ?? null,
+            scribe_live_clinics: scribeLiveClinics,
+            gate_threshold: {
+              min_f1: 0.92,
+              max_hallucinated_rows: 0,
+            },
+          },
+          runs,
+          health: {
+            data_mode: sysRows[0]?.data_mode ?? 'synthetic',
+            scribe_live_clinics: scribeLiveClinics,
+            total_clinics: clinicRows.length,
+            pending_requests: Number(openReqRows[0]?.total ?? 0),
+            audit_events_count: Number(auditCountRows[0]?.total ?? 0),
+          },
+        };
+      });
+
+      return c.json({ ok: true, ...data });
     } catch (err) {
       return handleError(c, err);
     }
