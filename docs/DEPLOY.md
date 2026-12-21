@@ -32,10 +32,14 @@ Required (workflow skips cleanly with a `::notice::` if any is missing):
 
 Optional on preview (`D-031`, skipped cleanly if unset):
 - `BETTER_AUTH_SECRET`
+- `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` *(optional bootstrap email OTP credentials before `/system → Integrations` is configured; active DB config always overrides)*
 - `GEMINI_DEV_SYNTHETIC_API_KEY`, `VERTEX_MODEL_ID` *(if `GEMINI_DEV_SYNTHETIC_API_KEY` is set, sets `AI_MODE=dev_synthetic`; otherwise `AI_MODE=mock`)*
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` *(optional per D-031; realtime uses Durable Objects / Postgres fallback once T-016/T-029 land)*
 
-> **Preview sign-in note (`T-009`):** Preview deploys with `AUTH_OTP_PROVIDER=none` (`test` is refused on preview and production). Sending an email OTP returns `503` until a Mumbai mail provider is shortlisted (`T-028`) and signed up by the owner. Never set `AUTH_OTP_PROVIDER=test` on preview.
+Optional GitHub repository **variable** (non-secret):
+- `PAGES_PROJECT_PREFIX` — overrides the default `clinic-os` Pages project prefix (`<prefix>-{web,admin,public}`) if `clinic-os-*` collides globally on `*.pages.dev`.
+
+> **Preview sign-in note (`T-009` / `T-028` / `T-036`):** Preview deploys with `AUTH_OTP_PROVIDER=none` (`test` is refused on preview and production). Sending an email OTP returns `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap secrets are set or Brevo / Zoho ZeptoMail is configured in `/system → Integrations`. Never set `AUTH_OTP_PROVIDER=test` on preview.
 
 ### Production (`deploy-production.yml` — manual `workflow_dispatch` on `v*` tags on `main`)
 Required:
@@ -48,7 +52,9 @@ Required:
 - `CLINIC_DB_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`
 
 Optional / India-only production secrets (also addable later via Super Admin → Integrations, `D-031`):
+- `STORAGE_SWEEPER_DATABASE_URL` — Supabase `cos-patients` **`clinic_storage_sweeper`** role URL (`?sslmode=require`; required for the 5-minute Postgres audio-fallback sweeper and GCS wipe audit hook in `apps/api/src/cron.ts`)
 - `BETTER_AUTH_URL`, `WEB_ORIGIN`, `AUTH_OTP_PROVIDER`
+- `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` *(bootstrap email OTP fallback; active `/system → Integrations` DB config always wins)*
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
 - `GCP_PROJECT_ID`, `GCP_LOCATION` (`asia-south1`), `GCP_SA_KEY_JSON`, `GCS_BUCKET`, `VERTEX_MODEL_ID`
 - `AZURE_OPENAI_*`, `AWS_*`, `BEDROCK_MODEL_ID`
@@ -56,8 +62,9 @@ Optional / India-only production secrets (also addable later via Super Admin →
 
 > **Hard safety rules (`D-027`):** `deploy-production.yml` always sets `AI_MODE=vertex_mumbai`, **never** forwards `GEMINI_DEV_SYNTHETIC_API_KEY`, and deletes it from the production Worker if present.
 
-Optional GitHub repository **variable** (non-secret):
+Optional GitHub repository **variables** (non-secret):
 - `PROD_API_URL` — production API base URL (e.g. `https://api.clinicos.in`) for the post-deploy `/health` smoke check once your custom domain is bound.
+- `PAGES_PROJECT_PREFIX` — overrides the default `clinic-os` Pages project prefix (`<prefix>-{web,admin,public}`).
 
 ---
 

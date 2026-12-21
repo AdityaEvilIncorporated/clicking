@@ -409,6 +409,26 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
       providerId: 'zeptomail',
       source: 'config',
     });
+
+    // AUTH_OTP_PROVIDER=test in synthetic development still takes precedence over BREVO_* env vars.
+    const testInbox = new TestOtpInbox();
+    const testResolved = await registry.resolveEmailOtpProvider(
+      {
+        APP_ENV: 'development',
+        AUTH_OTP_PROVIDER: 'test',
+        BREVO_API_KEY: 'xkeysib-bootstrap',
+        BREVO_FROM_EMAIL: 'otp@example.test',
+      },
+      { data_mode: 'synthetic', settings_version: 1, configs: [] },
+      { testInbox },
+    );
+    expect(testResolved.provider.isConfigured()).toBe(true);
+    expect(testResolved.meta).toMatchObject({
+      kind: 'email',
+      providerId: 'dev_display',
+      source: 'env',
+      dataMode: 'synthetic',
+    });
   });
 });
 
