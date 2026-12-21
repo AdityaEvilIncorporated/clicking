@@ -22,6 +22,13 @@ export interface SafetyMed {
   units_per_admin: number | null;
   /** Administrations on a dosing day (BD = 2). `null` = unknown (SOS, not spoken). */
   admins_per_day: number | null;
+  /** True when prescribed SOS/PRN (as needed). Never guesses a frequency when ceiling is absent. */
+  is_sos?: boolean;
+  /**
+   * Explicit worst-day dosing ceiling for an SOS/PRN row (e.g. "SOS max 4x/day" → 4).
+   * Ignored unless positive and finite, or when `is_sos` is not true.
+   */
+  max_admins_per_day?: number | null;
 }
 
 export interface SafetyPatient {
@@ -37,6 +44,8 @@ export interface SafetyRules {
   max_daily_mg: Readonly<Record<string, number>>;
   /** Allergen → the drug classes or salts it covers. */
   allergy_map: Readonly<Record<string, readonly string[]>>;
+  /** Optional curated worst-day SOS/PRN administration ceiling, by salt. */
+  max_sos_admins_per_day?: Readonly<Record<string, number>>;
 }
 
 export interface SafetyInput {
@@ -69,4 +78,6 @@ export interface SafetyAlert {
   total_mg?: number;
   /** MAX_DAILY_DOSE: the limit from the rules table. */
   limit_mg?: number;
+  /** MAX_DAILY_DOSE: true when at least one contributing row is SOS/PRN. */
+  includes_sos?: boolean;
 }

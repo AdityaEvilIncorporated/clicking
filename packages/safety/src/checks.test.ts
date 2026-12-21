@@ -10,8 +10,10 @@ import {
   checkSchedules,
   hasBlockingAlert,
   isPediatricLiquid,
+  isSosFrequency,
   normalizeTerm,
   runSafetyChecks,
+  sosAdminsPerDay,
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
@@ -504,5 +506,199 @@ describe('runSafetyChecks', () => {
     });
     const first = runSafetyChecks(input);
     for (let i = 0; i < 5; i++) expect(runSafetyChecks(input)).toEqual(first);
+  });
+});
+
+describe('SOS / PRN frequency and max-dose ceiling rules (T-042)', () => {
+  it.each([
+    ['SOS', true],
+    ['sos', true],
+    [' PRN ', true],
+    ['OD', false],
+    ['BD', false],
+    ['1-0-1', false],
+    [null, false],
+  ] as const)('isSosFrequency(%j) → %s', (f, want) => {
+    expect(isSosFrequency(f)).toBe(want);
+  });
+
+  it.each([
+    ['SOS', undefined, null],
+    ['SOS', null, null],
+    ['SOS', 0, null],
+    ['SOS', -2, null],
+    ['SOS', Number.NaN, null],
+    ['SOS', 4, 4],
+    ['PRN', 3, 3],
+    ['BD', 4, 2],
+    ['1-0-1', null, 2],
+    [null, 4, null],
+  ] as const)('sosAdminsPerDay(%j, %j) → %j', (f, max, want) => {
+    expect(sosAdminsPerDay(f, max)).toBe(want);
+  });
+
+  it('never invents an unspoken frequency for SOS when no ceiling is provided', () => {
+    expect(
+      checkMaxDailyDose(
+        [para(650, { is_sos: true, units_per_admin: 1, admins_per_day: null })],
+        RULES,
+      ),
+    ).toEqual([]);
+    expect(
+      checkMaxDailyDose(
+        [
+          para(650, {
+            is_sos: true,
+            units_per_admin: 2,
+            admins_per_day: null,
+            max_admins_per_day: null,
+          }),
+        ],
+        RULES,
+      ),
+    ).toEqual([]);
+  });
+
+  it('uses explicit row max_admins_per_day for SOS and flags overdose with includes_sos', () => {
+    const alerts = checkMaxDailyDose(
+      [
+        para(650, {
+          is_sos: true,
+          units_per_admin: 2,
+          admins_per_day: null,
+          max_admins_per_day: 4,
+        }),
+      ],
+      RULES,
+    );
+    expect(alerts).toEqual([
+      {
+        code: 'MAX_DAILY_DOSE',
+        severity: 'block',
+        indexes: [0],
+        salt: 'paracetamol',
+        total_mg: 5200,
+        limit_mg: 4000,
+        includes_sos: true,
+      },
+    ]);
+  });
+
+  it('passes SOS within explicit ceiling and sums scheduled + SOS worst-day doses', () => {
+    expect(
+      checkMaxDailyDose(
+        [
+          para(650, {
+            is_sos: true,
+            units_per_admin: 1,
+            admins_per_day: null,
+            max_admins_per_day: 4,
+          }),
+        ],
+        RULES,
+      ),
+    ).toEqual([]);
+
+    expect(
+      checkMaxDailyDose(
+        [
+          para(650, { units_per_admin: 1, admins_per_day: 4 }),
+          para(650, {
+            is_sos: true,
+            units_per_admin: 1,
+            admins_per_day: null,
+            max_admins_per_day: 3,
+          }),
+        ],
+        RULES,
+      ),
+    ).toEqual([
+      {
+        code: 'MAX_DAILY_DOSE',
+        severity: 'block',
+        indexes: [0, 1],
+        salt: 'paracetamol',
+        total_mg: 4550,
+        limit_mg: 4000,
+        includes_sos: true,
+      },
+    ]);
+  });
+
+  it('uses the larger of admins_per_day and max_admins_per_day on an SOS row', () => {
+    expect(
+      checkMaxDailyDose(
+        [
+          para(1000, {
+            is_sos: true,
+            units_per_admin: 1,
+            admins_per_day: 2,
+            max_admins_per_day: 5,
+          }),
+        ],
+        RULES,
+      ),
+    ).toEqual([
+      {
+        code: 'MAX_DAILY_DOSE',
+        severity: 'block',
+        indexes: [0],
+        salt: 'paracetamol',
+        total_mg: 5000,
+        limit_mg: 4000,
+        includes_sos: true,
+      },
+    ]);
+  });
+
+  it('ignores max_admins_per_day when is_sos is not true', () => {
+    expect(
+      checkMaxDailyDose(
+        [para(1000, { units_per_admin: 1, admins_per_day: null, max_admins_per_day: 6 })],
+        RULES,
+      ),
+    ).toEqual([]);
+  });
+
+  it('uses curated rules.max_sos_admins_per_day when row ceiling is absent', () => {
+    const rulesWithSos: SafetyRules = {
+      ...RULES,
+      max_sos_admins_per_day: { paracetamol: 4, PARACETAMOL: 3 },
+    };
+    expect(
+      checkMaxDailyDose(
+        [para(650, { is_sos: true, units_per_admin: 3, admins_per_day: null })],
+        rulesWithSos,
+      ),
+    ).toEqual([
+      {
+        code: 'MAX_DAILY_DOSE',
+        severity: 'block',
+        indexes: [0],
+        salt: 'paracetamol',
+        total_mg: 5850,
+        limit_mg: 4000,
+        includes_sos: true,
+      },
+    ]);
+  });
+
+  it('flags a single SOS dose that alone exceeds max_daily_mg without guessing a repeat count', () => {
+    expect(
+      checkMaxDailyDose(
+        [para(650, { is_sos: true, units_per_admin: 7, admins_per_day: null })],
+        RULES,
+      ),
+    ).toEqual([
+      {
+        code: 'MAX_DAILY_DOSE',
+        severity: 'block',
+        indexes: [0],
+        salt: 'paracetamol',
+        total_mg: 4550,
+        limit_mg: 4000,
+        includes_sos: true,
+      },
+    ]);
   });
 });

@@ -28,3 +28,13 @@ export {
   type DrugMatch,
   type DrugRow,
 } from './repo';
+export {
+  extractBrandAliasCandidates,
+  isSafeAliasText,
+  learnAliasesFromEditDiff,
+  normalizeAliasText,
+  type AliasSkipReason,
+  type BrandAliasCandidate,
+  type LearnAliasesInput,
+  type LearnAliasesResult,
+} from './alias-learning';
