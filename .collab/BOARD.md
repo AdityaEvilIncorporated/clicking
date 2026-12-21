@@ -2,8 +2,6 @@
 
 ## Backlog
 - **Wave 2 (Frontend + Daily Usability):**
-  - T-040 — `vitals-panel` dock (`a2`/`a3` vitals entry & sparklines feeding pediatric weight safety)
-  - T-041 — `apps/web` `a10` Self-Serve Dock Store (`/docks`) + `a9` Owner Overview (`/overview`)
   - T-042 — `bilingual-rx` dock (full Hindi instruction phrasing + Devanagari Rx templates) + SOS max-dose & alias learning polish
 - **Wave 3 (Front-Desk Wow & Patient Self-Service):**
   - T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in)
@@ -26,9 +24,8 @@
 - (none)
 
 ## In progress
-- T-037 — `templates-formulary` dock (`a5` `/templates` + `/consult` quick-apply) — Wave 1 parallel (`agy/T-037-templates-formulary`)
-- T-038 — `apps/public` Stitch `c1` Landing & Demo + `c5` Privacy Card — Wave 1 parallel (`agy/T-038-public-landing-privacy`)
-- T-039 — `apps/admin` Stitch `b5` Plans/Catalog Matrix + `b6` Drug Master & AI Ops — Wave 1 parallel (`agy/T-039-admin-catalog-system-ops`)
+- T-040 — `vitals-panel` dock (`a2`/`a3`/`a4` vitals entry & sparklines feeding pediatric weight safety) — Wave 2a parallel (`agy/T-040-vitals-panel`)
+- T-041 — `apps/web` `a10` Self-Serve Dock Store (`/docks`) + `a9` Owner Overview (`/overview`) — Wave 2a parallel (`agy/T-041-owner-overview-docks`)
 
 ## Blocked (waiting on dependencies)
 - (none)
@@ -37,6 +34,9 @@
 - (none)
 
 ## Done
+- T-037 — `templates-formulary` dock (`a5` `/templates` + `consult.templates` slot) — PR #51 squash-merged 2026-12-21 17:00 IST (`1ed70df`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; `@reviewer` approved)
+- T-039 — `apps/admin` Stitch `b5` Plans/Catalog Matrix + `b6` Drug Master & AI Ops — PR #50 squash-merged 2026-12-21 16:59 IST (`e50ba12`; 2/2 CI gates green incl. `checks`, `dev-services`; `@reviewer` approved)
+- T-038 — `apps/public` Stitch `c1` Landing & Demo + `c5` Privacy Card — PR #49 squash-merged 2026-12-21 16:58 IST (`2/2` CI gates green incl. `checks`, `dev-services`; `@reviewer` approved)
 - T-036 — CF Pages deploy cwd fix, Brevo OTP bootstrap, prod sweeper URL, Supabase-safe backup SQL — PR #48 squash-merged 2026-12-21 16:13 IST (`0da8575`; `CI/checks` + `CI/dev-services` green; `@reviewer` approved)
 - T-034 — Wire @clinic-os/scribe & Station ports into ambient-scribe — PR #47 squash-merged 2026-12-21 10:47 IST (3/3 CI gates green incl. `checks`, `dev-services`, `evals`; @reviewer approved)
 - T-035 — Wire Station AI resolver port into quick-dictate — PR #46 squash-merged 2026-12-21 10:41 IST (CI `checks` + `dev-services` green; @reviewer approved)
