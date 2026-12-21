@@ -49,6 +49,7 @@ import { registerAdminRoutes } from './admin-routes';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { registerConsultRoutes } from './consult-routes';
+import { registerOwnerRoutes } from './owner-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
@@ -380,6 +381,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerPatientRoutes(app);
   registerRxShareRoutes(app);
   registerSettingsRoutes(app);
+  registerOwnerRoutes(app);
   registerAdminRoutes(app, { publishClinicEvent });
   registerAdminIntegrationsRoutes(app, {
     registry,

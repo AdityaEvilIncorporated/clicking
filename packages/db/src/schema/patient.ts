@@ -250,6 +250,7 @@ export const clinicSettings = pgTable('clinic_settings', {
     .notNull()
     .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
   owner_doctor_profile: jsonb('owner_doctor_profile'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
   updated_at: updatedAt(),
 });
 
