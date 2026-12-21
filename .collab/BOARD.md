@@ -7,16 +7,17 @@
 - (none)
 
 ## In progress
-- T-033 — Station dock ports for storage and AI provider resolution — owner: agy (claimed)
+- T-034 — Wire @clinic-os/scribe & Station ports into ambient-scribe — owner: agy (claimed)
+- T-035 — Wire Station AI resolver port into quick-dictate — owner: agy (claimed)
 
 ## Blocked (waiting on dependencies)
-- T-034 — Wire @clinic-os/scribe & Station ports into ambient-scribe — owner: agy (depends: T-033)
-- T-035 — Wire Station AI resolver port into quick-dictate — owner: agy (depends: T-033)
+- (none)
 
 ## Review
 - (none)
 
 ## Done
+- T-033 — Station dock ports for storage and AI provider resolution — PR #45 squash-merged 2026-12-21 10:28 IST (CI `checks` + `dev-services` green; @reviewer approved; unblocks T-034 & T-035)
 - T-025 — Pilot hardening + v1.0 release candidate — PR #43 squash-merged 2026-12-21 09:43 IST (2/2 CI checks green incl. `checks` 37/37 E2E & `dev-services`; @reviewer approved)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — PR #42 squash-merged 2026-12-21 02:20 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-023 — Quick Dictation + Repeat Last Rx — PR #41 squash-merged 2026-12-21 02:00 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)

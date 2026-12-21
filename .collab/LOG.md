@@ -106,3 +106,4 @@
 2026-12-21 09:57 IST | AGY | release-v1.0 | archived deferred HQ handback note (09:54 IST) per owner order, renewed lease, verifying fresh-clone suite and CI for PR #44 (dev -> main)
 2026-12-21 10:08 IST | AGY | release-v1.0 | @reviewer requested changes on PR #44 (ambient-scribe stub extractor & Station dock storage/AI port wiring); opened T-033..T-035 and claimed T-033
 2026-12-21 10:09 IST | AGY | release-v1.0 | verified fresh-clone suite on 3b0ae92; cleaned up BOARD.md (+T-032, -dup T-015) and STATUS.md Regions/AI notes per @reviewer; holding dev -> main release (PR #44) until T-033..T-035 land
+2026-12-21 10:28 IST | AGY | T-033 | PR #45 squash-merged into dev (6f23b81, CI checks + dev-services green, @reviewer approved); BOARD.md updated; T-034 and T-035 unblocked and claimed
