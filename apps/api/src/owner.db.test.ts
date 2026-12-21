@@ -231,10 +231,6 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
       follow_up: null,
       prior_meds_mentioned_not_prescribed: [],
     };
-    await s.patient`
-      UPDATE prescriptions
-      SET structured_rx = ${s.patient.json(rxText)}
-      WHERE id = ${w.a.approvedPrescriptionId}`;
     // Note: approved prescriptions are immutable via trigger, so insert a second encounter + approved Rx
     const enc2 = randomUUID();
     const rx2 = randomUUID();
