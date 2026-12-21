@@ -58,6 +58,7 @@ import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './c
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
+import { registerPublicTvRoutes, type PublicTvRouteOptions } from './tv-public-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
@@ -112,6 +113,8 @@ export interface CreateAppOptions {
   integrationFetch?: FetchLike;
   /** Optional public QR check-in route overrides for unit tests (T-043). */
   publicCheckin?: PublicCheckinRouteOptions;
+  /** Optional public TV board route overrides for unit tests (T-044). */
+  publicTv?: PublicTvRouteOptions;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -387,6 +390,21 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     publishClinicEvent,
     ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
     ...opts.publicCheckin,
+  });
+  registerPublicTvRoutes(app, {
+    resolveRealtimeBroker: async (c) => {
+      if (opts.realtime) return opts.realtime;
+      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+      const env = buildIntegrationEnv(opts, apiCtx.env);
+      const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+      if (env.REALTIME_PROVIDER === 'postgres') return null;
+      const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
+        ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+        maxPolls: 15,
+      });
+      return broker;
+    },
+    ...opts.publicTv,
   });
   registerSettingsRoutes(app);
   registerOwnerRoutes(app);

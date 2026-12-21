@@ -218,3 +218,81 @@ describe('public App C4 QR self check-in (T-043)', () => {
     expect(html).not.toContain('Your Token Number');
   });
 });
+
+describe('public App C3 Waiting Room TV Board (T-044)', () => {
+  it('renders /p/tv/:deviceCode with Now Serving token, next 5 waiting tokens, and privacy masking', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/tv/tv-000000000000400080000000000000a1-demo0001"
+        initialTvBoard={{
+          deviceCode: 'tv-000000000000400080000000000000a1-demo0001',
+          clinic: {
+            name: 'Arogya Care Clinic',
+            slug: 'arogya-care-clinic',
+            cabinLabel: 'Cabin 1',
+            doctorDisplay: 'Dr. Ananya Sharma',
+          },
+          settings: {
+            showPatientName: false,
+            showQrFooter: true,
+            qrCheckinPath: '/p/checkin/arogya-care-clinic',
+            tokenPrefix: 'A',
+          },
+          nowServing: {
+            token: 'A-14',
+            tokenNumber: 14,
+            displayName: 'Ramesh',
+            cabinLabel: 'Cabin 1',
+          },
+          nextTokens: [
+            { token: 'A-15', tokenNumber: 15, displayName: 'Sunita' },
+            { token: 'A-16', tokenNumber: 16, displayName: null },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Arogya Care Clinic');
+    expect(html).toContain('Now Serving');
+    expect(html).toContain('अब आपकी बारी है');
+    expect(html).toContain('A-14');
+    expect(html).toContain('A-15');
+    expect(html).toContain('अगले टोकन');
+    expect(html).toContain('QR: /p/checkin/arogya-care-clinic');
+    // showPatientName is false -> must never render patient names even if present in input
+    expect(html).not.toContain('Ramesh');
+    expect(html).not.toContain('Sunita');
+  });
+
+  it('shows safe first names when showPatientName is true', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/tv/tv-000000000000400080000000000000a1-demo0001"
+        initialTvBoard={{
+          deviceCode: 'tv-000000000000400080000000000000a1-demo0001',
+          clinic: {
+            name: 'Arogya Care Clinic',
+            slug: 'arogya-care-clinic',
+            cabinLabel: 'Cabin 1',
+            doctorDisplay: 'Dr. Ananya Sharma',
+          },
+          settings: {
+            showPatientName: true,
+            showQrFooter: false,
+            qrCheckinPath: null,
+            tokenPrefix: 'A',
+          },
+          nowServing: {
+            token: 'A-14',
+            tokenNumber: 14,
+            displayName: 'Ramesh',
+            cabinLabel: 'Cabin 1',
+          },
+          nextTokens: [{ token: 'A-15', tokenNumber: 15, displayName: 'Sunita' }],
+        }}
+      />,
+    );
+    expect(html).toContain('Ramesh · Cabin 1');
+    expect(html).toContain('Sunita');
+    expect(html).not.toContain('Scan QR at reception desk');
+  });
+});

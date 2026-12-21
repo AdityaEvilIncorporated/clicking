@@ -1,0 +1,277 @@
+import {
+  checkMeter,
+  clinicTx,
+  defineDockApi,
+  requireRole,
+  sql,
+  type DockSubscriptions,
+} from '@clinic-os/dock-sdk/server';
+import { z } from 'zod';
+import { manifest, settings } from '../manifest';
+import {
+  CreateDeviceInputSchema,
+  UpdateDeviceInputSchema,
+  generateDeviceCode,
+} from './schemas';
+
+interface DeviceRow {
+  [key: string]: unknown;
+  id: string;
+  device_code: string;
+  label: string;
+  cabin_label: string;
+  clinic_name: string;
+  clinic_slug: string | null;
+  doctor_display: string | null;
+  show_patient_name: boolean;
+  show_qr_footer: boolean;
+  last_seen_at: string | null;
+  created_at: string;
+}
+
+const UUID_SCHEMA = z.uuid();
+const STAFF_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+const MANAGE_ROLES = ['owner', 'doctor', 'receptionist'] as const;
+
+function serializeDevice(row: DeviceRow) {
+  return {
+    id: row.id,
+    deviceCode: row.device_code,
+    publicPath: `/p/tv/${row.device_code}`,
+    label: row.label,
+    cabinLabel: row.cabin_label,
+    clinicName: row.clinic_name,
+    clinicSlug: row.clinic_slug,
+    doctorDisplay: row.doctor_display,
+    showPatientName: row.show_patient_name,
+    showQrFooter: row.show_qr_footer,
+    lastSeenAt: row.last_seen_at,
+    createdAt: row.created_at,
+  };
+}
+
+export const api = defineDockApi(manifest, (r) => {
+  r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
+
+  r.get('/devices', requireRole(...STAFF_ROLES), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+    const rows = await clinicTx(c, (tx) =>
+      tx.execute<DeviceRow>(sql`
+        SELECT id,
+               device_code,
+               label,
+               cabin_label,
+               clinic_name,
+               clinic_slug,
+               doctor_display,
+               show_patient_name,
+               show_qr_footer,
+               last_seen_at::text AS last_seen_at,
+               created_at::text AS created_at
+          FROM dk_tv_board_devices
+         ORDER BY created_at DESC
+         LIMIT 50
+      `),
+    );
+
+    return c.json({
+      ok: true,
+      devices: rows.map(serializeDevice),
+    });
+  });
+
+  r.post('/devices', requireRole(...MANAGE_ROLES), checkMeter(manifest, 'tv_displays'), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+    const raw: unknown = await c.req.json().catch(() => null);
+    const parsed = CreateDeviceInputSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ ok: false, error: 'invalid_body' }, 400);
+    }
+
+    const defaults = settings.parse({});
+    const deviceCode = generateDeviceCode(ctx.clinicId);
+    const cabinLabel = parsed.data.cabinLabel ?? defaults.default_cabin_label;
+    const clinicName = parsed.data.clinicName ?? 'Clinic';
+    const clinicSlug = parsed.data.clinicSlug ?? null;
+    const doctorDisplay = parsed.data.doctorDisplay ?? null;
+    const showPatientName = parsed.data.showPatientName ?? defaults.default_show_patient_name;
+    const showQrFooter = parsed.data.showQrFooter ?? defaults.default_show_qr_footer;
+
+    const created = await clinicTx(c, async (tx) => {
+      const rows = await tx.execute<DeviceRow>(sql`
+        INSERT INTO dk_tv_board_devices (
+          clinic_id,
+          device_code,
+          label,
+          cabin_label,
+          clinic_name,
+          clinic_slug,
+          doctor_display,
+          show_patient_name,
+          show_qr_footer,
+          created_by
+        )
+        VALUES (
+          ${ctx.clinicId}::uuid,
+          ${deviceCode},
+          ${parsed.data.label},
+          ${cabinLabel},
+          ${clinicName},
+          ${clinicSlug},
+          ${doctorDisplay},
+          ${showPatientName},
+          ${showQrFooter},
+          ${ctx.userId}::uuid
+        )
+        RETURNING id,
+                  device_code,
+                  label,
+                  cabin_label,
+                  clinic_name,
+                  clinic_slug,
+                  doctor_display,
+                  show_patient_name,
+                  show_qr_footer,
+                  last_seen_at::text AS last_seen_at,
+                  created_at::text AS created_at
+      `);
+      const row = rows[0];
+      if (!row) throw new Error('Failed to create TV device');
+
+      await tx.execute(sql`
+        INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES (
+          ${ctx.clinicId}::uuid,
+          ${ctx.userId}::uuid,
+          'tv_board.device_paired',
+          'tv_device',
+          ${row.id}::uuid,
+          ${JSON.stringify({
+            show_patient_name: showPatientName,
+            show_qr_footer: showQrFooter,
+          })}::text::jsonb
+        )
+      `);
+
+      return row;
+    });
+
+    return c.json({ ok: true, device: serializeDevice(created) }, 201);
+  });
+
+  r.patch('/devices/:id', requireRole(...MANAGE_ROLES), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+    const idCheck = UUID_SCHEMA.safeParse(c.req.param('id'));
+    if (!idCheck.success) {
+      return c.json({ ok: false, error: 'invalid_id' }, 400);
+    }
+
+    const raw: unknown = await c.req.json().catch(() => null);
+    const parsed = UpdateDeviceInputSchema.safeParse(raw);
+    if (!parsed.success) {
+      return c.json({ ok: false, error: 'invalid_body' }, 400);
+    }
+
+    const hasClinicSlug = parsed.data.clinicSlug !== undefined;
+    const hasDoctorDisplay = parsed.data.doctorDisplay !== undefined;
+
+    const updated = await clinicTx(c, async (tx) => {
+      const rows = await tx.execute<DeviceRow>(sql`
+        UPDATE dk_tv_board_devices
+           SET label = coalesce(${parsed.data.label ?? null}, label),
+               cabin_label = coalesce(${parsed.data.cabinLabel ?? null}, cabin_label),
+               clinic_name = coalesce(${parsed.data.clinicName ?? null}, clinic_name),
+               clinic_slug = CASE WHEN ${hasClinicSlug}::boolean THEN ${parsed.data.clinicSlug ?? null} ELSE clinic_slug END,
+               doctor_display = CASE WHEN ${hasDoctorDisplay}::boolean THEN ${parsed.data.doctorDisplay ?? null} ELSE doctor_display END,
+               show_patient_name = coalesce(${parsed.data.showPatientName ?? null}::boolean, show_patient_name),
+               show_qr_footer = coalesce(${parsed.data.showQrFooter ?? null}::boolean, show_qr_footer)
+         WHERE id = ${idCheck.data}::uuid
+         RETURNING id,
+                   device_code,
+                   label,
+                   cabin_label,
+                   clinic_name,
+                   clinic_slug,
+                   doctor_display,
+                   show_patient_name,
+                   show_qr_footer,
+                   last_seen_at::text AS last_seen_at,
+                   created_at::text AS created_at
+      `);
+      const row = rows[0];
+      if (!row) return null;
+
+      await tx.execute(sql`
+        INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES (
+          ${ctx.clinicId}::uuid,
+          ${ctx.userId}::uuid,
+          'tv_board.device_updated',
+          'tv_device',
+          ${row.id}::uuid,
+          ${JSON.stringify({
+            show_patient_name: row.show_patient_name,
+            show_qr_footer: row.show_qr_footer,
+          })}::text::jsonb
+        )
+      `);
+
+      return row;
+    });
+
+    if (!updated) {
+      return c.json({ ok: false, error: 'not_found' }, 404);
+    }
+
+    return c.json({ ok: true, device: serializeDevice(updated) });
+  });
+
+  r.delete('/devices/:id', requireRole(...MANAGE_ROLES), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+    const idCheck = UUID_SCHEMA.safeParse(c.req.param('id'));
+    if (!idCheck.success) {
+      return c.json({ ok: false, error: 'invalid_id' }, 400);
+    }
+
+    const deletedId = await clinicTx(c, async (tx) => {
+      const rows = await tx.execute<{ id: string }>(sql`
+        DELETE FROM dk_tv_board_devices
+         WHERE id = ${idCheck.data}::uuid
+         RETURNING id
+      `);
+      const row = rows[0];
+      if (!row) return null;
+
+      await tx.execute(sql`
+        INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES (
+          ${ctx.clinicId}::uuid,
+          ${ctx.userId}::uuid,
+          'tv_board.device_revoked',
+          'tv_device',
+          ${row.id}::uuid,
+          '{}'::jsonb
+        )
+      `);
+
+      return row.id;
+    });
+
+    if (!deletedId) {
+      return c.json({ ok: false, error: 'not_found' }, 404);
+    }
+
+    return c.json({ ok: true, deletedId });
+  });
+});
+
+// Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
+export const subscriptions: DockSubscriptions = {};
