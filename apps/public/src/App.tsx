@@ -1,4 +1,6 @@
 import type { Language } from '@clinic-os/schemas';
+import { OnlineBookingPage } from './booking/OnlineBookingPage';
+import type { PublicBookingConfirmation, PublicBookingMeta } from './booking/format';
 import { QrCheckInPage } from './checkin/QrCheckInPage';
 import type { CheckInClinicMeta, IssuedTokenResult } from './checkin/format';
 import { LandingPage } from './landing/LandingPage';
@@ -24,11 +26,16 @@ export interface AppProps {
   initialCheckinToken?: IssuedTokenResult;
   /** Optional preloaded C3 TV board snapshot (for SSR / unit testing). */
   initialTvBoard?: TvBoardData;
+  /** Optional preloaded C5 online booking metadata (for SSR / unit testing). */
+  initialBookingMeta?: PublicBookingMeta;
+  /** Optional preloaded C5 booking confirmation card (for SSR / unit testing). */
+  initialBookingConfirmation?: PublicBookingConfirmation;
 }
 
 const RX_ROUTE_RE = /^\/p\/rx\/([^/]+)\/?$/;
 const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
 const CHECKIN_ROUTE_RE = /^\/p\/checkin\/([^/]+)\/?$/;
+const BOOK_ROUTE_RE = /^\/p\/book\/([^/]+)\/?$/;
 const TV_ROUTE_RE = /^\/p\/tv\/([^/]+)\/?$/;
 
 export function App({
@@ -40,6 +47,8 @@ export function App({
   initialCheckinLanguage,
   initialCheckinToken,
   initialTvBoard,
+  initialBookingMeta,
+  initialBookingConfirmation,
 }: AppProps = {}) {
   const pathname =
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
@@ -76,6 +85,18 @@ export function App({
         {...(initialCheckinMeta ? { initialMeta: initialCheckinMeta } : {})}
         {...(initialCheckinLanguage ? { initialLanguage: initialCheckinLanguage } : {})}
         {...(initialCheckinToken ? { initialToken: initialCheckinToken } : {})}
+      />
+    );
+  }
+
+  const bookMatch = BOOK_ROUTE_RE.exec(pathname);
+  if (bookMatch?.[1]) {
+    const slug = decodeURIComponent(bookMatch[1]);
+    return (
+      <OnlineBookingPage
+        slug={slug}
+        {...(initialBookingMeta ? { initialMeta: initialBookingMeta } : {})}
+        {...(initialBookingConfirmation ? { initialConfirmation: initialBookingConfirmation } : {})}
       />
     );
   }

@@ -54,6 +54,7 @@ import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
+import { registerPublicBookRoutes, type PublicBookRouteOptions } from './book-public-routes';
 import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './checkin-public-routes';
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
@@ -117,6 +118,8 @@ export interface CreateAppOptions {
   integrationFetch?: FetchLike;
   /** Optional public QR check-in route overrides for unit tests (T-043). */
   publicCheckin?: PublicCheckinRouteOptions;
+  /** Optional public online booking route overrides for unit tests (T-046). */
+  publicBook?: PublicBookRouteOptions;
   /** Optional public TV board route overrides for unit tests (T-044). */
   publicTv?: PublicTvRouteOptions;
 }
@@ -394,6 +397,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     publishClinicEvent,
     ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
     ...opts.publicCheckin,
+  });
+  registerPublicBookRoutes(app, {
+    ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
+    ...opts.publicBook,
   });
   registerPublicTvRoutes(app, {
     resolveRealtimeBroker: async (c) => {
