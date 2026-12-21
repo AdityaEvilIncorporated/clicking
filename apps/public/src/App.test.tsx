@@ -1,6 +1,8 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import { calculateMonthlyTotal, formatInr } from './landing/demoData';
+import { formatClinicNameFromSlug } from './privacy/format';
 import { buildFollowUpIcs, type PatientRxCardData } from './rx-card/format';
 
 const SAMPLE_CARD: PatientRxCardData = {
@@ -57,8 +59,16 @@ const SAMPLE_CARD: PatientRxCardData = {
 };
 
 describe('public App (T-024)', () => {
-  it('renders the root landing heading', () => {
-    expect(renderToString(<App initialPath="/" />)).toContain('Hello from public');
+  it('renders the C1 minimalist landing hero at /', () => {
+    const html = renderToString(<App initialPath="/" />);
+    expect(html).toContain('Talk naturally. Prescription printed');
+    expect(html).toContain('Ramesh Verma · 48M');
+    expect(html).toContain('Dolo 650');
+    expect(html).toContain('Toggle Only What You Need');
+    expect(html).toContain('₹2,499');
+    expect(html).not.toContain('fonts.googleapis.com');
+    expect(html).not.toContain('material-symbols');
+    expect(html).not.toContain('cdn.tailwindcss.com');
   });
 
   it('renders the C2 PIN gate on /p/rx/:token with zero PHI before unlock', () => {
@@ -124,5 +134,45 @@ describe('public App (T-024)', () => {
     expect(ics).toContain('SUMMARY:Follow-up visit — Arogya Care Clinic');
     expect(ics).not.toContain('Ramesh');
     expect(ics).not.toContain('Paracetamol');
+  });
+});
+
+describe('public App C1 landing & C5 privacy card (T-038)', () => {
+  it('calculates dock configurator monthly totals deterministically', () => {
+    expect(calculateMonthlyTotal([])).toBe(1499);
+    expect(calculateMonthlyTotal(['reception-queue'])).toBe(2499);
+    expect(calculateMonthlyTotal(['reception-queue', 'mini-pharmacy'])).toBe(3099);
+    expect(calculateMonthlyTotal(['reception-queue', 'mini-pharmacy', 'lab-lite'])).toBe(3599);
+    expect(formatInr(3599)).toBe('₹3,599');
+  });
+
+  it('formats clinic slugs cleanly into display names', () => {
+    expect(formatClinicNameFromSlug('arogya-care')).toBe('Arogya Care');
+    expect(formatClinicNameFromSlug('sunrise_health-clinic')).toBe('Sunrise Health Clinic');
+    expect(formatClinicNameFromSlug('---')).toBe('Arogya Care Clinic');
+  });
+
+  it('renders /p/privacy/:slug in English only (strictly single language)', () => {
+    const html = renderToString(
+      <App initialPath="/p/privacy/arogya-care-clinic" initialPrivacyLanguage="en" />,
+    );
+    expect(html).toContain('Arogya Care Clinic');
+    expect(html).toContain('Patient Privacy Promise');
+    expect(html).toContain('Consultation audio is automatically deleted within 5 minutes.');
+    expect(html).toContain('All health records stay encrypted in India (Mumbai).');
+    expect(html).not.toContain('रोगी गोपनीयता आश्वासन');
+    expect(html).not.toContain('परामर्श ऑडियो 5 मिनट');
+  });
+
+  it('renders /p/privacy/:slug in Hindi only (strictly single language)', () => {
+    const html = renderToString(
+      <App initialPath="/p/privacy/arogya-care-clinic" initialPrivacyLanguage="hi" />,
+    );
+    expect(html).toContain('Arogya Care Clinic');
+    expect(html).toContain('रोगी गोपनीयता आश्वासन');
+    expect(html).toContain('परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।');
+    expect(html).toContain('सभी स्वास्थ्य रिकॉर्ड भारत (मुंबई) में एन्क्रिप्टेड और सुरक्षित रहते हैं।');
+    expect(html).not.toContain('Patient Privacy Promise');
+    expect(html).not.toContain('Consultation audio is automatically deleted within 5 minutes.');
   });
 });
