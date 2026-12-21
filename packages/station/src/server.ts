@@ -1,8 +1,10 @@
 import {
   createDockRouter,
   enabledDockIds,
+  type DockAiProvider,
   type DockEnv,
   type ClinicTxRunner,
+  type DockObjectStorage,
   type DockServerModule,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
@@ -23,6 +25,10 @@ export interface DockApiOptions {
   clinicDb?: ClinicTxRunner;
   /** A single clinic_app patient DB handle instead of the router. Tests only. */
   db?: Db;
+  /** Station-resolved object storage forwarded to dock handlers (T-033). */
+  storage?: DockObjectStorage | null;
+  /** Lazy resolver for the active AI scribe provider (IntegrationRegistry / env, T-033). */
+  resolveAiProvider?: () => Promise<DockAiProvider>;
 }
 
 export function createDockApi({
@@ -30,6 +36,8 @@ export function createDockApi({
   entitlements,
   clinicDb,
   db,
+  storage,
+  resolveAiProvider,
 }: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
   for (const d of docks) {
@@ -44,6 +52,8 @@ export function createDockApi({
     c.set('entitlements', entitlements);
     if (clinicDb) c.set('clinicDb', clinicDb);
     if (db) c.set('db', db);
+    if (storage !== undefined) c.set('storage', storage);
+    if (resolveAiProvider) c.set('resolveAiProvider', resolveAiProvider);
     await next();
   });
 

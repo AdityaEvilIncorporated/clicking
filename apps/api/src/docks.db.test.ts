@@ -7,11 +7,19 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
-import { createDbEntitlements } from '@clinic-os/dock-sdk/server';
+import {
+  createDbEntitlements,
+  createStaticEntitlements,
+  defineDockApi,
+  defineManifest,
+  defineSettings,
+  type DockEnv,
+} from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
-import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { createApp } from './index';
 import { serverDocks } from './docks.gen';
 
 /*
@@ -94,5 +102,57 @@ describe('hello-dock over the real database', () => {
   it('a forged clinic context (user not a member) gets nothing', async () => {
     const api = apiAs({ userId: w.a.ownerId, clinicId: w.b.clinicId });
     expect((await api.request('/api/d/hello-dock')).status).toBe(403);
+  });
+
+  it('mounts clinic-scoped Postgres object storage for docks via createApp (T-033)', async () => {
+    const probeManifest = defineManifest({
+      id: 'pg-storage-probe',
+      name: 'PG Storage Probe',
+      version: '0.1.0',
+      tier: 'shell',
+      description: 'Proves createApp mounts Postgres storage on c.var.storage.',
+      routes: [],
+      sidebar: [],
+      slots: [],
+      capabilities: { provides: [], requires: [] },
+      events: { emits: [], consumes: [] },
+      tables: [],
+      meters: [],
+    });
+    const probeDock = {
+      manifest: probeManifest,
+      settings: defineSettings(z.object({})),
+      api: defineDockApi(probeManifest, (r) => {
+        r.post('/roundtrip', async (c) => {
+          const st = c.get('storage');
+          if (!st) return c.json({ ok: false }, 503);
+          const key = `clinics/${w.a.clinicId}/audio/probe.txt`;
+          await st.put(key, 'SYNTHPROBE', { contentType: 'text/plain' });
+          const got = await st.get(key);
+          await st.delete(key);
+          return c.json({
+            kind: st.kind,
+            text: got ? new TextDecoder().decode(got.body) : null,
+          });
+        });
+      }),
+    };
+    const app = createApp({
+      docks: [...serverDocks, probeDock],
+      entitlements: createStaticEntitlements({ enabled: ['pg-storage-probe'] }),
+      databases: {
+        controlUrl: CONTROL_APP_URL,
+        defaultPatientUrl: PATIENT_APP_URL,
+        encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+      },
+      auth: async (c, next) => {
+        c.set('clinic', { userId: w.a.ownerId, clinicId: w.a.clinicId });
+        c.set('role', 'owner');
+        await next();
+      },
+    });
+    const res = await app.request('/api/d/pg-storage-probe/roundtrip', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ kind: 'postgres', text: 'SYNTHPROBE' });
   });
 });

@@ -1,5 +1,5 @@
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
-import type { DockManifest, Entitlement, Role } from '@clinic-os/schemas';
+import type { DockManifest, Entitlement, Role, RxDraft } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ClinicContext, EntitlementSource } from '../entitlements';
@@ -10,6 +10,38 @@ import { meterStatus } from '../entitlements';
  * and metered endpoints add checkMeter(). The database's RLS (has_dock) is the backstop: even a
  * route that forgot the middleware can't read dk_<dock>_* rows for a clinic without the dock.
  */
+
+/** Minimal structural ObjectStorage port provided by the station (`@clinic-os/station/storage`). */
+export interface DockObjectStorage {
+  readonly kind: string;
+  put(
+    key: string,
+    body: Uint8Array | string,
+    options?: { contentType?: string },
+  ): Promise<{ key: string; size: number; contentType: string }>;
+  get(
+    key: string,
+  ): Promise<{ key: string; size: number; contentType: string; body: Uint8Array } | null>;
+  head(key: string): Promise<{ key: string; size: number; contentType: string } | null>;
+  delete(key: string): Promise<void>;
+  list(prefix: string): Promise<string[]>;
+}
+
+/** Minimal structural ScribeProvider port provided by the station (`@clinic-os/station/ai`). */
+export interface DockAiProvider {
+  readonly id: string;
+  readonly network: boolean;
+  transcribe(audio: Uint8Array, mimeType: string): Promise<{ text: string }>;
+  extract(
+    transcript: { text: string },
+    options?: { formulary?: readonly string[] },
+  ): Promise<RxDraft>;
+  extractFromAudio?(
+    audio: Uint8Array,
+    mimeType: string,
+    options?: { formulary?: readonly string[] },
+  ): Promise<RxDraft>;
+}
 
 export interface DockVariables {
   /** Set by the auth middleware (T-009). Absent = not signed in / no clinic selected. */
@@ -28,6 +60,10 @@ export interface DockVariables {
   clinicDb?: ClinicTxRunner;
   /** A single patient DB handle (connected as clinic_app). Tests only; clinicDb wins. */
   db?: Db;
+  /** Station-resolved object storage (GCS / Postgres fallback / memory), null when unconfigured. */
+  storage?: DockObjectStorage | null;
+  /** Lazy station resolver for the active AI scribe provider (IntegrationRegistry / env). */
+  resolveAiProvider?: () => Promise<DockAiProvider>;
 }
 
 /** What clinicTx needs from the per-clinic DB router (ClinicDbRouter satisfies it). */

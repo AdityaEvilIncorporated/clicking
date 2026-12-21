@@ -7,7 +7,7 @@ import {
   type DockVariables,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
-import { createDb } from '@clinic-os/db/client';
+import { createDb, type Tx } from '@clinic-os/db/client';
 import {
   createClinicAuth,
   sessionMiddleware,
@@ -33,7 +33,11 @@ import {
   type RealtimeBroker,
   type RealtimeEventInput,
 } from '@clinic-os/station/realtime';
-import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
+import {
+  createMemoryStorage,
+  createPostgresStorage,
+  type ObjectStorage,
+} from '@clinic-os/station/storage';
 import { createDockApi } from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -156,16 +160,31 @@ async function resolveStorage(
   integrationEnv: IntegrationEnv,
   snapshot: RuntimeIntegrationsSnapshot,
   appEnv: string | undefined,
+  postgresOpts?: {
+    clinicId: string;
+    run: <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+    encryptionKey: string;
+  },
 ): Promise<ObjectStorage | null> {
   if (opts.storage) return opts.storage;
   const hasGcsEnv = Boolean(integrationEnv.GCP_SA_KEY_JSON && integrationEnv.GCS_BUCKET);
   const hasStorageCfg = snapshot.configs.some((c) => c.kind === 'storage' && c.enabled);
   const isProdLike = appEnv === 'production' || appEnv === 'preview' || !appEnv;
-  if (!hasGcsEnv && !hasStorageCfg && isProdLike) {
+  if (!hasGcsEnv && !hasStorageCfg && !postgresOpts && isProdLike) {
     return null;
   }
   try {
     const { storage } = await registry.resolveStorageProvider(integrationEnv, snapshot, {
+      ...(postgresOpts
+        ? {
+            createPostgresStorage: () =>
+              createPostgresStorage({
+                clinicId: postgresOpts.clinicId,
+                run: postgresOpts.run,
+                encryptionKey: postgresOpts.encryptionKey,
+              }),
+          }
+        : {}),
       memoryFallback: (isolateMemoryStorage ??= createMemoryStorage()),
       ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
     });
@@ -212,9 +231,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const inbox = inboxFor(cfg);
     if (inbox) c.set('testInbox', inbox);
     if (opts.entitlements && !opts.databases) {
+      const snapshot = opts.integrationRegistry
+        ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
+        : DEFAULT_SNAPSHOT;
+      c.set('integrationsSnapshot', snapshot);
       c.set(
         'storage',
-        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
       );
       return next();
     }
@@ -224,9 +247,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
     };
     if (!urls.control) {
+      const snapshot = opts.integrationRegistry
+        ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
+        : DEFAULT_SNAPSHOT;
+      c.set('integrationsSnapshot', snapshot);
       c.set(
         'storage',
-        await resolveStorage(opts, registry, integrationEnv, DEFAULT_SNAPSHOT, cfg?.appEnv),
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
       );
       return next();
     }
@@ -292,6 +319,27 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         getControl: (c) => (c.get('dbs') as RequestDbs | undefined)?.control.db,
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
+
+  // 2b. Mount clinic-scoped Postgres object storage fallback once clinic session & DBs are known.
+  app.use('/api/*', async (c, next) => {
+    const clinic = c.get('clinic');
+    const dbs = c.get('dbs');
+    const encKey = opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY;
+    if (!opts.storage && clinic && dbs && encKey) {
+      const snapshot = c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+      const integrationEnv = buildIntegrationEnv(opts, c.env);
+      const cfg = c.get('authConfig');
+      c.set(
+        'storage',
+        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv, {
+          clinicId: clinic.clinicId,
+          run: (fn) => dbs.clinicDb.withClinic(clinic, fn),
+          encryptionKey: encKey,
+        }),
+      );
+    }
+    return next();
+  });
 
   const publishClinicEvent = async (
     c: import('hono').Context<{ Variables: AuthRouteVariables }>,
@@ -399,6 +447,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     clinic: DockVariables['clinic'],
     role: DockVariables['role'],
     entitlements: EntitlementSource,
+    storage: DockVariables['storage'],
+    resolveAiProvider: DockVariables['resolveAiProvider'],
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
@@ -407,22 +457,54 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       if (role) c.set('role', role);
       await next();
     });
-    sub.route('/', createDockApi({ docks, entitlements, ...(clinicDb ? { clinicDb } : {}) }));
+    sub.route(
+      '/',
+      createDockApi({
+        docks,
+        entitlements,
+        ...(storage !== undefined ? { storage } : {}),
+        ...(resolveAiProvider ? { resolveAiProvider } : {}),
+        ...(clinicDb ? { clinicDb } : {}),
+      }),
+    );
     return sub;
   };
 
   app.all('/api/*', async (c) => {
     const clinic = c.get('clinic');
     const role = c.get('role');
+    const storage = c.get('storage') ?? null;
+    const snapshot = c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+    const integrationEnv = buildIntegrationEnv(opts, c.env);
+    const resolveAiProvider = async () =>
+      (
+        await registry.resolveAiProvider(integrationEnv, snapshot, {
+          ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+        })
+      ).provider;
     // Dock handlers see the Worker bindings (c.env) and executionCtx of the outer request, e.g.
     // ambient-scribe's GCS_BUCKET / AI_MODE (T-020). Bindings never include patient data.
     const ctx = waitUntilOf(c);
     const forward = (sub: Hono<DockEnv>) =>
       sub.fetch(c.req.raw, c.env, ctx as unknown as Parameters<Hono['fetch']>[2]);
-    if (opts.entitlements) return forward(dockApp(clinic, role, opts.entitlements));
+    if (opts.entitlements) {
+      return forward(dockApp(clinic, role, opts.entitlements, storage, resolveAiProvider));
+    }
     const dbs = c.get('dbs');
-    if (!dbs) return forward(dockApp(clinic, role, createStaticEntitlements({ enabled: [] })));
-    return forward(dockApp(clinic, role, createDbEntitlements(dbs.control.db), dbs.clinicDb));
+    if (!dbs) {
+      return forward(
+        dockApp(
+          clinic,
+          role,
+          createStaticEntitlements({ enabled: [] }),
+          storage,
+          resolveAiProvider,
+        ),
+      );
+    }
+    return forward(
+      dockApp(clinic, role, createDbEntitlements(dbs.control.db), storage, resolveAiProvider, dbs.clinicDb),
+    );
   });
   return app;
 }

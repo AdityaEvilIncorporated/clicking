@@ -12,9 +12,11 @@ export {
   requireDock,
   requireRole,
   type ClinicTxRunner,
+  type DockAiProvider,
   type DockApi,
   type DockEnv,
   type DockErrorCode,
+  type DockObjectStorage,
   type DockVariables,
 } from './hono';
 export {
