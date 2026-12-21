@@ -16,6 +16,7 @@
     "@clinic-os/dock-quick-dictate": "workspace:*",
     "@clinic-os/dock-reception-queue": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/dock-templates-formulary": "workspace:*",
     "@clinic-os/safety": "workspace:*",
     "@clinic-os/schemas": "workspace:*",
     "@clinic-os/scribe": "workspace:*",

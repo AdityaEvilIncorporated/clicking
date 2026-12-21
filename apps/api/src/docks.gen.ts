@@ -11,6 +11,8 @@ import { manifest as d3m, settings as d3s } from '@clinic-os/dock-quick-dictate/
 import { api as d3a, subscriptions as d3e } from '@clinic-os/dock-quick-dictate/api';
 import { manifest as d4m, settings as d4s } from '@clinic-os/dock-reception-queue/manifest';
 import { api as d4a, subscriptions as d4e } from '@clinic-os/dock-reception-queue/api';
+import { manifest as d5m, settings as d5s } from '@clinic-os/dock-templates-formulary/manifest';
+import { api as d5a, subscriptions as d5e } from '@clinic-os/dock-templates-formulary/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
@@ -18,4 +20,5 @@ export const serverDocks: readonly DockServerModule[] = [
   { manifest: d2m, settings: d2s, api: d2a, subscriptions: d2e },
   { manifest: d3m, settings: d3s, api: d3a, subscriptions: d3e },
   { manifest: d4m, settings: d4s, api: d4a, subscriptions: d4e },
+  { manifest: d5m, settings: d5s, api: d5a, subscriptions: d5e },
 ];
