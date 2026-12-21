@@ -1,6 +1,7 @@
 import {
   checkMeter,
   defineDockApi,
+  type DockAiProvider,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -11,6 +12,10 @@ import {
   type AiEnv,
   type ScribeProvider,
 } from '@clinic-os/station/ai';
+import {
+  IntegrationConfigError,
+  IntegrationModeError,
+} from '@clinic-os/station/integrations';
 import type { Context } from 'hono';
 import { manifest } from '../manifest';
 import { createEmptyRxDraft, mergeDictatedDraft } from './merge';
@@ -66,7 +71,9 @@ const isUuid = (v: string): boolean => UUID_RE.test(v);
 
 export interface QuickDictateDeps {
   repo: (c: Context<DockEnv>) => QuickDictateRepo;
-  provider: (c: Context<DockEnv>) => ScribeProvider;
+  provider: (
+    c: Context<DockEnv>,
+  ) => ScribeProvider | DockAiProvider | Promise<ScribeProvider | DockAiProvider>;
   now: () => number;
   newId: () => string;
 }
@@ -76,7 +83,11 @@ const envOf = (c: Context<DockEnv>): AiEnv =>
 
 export const defaultDeps: QuickDictateDeps = {
   repo: (c) => createSqlRepo(c),
-  provider: (c) => createScribeProvider(envOf(c)),
+  provider: async (c) => {
+    const resolver = c.get('resolveAiProvider');
+    if (resolver) return resolver();
+    return createScribeProvider(envOf(c));
+  },
   now: () => Date.now(),
   newId: () => crypto.randomUUID(),
 };
@@ -160,7 +171,7 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
       let wipedAt: string;
 
       try {
-        const provider = deps.provider(c);
+        const provider = await deps.provider(c);
         draft = await repo.withExtractionDeps(encounter.doctorId, ({ matcher, rules }) =>
           extractEncounter({
             provider,
@@ -174,7 +185,10 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
       } catch (err) {
         // Never log or echo provider/parse errors: they can quote transcript or PII (L-039, AGENTS A1.3).
         errCode =
-          err instanceof AiError && (err.code === 'config' || err.code === 'residency')
+          err instanceof IntegrationModeError ||
+          err instanceof IntegrationConfigError ||
+          (err instanceof AiError &&
+            (err.code === 'config' || err.code === 'residency' || err.code === 'egress'))
             ? 'extraction_unavailable'
             : 'extraction_failed';
       } finally {

@@ -1,11 +1,18 @@
 import {
   createDockRouter,
   createStaticEntitlements,
+  type DockAiProvider,
   type DockEnv,
+  type DockVariables,
 } from '@clinic-os/dock-sdk/server';
 import type { RxDraft } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type MasterDrug, type ScribeDraft } from '@clinic-os/scribe';
 import { AiError, MockProvider, type ScribeProvider } from '@clinic-os/station/ai';
+import {
+  IntegrationConfigError,
+  IntegrationModeError,
+  IntegrationRegistry,
+} from '@clinic-os/station/integrations';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -15,6 +22,7 @@ import {
   createEmptyRxDraft,
   createMemoryQuickDictateStore,
   createQuickDictateApi,
+  defaultDeps,
   MAX_CLIP_BYTES,
   MAX_CLIP_MS,
   MAX_WIPE_MS,
@@ -124,6 +132,8 @@ const APPROVED_PRIOR_RX: RxDraft = {
 function makeHarness(opts: {
   enabled?: string[];
   provider?: ScribeProvider;
+  useDefaultProvider?: boolean;
+  resolveAiProvider?: DockVariables['resolveAiProvider'];
   store?: MemoryQuickDictateStore;
   now?: () => number;
 } = {}) {
@@ -159,7 +169,7 @@ function makeHarness(opts: {
       if (!ctx) throw new Error('missing clinic');
       return store.forRequest(ctx);
     },
-    provider: () => provider,
+    provider: opts.useDefaultProvider ? defaultDeps.provider : () => provider,
     now,
     newId: () => `00000000-0000-4000-8000-00000000c00${++seq}`,
   });
@@ -167,6 +177,9 @@ function makeHarness(opts: {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { userId: USER_A, clinicId: CLINIC_A });
+    if (opts.resolveAiProvider) {
+      c.set('resolveAiProvider', opts.resolveAiProvider);
+    }
     await next();
   });
   app.route(
@@ -403,6 +416,145 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     expect(body.wiped).toBe(true);
     expect(store.clips.get(body.clipId)?.wipedAt).toBeTruthy();
     expect(store.audit).toHaveLength(1);
+  });
+
+  it('uses c.var.resolveAiProvider when present on DockVariables and zeroes audio in finally', async () => {
+    let seenAudio: Uint8Array | null = null;
+    const dockProvider: DockAiProvider = {
+      id: 'station-resolved',
+      network: false,
+      transcribe: (audio) => {
+        seenAudio = audio;
+        return Promise.resolve(DICTATED_TRANSCRIPT);
+      },
+      extract: () => Promise.resolve(DICTATED_RAW_DRAFT),
+    };
+    const resolveAiProvider = vi.fn<NonNullable<DockVariables['resolveAiProvider']>>(() =>
+      Promise.resolve(dockProvider),
+    );
+    const { app, store } = makeHarness({
+      useDefaultProvider: true,
+      resolveAiProvider,
+    });
+
+    const res = await app.request(
+      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate?durationMs=4200`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'audio/webm' },
+        body: new Uint8Array([11, 22, 33, 44]),
+      },
+    );
+
+    expect(res.status).toBe(200);
+    expect(resolveAiProvider).toHaveBeenCalledTimes(1);
+    const body = (await res.json()) as { ok: boolean; clipId: string; draft: ScribeDraft; wipedAt: string };
+    expect(body.ok).toBe(true);
+    expect(body.draft.provider).toBe('station-resolved');
+    expect(body.draft.rx.medications[0]?.brand).toBe('Dolo 650');
+    expect(seenAudio).not.toBeNull();
+    expect(Array.from(seenAudio ?? [])).toEqual([0, 0, 0, 0]);
+    expect(store.clips.get(body.clipId)?.status).toBe('wiped');
+    expect(store.audit).toHaveLength(1);
+    expect(store.audit[0]?.action).toBe('quick_dictate.audio_wiped');
+  });
+
+  it('falls back to createScribeProvider(env) when resolveAiProvider is absent', async () => {
+    const { app, store } = makeHarness({ useDefaultProvider: true });
+
+    const okRes = await app.request(
+      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate?durationMs=3000`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'audio/ogg' },
+        body: new Uint8Array([1, 2, 3, 4]),
+      },
+      { AI_MODE: 'mock' },
+    );
+    expect(okRes.status).toBe(200);
+    const okBody = (await okRes.json()) as { draft: ScribeDraft; clipId: string };
+    expect(okBody.draft.provider).toBe('mock');
+    expect(store.clips.get(okBody.clipId)?.status).toBe('wiped');
+
+    // Missing vertex_mumbai config in env falls back cleanly to 503 extraction_unavailable + wipe.
+    const failRes = await app.request(
+      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate?durationMs=3000`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'audio/ogg' },
+        body: new Uint8Array([5, 6, 7]),
+      },
+      { AI_MODE: 'vertex_mumbai' },
+    );
+    expect(failRes.status).toBe(503);
+    const failBody = (await failRes.json()) as { error: string; wiped: boolean; clipId: string };
+    expect(failBody.error).toBe('extraction_unavailable');
+    expect(failBody.wiped).toBe(true);
+    expect(store.clips.get(failBody.clipId)?.status).toBe('failed');
+    expect(store.clips.get(failBody.clipId)?.wipedAt).toBeTruthy();
+    expect(store.audit).toHaveLength(2);
+  });
+
+  it('maps IntegrationModeError, IntegrationConfigError, and AiError residency/egress/config from resolveAiProvider to 503 while recording wipe audit', async () => {
+    const registry = new IntegrationRegistry({ ttlMs: 60_000 });
+    await registry.getSnapshot(() =>
+      Promise.resolve({
+        data_mode: 'real',
+        settings_version: 1,
+        configs: [
+          {
+            kind: 'ai',
+            provider_id: 'gemini_dev',
+            enabled: true,
+            settings: { modelId: 'gemini-2.5-flash' },
+            secret_enc: null,
+            version: 1,
+          },
+        ],
+      }),
+    );
+
+    const errors: (() => Promise<DockAiProvider>)[] = [
+      async () =>
+        (
+          await registry.resolveAiProvider({}, await registry.getSnapshot(() => Promise.reject(new Error('cached'))))
+        ).provider,
+      () => Promise.reject(new IntegrationModeError('synthetic provider refused in real mode')),
+      () => Promise.reject(new IntegrationConfigError('unknown AI provider')),
+      () => Promise.reject(new AiError('residency', 'non-India region refused')),
+      () => Promise.reject(new AiError('egress', 'egress host blocked')),
+      () => Promise.reject(new AiError('config', 'missing VERTEX_MODEL_ID')),
+    ];
+
+    for (const resolver of errors) {
+      const { app, store } = makeHarness({
+        useDefaultProvider: true,
+        resolveAiProvider: resolver,
+      });
+      const res = await app.request(
+        `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate?durationMs=2500`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'audio/webm' },
+          body: new Uint8Array([10, 20, 30]),
+        },
+      );
+      expect(res.status).toBe(503);
+      const body = (await res.json()) as {
+        error: string;
+        wiped: boolean;
+        clipId: string;
+        wipedAt: string;
+      };
+      expect(body.error).toBe('extraction_unavailable');
+      expect(body.wiped).toBe(true);
+      expect(body.wipedAt).toBeTruthy();
+      expect(store.clips.get(body.clipId)?.status).toBe('failed');
+      expect(store.clips.get(body.clipId)?.wipedAt).toBe(body.wipedAt);
+      expect(store.audit).toHaveLength(1);
+      expect(store.audit[0]?.action).toBe('quick_dictate.audio_wiped');
+      expect(store.audit[0]?.metadata.bytes).toBe(3);
+    }
   });
 });
 
