@@ -15,10 +15,10 @@
   - T-054 — Signed RLS context (`D-014`) + full final release hardening (`v2.0.0` → owner-only prod deploy)
 
 ## Ready
-- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`tasks/T-044.md`, `size: M`, `owner: agy`)
+- (none — T-046..T-048 wait on T-044)
 
 ## In progress
-- (none)
+- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`owner: agy`, claimed `.collab/claims/T-044`)
 
 ## Blocked (waiting on dependencies)
 - T-046 — `appointments` dock (`a7` + `c5`) (`size: M`, `owner: agy`, depends: `T-044` for conflict-free `docks.gen.ts` & `patient/0015`)
