@@ -7,7 +7,14 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
-import { createDbEntitlements, defineDockApi, defineManifest, defineSettings, type DockEnv } from '@clinic-os/dock-sdk/server';
+import {
+  createDbEntitlements,
+  createStaticEntitlements,
+  defineDockApi,
+  defineManifest,
+  defineSettings,
+  type DockEnv,
+} from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -132,7 +139,7 @@ describe('hello-dock over the real database', () => {
     };
     const app = createApp({
       docks: [...serverDocks, probeDock],
-      entitlements: createDbEntitlements(handle.db),
+      entitlements: createStaticEntitlements({ enabled: ['pg-storage-probe'] }),
       databases: {
         controlUrl: CONTROL_APP_URL,
         defaultPatientUrl: PATIENT_APP_URL,
@@ -144,9 +151,6 @@ describe('hello-dock over the real database', () => {
         await next();
       },
     });
-    await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
-                    VALUES (${w.a.clinicId}, 'pg-storage-probe', true, 'override')
-                    ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = true`;
     const res = await app.request('/api/d/pg-storage-probe/roundtrip', { method: 'POST' });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ kind: 'postgres', text: 'SYNTHPROBE' });
