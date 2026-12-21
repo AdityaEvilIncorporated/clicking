@@ -1,3 +1,6 @@
+import type { Language } from '@clinic-os/schemas';
+import { LandingPage } from './landing/LandingPage';
+import { PrivacyCardPage } from './privacy/PrivacyCardPage';
 import { PatientRxPage } from './rx-card/PatientRxPage';
 import type { PatientRxCardData, PublicRxMeta } from './rx-card/format';
 
@@ -8,11 +11,19 @@ export interface AppProps {
   initialRxMeta?: PublicRxMeta;
   /** Optional preloaded unlocked C2 Rx card (for SSR / unit testing). */
   initialRxCard?: PatientRxCardData;
+  /** Optional initial language override for C5 privacy card (for SSR / unit testing). */
+  initialPrivacyLanguage?: Language;
 }
 
 const RX_ROUTE_RE = /^\/p\/rx\/([^/]+)\/?$/;
+const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
 
-export function App({ initialPath, initialRxMeta, initialRxCard }: AppProps = {}) {
+export function App({
+  initialPath,
+  initialRxMeta,
+  initialRxCard,
+  initialPrivacyLanguage,
+}: AppProps = {}) {
   const pathname =
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
   const rxMatch = RX_ROUTE_RE.exec(pathname);
@@ -28,10 +39,16 @@ export function App({ initialPath, initialRxMeta, initialRxCard }: AppProps = {}
     );
   }
 
-  return (
-    <main className="min-h-screen bg-light-background text-light-on-background font-body p-gutter-xl max-w-2xl mx-auto">
-      <h1 className="font-headline text-headline-lg text-light-on-surface">Hello from public</h1>
-      <p className="mt-gutter-sm text-body-md text-light-on-surface-variant">Public site</p>
-    </main>
-  );
+  const privacyMatch = PRIVACY_ROUTE_RE.exec(pathname);
+  if (privacyMatch?.[1]) {
+    const slug = decodeURIComponent(privacyMatch[1]);
+    return (
+      <PrivacyCardPage
+        slug={slug}
+        {...(initialPrivacyLanguage ? { initialLanguage: initialPrivacyLanguage } : {})}
+      />
+    );
+  }
+
+  return <LandingPage />;
 }
