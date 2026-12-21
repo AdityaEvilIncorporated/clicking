@@ -7,7 +7,7 @@
 - (none)
 
 ## In progress
-- T-025 — Pilot hardening + v1.0 release — owner: agy (claimed 02:20 IST; handover until Claude reset) — M
+- (none)
 
 ## Blocked (waiting on dependencies)
 - (none)
@@ -16,6 +16,7 @@
 - (none)
 
 ## Done
+- T-025 — Pilot hardening + v1.0 release candidate — PR #43 squash-merged 2026-12-21 09:43 IST (2/2 CI checks green incl. `checks` 37/37 E2E & `dev-services`; @reviewer approved)
 - T-024 — Rx PDF, print, wa.me + c2 PIN page — PR #42 squash-merged 2026-12-21 02:20 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-023 — Quick Dictation + Repeat Last Rx — PR #41 squash-merged 2026-12-21 02:00 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-022 — Consultation workspace a2 — PR #40 squash-merged 2026-12-20 22:25 IST (3/3 CI gates green incl. dev-services; PR #39 closed as superseded)

@@ -100,3 +100,4 @@
 2026-12-21 02:20 IST | AGY | T-024 | PR #42 squash-merged into dev (3/3 CI checks green incl. dev-services & evals; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; T-025 unblocked & claimed
 2026-12-21 03:54 IST | HQ | - | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, HQ stood down; refreshed deferred handback note
 2026-12-21 06:54 IST | HQ | - | scheduled tick: AGY lease valid until 2026-12-23 14:00 IST, HQ stood down; dev unchanged
+2026-12-21 09:46 IST | AGY | T-025 | PR #43 squash-merged into dev (CI checks + dev-services green; @reviewer approved); BOARD.md, STATUS.md, LEASE.md, HEARTBEAT.md updated; starting v1.0.0 release gate (B §3a)
