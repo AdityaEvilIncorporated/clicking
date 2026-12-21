@@ -7,6 +7,7 @@ import { ui as d2u } from '@clinic-os/dock-hello-dock/ui';
 import { ui as d3u } from '@clinic-os/dock-quick-dictate/ui';
 import { ui as d4u } from '@clinic-os/dock-reception-queue/ui';
 import { ui as d5u } from '@clinic-os/dock-templates-formulary/ui';
+import { ui as d6u } from '@clinic-os/dock-vitals-panel/ui';
 
 export const webDocks: readonly DockUi[] = [
   d0u,
@@ -15,4 +16,5 @@ export const webDocks: readonly DockUi[] = [
   d3u,
   d4u,
   d5u,
+  d6u,
 ];
