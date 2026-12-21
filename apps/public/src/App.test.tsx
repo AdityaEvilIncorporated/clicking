@@ -296,3 +296,68 @@ describe('public App C3 Waiting Room TV Board (T-044)', () => {
     expect(html).not.toContain('Scan QR at reception desk');
   });
 });
+
+describe('public App C5 Online Booking (T-046)', () => {
+  it('renders /p/book/:slug with 3-tap Date → Slot → WhatsApp flow and Privacy tab link', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/book/arogya-care-clinic"
+        initialBookingMeta={{
+          clinic: { name: 'Arogya Care Clinic', slug: 'arogya-care-clinic', city: 'Pune', state: 'MH' },
+          doctors: [{ id: '00000000-0000-4000-8000-000000000d01', name: 'Dr. Ananya Sharma', specialty: 'General Medicine' }],
+          days: ['2026-12-22', '2026-12-23'],
+          slots: [
+            {
+              doctorId: '00000000-0000-4000-8000-000000000d01',
+              doctorName: 'Dr. Ananya Sharma',
+              specialty: 'General Medicine',
+              slotDate: '2026-12-22',
+              slotTime: '10:30',
+              slotTimeLabel: '10:30 AM',
+              durationMins: 30,
+            },
+            {
+              doctorId: '00000000-0000-4000-8000-000000000d01',
+              doctorName: 'Dr. Ananya Sharma',
+              specialty: 'General Medicine',
+              slotDate: '2026-12-22',
+              slotTime: '11:00',
+              slotTimeLabel: '11:00 AM',
+              durationMins: 30,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Arogya Care Clinic');
+    expect(html).toContain('Book Appointment');
+    expect(html).toContain('1. Choose Date');
+    expect(html).toContain('2. Choose Time Slot');
+    expect(html).toContain('3. Your WhatsApp Number');
+    expect(html).toContain('10:30 AM');
+    expect(html).toContain('href="/p/privacy/arogya-care-clinic"');
+    expect(html).not.toContain('fonts.googleapis.com');
+    expect(html).not.toContain('cdn.tailwindcss.com');
+  });
+
+  it('renders booking confirmation card cleanly', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/book/arogya-care-clinic"
+        initialBookingConfirmation={{
+          bookingId: '00000000-0000-4000-8000-000000000801',
+          clinicName: 'Arogya Care Clinic',
+          doctorName: 'Dr. Ananya Sharma',
+          slotDate: '2026-12-22',
+          slotTime: '10:30',
+          slotTimeLabel: '10:30 AM',
+          durationMins: 30,
+          status: 'booked',
+        }}
+      />,
+    );
+    expect(html).toContain('Appointment Confirmed');
+    expect(html).toContain('Dr. Ananya Sharma');
+    expect(html).toContain('10:30 AM');
+  });
+});
