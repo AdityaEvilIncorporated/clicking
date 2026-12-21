@@ -13,6 +13,7 @@
     "@clinic-os/dock-abdm": "workspace:*",
     "@clinic-os/dock-ambient-scribe": "workspace:*",
     "@clinic-os/dock-fee-tally": "workspace:*",
+    "@clinic-os/dock-followup-reminders": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
     "@clinic-os/dock-patient-portal": "workspace:*",
     "@clinic-os/dock-qr-checkin": "workspace:*",

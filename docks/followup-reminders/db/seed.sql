@@ -1,0 +1,1 @@
+-- Dock followup-reminders: synthetic follow-up reminder rows are generated from approved prescriptions via rx.approved or scheduled through POST /api/d/followup-reminders/items.
