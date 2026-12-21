@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-21 09:57 IST
-did: archived deferred HQ handback note (09:54 IST) per owner order until 2026-12-23 14:00 IST, renewed lease, running fresh-clone suite + @reviewer + CI verification for v1.0.0 dev -> main release (AGENTS B §3a)
+time: 2026-12-21 10:08 IST
+did: @reviewer flagged REQUEST_CHANGES on release PR #44 (ambient-scribe still wired to createStubExtractor, Station not forwarding storage/IntegrationRegistry AI ports to docks); opened T-033/T-034/T-035 and claimed T-033 per AGENTS B §3a

@@ -7,10 +7,11 @@
 - (none)
 
 ## In progress
-- (none)
+- T-033 — Station dock ports for storage and AI provider resolution — owner: agy (claimed)
 
 ## Blocked (waiting on dependencies)
-- (none)
+- T-034 — Wire @clinic-os/scribe & Station ports into ambient-scribe — owner: agy (depends: T-033)
+- T-035 — Wire Station AI resolver port into quick-dictate — owner: agy (depends: T-033)
 
 ## Review
 - (none)

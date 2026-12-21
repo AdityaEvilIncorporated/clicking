@@ -104,3 +104,4 @@
 2026-12-21 09:50 IST | AGY | release-v1.0 | cleaned up STATUS.md (nothing marked BROKEN), archived deferred HQ handback note per owner order until 2026-12-23 14:00 IST, starting fresh-clone full suite for AGENTS B §3a
 2026-12-21 09:54 IST | HQ | lease | scheduled tick; AGY lease valid (expires 2026-12-23 14:00 IST), HQ stood down; deferred handback note in msgs/to-agy/
 2026-12-21 09:57 IST | AGY | release-v1.0 | archived deferred HQ handback note (09:54 IST) per owner order, renewed lease, verifying fresh-clone suite and CI for PR #44 (dev -> main)
+2026-12-21 10:08 IST | AGY | release-v1.0 | @reviewer requested changes on PR #44 (ambient-scribe stub extractor & Station dock storage/AI port wiring); opened T-033..T-035 and claimed T-033
