@@ -22,6 +22,7 @@
 - T-023 — Quick Dictation + Repeat Last Rx — PR #41 squash-merged 2026-12-21 02:00 IST (3/3 CI gates green incl. dev-services & evals; @reviewer approved)
 - T-022 — Consultation workspace a2 — PR #40 squash-merged 2026-12-20 22:25 IST (3/3 CI gates green incl. dev-services; PR #39 closed as superseded)
 - T-020 — ambient-scribe capture — PR #26 merged 2026-12-20 21:12 IST (sweep fn cron-role only + clinic guard; ≤5 min after last contact; 90-min cap)
+- T-032 — Owner 40-consult synthetic audio bake-off (`import-owner-set`, normalisers, clean/noisy offline baselines) — PR #38 merged 2026-12-20 20:45 IST (HQ; live `dev_synthetic` awaits owner key + ffmpeg)
 - T-029 — No-Google fallbacks (Postgres object storage, GitHub-artifact backups) — PR #27 merged 2026-12-20 20:57 IST (HQ: sweeper INSERT grant to drop in T-020 if unused)
 - T-012 — ASR/LLM bake-off harness + dev-only `/dev/recorder` (`gemini-dev` D-031, `--json` gate export, 56-case offline dry-run; live AI Studio/Vertex runs on `~/ClinicOS-clips` await owner keys/clips per `msgs/to-owner/20261220-1755-AGY-t012-live-bakeoff.md`) — PR #37 squash-merged 2026-12-20 17:55 IST (AGY; 3/3 CI checks green incl. `evals` & `dev-services`)
 - T-028 — Integrations settings: no-code provider config + data mode (control 0010, HKDF secrets, `@clinic-os/station/integrations`, TOTP-gated `/api/admin/integrations/*`, Stitch b6 `/system` UI) — PR #36 squash-merged 2026-12-20 17:41 IST (AGY; 2/2 CI checks green incl. `dev-services`)
@@ -37,7 +38,6 @@
 - T-009 — Auth, roles, onboarding (CC port of AGY's PR #16) — PR #24 merged 2026-12-20 12:58 IST (579 unit tests; #16 closed as superseded; follow-ups → T-031)
 - T-018 — Control plane + per-clinic patient DB router — PR #23 merged 2026-12-20 09:50 IST (369 DB tests on both DBs)
 - T-019 — AI residency guard — PR #22 merged 2026-12-20 09:20 IST
-- T-015 — Zero-card infra (Workers API, GCS storage, Upstash, GPG backups of both DBs, D-030) — PR #20 merged 2026-12-20 03:18 IST (AGY)
 - T-015 — Zero-card infra (Workers API, GCS storage, Upstash realtime, GPG pg_dump backups, Oracle/R2 removed) — PR #20 reviewed & squash-merged 2026-12-20 03:15 IST (AGY orchestrator; D-030)
 - T-006 — dock-sdk, station ports, `pnpm dock:new`, manifest-lint, dock matrix — PR #17 merged 2026-12-20 02:44 IST (HQ: outbox migration renumbered 0006, reviewed by hand)
 - T-008 — Drug master + matcher + deterministic safety checks — PR #15 merged 2026-12-20 02:33 IST (100% branch coverage; SOS max-dose gap noted for the Rx dock)
