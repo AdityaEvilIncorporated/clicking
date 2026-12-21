@@ -58,6 +58,11 @@ import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './c
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
+import {
+  registerPublicTvRoutes,
+  resolveTvBoardWithDbs,
+  type PublicTvRouteOptions,
+} from './tv-public-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
@@ -112,6 +117,8 @@ export interface CreateAppOptions {
   integrationFetch?: FetchLike;
   /** Optional public QR check-in route overrides for unit tests (T-043). */
   publicCheckin?: PublicCheckinRouteOptions;
+  /** Optional public TV board route overrides for unit tests (T-044). */
+  publicTv?: PublicTvRouteOptions;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -387,6 +394,46 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     publishClinicEvent,
     ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
     ...opts.publicCheckin,
+  });
+  registerPublicTvRoutes(app, {
+    resolveRealtimeBroker: async (c) => {
+      if (opts.realtime) return opts.realtime;
+      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+      const env = buildIntegrationEnv(opts, apiCtx.env);
+      const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
+      const hasEnvRt = Boolean(
+        (env.REALTIME_PROVIDER && env.REALTIME_PROVIDER !== 'postgres') ||
+          env.REALTIME_HUB ||
+          (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+      );
+      if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
+        return null;
+      }
+      const { broker } = await registry.resolveRealtimeBroker(env, snapshot, {
+        ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+        maxPolls: 15,
+      });
+      if (broker.kind === 'postgres') return null;
+      return broker;
+    },
+    refreshBoardState: async (c, deviceCode) => {
+      if (opts.publicTv?.lookupBoardState) {
+        return opts.publicTv.lookupBoardState(deviceCode);
+      }
+      const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
+      const urls = {
+        control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
+        defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
+        encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
+      };
+      if (!urls.control || !urls.defaultPatient || !urls.encryptionKey) {
+        return null;
+      }
+      return withRequestDbs(urls, undefined, (freshDbs) =>
+        resolveTvBoardWithDbs(freshDbs, deviceCode),
+      );
+    },
+    ...opts.publicTv,
   });
   registerSettingsRoutes(app);
   registerOwnerRoutes(app);

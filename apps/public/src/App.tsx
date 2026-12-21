@@ -5,6 +5,7 @@ import { LandingPage } from './landing/LandingPage';
 import { PrivacyCardPage } from './privacy/PrivacyCardPage';
 import { PatientRxPage } from './rx-card/PatientRxPage';
 import type { PatientRxCardData, PublicRxMeta } from './rx-card/format';
+import { TvBoardPage, type TvBoardData } from './tv/TvBoardPage';
 
 export interface AppProps {
   /** Path override for SSR / unit testing (defaults to window.location.pathname). */
@@ -21,11 +22,14 @@ export interface AppProps {
   initialCheckinLanguage?: Language;
   /** Optional preloaded C4 token result (for SSR / unit testing). */
   initialCheckinToken?: IssuedTokenResult;
+  /** Optional preloaded C3 TV board snapshot (for SSR / unit testing). */
+  initialTvBoard?: TvBoardData;
 }
 
 const RX_ROUTE_RE = /^\/p\/rx\/([^/]+)\/?$/;
 const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
 const CHECKIN_ROUTE_RE = /^\/p\/checkin\/([^/]+)\/?$/;
+const TV_ROUTE_RE = /^\/p\/tv\/([^/]+)\/?$/;
 
 export function App({
   initialPath,
@@ -35,6 +39,7 @@ export function App({
   initialCheckinMeta,
   initialCheckinLanguage,
   initialCheckinToken,
+  initialTvBoard,
 }: AppProps = {}) {
   const pathname =
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
@@ -71,6 +76,17 @@ export function App({
         {...(initialCheckinMeta ? { initialMeta: initialCheckinMeta } : {})}
         {...(initialCheckinLanguage ? { initialLanguage: initialCheckinLanguage } : {})}
         {...(initialCheckinToken ? { initialToken: initialCheckinToken } : {})}
+      />
+    );
+  }
+
+  const tvMatch = TV_ROUTE_RE.exec(pathname);
+  if (tvMatch?.[1]) {
+    const deviceCode = decodeURIComponent(tvMatch[1]);
+    return (
+      <TvBoardPage
+        deviceCode={deviceCode}
+        {...(initialTvBoard ? { initialBoard: initialTvBoard } : {})}
       />
     );
   }

@@ -12,7 +12,8 @@ import { ui as d7u } from '@clinic-os/dock-reception-queue/ui';
 import { ui as d8u } from '@clinic-os/dock-specialty-packs/ui';
 import { ui as d9u } from '@clinic-os/dock-teleconsult/ui';
 import { ui as d10u } from '@clinic-os/dock-templates-formulary/ui';
-import { ui as d11u } from '@clinic-os/dock-vitals-panel/ui';
+import { ui as d11u } from '@clinic-os/dock-tv-board/ui';
+import { ui as d12u } from '@clinic-os/dock-vitals-panel/ui';
 
 export const webDocks: readonly DockUi[] = [
   d0u,
@@ -27,4 +28,5 @@ export const webDocks: readonly DockUi[] = [
   d9u,
   d10u,
   d11u,
+  d12u,
 ];

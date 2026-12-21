@@ -23,8 +23,10 @@ import { manifest as d9m, settings as d9s } from '@clinic-os/dock-teleconsult/ma
 import { api as d9a, subscriptions as d9e } from '@clinic-os/dock-teleconsult/api';
 import { manifest as d10m, settings as d10s } from '@clinic-os/dock-templates-formulary/manifest';
 import { api as d10a, subscriptions as d10e } from '@clinic-os/dock-templates-formulary/api';
-import { manifest as d11m, settings as d11s } from '@clinic-os/dock-vitals-panel/manifest';
-import { api as d11a, subscriptions as d11e } from '@clinic-os/dock-vitals-panel/api';
+import { manifest as d11m, settings as d11s } from '@clinic-os/dock-tv-board/manifest';
+import { api as d11a, subscriptions as d11e } from '@clinic-os/dock-tv-board/api';
+import { manifest as d12m, settings as d12s } from '@clinic-os/dock-vitals-panel/manifest';
+import { api as d12a, subscriptions as d12e } from '@clinic-os/dock-vitals-panel/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
@@ -39,4 +41,5 @@ export const serverDocks: readonly DockServerModule[] = [
   { manifest: d9m, settings: d9s, api: d9a, subscriptions: d9e },
   { manifest: d10m, settings: d10s, api: d10a, subscriptions: d10e },
   { manifest: d11m, settings: d11s, api: d11a, subscriptions: d11e },
+  { manifest: d12m, settings: d12s, api: d12a, subscriptions: d12e },
 ];
