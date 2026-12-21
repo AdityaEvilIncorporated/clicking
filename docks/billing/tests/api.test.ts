@@ -117,6 +117,59 @@ describe('billing integer-paise math & helpers', () => {
     ).toBeNull();
     expect(csvCell('=SUM(A1:A2)')).toBe(`"'=SUM(A1:A2)"`);
   });
+
+  it('rejects line items and invoice totals that exceed Postgres int4 range', () => {
+    expect(() =>
+      calculateLineItemTotals({
+        category: 'procedure',
+        description: 'Huge item',
+        quantity: 100,
+        unit_price_paise: 30_000_000,
+        gst_bps: 0,
+      }),
+    ).toThrow(/int4/);
+
+    expect(() =>
+      calculateInvoiceTotals([
+        {
+          category: 'procedure',
+          description: 'Part 1',
+          quantity: 100,
+          unit_price_paise: 15_000_000,
+          gst_bps: 0,
+        },
+        {
+          category: 'procedure',
+          description: 'Part 2',
+          quantity: 100,
+          unit_price_paise: 15_000_000,
+          gst_bps: 0,
+        },
+      ]),
+    ).toThrow(/int4/);
+  });
+
+  it('returns 400 amount_overflow when invoice total exceeds Postgres int4 range', async () => {
+    const enabled = appWith(['billing'], { role: 'owner' });
+    const res = await enabled.request('/api/d/billing/invoices', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        patient_id: '00000000-0000-4000-8000-0000000000a1',
+        line_items: [
+          {
+            category: 'procedure',
+            description: 'Overflow item',
+            quantity: 100,
+            unit_price_paise: 30_000_000,
+            gst_bps: 0,
+          },
+        ],
+      }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'amount_overflow' });
+  });
 });
 
 describe('billing api guards & validation', () => {

@@ -91,6 +91,8 @@ export interface CalculatedInvoiceTotals {
   total_paise: number;
 }
 
+export const MAX_PG_INT32 = 2_147_483_647;
+
 /**
  * Deterministic integer-paise GST calculation for one line item.
  * Rounds total GST half-up in integer arithmetic (`floor((taxable * bps + 5000) / 10000)`),
@@ -114,10 +116,16 @@ export function calculateLineItemTotals(
   }
 
   const taxablePaise = quantity * unitPricePaise;
+  if (!Number.isSafeInteger(taxablePaise) || taxablePaise > MAX_PG_INT32) {
+    throw new Error('taxable_paise exceeds Postgres int4 range');
+  }
   const totalGstPaise = Math.floor((taxablePaise * gstBps + 5000) / 10000);
   const cgstPaise = Math.floor(totalGstPaise / 2);
   const sgstPaise = totalGstPaise - cgstPaise;
   const lineTotalPaise = taxablePaise + cgstPaise + sgstPaise;
+  if (!Number.isSafeInteger(lineTotalPaise) || lineTotalPaise > MAX_PG_INT32) {
+    throw new Error('line_total_paise exceeds Postgres int4 range');
+  }
 
   return {
     category: item.category,
@@ -146,6 +154,10 @@ export function calculateInvoiceTotals(items: readonly LineItemInput[]): Calcula
     cgstPaise += line.cgst_paise;
     sgstPaise += line.sgst_paise;
     totalPaise += line.line_total_paise;
+  }
+
+  if (subtotalPaise > MAX_PG_INT32 || totalPaise > MAX_PG_INT32) {
+    throw new Error('invoice total exceeds Postgres int4 range');
   }
 
   return {

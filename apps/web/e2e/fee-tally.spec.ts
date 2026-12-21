@@ -3,15 +3,15 @@ import { expect, test } from '@playwright/test';
 const isPageChunk = (url: string) => url.includes('FeeTallyPage');
 
 test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
-  test('billing route is locked and chunk not downloaded when dock is off', async ({ page }) => {
+  test('fee-tally route is locked and chunk not downloaded when dock is off', async ({ page }) => {
     const requested: string[] = [];
     page.on('request', (r) => requested.push(r.url()));
-    await page.goto('/billing');
+    await page.goto('/fee-tally');
     await expect(page.getByRole('heading', { name: 'Fee Tally is not active' })).toBeVisible();
     expect(requested.filter(isPageChunk)).toEqual([]);
   });
 
-  test('check-in with fee -> /billing unpaid settlement -> day close total with zero external fonts', async ({
+  test('check-in with fee -> /fee-tally unpaid settlement -> day close total with zero external fonts', async ({
     page,
   }) => {
     const externalFonts: string[] = [];
@@ -245,8 +245,8 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
     await page.getByRole('button', { name: /Issue Token/i }).click();
     await checkInDone;
 
-    // 2. Navigate to /billing day close and verify UPI ₹500 + Unpaid ₹500.
-    await page.goto('/billing?docks=reception-queue,fee-tally');
+    // 2. Navigate to /fee-tally day close and verify UPI ₹500 + Unpaid ₹500.
+    await page.goto('/fee-tally?docks=reception-queue,fee-tally');
     await expect(page.getByRole('heading', { name: 'Billing & Day Close' })).toBeVisible();
     await expect(page.getByTestId('upi-total')).toHaveText('₹500');
     await expect(page.getByTestId('pending-total')).toHaveText('₹500');

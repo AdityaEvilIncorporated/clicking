@@ -179,6 +179,14 @@ describe('billing DB end-to-end', () => {
     expect(refund2Body.invoice.status).toBe('refunded');
     expect(refund2Body.invoice.remaining_paid_paise).toBe(0);
 
+    // 7b. Receipt for a fully refunded invoice omits upi_uri (null).
+    const refundedRec = await app.request(`/api/d/billing/invoices/${body1.invoice.id}/receipt`);
+    expect(refundedRec.status).toBe(200);
+    const refundedRecBody = (await refundedRec.json()) as {
+      receipt: { upi_uri: string | null };
+    };
+    expect(refundedRecBody.receipt.upi_uri).toBeNull();
+
     // 8. Second invoice gets sequential #0002 & immediate cash settlement
     const create2 = await app.request('/api/d/billing/invoices', {
       method: 'POST',

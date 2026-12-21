@@ -276,11 +276,14 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           }
 
           const upiUri =
-            cfg.upi_vpa && inv.total_paise > 0
+            cfg.upi_vpa &&
+            inv.total_paise > 0 &&
+            inv.status !== 'refunded' &&
+            (inv.status === 'due' || remainingPaidPaise > 0)
               ? buildUpiUri({
                   vpa: cfg.upi_vpa,
                   payeeName: cfg.upi_payee_name || defaultClinicName,
-                  amountPaise: inv.status === 'due' ? inv.total_paise : remainingPaidPaise || inv.total_paise,
+                  amountPaise: inv.status === 'due' ? inv.total_paise : remainingPaidPaise,
                   transactionNote: `Invoice ${inv.invoice_number}`,
                   transactionRef: inv.invoice_number,
                 })
@@ -333,7 +336,12 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
         const input = body.data;
         const invoiceDate = input.invoice_date ?? todayIstDate();
-        const totals = calculateInvoiceTotals(input.line_items);
+        let totals: ReturnType<typeof calculateInvoiceTotals>;
+        try {
+          totals = calculateInvoiceTotals(input.line_items);
+        } catch {
+          return c.json({ error: 'amount_overflow' }, 400);
+        }
         const shouldSettle =
           Boolean(input.payment_method) && input.settle_immediately !== false;
         const paymentMethod: PaymentMethod | null = shouldSettle
@@ -838,20 +846,22 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           0,
           data.invoice.paid_paise - data.invoice.refunded_paise,
         );
+        const isRefunded =
+          data.invoice.status === 'refunded' ||
+          (data.invoice.status !== 'due' && remainingPaidPaise <= 0);
         const qrAmountPaise =
-          data.invoice.status === 'due'
-            ? data.invoice.total_paise
-            : remainingPaidPaise || data.invoice.total_paise;
+          data.invoice.status === 'due' ? data.invoice.total_paise : remainingPaidPaise;
 
-        const upiUri = cfg.upi_vpa
-          ? buildUpiUri({
-              vpa: cfg.upi_vpa,
-              payeeName: cfg.upi_payee_name || defaultClinicName,
-              amountPaise: qrAmountPaise,
-              transactionNote: `Invoice ${data.invoice.invoice_number}`,
-              transactionRef: data.invoice.invoice_number,
-            })
-          : null;
+        const upiUri =
+          cfg.upi_vpa && !isRefunded && qrAmountPaise > 0
+            ? buildUpiUri({
+                vpa: cfg.upi_vpa,
+                payeeName: cfg.upi_payee_name || defaultClinicName,
+                amountPaise: qrAmountPaise,
+                transactionNote: `Invoice ${data.invoice.invoice_number}`,
+                transactionRef: data.invoice.invoice_number,
+              })
+            : null;
 
         return c.json({
           ok: true,
