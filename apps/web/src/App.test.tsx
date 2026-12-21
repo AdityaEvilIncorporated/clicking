@@ -8,6 +8,8 @@ import { safetyAlertKey, type ConsultWorkspaceDto } from './lib/consult-api';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { ROLEPLAY_SCENARIOS } from './pages/DevRecorderPage';
+import { DocksPlanPage } from './pages/DocksPlanPage';
+import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -539,5 +541,169 @@ describe('web App', () => {
     expect(
       safetyAlertKey({ code: 'ALLERGY', severity: 'block', indexes: [2, 0], allergen: 'Penicillin ' }),
     ).toBe('ALLERGY:0,2:penicillin');
+  });
+
+  it('renders /overview (Stitch a9) and /docks (Stitch a10) and aliases /templates', () => {
+    const overviewHtml = renderToString(
+      <OwnerOverviewPage
+        initialState={{
+          ok: true,
+          role: 'owner',
+          clinic: {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            name: 'Test Clinic Alpha',
+            city: 'Bengaluru',
+            state: 'Karnataka',
+          },
+          patients_seen: 312,
+          patients_seen_delta_pct: 12,
+          total_collections_paise: 18420000,
+          upi_pct: 76,
+          cash_pct: 24,
+          fee_tally_available: true,
+          avg_wait_minutes: 11,
+          scribe_consults: 262,
+          scribe_adoption_pct: 84,
+          daily_volume: [
+            { date: '2026-12-15', day_label: 'Mon', count: 42 },
+            { date: '2026-12-16', day_label: 'Tue', count: 51 },
+            { date: '2026-12-17', day_label: 'Wed', count: 38 },
+            { date: '2026-12-18', day_label: 'Thu', count: 47 },
+            { date: '2026-12-19', day_label: 'Fri', count: 54 },
+            { date: '2026-12-20', day_label: 'Sat', count: 58 },
+            { date: '2026-12-21', day_label: 'Sun', count: 22 },
+          ],
+          top_diagnoses: [
+            { text: 'Acute Viral Fever', count: 94, pct: 30 },
+            { text: 'Upper Respiratory Infection', count: 68, pct: 22 },
+          ],
+          digest_enabled: true,
+        }}
+      />,
+    );
+    expect(overviewHtml).toContain('Test Clinic Alpha · Owner Overview');
+    expect(overviewHtml).toContain('Clinic Performance');
+    expect(overviewHtml).toContain('9 PM WhatsApp Daily Digest');
+    expect(overviewHtml).toContain('Patients Seen');
+    expect(overviewHtml).toContain('312');
+    expect(overviewHtml).toContain('₹1,84,200');
+    expect(overviewHtml).toContain('76% UPI · 24% Cash');
+    expect(overviewHtml).toContain('11 min');
+    expect(overviewHtml).toContain('84%');
+    expect(overviewHtml).toContain('Daily Patient Volume');
+    expect(overviewHtml).toContain('Top Diagnoses');
+    expect(overviewHtml).toContain('Acute Viral Fever');
+    expect(overviewHtml).toContain('tabular-nums');
+    expect(overviewHtml).not.toContain('material-symbols-outlined');
+    expect(overviewHtml).not.toContain('slot:');
+
+    const docksHtml = renderToString(
+      <DocksPlanPage
+        initialState={{
+          ok: true,
+          role: 'owner',
+          period_start: '2026-12-01',
+          clinic: {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            name: 'Test Clinic Alpha',
+            city: 'Bengaluru',
+            state: 'Karnataka',
+          },
+          subscription: {
+            id: '00000000-0000-4000-8000-0000000000s1',
+            status: 'active',
+            starts_at: '2026-12-01T00:00:00.000Z',
+            ends_at: '2027-01-19T00:00:00.000Z',
+            plan: {
+              id: '00000000-0000-4000-8000-000000000001',
+              key: 'growth_clinic',
+              name: 'Growth Clinic',
+              monthly_price_paise: 249900,
+            },
+          },
+          meters: [
+            {
+              dock_id: 'ambient-scribe',
+              dock_name: 'Ambient scribe',
+              meter_key: 'consults',
+              used: 240,
+              limit: 600,
+            },
+            {
+              dock_id: 'whatsapp-delivery',
+              dock_name: 'WhatsApp delivery',
+              meter_key: 'messages',
+              used: 820,
+              limit: 1000,
+            },
+          ],
+          docks: [
+            {
+              id: 'ambient-scribe',
+              name: 'Ambient AI Scribe',
+              tier: 'mvp',
+              description: 'Hinglish consultation capture with 5-minute audio auto-wipe.',
+              status: 'active',
+              source: 'plan',
+              trial_days_left: null,
+              expires_at: null,
+              has_open_request: false,
+            },
+            {
+              id: 'mini-pharmacy',
+              name: 'Mini Pharmacy',
+              tier: 'v2',
+              description: 'Live e-Rx dispense queue, FEFO batch pick, and Schedule H1 log.',
+              status: 'trial',
+              source: 'trial',
+              trial_days_left: 7,
+              expires_at: '2026-12-28T00:00:00.000Z',
+              has_open_request: false,
+            },
+            {
+              id: 'tv-board',
+              name: 'Waiting Room TV Board',
+              tier: 'v1',
+              description: 'Frameless 16:9 token display for your clinic waiting area.',
+              status: 'locked',
+              source: null,
+              trial_days_left: null,
+              expires_at: null,
+              has_open_request: false,
+            },
+          ],
+          requests: [
+            {
+              id: '00000000-0000-4000-8000-0000000000q1',
+              dock_id: 'lab-lite',
+              dock_name: 'Lab Lite',
+              note: 'Need CBC barcode print',
+              status: 'open',
+              created_at: '2026-12-14T10:00:00.000Z',
+              resolved_at: null,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(docksHtml).toContain('Test Clinic Alpha · Docks &amp; Plan');
+    expect(docksHtml).toContain('Growth Clinic · ₹2,499 / mo');
+    expect(docksHtml).toContain('AI Scribe');
+    expect(docksHtml).toContain('240 / 600');
+    expect(docksHtml).toContain('820 / 1,000');
+    expect(docksHtml).toContain('Feature Docks (3)');
+    expect(docksHtml).toContain('My Requests (1)');
+    expect(docksHtml).toContain('Active');
+    expect(docksHtml).toContain('7d Trial');
+    expect(docksHtml).toContain('Request Permanent Access');
+    expect(docksHtml).toContain('Request Feature');
+    expect(docksHtml).not.toContain('material-symbols-outlined');
+    expect(docksHtml).not.toContain('slot:');
+
+    // Router checks for /overview, /docks, and /templates alias
+    expect(renderToString(<App initialPath="/overview" />)).toContain('Owner Overview');
+    expect(renderToString(<App initialPath="/docks" />)).toContain('Docks &amp; Plan');
+    const templatesRoute = renderToString(<App initialPath="/templates" enabledDocks={[]} />);
+    expect(templatesRoute).toContain('Templates and formulary is not active');
   });
 });

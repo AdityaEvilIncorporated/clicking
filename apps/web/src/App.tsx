@@ -6,6 +6,8 @@ import { devEnabledDocks } from './dev-docks';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
+import { DocksPlanPage } from './pages/DocksPlanPage';
+import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -126,11 +128,17 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
     );
   }
   if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
+  if (is('/overview')) return <OwnerOverviewPage onNavigate={navigate} />;
+  if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
 
   const devDocks = devEnabledDocks();
   const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
 
-  const dockPath = is('/billing') ? '/fee-tally' : pathname;
+  const dockPath = is('/billing')
+    ? '/fee-tally'
+    : is('/templates')
+      ? '/templates-formulary'
+      : pathname;
   if (findDockRoute(webDocks, dockPath)) {
     return (
       <DockProvider docks={webDocks} enabled={resolvedDocks}>
