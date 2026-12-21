@@ -210,13 +210,13 @@ export function OnlineBookingPage({
               <h1 className="font-headline text-headline-md text-light-on-surface">
                 Book Appointment
               </h1>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {primaryDoctor
-                  ? primaryDoctor.specialty
+              {primaryDoctor ? (
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  {primaryDoctor.specialty
                     ? `${primaryDoctor.name} · ${primaryDoctor.specialty}`
-                    : primaryDoctor.name
-                  : clinicDisplayName}
-              </p>
+                    : primaryDoctor.name}
+                </p>
+              ) : null}
             </div>
 
             {loading ? (

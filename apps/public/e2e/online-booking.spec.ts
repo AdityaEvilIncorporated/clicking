@@ -81,7 +81,7 @@ test('C5 online booking: 3-tap Date → Time Slot → WhatsApp flow and Privacy 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/p/book/arogya-care-clinic');
 
-  await expect(page.getByText('Arogya Care Clinic')).toBeVisible();
+  await expect(page.getByRole('banner').getByText('Arogya Care Clinic')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Book Appointment' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
     'href',
