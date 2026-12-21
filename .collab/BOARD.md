@@ -18,7 +18,7 @@
 - (none — T-046..T-048 wait on T-044)
 
 ## In progress
-- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`owner: agy`, claimed `.collab/claims/T-044`)
+- (none)
 
 ## Blocked (waiting on dependencies)
 - T-046 — `appointments` dock (`a7` + `c5`) (`size: M`, `owner: agy`, depends: `T-044` for conflict-free `docks.gen.ts` & `patient/0015`)
@@ -26,7 +26,7 @@
 - T-048 — `billing` dock (`size: M`, `owner: agy`, depends: `T-044`)
 
 ## Review
-- (none)
+- T-044 — `tv-board` dock (`c3` `/p/tv/:deviceCode` waiting-room SSE token display) (`owner: agy`, PR #57, `@reviewer` approved, awaiting CI gates)
 
 ## Done
 - T-043 — `qr-checkin` dock (`c4` `/p/checkin/:slug` mobile self check-in) — PR #56 squash-merged 2026-12-21 21:31 IST (`019070f`; 3/3 CI gates green incl. `checks`, `dev-services`, `evals`; `@reviewer` approved)
