@@ -6,12 +6,13 @@ import { ui as d1u } from '@clinic-os/dock-ambient-scribe/ui';
 import { ui as d2u } from '@clinic-os/dock-fee-tally/ui';
 import { ui as d3u } from '@clinic-os/dock-hello-dock/ui';
 import { ui as d4u } from '@clinic-os/dock-patient-portal/ui';
-import { ui as d5u } from '@clinic-os/dock-quick-dictate/ui';
-import { ui as d6u } from '@clinic-os/dock-reception-queue/ui';
-import { ui as d7u } from '@clinic-os/dock-specialty-packs/ui';
-import { ui as d8u } from '@clinic-os/dock-teleconsult/ui';
-import { ui as d9u } from '@clinic-os/dock-templates-formulary/ui';
-import { ui as d10u } from '@clinic-os/dock-vitals-panel/ui';
+import { ui as d5u } from '@clinic-os/dock-qr-checkin/ui';
+import { ui as d6u } from '@clinic-os/dock-quick-dictate/ui';
+import { ui as d7u } from '@clinic-os/dock-reception-queue/ui';
+import { ui as d8u } from '@clinic-os/dock-specialty-packs/ui';
+import { ui as d9u } from '@clinic-os/dock-teleconsult/ui';
+import { ui as d10u } from '@clinic-os/dock-templates-formulary/ui';
+import { ui as d11u } from '@clinic-os/dock-vitals-panel/ui';
 
 export const webDocks: readonly DockUi[] = [
   d0u,
@@ -25,4 +26,5 @@ export const webDocks: readonly DockUi[] = [
   d8u,
   d9u,
   d10u,
+  d11u,
 ];

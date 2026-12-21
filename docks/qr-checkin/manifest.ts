@@ -1,0 +1,33 @@
+import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { z } from 'zod';
+
+// The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
+// (AGENTS A1.1). tools/manifest-lint checks it in CI.
+export const manifest = defineManifest({
+  id: 'qr-checkin',
+  name: 'QR Self Check-In',
+  version: '0.1.0',
+  tier: 'v1',
+  description:
+    'Mobile QR walk-in self check-in with family chips, DPDP consents, and instant token issuance.',
+  routes: [{ path: '/qr-checkin', title: 'QR Self Check-In' }],
+  sidebar: [{ label: 'QR Check-In', path: '/qr-checkin', icon: 'qr-code' }],
+  slots: [],
+  capabilities: { provides: [], requires: [] },
+  events: { emits: ['encounter.created'], consumes: [] },
+  tables: ['dk_qr_checkin_submissions'],
+  meters: [{ key: 'qr_checkins', label: 'QR self check-ins', unit: 'check-ins' }],
+});
+
+// Port 6: auto-rendered settings. Every field needs a default.
+export const settings = defineSettings(
+  z.object({
+    token_prefix: z.string().min(1).max(3).default('A'),
+    default_language: z.enum(['en', 'hi']).default('en'),
+    symptom_chips: z
+      .array(z.string().min(1).max(40))
+      .min(1)
+      .max(6)
+      .default(['Fever', 'Cough / Cold', 'Follow-up']),
+  }),
+);

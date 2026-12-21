@@ -176,3 +176,45 @@ describe('public App C1 landing & C5 privacy card (T-038)', () => {
     expect(html).not.toContain('Consultation audio is automatically deleted within 5 minutes.');
   });
 });
+
+describe('public App C4 QR self check-in (T-043)', () => {
+  it('renders /p/checkin/:slug in English only with unbundled consents', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/checkin/arogya-care-clinic"
+        initialCheckinLanguage="en"
+        initialCheckinMeta={{
+          name: 'Arogya Care',
+          slug: 'arogya-care-clinic',
+          city: 'Pune',
+          state: 'Maharashtra',
+          tokenPrefix: 'A',
+          symptomChips: ['Fever', 'Cough / Cold', 'Follow-up'],
+        }}
+      />,
+    );
+    expect(html).toContain('Arogya Care · Check-In');
+    expect(html).toContain('Quick Self Check-In');
+    expect(html).toContain('I consent to digital prescription');
+    expect(html).not.toContain('त्वरित सेल्फ चेक-इन');
+  });
+
+  it('renders /p/checkin/:slug in Hindi only and displays issued token card', () => {
+    const html = renderToString(
+      <App
+        initialPath="/p/checkin/arogya-care-clinic"
+        initialCheckinLanguage="hi"
+        initialCheckinToken={{
+          token: 'A-18',
+          tokenNumber: 18,
+          estimatedWaitMinutes: 15,
+          displayName: 'Ramesh',
+        }}
+      />,
+    );
+    expect(html).toContain('A-18');
+    expect(html).toContain('चेक-इन हो गया');
+    expect(html).toContain('आपका टोकन नंबर');
+    expect(html).not.toContain('Your Token Number');
+  });
+});
