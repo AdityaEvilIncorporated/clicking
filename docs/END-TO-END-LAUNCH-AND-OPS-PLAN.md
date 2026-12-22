@@ -20,10 +20,11 @@
 Take Clinic OS from `48/54` to a **commercial-grade, 100% no-code-operated, atomically modular, anti-hacking hardened `v2.0.0` launch**, plus a **dedicated Claude + Antigravity Support & Bug Ops Project** that operates the application from launch onward:
 
 1. **Every feature — even a tiny sub-feature — works standalone and toggles ON/OFF per clinic with zero code.** (e.g., a clinic buying *only* WhatsApp follow-ups gets a clean, complete app for that alone.)
-2. **1-click clinic onboarding and 100% no-code Super Admin control** (forms, toggles, CSV/image uploads, preset bundles, test-connection buttons).
-3. **Complete custom branding, logo upload system, custom domain topology, and email deliverability (SPF/DKIM/DMARC).**
-4. **10-layer defense-in-depth anti-hacking security hardening** (Cloudflare WAF/Access, CSP/HSTS/CORS, signed RLS `D-014`, anti-SVG-XSS uploads, webhook HMAC, supply-chain gates, kill switches).
-5. **Dedicated Claude + Antigravity Post-Launch Support & Bug Ops Desk** (in-app zero-PII bug reporter, monitoring, hotfix/rollback playbooks, ready-to-paste project prompts).
+2. **1-click clinic onboarding and 100% no-code Super Admin control** (forms, toggles, CSV/ZIP/image uploads, preset bundles, test-connection buttons).
+3. **Synthetic-first AI Scribe usability lifecycle** (fully testable on synthetic data only, practical Day-1 clinic workflows, and a zero-PII aggregate tuning loop after 10–15 active users) **plus a Day-1 starter Common Indian OPD Medicines list** upgraded later via 1-click Admin file upload (with dry-run diff & rollback) when NRCeS CDCI arrives.
+4. **Complete custom branding, logo upload system, custom domain topology, email deliverability (SPF/DKIM/DMARC), and live public Legal, Trust & Contact Us pages (`/terms`, `/privacy`, `/security`, `/refund-policy`, `/contact`).**
+5. **10-layer defense-in-depth anti-hacking security hardening** (Cloudflare WAF/Access, CSP/HSTS/CORS, signed RLS `D-014`, anti-SVG-XSS uploads, webhook HMAC, supply-chain gates, kill switches).
+6. **Dedicated Claude + Antigravity Post-Launch Support & Bug Ops Desk** (in-app zero-PII bug reporter, monitoring, hotfix/rollback playbooks, ready-to-paste project prompts).
 
 ---
 
@@ -143,8 +144,23 @@ Take Clinic OS from `48/54` to a **commercial-grade, 100% no-code-operated, atom
 1. **Integrations & Data Mode *(already built in `T-028`)*:** AI (`vertex_mumbai` / `azure_bedrock` / `gemini_dev`), Storage (`gcs` / `postgres`), Realtime (`durable-object` / `upstash` / `postgres`), Email OTP (`brevo` / `zeptomail`), WhatsApp (`meta_cloud` / `wa_me`), Data Mode (`synthetic` / `real`). Write-only encrypted secrets (`…1234` hint) + 1-click **Test Connection**.
 2. **Branding *(new, `T-058`)*:** Platform logo (light/dark), favicon, app name, tagline, support email, support WhatsApp number, privacy/terms URLs.
 3. **Domains & Email Auth *(new, `T-058`)*:** Configured hostnames (`<domain>`, `app.`, `admin.`, `api.`) + 1-click **Verify DNS / SPF / DKIM / DMARC** live check button.
-4. **Drug Master CSV Uploader *(new, `T-057`)*:** Upload official NRCeS CDCI / pharmacist-reviewed brand CSV right in the browser → automatic schema check + dry-run diff preview (`+N new / M updated / K skipped`) → 1-click **Commit Import** (replaces CLI `tools/drug-import`).
-5. **Security, Backups & Ops *(new, `T-060`)*:** Latest backup timestamp/size/checksum, monthly restore drill status, storage & DB quota bars, **Global Maintenance Mode** toggle, per-clinic **Freeze** button, **Force Sign-Out All Sessions**, and **API Key / Encryption Key Version** status.
+4. **Drug Master — Starter List + 1-Click File Uploader *(new, `T-057`)*:**
+   - **Day-1 Pre-Loaded Starter List:** Ship a clean, curated, pharmacist-reviewable **Common Indian OPD Medicines Starter CSV** (Top ~250–500 everyday GP brands & generics across fever/pain, GI/PPI, antibiotics, respiratory/allergy, diabetes, hypertension, vitamins, pediatrics — e.g. *Dolo 650, Calpol, Pan-D, Augmentin 625, Azithral 500, Montair LC, Telma H, Glycomet GP2, Ondem, Electral*) mapped with generic salts, FDC ingredients, Schedule H/H1/X flags, allergy groups, and deterministic max-daily-dose rules. Strictly built from open standard pharmacopoeia / generic INN + clean pharmacist-reviewed CSV (never scraped from 1mg/PharmEasy, per `AGENTS.md` A1 §4).
+   - **Post-Launch 1-Click File Upload (Zero Code, Zero CLI):** When official **NRCeS CDCI** or an updated pharmacist brand list arrives days/weeks after launch, Super Admin opens `/system → Drug Master`, clicks **Upload File** (accepts official NRCeS CDCI CSV/ZIP or downloadable Clinic OS CSV template), reviews automatic validation + **Dry-Run Diff Preview** (`+added / updated / unchanged / invalid rows`), clicks **Apply & Publish** (idempotent upsert that preserves existing clinic custom brands & doctor formularies, rebuilds phonetic keys, logs to `platform_audit_events`), with **1-Click Rollback Last Import** snapshot safety.
+5. **Legal & Contact *(new, `T-062`)*:** No-code editor for Company/Entity Name, Grievance Officer Name & Email, Support Email, Support WhatsApp, Registered Address, Effective Date, and Terms/Privacy/Refund markdown overrides (zero redeploy).
+6. **Security, Backups & Ops *(new, `T-060`)*:** Latest backup timestamp/size/checksum, monthly restore drill status, storage & DB quota bars, **Global Maintenance Mode** toggle, per-clinic **Freeze** button, **Force Sign-Out All Sessions**, and **API Key / Encryption Key Version** status.
+
+### D. Complete AI Scribe Usability Lifecycle — Synthetic-First → Safe Rollout → Improve After 10–15 Users (`T-057`)
+- **Stage 1 — Pre-Launch Testing (100% Synthetic Data Only):**
+  - All testing and eval gating run strictly on **synthetic data** (the 56-case eval set `c001`–`c056` + the 40-consult Hinglish set in `T-032`). Real patient audio or real prescriptions are **never** sent to AI Studio or any free tier (`AGENTS.md` A1 §3–4).
+  - Hard CI/eval gate remains unchanged: **`0%` hallucinated doses and `≥ 92%` drug F1**.
+- **Stage 2 — Day-1 Full Clinic Usability (Works With or Without Live AI):**
+  - Clinics run the complete `a2` Consultation cockpit on Day 1 using **Quick Dictation**, **Repeat Last Rx** (tap-to-confirm doses), **Templates/Formulary**, and ultra-fast manual fillable boxes — even before live Vertex Mumbai Scribe is turned on for that clinic.
+  - When live **Vertex AI Mumbai (`asia-south1`, Zero Data Retention)** passes the eval gate and is toggled ON per clinic, doctors get browser Silero VAD silence trim, AES-GCM IndexedDB offline resume, automatic 5-min raw-audio wipe, hover `source_quote` grounding, AMBER top-3 brand picker, and soft-red null-dose locking.
+- **Stage 3 — Post-Launch Improvement Loop (After 10–15 Active Users):**
+  - Collect strictly **non-PHI aggregate quality signals** (never raw audio, transcripts, or patient names/phones): average `edit_diff` edits per approved Rx, Finish → Approve duration, null-dose rate, and top unmatched brand strings filtered through `alias-learning.ts`'s zero-PII scrubber.
+  - Display a **Scribe Readiness & Aggregate Quality Card** inside Admin `/system → AI Ops` (`b6`) alongside a 1-click per-clinic Scribe ON/OFF toggle and Go/No-Go progress bars (`≥ 70%` daily use, `≥ 75%` Rx approved with `≤ 2` edits, `0` unflagged hallucinations, `< 25s` Finish → Approve).
+  - Turn recurring failure patterns into **new synthetic test cases** in `evals/`, re-verify `0%` hallucinated doses & `≥ 92%` drug F1 in CI, and publish improved prompts/brand aliases safely with zero risk to clinical safety.
 
 ---
 
@@ -184,6 +200,19 @@ Add in Cloudflare DNS (`DNS only` / gray cloud for TXT/CNAME):
 - **DKIM:** Brevo-provided `mail._domainkey.<domain>` record
 - **DMARC:** `TXT _dmarc` → start `v=DMARC1; p=quarantine; rua=mailto:dmarc@<domain>; pct=100` → tighten to `p=reject` after 14 clean days.
 - Verify in `apps/admin` `/system → Domains` via the 1-click **Verify DNS & Email Auth** button (uses DNS-over-HTTPS query for SPF/DKIM/DMARC).
+
+### Public Legal, Trust & Contact Us Suite (`T-062` — Zero-Code Editable in Admin)
+Ship complete, live public pages on `apps/public` linked cleanly from **every footer** across `apps/public`, `apps/web`, and `apps/admin` (zero dead `#` links):
+
+| Route | Page | What It Covers |
+|---|---|---|
+| **`/terms`** | Terms & Conditions | Pure OPD documentation software positioned outside CDSCO SaMD; Clinic = Data Fiduciary / Clinic OS = Data Processor; mandatory doctor review & sign-off; 5-min audio wipe; acceptable use; clear pilot/beta notice ready to swap with lawyer-reviewed text before the May 13, 2027 DPDP deadline |
+| **`/privacy`** | Platform Privacy Policy | DPDP Act 2023 aligned: Mumbai data residency, 5-min ephemeral audio wipe, zero AI training on patient data, export/erasure rights, cookies/sessions disclosure, Grievance Officer contact |
+| **`/security`** | Trust & Security | Plain-English summary for doctors & clinic owners (encryption, RLS clinic isolation, 5-min audio deletion, India-only AI, encrypted backups, responsible disclosure contact) |
+| **`/refund-policy`** | Cancellation & Refund Policy | Monthly/annual plan cancellation, data export before closure, refund window — ready for Indian SaaS payment gateways |
+| **`/contact`** | Contact Us & Inquiries | Zero-PII Demo / Support / Partnership inquiry form submitting straight into Super Admin `/requests` (rate-limited + anti-spam honeypot) + Support Email, WhatsApp Support link, IST support hours, and DPDP Grievance Officer details |
+
+- **No-Code Admin Editor (`/system → Legal & Contact`):** Edit Entity Name, Grievance Officer Name & Email, Support Email, Support WhatsApp, Registered Address, Effective Date, and override Terms / Privacy / Refund markdown text with zero code changes or redeploys.
 
 ---
 
@@ -248,7 +277,7 @@ Owner drops note in Support Claude Project ──┘              │
 
 ---
 
-## 7. Complete Unified Wave Roadmap (`T-049`–`T-061`)
+## 7. Complete Unified Wave Roadmap (`T-049`–`T-062`)
 
 | Wave | Task | Scope | Parallelizable? |
 |---|---|---|---|
@@ -258,17 +287,18 @@ Owner drops note in Support Claude Project ──┘              │
 | **Wave 6** *(Scale, Comms & RLS)* | **`T-052`** | `analytics` (extends `a9`) + `multi-location` (branch switcher & rollup) | Yes (3 worktrees) |
 | | **`T-053`** | `whatsapp-delivery` Meta Cloud API + `X-Hub-Signature-256` webhook verifier + BYO patient-DB onboarding UI | Yes |
 | | **`T-054`** | Signed RLS context (`D-014`) + `alias_phonetics` `clinic_id` migration & DB isolation tests | Yes |
-| **Wave 7** *(Atomic Modularity & 1-Click No-Code)* | **`T-055`** | Smart `/` router, shared dynamic `<ClinicNavRail />`, `core.consult` / `patients.directory` gating, standalone Quick-Add fixes (`followup-reminders`, `billing`, `appointments`, `reception-queue:334`), single-dock standalone matrix tests | Seq before `T-056` |
+| **Wave 7** *(Atomic Modularity, No-Code & Scribe Lifecycle)* | **`T-055`** | Smart `/` router, shared dynamic `<ClinicNavRail />`, `core.consult` / `patients.directory` gating, standalone Quick-Add fixes (`followup-reminders`, `billing`, `appointments`, `reception-queue:334`), single-dock standalone matrix tests | Seq before `T-056` |
 | | **`T-056`** | `feature_flags` micro-feature API + SSE broadcast + grouped Admin toggle UI (`/clinics/:id`, `/system`) + audited `safety.*` override guard | After `T-055` |
-| | **`T-057`** | 7 one-click Clinic Presets + Demo Clinic Seeder + Adaptive `<90s` Onboarding Wizard + Browser Drug Master CSV Uploader | Parallel w/ `T-056` |
-| **Wave 8** *(Branding, Anti-Hacking & Support Ops)* | **`T-058`** | Platform & Clinic Branding/Logo Control Center + Custom Domain/DNS/SPF/DKIM/DMARC Verifier + Aditya's logo integration | Yes (3 worktrees) |
+| | **`T-057`** | 7 one-click Clinic Presets + Demo Seeder + Adaptive `<90s` Onboarding Wizard + **curated starter Common Indian OPD Medicines CSV (~250–500 non-scraped items)** + **1-click Admin Drug Master CSV/ZIP uploader (dry-run diff + rollback)** + **Scribe Readiness & Aggregate Quality Card (post-10–15-user zero-PHI loop)** | Parallel w/ `T-056` |
+| **Wave 8** *(Branding, Legal, Anti-Hacking & Support Ops)* | **`T-058`** | Platform & Clinic Branding/Logo Control Center + Custom Domain/DNS/SPF/DKIM/DMARC Verifier + Aditya's logo integration | Yes (4 worktrees) |
 | | **`T-059`** | API Security Headers (CSP/HSTS/no-referrer/Permissions-Policy), strict CORS/CSRF, body caps, Pages `_headers`, magic-byte & anti-SVG-XSS upload guard, public anti-enumeration tests | Yes |
 | | **`T-060`** | Admin Security/Ops Console (Freeze Clinic, Global Maintenance Mode, Force Sign-Out Sessions, `CLINIC_DB_ENCRYPTION_KEY_PREV` rotation support) + `pnpm audit` CI gate + `docs/SECURITY-HARDENING.md` | Yes |
+| | **`T-062`** | Public Legal, Trust & Contact Us Suite (`/terms`, `/privacy`, `/security`, `/refund-policy`, `/contact` w/ zero-PII form → Admin `/requests`) linked in all footers + no-code Admin `/system → Legal & Contact` editor | Yes |
 | | **`T-061`** | Dedicated Claude + AGY Support & Ops Desk (`docs/SUPPORT-OPS.md`, `.collab/ops/*` prompts, `.github/ISSUE_TEMPLATE/bug-report.yml`, in-app zero-PII Report Bug modal, `uptime-health.yml`) + **`v2.0.0` release gate** | Final merge → tag `v2.0.0` |
 
 ### Proposed Decisions for HQ (Claude) to Ratify in `.collab/DECISIONS.md`
 - **`D-033`:** Atomic Standalone Modularity — every dock and listed `feature_flags` micro-feature operates standalone with all other docks OFF, gated via DB + `<1s` SSE (`T-055`, `T-056`).
-- **`D-034`:** 100% No-Code Operations — clinic presets, branding/logos, domain verification, drug master CSV import, and provider config all run via Admin/Settings UI (`T-057`, `T-058`).
+- **`D-034`:** 100% No-Code Operations — clinic presets, branding/logos, domain verification, **starter Indian drug list + 1-click CSV/ZIP import with rollback**, **synthetic-first Scribe lifecycle & zero-PII quality tuning**, **editable legal/contact pages**, and provider config all run via Admin/Settings UI (`T-057`, `T-058`, `T-062`).
 - **`D-035`:** 10-Layer Defense-in-Depth Security Baseline mandatory before public GA / Clinic #2+ (`T-054`, `T-059`, `T-060`).
 - **`D-036`:** Dedicated Post-Launch "Clinic OS Support & Ops" Claude Project + Antigravity workflow with zero-PII in-app bug reporting and P0–P3 hotfix SLAs (`T-061`).
 
@@ -276,13 +306,15 @@ Owner drops note in Support Claude Project ──┘              │
 
 ## 8. Owner Action Checklist (What Only Aditya Can Do)
 
-1. **Branding & Domain (before Wave 8 / `T-058`):**
+1. **Branding, Legal Details & Domain (before Wave 8 / `T-058`, `T-062`):**
    - Share your **logo files** per Section 4 (light/dark square mark, wordmark, favicon, OG card, WA avatar, email logo) + confirm whether to keep default Stitch colors (`#0F766E` / `#0B1120` / `#4F46E5`).
+   - Confirm **Legal/Contact fields** (Entity/Brand Name, Support Email, Support WhatsApp number, City/Address, DPDP Grievance Officer name & email — editable later anytime in `/system → Legal & Contact`).
    - Pick/buy your **custom domain** and add it to **Cloudflare** (free plan).
 2. **External Accounts (in regular Chrome/Safari):**
    - **Google Cloud India (`cos-billing`, `011500-A84CEA-31AA4D`):** ₹1,000 one-off UPI prepay + India tax info → project `clinic-os-india` → ₹800 budget alert → Vertex AI API + `asia-south1` GCS bucket (30-day `backups/` lifecycle) → SA `clinic-os-worker` (`Vertex AI User`, `Storage Object Admin`, **`Storage Legacy Bucket Reader`**) + JSON key.
    - **Meta WhatsApp Business Cloud API:** finish Indian SMS OTP verification when ready.
-   - **NRCeS / SNOMED CT India (MLDS):** upload the official CDCI ZIP once your approval email arrives (via the new browser CSV uploader in `T-057` or CLI).
+   - **NRCeS / SNOMED CT India (MLDS):** once the official CDCI ZIP arrives (even days after launch), upload it in **1 click** inside **`/system → Drug Master`** (no code or CLI needed). Day 1 runs smoothly on the pre-loaded Common Indian OPD Medicines starter list.
+   - **Legal review before May 13, 2027 (DPDP deadline):** swap the starter `/terms` and `/privacy` drafts with lawyer-reviewed text directly inside `/system → Legal & Contact` once 5–10 clinics are paying.
 3. **Cloudflare & GitHub Security Flips (10 minutes):**
    - Cloudflare DNS: connect `<domain>`, `app.`, `admin.`, `api.`; add Brevo SPF/DKIM/DMARC records; turn on **TLS Full (Strict)**, **HSTS**, **Bot Fight Mode**, **Managed WAF**, and optionally **Cloudflare Access** on `admin.<domain>`.
    - GitHub Repo Settings: enable **branch protection** on `main`/`dev` (PR + green CI, no force push), **Secret Scanning + Push Protection**, **Dependabot alerts**, and **required reviewer** on `deploy-production.yml`; confirm `backup_reader` password is rotated.
