@@ -1,4 +1,10 @@
-import { createCapabilityRegistry, createDockRouter, createStaticEntitlements, defineManifest, defineSettings } from '@clinic-os/dock-sdk/server';
+import {
+  createCapabilityRegistry,
+  createDockRouter,
+  createStaticEntitlements,
+  defineManifest,
+  defineSettings,
+} from '@clinic-os/dock-sdk/server';
 import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import { createMemoryRedis } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
@@ -36,9 +42,9 @@ describe('reception-queue api gates', () => {
   });
 
   it('is 401 without a signed-in clinic', async () => {
-    expect((await appWith(['reception-queue'], false).request('/api/d/reception-queue')).status).toBe(
-      401,
-    );
+    expect(
+      (await appWith(['reception-queue'], false).request('/api/d/reception-queue')).status,
+    ).toBe(401);
   });
 
   it('answers when the dock is enabled', async () => {
@@ -67,9 +73,7 @@ describe('reception-queue helpers & consent gate', () => {
     expect(parseAgeSex('62M')).toEqual({ age_years: 62, sex: 'male' });
     expect(parseAgeSex('58f')).toEqual({ age_years: 58, sex: 'female' });
     expect(formatAgeSex(62, 'male')).toBe('62M');
-    expect(
-      parseVitalsDraft({ bp: '142/88', temp: '99.4°F', pulse: '86', weight: '72' }),
-    ).toEqual({
+    expect(parseVitalsDraft({ bp: '142/88', temp: '99.4°F', pulse: '86', weight: '72' })).toEqual({
       bp_systolic: 142,
       bp_diastolic: 88,
       temperature_f: 99.4,
@@ -94,7 +98,9 @@ describe('reception-queue helpers & consent gate', () => {
       meters: [],
     });
     const spy = vi.fn(async () => ({ recorded: true, receiptId: 'rcpt-1' }));
-    expect(resolvePaymentCapability([manifest, feeManifest], new Set(['reception-queue']), spy)).toBeNull();
+    expect(
+      resolvePaymentCapability([manifest, feeManifest], new Set(['reception-queue']), spy),
+    ).toBeNull();
     const fn = resolvePaymentCapability(
       [manifest, feeManifest],
       new Set(['reception-queue', 'fee-tally']),
@@ -113,7 +119,9 @@ describe('reception-queue helpers & consent gate', () => {
 
     // Unused helper check to ensure settings/registry compile cleanly.
     expect(createCapabilityRegistry([manifest]).providerOf('payments.record')).toBeNull();
-    expect(defineSettings(z.object({ a: z.boolean().default(true) })).parse({})).toEqual({ a: true });
+    expect(defineSettings(z.object({ a: z.boolean().default(true) })).parse({})).toEqual({
+      a: true,
+    });
   });
 });
 

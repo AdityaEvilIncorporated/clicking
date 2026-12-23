@@ -97,9 +97,7 @@ function decodeBase64(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, 'base64'));
 }
 
-export function voicesForTranscript(
-  turns: readonly Turn[],
-): Record<string, VoiceProfile> {
+export function voicesForTranscript(turns: readonly Turn[]): Record<string, VoiceProfile> {
   const used: Record<string, VoiceProfile> = {};
   for (const t of turns) {
     if (!used[t.speaker]) {
@@ -111,9 +109,7 @@ export function voicesForTranscript(
   return used;
 }
 
-export function buildMultiSpeakerTtsPayload(
-  turns: readonly Turn[],
-): {
+export function buildMultiSpeakerTtsPayload(turns: readonly Turn[]): {
   prompt: string;
   doctorVoice: VoiceProfile;
   patientVoice: VoiceProfile;
@@ -154,7 +150,10 @@ export class GeminiSyntheticTtsClient {
 
     // Gate credentials and residency through the T-019 provider factory.
     createScribeProvider(
-      { ...opts.env, VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || 'gemini-2.5-flash' },
+      {
+        ...opts.env,
+        VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || 'gemini-2.5-flash',
+      },
       { provider: 'gemini_dev', ...(opts.fetch ? { fetch: opts.fetch } : {}) },
     );
 
@@ -178,7 +177,10 @@ export class GeminiSyntheticTtsClient {
     return this.model;
   }
 
-  private async callGenerateAudio(body: Record<string, unknown>, caseId: string): Promise<Int16Array> {
+  private async callGenerateAudio(
+    body: Record<string, unknown>,
+    caseId: string,
+  ): Promise<Int16Array> {
     const url = `https://${GEMINI_DEV_HOST}/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
@@ -219,11 +221,17 @@ export class GeminiSyntheticTtsClient {
 
       const parsed = TtsResponseSchema.safeParse(rawJson);
       if (!parsed.success) {
-        throw new AiError('provider', `gemini_tts:${this.model}: missing audio payload on ${caseId}`);
+        throw new AiError(
+          'provider',
+          `gemini_tts:${this.model}: missing audio payload on ${caseId}`,
+        );
       }
       const part = parsed.data.candidates[0]?.content.parts.find((p) => p.inlineData?.data);
       if (!part?.inlineData?.data) {
-        throw new AiError('provider', `gemini_tts:${this.model}: empty audio inlineData on ${caseId}`);
+        throw new AiError(
+          'provider',
+          `gemini_tts:${this.model}: empty audio inlineData on ${caseId}`,
+        );
       }
       return decodePcm16(decodeBase64(part.inlineData.data));
     }

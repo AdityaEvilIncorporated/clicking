@@ -93,9 +93,16 @@ const CONSULT_TEMPLATES: readonly ConsultTemplate[] = [
     id: 'viral-fever',
     label: 'Acute Viral Fever',
     rx: {
-      chief_complaints: [{ text: 'Fever, body ache x 3 days', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Fever, body ache x 3 days', source_quote: null, confidence: null },
+      ],
       diagnosis: [
-        { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+        {
+          text: 'Acute Viral Fever',
+          certainty: 'provisional',
+          source_quote: null,
+          confidence: null,
+        },
       ],
       advice: [{ text: 'Steam inhalation, stay hydrated', source_quote: null }],
       follow_up: { after_days: 3, condition: null, source_quote: null },
@@ -118,7 +125,9 @@ const CONSULT_TEMPLATES: readonly ConsultTemplate[] = [
     id: 'urti',
     label: 'Upper Respiratory Tract Infection',
     rx: {
-      chief_complaints: [{ text: 'Cold, sore throat, cough', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Cold, sore throat, cough', source_quote: null, confidence: null },
+      ],
       diagnosis: [
         { text: 'Acute URTI', certainty: 'provisional', source_quote: null, confidence: null },
       ],
@@ -143,7 +152,9 @@ const CONSULT_TEMPLATES: readonly ConsultTemplate[] = [
     id: 'gastritis',
     label: 'Acute Gastritis',
     rx: {
-      chief_complaints: [{ text: 'Epigastric burning, nausea', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Epigastric burning, nausea', source_quote: null, confidence: null },
+      ],
       diagnosis: [
         { text: 'Acute Gastritis', certainty: 'provisional', source_quote: null, confidence: null },
       ],
@@ -197,9 +208,10 @@ function formatFollowUpInput(followUp: RxDraft['follow_up']): string {
 function parseFollowUpInput(raw: string): RxDraft['follow_up'] {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  const m = /(?:after\s+)?(\d{1,3})\s*(day|days|week|weeks|month|months)\b(?:\s*\(([^)]+)\))?/i.exec(
-    trimmed,
-  );
+  const m =
+    /(?:after\s+)?(\d{1,3})\s*(day|days|week|weeks|month|months)\b(?:\s*\(([^)]+)\))?/i.exec(
+      trimmed,
+    );
   if (m?.[1]) {
     const n = Number(m[1]);
     const unit = (m[2] ?? 'days').toLowerCase();
@@ -260,7 +272,9 @@ function computeBlockedReason(
   }
 
   if (unconfirmedCount > 0) {
-    parts.push(`${unconfirmedCount} unconfirmed ${unconfirmedCount === 1 ? 'medicine' : 'medicines'}`);
+    parts.push(
+      `${unconfirmedCount} unconfirmed ${unconfirmedCount === 1 ? 'medicine' : 'medicines'}`,
+    );
   }
 
   if (missingOverrideAlerts.length > 0) {
@@ -293,9 +307,7 @@ export function ConsultPage({
   );
 
   const [queue, setQueue] = useState<ConsultQueueItemDto[]>(initialQueue ?? []);
-  const [workspace, setWorkspace] = useState<ConsultWorkspaceDto | null>(
-    initialWorkspace ?? null,
-  );
+  const [workspace, setWorkspace] = useState<ConsultWorkspaceDto | null>(initialWorkspace ?? null);
   const [loading, setLoading] = useState<boolean>(!hasInitial);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -310,9 +322,7 @@ export function ConsultPage({
   const [aiDraft, setAiDraft] = useState<ScribeDraft | null>(
     initialWorkspace?.prescription.ai_draft_rx ?? null,
   );
-  const [safetyAlerts, setSafetyAlerts] = useState(
-    initialWorkspace?.safety_alerts ?? [],
-  );
+  const [safetyAlerts, setSafetyAlerts] = useState(initialWorkspace?.safety_alerts ?? []);
   const [overrides, setOverrides] = useState<Record<string, string>>({});
   const [confirmedUngrounded, setConfirmedUngrounded] = useState<Set<number>>(() => new Set());
   const [unconfirmedRepeatedDoses, setUnconfirmedRepeatedDoses] = useState<Set<number>>(
@@ -331,9 +341,7 @@ export function ConsultPage({
       .join(', '),
   );
   const [diagnosisText, setDiagnosisText] = useState(() =>
-    (initialWorkspace?.prescription.structured_rx.diagnosis ?? [])
-      .map((d) => d.text)
-      .join(', '),
+    (initialWorkspace?.prescription.structured_rx.diagnosis ?? []).map((d) => d.text).join(', '),
   );
   const [diagnosisCertainty, setDiagnosisCertainty] = useState<'provisional' | 'confirmed'>(
     initialWorkspace?.prescription.structured_rx.diagnosis[0]?.certainty ?? 'provisional',
@@ -344,9 +352,7 @@ export function ConsultPage({
       .join(', '),
   );
   const [adviceText, setAdviceText] = useState(() =>
-    (initialWorkspace?.prescription.structured_rx.advice ?? [])
-      .map((a) => a.text)
-      .join(', '),
+    (initialWorkspace?.prescription.structured_rx.advice ?? []).map((a) => a.text).join(', '),
   );
   const [followUpText, setFollowUpText] = useState(() =>
     formatFollowUpInput(initialWorkspace?.prescription.structured_rx.follow_up ?? null),
@@ -639,7 +645,9 @@ export function ConsultPage({
       setAiDraft(incomingAi);
       setApprovedInfo(null);
       setConfirmedUngrounded(new Set());
-      setUnconfirmedRepeatedDoses(repeatedConfirmIndexes ? new Set(repeatedConfirmIndexes) : new Set());
+      setUnconfirmedRepeatedDoses(
+        repeatedConfirmIndexes ? new Set(repeatedConfirmIndexes) : new Set(),
+      );
       setOverrides({});
       syncTextShadowsFromRx(incomingRx);
 
@@ -697,7 +705,8 @@ export function ConsultPage({
       no_mic: 'No microphone detected — type prescription below.',
       unsupported: 'Audio recording unavailable — type prescription below.',
       no_speech: 'No speech detected — try again or type below.',
-      extraction_unavailable: 'Scribe unavailable — audio wiped. Use Quick Dictation or type below.',
+      extraction_unavailable:
+        'Scribe unavailable — audio wiped. Use Quick Dictation or type below.',
       extraction_failed: 'Could not extract recording — audio wiped. Type prescription below.',
     };
     setScribeFallbackNote(msgs[reason] ?? 'Scribe fallback — type prescription below.');
@@ -787,8 +796,7 @@ export function ConsultPage({
         tpl.rx.chief_complaints && rx.chief_complaints.length === 0
           ? tpl.rx.chief_complaints
           : rx.chief_complaints,
-      diagnosis:
-        tpl.rx.diagnosis && rx.diagnosis.length === 0 ? tpl.rx.diagnosis : rx.diagnosis,
+      diagnosis: tpl.rx.diagnosis && rx.diagnosis.length === 0 ? tpl.rx.diagnosis : rx.diagnosis,
       advice: tpl.rx.advice && rx.advice.length === 0 ? tpl.rx.advice : rx.advice,
       follow_up: tpl.rx.follow_up ?? rx.follow_up,
       medications: [...rx.medications, ...(tpl.rx.medications ?? [])],
@@ -896,7 +904,10 @@ export function ConsultPage({
     setShowComplaintsSuggest(false);
   };
 
-  const handleDiagnosisChange = (val: string, certainty: 'provisional' | 'confirmed' = diagnosisCertainty) => {
+  const handleDiagnosisChange = (
+    val: string,
+    certainty: 'provisional' | 'confirmed' = diagnosisCertainty,
+  ) => {
     setDiagnosisText(val);
     setDiagnosisCertainty(certainty);
     setApprovedInfo(null);
@@ -966,7 +977,8 @@ export function ConsultPage({
     (q) => q.status === 'in_consult' || q.status === 'waiting',
   ).length;
   const nextWaiting = queue.find(
-    (q) => q.encounter_id !== activeEncounterId && (q.status === 'waiting' || q.status === 'in_consult'),
+    (q) =>
+      q.encounter_id !== activeEncounterId && (q.status === 'waiting' || q.status === 'in_consult'),
   );
 
   const queuePopover = (

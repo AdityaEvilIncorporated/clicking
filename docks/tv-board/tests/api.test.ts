@@ -32,7 +32,11 @@ function fakeRunner(rows: Record<string, unknown>[], logSql?: string[]): ClinicT
 
 function appWith(
   enabled: string[],
-  options?: { signedIn?: boolean; role?: 'owner' | 'doctor' | 'receptionist' | 'nurse'; runner?: ClinicTxRunner },
+  options?: {
+    signedIn?: boolean;
+    role?: 'owner' | 'doctor' | 'receptionist' | 'nurse';
+    runner?: ClinicTxRunner;
+  },
 ) {
   const app = new Hono<DockEnv>();
   const signedIn = options?.signedIn ?? true;
@@ -58,7 +62,9 @@ describe('tv-board api', () => {
   });
 
   it('is 401 without a signed-in clinic', async () => {
-    expect((await appWith(['tv-board'], { signedIn: false }).request('/api/d/tv-board')).status).toBe(401);
+    expect(
+      (await appWith(['tv-board'], { signedIn: false }).request('/api/d/tv-board')).status,
+    ).toBe(401);
   });
 
   it('answers when the dock is enabled', async () => {

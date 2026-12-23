@@ -126,15 +126,16 @@ Merge with a merge commit, tag `vX.Y.Z`, and log it. If anything fails, don't re
 1. Read the task file `.collab/tasks/T-###.md` fully: goal, acceptance, files in scope.
 2. Branch from latest `dev`.
 3. Acceptance tests listed under **Locked tests** must not be edited by workers. If one is wrong, write `msgs/to-<orchestrator>/` and stop that part.
-4. Run the full test command from `docs/TESTING.md` (or the task) before opening the PR.
+4. Run the full test command from `docs/TESTING.md` (or the task), including `pnpm format:check`, before opening the PR.
 5. Write `.collab/reports/T-###.md` (template below) and include it in the PR.
-6. Open the PR to `dev`, then append one line to `LOG.md`.
-7. Delete your claim file in the same PR.
+6. Open the PR to `dev`. Put anything for `LOG.md`, `STATUS.md` or `LESSONS.md` in your report under "For HQ"; the orchestrator copies it over after the merge, so parallel PRs don't conflict.
+7. If you made a claim file, delete it in the same PR. Tasks HQ dispatches directly need no claim.
 
 ## 6. Messages
 - A file in `.collab/msgs/to-<who>/` named `YYYYMMDD-HHMM-<from>-<topic>.md`.
 - Content: what you need, the task id, options if a choice is needed.
 - The recipient handles it, then moves it to `.collab/msgs/done/` in a commit.
+- Finished tasks, reports and old messages move to `.collab/archive/`.
 - `to-owner/` is for things only a human can do: sign-ups, secrets, payments, approvals, decisions. Keep these short and give exact steps.
 
 ## 7. Files in `.collab/`

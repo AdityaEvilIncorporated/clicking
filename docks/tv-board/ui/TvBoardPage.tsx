@@ -39,10 +39,7 @@ export default function TvBoardPage() {
     let active = true;
     void (async () => {
       try {
-        const [list, summary] = await Promise.all([
-          fetchTvDevices(),
-          fetchClinicDisplaySummary(),
-        ]);
+        const [list, summary] = await Promise.all([fetchTvDevices(), fetchClinicDisplaySummary()]);
         if (!active) return;
         setDevices(list);
         setClinicMeta(summary);
@@ -143,8 +140,8 @@ export default function TvBoardPage() {
               Waiting Room TV
             </h1>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Pair a waiting-room screen to stream live OPD tokens without exposing phone numbers
-              or clinical notes.
+              Pair a waiting-room screen to stream live OPD tokens without exposing phone numbers or
+              clinical notes.
             </p>
           </div>
         </div>
@@ -246,9 +243,7 @@ export default function TvBoardPage() {
               Paired TV Screens ({devices.length})
             </h2>
             {loading ? (
-              <span className="font-body text-body-sm text-light-on-surface-variant">
-                Loading…
-              </span>
+              <span className="font-body text-body-sm text-light-on-surface-variant">Loading…</span>
             ) : null}
           </div>
 
@@ -340,9 +335,7 @@ export default function TvBoardPage() {
                     <button
                       type="button"
                       disabled={busyId === device.id}
-                      onClick={() =>
-                        void onToggle(device, { showQrFooter: !device.showQrFooter })
-                      }
+                      onClick={() => void onToggle(device, { showQrFooter: !device.showQrFooter })}
                       aria-pressed={device.showQrFooter}
                       className="inline-flex items-center gap-gutter-xs rounded-full border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
                     >
@@ -354,7 +347,9 @@ export default function TvBoardPage() {
                     </button>
 
                     <span className="font-mono text-mono-sm text-light-on-surface-variant ml-auto">
-                      {device.lastSeenAt ? 'Live heartbeat recorded' : 'Awaiting first display open'}
+                      {device.lastSeenAt
+                        ? 'Live heartbeat recorded'
+                        : 'Awaiting first display open'}
                     </span>
                   </div>
                 </li>

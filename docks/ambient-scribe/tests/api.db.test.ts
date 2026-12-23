@@ -42,13 +42,24 @@ function as(ctx: { userId: string; clinicId: string }) {
     c.set('clinic', ctx);
     await next();
   });
-  app.route('/', createDockApi({ docks: [{ manifest, settings, api }], entitlements: createDbEntitlements(control.db), clinicDb: router }));
+  app.route(
+    '/',
+    createDockApi({
+      docks: [{ manifest, settings, api }],
+      entitlements: createDbEntitlements(control.db),
+      clinicDb: router,
+    }),
+  );
   return app;
 }
 const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number) =>
   app.request(`/api/d/ambient-scribe/encounters/${enc}/chunks`, {
     method: 'POST',
-    headers: { 'content-type': 'audio/webm', 'x-scribe-session': session, 'x-scribe-seq': String(seq) },
+    headers: {
+      'content-type': 'audio/webm',
+      'x-scribe-session': session,
+      'x-scribe-seq': String(seq),
+    },
     body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
   });
 const finish = (app: Hono<DockEnv>, enc: string, session: string, seqs: number[]) =>
@@ -92,7 +103,8 @@ describe('ambient-scribe over the real database', () => {
     expect((await chunk(a, w.a.encounterId, sid, 0)).status).toBe(201);
     expect((await chunk(a, w.a.encounterId, sid, 1)).status).toBe(201);
     expect((await chunk(a, w.a.encounterId, sid, 1)).status).toBe(201); // retried
-    const [row] = await s.patient`SELECT chunk_count, object_key, created_by FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
+    const [row] =
+      await s.patient`SELECT chunk_count, object_key, created_by FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
     expect(row).toMatchObject({ chunk_count: 2, created_by: w.a.doctorId });
     expect(await storage.list(AUDIO_ROOT)).toEqual([row?.object_key]);
 
@@ -106,11 +118,20 @@ describe('ambient-scribe over the real database', () => {
     expect(finishBody.draft.version).toBe(1);
     expect(finishBody.draft.rx.medications[0]?.brand).toBe('Dolo 650');
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
-    const [done] = await s.patient`SELECT extraction, wipe_reason, finished_at IS NOT NULL AS finished FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
+    const [done] =
+      await s.patient`SELECT extraction, wipe_reason, finished_at IS NOT NULL AS finished FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
     expect(done).toEqual({ extraction: 'done', wipe_reason: 'extracted', finished: true });
-    const audit = await s.patient`SELECT actor_user_id, action, metadata FROM audit_logs WHERE entity_id = ${sid}`;
-    expect(audit).toEqual([{ actor_user_id: w.a.doctorId, action: 'scribe.audio_wiped', metadata: { reason: 'extracted', objects: 1, by: 'request' } }]);
-    const usage = await s.control`SELECT meter_key, used FROM usage_meters WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'ambient-scribe' ORDER BY meter_key`;
+    const audit =
+      await s.patient`SELECT actor_user_id, action, metadata FROM audit_logs WHERE entity_id = ${sid}`;
+    expect(audit).toEqual([
+      {
+        actor_user_id: w.a.doctorId,
+        action: 'scribe.audio_wiped',
+        metadata: { reason: 'extracted', objects: 1, by: 'request' },
+      },
+    ]);
+    const usage =
+      await s.control`SELECT meter_key, used FROM usage_meters WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'ambient-scribe' ORDER BY meter_key`;
     expect(usage.map((u) => u.meter_key)).toEqual(['audio_chunks', 'consults']);
 
     // On a fresh encounter without version 1, /finish persists ai_draft_rx via saveAiDraft.
@@ -120,7 +141,8 @@ describe('ambient-scribe over the real database', () => {
     const freshSid = randomUUID();
     expect((await chunk(a, freshEnc, freshSid, 0)).status).toBe(201);
     expect((await finish(a, freshEnc, freshSid, [0])).status).toBe(200);
-    const [savedRx] = await s.patient`SELECT version, status, ai_draft_rx IS NOT NULL AS has_ai_draft FROM prescriptions WHERE encounter_id = ${freshEnc} AND version = 1`;
+    const [savedRx] =
+      await s.patient`SELECT version, status, ai_draft_rx IS NOT NULL AS has_ai_draft FROM prescriptions WHERE encounter_id = ${freshEnc} AND version = 1`;
     expect(savedRx).toEqual({ version: 1, status: 'draft', has_ai_draft: true });
   });
 
@@ -132,10 +154,16 @@ describe('ambient-scribe over the real database', () => {
     expect((await chunk(b, w.a.encounterId, sid, 1)).status).toBe(404); // A's encounter is invisible
     expect((await chunk(b, w.b.encounterId, sid, 1)).status).toBe(404); // A's session is invisible
     expect((await finish(b, w.b.encounterId, sid, [0])).status).toBe(404);
-    const discard = await b.request(`/api/d/ambient-scribe/encounters/${w.b.encounterId}/sessions/${sid}`, { method: 'DELETE' });
+    const discard = await b.request(
+      `/api/d/ambient-scribe/encounters/${w.b.encounterId}/sessions/${sid}`,
+      { method: 'DELETE' },
+    );
     expect(await discard.json()).toEqual({ wiped: true, objects: 0 });
     expect((await storage.list(AUDIO_ROOT)).length).toBe(1); // A's audio untouched by B
-    const del = await a.request(`/api/d/ambient-scribe/encounters/${w.a.encounterId}/sessions/${sid}`, { method: 'DELETE' });
+    const del = await a.request(
+      `/api/d/ambient-scribe/encounters/${w.a.encounterId}/sessions/${sid}`,
+      { method: 'DELETE' },
+    );
     expect(await del.json()).toEqual({ wiped: true });
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
   });
@@ -163,9 +191,12 @@ describe('ambient-scribe over the real database', () => {
     });
     expect(r).toMatchObject({ wiped: 0, auditErrors: 0, auditRefused: 0 });
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
-    const audit = await s.patient`SELECT actor_user_id, metadata FROM audit_logs WHERE entity_id = ${sid}`;
+    const audit =
+      await s.patient`SELECT actor_user_id, metadata FROM audit_logs WHERE entity_id = ${sid}`;
     // objects: 0 because the clinic_app run above already deleted the audio; this run writes the audit.
-    expect(audit).toEqual([{ actor_user_id: null, metadata: { reason: 'sweeper_finished', objects: 0, by: 'sweeper' } }]);
+    expect(audit).toEqual([
+      { actor_user_id: null, metadata: { reason: 'sweeper_finished', objects: 0, by: 'sweeper' } },
+    ]);
     void bundleKey;
   });
 });

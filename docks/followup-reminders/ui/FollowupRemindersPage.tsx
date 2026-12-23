@@ -117,9 +117,7 @@ export default function FollowupRemindersPage({
         setToday(res.today);
       } catch {
         setErrorMsg(
-          language === 'hi'
-            ? 'रिमाइंडर सूची लोड नहीं हो सकी।'
-            : 'Unable to load follow-up queue.',
+          language === 'hi' ? 'रिमाइंडर सूची लोड नहीं हो सकी।' : 'Unable to load follow-up queue.',
         );
       } finally {
         setLoading(false);
@@ -178,11 +176,7 @@ export default function FollowupRemindersPage({
             : 'Monthly reminder limit reached.',
         );
       } else {
-        setErrorMsg(
-          language === 'hi'
-            ? 'रिमाइंडर भेजा नहीं जा सका।'
-            : 'Could not dispatch reminder.',
-        );
+        setErrorMsg(language === 'hi' ? 'रिमाइंडर भेजा नहीं जा सका।' : 'Could not dispatch reminder.');
       }
     } finally {
       setBusyId(null);
@@ -206,9 +200,7 @@ export default function FollowupRemindersPage({
       if (!skipInitialFetch) await loadQueue(filter);
     } catch {
       setErrorMsg(
-        language === 'hi'
-          ? 'स्थिति अपडेट नहीं हो सकी।'
-          : 'Could not update reminder status.',
+        language === 'hi' ? 'स्थिति अपडेट नहीं हो सकी।' : 'Could not update reminder status.',
       );
     } finally {
       setBusyId(null);
@@ -222,14 +214,10 @@ export default function FollowupRemindersPage({
     setErrorMsg(null);
     try {
       await updateReminderItem(item.id, { due_date: nextDate }, fetcher);
-      showToast(
-        language === 'hi' ? 'तिथि अपडेट कर दी गई।' : 'Follow-up date updated.',
-      );
+      showToast(language === 'hi' ? 'तिथि अपडेट कर दी गई।' : 'Follow-up date updated.');
       if (!skipInitialFetch) await loadQueue(filter);
     } catch {
-      setErrorMsg(
-        language === 'hi' ? 'तिथि अपडेट नहीं हो सकी।' : 'Could not reschedule reminder.',
-      );
+      setErrorMsg(language === 'hi' ? 'तिथि अपडेट नहीं हो सकी।' : 'Could not reschedule reminder.');
     } finally {
       setBusyId(null);
     }
@@ -254,9 +242,7 @@ export default function FollowupRemindersPage({
       showToast(language === 'hi' ? 'रिमाइंडर जोड़ दिया गया।' : 'Follow-up scheduled.');
       if (!skipInitialFetch) await loadQueue(filter);
     } catch {
-      setErrorMsg(
-        language === 'hi' ? 'रिमाइंडर नहीं जोड़ा जा सका।' : 'Could not schedule follow-up.',
-      );
+      setErrorMsg(language === 'hi' ? 'रिमाइंडर नहीं जोड़ा जा सका।' : 'Could not schedule follow-up.');
     } finally {
       setCreating(false);
     }

@@ -14,11 +14,19 @@ describe('audio keys', () => {
   it('hold ids and times only and round-trip', () => {
     const t = 1_766_300_000_123;
     expect(bundleKey(CLINIC_A, SESSION, t)).toBe(`scribe-audio/${CLINIC_A}/${SESSION}/a-${t}.bin`);
-    expect(parseAudioKey(bundleKey(CLINIC_A, SESSION, t))).toEqual({ clinicId: CLINIC_A, sessionId: SESSION, kind: 'bundle', atMs: t });
+    expect(parseAudioKey(bundleKey(CLINIC_A, SESSION, t))).toEqual({
+      clinicId: CLINIC_A,
+      sessionId: SESSION,
+      kind: 'bundle',
+      atMs: t,
+    });
     expect(parseAudioKey(finishedMarkerKey(CLINIC_A, SESSION, t))?.kind).toBe('finished');
     expect(parseAudioKey(sweptMarkerKey(CLINIC_A, SESSION, 5))?.atMs).toBe(5);
     expect(parseAudioKey(`scribe-audio/${CLINIC_A}/${SESSION}/x.webm`)).toBeNull();
-    expect(sessionOfKey(`scribe-audio/${CLINIC_A}/${SESSION}/x.webm`)).toEqual({ clinicId: CLINIC_A, sessionId: SESSION });
+    expect(sessionOfKey(`scribe-audio/${CLINIC_A}/${SESSION}/x.webm`)).toEqual({
+      clinicId: CLINIC_A,
+      sessionId: SESSION,
+    });
     expect(sessionOfKey('scribe-audio/x.webm')).toBeNull();
   });
 
@@ -37,7 +45,10 @@ describe('audio bundle', () => {
     expect(decoded.map((f) => f.seq)).toEqual([0, 2]);
     expect(decoded[1]?.bytes).toEqual(a.bytes);
     const replaced = upsertFrame(decoded, { seq: 2, bytes: new Uint8Array([7]) });
-    expect(replaced.map((f) => [f.seq, [...f.bytes]])).toEqual([[0, [9]], [2, [7]]]);
+    expect(replaced.map((f) => [f.seq, [...f.bytes]])).toEqual([
+      [0, [9]],
+      [2, [7]],
+    ]);
     expect(decodeBundle(encodeBundle([]))).toEqual([]);
   });
 
@@ -46,7 +57,14 @@ describe('audio bundle', () => {
     const ok = encodeBundle([{ seq: 1, bytes: new Uint8Array(10) }]);
     expect(() => decodeBundle(ok.slice(0, ok.length - 1))).toThrow(BundleFormatError);
     expect(() => decodeBundle(ok.slice(0, 7))).toThrow(BundleFormatError);
-    expect(() => encodeBundle([{ seq: 1, bytes: new Uint8Array() }, { seq: 1, bytes: new Uint8Array() }])).toThrow(BundleFormatError);
-    expect(() => encodeBundle([{ seq: 70_000, bytes: new Uint8Array() }])).toThrow(BundleFormatError);
+    expect(() =>
+      encodeBundle([
+        { seq: 1, bytes: new Uint8Array() },
+        { seq: 1, bytes: new Uint8Array() },
+      ]),
+    ).toThrow(BundleFormatError);
+    expect(() => encodeBundle([{ seq: 70_000, bytes: new Uint8Array() }])).toThrow(
+      BundleFormatError,
+    );
   });
 });

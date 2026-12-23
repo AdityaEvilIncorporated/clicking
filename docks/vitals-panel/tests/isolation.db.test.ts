@@ -94,22 +94,18 @@ describe(`${TABLE} isolation`, () => {
          VALUES ($1, $2, $3, 61.8, 72)`,
         [w.a.clinicId, w.a.patientId, w.a.encounterId],
       ),
-      updOwn: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET spo2 = 99 WHERE clinic_id = $1`,
-        [w.a.clinicId],
-      ),
+      updOwn: await attempt(q, `UPDATE public.${TABLE} SET spo2 = 99 WHERE clinic_id = $1`, [
+        w.a.clinicId,
+      ]),
       insB: await attempt(
         q,
         `INSERT INTO public.${TABLE} (clinic_id, patient_id, bp_sys, bp_dia, weight_kg)
          VALUES ($1, $2, 130, 86, 55.0)`,
         [w.b.clinicId, w.b.patientId],
       ),
-      updB: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET pulse = 99 WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
+      updB: await attempt(q, `UPDATE public.${TABLE} SET pulse = 99 WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
       delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
       moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE clinic_id = $2`, [
         w.b.clinicId,

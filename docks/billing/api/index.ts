@@ -101,18 +101,15 @@ export function createBillingApi(options: BillingApiOptions = {}) {
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get(
-      '/patients',
-      requireRole('owner', 'receptionist', 'doctor'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.get('/patients', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const q = (c.req.query('q') ?? '').trim();
-        const patients = await clinicTx(c, (tx) => {
-          if (q.length > 0) {
-            const pattern = `%${q.slice(0, 80)}%`;
-            return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
+      const q = (c.req.query('q') ?? '').trim();
+      const patients = await clinicTx(c, (tx) => {
+        if (q.length > 0) {
+          const pattern = `%${q.slice(0, 80)}%`;
+          return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
               SELECT id, full_name, phone
                 FROM patients
                WHERE clinic_id = ${ctx.clinicId}::uuid
@@ -120,36 +117,32 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                ORDER BY created_at DESC
                LIMIT 50
             `);
-          }
-          return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
+        }
+        return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
             SELECT id, full_name, phone
               FROM patients
              WHERE clinic_id = ${ctx.clinicId}::uuid
              ORDER BY created_at DESC
              LIMIT 50
           `);
-        });
+      });
 
-        return c.json({ ok: true, patients });
-      },
-    );
+      return c.json({ ok: true, patients });
+    });
 
-    r.get(
-      '/summary',
-      requireRole('owner', 'receptionist', 'doctor'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.get('/summary', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const rawDate = c.req.query('date');
-        const parsedDate = rawDate ? DateParamSchema.safeParse(rawDate) : null;
-        if (parsedDate && !parsedDate.success) {
-          return c.json({ error: 'invalid_date' }, 400);
-        }
-        const targetDate = parsedDate ? parsedDate.data : todayIstDate();
+      const rawDate = c.req.query('date');
+      const parsedDate = rawDate ? DateParamSchema.safeParse(rawDate) : null;
+      if (parsedDate && !parsedDate.success) {
+        return c.json({ error: 'invalid_date' }, 400);
+      }
+      const targetDate = parsedDate ? parsedDate.data : todayIstDate();
 
-        const data = await clinicTx(c, async (tx) => {
-          const invoiceRows = await tx.execute<InvoiceRow>(sql`
+      const data = await clinicTx(c, async (tx) => {
+        const invoiceRows = await tx.execute<InvoiceRow>(sql`
             SELECT i.id,
                    i.clinic_id,
                    i.encounter_id,
@@ -185,9 +178,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
              ORDER BY i.seq_number DESC
           `);
 
-          const lineRows =
-            invoiceRows.length > 0
-              ? await tx.execute<LineItemRow>(sql`
+        const lineRows =
+          invoiceRows.length > 0
+            ? await tx.execute<LineItemRow>(sql`
                   SELECT li.id,
                          li.invoice_id,
                          li.category,
@@ -208,11 +201,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                      AND i.invoice_date = ${targetDate}::date
                    ORDER BY li.sort_order ASC, li.created_at ASC
                 `)
-              : [];
+            : [];
 
-          const refundRows =
-            invoiceRows.length > 0
-              ? await tx.execute<RefundRow>(sql`
+        const refundRows =
+          invoiceRows.length > 0
+            ? await tx.execute<RefundRow>(sql`
                   SELECT rf.id,
                          rf.invoice_id,
                          rf.amount_paise,
@@ -228,98 +221,97 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                      AND i.invoice_date = ${targetDate}::date
                    ORDER BY rf.refunded_at DESC
                 `)
-              : [];
+            : [];
 
-          return { invoiceRows, lineRows, refundRows };
-        });
+        return { invoiceRows, lineRows, refundRows };
+      });
 
-        const linesByInvoice = new Map<string, LineItemRow[]>();
-        for (const li of data.lineRows) {
-          const bucket = linesByInvoice.get(li.invoice_id) ?? [];
-          bucket.push(li);
-          linesByInvoice.set(li.invoice_id, bucket);
+      const linesByInvoice = new Map<string, LineItemRow[]>();
+      for (const li of data.lineRows) {
+        const bucket = linesByInvoice.get(li.invoice_id) ?? [];
+        bucket.push(li);
+        linesByInvoice.set(li.invoice_id, bucket);
+      }
+
+      const refundsByInvoice = new Map<string, RefundRow[]>();
+      for (const rf of data.refundRows) {
+        const bucket = refundsByInvoice.get(rf.invoice_id) ?? [];
+        bucket.push(rf);
+        refundsByInvoice.set(rf.invoice_id, bucket);
+      }
+
+      let cashPaise = 0;
+      let upiPaise = 0;
+      let cardPaise = 0;
+      let otherPaise = 0;
+      let pendingPaise = 0;
+      let refundedPaise = 0;
+      let totalPaidPaise = 0;
+      let paidCount = 0;
+      let dueCount = 0;
+
+      const invoices = data.invoiceRows.map((inv) => {
+        const lineItems = linesByInvoice.get(inv.id) ?? [];
+        const refunds = refundsByInvoice.get(inv.id) ?? [];
+        const remainingPaidPaise = Math.max(0, inv.paid_paise - inv.refunded_paise);
+
+        if (inv.status === 'due') {
+          pendingPaise += inv.total_paise;
+          dueCount += 1;
+        } else {
+          paidCount += 1;
+          totalPaidPaise += inv.paid_paise;
+          refundedPaise += inv.refunded_paise;
+          if (inv.payment_method === 'cash') cashPaise += inv.paid_paise;
+          else if (inv.payment_method === 'upi') upiPaise += inv.paid_paise;
+          else if (inv.payment_method === 'card') cardPaise += inv.paid_paise;
+          else otherPaise += inv.paid_paise;
         }
 
-        const refundsByInvoice = new Map<string, RefundRow[]>();
-        for (const rf of data.refundRows) {
-          const bucket = refundsByInvoice.get(rf.invoice_id) ?? [];
-          bucket.push(rf);
-          refundsByInvoice.set(rf.invoice_id, bucket);
-        }
+        const upiUri =
+          cfg.upi_vpa &&
+          inv.total_paise > 0 &&
+          inv.status !== 'refunded' &&
+          (inv.status === 'due' || remainingPaidPaise > 0)
+            ? buildUpiUri({
+                vpa: cfg.upi_vpa,
+                payeeName: cfg.upi_payee_name || defaultClinicName,
+                amountPaise: inv.status === 'due' ? inv.total_paise : remainingPaidPaise,
+                transactionNote: `Invoice ${inv.invoice_number}`,
+                transactionRef: inv.invoice_number,
+              })
+            : null;
 
-        let cashPaise = 0;
-        let upiPaise = 0;
-        let cardPaise = 0;
-        let otherPaise = 0;
-        let pendingPaise = 0;
-        let refundedPaise = 0;
-        let totalPaidPaise = 0;
-        let paidCount = 0;
-        let dueCount = 0;
+        return {
+          ...inv,
+          remaining_paid_paise: remainingPaidPaise,
+          upi_uri: upiUri,
+          line_items: lineItems,
+          refunds,
+        };
+      });
 
-        const invoices = data.invoiceRows.map((inv) => {
-          const lineItems = linesByInvoice.get(inv.id) ?? [];
-          const refunds = refundsByInvoice.get(inv.id) ?? [];
-          const remainingPaidPaise = Math.max(0, inv.paid_paise - inv.refunded_paise);
-
-          if (inv.status === 'due') {
-            pendingPaise += inv.total_paise;
-            dueCount += 1;
-          } else {
-            paidCount += 1;
-            totalPaidPaise += inv.paid_paise;
-            refundedPaise += inv.refunded_paise;
-            if (inv.payment_method === 'cash') cashPaise += inv.paid_paise;
-            else if (inv.payment_method === 'upi') upiPaise += inv.paid_paise;
-            else if (inv.payment_method === 'card') cardPaise += inv.paid_paise;
-            else otherPaise += inv.paid_paise;
-          }
-
-          const upiUri =
-            cfg.upi_vpa &&
-            inv.total_paise > 0 &&
-            inv.status !== 'refunded' &&
-            (inv.status === 'due' || remainingPaidPaise > 0)
-              ? buildUpiUri({
-                  vpa: cfg.upi_vpa,
-                  payeeName: cfg.upi_payee_name || defaultClinicName,
-                  amountPaise: inv.status === 'due' ? inv.total_paise : remainingPaidPaise,
-                  transactionNote: `Invoice ${inv.invoice_number}`,
-                  transactionRef: inv.invoice_number,
-                })
-              : null;
-
-          return {
-            ...inv,
-            remaining_paid_paise: remainingPaidPaise,
-            upi_uri: upiUri,
-            line_items: lineItems,
-            refunds,
-          };
-        });
-
-        return c.json({
-          ok: true,
-          date: targetDate,
-          clinic_name: defaultClinicName,
-          config: cfg,
-          totals: {
-            total_paise: totalPaidPaise,
-            net_paise: totalPaidPaise - refundedPaise,
-            cash_paise: cashPaise,
-            upi_paise: upiPaise,
-            card_paise: cardPaise,
-            other_paise: otherPaise,
-            pending_paise: pendingPaise,
-            refunded_paise: refundedPaise,
-            paid_count: paidCount,
-            due_count: dueCount,
-            invoice_count: invoices.length,
-          },
-          invoices,
-        });
-      },
-    );
+      return c.json({
+        ok: true,
+        date: targetDate,
+        clinic_name: defaultClinicName,
+        config: cfg,
+        totals: {
+          total_paise: totalPaidPaise,
+          net_paise: totalPaidPaise - refundedPaise,
+          cash_paise: cashPaise,
+          upi_paise: upiPaise,
+          card_paise: cardPaise,
+          other_paise: otherPaise,
+          pending_paise: pendingPaise,
+          refunded_paise: refundedPaise,
+          paid_count: paidCount,
+          due_count: dueCount,
+          invoice_count: invoices.length,
+        },
+        invoices,
+      });
+    });
 
     r.post(
       '/invoices',
@@ -342,8 +334,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         } catch {
           return c.json({ error: 'amount_overflow' }, 400);
         }
-        const shouldSettle =
-          Boolean(input.payment_method) && input.settle_immediately !== false;
+        const shouldSettle = Boolean(input.payment_method) && input.settle_immediately !== false;
         const paymentMethod: PaymentMethod | null = shouldSettle
           ? (input.payment_method ?? null)
           : null;
@@ -536,25 +527,21 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       },
     );
 
-    r.post(
-      '/invoices/:id/settle',
-      requireRole('owner', 'receptionist', 'doctor'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.post('/invoices/:id/settle', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
-        if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-        const body = SettleInvoiceInputSchema.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      const body = SettleInvoiceInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const invoiceId = idCheck.data;
-        const upiRef =
-          body.data.payment_method === 'upi' ? (body.data.upi_reference ?? null) : null;
+      const invoiceId = idCheck.data;
+      const upiRef = body.data.payment_method === 'upi' ? (body.data.upi_reference ?? null) : null;
 
-        const outcome = await clinicTx(c, async (tx) => {
-          const [locked] = await tx.execute<InvoiceLockRow>(sql`
+      const outcome = await clinicTx(c, async (tx) => {
+        const [locked] = await tx.execute<InvoiceLockRow>(sql`
             SELECT id, encounter_id, patient_id, invoice_number, status,
                    total_paise, paid_paise, refunded_paise
               FROM dk_billing_invoices
@@ -562,22 +549,22 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                AND id = ${invoiceId}::uuid
              FOR UPDATE
           `);
-          if (!locked) return { error: 'invoice_not_found' as const };
-          if (locked.status !== 'due') {
-            return { error: 'already_settled' as const };
-          }
+        if (!locked) return { error: 'invoice_not_found' as const };
+        if (locked.status !== 'due') {
+          return { error: 'already_settled' as const };
+        }
 
-          const [updated] = await tx.execute<{
-            id: string;
-            invoice_number: string;
-            status: InvoiceStatus;
-            payment_method: PaymentMethod | null;
-            upi_reference: string | null;
-            total_paise: number;
-            paid_paise: number;
-            refunded_paise: number;
-            paid_at: string | null;
-          }>(sql`
+        const [updated] = await tx.execute<{
+          id: string;
+          invoice_number: string;
+          status: InvoiceStatus;
+          payment_method: PaymentMethod | null;
+          upi_reference: string | null;
+          total_paise: number;
+          paid_paise: number;
+          refunded_paise: number;
+          paid_at: string | null;
+        }>(sql`
             UPDATE dk_billing_invoices
                SET status = 'paid',
                    payment_method = ${body.data.payment_method},
@@ -589,26 +576,26 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             RETURNING id, invoice_number, status, payment_method, upi_reference,
                       total_paise, paid_paise, refunded_paise, paid_at::text AS paid_at
           `);
-          if (!updated) throw new Error('failed_to_settle_invoice');
+        if (!updated) throw new Error('failed_to_settle_invoice');
 
-          if (updated.total_paise > 0) {
-            await publish(tx, {
-              clinic_id: ctx.clinicId,
-              type: 'invoice.paid',
-              version: 1,
-              idempotency_key: `billing:${updated.id}:paid:${updated.total_paise}`,
-              payload: {
-                invoice_id: updated.id,
-                patient_id: locked.patient_id,
-                encounter_id: locked.encounter_id,
-                amount_paise: updated.total_paise,
-                currency: 'INR',
-                method: body.data.payment_method,
-              },
-            });
-          }
+        if (updated.total_paise > 0) {
+          await publish(tx, {
+            clinic_id: ctx.clinicId,
+            type: 'invoice.paid',
+            version: 1,
+            idempotency_key: `billing:${updated.id}:paid:${updated.total_paise}`,
+            payload: {
+              invoice_id: updated.id,
+              patient_id: locked.patient_id,
+              encounter_id: locked.encounter_id,
+              amount_paise: updated.total_paise,
+              currency: 'INR',
+              method: body.data.payment_method,
+            },
+          });
+        }
 
-          await tx.execute(sql`
+        await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -624,47 +611,43 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             )
           `);
 
-          return {
-            error: null,
-            invoice: {
-              ...updated,
-              remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
-            },
-          };
-        });
+        return {
+          error: null,
+          invoice: {
+            ...updated,
+            remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
+          },
+        };
+      });
 
-        if (outcome.error === 'invoice_not_found') {
-          return c.json({ error: 'invoice_not_found' }, 404);
-        }
-        if (outcome.error === 'already_settled') {
-          return c.json({ error: 'already_settled' }, 409);
-        }
+      if (outcome.error === 'invoice_not_found') {
+        return c.json({ error: 'invoice_not_found' }, 404);
+      }
+      if (outcome.error === 'already_settled') {
+        return c.json({ error: 'already_settled' }, 409);
+      }
 
-        return c.json({ ok: true, invoice: outcome.invoice });
-      },
-    );
+      return c.json({ ok: true, invoice: outcome.invoice });
+    });
 
-    r.post(
-      '/invoices/:id/refund',
-      requireRole('owner', 'receptionist'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.post('/invoices/:id/refund', requireRole('owner', 'receptionist'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        if (!cfg.allow_refunds) {
-          return c.json({ error: 'refunds_disabled' }, 403);
-        }
+      if (!cfg.allow_refunds) {
+        return c.json({ error: 'refunds_disabled' }, 403);
+      }
 
-        const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
-        if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-        const body = RefundInvoiceInputSchema.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      const body = RefundInvoiceInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const invoiceId = idCheck.data;
+      const invoiceId = idCheck.data;
 
-        const outcome = await clinicTx(c, async (tx) => {
-          const [locked] = await tx.execute<InvoiceLockRow>(sql`
+      const outcome = await clinicTx(c, async (tx) => {
+        const [locked] = await tx.execute<InvoiceLockRow>(sql`
             SELECT id, encounter_id, patient_id, invoice_number, status,
                    total_paise, paid_paise, refunded_paise
               FROM dk_billing_invoices
@@ -672,23 +655,23 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                AND id = ${invoiceId}::uuid
              FOR UPDATE
           `);
-          if (!locked) return { error: 'invoice_not_found' as const };
+        if (!locked) return { error: 'invoice_not_found' as const };
 
-          const remainingPaidPaise = Math.max(0, locked.paid_paise - locked.refunded_paise);
-          if (locked.status === 'due' || remainingPaidPaise <= 0) {
-            return {
-              error: 'refund_exceeds_paid' as const,
-              remaining_paid_paise: 0,
-            };
-          }
-          if (body.data.amount_paise > remainingPaidPaise) {
-            return {
-              error: 'refund_exceeds_paid' as const,
-              remaining_paid_paise: remainingPaidPaise,
-            };
-          }
+        const remainingPaidPaise = Math.max(0, locked.paid_paise - locked.refunded_paise);
+        if (locked.status === 'due' || remainingPaidPaise <= 0) {
+          return {
+            error: 'refund_exceeds_paid' as const,
+            remaining_paid_paise: 0,
+          };
+        }
+        if (body.data.amount_paise > remainingPaidPaise) {
+          return {
+            error: 'refund_exceeds_paid' as const,
+            remaining_paid_paise: remainingPaidPaise,
+          };
+        }
 
-          const [refund] = await tx.execute<RefundRow>(sql`
+        const [refund] = await tx.execute<RefundRow>(sql`
             INSERT INTO dk_billing_refunds (
               clinic_id, invoice_id, amount_paise, method, reason, reference, refunded_by
             )
@@ -703,19 +686,19 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             )
             RETURNING id, invoice_id, amount_paise, method, reason, reference, refunded_at::text AS refunded_at
           `);
-          if (!refund) throw new Error('failed_to_insert_refund');
+        if (!refund) throw new Error('failed_to_insert_refund');
 
-          const nextRefundedPaise = locked.refunded_paise + body.data.amount_paise;
-          const nextStatus: InvoiceStatus =
-            nextRefundedPaise >= locked.paid_paise ? 'refunded' : 'partially_refunded';
+        const nextRefundedPaise = locked.refunded_paise + body.data.amount_paise;
+        const nextStatus: InvoiceStatus =
+          nextRefundedPaise >= locked.paid_paise ? 'refunded' : 'partially_refunded';
 
-          const [updated] = await tx.execute<{
-            id: string;
-            invoice_number: string;
-            status: InvoiceStatus;
-            paid_paise: number;
-            refunded_paise: number;
-          }>(sql`
+        const [updated] = await tx.execute<{
+          id: string;
+          invoice_number: string;
+          status: InvoiceStatus;
+          paid_paise: number;
+          refunded_paise: number;
+        }>(sql`
             UPDATE dk_billing_invoices
                SET refunded_paise = ${nextRefundedPaise},
                    status = ${nextStatus}
@@ -723,9 +706,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                AND id = ${invoiceId}::uuid
             RETURNING id, invoice_number, status, paid_paise, refunded_paise
           `);
-          if (!updated) throw new Error('failed_to_update_invoice_refund');
+        if (!updated) throw new Error('failed_to_update_invoice_refund');
 
-          await tx.execute(sql`
+        await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -743,47 +726,43 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             )
           `);
 
-          return {
-            error: null,
-            refund,
-            invoice: {
-              ...updated,
-              remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
-            },
-          };
-        });
+        return {
+          error: null,
+          refund,
+          invoice: {
+            ...updated,
+            remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
+          },
+        };
+      });
 
-        if (outcome.error === 'invoice_not_found') {
-          return c.json({ error: 'invoice_not_found' }, 404);
-        }
-        if (outcome.error === 'refund_exceeds_paid') {
-          return c.json(
-            {
-              error: 'refund_exceeds_paid',
-              remaining_paid_paise: outcome.remaining_paid_paise,
-            },
-            409,
-          );
-        }
+      if (outcome.error === 'invoice_not_found') {
+        return c.json({ error: 'invoice_not_found' }, 404);
+      }
+      if (outcome.error === 'refund_exceeds_paid') {
+        return c.json(
+          {
+            error: 'refund_exceeds_paid',
+            remaining_paid_paise: outcome.remaining_paid_paise,
+          },
+          409,
+        );
+      }
 
-        return c.json({ ok: true, refund: outcome.refund, invoice: outcome.invoice }, 201);
-      },
-    );
+      return c.json({ ok: true, refund: outcome.refund, invoice: outcome.invoice }, 201);
+    });
 
-    r.get(
-      '/invoices/:id/receipt',
-      requireRole('owner', 'receptionist', 'doctor'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.get('/invoices/:id/receipt', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
-        if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-        const invoiceId = idCheck.data;
+      const invoiceId = idCheck.data;
 
-        const data = await clinicTx(c, async (tx) => {
-          const [invoice] = await tx.execute<InvoiceRow>(sql`
+      const data = await clinicTx(c, async (tx) => {
+        const [invoice] = await tx.execute<InvoiceRow>(sql`
             SELECT i.id,
                    i.clinic_id,
                    i.encounter_id,
@@ -818,9 +797,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                AND i.id = ${invoiceId}::uuid
              LIMIT 1
           `);
-          if (!invoice) return null;
+        if (!invoice) return null;
 
-          const lineItems = await tx.execute<LineItemRow>(sql`
+        const lineItems = await tx.execute<LineItemRow>(sql`
             SELECT id, invoice_id, category, description, quantity, unit_price_paise,
                    gst_bps, taxable_paise, cgst_paise, sgst_paise, line_total_paise, sort_order
               FROM dk_billing_line_items
@@ -829,7 +808,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
              ORDER BY sort_order ASC, created_at ASC
           `);
 
-          const refunds = await tx.execute<RefundRow>(sql`
+        const refunds = await tx.execute<RefundRow>(sql`
             SELECT id, invoice_id, amount_paise, method, reason, reference, refunded_at::text AS refunded_at
               FROM dk_billing_refunds
              WHERE clinic_id = ${ctx.clinicId}::uuid
@@ -837,50 +816,46 @@ export function createBillingApi(options: BillingApiOptions = {}) {
              ORDER BY refunded_at DESC
           `);
 
-          return { invoice, lineItems, refunds };
-        });
+        return { invoice, lineItems, refunds };
+      });
 
-        if (!data) return c.json({ error: 'invoice_not_found' }, 404);
+      if (!data) return c.json({ error: 'invoice_not_found' }, 404);
 
-        const remainingPaidPaise = Math.max(
-          0,
-          data.invoice.paid_paise - data.invoice.refunded_paise,
-        );
-        const isRefunded =
-          data.invoice.status === 'refunded' ||
-          (data.invoice.status !== 'due' && remainingPaidPaise <= 0);
-        const qrAmountPaise =
-          data.invoice.status === 'due' ? data.invoice.total_paise : remainingPaidPaise;
+      const remainingPaidPaise = Math.max(0, data.invoice.paid_paise - data.invoice.refunded_paise);
+      const isRefunded =
+        data.invoice.status === 'refunded' ||
+        (data.invoice.status !== 'due' && remainingPaidPaise <= 0);
+      const qrAmountPaise =
+        data.invoice.status === 'due' ? data.invoice.total_paise : remainingPaidPaise;
 
-        const upiUri =
-          cfg.upi_vpa && !isRefunded && qrAmountPaise > 0
-            ? buildUpiUri({
-                vpa: cfg.upi_vpa,
-                payeeName: cfg.upi_payee_name || defaultClinicName,
-                amountPaise: qrAmountPaise,
-                transactionNote: `Invoice ${data.invoice.invoice_number}`,
-                transactionRef: data.invoice.invoice_number,
-              })
-            : null;
+      const upiUri =
+        cfg.upi_vpa && !isRefunded && qrAmountPaise > 0
+          ? buildUpiUri({
+              vpa: cfg.upi_vpa,
+              payeeName: cfg.upi_payee_name || defaultClinicName,
+              amountPaise: qrAmountPaise,
+              transactionNote: `Invoice ${data.invoice.invoice_number}`,
+              transactionRef: data.invoice.invoice_number,
+            })
+          : null;
 
-        return c.json({
-          ok: true,
-          receipt: {
-            clinic_name: defaultClinicName,
-            clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
-            upi_vpa: cfg.upi_vpa || null,
-            upi_payee_name: cfg.upi_payee_name || defaultClinicName,
-            upi_uri: upiUri,
-            invoice: {
-              ...data.invoice,
-              remaining_paid_paise: remainingPaidPaise,
-            },
-            line_items: data.lineItems,
-            refunds: data.refunds,
+      return c.json({
+        ok: true,
+        receipt: {
+          clinic_name: defaultClinicName,
+          clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
+          upi_vpa: cfg.upi_vpa || null,
+          upi_payee_name: cfg.upi_payee_name || defaultClinicName,
+          upi_uri: upiUri,
+          invoice: {
+            ...data.invoice,
+            remaining_paid_paise: remainingPaidPaise,
           },
-        });
-      },
-    );
+          line_items: data.lineItems,
+          refunds: data.refunds,
+        },
+      });
+    });
   });
 }
 

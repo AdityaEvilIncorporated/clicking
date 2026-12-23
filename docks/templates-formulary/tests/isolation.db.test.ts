@@ -95,22 +95,18 @@ describe(`${TABLE} isolation`, () => {
 
     const res = await asRole(app, asA(), async (q) => ({
       rows: await q.unsafe(`SELECT clinic_id FROM public.${TABLE}`),
-      updOwn: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET tag = 'ENT' WHERE clinic_id = $1`,
-        [w.a.clinicId],
-      ),
+      updOwn: await attempt(q, `UPDATE public.${TABLE} SET tag = 'ENT' WHERE clinic_id = $1`, [
+        w.a.clinicId,
+      ]),
       insB: await attempt(
         q,
         `INSERT INTO public.${TABLE} (clinic_id, created_by, name, tag)
          VALUES ($1, $2, 'Injected B', 'General')`,
         [w.b.clinicId, w.a.ownerId],
       ),
-      updB: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET name = 'Tampered' WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
+      updB: await attempt(q, `UPDATE public.${TABLE} SET name = 'Tampered' WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
       delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
       moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE clinic_id = $2`, [
         w.b.clinicId,

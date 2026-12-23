@@ -1,8 +1,4 @@
-import {
-  createDbEntitlements,
-  createDockRouter,
-  type DockEnv,
-} from '@clinic-os/dock-sdk/server';
+import { createDbEntitlements, createDockRouter, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { buildWorld, openStack, type World } from '@clinic-os/db/testing';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,7 +15,11 @@ afterAll(async () => {
   await s.end();
 });
 
-function appFor(clinicId: string, userId: string, role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist') {
+function appFor(
+  clinicId: string,
+  userId: string,
+  role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist',
+) {
   const app = new Hono<DockEnv>();
   const db = s.orm('patientApp');
   const controlDb = s.orm('controlApp');
@@ -100,7 +100,9 @@ describe('reception-queue DB API end-to-end', () => {
     };
 
     // Family lookup returns both members sharing +919820144120.
-    const searchRes = await clinicApp.request('/api/d/reception-queue/patients/search?q=9820144120');
+    const searchRes = await clinicApp.request(
+      '/api/d/reception-queue/patients/search?q=9820144120',
+    );
     expect(searchRes.status).toBe(200);
     const searchJson = (await searchRes.json()) as { patients: { full_name: string }[] };
     expect(searchJson.patients.map((p) => p.full_name)).toEqual([
@@ -133,9 +135,9 @@ describe('reception-queue DB API end-to-end', () => {
       body1.encounter_id,
     ]);
     // world.ts seeds one approved prescription for Clinic A; it appears in Ready to Print.
-    expect(stateAfterReorder.print_tray.some((t) => t.prescription_id === w.a.approvedPrescriptionId)).toBe(
-      true,
-    );
+    expect(
+      stateAfterReorder.print_tray.some((t) => t.prescription_id === w.a.approvedPrescriptionId),
+    ).toBe(true);
 
     // 4. Clinic B cannot call-next on Clinic A's encounter.
     const clinicBApp = appFor(w.b.clinicId, w.b.ownerId, 'owner');

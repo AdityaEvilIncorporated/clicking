@@ -38,11 +38,7 @@ const SIDEBAR_LABELS: Record<string, string> = {
   'hello-dock': 'Hello dock',
 };
 
-export function ClinicDetailPage({
-  clinicId,
-  initialDetail,
-  onNavigate,
-}: ClinicDetailPageProps) {
+export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: ClinicDetailPageProps) {
   const [detail, setDetail] = useState<AdminClinicDetail | null>(initialDetail ?? null);
   const [loading, setLoading] = useState(!initialDetail);
   const [tab, setTab] = useState<DetailTab>('switchboard');
@@ -82,9 +78,7 @@ export function ClinicDetailPage({
     const previous = detail;
     setDetail({
       ...detail,
-      docks: detail.docks.map((d) =>
-        d.id === dockId ? { ...d, enabled, source: 'override' } : d,
-      ),
+      docks: detail.docks.map((d) => (d.id === dockId ? { ...d, enabled, source: 'override' } : d)),
     });
     try {
       const res = await setClinicDockOverride(clinicId, dockId, {
@@ -360,7 +354,9 @@ export function ClinicDetailPage({
       {tab === 'billing' && (
         <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl grid grid-cols-1 md:grid-cols-2 gap-gutter-lg tabular-nums shadow-card">
           <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Base Plan</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Base Plan
+            </span>
             <select
               value={planId}
               onChange={(e) => setPlanId(e.target.value)}
@@ -425,7 +421,9 @@ export function ClinicDetailPage({
                 <tr key={m.id}>
                   <td className="py-gutter-md px-gutter-lg">
                     <p className="font-label text-label-lg text-light-on-surface">{m.full_name}</p>
-                    <p className="font-mono text-mono-sm text-light-on-surface-variant">{m.email}</p>
+                    <p className="font-mono text-mono-sm text-light-on-surface-variant">
+                      {m.email}
+                    </p>
                   </td>
                   <td className="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface">
                     {m.role}

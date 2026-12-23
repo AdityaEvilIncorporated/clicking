@@ -317,7 +317,9 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
   // Navigate to /catalog (Stitch b5)
   await page.goto('/');
   await page.getByRole('link', { name: 'Plans & Docks' }).click();
-  await expect(page.getByRole('heading', { name: 'Plans, Catalog & Entitlement Matrix' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Plans, Catalog & Entitlement Matrix' }),
+  ).toBeVisible();
 
   // Toggle Reception Queue ON inside Starter plan.
   const cell = page.getByTestId('matrix-cell-starter-reception-queue');

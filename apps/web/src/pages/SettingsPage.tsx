@@ -20,14 +20,7 @@ import {
 } from '../lib/clinic-api';
 
 export type SettingsTab =
-  | 'letterhead'
-  | 'clinic'
-  | 'doctor'
-  | 'team'
-  | 'consent'
-  | 'docks'
-  | 'audit'
-  | 'privacy';
+  'letterhead' | 'clinic' | 'doctor' | 'team' | 'consent' | 'docks' | 'audit' | 'privacy';
 
 export interface SettingsPageProps {
   initialTab?: SettingsTab;
@@ -751,7 +744,8 @@ export function SettingsPage({
                   Doctor Profile &amp; Signature
                 </h1>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Mandatory NMC/IMC registration fields and digital signature printed on prescriptions.
+                  Mandatory NMC/IMC registration fields and digital signature printed on
+                  prescriptions.
                 </p>
               </div>
 
@@ -1056,8 +1050,8 @@ export function SettingsPage({
                     Patient Privacy &amp; Consultation Notice · {clinicName}
                   </h2>
                   <p className="font-body text-body-md text-light-on-surface">
-                    Your doctor may use a clinical documentation assistant during consultation so they
-                    can focus on you instead of typing.
+                    Your doctor may use a clinical documentation assistant during consultation so
+                    they can focus on you instead of typing.
                   </p>
                   <ul className="list-disc pl-5 font-body text-body-sm text-light-on-surface-variant flex flex-col gap-1">
                     <li>Audio is processed transiently and deleted within 5 minutes.</li>
@@ -1075,8 +1069,8 @@ export function SettingsPage({
                     रोगी गोपनीयता एवं परामर्श सूचना · {clinicName}
                   </h2>
                   <p className="text-devanagari-md text-light-on-surface">
-                    आपके डॉक्टर परामर्श के समय टाइप करने के बजाय आप पर ध्यान देने के लिए क्लिनिकल
-                    सहायक का उपयोग कर सकते हैं।
+                    आपके डॉक्टर परामर्श के समय टाइप करने के बजाय आप पर ध्यान देने के लिए क्लिनिकल सहायक का
+                    उपयोग कर सकते हैं।
                   </p>
                   <ul className="list-disc pl-5 text-devanagari-sm text-light-on-surface-variant flex flex-col gap-1">
                     <li>ऑडियो अस्थायी रूप से प्रोसेस होता है और 5 मिनट में हटा दिया जाता है।</li>
@@ -1227,8 +1221,8 @@ export function SettingsPage({
                     India Data Residency
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Mumbai ({dataRegion}) hosting · Postgres RLS isolation enabled across all patient
-                    records.
+                    Mumbai ({dataRegion}) hosting · Postgres RLS isolation enabled across all
+                    patient records.
                   </p>
                 </div>
                 <div className="border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-1">

@@ -275,9 +275,16 @@ export function registerPublicBookRoutes<E extends { Variables: SettingsRouteVar
 
       const rawSlots = opts.listOpenSlots
         ? await opts.listOpenSlots(clinic.id, HORIZON_DAYS)
-        : await queryOpenSlots(await needDbs(c).clinicDb.getClinicDb(clinic.id), clinic.id, HORIZON_DAYS);
+        : await queryOpenSlots(
+            await needDbs(c).clinicDb.getClinicDb(clinic.id),
+            clinic.id,
+            HORIZON_DAYS,
+          );
 
-      const doctorMap = new Map<string, { id: string | null; name: string; specialty: string | null }>();
+      const doctorMap = new Map<
+        string,
+        { id: string | null; name: string; specialty: string | null }
+      >();
       const daySet = new Set<string>();
       const slots = rawSlots.map((s) => {
         const docKey = s.doctor_id ?? s.doctor_name;

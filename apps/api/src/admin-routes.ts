@@ -37,7 +37,12 @@ export interface AdminRouteOptions {
 }
 
 const UuidSchema = z.uuid();
-const DockIdSchema = z.string().trim().min(2).max(64).regex(/^[a-z0-9-]+$/);
+const DockIdSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(64)
+  .regex(/^[a-z0-9-]+$/);
 
 const OnboardClinicSchema = z.strictObject({
   name: z.string().trim().min(1, 'Clinic name is required').max(120),
@@ -105,12 +110,7 @@ function escapeLike(input: string): string {
 
 class DbNotConfiguredError extends Error {}
 
-function fail(
-  c: C,
-  status: 400 | 401 | 403 | 404 | 409 | 503,
-  code: string,
-  error: string,
-) {
+function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 
@@ -299,10 +299,7 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
               .from(dockRequests)
               .orderBy(desc(dockRequests.created_at))
               .limit(50),
-            tx
-              .select()
-              .from(usageMeters)
-              .where(eq(usageMeters.period_start, periodStart)),
+            tx.select().from(usageMeters).where(eq(usageMeters.period_start, periodStart)),
             tx.select().from(clinicScribeSettings),
             tx
               .select()
@@ -392,38 +389,47 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
       const periodStart = currentPeriodStart();
 
       const rows = await withUser(control, { userId }, async (tx) => {
-        const [clinicRows, subRows, planRows, planDockRows, overrideRows, memberRows, meterRows, scribeRows, evalRows] =
-          await Promise.all([
-            tx
-              .select({
-                id: clinics.id,
-                name: clinics.name,
-                slug: clinics.slug,
-                city: clinics.city,
-                state: clinics.state,
-                data_region: clinics.data_region,
-                created_at: clinics.created_at,
-              })
-              .from(clinics)
-              .orderBy(desc(clinics.created_at)),
-            tx.select().from(clinicSubscriptions).orderBy(desc(clinicSubscriptions.created_at)),
-            tx.select().from(plans),
-            tx.select().from(planDocks),
-            tx.select().from(clinicDockOverrides),
-            tx
-              .select({
-                clinic_id: clinicMemberships.clinic_id,
-                role: clinicMemberships.role,
-                active: clinicMemberships.active,
-              })
-              .from(clinicMemberships),
-            tx.select().from(usageMeters).where(eq(usageMeters.period_start, periodStart)),
-            tx.select().from(clinicScribeSettings),
-            tx
-              .select()
-              .from(scribeEvalRuns)
-              .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id)),
-          ]);
+        const [
+          clinicRows,
+          subRows,
+          planRows,
+          planDockRows,
+          overrideRows,
+          memberRows,
+          meterRows,
+          scribeRows,
+          evalRows,
+        ] = await Promise.all([
+          tx
+            .select({
+              id: clinics.id,
+              name: clinics.name,
+              slug: clinics.slug,
+              city: clinics.city,
+              state: clinics.state,
+              data_region: clinics.data_region,
+              created_at: clinics.created_at,
+            })
+            .from(clinics)
+            .orderBy(desc(clinics.created_at)),
+          tx.select().from(clinicSubscriptions).orderBy(desc(clinicSubscriptions.created_at)),
+          tx.select().from(plans),
+          tx.select().from(planDocks),
+          tx.select().from(clinicDockOverrides),
+          tx
+            .select({
+              clinic_id: clinicMemberships.clinic_id,
+              role: clinicMemberships.role,
+              active: clinicMemberships.active,
+            })
+            .from(clinicMemberships),
+          tx.select().from(usageMeters).where(eq(usageMeters.period_start, periodStart)),
+          tx.select().from(clinicScribeSettings),
+          tx
+            .select()
+            .from(scribeEvalRuns)
+            .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id)),
+        ]);
 
         const planById = new Map(planRows.map((p) => [p.id, p]));
         const subByClinic = new Map<string, (typeof subRows)[number]>();
@@ -446,7 +452,9 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
           const doctorCount = activeMembers.filter((m) => m.role === 'doctor').length;
           const baseDocks =
             sub && (sub.status === 'active' || sub.status === 'trialing')
-              ? new Set(planDockRows.filter((pd) => pd.plan_id === sub.plan_id).map((pd) => pd.dock_id))
+              ? new Set(
+                  planDockRows.filter((pd) => pd.plan_id === sub.plan_id).map((pd) => pd.dock_id),
+                )
               : new Set<string>();
           for (const ov of overrideRows.filter((o) => o.clinic_id === cl.id)) {
             if (ov.expires_at && new Date(ov.expires_at) <= now) continue;
@@ -915,10 +923,7 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
       const statusFilter = c.req.query('status') ?? 'all';
 
       const rows = await withUser(control, { userId }, async (tx) => {
-        const reqRows = await tx
-          .select()
-          .from(dockRequests)
-          .orderBy(desc(dockRequests.created_at));
+        const reqRows = await tx.select().from(dockRequests).orderBy(desc(dockRequests.created_at));
         const clinicRows = await tx
           .select({ id: clinics.id, name: clinics.name, city: clinics.city })
           .from(clinics);
@@ -1011,7 +1016,12 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
         }
 
         const enabledDocks = await resolveClinicEnabledDocks(tx, reqRow.clinic_id);
-        return { request: updated, clinicId: reqRow.clinic_id, dockId: reqRow.dock_id, enabledDocks };
+        return {
+          request: updated,
+          clinicId: reqRow.clinic_id,
+          dockId: reqRow.dock_id,
+          enabledDocks,
+        };
       });
 
       if (!resolved) return fail(c, 404, 'NOT_FOUND', 'Dock request not found');
@@ -1338,39 +1348,40 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
 
         const whereClause = and(...filters);
 
-        const [scheduleRows, saltCountRows, aliasCountRows, totalRows, pageRows] = await Promise.all([
-          tx
-            .select({
-              schedule: drugsMaster.schedule,
-              total: count(),
-            })
-            .from(drugsMaster)
-            .where(isNull(drugsMaster.clinic_id))
-            .groupBy(drugsMaster.schedule),
-          tx.select({ total: count() }).from(salts),
-          tx
-            .select({ total: count() })
-            .from(aliasPhonetics)
-            .innerJoin(drugsMaster, eq(drugsMaster.id, aliasPhonetics.drug_id))
-            .where(isNull(drugsMaster.clinic_id)),
-          tx.select({ total: count() }).from(drugsMaster).where(whereClause),
-          tx
-            .select({
-              id: drugsMaster.id,
-              brand_name: drugsMaster.brand_name,
-              generic_salt: drugsMaster.generic_salt,
-              strength: drugsMaster.strength,
-              dosage_form: drugsMaster.dosage_form,
-              manufacturer: drugsMaster.manufacturer,
-              schedule: drugsMaster.schedule,
-              source: drugsMaster.source,
-            })
-            .from(drugsMaster)
-            .where(whereClause)
-            .orderBy(asc(drugsMaster.brand_name), asc(drugsMaster.id))
-            .limit(query.pageSize)
-            .offset(offset),
-        ]);
+        const [scheduleRows, saltCountRows, aliasCountRows, totalRows, pageRows] =
+          await Promise.all([
+            tx
+              .select({
+                schedule: drugsMaster.schedule,
+                total: count(),
+              })
+              .from(drugsMaster)
+              .where(isNull(drugsMaster.clinic_id))
+              .groupBy(drugsMaster.schedule),
+            tx.select({ total: count() }).from(salts),
+            tx
+              .select({ total: count() })
+              .from(aliasPhonetics)
+              .innerJoin(drugsMaster, eq(drugsMaster.id, aliasPhonetics.drug_id))
+              .where(isNull(drugsMaster.clinic_id)),
+            tx.select({ total: count() }).from(drugsMaster).where(whereClause),
+            tx
+              .select({
+                id: drugsMaster.id,
+                brand_name: drugsMaster.brand_name,
+                generic_salt: drugsMaster.generic_salt,
+                strength: drugsMaster.strength,
+                dosage_form: drugsMaster.dosage_form,
+                manufacturer: drugsMaster.manufacturer,
+                schedule: drugsMaster.schedule,
+                source: drugsMaster.source,
+              })
+              .from(drugsMaster)
+              .where(whereClause)
+              .orderBy(asc(drugsMaster.brand_name), asc(drugsMaster.id))
+              .limit(query.pageSize)
+              .offset(offset),
+          ]);
 
         const drugIds = pageRows.map((d) => d.id);
         const aliasRows =
@@ -1458,10 +1469,7 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
               .limit(50),
             tx.select({ live: clinicScribeSettings.live }).from(clinicScribeSettings),
             tx.select({ id: clinics.id, name: clinics.name }).from(clinics),
-            tx
-              .select({ total: count() })
-              .from(dockRequests)
-              .where(eq(dockRequests.status, 'open')),
+            tx.select({ total: count() }).from(dockRequests).where(eq(dockRequests.status, 'open')),
             tx
               .select({ data_mode: systemSettings.data_mode })
               .from(systemSettings)
@@ -1487,9 +1495,7 @@ export function registerAdminRoutes<E extends { Variables: AuthRouteVariables }>
             predicted_rows: summary.predicted_rows,
             hallucinated_rows: summary.hallucinated_rows,
             pipeline_version: summary.pipeline_version,
-            has_report_hash: Boolean(
-              row.report_sha256 && /^[0-9a-f]{64}$/.test(row.report_sha256),
-            ),
+            has_report_hash: Boolean(row.report_sha256 && /^[0-9a-f]{64}$/.test(row.report_sha256)),
             recorded_at: summary.recorded_at,
             f1: summary.f1,
             passes_gate: summary.passes_gate,

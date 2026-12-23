@@ -19,10 +19,7 @@ export interface ConsultExtractingSkeletonProps {
   /** 'extracting' renders exact-height zero-CLS shimmers; 'populated' fades in extracted draft. */
   state?: 'extracting' | 'populated';
   data?: ConsultExtractedData;
-  onResolveMissing?: (
-    medicineId: string,
-    field: 'frequency' | 'timing' | 'duration',
-  ) => void;
+  onResolveMissing?: (medicineId: string, field: 'frequency' | 'timing' | 'duration') => void;
   caption?: string;
   className?: string;
 }
@@ -137,7 +134,10 @@ export function ConsultExtractingSkeleton({
                   className="h-11 px-gutter-md flex items-center gap-gutter-md bg-light-surface"
                 >
                   <div
-                    className={cn('h-3.5 rounded bg-light-surface-container shimmer-box', nameWidth)}
+                    className={cn(
+                      'h-3.5 rounded bg-light-surface-container shimmer-box',
+                      nameWidth,
+                    )}
                   />
                   <div className="h-3.5 w-16 rounded bg-light-surface-container shimmer-box ml-auto" />
                   <div className="h-3.5 w-20 rounded bg-light-surface-container shimmer-box" />

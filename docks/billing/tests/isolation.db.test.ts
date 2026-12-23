@@ -152,11 +152,9 @@ describe('billing dock tables isolation', () => {
         `UPDATE public.dk_billing_invoices SET note = 'hijack' WHERE clinic_id = $1`,
         [w.b.clinicId],
       ),
-      delBRefund: await attempt(
-        q,
-        `DELETE FROM public.dk_billing_refunds WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
+      delBRefund: await attempt(q, `DELETE FROM public.dk_billing_refunds WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
       moveInvToB: await attempt(
         q,
         `UPDATE public.dk_billing_invoices SET clinic_id = $1 WHERE clinic_id = $2`,

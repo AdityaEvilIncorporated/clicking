@@ -1,9 +1,4 @@
-export type AppointmentStatus =
-  | 'booked'
-  | 'checked_in'
-  | 'completed'
-  | 'cancelled'
-  | 'no_show';
+export type AppointmentStatus = 'booked' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
 
 export interface AppointmentDoctor {
   id: string;
@@ -121,13 +116,18 @@ export async function createBooking(payload: CreateBookingPayload): Promise<Appo
 }
 
 export async function checkInBooking(bookingId: string): Promise<CheckInResult> {
-  const res = await fetch(`/api/d/appointments/bookings/${encodeURIComponent(bookingId)}/check-in`, {
-    method: 'POST',
-    credentials: 'include',
-  });
+  const res = await fetch(
+    `/api/d/appointments/bookings/${encodeURIComponent(bookingId)}/check-in`,
+    {
+      method: 'POST',
+      credentials: 'include',
+    },
+  );
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(err.error === 'already_checked_in' ? 'Already checked in.' : 'Check-in failed.');
+    throw new Error(
+      err.error === 'already_checked_in' ? 'Already checked in.' : 'Check-in failed.',
+    );
   }
   return (await res.json()) as CheckInResult;
 }

@@ -294,7 +294,10 @@ export function formatTimingInstructionHi(instructions: string | null | undefine
   if (single !== null) return single;
 
   if (!/[,;]/.test(trimmed)) return null;
-  const parts = trimmed.split(/[,;]+/).map((p) => p.trim()).filter(Boolean);
+  const parts = trimmed
+    .split(/[,;]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   if (parts.length < 2) return null;
 
   const translated: string[] = [];
@@ -323,7 +326,11 @@ const FOLLOW_UP_CONDITIONS_HI: readonly [RegExp, string][] = [
 export function formatFollowUpHi(followUp: RxDraft['follow_up'] | undefined): string | null {
   if (!followUp) return null;
   const parts: string[] = [];
-  if (followUp.after_days !== null && Number.isFinite(followUp.after_days) && followUp.after_days > 0) {
+  if (
+    followUp.after_days !== null &&
+    Number.isFinite(followUp.after_days) &&
+    followUp.after_days > 0
+  ) {
     parts.push(`${followUp.after_days} दिन बाद पुनः दिखाएं`);
   }
   if (followUp.condition) {

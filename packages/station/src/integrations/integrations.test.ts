@@ -1,7 +1,4 @@
-import {
-  deriveIntegrationsKey,
-  encryptIntegrationSecrets,
-} from '@clinic-os/db/crypto';
+import { deriveIntegrationsKey, encryptIntegrationSecrets } from '@clinic-os/db/crypto';
 import { describe, expect, it } from 'vitest';
 import { TestOtpInbox } from '../auth/providers';
 import { createMemoryRealtime } from '../realtime/broker-memory';
@@ -22,12 +19,11 @@ import { createMetaCloudWhatsAppProvider, createWaMeProvider } from './whatsapp'
 
 const ENC_KEY = Buffer.alloc(32, 7).toString('base64');
 
-function fakeFetch(
-  handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
-) {
+function fakeFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const calls: Array<{ url: string; method: string; headers: Headers; body: string }> = [];
   const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const url =
+      typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const headers = new Headers(init?.headers);
     const body = typeof init?.body === 'string' ? init.body : '';
     calls.push({ url, method: init?.method ?? 'GET', headers, body });
@@ -94,7 +90,11 @@ describe('integrations catalog & validation', () => {
 describe('IntegrationRegistry resolution, caching, defaults, env overrides & mode guard', () => {
   it('resolves zero-account defaults in synthetic mode and AI Studio when key is in env', async () => {
     const registry = new IntegrationRegistry();
-    const empty: RuntimeIntegrationsSnapshot = { data_mode: 'synthetic', settings_version: 1, configs: [] };
+    const empty: RuntimeIntegrationsSnapshot = {
+      data_mode: 'synthetic',
+      settings_version: 1,
+      configs: [],
+    };
 
     const aiDefault = await registry.resolveAiProvider({}, empty);
     expect(aiDefault.meta).toMatchObject({ providerId: 'mock', source: 'default' });
@@ -170,51 +170,50 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
     const s3 = await registry.getSnapshot(loader);
     expect(loadCount).toBe(2);
 
-    const f = fakeFetch(() =>
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      chief_complaints: [],
-                      diagnosis: [],
-                      investigations: [],
-                      advice: [],
-                      prior_meds_mentioned_not_prescribed: [],
-                      follow_up: null,
-                      audio_quality: 'ok',
-                      medications: [
-                        {
-                          brand: 'Dolo 650',
-                          generic_salt: null,
-                          dose: '1 tab',
-                          frequency: 'SOS',
-                          duration: null,
-                          route: 'oral',
-                          instructions: null,
-                          source_quote: 'DOCTOR: Dolo 650 SOS.',
-                          confidence: 0.96,
-                        },
-                      ],
-                    }),
-                  },
-                ],
+    const f = fakeFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        chief_complaints: [],
+                        diagnosis: [],
+                        investigations: [],
+                        advice: [],
+                        prior_meds_mentioned_not_prescribed: [],
+                        follow_up: null,
+                        audio_quality: 'ok',
+                        medications: [
+                          {
+                            brand: 'Dolo 650',
+                            generic_salt: null,
+                            dose: '1 tab',
+                            frequency: 'SOS',
+                            duration: null,
+                            route: 'oral',
+                            instructions: null,
+                            source_quote: 'DOCTOR: Dolo 650 SOS.',
+                            confidence: 0.96,
+                          },
+                        ],
+                      }),
+                    },
+                  ],
+                },
               },
-            },
-          ],
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      ),
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
     );
 
-    const resolved = await registry.resolveAiProvider(
-      { CLINIC_DB_ENCRYPTION_KEY: ENC_KEY },
-      s3,
-      { fetch: f.fetch },
-    );
+    const resolved = await registry.resolveAiProvider({ CLINIC_DB_ENCRYPTION_KEY: ENC_KEY }, s3, {
+      fetch: f.fetch,
+    });
     expect(resolved.meta).toMatchObject({ providerId: 'gemini_dev', source: 'config' });
     const draft = await resolved.provider.extract({ text: 'DOCTOR: Dolo 650 SOS.' });
     expect(draft.medications[0]?.brand).toBe('Dolo 650');
@@ -289,11 +288,9 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
       }),
     ).rejects.toBeInstanceOf(IntegrationModeError);
     await expect(
-      registry.resolveEmailOtpProvider(
-        { APP_ENV: 'development' },
-        realSnapshot,
-        { testInbox: new TestOtpInbox() },
-      ),
+      registry.resolveEmailOtpProvider({ APP_ENV: 'development' }, realSnapshot, {
+        testInbox: new TestOtpInbox(),
+      }),
     ).rejects.toBeInstanceOf(IntegrationModeError);
     await expect(
       registry.resolveEmailOtpProvider(
@@ -434,32 +431,33 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
 
 describe('connection test probes and email/whatsapp adapters', () => {
   it('tests AI Studio, Upstash, Meta Cloud, Brevo, and ZeptoMail via mocked fetch', async () => {
-    const aiFetch = fakeFetch(() =>
-      new Response(
-        JSON.stringify({
-          candidates: [
-            {
-              content: {
-                parts: [
-                  {
-                    text: JSON.stringify({
-                      chief_complaints: [],
-                      diagnosis: [],
-                      investigations: [],
-                      advice: [],
-                      prior_meds_mentioned_not_prescribed: [],
-                      follow_up: null,
-                      audio_quality: 'ok',
-                      medications: [],
-                    }),
-                  },
-                ],
+    const aiFetch = fakeFetch(
+      () =>
+        new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        chief_complaints: [],
+                        diagnosis: [],
+                        investigations: [],
+                        advice: [],
+                        prior_meds_mentioned_not_prescribed: [],
+                        follow_up: null,
+                        audio_quality: 'ok',
+                        medications: [],
+                      }),
+                    },
+                  ],
+                },
               },
-            },
-          ],
-        }),
-        { status: 200 },
-      ),
+            ],
+          }),
+          { status: 200 },
+        ),
     );
     const aiRes = await testProviderConnection(
       'ai',
@@ -471,8 +469,8 @@ describe('connection test probes and email/whatsapp adapters', () => {
     expect(aiRes.ok).toBe(true);
     expect(aiFetch.calls[0]?.url).toContain(':generateContent');
 
-    const upstashFetch = fakeFetch(() =>
-      new Response(JSON.stringify({ result: 'PONG' }), { status: 200 }),
+    const upstashFetch = fakeFetch(
+      () => new Response(JSON.stringify({ result: 'PONG' }), { status: 200 }),
     );
     const upstashRes = await testProviderConnection(
       'realtime',
@@ -484,8 +482,8 @@ describe('connection test probes and email/whatsapp adapters', () => {
     expect(upstashRes.ok).toBe(true);
     expect(upstashRes.detail).toContain('PONG');
 
-    const waFetch = fakeFetch(() =>
-      new Response(JSON.stringify({ id: '12345', verified_name: 'Clinic' }), { status: 200 }),
+    const waFetch = fakeFetch(
+      () => new Response(JSON.stringify({ id: '12345', verified_name: 'Clinic' }), { status: 200 }),
     );
     const waRes = await testProviderConnection(
       'whatsapp',
@@ -496,8 +494,8 @@ describe('connection test probes and email/whatsapp adapters', () => {
     );
     expect(waRes.ok).toBe(true);
 
-    const brevoFetch = fakeFetch(() =>
-      new Response(JSON.stringify({ email: 'ops@example.test' }), { status: 200 }),
+    const brevoFetch = fakeFetch(
+      () => new Response(JSON.stringify({ email: 'ops@example.test' }), { status: 200 }),
     );
     const brevoRes = await testProviderConnection(
       'email',
@@ -533,7 +531,9 @@ describe('connection test probes and email/whatsapp adapters', () => {
     expect((err as Error).message).not.toContain('987654');
     expect((err as Error).message).not.toContain('secret-key');
 
-    const okFetch = fakeFetch(() => new Response('{"messages":[{"id":"wamid.1"}]}', { status: 200 }));
+    const okFetch = fakeFetch(
+      () => new Response('{"messages":[{"id":"wamid.1"}]}', { status: 200 }),
+    );
     const brevo = new BrevoEmailOtpProvider({
       apiKey: 'brevo-key',
       fromEmail: 'noreply@example.test',

@@ -11,7 +11,8 @@ export const manifest = defineManifest({
   name: 'Billing and Invoices',
   version: '0.1.0',
   tier: 'v1',
-  description: 'Itemized OPD invoices, GST breakdowns, clinic UPI QR, printable receipts, and refunds.',
+  description:
+    'Itemized OPD invoices, GST breakdowns, clinic UPI QR, printable receipts, and refunds.',
   routes: [{ path: '/billing', title: 'Billing and Invoices' }],
   sidebar: [{ label: 'Billing and Invoices', path: '/billing', icon: 'receipt' }],
   slots: [],
@@ -28,7 +29,10 @@ export const settings = defineSettings(
       .string()
       .trim()
       .toUpperCase()
-      .refine((v) => v === '' || /^[0-9A-Z]{15}$/.test(v), 'GSTIN must be 15 alphanumeric characters')
+      .refine(
+        (v) => v === '' || /^[0-9A-Z]{15}$/.test(v),
+        'GSTIN must be 15 alphanumeric characters',
+      )
       .default(''),
     default_gst_bps: z.number().int().min(0).max(2800).default(0),
     upi_vpa: z.string().trim().max(100).default(''),

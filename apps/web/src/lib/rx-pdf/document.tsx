@@ -1,4 +1,13 @@
-import { Document, Image, Page, StyleSheet, Text, View, pdf, type TextProps } from '@react-pdf/renderer';
+import {
+  Document,
+  Image,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+  pdf,
+  type TextProps,
+} from '@react-pdf/renderer';
 import type { ReactElement } from 'react';
 import { ensurePdfDevanagariFont, splitPdfScriptRuns } from './fonts';
 import {

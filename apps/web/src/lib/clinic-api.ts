@@ -118,7 +118,11 @@ async function readJson<T>(res: Response): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-function assertOk<T extends { ok?: boolean; error?: string }>(res: Response, body: T, fallback: string): T {
+function assertOk<T extends { ok?: boolean; error?: string }>(
+  res: Response,
+  body: T,
+  fallback: string,
+): T {
   if (!res.ok || !body.ok) {
     throw new Error(body.error || fallback);
   }
@@ -171,7 +175,9 @@ export async function createPatient(payload: {
 
 export async function fetchPatientDetail(id: string): Promise<PatientDetailDto> {
   const res = await fetch(`/api/patients/${encodeURIComponent(id)}`, { credentials: 'include' });
-  const body = await readJson<(PatientDetailDto & { ok: true }) | { ok: false; error?: string }>(res);
+  const body = await readJson<(PatientDetailDto & { ok: true }) | { ok: false; error?: string }>(
+    res,
+  );
   assertOk(res, body, 'Failed to load patient chart');
   return body as PatientDetailDto;
 }
@@ -183,9 +189,11 @@ export async function addPatientToQueue(id: string): Promise<{ token_number: num
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({}),
   });
-  const body = await readJson<{ ok: boolean; error?: string; encounter?: { token_number: number } }>(
-    res,
-  );
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    encounter?: { token_number: number };
+  }>(res);
   assertOk(res, body, 'Could not add patient to queue');
   return body.encounter ?? { token_number: 1 };
 }
@@ -242,7 +250,9 @@ export async function saveSettings(payload: {
   return body.settings;
 }
 
-export async function uploadSignatureFile(file: File): Promise<{ key: string; signature_url: string }> {
+export async function uploadSignatureFile(
+  file: File,
+): Promise<{ key: string; signature_url: string }> {
   const form = new FormData();
   form.set('file', file);
   const res = await fetch('/api/settings/signature', {

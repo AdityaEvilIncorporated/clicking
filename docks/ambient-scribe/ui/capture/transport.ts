@@ -18,7 +18,12 @@ export type FinishOutcome =
   | { ok: false; retry: false; status: number; code: string; missing?: number[] };
 
 export interface ScribeTransport {
-  putChunk(encounterId: string, sessionId: string, seq: number, bytes: Uint8Array): Promise<UploadOutcome>;
+  putChunk(
+    encounterId: string,
+    sessionId: string,
+    seq: number,
+    bytes: Uint8Array,
+  ): Promise<UploadOutcome>;
   finish(encounterId: string, sessionId: string, seqs: readonly number[]): Promise<FinishOutcome>;
   discard(encounterId: string, sessionId: string): Promise<boolean>;
   /**
@@ -43,7 +48,8 @@ async function codeOf(res: Response): Promise<{ code: string; missing?: number[]
   }
 }
 
-const retryable = (status: number) => status === 0 || status === 408 || status === 429 || status >= 500;
+const retryable = (status: number) =>
+  status === 0 || status === 408 || status === 429 || status >= 500;
 
 export function createFetchTransport(
   opts: { base?: string; fetch?: FetchLike; timeoutMs?: number } = {},
@@ -52,11 +58,19 @@ export function createFetchTransport(
   const f: FetchLike = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeoutMs = opts.timeoutMs ?? 30_000;
 
-  const call = async (path: string, init: RequestInit, timeout = timeoutMs): Promise<Response | null> => {
+  const call = async (
+    path: string,
+    init: RequestInit,
+    timeout = timeoutMs,
+  ): Promise<Response | null> => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeout);
     try {
-      return await f(`${base}${path}`, { ...init, signal: ctrl.signal, credentials: 'same-origin' });
+      return await f(`${base}${path}`, {
+        ...init,
+        signal: ctrl.signal,
+        credentials: 'same-origin',
+      });
     } catch {
       return null; // offline, DNS, abort: retry later
     } finally {
@@ -111,7 +125,9 @@ export function createFetchTransport(
     },
 
     async keepalive(encounterId, sessionId) {
-      const res = await call(`/encounters/${encounterId}/sessions/${sessionId}/keepalive`, { method: 'POST' });
+      const res = await call(`/encounters/${encounterId}/sessions/${sessionId}/keepalive`, {
+        method: 'POST',
+      });
       if (!res) return 'later';
       await res.body?.cancel();
       if (res.ok) return 'ok';
@@ -119,7 +135,9 @@ export function createFetchTransport(
     },
 
     async discard(encounterId, sessionId) {
-      const res = await call(`/encounters/${encounterId}/sessions/${sessionId}`, { method: 'DELETE' });
+      const res = await call(`/encounters/${encounterId}/sessions/${sessionId}`, {
+        method: 'DELETE',
+      });
       if (!res) return false;
       await res.body?.cancel();
       return res.ok || res.status === 404;

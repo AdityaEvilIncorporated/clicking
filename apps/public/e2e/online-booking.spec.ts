@@ -24,7 +24,12 @@ test('C5 online booking: 3-tap Date → Time Slot → WhatsApp flow and Privacy 
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
-          clinic: { name: 'Arogya Care Clinic', slug: 'arogya-care-clinic', city: 'Pune', state: 'MH' },
+          clinic: {
+            name: 'Arogya Care Clinic',
+            slug: 'arogya-care-clinic',
+            city: 'Pune',
+            state: 'MH',
+          },
           doctors: [
             {
               id: '00000000-0000-4000-8000-000000000d01',

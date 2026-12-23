@@ -57,7 +57,10 @@ export const SyntheticAudioManifestEntrySchema = z.strictObject({
   audioFile: z.string().min(1),
   expectedFile: z.string().min(1),
   scriptSha256: z.string().regex(/^[0-9a-f]{64}$/),
-  audioSha256: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+  audioSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable(),
   audioBytes: z.number().int().nonnegative().nullable(),
   durationSeconds: z.number().positive().nullable(),
   ttsStatus: TtsStatusSchema,

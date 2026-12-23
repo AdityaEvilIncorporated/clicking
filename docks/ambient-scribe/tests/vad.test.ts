@@ -37,11 +37,14 @@ describe('Silero VAD v5 model (pinned, self-hosted)', () => {
   });
 
   it('runs on onnxruntime-web and calls silence silence', async () => {
-    const ort = (await import('onnxruntime-web')) as unknown as OrtLike & { env: { wasm: { numThreads: number } } };
+    const ort = (await import('onnxruntime-web')) as unknown as OrtLike & {
+      env: { wasm: { numThreads: number } };
+    };
     ort.env.wasm.numThreads = 1;
     const d = await createSileroDetector(ort, new Uint8Array(model));
     let max = 0;
-    for (let i = 0; i < 20; i += 1) max = Math.max(max, await d.process(new Float32Array(FRAME_SAMPLES)));
+    for (let i = 0; i < 20; i += 1)
+      max = Math.max(max, await d.process(new Float32Array(FRAME_SAMPLES)));
     expect(max).toBeLessThan(0.5);
     d.reset();
     await d.release();

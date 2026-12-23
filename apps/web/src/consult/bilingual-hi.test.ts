@@ -172,7 +172,11 @@ describe('formatTimingInstructionHi', () => {
 
 describe('formatFollowUpHi', () => {
   it('formats known follow-up days and conditions in pure Devanagari', () => {
-    const out = formatFollowUpHi({ after_days: 5, condition: 'if fever persists', source_quote: null });
+    const out = formatFollowUpHi({
+      after_days: 5,
+      condition: 'if fever persists',
+      source_quote: null,
+    });
     expect(out).toBe('5 दिन बाद पुनः दिखाएं · बुखार जारी रहने पर');
     expectPureHindi(out);
   });

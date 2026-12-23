@@ -35,11 +35,15 @@ const FALLBACK_TEXT: Record<FallbackReason, string> = {
   mic_denied: 'Microphone access is blocked.',
   no_mic: 'No microphone was found. Connect one, or type the prescription.',
   unsupported: 'This browser cannot record audio. Type the prescription instead.',
-  upload_timeout: 'The recording could not be uploaded within 5 minutes and was deleted. Use Quick Dictation or type the prescription.',
-  session_closed: 'This recording is no longer available. Use Quick Dictation or type the prescription.',
+  upload_timeout:
+    'The recording could not be uploaded within 5 minutes and was deleted. Use Quick Dictation or type the prescription.',
+  session_closed:
+    'This recording is no longer available. Use Quick Dictation or type the prescription.',
   no_speech: 'No speech was picked up. Use Quick Dictation or type the prescription.',
-  extraction_unavailable: 'The scribe is not available right now. The audio was deleted. Use Quick Dictation or type the prescription.',
-  extraction_failed: 'The scribe could not read this recording. The audio was deleted. Use Quick Dictation or type the prescription.',
+  extraction_unavailable:
+    'The scribe is not available right now. The audio was deleted. Use Quick Dictation or type the prescription.',
+  extraction_failed:
+    'The scribe could not read this recording. The audio was deleted. Use Quick Dictation or type the prescription.',
 };
 
 function useController(props: AmbientScribeRecorderProps): CaptureController | null {
@@ -130,7 +134,10 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
     >
       <OfflineHairlineBar offline={!state.online} pendingCount={state.pending} />
 
-      {(state.phase === 'idle' || state.phase === 'requesting' || state.phase === 'recording' || state.phase === 'paused') && (
+      {(state.phase === 'idle' ||
+        state.phase === 'requesting' ||
+        state.phase === 'recording' ||
+        state.phase === 'paused') && (
         <div className="flex items-center gap-gutter-md">
           <ScribeRecordingBar
             state={barState}
@@ -155,7 +162,11 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
       {state.wasHidden && !state.hidden && state.phase === 'recording' && (
         <p role="status" className="font-body text-body-sm text-light-on-surface-variant">
           Recording continued while this tab was in the background.{' '}
-          <button type="button" className="underline" onClick={() => controller?.dismissHiddenNotice()}>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => controller?.dismissHiddenNotice()}
+          >
             OK
           </button>
         </p>
@@ -167,11 +178,14 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
         </p>
       )}
 
-      {state.phase === 'extracting' && <ConsultExtractingSkeleton state="extracting" caption="Drafting the prescription…" />}
+      {state.phase === 'extracting' && (
+        <ConsultExtractingSkeleton state="extracting" caption="Drafting the prescription…" />
+      )}
 
       {state.phase === 'done' && (
         <p role="status" className="font-body text-body-md text-light-on-surface">
-          Draft ready: {medicines} {medicines === 1 ? 'medicine' : 'medicines'}. The audio has been deleted.
+          Draft ready: {medicines} {medicines === 1 ? 'medicine' : 'medicines'}. The audio has been
+          deleted.
         </p>
       )}
 

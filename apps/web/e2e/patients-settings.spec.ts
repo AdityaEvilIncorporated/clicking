@@ -203,7 +203,14 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
                 structured_rx: {
                   audio_quality: null,
                   chief_complaints: [],
-                  diagnosis: [{ text: 'Acute Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+                  diagnosis: [
+                    {
+                      text: 'Acute Viral Fever',
+                      certainty: 'confirmed',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
                   medications: [
                     {
                       brand: 'Dolo 650',
@@ -333,7 +340,12 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, key, size: TINY_PNG.byteLength, signature_url: savedSignatureUrl }),
+          body: JSON.stringify({
+            ok: true,
+            key,
+            size: TINY_PNG.byteLength,
+            signature_url: savedSignatureUrl,
+          }),
         });
         return;
       }
@@ -348,7 +360,11 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       }
 
       if (path === '/api/settings/staff/invite' && method === 'POST') {
-        const body = route.request().postDataJSON() as { email: string; full_name: string; role: string };
+        const body = route.request().postDataJSON() as {
+          email: string;
+          full_name: string;
+          role: string;
+        };
         invites.push({
           id: '00000000-0000-4000-8000-0000000000i1',
           email: body.email,

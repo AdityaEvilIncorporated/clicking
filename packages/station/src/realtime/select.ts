@@ -25,7 +25,12 @@ export interface CreateRealtimeBrokerOptions {
   maxPolls?: number;
 }
 
-const VALID_KINDS = new Set<RealtimeProviderKind>(['durable-object', 'upstash', 'postgres', 'memory']);
+const VALID_KINDS = new Set<RealtimeProviderKind>([
+  'durable-object',
+  'upstash',
+  'postgres',
+  'memory',
+]);
 
 /**
  * Picks the realtime backend according to D-022 (Durable Objects winner on Workers) and D-031
@@ -37,7 +42,9 @@ export function selectRealtimeKind(
 ): RealtimeProviderKind {
   if (env.REALTIME_PROVIDER) {
     if (!VALID_KINDS.has(env.REALTIME_PROVIDER as RealtimeProviderKind)) {
-      throw new RealtimeError('REALTIME_PROVIDER must be durable-object, upstash, postgres, or memory');
+      throw new RealtimeError(
+        'REALTIME_PROVIDER must be durable-object, upstash, postgres, or memory',
+      );
     }
     return env.REALTIME_PROVIDER as RealtimeProviderKind;
   }

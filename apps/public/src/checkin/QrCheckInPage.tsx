@@ -299,11 +299,12 @@ export function QrCheckInPage({
         </main>
       ) : (
         <main id="checkin-form" className="flex-1 p-gutter-lg flex flex-col gap-gutter-md">
-          <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 flex flex-col gap-gutter-md">
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="flex-1 flex flex-col gap-gutter-md"
+          >
             <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">
-                {copy.title}
-              </h1>
+              <h1 className="font-headline text-headline-md text-light-on-surface">{copy.title}</h1>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 {copy.subtitle}
               </p>

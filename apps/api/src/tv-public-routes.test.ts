@@ -115,7 +115,8 @@ describe('public TV board routes (T-044)', () => {
       kind: 'durable-object' as const,
       publish: realtime.publish.bind(realtime),
       subscribe: realtime.subscribe.bind(realtime),
-      streamResponse: async () => new Response('id: raw-do-leak\nevent: docks.updated\ndata: {}\n\n'),
+      streamResponse: async () =>
+        new Response('id: raw-do-leak\nevent: docks.updated\ndata: {}\n\n'),
     };
     const app = createApp({
       realtime: doLikeBroker,

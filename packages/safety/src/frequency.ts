@@ -39,7 +39,9 @@ export function sosAdminsPerDay(
   maxAdminsPerDay?: number | null,
 ): number | null {
   if (!isSosFrequency(frequency)) return adminsPerDay(frequency);
-  return typeof maxAdminsPerDay === 'number' && Number.isFinite(maxAdminsPerDay) && maxAdminsPerDay > 0
+  return typeof maxAdminsPerDay === 'number' &&
+    Number.isFinite(maxAdminsPerDay) &&
+    maxAdminsPerDay > 0
     ? maxAdminsPerDay
     : null;
 }

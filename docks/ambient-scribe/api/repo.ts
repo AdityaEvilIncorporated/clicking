@@ -20,12 +20,7 @@ import type { Context } from 'hono';
  */
 
 export type WipeReason =
-  | 'extracted'
-  | 'extraction_failed'
-  | 'discarded'
-  | 'sweeper_finished'
-  | 'sweeper_idle'
-  | 'orphan';
+  'extracted' | 'extraction_failed' | 'discarded' | 'sweeper_finished' | 'sweeper_idle' | 'orphan';
 
 export type ExtractionState = 'running' | 'done' | 'failed' | 'unavailable';
 
@@ -63,7 +58,12 @@ export interface SessionTx {
   readonly row: SessionRow | null;
   chunkSeqs(): Promise<number[]>;
   /** Upserts the chunk row and points the session at its new bundle. */
-  saveChunk(input: { seq: number; bytes: number; objectKey: string; totalBytes: number }): Promise<void>;
+  saveChunk(input: {
+    seq: number;
+    bytes: number;
+    objectKey: string;
+    totalBytes: number;
+  }): Promise<void>;
   /** Keepalive: the browser still has this session open. */
   touch(): Promise<void>;
   markFinished(): Promise<void>;
@@ -362,7 +362,10 @@ export interface MemoryAuditRow {
 }
 
 export interface MemoryScribeStore {
-  sessions: Map<string, SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }>;
+  sessions: Map<
+    string,
+    SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }
+  >;
   chunks: Map<string, Map<number, number>>;
   encounters: Set<string>;
   encounterContexts: Map<string, EncounterContext>;
@@ -431,7 +434,10 @@ export function createMemoryScribeStore(
           const prev = locks.get(sessionId) ?? Promise.resolve();
           let release: () => void = () => undefined;
           const mine = new Promise<void>((r) => (release = r));
-          locks.set(sessionId, prev.then(() => mine));
+          locks.set(
+            sessionId,
+            prev.then(() => mine),
+          );
           await prev;
           try {
             const at = new Date(store.now());
@@ -457,7 +463,9 @@ export function createMemoryScribeStore(
             const tx: SessionTx = {
               row: row ? { ...row } : null,
               chunkSeqs: () =>
-                Promise.resolve([...(store.chunks.get(sessionId)?.keys() ?? [])].sort((a, b) => a - b)),
+                Promise.resolve(
+                  [...(store.chunks.get(sessionId)?.keys() ?? [])].sort((a, b) => a - b),
+                ),
               saveChunk({ seq, bytes, objectKey, totalBytes }) {
                 const s = visible(sessionId);
                 if (!s) return Promise.reject(new Error('no session'));

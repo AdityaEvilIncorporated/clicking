@@ -55,10 +55,7 @@ describe('quick-dictate ui', () => {
 
   it('renders QuickDictateButton with accessible push-to-talk label and clamped 60s limit', async () => {
     const out = await renderNode(
-      <QuickDictateButton
-        encounterId="00000000-0000-4000-8000-0000000020a1"
-        maxSeconds={90}
-      />,
+      <QuickDictateButton encounterId="00000000-0000-4000-8000-0000000020a1" maxSeconds={90} />,
     );
     expect(out).toContain('Quick Dictate');
     expect(out).toContain('60s');

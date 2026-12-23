@@ -59,13 +59,20 @@ function makeWorkspace(opts: { empty?: boolean } = {}) {
         provider: 'mock',
         moved_to_prior_meds: 0,
         approvable_as_is: false,
-        alerts: [
-          { code: 'ALLERGY', severity: 'block', indexes: [2], allergen: 'penicillin' },
-        ],
+        alerts: [{ code: 'ALLERGY', severity: 'block', indexes: [2], allergen: 'penicillin' }],
         rx: {
           audio_quality: 'ok',
-          chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
-          diagnosis: [{ text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+          chief_complaints: [
+            { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+          ],
+          diagnosis: [
+            {
+              text: 'Acute Viral Fever',
+              certainty: 'provisional',
+              source_quote: null,
+              confidence: null,
+            },
+          ],
           medications,
           investigations: [{ name: 'CBC if fever > 5 days', source_quote: null }],
           advice: [{ text: 'Steam inhalation, stay hydrated', source_quote: null }],
@@ -200,7 +207,9 @@ function makeWorkspace(opts: { empty?: boolean } = {}) {
         structured_rx: {
           audio_quality: null,
           chief_complaints: [{ text: 'Cold', source_quote: null, confidence: null }],
-          diagnosis: [{ text: 'URTI', certainty: 'confirmed', source_quote: null, confidence: null }],
+          diagnosis: [
+            { text: 'URTI', certainty: 'confirmed', source_quote: null, confidence: null },
+          ],
           medications: [
             {
               brand: 'Dolo 650 Tab',
@@ -424,11 +433,16 @@ test.describe('Consultation Workspace A2 (T-022)', () => {
     // Approve button is blocked initially
     const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
     await expect(approveBtn).toBeDisabled();
-    await expect(page.getByText('1 missing dose · 1 unconfirmed medicine · 1 allergy alert')).toBeVisible();
+    await expect(
+      page.getByText('1 missing dose · 1 unconfirmed medicine · 1 allergy alert'),
+    ).toBeVisible();
 
     // 1. Resolve null dose via 1-tap Select dose popover
     await page.locator('[data-missing-field="dose"]').click();
-    await page.getByRole('listbox', { name: 'Dose options' }).getByRole('button', { name: '1 tablet', exact: true }).click();
+    await page
+      .getByRole('listbox', { name: 'Dose options' })
+      .getByRole('button', { name: '1 tablet', exact: true })
+      .click();
 
     // 2. Pick AMBER candidate
     await page.getByRole('button', { name: 'Azee', exact: true }).click();
@@ -438,7 +452,9 @@ test.describe('Consultation Workspace A2 (T-022)', () => {
     await page.getByRole('button', { name: 'Keep', exact: true }).click();
 
     // 4. Provide Penicillin allergy override reason
-    await page.getByLabel('Override reason for ALLERGY').fill('Patient tolerated oral amoxicillin previously');
+    await page
+      .getByLabel('Override reason for ALLERGY')
+      .fill('Patient tolerated oral amoxicillin previously');
     await page.getByRole('button', { name: 'Confirm override' }).click();
 
     // Now Approve is enabled!

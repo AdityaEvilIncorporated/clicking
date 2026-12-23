@@ -14,7 +14,10 @@ import { manifest } from '../manifest';
 const CLINIC = '00000000-0000-4000-8000-0000000000c1';
 const USER = '00000000-0000-4000-8000-0000000000u1';
 
-function buildApp(enabled: string[], role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist') {
+function buildApp(
+  enabled: string[],
+  role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist',
+) {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: CLINIC, userId: USER });

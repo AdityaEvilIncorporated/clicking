@@ -50,8 +50,7 @@ export function App({
   initialBookingMeta,
   initialBookingConfirmation,
 }: AppProps = {}) {
-  const pathname =
-    initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
+  const pathname = initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/');
   const rxMatch = RX_ROUTE_RE.exec(pathname);
 
   if (rxMatch?.[1]) {

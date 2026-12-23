@@ -143,7 +143,9 @@ export function ReceptionQueueDesk({
       setFamilyMatches([]);
       setSelectedPatient(null);
       await refreshState();
-      showToast(`Token ${state.settings.token_prefix}-${String(res.token_number).padStart(2, '0')} issued`);
+      showToast(
+        `Token ${state.settings.token_prefix}-${String(res.token_number).padStart(2, '0')} issued`,
+      );
     } finally {
       setBusy(false);
     }

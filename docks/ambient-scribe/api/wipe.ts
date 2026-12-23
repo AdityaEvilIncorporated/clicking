@@ -1,11 +1,5 @@
 import type { ObjectStorage } from '@clinic-os/station/storage';
-import {
-  AUDIO_ROOT,
-  parseAudioKey,
-  sessionOfKey,
-  sessionPrefix,
-  sweptMarkerKey,
-} from './keys';
+import { AUDIO_ROOT, parseAudioKey, sessionOfKey, sessionPrefix, sweptMarkerKey } from './keys';
 import type { SweepAudit } from './repo';
 
 /*

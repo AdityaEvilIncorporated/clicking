@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-22 02:40 IST by AGY (Wave 4 complete: T-046 #59, T-047 #58, T-048 #60 merged; PAUSED with Claude handover)
+updated: 2026-12-24 00:45 IST by HQ (T-068: repo cleanup, plan approved, build resumed)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -8,7 +8,7 @@ updated: 2026-12-22 02:40 IST by AGY (Wave 4 complete: T-046 #59, T-047 #58, T-0
 | pnpm | 10.28.0 | `packageManager`; one root `pnpm-lock.yaml` |
 | TypeScript | 6.0.3 | strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes (`packages/config/tsconfig.base.json`). Not 7.x: typescript-eslint 8.76 needs <6.1 |
 | ESLint | 10.17.0 | flat config from `packages/config/eslint`, typescript-eslint 8.76.0, rule `clinic-os/dock-isolation` |
-| Prettier | 3.10.3 | config `@clinic-os/config/prettier`; not a CI gate yet |
+| Prettier | 3.10.3 | config `@clinic-os/config/prettier`; CI gate (`pnpm format:check`) |
 | Vitest | 5.1.2 | one root run (`vitest.config.ts`), includes `tests/locked/**`. `@vitest/coverage-v8` 5.1.2 for `pnpm test:safety` (≥ 95% branches on packages/safety, CI step) |
 | Playwright | 1.63.0 (exact) | `pnpm exec playwright install --with-deps chromium` |
 | Vite / React | 8.4.4 / 19.3.1 | apps web, admin, public (static build → Cloudflare Pages) |
@@ -98,7 +98,15 @@ updated: 2026-12-22 02:40 IST by AGY (Wave 4 complete: T-046 #59, T-047 #58, T-0
 | AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
-- (none)
+Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
+- Production was never deployed. The web preview's `/api` calls do not reach the API (T-063).
+- The scheduled database backup and keep-alive workflows fail (T-064).
+- The server does not check consent before accepting voice audio (T-065).
+- The public QR check-in reveals and can change existing patient data (T-081).
+- Unhandled errors can print patient details to logs (T-080).
+- The admin authenticator check can be bypassed with a stale session (T-083).
+- Events published to the outbox have no running dispatcher (T-066).
+- The web home page is a placeholder, and the public site mentions features that are not built (T-055, T-062).
 
 ## Owner pre-launch configuration (by design, not broken)
-- **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
+- **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `archive/msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.

@@ -1,6 +1,12 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import { extractEncounter, NO_PATIENT, type ScribeDraft } from '@clinic-os/scribe';
-import { AiError, createScribeProvider, parseAiEnv, type AiEnv, type ScribeProvider } from '@clinic-os/station/ai';
+import {
+  AiError,
+  createScribeProvider,
+  parseAiEnv,
+  type AiEnv,
+  type ScribeProvider,
+} from '@clinic-os/station/ai';
 import { IntegrationModeError } from '@clinic-os/station/integrations';
 import type { ScribeRepo } from './repo';
 
@@ -134,7 +140,8 @@ export function createStubExtractor(env: AiEnv = {}): ScribeExtractor {
       const provider = createScribeProvider({ AI_MODE: 'mock' });
       const audio = concat(input.chunks);
       try {
-        if (provider.extractFromAudio) return await provider.extractFromAudio(audio, CHUNK_MIME_TYPE);
+        if (provider.extractFromAudio)
+          return await provider.extractFromAudio(audio, CHUNK_MIME_TYPE);
         return await provider.extract(await provider.transcribe(audio, CHUNK_MIME_TYPE));
       } finally {
         audio.fill(0);

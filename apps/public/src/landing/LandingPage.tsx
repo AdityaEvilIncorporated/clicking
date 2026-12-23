@@ -1,12 +1,4 @@
-import {
-  FileCheck2,
-  MessageCircle,
-  Mic,
-  RotateCcw,
-  Server,
-  ShieldCheck,
-  X,
-} from 'lucide-react';
+import { FileCheck2, MessageCircle, Mic, RotateCcw, Server, ShieldCheck, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   buildWhatsAppDemoHref,
@@ -333,7 +325,11 @@ export function LandingPage() {
         </section>
 
         {/* Privacy Strip */}
-        <section id="privacy" aria-label="Privacy commitments" className="flex flex-col gap-gutter-md">
+        <section
+          id="privacy"
+          aria-label="Privacy commitments"
+          className="flex flex-col gap-gutter-md"
+        >
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
             <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs shadow-card">
               <ShieldCheck className="w-5 h-5 text-light-primary" aria-hidden="true" />
@@ -409,7 +405,10 @@ export function LandingPage() {
       <footer className="border-t border-light-outline-variant bg-light-surface">
         <div className="max-w-6xl mx-auto px-gutter-lg sm:px-gutter-xl py-gutter-lg flex flex-wrap items-center justify-between gap-gutter-sm text-body-sm text-light-on-surface-variant">
           <span>Clinic OS · Synthetic demo data only · No patient data stored</span>
-          <a href="/p/privacy/arogya-care" className="font-label text-label-sm text-light-primary hover:underline">
+          <a
+            href="/p/privacy/arogya-care"
+            className="font-label text-label-sm text-light-primary hover:underline"
+          >
             Patient Privacy Notice
           </a>
         </div>

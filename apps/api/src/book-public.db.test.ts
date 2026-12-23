@@ -95,7 +95,8 @@ describe('Public online booking DB integration (T-046)', () => {
     };
     expect(infoBody.ok).toBe(true);
     expect(infoBody.slots.length).toBeGreaterThan(0);
-    const picked = infoBody.slots.find((slot) => slot.slotDate !== infoBody.days[0]) ?? infoBody.slots[0];
+    const picked =
+      infoBody.slots.find((slot) => slot.slotDate !== infoBody.days[0]) ?? infoBody.slots[0];
     expect(picked).toBeDefined();
     expect(JSON.stringify(infoBody)).not.toContain('phone');
     expect(JSON.stringify(infoBody)).not.toContain('allergies');
@@ -138,7 +139,9 @@ describe('Public online booking DB integration (T-046)', () => {
     ).toBe(false);
 
     // Zero-PII audit log written
-    const [audit] = await s.patient<{ action: string; actor_user_id: string | null; metadata: Record<string, unknown> }[]>`
+    const [audit] = await s.patient<
+      { action: string; actor_user_id: string | null; metadata: Record<string, unknown> }[]
+    >`
       SELECT action, actor_user_id, metadata
         FROM audit_logs
        WHERE clinic_id = ${w.a.clinicId} AND entity_id = ${firstBody.bookingId}`;

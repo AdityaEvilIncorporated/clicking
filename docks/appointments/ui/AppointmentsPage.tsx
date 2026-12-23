@@ -102,7 +102,11 @@ export default function AppointmentsPage() {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'error'; text: string; whatsappUrl?: string } | null>(null);
+  const [feedback, setFeedback] = useState<{
+    kind: 'ok' | 'error';
+    text: string;
+    whatsappUrl?: string;
+  } | null>(null);
 
   const loadSchedule = useCallback(async () => {
     setLoading(true);
@@ -214,10 +218,7 @@ export default function AppointmentsPage() {
     }
   }
 
-  async function handleStatusUpdate(
-    bookingId: string,
-    status: 'cancelled' | 'no_show',
-  ) {
+  async function handleStatusUpdate(bookingId: string, status: 'cancelled' | 'no_show') {
     setBusyBookingId(bookingId);
     setFeedback(null);
     try {
@@ -370,7 +371,10 @@ export default function AppointmentsPage() {
                       const key = `${slot.slotDate}-${slot.slotTime}-${slot.doctorId ?? 'any'}`;
                       if (!booking) {
                         return (
-                          <div key={key} className="p-gutter-md flex items-center justify-between gap-gutter-md">
+                          <div
+                            key={key}
+                            className="p-gutter-md flex items-center justify-between gap-gutter-md"
+                          >
                             <div className="flex items-center gap-gutter-lg">
                               <span className="font-mono text-mono-sm text-light-on-surface-variant w-20 shrink-0">
                                 {slot.slotTimeLabel}
@@ -381,7 +385,9 @@ export default function AppointmentsPage() {
                             </div>
                             <button
                               type="button"
-                              onClick={() => pickAvailableSlot(slot.slotDate, slot.slotTime, slot.doctorId)}
+                              onClick={() =>
+                                pickAvailableSlot(slot.slotDate, slot.slotTime, slot.doctorId)
+                              }
                               className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary hover:underline"
                             >
                               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -394,7 +400,10 @@ export default function AppointmentsPage() {
                       const pill = statusPill(booking.status);
                       const busy = busyBookingId === booking.id;
                       return (
-                        <div key={key} className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+                        <div
+                          key={key}
+                          className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md"
+                        >
                           <div className="flex items-center gap-gutter-lg min-w-0">
                             <span className="font-mono text-mono-sm text-light-on-surface-variant w-20 shrink-0">
                               {slot.slotTimeLabel}
@@ -466,7 +475,10 @@ export default function AppointmentsPage() {
         <aside className="bg-light-surface p-gutter-xl flex flex-col gap-gutter-lg">
           <h2 className="font-headline text-headline-md text-light-on-surface">New Appointment</h2>
 
-          <form onSubmit={(e) => void handleCreateBooking(e)} className="flex-1 flex flex-col gap-gutter-md">
+          <form
+            onSubmit={(e) => void handleCreateBooking(e)}
+            className="flex-1 flex flex-col gap-gutter-md"
+          >
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-sm text-light-on-surface-variant">
                 Patient Name
@@ -516,7 +528,9 @@ export default function AppointmentsPage() {
 
             {doctors.length > 0 && (
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Doctor</span>
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Doctor
+                </span>
                 <select
                   value={drawerDoctorId}
                   onChange={(e) => setDrawerDoctorId(e.target.value)}

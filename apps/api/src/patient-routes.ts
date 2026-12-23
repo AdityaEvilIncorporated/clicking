@@ -2,7 +2,14 @@
 // Every query runs inside clinicDb.withClinic(clinic, ...) so Postgres RLS enforces strict clinic
 // isolation on both the shared patient DB and BYO patient DBs. No PII is ever logged.
 import { ClinicDbError } from '@clinic-os/db/router';
-import { auditLogs, consents, encounters, eventOutbox, patients, prescriptions } from '@clinic-os/db/schema';
+import {
+  auditLogs,
+  consents,
+  encounters,
+  eventOutbox,
+  patients,
+  prescriptions,
+} from '@clinic-os/db/schema';
 import {
   AbhaNumberSchema,
   AllergySchema,
@@ -95,7 +102,9 @@ export interface PatientSummaryDto {
   family_count: number;
 }
 
-export function registerPatientRoutes<E extends { Variables: AuthRouteVariables }>(app: Hono<E>): void {
+export function registerPatientRoutes<E extends { Variables: AuthRouteVariables }>(
+  app: Hono<E>,
+): void {
   const r = app as unknown as Hono<{ Variables: AuthRouteVariables }>;
 
   r.get('/api/patients', async (c) => {
@@ -236,7 +245,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           tx
             .select()
             .from(encounters)
-            .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.patient_id, patient.id)))
+            .where(
+              and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.patient_id, patient.id)),
+            )
             .orderBy(desc(encounters.created_at)),
         ]);
 
@@ -363,7 +374,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           tx
             .select()
             .from(encounters)
-            .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.patient_id, patient.id)))
+            .where(
+              and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.patient_id, patient.id)),
+            )
             .orderBy(desc(encounters.created_at)),
         ]);
 

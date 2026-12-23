@@ -95,9 +95,7 @@ export async function updateReminderItem(
   return body.item;
 }
 
-export async function fetchClinicPatients(
-  fetcher?: typeof fetch,
-): Promise<ClinicPatientOption[]> {
+export async function fetchClinicPatients(fetcher?: typeof fetch): Promise<ClinicPatientOption[]> {
   const doFetch = fetcher ?? globalThis.fetch;
   const res = await doFetch('/api/patients?limit=50', {
     method: 'GET',

@@ -109,7 +109,9 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
 
     // Clinic A cannot view, queue, export, or delete Clinic B's patient
     expect((await ownerA.call(`/api/patients/${w.b.patientId}`)).status).toBe(404);
-    expect((await ownerA.call(`/api/patients/${w.b.patientId}/queue`, { body: {} })).status).toBe(404);
+    expect((await ownerA.call(`/api/patients/${w.b.patientId}/queue`, { body: {} })).status).toBe(
+      404,
+    );
     expect((await ownerA.call(`/api/patients/${w.b.patientId}/export`)).status).toBe(404);
     expect((await ownerA.call(`/api/patients/${w.b.patientId}`, { method: 'DELETE' })).status).toBe(
       404,

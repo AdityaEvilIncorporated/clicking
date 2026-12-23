@@ -36,6 +36,9 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      - name: Formatting
+        run: pnpm format:check
+
       - name: Typecheck
         run: pnpm typecheck
 

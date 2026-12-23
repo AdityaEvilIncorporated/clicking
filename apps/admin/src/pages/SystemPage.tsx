@@ -84,7 +84,9 @@ interface CardDraft {
   secrets: Record<string, string>;
 }
 
-function buildInitialDrafts(data: AdminIntegrationsResponse): Record<AdminIntegrationKind, CardDraft> {
+function buildInitialDrafts(
+  data: AdminIntegrationsResponse,
+): Record<AdminIntegrationKind, CardDraft> {
   const out = {} as Record<AdminIntegrationKind, CardDraft>;
   for (const kind of KIND_ORDER) {
     const existing = data.configs.find((c) => c.kind === kind);
@@ -102,8 +104,7 @@ function buildInitialDrafts(data: AdminIntegrationsResponse): Record<AdminIntegr
         if (f.secret) continue;
         const savedVal =
           existing?.provider_id === initialProviderId ? existing.settings[f.name] : undefined;
-        settings[f.name] =
-          typeof savedVal === 'string' ? savedVal : (f.defaultValue ?? '');
+        settings[f.name] = typeof savedVal === 'string' ? savedVal : (f.defaultValue ?? '');
       }
     }
     out[kind] = { providerId: initialProviderId, settings, secrets: {} };
@@ -121,7 +122,9 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
   const [error, setError] = useState<string | null>(null);
   const [confirmReal, setConfirmReal] = useState(false);
   const [modeBusy, setModeBusy] = useState(false);
-  const [cardBusy, setCardBusy] = useState<Partial<Record<AdminIntegrationKind, 'test' | 'save' | 'disable'>>>({});
+  const [cardBusy, setCardBusy] = useState<
+    Partial<Record<AdminIntegrationKind, 'test' | 'save' | 'disable'>>
+  >({});
   const [cardFeedback, setCardFeedback] = useState<
     Partial<Record<AdminIntegrationKind, { ok: boolean; message: string }>>
   >({});
@@ -176,7 +179,16 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
     if (tab === 'drug' && !drugsAttempted && !drugsLoading) {
       void loadDrugs(drugQuery, drugSchedule, drugPage);
     }
-  }, [tab, aiOpsAttempted, aiOpsLoading, drugsAttempted, drugsLoading, drugQuery, drugSchedule, drugPage]);
+  }, [
+    tab,
+    aiOpsAttempted,
+    aiOpsLoading,
+    drugsAttempted,
+    drugsLoading,
+    drugQuery,
+    drugSchedule,
+    drugPage,
+  ]);
 
   async function refresh(preserveDrafts = false) {
     if (!preserveDrafts) setLoading(true);
@@ -594,7 +606,10 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
                                     className="font-label text-label-sm text-light-on-surface flex items-center gap-gutter-xs"
                                   >
                                     {field.secret && (
-                                      <Lock className="w-3.5 h-3.5 text-light-outline" aria-hidden="true" />
+                                      <Lock
+                                        className="w-3.5 h-3.5 text-light-outline"
+                                        aria-hidden="true"
+                                      />
                                     )}
                                     <span>{field.label}</span>
                                   </label>
@@ -800,7 +815,8 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
                       Scribe Eval Gate Runs
                     </h2>
                     <p className="font-body text-body-sm text-light-on-surface-variant">
-                      Metrics only — zero transcripts, audio, PII, or secrets are stored or returned.
+                      Metrics only — zero transcripts, audio, PII, or secrets are stored or
+                      returned.
                     </p>
                   </div>
                   <button
@@ -858,7 +874,9 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
                             <td
                               className={cn(
                                 'py-gutter-sm px-gutter-md text-right font-mono text-mono-sm',
-                                run.hallucinated_rows === 0 ? 'text-safety-green' : 'text-safety-red',
+                                run.hallucinated_rows === 0
+                                  ? 'text-safety-green'
+                                  : 'text-safety-red',
                               )}
                             >
                               {run.hallucinated_rows}
@@ -1024,7 +1042,8 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
                                 <p className="text-light-on-surface-variant">{drug.generic_salt}</p>
                               </td>
                               <td className="py-gutter-md px-gutter-md text-light-on-surface-variant">
-                                {[drug.strength, drug.dosage_form].filter(Boolean).join(' · ') || '—'}
+                                {[drug.strength, drug.dosage_form].filter(Boolean).join(' · ') ||
+                                  '—'}
                               </td>
                               <td className="py-gutter-md px-gutter-md">
                                 <span
@@ -1056,8 +1075,8 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
 
                     <div className="px-gutter-lg py-gutter-sm border-t border-light-outline-variant flex items-center justify-between font-body text-body-sm text-light-on-surface-variant tabular-nums">
                       <span>
-                        Page {drugs.page} of {drugs.total_pages} · {drugs.total.toLocaleString('en-IN')}{' '}
-                        matching
+                        Page {drugs.page} of {drugs.total_pages} ·{' '}
+                        {drugs.total.toLocaleString('en-IN')} matching
                       </span>
                       <div className="flex items-center gap-gutter-xs">
                         <button

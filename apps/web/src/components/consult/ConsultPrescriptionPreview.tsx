@@ -124,8 +124,7 @@ function formatTimingForLang(instructions: string | null, lang: PreviewLanguage)
 function formatDurationForLang(duration: Duration, lang: PreviewLanguage): string {
   if (lang === 'en') return formatDurationLong(duration);
   if (duration === 'CONTINUE') return 'लगातार जारी रखें';
-  const unitHi =
-    duration.unit === 'days' ? 'दिन' : duration.unit === 'weeks' ? 'सप्ताह' : 'महीने';
+  const unitHi = duration.unit === 'days' ? 'दिन' : duration.unit === 'weeks' ? 'सप्ताह' : 'महीने';
   return `${duration.value} ${unitHi}`;
 }
 
@@ -234,7 +233,11 @@ export function ConsultPrescriptionPreview({
     >
       {/* Top quiet tab switcher + 1-language dropdown */}
       <div className="max-w-xl w-full mx-auto flex items-center justify-between gap-gutter-md">
-        <div role="tablist" aria-label="Right pane view" className="flex items-center gap-gutter-lg">
+        <div
+          role="tablist"
+          aria-label="Right pane view"
+          className="flex items-center gap-gutter-lg"
+        >
           <button
             type="button"
             role="tab"
@@ -476,7 +479,9 @@ export function ConsultPrescriptionPreview({
                           {i + 1}. {m.brand ?? m.generic_salt}
                         </span>
                         <span className="text-light-on-surface-variant tabular-nums shrink-0">
-                          {[m.frequency, formatDurationLong(m.duration)].filter(Boolean).join(' · ')}
+                          {[m.frequency, formatDurationLong(m.duration)]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </span>
                       </li>
                     ))}

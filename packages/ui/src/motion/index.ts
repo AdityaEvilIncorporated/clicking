@@ -32,11 +32,7 @@ export { AppBootLoader, type AppBootLoaderProps } from './AppBootLoader';
 
 export { QueueSkeleton, type QueueSkeletonProps } from './QueueSkeleton';
 
-export {
-  TableSkeleton,
-  type TableSkeletonColumn,
-  type TableSkeletonProps,
-} from './TableSkeleton';
+export { TableSkeleton, type TableSkeletonColumn, type TableSkeletonProps } from './TableSkeleton';
 
 export { AdminKpiSkeleton, type AdminKpiSkeletonProps } from './AdminKpiSkeleton';
 

@@ -484,9 +484,7 @@ export function DocksPlanPage({
                                 : 'text-light-on-surface hover:bg-light-surface-container',
                             )}
                           >
-                            {dock.has_open_request
-                              ? 'Request Sent'
-                              : 'Request Permanent Access'}
+                            {dock.has_open_request ? 'Request Sent' : 'Request Permanent Access'}
                           </button>
                         </div>
                       );
@@ -596,7 +594,10 @@ export function DocksPlanPage({
           >
             <div className="flex flex-col gap-gutter-lg">
               <div className="flex items-center justify-between">
-                <h2 id="req-drawer-title" className="font-headline text-headline-md text-light-on-surface">
+                <h2
+                  id="req-drawer-title"
+                  className="font-headline text-headline-md text-light-on-surface"
+                >
                   {drawerCustomMode
                     ? 'Request Custom Feature'
                     : `Request ${selectedDock?.name ?? 'Feature'}`}

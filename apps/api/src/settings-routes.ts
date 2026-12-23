@@ -76,12 +76,7 @@ const InviteStaffSchema = z
 
 class DbNotConfiguredError extends Error {}
 
-function fail(
-  c: C,
-  status: 400 | 401 | 403 | 404 | 409 | 413 | 503,
-  code: string,
-  error: string,
-) {
+function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 413 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 
@@ -294,7 +289,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           input.clinic ? 'clinic' : null,
           input.practice_type !== undefined || input.phone !== undefined ? 'contact' : null,
           input.letterhead ? 'letterhead' : null,
-          input.owner_doctor_profile !== undefined || input.doctor_full_name ? 'doctor_profile' : null,
+          input.owner_doctor_profile !== undefined || input.doctor_full_name
+            ? 'doctor_profile'
+            : null,
         ].filter((x): x is string => x !== null);
 
         await tx.insert(auditLogs).values({
@@ -527,7 +524,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const actionFilter = (c.req.query('action') ?? '').trim();
       const entityTypeFilter = (c.req.query('entity_type') ?? '').trim();
       const limitRaw = Number(c.req.query('limit') ?? '50');
-      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 50;
+      const limit = Number.isFinite(limitRaw)
+        ? Math.max(1, Math.min(100, Math.floor(limitRaw)))
+        : 50;
 
       const rows = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const conditions = [eq(auditLogs.clinic_id, ctx.clinicId)];

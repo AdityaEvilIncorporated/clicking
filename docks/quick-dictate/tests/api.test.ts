@@ -96,7 +96,12 @@ const DICTATED_RAW_DRAFT: RxDraft = {
 const APPROVED_PRIOR_RX: RxDraft = {
   chief_complaints: [{ text: 'Hypertension follow-up', source_quote: null, confidence: null }],
   diagnosis: [
-    { text: 'Essential hypertension', certainty: 'confirmed', source_quote: 'BP high hai', confidence: 0.9 },
+    {
+      text: 'Essential hypertension',
+      certainty: 'confirmed',
+      source_quote: 'BP high hai',
+      confidence: 0.9,
+    },
   ],
   investigations: [{ name: 'Serum Creatinine', source_quote: 'Creatinine karwa lo' }],
   advice: [{ text: 'Low salt diet', source_quote: 'Namak kam khayein' }],
@@ -129,14 +134,16 @@ const APPROVED_PRIOR_RX: RxDraft = {
   ],
 };
 
-function makeHarness(opts: {
-  enabled?: string[];
-  provider?: ScribeProvider;
-  useDefaultProvider?: boolean;
-  resolveAiProvider?: DockVariables['resolveAiProvider'];
-  store?: MemoryQuickDictateStore;
-  now?: () => number;
-} = {}) {
+function makeHarness(
+  opts: {
+    enabled?: string[];
+    provider?: ScribeProvider;
+    useDefaultProvider?: boolean;
+    resolveAiProvider?: DockVariables['resolveAiProvider'];
+    store?: MemoryQuickDictateStore;
+    now?: () => number;
+  } = {},
+) {
   let clock = 1_766_300_000_000;
   const now = opts.now ?? (() => clock);
   const store =
@@ -184,7 +191,10 @@ function makeHarness(opts: {
   });
   app.route(
     `/api/d/${manifest.id}`,
-    createDockRouter(dockApi, createStaticEntitlements({ enabled: opts.enabled ?? ['quick-dictate'] })),
+    createDockRouter(
+      dockApi,
+      createStaticEntitlements({ enabled: opts.enabled ?? ['quick-dictate'] }),
+    ),
   );
 
   return {
@@ -226,17 +236,14 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     expect(resQuery.status).toBe(400);
     expect(await resQuery.json()).toEqual({ error: 'clip_too_long' });
 
-    const resHeader = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate`,
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'audio/webm',
-          'x-clip-duration-ms': String(MAX_CLIP_MS + 5000),
-        },
-        body: new Uint8Array([1, 2, 3, 4]),
+    const resHeader = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'audio/webm',
+        'x-clip-duration-ms': String(MAX_CLIP_MS + 5000),
       },
-    );
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
     expect(resHeader.status).toBe(400);
     expect(await resHeader.json()).toEqual({ error: 'clip_too_long' });
   });
@@ -351,7 +358,9 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { draft: ScribeDraft };
-    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(true);
+    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(
+      true,
+    );
     expect(body.draft.approvable_as_is).toBe(false);
   });
 
@@ -448,7 +457,12 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
 
     expect(res.status).toBe(200);
     expect(resolveAiProvider).toHaveBeenCalledTimes(1);
-    const body = (await res.json()) as { ok: boolean; clipId: string; draft: ScribeDraft; wipedAt: string };
+    const body = (await res.json()) as {
+      ok: boolean;
+      clipId: string;
+      draft: ScribeDraft;
+      wipedAt: string;
+    };
     expect(body.ok).toBe(true);
     expect(body.draft.provider).toBe('station-resolved');
     expect(body.draft.rx.medications[0]?.brand).toBe('Dolo 650');
@@ -517,7 +531,10 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     const errors: (() => Promise<DockAiProvider>)[] = [
       async () =>
         (
-          await registry.resolveAiProvider({}, await registry.getSnapshot(() => Promise.reject(new Error('cached'))))
+          await registry.resolveAiProvider(
+            {},
+            await registry.getSnapshot(() => Promise.reject(new Error('cached'))),
+          )
         ).provider,
       () => Promise.reject(new IntegrationModeError('synthetic provider refused in real mode')),
       () => Promise.reject(new IntegrationConfigError('unknown AI provider')),
@@ -562,7 +579,9 @@ describe('mergeDictatedDraft', () => {
   it('merges dictated meds, complaints, and advice without wiping manual doctor edits', () => {
     const manualDraft: RxDraft = {
       chief_complaints: [{ text: 'Body ache', source_quote: null, confidence: null }],
-      diagnosis: [{ text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        { text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       investigations: [{ name: 'CBC', source_quote: null }],
       advice: [{ text: 'Rest for 2 days', source_quote: null }],
       prior_meds_mentioned_not_prescribed: [],
@@ -661,10 +680,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
       approvedAt: '2026-12-10T10:00:00.000Z',
     });
 
-    const res = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`,
-      { method: 'POST' },
-    );
+    const res = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`, {
+      method: 'POST',
+    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       ok: boolean;
@@ -715,10 +733,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
       approvedAt: null,
     });
 
-    const res = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`,
-      { method: 'POST' },
-    );
+    const res = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`, {
+      method: 'POST',
+    });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'no_prior_approved_rx' });
   });
@@ -728,7 +745,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
     expect(result.auto_approved).toBe(false);
     expect(result.status).toBe('draft');
     expect(result.needs_confirm).toEqual([0, 1]);
-    expect(APPROVED_PRIOR_RX.medications[0]?.source_quote).toBe('Telma 40 roz subah ek goli 30 din');
+    expect(APPROVED_PRIOR_RX.medications[0]?.source_quote).toBe(
+      'Telma 40 roz subah ek goli 30 din',
+    );
     expect(result.draft.medications[0]?.source_quote).toBeNull();
   });
 });

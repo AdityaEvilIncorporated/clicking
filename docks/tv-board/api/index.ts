@@ -8,11 +8,7 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
-import {
-  CreateDeviceInputSchema,
-  UpdateDeviceInputSchema,
-  generateDeviceCode,
-} from './schemas';
+import { CreateDeviceInputSchema, UpdateDeviceInputSchema, generateDeviceCode } from './schemas';
 
 interface DeviceRow {
   [key: string]: unknown;
@@ -82,27 +78,31 @@ export const api = defineDockApi(manifest, (r) => {
     });
   });
 
-  r.post('/devices', requireRole(...MANAGE_ROLES), checkMeter(manifest, 'tv_displays'), async (c) => {
-    const ctx = c.get('clinic');
-    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+  r.post(
+    '/devices',
+    requireRole(...MANAGE_ROLES),
+    checkMeter(manifest, 'tv_displays'),
+    async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-    const raw: unknown = await c.req.json().catch(() => null);
-    const parsed = CreateDeviceInputSchema.safeParse(raw);
-    if (!parsed.success) {
-      return c.json({ ok: false, error: 'invalid_body' }, 400);
-    }
+      const raw: unknown = await c.req.json().catch(() => null);
+      const parsed = CreateDeviceInputSchema.safeParse(raw);
+      if (!parsed.success) {
+        return c.json({ ok: false, error: 'invalid_body' }, 400);
+      }
 
-    const defaults = settings.parse({});
-    const deviceCode = generateDeviceCode(ctx.clinicId);
-    const cabinLabel = parsed.data.cabinLabel ?? defaults.default_cabin_label;
-    const clinicName = parsed.data.clinicName ?? 'Clinic';
-    const clinicSlug = parsed.data.clinicSlug ?? null;
-    const doctorDisplay = parsed.data.doctorDisplay ?? null;
-    const showPatientName = parsed.data.showPatientName ?? defaults.default_show_patient_name;
-    const showQrFooter = parsed.data.showQrFooter ?? defaults.default_show_qr_footer;
+      const defaults = settings.parse({});
+      const deviceCode = generateDeviceCode(ctx.clinicId);
+      const cabinLabel = parsed.data.cabinLabel ?? defaults.default_cabin_label;
+      const clinicName = parsed.data.clinicName ?? 'Clinic';
+      const clinicSlug = parsed.data.clinicSlug ?? null;
+      const doctorDisplay = parsed.data.doctorDisplay ?? null;
+      const showPatientName = parsed.data.showPatientName ?? defaults.default_show_patient_name;
+      const showQrFooter = parsed.data.showQrFooter ?? defaults.default_show_qr_footer;
 
-    const created = await clinicTx(c, async (tx) => {
-      const rows = await tx.execute<DeviceRow>(sql`
+      const created = await clinicTx(c, async (tx) => {
+        const rows = await tx.execute<DeviceRow>(sql`
         INSERT INTO dk_tv_board_devices (
           clinic_id,
           device_code,
@@ -139,10 +139,10 @@ export const api = defineDockApi(manifest, (r) => {
                   last_seen_at::text AS last_seen_at,
                   created_at::text AS created_at
       `);
-      const row = rows[0];
-      if (!row) throw new Error('Failed to create TV device');
+        const row = rows[0];
+        if (!row) throw new Error('Failed to create TV device');
 
-      await tx.execute(sql`
+        await tx.execute(sql`
         INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
         VALUES (
           ${ctx.clinicId}::uuid,
@@ -157,11 +157,12 @@ export const api = defineDockApi(manifest, (r) => {
         )
       `);
 
-      return row;
-    });
+        return row;
+      });
 
-    return c.json({ ok: true, device: serializeDevice(created) }, 201);
-  });
+      return c.json({ ok: true, device: serializeDevice(created) }, 201);
+    },
+  );
 
   r.patch('/devices/:id', requireRole(...MANAGE_ROLES), async (c) => {
     const ctx = c.get('clinic');

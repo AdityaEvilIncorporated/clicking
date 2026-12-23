@@ -27,7 +27,9 @@ describe('specialty-packs api', () => {
   });
 
   it('is 401 without a signed-in clinic', async () => {
-    expect((await appWith(['specialty-packs'], false).request('/api/d/specialty-packs')).status).toBe(401);
+    expect(
+      (await appWith(['specialty-packs'], false).request('/api/d/specialty-packs')).status,
+    ).toBe(401);
   });
 
   it('answers when the dock is enabled', async () => {

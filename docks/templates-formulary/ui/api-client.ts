@@ -88,10 +88,7 @@ export async function updateTemplate(
   return data.template;
 }
 
-export async function cloneTemplate(
-  id: string,
-  fetcher?: typeof fetch,
-): Promise<TemplateRecord> {
+export async function cloneTemplate(id: string, fetcher?: typeof fetch): Promise<TemplateRecord> {
   const data = await requestJson<{ ok: true; template: TemplateRecord }>(
     `/templates/${encodeURIComponent(id)}/clone`,
     { method: 'POST' },
@@ -133,10 +130,7 @@ export async function listFormulary(
   return { items: data.items, count: data.count };
 }
 
-export async function searchDrugs(
-  q: string,
-  fetcher?: typeof fetch,
-): Promise<DrugSearchResult[]> {
+export async function searchDrugs(q: string, fetcher?: typeof fetch): Promise<DrugSearchResult[]> {
   const qs = q.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
   const data = await requestJson<{ ok: true; drugs: DrugSearchResult[] }>(
     `/formulary/search${qs}`,
@@ -158,10 +152,7 @@ export async function addFormularyDrug(
   return data.item;
 }
 
-export async function removeFormularyDrug(
-  drugId: string,
-  fetcher?: typeof fetch,
-): Promise<string> {
+export async function removeFormularyDrug(drugId: string, fetcher?: typeof fetch): Promise<string> {
   const data = await requestJson<{ ok: true; drug_id: string }>(
     `/formulary/${encodeURIComponent(drugId)}`,
     { method: 'DELETE' },

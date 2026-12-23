@@ -82,7 +82,11 @@ export function createDbOutboxStore(
       });
     },
 
-    async listSince(clinicId: string, sinceIso: string, limit: number): Promise<OutboxRealtimeRow[]> {
+    async listSince(
+      clinicId: string,
+      sinceIso: string,
+      limit: number,
+    ): Promise<OutboxRealtimeRow[]> {
       return runClinicTx(clinicId, async (tx) => {
         const rows = await tx.execute<{
           id: string;
@@ -193,7 +197,8 @@ export function createPostgresRealtime(options: PostgresRealtimeOptions): Realti
         if (stopped || subOptions.signal?.aborted) return;
         polls += 1;
         try {
-          const queryFromMs = isFirstPoll && parsedCursor ? cursorMs : Math.max(floorMs, cursorMs - lookbackMs);
+          const queryFromMs =
+            isFirstPoll && parsedCursor ? cursorMs : Math.max(floorMs, cursorMs - lookbackMs);
           const rows = await options.store.listSince(
             clinicId,
             new Date(queryFromMs).toISOString(),

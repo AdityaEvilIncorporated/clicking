@@ -29,8 +29,7 @@ export async function recordEvalFromReportFile(opts: {
     ...(opts.pipelineVersion ? { pipelineVersion: opts.pipelineVersion } : {}),
   });
 
-  const url =
-    opts.controlUrl || process.env.CONTROL_OWNER_DATABASE_URL || DEV_CONTROL_DATABASE_URL;
+  const url = opts.controlUrl || process.env.CONTROL_OWNER_DATABASE_URL || DEV_CONTROL_DATABASE_URL;
   const handle = createDb(url, { max: 1 });
   try {
     return await handle.db.transaction((tx) =>

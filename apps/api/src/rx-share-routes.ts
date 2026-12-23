@@ -254,11 +254,7 @@ export function deriveDefaultPinFromPhone(phone: string): string | null {
  * Builds a `wa.me` deep link carrying a strictly neutral message + the opaque C2 share URL.
  * ZERO PHI: never includes patient name, diagnosis, medicines, or PIN (AGENTS A1.3).
  */
-export function buildWhatsAppShareUrl(
-  phone: string,
-  shareUrl: string,
-  clinicName: string,
-): string {
+export function buildWhatsAppShareUrl(phone: string, shareUrl: string, clinicName: string): string {
   const digits = phone.replace(/\D/g, '');
   const cleanClinic = clinicName.replace(/[\r\n]+/g, ' ').trim() || 'your clinic';
   const message = `Your prescription from ${cleanClinic} is ready. View & download: ${shareUrl}`;
@@ -640,7 +636,9 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           .limit(1);
         return {
           version: rx.version,
-          key: latestShare?.pdf_storage_key ?? `clinics/${ctx.clinicId}/rx/${rx.id}/v${rx.version}.pdf`,
+          key:
+            latestShare?.pdf_storage_key ??
+            `clinics/${ctx.clinicId}/rx/${rx.id}/v${rx.version}.pdf`,
         };
       });
 

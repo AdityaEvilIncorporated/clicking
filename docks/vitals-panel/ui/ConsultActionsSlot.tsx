@@ -22,8 +22,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
     typeof props.patientId === 'string' && UuidParamSchema.safeParse(props.patientId).success
       ? props.patientId
       : '';
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialSummary =
     props.initialSummary && typeof props.initialSummary === 'object'

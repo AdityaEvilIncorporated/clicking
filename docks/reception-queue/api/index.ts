@@ -286,7 +286,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/consent-status/:patientId', async (c) => {
       const patientId = c.req.param('patientId');
       const [latest] = await clinicTx(c, (tx) =>
-        tx.execute<{ granted: boolean; notice_version: string; language: string; recorded_at: string }>(
+        tx.execute<{
+          granted: boolean;
+          notice_version: string;
+          language: string;
+          recorded_at: string;
+        }>(
           sql`
             SELECT granted, notice_version, language, recorded_at::text AS recorded_at
               FROM consents
@@ -313,7 +318,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const body = CheckInInputSchema.safeParse(await c.req.json().catch(() => null));
         if (!body.success) {
-          return c.json({ error: 'invalid_body', field: body.error.issues[0]?.path.join('.') ?? '' }, 400);
+          return c.json(
+            { error: 'invalid_body', field: body.error.issues[0]?.path.join('.') ?? '' },
+            400,
+          );
         }
 
         const input = body.data;
@@ -379,7 +387,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             )
           `);
 
-          const [nextNumbers] = await tx.execute<{ token_number: number; queue_position: number }>(sql`
+          const [nextNumbers] = await tx.execute<{
+            token_number: number;
+            queue_position: number;
+          }>(sql`
             SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number,
                    (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int AS queue_position
               FROM encounters
@@ -483,24 +494,27 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       },
     );
 
-    r.patch('/queue/reorder', requireRole('owner', 'receptionist', 'nurse', 'doctor'), async (c) => {
-      const ctx = c.get('clinic');
-      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const body = ReorderQueueInputSchema.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    r.patch(
+      '/queue/reorder',
+      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const body = ReorderQueueInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-      await clinicTx(c, async (tx) => {
-        for (let idx = 0; idx < body.data.ordered_encounter_ids.length; idx += 1) {
-          const encounterId = body.data.ordered_encounter_ids[idx];
-          await tx.execute(sql`
+        await clinicTx(c, async (tx) => {
+          for (let idx = 0; idx < body.data.ordered_encounter_ids.length; idx += 1) {
+            const encounterId = body.data.ordered_encounter_ids[idx];
+            await tx.execute(sql`
             UPDATE encounters
                SET queue_position = ${idx}
              WHERE id = ${encounterId}::uuid
                AND clinic_id = ${ctx.clinicId}::uuid
                AND status = 'waiting'
           `);
-        }
-        await tx.execute(sql`
+          }
+          await tx.execute(sql`
           INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
           VALUES (
             ${ctx.clinicId}::uuid,
@@ -511,11 +525,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             ${JSON.stringify({ count: body.data.ordered_encounter_ids.length })}::text::jsonb
           )
         `);
-      });
+        });
 
-      await hub.publish(ctx.clinicId, 'queue.updated');
-      return c.json({ ok: true });
-    });
+        await hub.publish(ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true });
+      },
+    );
 
     r.post(
       '/queue/:encounterId/call-next',
@@ -677,7 +692,11 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const prescriptionId = c.req.param('prescriptionId');
 
         const done = await clinicTx(c, async (tx) => {
-          const [rx] = await tx.execute<{ id: string; encounter_id: string; patient_id: string }>(sql`
+          const [rx] = await tx.execute<{
+            id: string;
+            encounter_id: string;
+            patient_id: string;
+          }>(sql`
             SELECT pr.id, pr.encounter_id, e.patient_id
               FROM prescriptions pr
               JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
@@ -791,7 +810,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
 export const api = createReceptionApi();
 
-export function createReceptionSubscriptions(hub: QueueRealtimeHub = defaultHub): DockSubscriptions {
+export function createReceptionSubscriptions(
+  hub: QueueRealtimeHub = defaultHub,
+): DockSubscriptions {
   return {
     'rx.approved': async (event) => {
       await hub.publish(event.clinic_id, 'print_tray.updated');
