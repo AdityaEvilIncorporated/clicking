@@ -21,6 +21,20 @@ describe('readAuthConfig', () => {
       ).toThrow(/test_otp_in_production/);
     }
   });
+  it('needs a shared rate-limit store in production only', () => {
+    const ready = (env: Parameters<typeof readAuthConfig>[0]) =>
+      readAuthConfig({ BETTER_AUTH_SECRET: SECRET, ...env })?.rateLimitReady;
+    const UPSTASH_REDIS_REST_URL = 'https://redis.example.test';
+    const UPSTASH_REDIS_REST_TOKEN = 'test-only';
+    expect(ready({ APP_ENV: 'production' })).toBe(false);
+    expect(ready({})).toBe(false); // unknown environments count as production
+    expect(ready({ APP_ENV: 'production', UPSTASH_REDIS_REST_URL })).toBe(false);
+    expect(ready({ APP_ENV: 'production', UPSTASH_REDIS_REST_TOKEN })).toBe(false);
+    expect(ready({ APP_ENV: 'production', UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN })).toBe(
+      true,
+    );
+    for (const APP_ENV of ['preview', 'development', 'test']) expect(ready({ APP_ENV })).toBe(true);
+  });
   it('allows the test inbox and localhost origins only in development/test', () => {
     const c = readAuthConfig({
       BETTER_AUTH_SECRET: SECRET,

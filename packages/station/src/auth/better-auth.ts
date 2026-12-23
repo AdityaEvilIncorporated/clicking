@@ -11,16 +11,16 @@
 //     (Workers can't share the DB socket between requests). Telemetry off (no egress).
 import { betterAuth } from 'better-auth/minimal';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import type { BetterAuthPlugin } from 'better-auth/types';
 import { deleteSessionCookie } from 'better-auth/cookies';
 import { generateRandomString } from 'better-auth/crypto';
 import { emailOTP, twoFactor } from 'better-auth/plugins';
 import type { Db } from '@clinic-os/db/client';
 import { accounts, authUsers, sessions, twoFactors, verifications } from '@clinic-os/db/schema';
-import type { RateLimitStorage } from '../realtime/rate-limit';
+import { createMemoryRateLimitStorage, type RateLimitStorage } from '../realtime/rate-limit';
+import { accountRateLimits, twoFactorGuards } from './guards';
 import { UnconfiguredEmailOtpProvider, type EmailOtpProvider } from './providers';
-import { isTotpFresh } from './session';
 
 export interface CreateClinicAuthOptions {
   /** Drizzle handle on the control plane as `clinic_auth` (AUTH_DATABASE_URL). */
@@ -34,7 +34,7 @@ export interface CreateClinicAuthOptions {
   emailOtpProvider?: EmailOtpProvider;
   /** Distributed rate-limit storage (Upstash Redis in prod/preview, memory fallback in tests). */
   rateLimitStorage?: RateLimitStorage;
-  /** Tests only: disable Better Auth rate limiting when running rapid test sign-ins. */
+  /** Tests only: no auth rate limits (per address, email or account) for rapid test sign-ins. */
   disableRateLimit?: boolean;
 }
 
@@ -61,23 +61,6 @@ export function otpSignInTwoFactor(): BetterAuthPlugin {
   return {
     id: 'clinic-os-otp-two-factor',
     hooks: {
-      before: [
-        {
-          matcher: (ctx: { path?: string }) => ctx.path === '/two-factor/disable',
-          handler: createAuthMiddleware(async (ctx) => {
-            const session = await getSessionFromCtx(ctx);
-            if (!session) return;
-            const totpVerifiedAt = (session.session as { totpVerifiedAt?: Date | string | null })
-              .totpVerifiedAt;
-            if (!isTotpFresh(totpVerifiedAt)) {
-              throw APIError.from('FORBIDDEN', {
-                code: 'TWO_FACTOR_REQUIRED',
-                message: 'Verify your authenticator-app code again before disabling 2FA',
-              });
-            }
-          }),
-        },
-      ],
       after: [
         {
           matcher: (ctx: { path?: string }) => ctx.path === '/two-factor/verify-totp',
@@ -143,9 +126,14 @@ export function redactAuthLog(message: unknown): string {
     .slice(0, 200);
 }
 
+/** Used when no store is passed: one per isolate, because an auth instance lives for one request. */
+let isolateRateLimitStorage: RateLimitStorage | undefined;
+
 export function createClinicAuth(options: CreateClinicAuthOptions) {
   const emailProvider = options.emailOtpProvider ?? new UnconfiguredEmailOtpProvider();
   const secure = options.baseURL.startsWith('https://');
+  const rateLimitStorage =
+    options.rateLimitStorage ?? (isolateRateLimitStorage ??= createMemoryRateLimitStorage());
 
   return betterAuth({
     appName: 'Clinic OS',
@@ -174,10 +162,7 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
     },
     rateLimit: options.disableRateLimit
       ? { enabled: false }
-      : {
-          enabled: true,
-          ...(options.rateLimitStorage ? { customStorage: options.rateLimitStorage } : {}),
-        },
+      : { enabled: true, customStorage: rateLimitStorage },
     emailAndPassword: { enabled: false },
     user: {
       modelName: 'users',
@@ -276,6 +261,8 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
         },
       }),
       otpSignInTwoFactor(),
+      twoFactorGuards(),
+      ...(options.disableRateLimit ? [] : [accountRateLimits(rateLimitStorage)]),
     ],
   });
 }
