@@ -3,6 +3,7 @@ import {
   createStaticEntitlements,
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
+import type { Role } from '@clinic-os/schemas';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
 import { createAmbientScribeApi, type AmbientScribeDeps } from '../api';
@@ -28,6 +29,12 @@ export interface Harness {
   storage: ObjectStorage;
   store: MemoryScribeStore;
   clock: { t: number };
+  /** The clinic's scribe gate: on, off, or unreadable (control plane down). */
+  gate: { live: boolean | 'down' };
+  /** Records the latest voice consent for an encounter's patient. */
+  consent(granted: boolean, enc?: string): void;
+  /** The same server, signed in to clinic A with another role. */
+  role(role: Role): Harness;
   as(clinic: 'a' | 'b' | null): Harness;
   enabled: string[];
 }
@@ -39,6 +46,10 @@ export function harness(
   const store = createMemoryScribeStore({ now: () => clock.t });
   store.encounters.add(`${CLINIC_A}/${ENC_A}`);
   store.encounters.add(`${CLINIC_B}/${ENC_B}`);
+  const granted = { granted: true, noticeVersion: '2026-12-v1' };
+  store.consents.set(`${CLINIC_A}/${ENC_A}`, granted);
+  store.consents.set(`${CLINIC_B}/${ENC_B}`, granted);
+  const gate: Harness['gate'] = { live: true };
   const storage = opts.storage === null ? null : (opts.storage ?? createMemoryStorage());
   const enabled = opts.enabled ?? ['ambient-scribe'];
   const deps: AmbientScribeDeps = {
@@ -52,21 +63,37 @@ export function harness(
       return store.forRequest(ctx);
     },
     extractor: () => opts.extractor ?? createStubExtractor({ AI_MODE: 'mock' }),
+    scribeLive: () =>
+      gate.live === 'down'
+        ? Promise.reject(new Error('control plane down'))
+        : Promise.resolve(gate.live),
     now: () => clock.t,
   };
   const api = createAmbientScribeApi(deps);
-  const build = (who: 'a' | 'b' | null): Harness => {
+  const build = (who: 'a' | 'b' | null, role: Role = 'doctor'): Harness => {
     const app = new Hono<DockEnv>();
     app.use('*', async (c, next) => {
       if (who === 'a') c.set('clinic', { clinicId: CLINIC_A, userId: USER_A });
       if (who === 'b') c.set('clinic', { clinicId: CLINIC_B, userId: USER_B });
+      if (who) c.set('role', role);
       await next();
     });
     app.route(
       '/api/d/ambient-scribe',
       createDockRouter(api, createStaticEntitlements({ enabled })),
     );
-    return { app, storage: storage as ObjectStorage, store, clock, as: build, enabled };
+    return {
+      app,
+      storage: storage as ObjectStorage,
+      store,
+      clock,
+      gate,
+      consent: (ok, enc = ENC_A) =>
+        void store.consents.set(`${CLINIC_A}/${enc}`, { ...granted, granted: ok }),
+      role: (r) => build('a', r),
+      as: (w) => build(w),
+      enabled,
+    };
   };
   return build('a');
 }

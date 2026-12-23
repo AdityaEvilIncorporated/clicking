@@ -19,6 +19,12 @@ event_outbox or `capability()`; tables `dk_ambient_scribe_*` with RLS via `app.e
    `POST /encounters/:id/sessions/:sessionId/keepalive` (every 60 s while the session is open, recording or
    paused) refreshes `last_seen_at` and an `m-alive-<ms>` marker; refused after 90 min from start.
    `DELETE /encounters/:id/sessions/:sessionId` = Discard.
+   **Voice gate** (T-065), on chunks, Finish and keepalive: role owner or doctor → the encounter is this clinic's →
+   the patient's latest `ambient_recording` consent is granted (`api/consent.ts`, re-read every time and again under
+   the session lock) → the clinic's scribe gate is on (`api/gate.ts`, control plane). A refusal is 403 with
+   `role_not_allowed`, `encounter_not_found`, `consent_required` or `scribe_not_live`. The last two also close the
+   session and wipe its audio at once (audit reason `consent_withdrawn` / `scribe_off`). If the scribe gate can't be
+   read, the answer is a retryable 503 `gate_unavailable` and nothing is stored or wiped.
 3. **Wipe layers**: immediate delete after extraction (any outcome) → **Workers Cron every minute**
    (`apps/api/src/cron.ts` → `runSweep`) deletes anything 3 min past its Finish marker, or 4 min after the last
    chunk/keepalive (so ≤ 5 min with a 1-minute cron), oldest first, and audits it through
@@ -57,6 +63,7 @@ If the bucket also holds `backups/` with its own rule, merge both rules into one
 |---|---|
 | `manifest.ts` | manifest (routes, sidebar, tables, meters) + settings (`trim_silence`) |
 | `api/index.ts` | routes; `createAmbientScribeApi(deps)` for tests |
+| `api/consent.ts`, `api/gate.ts` | the voice gate's two reads: patient consent, clinic scribe gate |
 | `api/extraction.ts` | `ScribeExtractor` interface for T-021 + the mock stub |
 | `api/wipe.ts` | immediate wipe + cron sweeper (`runSweep`) |
 | `api/repo.ts` | SQL repo (patient DB via clinicTx) + memory repo, sweeper audit hook |

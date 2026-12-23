@@ -2,6 +2,7 @@ import { DockProvider, DockRoute, DockSlot } from '@clinic-os/dock-sdk/react';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { QuickDictateButton, ui } from '../ui';
+import { errorMessageForCode } from '../ui/QuickDictateButton';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -61,6 +62,11 @@ describe('quick-dictate ui', () => {
     expect(out).toContain('60s');
     expect(out).toContain('aria-label="Quick Dictate up to 60 seconds"');
     expect(out).not.toContain('disabled=""');
+  });
+
+  it('explains a refusal by the server', () => {
+    expect(errorMessageForCode('consent_required')).toContain('has not agreed to voice recording');
+    expect(errorMessageForCode('role_not_allowed')).toContain('Only a doctor or the clinic owner');
   });
 
   it('disables QuickDictateButton when encounterId is missing', async () => {
