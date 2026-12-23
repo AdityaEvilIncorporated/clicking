@@ -84,9 +84,15 @@ describe('ambient-scribe api: chunks', () => {
     expect(await big.json()).toEqual({ error: 'chunk_too_large' });
   });
 
-  it('404s an encounter of another clinic, and never shows another clinic its session', async () => {
+  it('refuses an encounter of another clinic, and never shows another clinic its session', async () => {
     const h = harness();
-    expect((await putChunk(h, 0, { enc: ENC_B })).status).toBe(404);
+    const foreign = await putChunk(h, 0, { enc: ENC_B });
+    expect(foreign.status).toBe(403);
+    expect(await foreign.json()).toEqual({ error: 'encounter_not_found' });
+    const missing = await putChunk(h, 0, { enc: '00000000-0000-4000-8000-0000000e0fff' });
+    expect(missing.status).toBe(403); // same answer: nothing learned about other clinics
+    expect(await missing.json()).toEqual({ error: 'encounter_not_found' });
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
     await putChunk(h, 0);
     const b = h.as('b');
     const res = await putChunk(b, 1, { enc: ENC_B });
@@ -99,6 +105,7 @@ describe('ambient-scribe api: chunks', () => {
     const h = harness();
     const enc2 = '00000000-0000-4000-8000-0000000e0a02';
     h.store.encounters.add(`${CLINIC_A}/${enc2}`);
+    h.consent(true, enc2);
     await putChunk(h, 0);
     expect((await putChunk(h, 1, { enc: enc2 })).status).toBe(404);
   });

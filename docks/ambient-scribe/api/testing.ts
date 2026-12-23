@@ -11,7 +11,8 @@ import { createScribeExtractor } from './extraction';
 import { createMemoryScribeStore, type MemoryScribeStore } from './repo';
 
 /**
- * The dock's real routes on memory storage + memory repo, signed in as one synthetic clinic.
+ * The dock's real routes on memory storage + memory repo, signed in as one synthetic clinic's
+ * doctor, with the scribe gate on and voice consent granted (change `store.consents` to withdraw).
  * For e2e (served behind Playwright's page.route) and local demos. Never used by the Worker.
  */
 export function createInMemoryScribeServer(opts: {
@@ -25,7 +26,10 @@ export function createInMemoryScribeServer(opts: {
 } {
   const storage = createMemoryStorage();
   const store = createMemoryScribeStore();
-  for (const e of opts.encounterIds) store.encounters.add(`${opts.clinicId}/${e}`);
+  for (const e of opts.encounterIds) {
+    store.encounters.add(`${opts.clinicId}/${e}`);
+    store.consents.set(`${opts.clinicId}/${e}`, { granted: true, noticeVersion: '2026-12-v1' });
+  }
   const repo = store.forRequest({ clinicId: opts.clinicId, userId: opts.userId });
   const api = createAmbientScribeApi({
     storage: () => storage,
@@ -35,11 +39,13 @@ export function createInMemoryScribeServer(opts: {
         resolveProvider: () => new MockProvider(),
         repo,
       }),
+    scribeLive: () => Promise.resolve(true),
     now: () => Date.now(),
   });
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: opts.clinicId, userId: opts.userId });
+    c.set('role', 'doctor');
     await next();
   });
   app.route(

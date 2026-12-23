@@ -6,7 +6,7 @@ import {
   type RotatingRecorder,
   type Segment,
 } from './recorder';
-import type { ScribeTransport } from './transport';
+import { isRefusalCode, type RefusalCode, type ScribeTransport } from './transport';
 import { FINISH_UPLOAD_WINDOW_MS, sweepExpiredSessions, wipeLocalSession } from './expiry';
 import { drainSession } from './uploader';
 import type { SpeechDetector, SpeechMonitor } from './vad';
@@ -39,7 +39,12 @@ export type FallbackReason =
   | 'session_closed'
   | 'no_speech'
   | 'extraction_unavailable'
-  | 'extraction_failed';
+  | 'extraction_failed'
+  | RefusalCode;
+
+/** Why the server closed the session, as something the screen can explain. */
+const closedReason = (code: string): FallbackReason =>
+  isRefusalCode(code) ? code : 'session_closed';
 
 export type VadStatus = 'off' | 'loading' | 'on' | 'failed';
 
@@ -164,6 +169,8 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   let alive: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
   let draining: Promise<unknown> | null = null;
+  /** The session the server refused; its fallback message must not be replaced by Finish. */
+  let rejectedId: string | null = null;
   const abort = { aborted: false };
   /** Stops only the background drain (Finish takes over with its own 5-minute deadline). */
   let bgAbort = { aborted: false };
@@ -202,7 +209,8 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
         .catch(() => 'later' as const);
       if (r === 'ok')
         await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
-      if (r === 'closed' && state.sessionId === sessionId) await closeRejected(sessionId);
+      if (r !== 'ok' && r !== 'later' && state.sessionId === sessionId)
+        await closeRejected(sessionId, closedReason(r));
     };
     alive = setInterval(() => void ping(), deps.keepaliveMs ?? KEEPALIVE_MS);
   };
@@ -229,21 +237,23 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     const mine = bgAbort;
     draining = drainSession(uploaderDeps, sessionId, { signal })
       .then(async (r) => {
-        if (r.kind === 'rejected' && r.code !== 'session_gone') await closeRejected(sessionId);
+        if (r.kind === 'rejected' && r.code !== 'session_gone')
+          await closeRejected(sessionId, closedReason(r.code));
       })
       .finally(() => {
         draining = null;
       });
   };
 
-  const closeRejected = async (sessionId: string) => {
+  const closeRejected = async (sessionId: string, fallback: FallbackReason) => {
+    rejectedId = sessionId;
     stopKeepalive();
     await recorder?.stop();
     recorder = null;
     stopTick();
     await releaseMic();
     await deps.buffer.clearSession(sessionId);
-    set({ phase: 'fallback', fallback: 'session_closed', pending: 0 });
+    set({ phase: 'fallback', fallback, pending: 0 });
   };
 
   const onSegment = (sessionId: string) => (seg: Segment) => {
@@ -318,6 +328,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
 
   /** Upload the rest, then ask the server to extract. Clears the buffer in every outcome. */
   const completeFinish = async (session: BufferedSession) => {
+    if (rejectedId === session.sessionId) return;
     const finishedAt = session.finishedAt ?? now();
     const until = finishedAt + FINISH_UPLOAD_WINDOW_MS;
     stopKeepalive();
@@ -325,6 +336,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     bgAbort.aborted = true;
     wake?.();
     await draining;
+    if (rejectedId === session.sessionId) return;
     bgAbort = { aborted: false };
     const drained = await drainSession(uploaderDeps, session.sessionId, { until, signal: abort });
     if (abort.aborted) return;
@@ -332,7 +344,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       await wipeLocal(session, true);
       set({
         phase: 'fallback',
-        fallback: drained.kind === 'stopped' ? 'upload_timeout' : 'session_closed',
+        fallback: drained.kind === 'stopped' ? 'upload_timeout' : closedReason(drained.code),
         pending: 0,
       });
       return;
@@ -369,7 +381,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
             ? 'extraction_failed'
             : code === 'upload_timeout'
               ? 'upload_timeout'
-              : 'session_closed';
+              : closedReason(code);
       set({ phase: 'fallback', fallback: reason, pending: 0 });
       return;
     }
