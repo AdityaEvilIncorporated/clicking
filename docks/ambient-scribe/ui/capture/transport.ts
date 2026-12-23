@@ -17,6 +17,12 @@ export type FinishOutcome =
   | { ok: false; retry: true; status: number }
   | { ok: false; retry: false; status: number; code: string; missing?: number[] };
 
+/** The server refused this recording and wiped what it held (403, T-065). */
+export const REFUSAL_CODES = ['consent_required', 'scribe_not_live', 'role_not_allowed'] as const;
+export type RefusalCode = (typeof REFUSAL_CODES)[number];
+export const isRefusalCode = (code: string): code is RefusalCode =>
+  (REFUSAL_CODES as readonly string[]).includes(code);
+
 export interface ScribeTransport {
   putChunk(
     encounterId: string,
@@ -29,8 +35,12 @@ export interface ScribeTransport {
   /**
    * Tells the server the session is still open (every 60 s, recording or paused), so the sweeper
    * keeps its audio. 'closed': the server already wiped it; 'later': offline/5xx/no session yet.
+   * A refusal code: the session may not go on (consent withdrawn, scribe off, wrong role).
    */
-  keepalive(encounterId: string, sessionId: string): Promise<'ok' | 'closed' | 'later'>;
+  keepalive(
+    encounterId: string,
+    sessionId: string,
+  ): Promise<'ok' | 'closed' | 'later' | RefusalCode>;
 }
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -121,7 +131,10 @@ export function createFetchTransport(
         await res.body?.cancel();
         return { ok: false, retry: true, status: res.status };
       }
-      return { ok: false, retry: false, status: res.status, ...(await codeOf(res)) };
+      const failure = await codeOf(res);
+      // The server could not check the scribe gate and kept the session: ask again.
+      if (failure.code === 'gate_unavailable') return { ok: false, retry: true, status: 503 };
+      return { ok: false, retry: false, status: res.status, ...failure };
     },
 
     async keepalive(encounterId, sessionId) {
@@ -129,6 +142,10 @@ export function createFetchTransport(
         method: 'POST',
       });
       if (!res) return 'later';
+      if (res.status === 403) {
+        const { code } = await codeOf(res);
+        return isRefusalCode(code) ? code : 'later';
+      }
       await res.body?.cancel();
       if (res.ok) return 'ok';
       return res.status === 409 ? 'closed' : 'later';

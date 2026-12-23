@@ -8,6 +8,7 @@ import {
   PATIENT_SWEEPER_URL,
   type World,
 } from '@clinic-os/db/testing';
+import type { Role } from '@clinic-os/schemas';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { createMemoryStorage } from '@clinic-os/station/storage';
@@ -15,7 +16,13 @@ import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { manifest, settings } from '../manifest';
-import { createAmbientScribeApi, createSqlSweepAudit, defaultDeps, runSweep } from '../api';
+import {
+  createAmbientScribeApi,
+  createSqlSweepAudit,
+  defaultDeps,
+  readVoiceConsent,
+  runSweep,
+} from '../api';
 import { AUDIO_ROOT, bundleKey, finishedMarkerKey } from '../api/keys';
 
 /*
@@ -36,10 +43,11 @@ const storage = createMemoryStorage();
 const api = createAmbientScribeApi({ ...defaultDeps, storage: () => storage });
 let w: World;
 
-function as(ctx: { userId: string; clinicId: string }) {
+function as(ctx: { userId: string; clinicId: string }, role: Role = 'doctor') {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', ctx);
+    c.set('role', role);
     await next();
   });
   app.route(
@@ -52,25 +60,58 @@ function as(ctx: { userId: string; clinicId: string }) {
   );
   return app;
 }
-const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number) =>
-  app.request(`/api/d/ambient-scribe/encounters/${enc}/chunks`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'audio/webm',
-      'x-scribe-session': session,
-      'x-scribe-seq': String(seq),
+/** Worker bindings: the dock reads the scribe gate from the control plane as clinic_app. */
+const ENV = { CONTROL_DATABASE_URL: CONTROL_APP_URL };
+const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number, env: object = ENV) =>
+  app.request(
+    `/api/d/ambient-scribe/encounters/${enc}/chunks`,
+    {
+      method: 'POST',
+      headers: {
+        'content-type': 'audio/webm',
+        'x-scribe-session': session,
+        'x-scribe-seq': String(seq),
+      },
+      body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
     },
-    body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
-  });
+    env,
+  );
 const finish = (app: Hono<DockEnv>, enc: string, session: string, seqs: number[]) =>
-  app.request(`/api/d/ambient-scribe/encounters/${enc}/finish`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sessionId: session, seqs }),
-  });
+  app.request(
+    `/api/d/ambient-scribe/encounters/${enc}/finish`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: session, seqs }),
+    },
+    ENV,
+  );
+const keepalive = (app: Hono<DockEnv>, enc: string, session: string) =>
+  app.request(
+    `/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`,
+    { method: 'POST' },
+    ENV,
+  );
+
+/** Opens or closes a clinic's scribe gate through the real trigger (a passing synthetic run). */
+async function setScribeLive(clinicId: string, live: boolean) {
+  const [run] = await s.control`
+    INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+                                  predicted_rows, hallucinated_rows, pipeline_version, report_sha256)
+    VALUES (${clinicId}, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 1, 2, 61, 0, 'test',
+            ${'0'.repeat(64)})
+    RETURNING id`;
+  await s.control`UPDATE clinic_scribe_settings SET live = ${live}, eval_run_id = ${run?.id as string}
+                   WHERE clinic_id = ${clinicId}`;
+}
+const recordConsent = (c: World['a'], granted: boolean, purpose = 'ambient_recording') =>
+  s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+            VALUES (${c.clinicId}, ${c.patientId}, ${purpose}, ${granted}, '2026-12-v2', 'en', ${c.ownerId})`;
 
 beforeAll(async () => {
   w = await buildWorld(s);
+  await setScribeLive(w.a.clinicId, true);
+  await setScribeLive(w.b.clinicId, true);
 });
 afterAll(async () => {
   await Promise.all([s.end(), router.close(), control.sql.end(), sweeperDb.sql.end()]);
@@ -151,7 +192,7 @@ describe('ambient-scribe over the real database', () => {
     const b = as({ userId: w.b.doctorId, clinicId: w.b.clinicId });
     const sid = randomUUID();
     await chunk(a, w.a.encounterId, sid, 0);
-    expect((await chunk(b, w.a.encounterId, sid, 1)).status).toBe(404); // A's encounter is invisible
+    expect((await chunk(b, w.a.encounterId, sid, 1)).status).toBe(403); // A's encounter is invisible
     expect((await chunk(b, w.b.encounterId, sid, 1)).status).toBe(404); // A's session is invisible
     expect((await finish(b, w.b.encounterId, sid, [0])).status).toBe(404);
     const discard = await b.request(
@@ -198,5 +239,103 @@ describe('ambient-scribe over the real database', () => {
       { actor_user_id: null, metadata: { reason: 'sweeper_finished', objects: 0, by: 'sweeper' } },
     ]);
     void bundleKey;
+  });
+
+  it('refuses every role but owner and doctor', async () => {
+    const sid = randomUUID();
+    const ctx = { userId: w.a.doctorId, clinicId: w.a.clinicId };
+    for (const role of ['receptionist', 'nurse'] as const) {
+      const res = await chunk(as(ctx, role), w.a.encounterId, sid, 0);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'role_not_allowed' });
+    }
+    expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+  });
+
+  it('refuses while the scribe gate is off, and 503s when the gate cannot be read', async () => {
+    const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
+    const sid = randomUUID();
+    const down = await chunk(a, w.a.encounterId, sid, 0, {});
+    expect(down.status).toBe(503);
+    expect(await down.json()).toEqual({ error: 'gate_unavailable' });
+    await setScribeLive(w.a.clinicId, false);
+    const off = await chunk(a, w.a.encounterId, sid, 0);
+    expect(off.status).toBe(403);
+    expect(await off.json()).toEqual({ error: 'scribe_not_live' });
+    expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+
+    // Switched off with a session open: what it held goes at once.
+    await setScribeLive(w.a.clinicId, true);
+    expect((await chunk(a, w.a.encounterId, sid, 0)).status).toBe(201);
+    await setScribeLive(w.a.clinicId, false);
+    const mid = await finish(a, w.a.encounterId, sid, [0]);
+    expect(await mid.json()).toEqual({ error: 'scribe_not_live', wiped: true });
+    expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+    const [row] =
+      await s.patient`SELECT wipe_reason FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
+    expect(row).toEqual({ wipe_reason: 'scribe_off' });
+    await setScribeLive(w.a.clinicId, true);
+  });
+
+  it('a withdrawal mid-session stops the next upload, wipes the audio and audits it', async () => {
+    const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
+    for (const call of [
+      (sid: string) => chunk(a, w.a.encounterId, sid, 1),
+      (sid: string) => finish(a, w.a.encounterId, sid, [0]),
+      (sid: string) => keepalive(a, w.a.encounterId, sid),
+    ]) {
+      const sid = randomUUID();
+      expect((await chunk(a, w.a.encounterId, sid, 0)).status).toBe(201);
+      await recordConsent(w.a, false);
+      await recordConsent(w.a, true, 'whatsapp_rx'); // another purpose never counts
+      const res = await call(sid);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'consent_required', wiped: true });
+      expect(await storage.list(AUDIO_ROOT)).toEqual([]);
+      const [row] =
+        await s.patient`SELECT wipe_reason, discarded_at IS NOT NULL AS closed, chunk_count
+                          FROM dk_ambient_scribe_sessions WHERE id = ${sid}`;
+      expect(row).toEqual({ wipe_reason: 'consent_withdrawn', closed: true, chunk_count: 1 });
+      const audit =
+        await s.patient`SELECT actor_user_id, metadata FROM audit_logs WHERE entity_id = ${sid}`;
+      expect(audit).toEqual([
+        {
+          actor_user_id: w.a.doctorId,
+          metadata: { reason: 'consent_withdrawn', objects: 1, by: 'request' },
+        },
+      ]);
+
+      // Nothing new can start until the patient agrees again.
+      const next = randomUUID();
+      expect((await chunk(a, w.a.encounterId, next, 0)).status).toBe(403);
+      const started = await s.patient`SELECT 1 FROM dk_ambient_scribe_sessions WHERE id = ${next}`;
+      expect(started).toHaveLength(0);
+      await recordConsent(w.a, true);
+    }
+  });
+
+  it('refuses a patient with no consent row, and reads consent per patient', async () => {
+    const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
+    const patientId = randomUUID();
+    const enc = randomUUID();
+    await s.patient`INSERT INTO patients (id, clinic_id, phone, full_name, age_years, sex)
+                    VALUES (${patientId}, ${w.a.clinicId}, '+910000000001', 'Test Patient C', 40, 'other')`;
+    await s.patient`INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status)
+                    VALUES (${enc}, ${w.a.clinicId}, ${patientId}, ${w.a.doctorId}, 9, 'in_consult')`;
+    const res = await chunk(a, enc, randomUUID(), 0);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'consent_required' });
+    expect((await chunk(a, w.a.encounterId, randomUUID(), 0)).status).toBe(201);
+  });
+
+  it('readVoiceConsent returns the latest notice version, and a tie counts as a refusal', async () => {
+    const ctx = { userId: w.a.doctorId, clinicId: w.a.clinicId };
+    const read = (enc: string) => router.withClinic(ctx, (tx) => readVoiceConsent(tx, enc));
+    expect(await read(w.a.encounterId)).toEqual({ granted: true, noticeVersion: '2026-12-v2' });
+    expect(await read(w.b.encounterId)).toBeNull(); // RLS hides clinic B
+    await s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by, recorded_at)
+      SELECT ${w.a.clinicId}, ${w.a.patientId}, 'ambient_recording', g, 'tie', 'en', ${w.a.ownerId}, now() + interval '1 minute'
+        FROM unnest(ARRAY[true, false, true]) AS g`;
+    expect(await read(w.a.encounterId)).toEqual({ granted: false, noticeVersion: 'tie' });
   });
 });

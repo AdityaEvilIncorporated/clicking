@@ -71,15 +71,18 @@ function makeStationApp(
     },
     formulary: opts.formulary ?? ['Dolo 650', 'Augmentin 625'],
   });
+  store.consents.set(`${CLINIC_A}/${ENC_A}`, { granted: true, noticeVersion: '2026-12-v1' });
   const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
   const api = createAmbientScribeApi({
     ...defaultDeps,
+    scribeLive: () => Promise.resolve(true),
     repo: () => repo,
   });
 
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: CLINIC_A, userId: USER_A });
+    c.set('role', 'doctor');
     if (opts.storage !== undefined) c.set('storage', storage);
     else c.set('storage', storage);
     if (opts.resolveAiProvider) c.set('resolveAiProvider', opts.resolveAiProvider);

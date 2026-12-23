@@ -12,6 +12,7 @@ import {
 } from '@clinic-os/scribe';
 import { createDbDrugMatcher } from '@clinic-os/scribe/db';
 import type { Context } from 'hono';
+import { readVoiceConsent, type VoiceConsent } from './consent';
 
 /*
  * Persistence for quick-dictate (T-023).
@@ -44,6 +45,8 @@ export interface ExtractionDbDeps {
 export interface QuickDictateRepo {
   /** Resolves encounter + safety-only patient attributes (no name/phone) in current clinic. */
   getEncounterContext(encounterId: string): Promise<EncounterContext | null>;
+  /** The patient's latest voice consent; null when the encounter isn't in this clinic (RLS). */
+  getVoiceConsent(encounterId: string): Promise<VoiceConsent | null>;
   /** Creates a `processing` audit row in `dk_quick_dictate_clips`. */
   createClip(input: { clipId: string; encounterId: string; durationMs: number }): Promise<void>;
   /** Marks the clip wiped and writes a zero-PII `quick_dictate.audio_wiped` audit_logs row. */
@@ -106,6 +109,8 @@ export function createSqlRepo(c: Context<DockEnv>): QuickDictateRepo {
   const run = <T>(fn: (tx: Tx) => Promise<T>) => clinicTx(c, fn);
 
   return {
+    getVoiceConsent: (encounterId) => run((tx) => readVoiceConsent(tx, encounterId)),
+
     async getEncounterContext(encounterId) {
       return run(async (tx) => {
         const rows = (await tx.execute<EncounterRow>(sql`
@@ -278,6 +283,8 @@ export interface MemoryQuickDictateStore {
   clips: Map<string, MemoryClipRow>;
   audit: MemoryAuditRow[];
   encounters: Map<string, MemoryEncounterEntry>;
+  /** Latest voice consent per `<clinic>/<patient>`; missing = never recorded (refused). */
+  consents: Map<string, VoiceConsent>;
   prescriptions: MemoryPrescriptionEntry[];
   drugs: MasterDrug[];
   rules: SafetyRules;
@@ -294,6 +301,7 @@ export function createMemoryQuickDictateStore(
     clips: new Map(),
     audit: [],
     encounters: new Map(),
+    consents: new Map(),
     prescriptions: [],
     drugs: opts.drugs ?? [],
     rules: opts.rules ?? NO_RULES,
@@ -306,6 +314,16 @@ export function createMemoryQuickDictateStore(
     },
     forRequest(ctx) {
       return {
+        getVoiceConsent(encounterId) {
+          const hit = store.encounters.get(`${ctx.clinicId}/${encounterId}`);
+          if (!hit) return Promise.resolve(null);
+          return Promise.resolve(
+            store.consents.get(`${ctx.clinicId}/${hit.patientId}`) ?? {
+              granted: false,
+              noticeVersion: null,
+            },
+          );
+        },
         getEncounterContext(encounterId) {
           const hit = store.encounters.get(`${ctx.clinicId}/${encounterId}`);
           if (!hit) return Promise.resolve(null);

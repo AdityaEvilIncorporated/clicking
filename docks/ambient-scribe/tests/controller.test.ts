@@ -310,6 +310,48 @@ describe('capture controller (fake mic, real API in memory)', () => {
     expect(await buffer.listSessions()).toEqual([]);
   });
 
+  it.each([
+    ['while recording', false],
+    ['while paused (keepalive)', true],
+  ])('stops, clears both copies and says why when consent is withdrawn %s', async (_n, paused) => {
+    const { h, buffer, make } = await setup();
+    const c = make({ keepaliveMs: 15 });
+    await c.start();
+    await until(async () => (await h.storage.list(AUDIO_ROOT)).length >= 1);
+    if (paused) await c.pause();
+    h.consent(false);
+    await until(() => c.getState().phase === 'fallback');
+    expect(c.getState().fallback).toBe('consent_required');
+    expect(await buffer.listSessions()).toEqual([]);
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
+    expect(h.store.audit.map((a) => a.metadata.reason)).toEqual(['consent_withdrawn']);
+  });
+
+  it('shows the refusal when it only comes at Finish', async () => {
+    const { h, buffer, make } = await setup();
+    const c = make({ chunkMs: 60_000 });
+    await c.start();
+    h.gate.live = false;
+    await c.finish();
+    expect(c.getState()).toMatchObject({ phase: 'fallback', fallback: 'scribe_not_live' });
+    expect(await buffer.listSessions()).toEqual([]);
+  });
+
+  it('retries Finish when the server can not read the scribe gate for a moment', async () => {
+    const { h, make } = await setup();
+    const c = make({
+      sleep: () => {
+        h.gate.live = true;
+        return Promise.resolve();
+      },
+    });
+    await c.start();
+    await until(async () => (await h.storage.list(AUDIO_ROOT)).length >= 1);
+    h.gate.live = 'down';
+    await c.finish();
+    expect(c.getState().phase).toBe('done');
+  });
+
   it('Discard clears the buffer and the server copy at once', async () => {
     const { h, buffer, make } = await setup();
     const c = make();
