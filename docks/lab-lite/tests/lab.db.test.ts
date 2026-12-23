@@ -207,6 +207,23 @@ describe('lab order from start to finish', () => {
       'lab.shared',
       'lab.corrected',
     ]);
+    const events = await owner<{ type: string; payload: unknown }[]>`
+      SELECT type, payload FROM event_outbox
+       WHERE clinic_id = ${w.a.clinicId} AND payload->>'order_id' = ${o.id} ORDER BY occurred_at`;
+    expect(events.map((e) => e.type)).toEqual([
+      'lab.ordered',
+      'lab.resulted',
+      'lab.resulted',
+      'lab.shared',
+      'lab.resulted',
+    ]);
+    for (const e of events) {
+      expect(e.payload).toEqual({
+        order_id: o.id,
+        patient_id: w.a.patientId,
+        encounter_id: w.a.encounterId,
+      });
+    }
     expect(JSON.stringify(logs)).not.toMatch(/Test Patient|Sample test|Typed test|900|\+91/);
   });
 
@@ -256,10 +273,16 @@ describe('lab order from start to finish', () => {
       404,
     );
 
+    const resultedEvents = async () =>
+      (
+        await owner`SELECT 1 FROM event_outbox
+                     WHERE type = 'lab.resulted' AND payload->>'order_id' = ${o.id}`
+      ).length;
     const before = files.size;
     const stale = results({ base_version: 0, values: [] }, PDF);
     expect((await call('nurse', 'POST', path, stale)).error).toBe('changed_meanwhile');
     expect(files.size).toBe(before);
+    expect(await resultedEvents()).toBe(1); // a refused save announces nothing
 
     // A correction can keep the report and add a value.
     const kept = results({

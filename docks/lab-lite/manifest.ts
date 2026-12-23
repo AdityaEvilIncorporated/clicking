@@ -14,7 +14,7 @@ export const manifest = defineManifest({
   sidebar: [{ label: 'Lab', path: '/lab-lite', icon: 'flask-conical' }],
   slots: ['consult.actions', 'patient.profile.tab'],
   capabilities: { provides: [], requires: [] },
-  events: { emits: [], consumes: [] },
+  events: { emits: ['lab.ordered', 'lab.resulted', 'lab.shared'], consumes: [] },
   tables: [
     'dk_lab_lite_tests',
     'dk_lab_lite_orders',

@@ -2,6 +2,7 @@ import {
   checkMeter,
   clinicTx,
   defineDockApi,
+  publish,
   requireRole,
   sql,
   type DockEnv,
@@ -94,6 +95,27 @@ async function audit(
             ${JSON.stringify(metadata)}::text::jsonb)`);
 }
 
+/** Tells other docks, in the same transaction as the change. Ids only. */
+async function announce(
+  tx: Tx,
+  c: Context<DockEnv>,
+  type: 'lab.ordered' | 'lab.resulted' | 'lab.shared',
+  order: Pick<LockedOrder, 'id' | 'patient_id' | 'encounter_id'>,
+  version: number,
+): Promise<void> {
+  await publish(tx, {
+    clinic_id: clinicOf(c).clinicId,
+    type,
+    version: 1,
+    idempotency_key: `lab-lite:${order.id}:${type}:${version}`,
+    payload: {
+      order_id: order.id,
+      patient_id: order.patient_id,
+      encounter_id: order.encounter_id,
+    },
+  });
+}
+
 const SUMMARY_COLUMNS = sql`
   o.id, o.order_number, o.patient_id, p.full_name AS patient_name, p.age_years AS patient_age,
   p.sex AS patient_sex, o.encounter_id, o.status,
@@ -104,13 +126,14 @@ const SUMMARY_COLUMNS = sql`
 interface LockedOrder {
   id: string;
   patient_id: string;
+  encounter_id: string | null;
   status: OrderStatus;
   result_version: number;
 }
 
 async function lockOrder(tx: Tx, clinicId: string, id: string): Promise<LockedOrder | undefined> {
   const [row] = await tx.execute<Row<LockedOrder>>(sql`
-    SELECT id, patient_id, status, result_version FROM dk_lab_lite_orders
+    SELECT id, patient_id, encounter_id, status, result_version FROM dk_lab_lite_orders
      WHERE clinic_id = ${clinicId}::uuid AND id = ${id}::uuid FOR UPDATE`);
   return row;
 }
@@ -402,6 +425,13 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
                       ${t.sample_type}, ${t.unit}, ${t.reference_range}, ${t.price_paise}, ${i})`);
           }
           await audit(tx, c, 'lab.ordered', 'lab_order', order.id, { tests: items.length });
+          await announce(
+            tx,
+            c,
+            'lab.ordered',
+            { id: order.id, patient_id: visit.patient_id, encounter_id: input.encounter_id },
+            0,
+          );
           return { error: null, order: await loadDetail(tx, ctx.clinicId, order.id, true) };
         });
         if (out.error !== null) return c.json({ error: out.error }, out.status);
@@ -570,6 +600,7 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
           order.id,
           { version, values: input.values.length, file: file !== null },
         );
+        await announce(tx, c, 'lab.resulted', order, version);
       });
       // Refused, so nothing points at the new file. A thrown error leaves it: the save may have
       // reached the database, and a stray file is better than a lost report.
@@ -630,6 +661,7 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
                  shared_by = ${ctx.userId}::uuid, shared_at = now()
            WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${order.id}::uuid`);
         await audit(tx, c, 'lab.shared', 'lab_order', order.id, { version: order.result_version });
+        await announce(tx, c, 'lab.shared', order, order.result_version);
       });
       if (res.status !== 200) return res;
       const { order } = (await res.json()) as { order: LabOrderDetail };
