@@ -144,17 +144,37 @@ export function resolveSignatureImgSrc(url: string | null | undefined): string |
   }
 }
 
+export interface PatientPage {
+  patients: PatientSummary[];
+  /** Pass to `fetchPatientPage` for the next page. Null on the last page. */
+  next_cursor: string | null;
+}
+
+/** One page of all the clinic's patients, newest first. */
+export async function fetchPatientPage(
+  options: { cursor?: string | null; limit?: number } = {},
+): Promise<PatientPage> {
+  const params = new URLSearchParams();
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.limit) params.set('limit', String(options.limit));
+  const qs = params.toString();
+  const res = await fetch(`/api/patients${qs ? `?${qs}` : ''}`, { credentials: 'include' });
+  const body = await readJson<{ ok: boolean; error?: string } & Partial<PatientPage>>(res);
+  assertOk(res, body, 'Failed to load patients');
+  return { patients: body.patients ?? [], next_cursor: body.next_cursor ?? null };
+}
+
+/** Searches all the clinic's patients (at most 50, best first). No text: the newest patients. */
 export async function fetchPatients(query = ''): Promise<PatientSummary[]> {
   const q = query.trim();
+  if (!q) return (await fetchPatientPage()).patients;
   // Search text goes in the body, never in the address, which can end up in logs (T-080).
-  const res = q
-    ? await fetch('/api/patients/search', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ q }),
-      })
-    : await fetch('/api/patients', { credentials: 'include' });
+  const res = await fetch('/api/patients/search', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ q }),
+  });
   const body = await readJson<{ ok: boolean; error?: string; patients?: PatientSummary[] }>(res);
   assertOk(res, body, 'Failed to load patients');
   return body.patients ?? [];
