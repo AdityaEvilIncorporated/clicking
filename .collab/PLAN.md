@@ -53,7 +53,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-097 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
-| T-105 | Sonnet 5.6 | New look: admin | T-075, T-069 |
+| T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
 | T-106 | Sonnet 5.6 | New look: public and patient pages | T-075, T-081 |
 | T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-075 |
 | T-099 | Opus 5.6 | Patient search that finds every patient | T-080 |

@@ -336,3 +336,20 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-071 manifest-lint refused `BEFORE UPDATE ON` in a dock's own trigger (T-051)
 → The check read "UPDATE ON" as an update of a table called "on".
 → Fixed in `tools/manifest-lint/checks.ts`: triggers are read as triggers, and one on another table is still refused. Write triggers normally.
+
+### L-072 A numbering rule copied into several routes gave two people the same token (T-110)
+→ Each copy of `max(n) + 1` drifted, and one copy without the lock breaks them all.
+→ Put the rule in a database trigger and read the number back with `RETURNING`.
+
+### L-073 Moving storage out of a transaction: check again, and never reuse a key (T-112)
+→ Another request can upload, finish or wipe between the check and the save. Check again under the lock, and save only if the row still points at the object you started from.
+→ Two uploads in the same millisecond got the same key. Reserve the key's time under the lock.
+→ A test that throws inside a mocked storage call proves nothing where storage errors are swallowed. Count violations and assert at the end.
+
+### L-074 Database tests share one control database (T-112)
+→ `createApp` tests see AI settings left by `integrations.db.test.ts`.
+→ Pass an `IntegrationRegistry` primed with `DEFAULT_SNAPSHOT`.
+
+### L-075 A speed test was far slower than the app (T-075)
+→ React's development build is several times slower. Build and preview inside the spec, and measure only built apps.
+→ "webServer was not able to start" means another Vite server for the same app is running. Stop it first.
