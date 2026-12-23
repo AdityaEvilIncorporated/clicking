@@ -12,7 +12,14 @@
   // ap-south-1). If the DB ends up elsewhere in India, change this to its cloud region (D-019).
   "placement": { "region": "aws:ap-south-1" },
   "workers_dev": false,
-  "observability": { "enabled": true },
+  // Request addresses can hold search text and prescription link tokens (T-080). So: no log line
+  // per request, query strings removed everywhere, no traces. Our own safe log lines still arrive.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
   // Every minute: the ambient-scribe audio sweeper (T-020; audio gone <= 5 min after Finish).
   "triggers": { "crons": ["* * * * *"] },
   // SQLite-backed Durable Objects work on the Workers Free Tier (T-016, D-022).
@@ -25,6 +32,13 @@
       "name": "clinic-os-api-preview",
       "placement": { "region": "aws:ap-south-1" },
       "workers_dev": true,
+      // Same as production, spelled out so that neither can change alone.
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "invocation_logs": false },
+        "traces": { "enabled": false },
+      },
       "triggers": { "crons": ["* * * * *"] },
       "durable_objects": {
         "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],

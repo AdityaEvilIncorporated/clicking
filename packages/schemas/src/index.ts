@@ -12,3 +12,4 @@ export * from './rx';
 export * from './prescription';
 export * from './events';
 export * from './dock';
+export * from './errors';

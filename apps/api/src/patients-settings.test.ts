@@ -47,6 +47,7 @@ describe('patients & settings API guards and signature storage (T-026)', () => {
     });
     for (const [method, path] of [
       ['GET', '/api/patients'],
+      ['POST', '/api/patients/search'],
       ['GET', `/api/patients/${CLINIC_A}`],
       ['POST', `/api/patients/${CLINIC_A}/queue`],
       ['GET', '/api/settings'],

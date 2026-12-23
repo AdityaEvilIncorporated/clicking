@@ -24,6 +24,7 @@ import {
   type IntegrationEnv,
   type RuntimeIntegrationsSnapshot,
 } from '@clinic-os/station/integrations';
+import { handleUnexpectedError, safeErrors } from '@clinic-os/station/observability';
 import {
   createDbOutboxStore,
   createRateLimitStorage,
@@ -221,6 +222,9 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const registry =
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
+  // Before every route: no raw error text may reach a log or a reply (T-080).
+  app.use('*', safeErrors());
+  app.onError(handleUnexpectedError);
   app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
   app.get('/health', (c) => c.json({ ok: true }));
 
@@ -511,6 +515,9 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
+    // `sub.fetch` runs on its own, so it needs its own error boundary (T-080).
+    sub.use('*', safeErrors());
+    sub.onError(handleUnexpectedError);
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
       if (role) c.set('role', role);
