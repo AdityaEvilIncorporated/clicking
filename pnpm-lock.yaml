@@ -1245,9 +1245,15 @@ importers:
 
   packages/ui:
     dependencies:
+      '@fontsource/anek-latin':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/inter':
         specifier: 5.3.2
         version: 5.3.2
+      '@fontsource/mukta':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/noto-sans-devanagari':
         specifier: 5.3.2
         version: 5.3.2
@@ -1734,8 +1740,14 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@fontsource/anek-latin@5.3.1':
+    resolution: {integrity: sha512-pCqEFXCjKcILnkWecP+MfGv9piw5w59VVgTdou8K8e1hFTFGYaJOmlP9QuJm+5CYofRjoF6bQD/PB7/c0xO8Mg==}
+
   '@fontsource/inter@5.3.2':
     resolution: {integrity: sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w==}
+
+  '@fontsource/mukta@5.3.1':
+    resolution: {integrity: sha512-sBs+y62PNRLg0fZ0EhwN+nWf4y1RBZae/yCRcfkDPH9j/uOFGzwW96Co8NMuy6ySn6s+9fWjTlCkg0o5ouMyNw==}
 
   '@fontsource/noto-sans-devanagari@5.3.2':
     resolution: {integrity: sha512-+Xavw/t+nCMCdfY/SF0HSkObUjBK09I60fKTy4JMK8jEHKy1ihXJksO47qyiwN9ZH3JviQubvIKJCA3yfHiPHA==}
@@ -3924,7 +3936,11 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@fontsource/anek-latin@5.3.1': {}
+
   '@fontsource/inter@5.3.2': {}
+
+  '@fontsource/mukta@5.3.1': {}
 
   '@fontsource/noto-sans-devanagari@5.3.2': {}
 

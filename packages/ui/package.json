@@ -9,7 +9,8 @@
     "./tailwind": "./tailwind.config.ts",
     "./styles/motion.css": "./src/styles/motion.css",
     "./styles/fonts.css": "./src/styles/fonts.css",
-    "./styles/devanagari.css": "./src/styles/devanagari.css"
+    "./styles/devanagari.css": "./src/styles/devanagari.css",
+    "./styles/soma.css": "./src/styles/soma.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
@@ -19,7 +20,9 @@
     "react-dom": "^19.0.0"
   },
   "dependencies": {
+    "@fontsource/anek-latin": "5.3.1",
     "@fontsource/inter": "5.3.2",
+    "@fontsource/mukta": "5.3.1",
     "@fontsource/noto-sans-devanagari": "5.3.2",
     "@fontsource/source-code-pro": "5.3.2",
     "lucide-react": "1.94.0"

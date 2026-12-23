@@ -1,6 +1,6 @@
 import { ClipboardList, Settings, Stethoscope, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { OfflineHairlineBar, cn } from '@clinic-os/ui';
+import { Frame, OfflineHairlineBar, OfflineMessage, cn } from '@clinic-os/ui';
 
 export type ClinicRailSection = 'reception' | 'patients' | 'consult' | 'settings';
 
@@ -13,7 +13,18 @@ export interface ClinicChromeProps {
   headerLeft?: ReactNode;
   headerRight?: ReactNode;
   children: ReactNode;
+  /** 'soma' once a screen has moved to the new look (docs/DESIGN.md). */
+  look?: 'soma';
+  /** Extra classes for the Soma page frame. */
+  frameClassName?: string;
 }
+
+const SOMA_LABELS: Record<ClinicRailSection, string> = {
+  reception: 'Front desk',
+  patients: 'Patients',
+  consult: 'Consultation',
+  settings: 'Settings',
+};
 
 const RAIL_ITEMS: readonly {
   id: ClinicRailSection;
@@ -37,6 +48,8 @@ export function ClinicChrome({
   headerLeft,
   headerRight,
   children,
+  look,
+  frameClassName,
 }: ClinicChromeProps) {
   const go = (path: string) => {
     if (onNavigate) {
@@ -48,6 +61,29 @@ export function ClinicChrome({
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
+
+  if (look === 'soma') {
+    return (
+      <Frame
+        items={RAIL_ITEMS.map(({ id, path }) => ({ id, label: SOMA_LABELS[id], href: path }))}
+        current={active}
+        {...(clinicName === 'Clinic OS' ? {} : { clinicName })}
+        {...(subtitle ? { who: subtitle } : {})}
+        onNavigate={go}
+        menuLabel="Primary clinic navigation"
+        {...(frameClassName ? { className: frameClassName } : {})}
+      >
+        <OfflineMessage offline={offline} />
+        {(headerLeft || headerRight) && (
+          <div className="flex flex-wrap items-center justify-between gap-gutter-md px-gutter-xl pt-gutter-lg print:hidden">
+            <div className="min-w-0">{headerLeft}</div>
+            <div className="flex items-center gap-gutter-md">{headerRight}</div>
+          </div>
+        )}
+        {children}
+      </Frame>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-light-background text-light-on-background font-body flex flex-col">
