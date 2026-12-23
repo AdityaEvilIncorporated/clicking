@@ -59,15 +59,20 @@ describe('qr-checkin dock api & helpers', () => {
       rows: [
         {
           id: '00000000-0000-4000-8000-000000000901',
-          encounter_id: '00000000-0000-4000-8000-000000000902',
-          patient_id: '00000000-0000-4000-8000-000000000903',
-          patient_name: 'Test Patient Alpha',
+          status: 'unverified',
+          full_name: 'Test Walk-in',
+          age_years: 40,
+          sex: 'female',
           phone: '+919000000101',
           symptom_chip: 'Fever',
           consent_whatsapp: true,
           consent_ambient: false,
           language: 'en',
           token_number: 18,
+          queue_token_number: null,
+          patient_id: null,
+          patient_name: null,
+          encounter_id: null,
           checked_in_at: '2026-12-21T10:00:00.000Z',
         },
       ],
@@ -79,11 +84,35 @@ describe('qr-checkin dock api & helpers', () => {
     const subs = await app.request(`/api/d/${manifest.id}/submissions`);
     expect(subs.status).toBe(200);
     const body = (await subs.json()) as {
-      submissions: Array<{ tokenLabel: string; maskedPhone: string }>;
+      submissions: Array<Record<string, unknown>>;
     };
     expect(body.submissions[0]).toMatchObject({
-      tokenLabel: 'A-18',
+      status: 'unverified',
+      checkinNumber: 'Q-18',
+      queueToken: null,
       maskedPhone: '••••••0101',
+      requestedWhatsapp: true,
+      requestedAmbient: false,
     });
+  });
+
+  it('validates the confirm and dismiss input before touching the database', async () => {
+    const app = mount();
+    const post = (path: string, body: unknown) =>
+      app.request(`/api/d/${manifest.id}/submissions/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const id = '00000000-0000-4000-8000-000000000901';
+    expect((await post('not-a-uuid/confirm', {})).status).toBe(400);
+    expect((await post(`${id}/confirm`, { patientId: null })).status).toBe(400);
+    expect((await post('not-a-uuid/dismiss', {})).status).toBe(400);
+    const missing = await post(`${id}/confirm`, {
+      patientId: null,
+      consentWhatsapp: false,
+      consentAmbient: false,
+    });
+    expect(missing.status).toBe(404);
   });
 });

@@ -145,8 +145,16 @@ export function resolveSignatureImgSrc(url: string | null | undefined): string |
 }
 
 export async function fetchPatients(query = ''): Promise<PatientSummary[]> {
-  const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-  const res = await fetch(`/api/patients${q}`, { credentials: 'include' });
+  const q = query.trim();
+  // Search text goes in the body, never in the address, which can end up in logs (T-080).
+  const res = q
+    ? await fetch('/api/patients/search', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q }),
+      })
+    : await fetch('/api/patients', { credentials: 'include' });
   const body = await readJson<{ ok: boolean; error?: string; patients?: PatientSummary[] }>(res);
   assertOk(res, body, 'Failed to load patients');
   return body.patients ?? [];
@@ -294,6 +302,29 @@ export async function revokeClinicInvite(id: string): Promise<void> {
   });
   const body = await readJson<{ ok: boolean; error?: string }>(res);
   assertOk(res, body, 'Could not revoke invite');
+}
+
+export async function changeStaffRole(
+  memberId: string,
+  payload: { role: Role; doctor_profile: DoctorProfile | null },
+): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not change the role');
+}
+
+export async function removeStaffMember(memberId: string): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not remove this person');
 }
 
 export async function fetchAuditLogs(filters?: {

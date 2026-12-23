@@ -40,6 +40,8 @@ const CreatePatientSchema = z.strictObject({
   allergies: z.array(AllergySchema).max(30).default([]),
 });
 
+const SearchPatientsSchema = z.strictObject({ q: z.string().trim().max(120) });
+
 const AddToQueueSchema = z.strictObject({
   doctor_id: z.uuid().nullable().optional(),
   vitals: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
@@ -102,6 +104,58 @@ export interface PatientSummaryDto {
   family_count: number;
 }
 
+/** The clinic's patients, newest first. `q` matches part of a name, phone or ABHA number. */
+function listPatients(
+  clinicDb: ReturnType<typeof needClinicDb>,
+  ctx: { userId: string; clinicId: string },
+  q = '',
+): Promise<PatientSummaryDto[]> {
+  return clinicDb.withClinic(ctx, async (tx) => {
+    const rows = await tx
+      .select()
+      .from(patients)
+      .where(eq(patients.clinic_id, ctx.clinicId))
+      .orderBy(desc(patients.created_at))
+      .limit(200);
+
+    const visitRows = await tx
+      .select({
+        patient_id: encounters.patient_id,
+        last_visit_at: sql<string>`max(${encounters.created_at})::text`,
+      })
+      .from(encounters)
+      .where(eq(encounters.clinic_id, ctx.clinicId))
+      .groupBy(encounters.patient_id);
+
+    const lastVisitByPatient = new Map(visitRows.map((v) => [v.patient_id, v.last_visit_at]));
+    const familyCounts = new Map<string, number>();
+    for (const p of rows) {
+      familyCounts.set(p.phone, (familyCounts.get(p.phone) ?? 0) + 1);
+    }
+
+    const mapped: PatientSummaryDto[] = rows.map((p) => ({
+      id: p.id,
+      clinic_id: p.clinic_id,
+      phone: p.phone,
+      full_name: p.full_name,
+      age_years: p.age_years,
+      sex: p.sex,
+      weight_kg: p.weight_kg,
+      abha_number: p.abha_number,
+      allergies: parseAllergies(p.allergies),
+      created_at: p.created_at,
+      last_visit_at: lastVisitByPatient.get(p.id) ?? null,
+      family_count: familyCounts.get(p.phone) ?? 1,
+    }));
+
+    if (!q) return mapped;
+    return mapped.filter((p) => {
+      const hay = `${p.full_name} ${p.phone} ${p.abha_number ?? ''}`.toLowerCase();
+      return hay.includes(q);
+    });
+  });
+}
+
 export function registerPatientRoutes<E extends { Variables: AuthRouteVariables }>(
   app: Hono<E>,
 ): void {
@@ -111,54 +165,20 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
       const clinicDb = needClinicDb(c);
-      const q = (c.req.query('q') ?? '').trim().toLowerCase();
+      return c.json({ ok: true, patients: await listPatients(clinicDb, ctx) });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
 
-      const list = await clinicDb.withClinic(ctx, async (tx) => {
-        const rows = await tx
-          .select()
-          .from(patients)
-          .where(eq(patients.clinic_id, ctx.clinicId))
-          .orderBy(desc(patients.created_at))
-          .limit(200);
-
-        const visitRows = await tx
-          .select({
-            patient_id: encounters.patient_id,
-            last_visit_at: sql<string>`max(${encounters.created_at})::text`,
-          })
-          .from(encounters)
-          .where(eq(encounters.clinic_id, ctx.clinicId))
-          .groupBy(encounters.patient_id);
-
-        const lastVisitByPatient = new Map(visitRows.map((v) => [v.patient_id, v.last_visit_at]));
-        const familyCounts = new Map<string, number>();
-        for (const p of rows) {
-          familyCounts.set(p.phone, (familyCounts.get(p.phone) ?? 0) + 1);
-        }
-
-        const mapped: PatientSummaryDto[] = rows.map((p) => ({
-          id: p.id,
-          clinic_id: p.clinic_id,
-          phone: p.phone,
-          full_name: p.full_name,
-          age_years: p.age_years,
-          sex: p.sex,
-          weight_kg: p.weight_kg,
-          abha_number: p.abha_number,
-          allergies: parseAllergies(p.allergies),
-          created_at: p.created_at,
-          last_visit_at: lastVisitByPatient.get(p.id) ?? null,
-          family_count: familyCounts.get(p.phone) ?? 1,
-        }));
-
-        if (!q) return mapped;
-        return mapped.filter((p) => {
-          const hay = `${p.full_name} ${p.phone} ${p.abha_number ?? ''}`.toLowerCase();
-          return hay.includes(q);
-        });
-      });
-
-      return c.json({ ok: true, patients: list });
+  // The text travels in the body: addresses end up in logs and browser history (T-080).
+  r.post('/api/patients/search', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const clinicDb = needClinicDb(c);
+      const raw: unknown = await c.req.json().catch(() => null);
+      const { q } = SearchPatientsSchema.parse(raw);
+      return c.json({ ok: true, patients: await listPatients(clinicDb, ctx, q.toLowerCase()) });
     } catch (err) {
       return handleError(c, err);
     }

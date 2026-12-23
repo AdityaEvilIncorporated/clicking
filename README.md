@@ -39,3 +39,4 @@ Every check, and how to run each app: [docs/TESTING.md](docs/TESTING.md). Use ma
 - What works and what is broken: [.collab/STATUS.md](.collab/STATUS.md)
 - The plan: [.collab/PLAN.md](.collab/PLAN.md), and decisions: [.collab/DECISIONS.md](.collab/DECISIONS.md)
 - Deploying (owner only): [docs/DEPLOY.md](docs/DEPLOY.md), backups: [docs/BACKUPS.md](docs/BACKUPS.md)
+- Hosting design: [docs/HOSTING.md](docs/HOSTING.md)
