@@ -82,7 +82,6 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 - [ ] Grievance officer: name, email, phone
 - [ ] Mailboxes on `anatomlabs.in`: support, privacy, billing, legal, security. The drafts suggest these addresses, but none exists yet
 - [ ] Phone and support hours
-- [ ] Soma's web address on `anatomlabs.in`
 - [ ] Payment provider for autopay
 - [ ] An order for each clinic: features, limits, price, price period and billing cycle
 - [ ] Refund window (14 days proposed) and late-payment grace (15 days proposed)
