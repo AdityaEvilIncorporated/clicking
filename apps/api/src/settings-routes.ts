@@ -1,7 +1,7 @@
 // Settings, letterhead calibration, signature upload (GCS / memory storage), staff invite, and
 // audit log routes (T-026, a11). Every route enforces verified clinic membership + role, and
 // delegates data isolation to Postgres RLS on both control and patient DBs.
-import { withClinic } from '@clinic-os/db/client';
+import { withClinic, type ClinicContext, type Tx } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -74,13 +74,44 @@ const InviteStaffSchema = z
     path: ['doctor_profile'],
   });
 
+const ChangeRoleSchema = z
+  .strictObject({
+    role: RoleSchema,
+    doctor_profile: DoctorProfileSchema.nullable().default(null),
+  })
+  .refine((v) => (v.role === 'doctor') === (v.doctor_profile !== null), {
+    message: 'Registration details are required for a doctor, and only for a doctor',
+    path: ['doctor_profile'],
+  });
+
 class DbNotConfiguredError extends Error {}
 
 function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 413 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 
+/** Refusals raised by the staff functions and the last-owner trigger (control 0013). */
+const STAFF_REFUSALS: Record<string, readonly [403 | 409, string, string]> = {
+  last_owner: [
+    409,
+    'LAST_OWNER',
+    'A clinic needs at least one owner. Make someone else an owner first.',
+  ],
+  self_removal: [409, 'SELF_REMOVAL', 'You cannot remove yourself. Ask another owner to do it.'],
+  not_owner: [403, 'FORBIDDEN', 'Only a clinic owner can manage staff'],
+};
+
+function staffRefusal(err: unknown) {
+  // Drizzle wraps the Postgres error as `cause` (L-044).
+  const hint = (err as { cause?: { hint?: unknown } } | null)?.cause?.hint;
+  return typeof hint === 'string' && Object.hasOwn(STAFF_REFUSALS, hint)
+    ? STAFF_REFUSALS[hint]
+    : undefined;
+}
+
 function handleError(c: C, err: unknown): Response {
+  const refusal = staffRefusal(err);
+  if (refusal) return fail(c, ...refusal);
   if (err instanceof DbNotConfiguredError) {
     return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
   }
@@ -99,6 +130,46 @@ function needDbs(c: C) {
   const dbs = c.get('dbs');
   if (!dbs) throw new DbNotConfiguredError('Database is not configured');
   return dbs;
+}
+
+interface StaffAudit {
+  action: string;
+  entity_type: 'membership' | 'invite';
+  entity_id: string;
+  /** Role codes only, never a name or an email. */
+  metadata: Record<string, string>;
+}
+
+/**
+ * Runs a staff change in the control plane together with its audit row in the patient DB. The
+ * audit row is written before the change commits, so a change is never left without one.
+ * `change` returns null when there is nothing to record (not found, or already so).
+ */
+async function runStaffChange(
+  dbs: ReturnType<typeof needDbs>,
+  ctx: ClinicContext,
+  change: (tx: Tx) => Promise<StaffAudit | null>,
+): Promise<void> {
+  // Resolved first: the request has one control-plane connection, and the transaction holds it.
+  const patientDb = await dbs.clinicDb.ensureFresh(ctx);
+  const changed = await withClinic(dbs.control.db, ctx, async (tx) => {
+    const audit = await change(tx);
+    if (!audit) return false;
+    await withClinic(patientDb, ctx, (ptx) =>
+      ptx
+        .insert(auditLogs)
+        .values({ clinic_id: ctx.clinicId, actor_user_id: ctx.userId, ...audit }),
+    );
+    return true;
+  });
+  if (!changed) return;
+  try {
+    // Push the new member list into the patient DB's signed mirror now.
+    await dbs.clinicDb.ensureFresh(ctx);
+  } catch {
+    // The change is committed, and every request checks the control plane and refreshes a stale
+    // mirror before it reads patient data, so the old mirror can't let anyone in.
+  }
 }
 
 const DEFAULT_LETTERHEAD: LetterheadConfig = {
@@ -495,8 +566,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       if (!inviteId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid invite id');
       const dbs = needDbs(c);
 
-      const revoked = await withClinic(dbs.control.db, ctx, async (tx) => {
-        const rows = await tx
+      let revoked = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx
           .update(clinicInvites)
           .set({ status: 'revoked' })
           .where(
@@ -506,12 +578,83 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               eq(clinicInvites.status, 'pending'),
             ),
           )
-          .returning({ id: clinicInvites.id });
-        return rows[0] ?? null;
+          .returning({ id: clinicInvites.id, role: clinicInvites.role });
+        if (!row) return null;
+        revoked = true;
+        return {
+          action: 'clinic.staff_invite_revoked',
+          entity_type: 'invite',
+          entity_id: row.id,
+          metadata: { role: row.role },
+        };
       });
 
       if (!revoked) return fail(c, 404, 'NOT_FOUND', 'Pending invite not found');
-      return c.json({ ok: true, id: revoked.id });
+      return c.json({ ok: true, id: inviteId.data });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.patch('/api/settings/staff/members/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = ChangeRoleSchema.parse(raw);
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const profileJson = input.doctor_profile ? JSON.stringify(input.doctor_profile) : null;
+        const [row] = await tx.execute<{ member_user_id: string; previous_role: Role }>(sql`
+          SELECT member_user_id, previous_role
+            FROM app.change_clinic_member_role(
+              ${ctx.clinicId}::uuid, ${memberId.data}::uuid, ${input.role}, ${profileJson}::text::jsonb
+            )`);
+        if (!row) return null;
+        found = true;
+        if (row.previous_role === input.role) return null;
+        return {
+          action: 'clinic.staff_role_changed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { from_role: row.previous_role, to_role: input.role },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true, id: memberId.data, role: input.role });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.delete('/api/settings/staff/members/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx.execute<{ member_user_id: string; previous_role: Role }>(sql`
+          SELECT member_user_id, previous_role
+            FROM app.remove_clinic_member(${ctx.clinicId}::uuid, ${memberId.data}::uuid)`);
+        if (!row) return null;
+        found = true;
+        return {
+          action: 'clinic.staff_removed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { role: row.previous_role },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true, id: memberId.data });
     } catch (err) {
       return handleError(c, err);
     }

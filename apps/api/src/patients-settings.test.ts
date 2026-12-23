@@ -84,6 +84,15 @@ describe('patients & settings API guards and signature storage (T-026)', () => {
     });
     expect(invite.status).toBe(403);
 
+    const member = `/api/settings/staff/members/${CLINIC_A}`;
+    expect((await app.request(member, { method: 'DELETE' })).status).toBe(403);
+    const changeRole = await app.request(member, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ role: 'owner' }),
+    });
+    expect(changeRole.status).toBe(403);
+
     const delPatient = await app.request(`/api/patients/${CLINIC_A}`, { method: 'DELETE' });
     expect(delPatient.status).toBe(403);
 
@@ -107,8 +116,15 @@ describe('patients & settings API guards and signature storage (T-026)', () => {
       ['GET', '/api/patients/not-a-uuid/export'],
       ['DELETE', '/api/patients/not-a-uuid'],
       ['DELETE', '/api/settings/staff/invites/not-a-uuid'],
+      ['DELETE', '/api/settings/staff/members/not-a-uuid'],
+      ['PATCH', '/api/settings/staff/members/not-a-uuid'],
+      // A doctor needs registration details, so an empty profile is refused before any query.
+      ['PATCH', `/api/settings/staff/members/${CLINIC_A}`],
     ] as const) {
-      const res = await app.request(path, { method });
+      const res = await app.request(path, {
+        method,
+        ...(method === 'PATCH' ? { body: JSON.stringify({ role: 'doctor' }) } : {}),
+      });
       expect(res.status, `${method} ${path}`).toBe(400);
     }
   });

@@ -40,6 +40,18 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       created_at: string;
     }[] = [];
 
+    const members = [
+      { n: 1, role: 'owner', full_name: 'Dr. Test Owner', email: 'owner.a@example.test' },
+      { n: 2, role: 'nurse', full_name: 'Test Staff Two', email: 'staff.two@example.test' },
+    ].map(({ n, ...m }) => ({
+      id: `00000000-0000-4000-8000-0000000000m${n}`,
+      user_id: `00000000-0000-4000-8000-0000000001a${n}`,
+      doctor_profile: null as unknown,
+      active: true,
+      created_at: '2026-12-19T08:00:00.000Z',
+      ...m,
+    }));
+
     const patients = [
       {
         id: PATIENT_A_ID,
@@ -285,18 +297,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
               },
               updated_at: '2026-12-19T08:00:00.000Z',
             },
-            members: [
-              {
-                id: '00000000-0000-4000-8000-0000000000m1',
-                user_id: '00000000-0000-4000-8000-0000000001a1',
-                role: 'owner',
-                doctor_profile: null,
-                active: true,
-                created_at: '2026-12-19T08:00:00.000Z',
-                full_name: 'Dr. Test Owner',
-                email: 'owner.a@example.test',
-              },
-            ],
+            members,
             invites,
           }),
         });
@@ -381,6 +382,18 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
         return;
       }
 
+      const member = members.find((m) => path === `/api/settings/staff/members/${m.id}`);
+      if (member && (method === 'PATCH' || method === 'DELETE')) {
+        if (method === 'DELETE') member.active = false;
+        else Object.assign(member, route.request().postDataJSON());
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, id: member.id }),
+        });
+        return;
+      }
+
       if (path === '/api/audit-logs' && method === 'GET') {
         await route.fulfill({
           status: 200,
@@ -439,6 +452,39 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
     await page.getByRole('button', { name: 'Send Invite' }).click();
     await expect(page.getByText('Pending invite')).toBeVisible();
+
+    // The only owner has no staff actions on their own row (T-082)
+    await expect(page.getByRole('button', { name: /Dr\. Test Owner/ })).toHaveCount(0);
+
+    // Change a role: a doctor needs registration details
+    await page.getByRole('button', { name: 'Change role for Test Staff Two' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Change role' })).toBeDisabled();
+    await dialog.getByLabel('New role').selectOption('doctor');
+    await dialog.getByLabel('Registration number').fill('TEST-10293');
+    await dialog.getByLabel('Medical council').fill('Test Medical Council');
+    await dialog.getByLabel('Qualifications').fill('MBBS, MD');
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-change-role.png') });
+    await dialog.getByRole('button', { name: 'Change role' }).click();
+    await expect(page.getByText('Role changed')).toBeVisible();
+    expect(members[1]).toMatchObject({
+      role: 'doctor',
+      doctor_profile: { registration_number: 'TEST-10293', qualifications: ['MBBS', 'MD'] },
+    });
+
+    // Remove: asks first, and Cancel or Escape changes nothing
+    const removeButton = page.getByRole('button', { name: 'Remove Test Staff Two' });
+    await removeButton.click();
+    await expect(dialog.getByRole('heading', { name: 'Remove Test Staff Two?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(members[1]?.active).toBe(true);
+    await removeButton.click();
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-remove-staff.png') });
+    await dialog.getByRole('button', { name: 'Remove from clinic' }).click();
+    await expect(page.getByText('Staff member removed')).toBeVisible();
+    await expect(removeButton).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: 'Inactive' })).toBeVisible();
 
     // Audit Log viewer
     await page.getByRole('button', { name: 'Audit Log' }).click();

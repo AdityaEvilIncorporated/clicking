@@ -304,6 +304,29 @@ export async function revokeClinicInvite(id: string): Promise<void> {
   assertOk(res, body, 'Could not revoke invite');
 }
 
+export async function changeStaffRole(
+  memberId: string,
+  payload: { role: Role; doctor_profile: DoctorProfile | null },
+): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not change the role');
+}
+
+export async function removeStaffMember(memberId: string): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not remove this person');
+}
+
 export async function fetchAuditLogs(filters?: {
   action?: string;
   entity_type?: string;
