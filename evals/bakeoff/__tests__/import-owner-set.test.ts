@@ -178,7 +178,7 @@ describe('T-032 import-owner-set and flag-aware bake-off scoring', () => {
       const report = await runBakeoffCandidate(
         new MockBakeoffAdapter({
           id: 'mock-vertex',
-          label: 'Mock: Vertex asia-south1 (gemini-2.5-flash)',
+          label: 'Mock: Vertex asia-south1 (gemini-3.5-flash-lite)',
           baseLatencyMs: 2400,
           expectedByCaseId: expectedMap,
           matcher,

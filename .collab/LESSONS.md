@@ -312,3 +312,23 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-065 Running `wrangler pages` from `apps/api/` fails because `wrangler.jsonc` is a Worker config
 → `pnpm --filter @clinic-os/app-api exec wrangler pages project create/deploy` ran with cwd `apps/api/`, where Wrangler picked up the Worker `wrangler.jsonc` (missing `pages_build_output_dir`) and failed after Cloudflare Pages project creation errored (`code: 8000000`).
 → Invoke `$PWD/apps/api/node_modules/.bin/wrangler` from inside `apps/<app>` (no Worker `wrangler.jsonc`), and support `PAGES_PROJECT_PREFIX` repo variable in case `clinic-os-{web,admin,public}` collides globally on `*.pages.dev`.
+
+### L-066 Hono's default error handler prints the raw error, and a Drizzle error's text holds the query values (T-080)
+→ An app reached through `sub.fetch()` does not inherit the outer `onError`.
+→ Add `safeErrors()` and `onError(handleUnexpectedError)` to every Hono app that is fetched on its own.
+
+### L-067 Calling `clinicDb.withClinic` or `ensureFresh` inside a control transaction waits for itself forever (T-082)
+→ A request has one control-plane connection (`max: 1`).
+→ Resolve the patient DB before opening the transaction (`runStaffChange` in `settings-routes.ts`).
+
+### L-068 Better Auth's two-factor lockout covers sign-in only, not checks from an existing session (T-083)
+→ A plugin can add endpoints that the guards do not know.
+→ After any Better Auth plugin or upgrade, compare its endpoint list with `guards.ts`.
+
+### L-069 A public form that looks people up by phone number leaks who attends a clinic (T-081)
+→ The reply differed for known and unknown numbers.
+→ Store what was typed as a request, let staff link it, and test that both cases get the same reply.
+
+### L-070 Storage calls inside a dock transaction hang with the Postgres storage fallback (T-065)
+→ `clinicTx` holds the request's only patient DB connection (`poolSize: 1`), and `createPostgresStorage` needs one too. Tests with memory storage or a bigger pool don't show it.
+→ Do storage calls before or after the transaction, and test storage-backed dock routes with `createPostgresStorage` and `poolSize: 1`.

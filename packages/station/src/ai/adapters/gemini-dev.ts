@@ -1,6 +1,6 @@
 import { assertVertexModel } from '../region';
 import { AiError } from '../errors';
-import type { FetchLike } from '../types';
+import type { FetchLike, ModelUsage } from '../types';
 import { GenerateContentProvider } from './gemini-common';
 
 export const GEMINI_DEV_HOST = 'generativelanguage.googleapis.com';
@@ -9,6 +9,7 @@ export interface GeminiDevConfig {
   apiKey: string;
   model: string;
   fetch: FetchLike;
+  onUsage?: ((usage: ModelUsage) => void) | undefined;
 }
 
 /**
@@ -19,6 +20,7 @@ export interface GeminiDevConfig {
 export class GeminiDevProvider extends GenerateContentProvider {
   readonly id: string;
   protected readonly fetchImpl: FetchLike;
+  protected readonly onUsage: ((usage: ModelUsage) => void) | undefined;
   private readonly url: string;
   private readonly apiKey: string;
 
@@ -29,6 +31,7 @@ export class GeminiDevProvider extends GenerateContentProvider {
     this.id = `gemini_dev:${model}`;
     this.apiKey = cfg.apiKey;
     this.fetchImpl = cfg.fetch;
+    this.onUsage = cfg.onUsage;
     this.url = `https://${GEMINI_DEV_HOST}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   }
 
