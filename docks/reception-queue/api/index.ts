@@ -9,14 +9,15 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import {
+  createSseResponse,
+  notifyClinic,
+  realtimeFromEnv,
+  type RealtimeBroker,
+  type RealtimeSelectionEnv,
+} from '@clinic-os/station/realtime';
 import type { Context } from 'hono';
 import { manifest, settings } from '../manifest';
-import {
-  createQueueRealtimeHub,
-  createQueueSseResponse,
-  resolveRedisFromEnv,
-  type QueueRealtimeHub,
-} from './realtime';
 import {
   CallNextInputSchema,
   CheckInInputSchema,
@@ -27,8 +28,8 @@ import {
 } from './schemas';
 
 export interface ReceptionApiOptions {
-  /** Override realtime hub for isolated tests. */
-  realtimeHub?: QueueRealtimeHub;
+  /** Override the clinic event channel for isolated tests. */
+  realtime?: RealtimeBroker;
   /** Optional capability registry for optional `payments.record` delegation. */
   capabilities?: CapabilityRegistry;
   /** Optional enabled docks set used with `capabilities`. */
@@ -93,17 +94,16 @@ interface DoctorOption {
   name: string;
 }
 
-function getHub(c: Context<DockEnv>, override?: QueueRealtimeHub): QueueRealtimeHub {
-  if (override) return override;
-  const env = (c as unknown as { env?: Record<string, unknown> }).env;
-  const redis = resolveRedisFromEnv(env);
-  return createQueueRealtimeHub(redis);
+/** Events the front desk screen listens for. They carry no ids or names: the screen refetches. */
+type FrontDeskEvent = 'queue.updated' | 'print_tray.updated';
+
+function envOf(c: Context<DockEnv>): RealtimeSelectionEnv | undefined {
+  return c.env as unknown as RealtimeSelectionEnv | undefined;
 }
 
-const defaultHub = createQueueRealtimeHub();
-
 export function createReceptionApi(opts: ReceptionApiOptions = {}) {
-  const hub = opts.realtimeHub ?? defaultHub;
+  const notify = (c: Context<DockEnv>, clinicId: string, type: FrontDeskEvent) =>
+    notifyClinic(envOf(c), clinicId, { type, payload: {} }, opts.realtime);
 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -111,10 +111,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/stream', (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const activeHub = opts.realtimeHub ?? getHub(c, hub);
-      return createQueueSseResponse({
-        hub: activeHub,
-        clinicId: ctx.clinicId,
+      return createSseResponse(opts.realtime ?? realtimeFromEnv(envOf(c)), ctx.clinicId, {
+        lastEventId: c.req.header('last-event-id') ?? null,
         signal: c.req.raw.signal,
       });
     });
@@ -201,6 +199,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           SELECT owner_doctor_profile FROM clinic_settings WHERE clinic_id = ${ctx.clinicId}::uuid LIMIT 1
         `);
 
+        const [qr] = await tx.execute<{ waiting: number | null }>(sql`
+          SELECT app.qr_checkins_waiting(${ctx.clinicId}::uuid) AS waiting
+        `);
+
         const inCabin = queueRows.filter((row) => row.status === 'in_consult');
         const waiting = queueRows.filter((row) => row.status === 'waiting');
 
@@ -235,6 +237,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
+          // QR check-ins to confirm on /qr-checkin. null = the clinic doesn't have that feature.
+          qr_checkins_waiting: qr?.waiting ?? null,
           stats: {
             total_waiting: waiting.length,
             in_cabin_count: inCabin.length,
@@ -387,36 +391,28 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             )
           `);
 
-          const [nextNumbers] = await tx.execute<{
-            token_number: number;
-            queue_position: number;
-          }>(sql`
-            SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number,
-                   (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int AS queue_position
-              FROM encounters
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-          `);
-
-          const tokenNumber = nextNumbers?.token_number ?? 1;
-          const queuePosition = nextNumbers?.queue_position ?? 0;
           const vitals = input.vitals ?? {};
           const doctorId = input.doctor_id ?? null;
 
-          const [encounter] = await tx.execute<{ id: string }>(sql`
-            INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
+          // The database gives the token and the place in the queue (patient migration 0019).
+          const [encounter] = await tx.execute<{
+            id: string;
+            token_number: number;
+            queue_position: number;
+          }>(sql`
+            INSERT INTO encounters (clinic_id, patient_id, doctor_id, status, vitals)
             VALUES (
               ${ctx.clinicId}::uuid,
               ${patientId}::uuid,
               ${doctorId}::uuid,
-              ${tokenNumber},
               'waiting',
-              ${queuePosition},
               ${JSON.stringify(vitals)}::text::jsonb
             )
-            RETURNING id
+            RETURNING id, token_number, queue_position
           `);
 
           if (!encounter) return null;
+          const tokenNumber = encounter.token_number;
 
           await tx.execute(sql`
             INSERT INTO dk_reception_queue_checkins (
@@ -470,7 +466,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             encounter_id: encounter.id,
             patient_id: patientId,
             token_number: tokenNumber,
-            queue_position: queuePosition,
+            queue_position: encounter.queue_position,
           };
         });
 
@@ -489,7 +485,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           }
         }
 
-        await hub.publish(ctx.clinicId, 'queue.updated');
+        await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true, ...result }, 201);
       },
     );
@@ -527,7 +523,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         `);
         });
 
-        await hub.publish(ctx.clinicId, 'queue.updated');
+        await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true });
       },
     );
@@ -585,7 +581,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         });
 
         if (!updated) return c.json({ error: 'encounter_not_waiting' }, 404);
-        await hub.publish(ctx.clinicId, 'queue.updated');
+        await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true, ...updated });
       },
     );
@@ -625,7 +621,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             return updated;
           });
           if (!row) return c.json({ error: 'encounter_not_waiting' }, 404);
-          await hub.publish(ctx.clinicId, 'queue.updated');
+          await notify(c, ctx.clinicId, 'queue.updated');
           return c.json({ ok: true, status: nextStatus });
         },
       );
@@ -678,7 +674,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             });
           }
         }
-        await hub.publish(ctx.clinicId, 'queue.updated');
+        await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true, fee_status: body.data.fee_status });
       },
     );
@@ -734,7 +730,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         });
 
         if (!done) return c.json({ error: 'prescription_not_found' }, 404);
-        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        await notify(c, ctx.clinicId, 'print_tray.updated');
         return c.json({ ok: true });
       },
     );
@@ -801,7 +797,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         });
 
         if (result.status === 'not_found') return c.json({ error: 'prescription_not_found' }, 404);
-        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        await notify(c, ctx.clinicId, 'print_tray.updated');
         return c.json({ ok: true, wa_me_url: result.wa_me_url });
       },
     );
@@ -810,12 +806,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
 export const api = createReceptionApi();
 
-export function createReceptionSubscriptions(
-  hub: QueueRealtimeHub = defaultHub,
-): DockSubscriptions {
+export function createReceptionSubscriptions(realtime?: RealtimeBroker): DockSubscriptions {
   return {
     'rx.approved': async (event) => {
-      await hub.publish(event.clinic_id, 'print_tray.updated');
+      await notifyClinic(
+        undefined,
+        event.clinic_id,
+        { type: 'print_tray.updated', payload: {} },
+        realtime,
+      );
     },
   };
 }
