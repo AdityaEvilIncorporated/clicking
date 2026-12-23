@@ -60,7 +60,7 @@ These are places where the product or hosting does not yet match what the drafts
 
 The CDSCO and CERT-In rows rest on law-firm summaries, because the official pages could not be opened. The others were read through automated summaries of the linked pages, not word for word. The lawyer should confirm the wording.
 
-**Biggest legal question:** our allergy, duplicate-medicine and maximum-dose alerts may count as clinical decision support. The drafts therefore do not claim that Soma is "not a medical device". Ask the lawyer or CDSCO before paid launch.
+**Biggest legal question:** our allergy, duplicate-medicine and maximum-dose alerts may count as clinical decision support. The owner has decided to sell Soma as clinic management software, not as medical software, and the Terms say so. That wording helps, but what the software does also counts. The drafts therefore do not promise that Soma is legally exempt. Ask the lawyer or CDSCO before paid launch.
 
 ## How the drafts treat the owner's 24 December instructions
 

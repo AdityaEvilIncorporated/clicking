@@ -6,7 +6,7 @@ Soma by AnAtom is a product. Soma is a brand, not a separate company. These term
 
 ## 1. What Soma is
 
-Soma is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. Your order lists the features you get. Features marked beta or coming soon may change or be withdrawn.
+Soma is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. We offer it as clinic management software. We do not offer or market it as a medical device. [LAWYER: confirm this fits the safety alerts in section 2.] Your order lists the features you get. Features marked beta or coming soon may change or be withdrawn.
 
 ## 2. What it is not
 
