@@ -29,10 +29,17 @@ export function rlsEnabledTables(sql: string): { table: string; dock: string }[]
   return out;
 }
 
-/** Statements that touch a table outside the dock's namespace (ALTER/DROP/TRUNCATE/CREATE INDEX ON). */
+/** `CREATE TRIGGER … ON <table>`. Read first, so "UPDATE ON" is not taken for an UPDATE statement. */
+const TRIGGER_HEADER =
+  /\bcreate\s+(?:or\s+replace\s+)?(?:constraint\s+)?trigger\b[^;]*?\bon\s+(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi;
+
+/** Statements that touch a table outside the dock's namespace (ALTER/DROP/TRUNCATE/CREATE INDEX/TRIGGER ON). */
 export function foreignTableChanges(sql: string, prefix: string): string[] {
   const out: string[] = [];
-  const text = stripSqlComments(sql);
+  const text = stripSqlComments(sql).replace(TRIGGER_HEADER, (header: string, table: string) => {
+    if (!table.toLowerCase().startsWith(prefix)) out.push(header.trim());
+    return '';
+  });
   const res = [
     /\b(alter|drop|truncate)\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi,
     /\bcreate\s+(?:unique\s+)?index\s+(?:if\s+not\s+exists\s+)?[a-z0-9_"]*\s+on\s+(?:only\s+)?(?:"?public"?\.)?"?([a-z_][a-z0-9_]*)"?/gi,

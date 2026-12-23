@@ -332,3 +332,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-070 Storage calls inside a dock transaction hang with the Postgres storage fallback (T-065)
 → `clinicTx` holds the request's only patient DB connection (`poolSize: 1`), and `createPostgresStorage` needs one too. Tests with memory storage or a bigger pool don't show it.
 → Do storage calls before or after the transaction, and test storage-backed dock routes with `createPostgresStorage` and `poolSize: 1`.
+
+### L-071 manifest-lint refused `BEFORE UPDATE ON` in a dock's own trigger (T-051)
+→ The check read "UPDATE ON" as an update of a table called "on".
+→ Fixed in `tools/manifest-lint/checks.ts`: triggers are read as triggers, and one on another table is still refused. Write triggers normally.

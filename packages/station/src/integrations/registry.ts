@@ -6,6 +6,7 @@ import {
 } from '@clinic-os/db/crypto';
 import { createScribeProvider } from '../ai/factory';
 import type { AiEnv } from '../ai/mode';
+import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
 import type { ProviderId as AiProviderId, ScribeProvider } from '../ai/types';
 import {
   TestEmailOtpProvider,
@@ -225,7 +226,7 @@ export class IntegrationRegistry {
           : envAiMode || (val(env.GEMINI_DEV_SYNTHETIC_API_KEY) ? 'dev_synthetic' : 'mock');
       const aiEnv: AiEnv = {
         AI_MODE: effectiveMode,
-        VERTEX_MODEL_ID: val(env.VERTEX_MODEL_ID) || 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: val(env.VERTEX_MODEL_ID) || DEFAULT_GEMINI_MODEL_ID,
         ...(env.GEMINI_DEV_SYNTHETIC_API_KEY !== undefined
           ? { GEMINI_DEV_SYNTHETIC_API_KEY: env.GEMINI_DEV_SYNTHETIC_API_KEY }
           : {}),
@@ -294,7 +295,7 @@ export class IntegrationRegistry {
         case 'gemini_dev':
           aiEnv = {
             AI_MODE: 'dev_synthetic',
-            VERTEX_MODEL_ID: val(s.modelId) || 'gemini-2.5-flash',
+            VERTEX_MODEL_ID: val(s.modelId) || DEFAULT_GEMINI_MODEL_ID,
             GEMINI_DEV_SYNTHETIC_API_KEY: secrets.apiKey,
           };
           break;
@@ -303,7 +304,7 @@ export class IntegrationRegistry {
             AI_MODE: 'vertex_mumbai',
             GCP_PROJECT_ID: val(s.projectId),
             GCP_LOCATION: val(s.location) || 'asia-south1',
-            VERTEX_MODEL_ID: val(s.modelId) || 'gemini-2.5-flash',
+            VERTEX_MODEL_ID: val(s.modelId) || DEFAULT_GEMINI_MODEL_ID,
             GCP_SA_KEY_JSON: secrets.serviceAccountJson,
           };
           break;
@@ -704,7 +705,7 @@ export async function testProviderConnection(
       } else if (providerId === 'gemini_dev') {
         aiEnv = {
           AI_MODE: 'dev_synthetic',
-          VERTEX_MODEL_ID: val(settings.modelId) || 'gemini-2.5-flash',
+          VERTEX_MODEL_ID: val(settings.modelId) || DEFAULT_GEMINI_MODEL_ID,
           GEMINI_DEV_SYNTHETIC_API_KEY: secrets.apiKey,
         };
       } else if (providerId === 'vertex') {
@@ -712,7 +713,7 @@ export async function testProviderConnection(
           AI_MODE: 'vertex_mumbai',
           GCP_PROJECT_ID: val(settings.projectId),
           GCP_LOCATION: val(settings.location) || 'asia-south1',
-          VERTEX_MODEL_ID: val(settings.modelId) || 'gemini-2.5-flash',
+          VERTEX_MODEL_ID: val(settings.modelId) || DEFAULT_GEMINI_MODEL_ID,
           GCP_SA_KEY_JSON: secrets.serviceAccountJson,
         };
       } else if (providerId === 'azure_bedrock') {
