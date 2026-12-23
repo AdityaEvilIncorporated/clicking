@@ -9,13 +9,6 @@ export interface CheckInClinicMeta {
   symptomChips: string[];
 }
 
-export interface FamilyMemberChip {
-  id: string;
-  displayName: string;
-  ageYears: number | null;
-  sex: 'male' | 'female' | 'other' | null;
-}
-
 export interface IssuedTokenResult {
   token: string;
   tokenNumber: number;
@@ -31,10 +24,6 @@ export const CHECKIN_COPY = {
     subtitle: 'Takes less than 20 seconds',
     mobileLabel: 'Mobile Number',
     mobilePlaceholder: '98201 44120',
-    lookupButton: 'Find',
-    lookingUp: 'Finding…',
-    familyLabel: 'Select Family Member',
-    newMember: '+ New',
     fullNameLabel: 'Full Name',
     fullNamePlaceholder: 'e.g. Sunita Verma',
     ageLabel: 'Age',
@@ -44,6 +33,7 @@ export const CHECKIN_COPY = {
       female: 'Female',
       other: 'Other',
     },
+    sexUnset: 'Select',
     symptomLabel: 'Main Symptom (Optional)',
     symptomLabels: {
       Fever: 'Fever',
@@ -56,13 +46,15 @@ export const CHECKIN_COPY = {
     submitting: 'Issuing Token…',
     checkedInBadge: 'Checked In',
     tokenHeading: 'Your Token Number',
+    confirmAtDesk:
+      'Show this number at the reception desk. They will confirm your details and give you your place in the queue.',
     waitPrefix: 'Est. wait',
     waitUnit: 'mins',
     anotherButton: 'Check in another family member',
     unavailableTitle: 'QR Check-In Unavailable',
     unavailableBody: 'Please check in at the clinic reception desk.',
     invalidPhoneError: 'Enter a valid 10-digit mobile number.',
-    missingMemberError: 'Select a family member or enter full name.',
+    missingNameError: 'Enter your full name.',
   },
   hi: {
     headerSuffix: 'चेक-इन',
@@ -71,10 +63,6 @@ export const CHECKIN_COPY = {
     subtitle: '20 सेकंड से कम समय लगता है',
     mobileLabel: 'मोबाइल नंबर',
     mobilePlaceholder: '98201 44120',
-    lookupButton: 'खोजें',
-    lookingUp: 'खोज रहे हैं…',
-    familyLabel: 'परिवार का सदस्य चुनें',
-    newMember: '+ नया सदस्य',
     fullNameLabel: 'पूरा नाम',
     fullNamePlaceholder: 'जैसे सुनीता वर्मा',
     ageLabel: 'उम्र',
@@ -84,6 +72,7 @@ export const CHECKIN_COPY = {
       female: 'महिला',
       other: 'अन्य',
     },
+    sexUnset: 'चुनें',
     symptomLabel: 'मुख्य लक्षण (वैकल्पिक)',
     symptomLabels: {
       Fever: 'बुखार',
@@ -96,13 +85,14 @@ export const CHECKIN_COPY = {
     submitting: 'टोकन बन रहा है…',
     checkedInBadge: 'चेक-इन हो गया',
     tokenHeading: 'आपका टोकन नंबर',
+    confirmAtDesk: 'यह नंबर रिसेप्शन डेस्क पर दिखाएँ। वे आपकी जानकारी की पुष्टि करके आपको कतार में जगह देंगे।',
     waitPrefix: 'अनुमानित प्रतीक्षा',
     waitUnit: 'मिनट',
     anotherButton: 'परिवार के किसी अन्य सदस्य का चेक-इन करें',
     unavailableTitle: 'क्यूआर चेक-इन उपलब्ध नहीं है',
     unavailableBody: 'कृपया क्लिनिक रिसेप्शन डेस्क पर चेक-इन करें।',
     invalidPhoneError: 'सही 10 अंकों का मोबाइल नंबर दर्ज करें।',
-    missingMemberError: 'परिवार का सदस्य चुनें या पूरा नाम दर्ज करें।',
+    missingNameError: 'अपना पूरा नाम दर्ज करें।',
   },
 } as const;
 
@@ -113,14 +103,6 @@ export function formatClinicNameFromCheckinSlug(slug: string): string {
     .filter((w) => w.length > 0)
     .map((w) => w[0]?.toUpperCase() + w.slice(1));
   return words.length > 0 ? words.join(' ') : 'Clinic';
-}
-
-export function formatMemberChipLabel(member: FamilyMemberChip): string {
-  const agePart = member.ageYears !== null ? String(member.ageYears) : '';
-  const sexPart =
-    member.sex === 'male' ? 'M' : member.sex === 'female' ? 'F' : member.sex === 'other' ? 'O' : '';
-  const suffix = `${agePart}${sexPart}`;
-  return suffix ? `${member.displayName} ${suffix}` : member.displayName;
 }
 
 export function isValidMobileInput(raw: string): boolean {

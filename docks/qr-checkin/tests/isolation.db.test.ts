@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /*
  * Cross-clinic isolation for dk_qr_checkin_submissions (AGENTS A1.2).
- * Also verifies dk_qr_checkin_record_submission enforces dock enablement and clinic scope.
+ * Also verifies app.public_qr_submit_checkin enforces dock enablement and clinic scope.
  */
 
 const DOCK = 'qr-checkin';
@@ -25,10 +25,10 @@ beforeAll(async () => {
   for (const c of [w.a, w.b]) {
     await owner.unsafe(
       `INSERT INTO public.${TABLE} (
-         clinic_id, encounter_id, patient_id, phone, symptom_chip, consent_whatsapp, consent_ambient, language, token_number
+         clinic_id, phone, full_name, symptom_chip, consent_whatsapp, consent_ambient, language, token_number
        )
-       VALUES ($1, $2, $3, '+919000000111', 'Fever', true, true, 'en', 1)`,
-      [c.clinicId, c.encounterId, c.patientId],
+       VALUES ($1, '+919000000111', 'Test Walk-in', 'Fever', true, true, 'en', 1)`,
+      [c.clinicId],
     );
   }
 });
@@ -60,9 +60,9 @@ describe(`${TABLE} isolation`, () => {
     const ins = await asRole(app, asA(), (q) =>
       attempt(
         q,
-        `INSERT INTO public.${TABLE} (clinic_id, encounter_id, patient_id, phone, token_number)
-         VALUES ($1, $2, $3, '+919000000112', 2)`,
-        [w.a.clinicId, w.a.encounterId, w.a.patientId],
+        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, token_number)
+         VALUES ($1, '+919000000112', 'Test Walk-in', 2)`,
+        [w.a.clinicId],
       ),
     );
     expect(ins.code).toBe('42501');
@@ -70,8 +70,8 @@ describe(`${TABLE} isolation`, () => {
     const fnOff = await asRole(app, asA(), (q) =>
       attempt(
         q,
-        `SELECT public.dk_qr_checkin_record_submission($1, $2, $3, '+919000000112', 'Fever', true, false, 'en', 1)`,
-        [w.a.clinicId, w.a.encounterId, w.a.patientId],
+        `SELECT * FROM app.public_qr_submit_checkin($1, '+919000000112', 'Test Walk-in', NULL, NULL, 'Fever', true, false, 'en')`,
+        [w.a.clinicId],
       ),
     );
     expect(fnOff.code).toBe('42501');
@@ -88,14 +88,14 @@ describe(`${TABLE} isolation`, () => {
       rows: await q.unsafe(`SELECT clinic_id FROM public.${TABLE}`),
       insB: await attempt(
         q,
-        `INSERT INTO public.${TABLE} (clinic_id, encounter_id, patient_id, phone, token_number)
-         VALUES ($1, $2, $3, '+919000000222', 9)`,
-        [w.b.clinicId, w.b.encounterId, w.b.patientId],
+        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, token_number)
+         VALUES ($1, '+919000000222', 'Test Walk-in', 9)`,
+        [w.b.clinicId],
       ),
       fnB: await attempt(
         q,
-        `SELECT public.dk_qr_checkin_record_submission($1, $2, $3, '+919000000222', 'Fever', true, false, 'en', 1)`,
-        [w.b.clinicId, w.b.encounterId, w.b.patientId],
+        `SELECT * FROM app.public_qr_submit_checkin($1, '+919000000222', 'Test Walk-in', NULL, NULL, 'Fever', true, false, 'en')`,
+        [w.b.clinicId],
       ),
       updB: await attempt(
         q,

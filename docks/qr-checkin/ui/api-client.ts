@@ -10,19 +10,42 @@ export interface QrInfoResponse {
   };
 }
 
+export type Sex = 'male' | 'female' | 'other';
+
 export interface QrSubmissionItem {
   id: string;
-  encounterId: string;
-  patientId: string;
-  patientName: string;
+  status: 'unverified' | 'confirmed' | 'dismissed';
+  /** As typed by the visitor. Nobody has checked it while status is `unverified`. */
+  fullName: string;
+  ageYears: number | null;
+  sex: Sex | null;
   maskedPhone: string;
   symptomChip: string | null;
+  requestedWhatsapp: boolean;
+  requestedAmbient: boolean;
+  language: 'en' | 'hi';
+  checkinNumber: string;
+  queueToken: string | null;
+  patientId: string | null;
+  patientName: string | null;
+  encounterId: string | null;
+  checkedInAt: string;
+}
+
+export interface PatientCandidate {
+  id: string;
+  fullName: string;
+  ageYears: number | null;
+  sex: Sex | null;
+  maskedPhone: string;
+  samePhone: boolean;
+}
+
+export interface ConfirmInput {
+  /** Existing patient to link, or null to create one from what the visitor typed. */
+  patientId: string | null;
   consentWhatsapp: boolean;
   consentAmbient: boolean;
-  language: 'en' | 'hi';
-  tokenNumber: number;
-  tokenLabel: string;
-  checkedInAt: string;
 }
 
 export interface ClinicSlugSummary {
@@ -60,4 +83,36 @@ export async function fetchClinicSlugSummary(): Promise<ClinicSlugSummary | null
   } catch {
     return null;
   }
+}
+
+const submissionUrl = (id: string) => `/api/d/qr-checkin/submissions/${encodeURIComponent(id)}`;
+
+export async function fetchCandidates(id: string, q: string): Promise<PatientCandidate[]> {
+  const res = await fetch(`${submissionUrl(id)}/candidates?q=${encodeURIComponent(q)}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) throw new Error('Could not load matching patients');
+  const body = (await res.json()) as { candidates?: PatientCandidate[] };
+  return body.candidates ?? [];
+}
+
+export async function confirmSubmission(id: string, input: ConfirmInput): Promise<string> {
+  const res = await fetch(`${submissionUrl(id)}/confirm`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  if (res.status === 409) throw new Error('Someone else has already handled this check-in.');
+  if (!res.ok) throw new Error('Could not add this check-in to the queue. Try again.');
+  return ((await res.json()) as { queueToken: string }).queueToken;
+}
+
+export async function dismissSubmission(id: string): Promise<void> {
+  const res = await fetch(`${submissionUrl(id)}/dismiss`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (res.status === 409) throw new Error('Someone else has already handled this check-in.');
+  if (!res.ok) throw new Error('Could not remove this check-in. Try again.');
 }
