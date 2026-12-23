@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Opening Soma</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D3FA8}a:hover{color:#142D7C}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D3FA8;outline-offset:3px}
+input:focus,textarea:focus{outline:0;box-shadow:0 2px 0 #1D3FA8}
+input::placeholder{color:#6B7280;opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes level{from{transform:scaleY(.14)}to{transform:scaleY(1)}}
+@keyframes wait{from{opacity:1}to{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@keyframes call{0%{opacity:0;transform:translateY(22%)}30%{opacity:1;transform:none}50%{opacity:.35}70%{opacity:1}85%{opacity:.35}100%{opacity:1}}
+@keyframes tick{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes feed{from{transform:translateY(-100%)}to{transform:none}}
+.in{animation:in .2s cubic-bezier(.2,.7,.2,1) both}.tick{animation:tick .22s cubic-bezier(.2,.7,.2,1) both}
+.bar{animation:level .6s ease-in-out infinite alternate}.sk{animation:wait .9s ease-in-out infinite alternate}
+.spin{animation:spin .8s linear infinite}.slide{animation:slide 1.3s ease-in-out infinite}.call{animation:call 1.4s ease-out both}
+button{transition:transform .09s ease-out}button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="font-family:Mukta,'Noto Sans',sans-serif;color:#14171F;background:#fff;width:100%;display:flex;flex-direction:column;min-height:768px;align-items:center;justify-content:center"><div style="display:flex;flex-direction:column;align-items:center;gap:22px"><span role="status" aria-label="Opening Soma" style="font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:64px;line-height:1;letter-spacing:-.035em;display:flex;padding-top:8px"><span class="in" style="animation-delay:0ms;animation-duration:.32s">s</span><span class="in" style="animation-delay:70ms;animation-duration:.32s">o</span><span class="in" style="animation-delay:140ms;animation-duration:.32s">m</span><span class="in" style="animation-delay:210ms;animation-duration:.32s">a</span></span><span style="width:120px;height:3px;background:#DAE5FA;overflow:hidden;display:block"><span class="slide" style="display:block;width:40px;height:3px;background:#1D3FA8"></span></span></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1366, "height": 768}}'>
+class Component extends DCLogic {
+renderVals() { return { yes: true }; }
+}
+</script>
+</body>
+</html>

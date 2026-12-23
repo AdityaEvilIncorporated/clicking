@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prescription on the patient’s phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D3FA8}a:hover{color:#142D7C}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D3FA8;outline-offset:3px}
+input:focus,textarea:focus{outline:0;box-shadow:0 2px 0 #1D3FA8}
+input::placeholder{color:#6B7280;opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes level{from{transform:scaleY(.14)}to{transform:scaleY(1)}}
+@keyframes wait{from{opacity:1}to{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@keyframes call{0%{opacity:0;transform:translateY(22%)}30%{opacity:1;transform:none}50%{opacity:.35}70%{opacity:1}85%{opacity:.35}100%{opacity:1}}
+@keyframes tick{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes feed{from{transform:translateY(-100%)}to{transform:none}}
+.in{animation:in .2s cubic-bezier(.2,.7,.2,1) both}.tick{animation:tick .22s cubic-bezier(.2,.7,.2,1) both}
+.bar{animation:level .6s ease-in-out infinite alternate}.sk{animation:wait .9s ease-in-out infinite alternate}
+.spin{animation:spin .8s linear infinite}.slide{animation:slide 1.3s ease-in-out infinite}.call{animation:call 1.4s ease-out both}
+button{transition:transform .09s ease-out}button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<main style="font-family:Mukta,'Noto Sans',sans-serif;color:#14171F;background:#fff;width:100%;display:flex;flex-direction:column;min-height:960px;box-sizing:border-box;padding:0 22px 24px;gap:14px"><span style="font-size:16px;font-weight:600;background:#E2EAF9;margin:0 -22px 8px;padding:14px 22px">Arogya Care Clinic</span><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h1 style="margin:0;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:34px;line-height:1.1">Ramesh, your medicines</h1><select aria-label="Language"  style="height:38px;box-sizing:border-box;border:0;border-bottom:1px solid #7A8293;border-radius:0;background:transparent;color:#14171F;font:500 17px/1.2 Mukta,sans-serif;padding:0;border-bottom:0;font-weight:600;font-size:16px;height:42px;"><option>English</option><option>हिन्दी</option></select></div><span style="font-size:16px">Dr. Ananya Sharma, 24 Dec 2026</span><div style="border-top:1px solid #D9DCE3;padding:14px 0 2px"><strong style="font-weight:600;font-size:20px">Dolo 650</strong><br><span style="font-size:15px;line-height:1.4;color:#565D6B">Paracetamol 650 mg</span><div style="display:flex;gap:4px 22px;margin:8px 0"><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#14171F">Morning<br><strong style="font-weight:600;font-size:19px">1</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#14171F">Afternoon<br><strong style="font-weight:600;font-size:19px">1</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#14171F">Night<br><strong style="font-weight:600;font-size:19px">1</strong></span></div><span style="font-size:17px">After food, for 5 days</span></div><div style="border-top:1px solid #D9DCE3;padding:14px 0 2px"><strong style="font-weight:600;font-size:20px">Azee 500</strong><br><span style="font-size:15px;line-height:1.4;color:#565D6B">Azithromycin 500 mg</span><div style="display:flex;gap:4px 22px;margin:8px 0"><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#14171F">Morning<br><strong style="font-weight:600;font-size:19px">1</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#565D6B">Afternoon<br><strong style="font-weight:600;font-size:19px">0</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#565D6B">Night<br><strong style="font-weight:600;font-size:19px">0</strong></span></div><span style="font-size:17px">After food, for 3 days</span></div><div style="border-top:1px solid #D9DCE3;padding:14px 0 2px"><strong style="font-weight:600;font-size:20px">Montair LC</strong><br><span style="font-size:15px;line-height:1.4;color:#565D6B">Montelukast + Levocetirizine</span><div style="display:flex;gap:4px 22px;margin:8px 0"><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#565D6B">Morning<br><strong style="font-weight:600;font-size:19px">0</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#565D6B">Afternoon<br><strong style="font-weight:600;font-size:19px">0</strong></span><span style="flex:1;padding:4px 0;font-size:16px;line-height:1.3;color:#14171F">Night<br><strong style="font-weight:600;font-size:19px">1</strong></span></div><span style="font-size:17px">After food, for 5 days</span></div><div style="border-top:1px solid #D9DCE3;padding-top:12px;font-size:17px;line-height:1.5">Steam inhalation, plenty of fluids.<br>Come back on 27 Dec. <button type="button"  style="border:0;background:transparent;padding:0;height:42px;font:600 16px/1.2 Mukta,sans-serif;color:#1D3FA8;cursor:pointer;white-space:nowrap;">Add to calendar</button></div><button type="button"  style="background:#1D3FA8;color:#fff;border:1px solid #1D3FA8;border-radius:3px;height:52px;padding:0 16px;font:600 16px/1 Mukta,sans-serif;white-space:nowrap;cursor:pointer;width:100%;font-size:18px">Save as PDF</button><div style="display:flex;align-items:center;justify-content:space-between;font-size:16px">How was your visit?<span style="display:flex;gap:16px"><button type="button"  style="border:0;background:transparent;padding:0;height:42px;font:600 16px/1.2 Mukta,sans-serif;color:#1D3FA8;cursor:pointer;white-space:nowrap;">Good</button><button type="button"  style="border:0;background:transparent;padding:0;height:42px;font:600 16px/1.2 Mukta,sans-serif;color:#1D3FA8;cursor:pointer;white-space:nowrap;">Not good</button></span></div></main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 960}}'>
+class Component extends DCLogic {
+renderVals() { return { yes: true }; }
+}
+</script>
+</body>
+</html>

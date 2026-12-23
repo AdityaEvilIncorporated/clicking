@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Waiting room TV</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D3FA8}a:hover{color:#142D7C}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D3FA8;outline-offset:3px}
+input:focus,textarea:focus{outline:0;box-shadow:0 2px 0 #1D3FA8}
+input::placeholder{color:#6B7280;opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes level{from{transform:scaleY(.14)}to{transform:scaleY(1)}}
+@keyframes wait{from{opacity:1}to{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@keyframes call{0%{opacity:0;transform:translateY(22%)}30%{opacity:1;transform:none}50%{opacity:.35}70%{opacity:1}85%{opacity:.35}100%{opacity:1}}
+@keyframes tick{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes feed{from{transform:translateY(-100%)}to{transform:none}}
+.in{animation:in .2s cubic-bezier(.2,.7,.2,1) both}.tick{animation:tick .22s cubic-bezier(.2,.7,.2,1) both}
+.bar{animation:level .6s ease-in-out infinite alternate}.sk{animation:wait .9s ease-in-out infinite alternate}
+.spin{animation:spin .8s linear infinite}.slide{animation:slide 1.3s ease-in-out infinite}.call{animation:call 1.4s ease-out both}
+button{transition:transform .09s ease-out}button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="font-family:Mukta,'Noto Sans',sans-serif;color:#14171F;background:#fff;width:100%;display:flex;flex-direction:column;width:1366px;height:768px;box-sizing:border-box;flex-direction:row"><div style="flex:2;background:#1D3FA8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:40px;line-height:1.2">Now with Dr. Sharma</span><span style="font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:290px;line-height:1;letter-spacing:-.03em;padding-top:30px"><sc-if value="{{ odd }}" hint-placeholder-val="{{ true }}"><span class=call style=display:inline-block>{{ now }}</span></sc-if><sc-if value="{{ even }}" hint-placeholder-val="{{ false }}"><span class=call style=display:inline-block>{{ now }}</span></sc-if></span></div><div style="flex:1;background:#F1F5FD;padding:44px;box-sizing:border-box;display:flex;flex-direction:column"><span style="font-size:30px;line-height:1.3;padding-bottom:12px">Next</span><span style="border-top:1px solid #D9DCE3;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:64px;line-height:1;padding:24px 0 14px">{{ a }}</span><span style="border-top:1px solid #D9DCE3;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:64px;line-height:1;padding:24px 0 14px">{{ b }}</span><span style="border-top:1px solid #D9DCE3;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:64px;line-height:1;padding:24px 0 14px">{{ c }}</span><span style="margin-top:auto;font-size:24px;line-height:1.3">Arogya Care, 11:15 am</span></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1366, "height": 768}}'>
+class Component extends DCLogic {
+state = { n: 12 };
+componentDidMount() { this.tick = setInterval(() => this.setState((s) => ({ n: s.n > 20 ? 12 : s.n + 1 })), 7000); }
+componentWillUnmount() { clearInterval(this.tick); }
+renderVals() { const n = this.state.n; return { now: 'A-' + n, a: 'A-' + (n + 1), b: 'A-' + (n + 2), c: 'A-' + (n + 3), odd: n % 2 === 0, even: n % 2 === 1 }; }
+}
+</script>
+</body>
+</html>

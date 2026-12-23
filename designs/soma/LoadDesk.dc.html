@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Front desk while loading</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D3FA8}a:hover{color:#142D7C}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D3FA8;outline-offset:3px}
+input:focus,textarea:focus{outline:0;box-shadow:0 2px 0 #1D3FA8}
+input::placeholder{color:#6B7280;opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes level{from{transform:scaleY(.14)}to{transform:scaleY(1)}}
+@keyframes wait{from{opacity:1}to{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@keyframes call{0%{opacity:0;transform:translateY(22%)}30%{opacity:1;transform:none}50%{opacity:.35}70%{opacity:1}85%{opacity:.35}100%{opacity:1}}
+@keyframes tick{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes feed{from{transform:translateY(-100%)}to{transform:none}}
+.in{animation:in .2s cubic-bezier(.2,.7,.2,1) both}.tick{animation:tick .22s cubic-bezier(.2,.7,.2,1) both}
+.bar{animation:level .6s ease-in-out infinite alternate}.sk{animation:wait .9s ease-in-out infinite alternate}
+.spin{animation:spin .8s linear infinite}.slide{animation:slide 1.3s ease-in-out infinite}.call{animation:call 1.4s ease-out both}
+button{transition:transform .09s ease-out}button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<div style="font-family:Mukta,'Noto Sans',sans-serif;color:#14171F;background:#fff;width:100%;min-height:768px;display:flex;flex-wrap:wrap;align-items:stretch">
+<div style="flex:1 1 172px;min-width:0;box-sizing:border-box;background:#E2EAF9;padding:16px 10px;display:flex;flex-direction:column;gap:10px"><div style="padding:2px 12px 4px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px"><span style="font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:27px;line-height:1;letter-spacing:-0.035em;color:#14171F">soma</span><span style="font-size:15px;line-height:1.4;color:#565D6B">Arogya Care</span></div><nav aria-label="Main" style="display:flex;flex-direction:{{ navDir }};gap:2px;overflow-x:auto"><a href="Reception.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#1D3FA8;font-weight:700;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Front desk</a><a href="Consult.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Consultation</a><a href="Patients.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Patients</a><a href="Appointments.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Appointments</a><a href="Billing.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Billing</a><a href="Templates.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Templates</a><a href="Pharmacy.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Pharmacy</a><a href="Lab.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Lab</a><a href="Overview.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Overview</a><a href="Settings.dc.html" style="flex:none;display:flex;align-items:center;min-height:42px;padding:0 12px;color:#14171F;font-weight:400;font-size:16px;line-height:1.2;text-decoration:none;white-space:nowrap">Settings</a></nav><div style="margin-top:auto;padding:0 12px;display:{{ whoShow }}"><span style="font-size:15px;line-height:1.4;color:#565D6B">Priya Nair, reception</span></div></div>
+<div style="flex:999 1 700px;min-width:0;display:flex;flex-direction:column"><div style="display:flex;flex-wrap:wrap;flex:1;align-items:stretch"><section style="flex:1 1 340px;min-width:0;box-sizing:border-box;padding:24px 28px;background:#F1F5FD;display:flex;flex-direction:column;gap:18px"><h1 style="margin:0;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:28px;line-height:1.2;padding-top:3px">New token</h1><div><span style="font-size:15px;line-height:1.5;color:#565D6B">Phone or name</span><div style="height:38px;border-bottom:1px solid #A9B0BD;display:flex;align-items:center"><span class="sk"><span style="display:block;width:110px;height:14px;background:#DAE5FA;"></span></span></div></div><div><span style="font-size:15px;line-height:1.5;color:#565D6B">Name</span><div style="height:38px;border-bottom:1px solid #A9B0BD;display:flex;align-items:center"><span class="sk"><span style="display:block;width:150px;height:14px;background:#DAE5FA;"></span></span></div></div><div><span style="font-size:15px;line-height:1.5;color:#565D6B">Allergies</span><div style="height:38px;border-bottom:1px solid #A9B0BD;display:flex;align-items:center"><span class="sk"><span style="display:block;width:90px;height:14px;background:#DAE5FA;"></span></span></div></div></section>
+<section style="flex:3 1 560px;min-width:0;box-sizing:border-box;padding:24px 28px"><div role="status" style="display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;margin-bottom:14px"><h1 style="margin:0;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:28px;line-height:1.2;padding-top:3px">Waiting</h1><span style="font-size:16px;color:#565D6B">Loading the queue</span></div><div class="sk" aria-hidden="true"><div style="height:74px;background:#DAE5FA;margin-bottom:8px"></div><div style="display:flex;align-items:center;gap:18px;padding:19px 18px;border-bottom:1px solid #ECEEF2"><span style="display:block;width:46px;height:22px;background:#DAE5FA;"></span><span style="flex:1"><span style="display:block;width:170px;height:14px;background:#DAE5FA;"></span><span style="display:block;width:64px;height:10px;background:#DAE5FA;margin-top:9px"></span></span><span style="display:block;width:84px;height:14px;background:#DAE5FA;"></span></div><div style="display:flex;align-items:center;gap:18px;padding:19px 18px;border-bottom:1px solid #ECEEF2"><span style="display:block;width:46px;height:22px;background:#DAE5FA;"></span><span style="flex:1"><span style="display:block;width:130px;height:14px;background:#DAE5FA;"></span><span style="display:block;width:64px;height:10px;background:#DAE5FA;margin-top:9px"></span></span><span style="display:block;width:84px;height:14px;background:#DAE5FA;"></span></div><div style="display:flex;align-items:center;gap:18px;padding:19px 18px;border-bottom:1px solid #ECEEF2"><span style="display:block;width:46px;height:22px;background:#DAE5FA;"></span><span style="flex:1"><span style="display:block;width:190px;height:14px;background:#DAE5FA;"></span><span style="display:block;width:64px;height:10px;background:#DAE5FA;margin-top:9px"></span></span><span style="display:block;width:84px;height:14px;background:#DAE5FA;"></span></div><div style="display:flex;align-items:center;gap:18px;padding:19px 18px;border-bottom:1px solid #ECEEF2"><span style="display:block;width:46px;height:22px;background:#DAE5FA;"></span><span style="flex:1"><span style="display:block;width:150px;height:14px;background:#DAE5FA;"></span><span style="display:block;width:64px;height:10px;background:#DAE5FA;margin-top:9px"></span></span><span style="display:block;width:84px;height:14px;background:#DAE5FA;"></span></div></div></section></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"phone": {"editor": null}, "tab": {"editor": null}, "$preview": {"width": 1366, "height": 768}}'>
+class Component extends DCLogic {
+state = { w: 1366, tab: this.props.tab ?? "" };
+isPhone() { return this.props.phone ?? (this.state.w < 760); }
+componentDidMount() { this.onSize = () => this.setState({ w: window.innerWidth }); window.addEventListener('resize', this.onSize); this.onSize(); }
+componentWillUnmount() { window.removeEventListener('resize', this.onSize); }
+renderVals() { const t = {}; for (const k of []) { const on = this.state.tab === k; t[k] = { go: () => this.setState({ tab: k }), show: on, on: on ? 'true' : 'false', bd: on ? '#1D3FA8' : 'transparent', fg: on ? '#14171F' : '#565D6B' }; } return { t, colL: this.isPhone() ? '0' : '1px solid #D9DCE3', rowT: this.isPhone() ? '1px solid #D9DCE3' : '0', navDir: this.isPhone() ? 'row' : 'column', whoShow: this.isPhone() ? 'none' : 'block', }; }
+}
+</script>
+</body>
+</html>
