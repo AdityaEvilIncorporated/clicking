@@ -1,0 +1,87 @@
+# Privacy Policy
+
+**DRAFT, not in force. Lawyer review needed before real patients.** Effective date: [EFFECTIVE DATE]
+
+SOMA-OS is outpatient clinic software from AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS]) ("we"). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
+
+## 1. Who is responsible for your data
+
+- **If you are a patient,** your clinic decides why and how your data is used. We process it for the clinic, on its instructions. Ask the clinic first about your records. If you write to us, we will pass your request to the clinic.
+- **If you are a doctor, clinic owner, staff member or website visitor,** we are responsible for the account and contact data described below.
+
+## 2. What we handle
+
+| Whose data | What | Why |
+|---|---|---|
+| Patients (for the clinic) | Name, phone, age, sex, weight, allergies, ABHA number if given, vitals, complaints, diagnosis, prescriptions, appointments, bills, consent choices | To run the visit, write the prescription and keep the clinic's record |
+| Patients (for the clinic) | Voice during the consultation, only when the recording feature is used | To draft the prescription for the doctor to check |
+| Doctors and staff | Name, email, phone, role, registration number and council, qualifications, signature image | To sign you in, set permissions and print a valid prescription |
+| Doctors and staff | Sign-in sessions with IP address and browser type, and a log of actions | Security and accountability |
+| Clinic owners | Clinic details, plan and payment records | To provide and bill the service |
+| Website visitors | What you send us when you contact us | To reply |
+
+We do not sell personal data, show advertising, or use third-party advertising or analytics trackers.
+
+## 3. Voice recording and AI
+
+1. Recording starts only when the doctor starts it. Patients can say no, and care continues without it.
+2. Audio is sent encrypted to our servers, and an AI service turns it into a draft prescription.
+3. The AI only writes down what was said. It is instructed not to suggest a diagnosis, medicine or dose. Anything not said is left blank, and the doctor must complete it.
+4. The doctor checks, edits and approves every prescription. The AI never approves one.
+5. **We delete the audio from our servers as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact.
+6. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time SOMA-OS is opened on that device.
+7. We do not keep the full transcript. The draft keeps short quotes from the conversation beside each item, so the doctor can check where it came from. These stay with the clinic's record.
+8. We do not use patient audio or records to train AI models, and we do not allow our AI provider to do so.
+
+## 4. Where data is kept
+
+Clinic and patient databases are hosted in Mumbai, India. A clinic may instead choose its own database in India. The AI service we use for real patients must run in an Indian region.
+
+Web traffic passes through Cloudflare's global network, so data may pass briefly through servers outside India. Sign-in emails to doctors and staff are sent by an email provider that may process the email address outside India. If a clinic shares something on WhatsApp, WhatsApp handles the phone number and message under its own terms.
+
+## 5. Who receives data
+
+- The clinic's authorised staff.
+- The providers in our [Sub-processor list](09-subprocessors.md), only to run the service.
+- Authorities, when the law requires it.
+
+A shared prescription is opened by a private link and a 4-digit PIN. Links expire after 30 days unless the clinic picks another period, up to 90 days. The WhatsApp message itself does not contain the diagnosis or medicines.
+
+## 6. How long data is kept
+
+| Data | Period |
+|---|---|
+| Consultation audio | Up to 5 minutes, as described in section 3 |
+| Patient records and prescriptions | As the clinic decides and medical record rules require |
+| Consent records and activity logs | At least 1 year, and longer where the clinic's record duties require it |
+| Encrypted backups | [30] days |
+| Account data | While the account is open, then [90] days, unless tax or other law needs longer |
+
+## 7. Your rights
+
+You can ask to see your data, correct it, have it erased, withdraw consent, or complain. Withdrawing consent is as easy as giving it, and does not undo what was lawfully done before.
+
+- **Patients:** ask at the clinic's reception, or contact the clinic.
+- **Doctors, staff and visitors:** write to [PRIVACY EMAIL].
+
+Some medical records must be kept by law even if erasure is requested. The clinic will tell you if that applies. From 13 May 2027 you may also nominate a person to act for you if you die or cannot act, and complain to the Data Protection Board of India after using our grievance process.
+
+## 8. Children
+
+A parent or legal guardian gives consent for a patient under 18. We do not track children or show them advertising.
+
+## 9. Security
+
+We use encryption in transit, separate access for each clinic enforced in the database, role-based permissions, one-time sign-in codes, a second check for our administrators, activity logs and encrypted backups. No system is perfectly secure. If a breach affects your data, we will tell the clinic without delay and support the notices the law requires.
+
+## 10. Cookies
+
+See the [Cookie Notice](06-cookie-notice.md).
+
+## 11. Contact and complaints
+
+Grievance Officer: [NAME], [EMAIL], [PHONE], [ADDRESS]. We acknowledge complaints within [2] working days and resolve them within one month. See [Grievance Redressal](07-grievance-redressal.md).
+
+## 12. Changes
+
+We will post changes here and tell clinics about important ones at least [30] days ahead, unless the law requires a faster change.
