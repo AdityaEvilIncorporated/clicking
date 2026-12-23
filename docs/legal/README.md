@@ -1,6 +1,6 @@
 # Legal pack: status and open items
 
-Nine drafts for SOMA-OS, written 23 December 2026. None is in force or published. They were checked against the code on `dev` at `6cad6f7`. They are drafts, not legal advice.
+Nine drafts for Soma, written 23 December 2026. None is in force or published. They were checked against the code on `dev` at `6cad6f7`. They are drafts, not legal advice.
 
 ## The documents
 
@@ -57,7 +57,7 @@ These are places where the product or hosting does not yet match what the drafts
 
 The CDSCO and CERT-In rows rest on law-firm summaries, because the official pages could not be opened. The others were read through automated summaries of the linked pages, not word for word. The lawyer should confirm the wording.
 
-**Biggest legal question:** our allergy, duplicate-medicine and maximum-dose alerts may count as clinical decision support. The drafts therefore do not claim that SOMA-OS is "not a medical device". Ask the lawyer or CDSCO before paid launch.
+**Biggest legal question:** our allergy, duplicate-medicine and maximum-dose alerts may count as clinical decision support. The drafts therefore do not claim that Soma is "not a medical device". Ask the lawyer or CDSCO before paid launch.
 
 ## Facts needed from the owner
 

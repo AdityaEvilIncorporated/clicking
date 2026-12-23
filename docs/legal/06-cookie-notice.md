@@ -2,7 +2,7 @@
 
 **DRAFT, not in force.**
 
-We use only what SOMA-OS needs to work. We do not use advertising or analytics cookies, so there is no consent banner. If that changes, we will ask first.
+We use only what Soma needs to work. We do not use advertising or analytics cookies, so there is no consent banner. If that changes, we will ask first.
 
 | What | Where | Why | How long |
 |---|---|---|---|

@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before real patients.** Effective date: [EFFECTIVE DATE]
 
-SOMA-OS is outpatient clinic software from AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS]) ("we"). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
+Soma is outpatient clinic software from AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS]) ("we"). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
 
 ## 1. Who is responsible for your data
 
@@ -29,7 +29,7 @@ We do not sell personal data, show advertising, or use third-party advertising o
 3. The AI only writes down what was said. It is instructed not to suggest a diagnosis, medicine or dose. Anything not said is left blank, and the doctor must complete it.
 4. The doctor checks, edits and approves every prescription. The AI never approves one.
 5. **We delete the audio from our servers as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact.
-6. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time SOMA-OS is opened on that device.
+6. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time Soma is opened on that device.
 7. We do not keep the full transcript. The draft keeps short quotes from the conversation beside each item, so the doctor can check where it came from. These stay with the clinic's record.
 8. We do not use patient audio or records to train AI models, and we do not allow our AI provider to do so.
 

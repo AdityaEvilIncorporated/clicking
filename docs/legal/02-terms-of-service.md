@@ -4,9 +4,9 @@
 
 These terms are between AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic.
 
-## 1. What SOMA-OS is
+## 1. What Soma is
 
-SOMA-OS is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. Features depend on your plan. Features marked beta or coming soon may change or be withdrawn.
+Soma is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. Features depend on your plan. Features marked beta or coming soon may change or be withdrawn.
 
 ## 2. What it is not
 
@@ -48,7 +48,7 @@ We aim to keep the service running and will announce planned maintenance where w
 
 ## 8. Our software
 
-We own SOMA-OS and its content, or have the right to use it. You get a non-exclusive, non-transferable right to use it while your plan is active. If you send suggestions, we may use them without payment.
+We own Soma and its content, or have the right to use it. You get a non-exclusive, non-transferable right to use it while your plan is active. If you send suggestions, we may use them without payment.
 
 ## 9. Suspension and ending
 
@@ -62,7 +62,7 @@ We will provide the service with reasonable skill and care. Apart from that, and
 
 As far as the law allows, neither side is liable for indirect loss, and each side's total liability in any 12 months is limited to the fees paid or payable for those 12 months. This limit does not apply to fraud, wilful misconduct, death or injury caused by negligence, your duty to pay fees, or anything the law does not let us limit. [LAWYER: confirm the cap, and whether data breaches need a separate, higher cap.]
 
-You are responsible for claims arising from clinical decisions or from recording without valid consent. We are responsible for claims that SOMA-OS infringes someone's intellectual property, except where you changed it or misused it.
+You are responsible for claims arising from clinical decisions or from recording without valid consent. We are responsible for claims that Soma infringes someone's intellectual property, except where you changed it or misused it.
 
 ## 11. Law and disputes
 

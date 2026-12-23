@@ -6,8 +6,8 @@
 **Provider:** AnAtom Technologies, [REGISTERED ENTITY NAME AND TYPE, ADDRESS]
 **Pilot period:** [START DATE] to [END DATE] · **Fee:** [FREE OR AMOUNT]
 
-1. **Purpose.** The Clinic will try SOMA-OS in real outpatient visits and give feedback. It is early software and may have faults.
-2. **Doctor in control.** The doctor checks every prescription before approving it. The Clinic keeps a paper or existing system ready and may stop using SOMA-OS at any time.
+1. **Purpose.** The Clinic will try Soma in real outpatient visits and give feedback. It is early software and may have faults.
+2. **Doctor in control.** The doctor checks every prescription before approving it. The Clinic keeps a paper or existing system ready and may stop using Soma at any time.
 3. **Voice recording** starts only after the checks in Annex A are complete. Each patient must agree first. No consent means no recording.
 4. **Data.** The [Data Processing Agreement](03-data-processing-agreement.md) applies from the first real patient. Pilot data belongs to the Clinic.
 5. **Safety reports.** The Clinic tells AnAtom the same day about a wrong medicine, dose or patient match, a missed warning, or a recording made without consent. AnAtom may switch off a feature at once while it investigates.

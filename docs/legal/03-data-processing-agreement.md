@@ -8,7 +8,7 @@ Between the clinic ("Clinic", the Data Fiduciary) and AnAtom Technologies, [REGI
 
 | Item | Detail |
 |---|---|
-| Purpose | Running SOMA-OS for the Clinic: reception, records, drafting and issuing prescriptions, billing, reminders, support |
+| Purpose | Running Soma for the Clinic: reception, records, drafting and issuing prescriptions, billing, reminders, support |
 | People | Patients, their relatives who speak during a recorded visit, clinic staff |
 | Data | Identity and contact details, health data, prescriptions, bills, consent records, short-lived voice audio |
 | Duration | While the account is active, then until deletion under clause 9 |
