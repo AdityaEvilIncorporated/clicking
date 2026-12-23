@@ -160,7 +160,9 @@ export function createSqlRepo(c: Context<DockEnv>): QuickDictateRepo {
 
     async recordClipWiped({ clipId, status, durationMs, bytes, wipedWithinMs }) {
       return run(async (tx) => {
-        const updated = (await tx.execute<{ wiped_at: Date | string } & Record<string, unknown>>(sql`
+        const updated = (await tx.execute<
+          { wiped_at: Date | string } & Record<string, unknown>
+        >(sql`
           UPDATE dk_quick_dictate_clips
              SET status = ${status},
                  wiped_at = coalesce(wiped_at, now())

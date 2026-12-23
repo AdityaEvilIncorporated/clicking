@@ -1,9 +1,6 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
 import { RxDraftSchema, type RxDraft } from '@clinic-os/schemas';
-import {
-  QuickDictateButton,
-  type QuickDictateMergedEvent,
-} from './QuickDictateButton';
+import { QuickDictateButton, type QuickDictateMergedEvent } from './QuickDictateButton';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -38,8 +35,7 @@ export default function QuickDictateSlot(props: DockSlotProps = {}) {
     typeof props.onError === 'function' ? (props.onError as (code: string) => void) : undefined;
   const maxSeconds = typeof props.maxSeconds === 'number' ? props.maxSeconds : undefined;
   const disabled = typeof props.disabled === 'boolean' ? props.disabled : undefined;
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
 
   const handleMerged = (ev: QuickDictateMergedEvent) => {
     if (onMergedDraft) {

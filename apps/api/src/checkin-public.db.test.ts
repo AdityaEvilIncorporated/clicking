@@ -144,7 +144,9 @@ describe('Public QR Self Check-In DB integration (T-043)', () => {
       SELECT symptom_chip, language FROM dk_qr_checkin_submissions WHERE encounter_id = ${submitBody.encounterId}`;
     expect(dockSub).toEqual({ symptom_chip: 'Cough / Cold', language: 'hi' });
 
-    const [audit] = await s.patient<{ action: string; actor_user_id: string | null; metadata: Record<string, unknown> }[]>`
+    const [audit] = await s.patient<
+      { action: string; actor_user_id: string | null; metadata: Record<string, unknown> }[]
+    >`
       SELECT action, actor_user_id, metadata
         FROM audit_logs
        WHERE clinic_id = ${w.a.clinicId} AND entity_id = ${submitBody.encounterId}`;

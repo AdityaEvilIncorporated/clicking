@@ -44,8 +44,12 @@ export function QueueSkeleton({ rows = 4, className }: QueueSkeletonProps) {
           >
             <div className="h-6 w-12 rounded-full bg-light-surface-container shimmer-box shrink-0" />
             <div className="flex-1 flex flex-col gap-1.5 min-w-0">
-              <div className={cn('h-3.5 rounded bg-light-surface-container shimmer-box', nameWidth)} />
-              <div className={cn('h-2.5 rounded bg-light-surface-container shimmer-box', metaWidth)} />
+              <div
+                className={cn('h-3.5 rounded bg-light-surface-container shimmer-box', nameWidth)}
+              />
+              <div
+                className={cn('h-2.5 rounded bg-light-surface-container shimmer-box', metaWidth)}
+              />
             </div>
             <div className="h-5 w-16 rounded-full bg-light-surface-container shimmer-box shrink-0" />
             <div className="h-7 w-14 rounded-lg bg-light-surface-container shimmer-box shrink-0" />

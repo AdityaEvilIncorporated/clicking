@@ -148,7 +148,9 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
       return;
     }
     if (!/^[a-z][a-z0-9_]*$/.test(key) || key.length < 2) {
-      setCreateError('Plan key must be lowercase snake_case (at least 2 chars, starting with a letter).');
+      setCreateError(
+        'Plan key must be lowercase snake_case (at least 2 chars, starting with a letter).',
+      );
       return;
     }
     if (paise === null) {
@@ -178,7 +180,9 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
         return { ...prev, plans: nextPlans, docks: nextDocks };
       });
       setCreateOpen(false);
-      setToast(`Created plan ${res.plan.name} (${formatInrPaise(res.plan.monthly_price_paise)}/mo)`);
+      setToast(
+        `Created plan ${res.plan.name} (${formatInrPaise(res.plan.monthly_price_paise)}/mo)`,
+      );
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Unable to create plan');
     } finally {
@@ -266,7 +270,8 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
             >
               {data.plans.length === 0 || data.docks.length === 0 ? (
                 <div className="p-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant">
-                  No plans or docks configured yet. Create a plan to populate the entitlement matrix.
+                  No plans or docks configured yet. Create a plan to populate the entitlement
+                  matrix.
                 </div>
               ) : (
                 <table className="w-full text-left border-collapse">
@@ -274,7 +279,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
                     <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
                       <th className="py-gutter-sm px-gutter-lg min-w-[220px]">Dock</th>
                       {data.plans.map((p) => (
-                        <th key={p.id} className="py-gutter-sm px-gutter-md text-center min-w-[130px]">
+                        <th
+                          key={p.id}
+                          className="py-gutter-sm px-gutter-md text-center min-w-[130px]"
+                        >
                           <p className="text-light-on-surface font-label text-label-sm">{p.name}</p>
                           <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
                             {formatInrPaise(p.monthly_price_paise)}/mo
@@ -352,12 +360,16 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
                   key={plan.id}
                   className={cn(
                     'bg-light-surface border rounded-xl p-gutter-lg flex flex-col gap-gutter-sm shadow-card',
-                    plan.active ? 'border-light-outline-variant' : 'border-dashed border-light-outline',
+                    plan.active
+                      ? 'border-light-outline-variant'
+                      : 'border-dashed border-light-outline',
                   )}
                 >
                   <div className="flex items-start justify-between gap-gutter-xs">
                     <div>
-                      <h2 className="font-title text-title-md text-light-on-surface">{plan.name}</h2>
+                      <h2 className="font-title text-title-md text-light-on-surface">
+                        {plan.name}
+                      </h2>
                       <p className="font-mono text-mono-sm text-light-on-surface-variant">
                         {plan.key}
                       </p>
@@ -408,7 +420,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
                   {(['mvp', 'v1', 'v2', 'shell'] as const).map((tier) => (
                     <span
                       key={tier}
-                      className={cn('px-gutter-sm py-0.5 rounded uppercase', TIER_BADGE[tier].className)}
+                      className={cn(
+                        'px-gutter-sm py-0.5 rounded uppercase',
+                        TIER_BADGE[tier].className,
+                      )}
                     >
                       {tier}: {data.docks.filter((d) => d.tier === tier).length}
                     </span>
@@ -478,10 +493,7 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
             className="w-full max-w-lg bg-light-surface border border-light-outline-variant rounded-xl shadow-card overflow-hidden"
           >
             <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
-              <h2
-                id="create-plan-title"
-                className="font-title text-title-md text-light-on-surface"
-              >
+              <h2 id="create-plan-title" className="font-title text-title-md text-light-on-surface">
                 Create Subscription Plan
               </h2>
               <button
@@ -494,7 +506,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
               </button>
             </div>
 
-            <form onSubmit={(e) => void onSubmitPlan(e)} className="p-gutter-lg flex flex-col gap-gutter-md">
+            <form
+              onSubmit={(e) => void onSubmitPlan(e)}
+              className="p-gutter-lg flex flex-col gap-gutter-md"
+            >
               {createError && (
                 <div
                   role="alert"
@@ -505,7 +520,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
               )}
 
               <div className="flex flex-col gap-gutter-xs">
-                <label htmlFor="plan-name" className="font-label text-label-sm text-light-on-surface">
+                <label
+                  htmlFor="plan-name"
+                  className="font-label text-label-sm text-light-on-surface"
+                >
                   Plan Name
                 </label>
                 <input
@@ -525,7 +543,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
                 <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="plan-key" className="font-label text-label-sm text-light-on-surface">
+                  <label
+                    htmlFor="plan-key"
+                    className="font-label text-label-sm text-light-on-surface"
+                  >
                     Plan Key
                   </label>
                   <input
@@ -543,7 +564,10 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
                 </div>
 
                 <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="plan-price-inr" className="font-label text-label-sm text-light-on-surface">
+                  <label
+                    htmlFor="plan-price-inr"
+                    className="font-label text-label-sm text-light-on-surface"
+                  >
                     Monthly Price (INR ₹)
                   </label>
                   <input

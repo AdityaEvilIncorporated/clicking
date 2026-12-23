@@ -9,11 +9,7 @@ import {
   type VitalsEntryRecord,
   type VitalsSparklines,
 } from '../api/schemas';
-import {
-  fetchClinicPatients,
-  fetchPatientVitals,
-  type ClinicPatientOption,
-} from './api-client';
+import { fetchClinicPatients, fetchPatientVitals, type ClinicPatientOption } from './api-client';
 import { VitalsSparklineCard } from './Sparkline';
 import { VitalsEntryForm } from './VitalsEntryForm';
 
@@ -38,8 +34,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
     typeof props.patientId === 'string' && UuidParamSchema.safeParse(props.patientId).success
       ? props.patientId
       : '';
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialEntries = Array.isArray(props.initialEntries)
     ? (props.initialEntries as VitalsEntryRecord[])

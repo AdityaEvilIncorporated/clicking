@@ -155,9 +155,9 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
       ]),
     );
     const docksById = new Map(
-      (planRes.body.docks as Array<{ id: string; status: string; trial_days_left: number | null }>).map(
-        (d) => [d.id, d],
-      ),
+      (
+        planRes.body.docks as Array<{ id: string; status: string; trial_days_left: number | null }>
+      ).map((d) => [d.id, d]),
     );
     expect(docksById.get('ambient-scribe')?.status).toBe('active');
     expect(docksById.get('mini-pharmacy')?.status).toBe('trial');
@@ -181,7 +181,9 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
       note: 'Desk QR check-in needed',
     });
 
-    const [auditEvt] = await s.control<{ action: string; target: string; metadata: Record<string, unknown> }[]>`
+    const [auditEvt] = await s.control<
+      { action: string; target: string; metadata: Record<string, unknown> }[]
+    >`
       SELECT action, target, metadata FROM platform_audit_events
       WHERE target = ${`clinic:${w.a.clinicId}`} AND action = 'dock_request.created'
       ORDER BY created_at DESC LIMIT 1`;
@@ -212,7 +214,9 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
     const rxText = {
       audio_quality: 'ok',
       chief_complaints: [],
-      diagnosis: [{ text: 'Acute Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+      diagnosis: [
+        { text: 'Acute Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null },
+      ],
       medications: [
         {
           brand: 'Dolo 650',
@@ -258,7 +262,14 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
     const rxB2 = randomUUID();
     const rxBText = {
       ...rxText,
-      diagnosis: [{ text: 'Clinic B Secret Diagnosis', certainty: 'confirmed', source_quote: null, confidence: null }],
+      diagnosis: [
+        {
+          text: 'Clinic B Secret Diagnosis',
+          certainty: 'confirmed',
+          source_quote: null,
+          confidence: null,
+        },
+      ],
     };
     await s.patient`
       INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status)

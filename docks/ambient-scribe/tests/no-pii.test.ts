@@ -20,7 +20,11 @@ beforeEach(() => {
   printed = [];
   for (const m of ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const) {
     vi.spyOn(console, m).mockImplementation((...args: unknown[]) => {
-      printed.push(args.map((a) => (a instanceof Error ? `${a.message} ${a.stack ?? ''}` : String(a))).join(' '));
+      printed.push(
+        args
+          .map((a) => (a instanceof Error ? `${a.message} ${a.stack ?? ''}` : String(a)))
+          .join(' '),
+      );
     });
   }
 });
@@ -40,7 +44,8 @@ describe('no audio or patient data in logs or error bodies', () => {
     const h = harness({
       extractor: {
         id: 'leaky',
-        extract: () => Promise.reject(new Error(`${MARKER} DOCTOR: Dolo 650 transcript ${SESSION}`)),
+        extract: () =>
+          Promise.reject(new Error(`${MARKER} DOCTOR: Dolo 650 transcript ${SESSION}`)),
       },
     });
     bodies.push(await (await putChunk(h, 0)).text());
@@ -84,12 +89,21 @@ describe('no audio or patient data in logs or error bodies', () => {
 
   it('client transport reduces failures to codes', async () => {
     const t = createFetchTransport({
-      fetch: () => Promise.resolve(new Response(JSON.stringify({ error: 'session_closed', detail: MARKER }), { status: 409 })),
+      fetch: () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: 'session_closed', detail: MARKER }), {
+            status: 409,
+          }),
+        ),
     });
     const out = await t.putChunk(SESSION, SESSION, 0, new TextEncoder().encode(MARKER));
     expect(out).toEqual({ ok: false, retry: false, status: 409, code: 'session_closed' });
     const thrown = createFetchTransport({ fetch: () => Promise.reject(new Error(MARKER)) });
-    expect(await thrown.finish(SESSION, SESSION, [0])).toEqual({ ok: false, retry: true, status: 0 });
+    expect(await thrown.finish(SESSION, SESSION, [0])).toEqual({
+      ok: false,
+      retry: true,
+      status: 0,
+    });
     assertClean([JSON.stringify(out)]);
   });
 });

@@ -63,7 +63,12 @@ describe('ambient-scribe ui', () => {
   it('counts medicines for both ScribeDraft (draft.rx.medications) and RxDraft (draft.medications)', () => {
     expect(draftMedicineCount(null)).toBe(0);
     expect(draftMedicineCount({ medications: [{ brand: 'Dolo 650' }] })).toBe(1);
-    expect(draftMedicineCount({ version: 1, rx: { medications: [{ brand: 'Dolo 650' }, { brand: 'Pan 40' }] } })).toBe(2);
+    expect(
+      draftMedicineCount({
+        version: 1,
+        rx: { medications: [{ brand: 'Dolo 650' }, { brand: 'Pan 40' }] },
+      }),
+    ).toBe(2);
     expect(draftMedicineCount({ version: 1, rx: { medications: [] } })).toBe(0);
   });
 });

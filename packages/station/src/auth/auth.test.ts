@@ -140,10 +140,8 @@ describe('session helpers', () => {
     const fresh = new Date(now - 60_000).toISOString();
     expect(isTotpFresh(fresh, now)).toBe(true);
     expect(
-      assertSuperAdmin(
-        ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', fresh),
-        now,
-      ).userId,
+      assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', fresh), now)
+        .userId,
     ).toBeTruthy();
   });
 });

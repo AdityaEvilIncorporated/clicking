@@ -57,9 +57,7 @@ export function FeeTallyPage({
   initialSummary,
   skipInitialFetch = false,
 }: FeeTallyPageProps) {
-  const [selectedDate, setSelectedDate] = useState<string>(
-    initialSummary?.date ?? todayIstDate(),
-  );
+  const [selectedDate, setSelectedDate] = useState<string>(initialSummary?.date ?? todayIstDate());
   const [summary, setSummary] = useState<DaySummaryDto>(
     initialSummary ?? emptySummary(selectedDate),
   );
@@ -110,11 +108,7 @@ export function FeeTallyPage({
     void loadSummary(selectedDate);
   }, [loadSummary, selectedDate, skipInitialFetch]);
 
-  const handleRecordFee = async (
-    encounterId: string,
-    status: FeeStatus,
-    fallbackPaise: number,
-  ) => {
+  const handleRecordFee = async (encounterId: string, status: FeeStatus, fallbackPaise: number) => {
     const rawInr = amountDrafts[encounterId];
     const parsedRupees = rawInr !== undefined && rawInr.trim() !== '' ? Number(rawInr) : null;
     const amountPaise =
@@ -265,7 +259,9 @@ export function FeeTallyPage({
           className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md"
         >
           <div className="rounded-lg border border-light-outline-variant bg-light-surface p-gutter-md">
-            <p className="font-label text-label-sm text-light-on-surface-variant">Total Collected</p>
+            <p className="font-label text-label-sm text-light-on-surface-variant">
+              Total Collected
+            </p>
             <p
               data-testid="total-collected"
               className="mt-1 font-mono text-headline-md text-light-on-surface tabular-nums whitespace-nowrap"
@@ -553,8 +549,9 @@ export function FeeTallyPage({
         {/* Printable summary footer */}
         <footer className="hidden print:block border-t border-light-outline-variant pt-4 text-body-sm">
           <p className="font-title">
-            Day Close Summary ({summary.date}) — Total: {formatInrFromPaise(summary.totals.total_paise)}{' '}
-            (Cash: {formatInrFromPaise(summary.totals.cash_paise)}, UPI:{' '}
+            Day Close Summary ({summary.date}) — Total:{' '}
+            {formatInrFromPaise(summary.totals.total_paise)} (Cash:{' '}
+            {formatInrFromPaise(summary.totals.cash_paise)}, UPI:{' '}
             {formatInrFromPaise(summary.totals.upi_paise)}, Pending:{' '}
             {formatInrFromPaise(summary.totals.pending_paise)})
           </p>

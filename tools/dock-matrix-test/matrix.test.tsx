@@ -162,7 +162,10 @@ describe.each(dockCombinations(ids))('dock matrix: $name', ({ enabled }) => {
 
 describe('dock matrix: fail-closed defaults', () => {
   it('the API without auth answers 401 on every dock route', async () => {
-    const app = createApp({ docks: allServer, entitlements: createStaticEntitlements({ enabled: ids }) });
+    const app = createApp({
+      docks: allServer,
+      entitlements: createStaticEntitlements({ enabled: ids }),
+    });
     for (const id of ids) expect((await app.request(`/api/d/${id}`)).status).toBe(401);
   });
 

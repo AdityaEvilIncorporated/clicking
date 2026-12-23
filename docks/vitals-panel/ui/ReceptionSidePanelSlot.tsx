@@ -18,8 +18,7 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
     typeof props.encounterId === 'string' && UuidParamSchema.safeParse(props.encounterId).success
       ? props.encounterId
       : null;
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialPatients = Array.isArray(props.initialPatients)
     ? (props.initialPatients as ClinicPatientOption[])
@@ -30,9 +29,7 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
       : undefined;
 
   const [patients, setPatients] = useState<ClinicPatientOption[]>(initialPatients ?? []);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>(
-    propPatientId,
-  );
+  const [selectedPatientId, setSelectedPatientId] = useState<string>(propPatientId);
 
   useEffect(() => {
     if (propPatientId) {

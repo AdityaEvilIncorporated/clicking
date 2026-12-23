@@ -129,9 +129,7 @@ describe('templates-formulary schemas and clinical safety', () => {
 
 describe('templates-formulary API gating and validation', () => {
   it('returns 401 without session context', async () => {
-    const res = await makeApp(['templates-formulary'], null).request(
-      '/api/d/templates-formulary',
-    );
+    const res = await makeApp(['templates-formulary'], null).request('/api/d/templates-formulary');
     expect(res.status).toBe(401);
   });
 

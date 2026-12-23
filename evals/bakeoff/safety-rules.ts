@@ -30,9 +30,7 @@ function inferDrugClasses(saltText: string): string[] {
     classes.push('cephalosporin');
   }
   if (
-    /\b(ibuprofen|diclofenac|aceclofenac|ketorolac|naproxen|etoricoxib|mefenamic)\b/i.test(
-      saltText,
-    )
+    /\b(ibuprofen|diclofenac|aceclofenac|ketorolac|naproxen|etoricoxib|mefenamic)\b/i.test(saltText)
   ) {
     classes.push('nsaids');
   }

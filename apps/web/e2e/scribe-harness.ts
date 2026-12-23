@@ -16,7 +16,11 @@ const USER = '00000000-0000-4000-8000-00000000a0a1';
 const ENC = '00000000-0000-4000-8000-0000000e0a01';
 
 export function fakeServer(page: Page) {
-  const { fetch, storage, store } = createInMemoryScribeServer({ clinicId: CLINIC, userId: USER, encounterIds: [ENC] });
+  const { fetch, storage, store } = createInMemoryScribeServer({
+    clinicId: CLINIC,
+    userId: USER,
+    encounterIds: [ENC],
+  });
   const net = { online: true, chunkPosts: 0 };
   void page.route('**/api/d/ambient-scribe/**', async (route) => {
     if (!net.online) return route.abort('internetdisconnected');
@@ -83,4 +87,3 @@ export function silentWav(): string {
   writeFileSync(file, b);
   return file;
 }
-

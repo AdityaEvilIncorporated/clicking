@@ -37,7 +37,9 @@ const OVERVIEW: AdminOverviewResponse = {
     },
   ],
   quota_alerts: [],
-  plans: [{ id: 'plan-1', key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true }],
+  plans: [
+    { id: 'plan-1', key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+  ],
 };
 
 const CLINICS: AdminClinicListItem[] = [

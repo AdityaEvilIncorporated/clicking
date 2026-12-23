@@ -102,11 +102,9 @@ describe(`${TABLE} isolation`, () => {
         [w.b.clinicId, codeBNew, w.a.ownerId],
       ),
       fnB: await attempt(q, `SELECT * FROM public.dk_tv_board_resolve_device($1)`, [codeB]),
-      updB: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET label = 'Hijacked' WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
+      updB: await attempt(q, `UPDATE public.${TABLE} SET label = 'Hijacked' WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
       delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
       moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE clinic_id = $2`, [
         w.b.clinicId,

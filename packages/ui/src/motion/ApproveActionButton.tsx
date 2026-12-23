@@ -62,19 +62,11 @@ export function ApproveActionButton({
             aria-hidden="true"
           />
         )}
-        {isApproved && (
-          <CheckCircle2 className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
-        )}
+        {isApproved && <CheckCircle2 className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />}
         {(state === 'ready' || state === 'blocked') && (
           <Printer className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
         )}
-        <span>
-          {state === 'saving'
-            ? savingLabel
-            : isApproved
-              ? approvedLabel
-              : readyLabel}
-        </span>
+        <span>{state === 'saving' ? savingLabel : isApproved ? approvedLabel : readyLabel}</span>
       </button>
     </div>
   );

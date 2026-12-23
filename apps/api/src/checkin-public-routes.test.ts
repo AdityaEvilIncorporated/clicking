@@ -41,7 +41,8 @@ describe('public QR self-check-in API routes (T-043)', () => {
   });
 
   it('serves info, family chip lookup, and submit with SSE queue.updated event', async () => {
-    const published: Array<{ clinicId: string; type: string; payload: Record<string, unknown> }> = [];
+    const published: Array<{ clinicId: string; type: string; payload: Record<string, unknown> }> =
+      [];
     const app = createApp({
       entitlements: createStaticEntitlements({ enabled: ['qr-checkin'] }),
       storage: createMemoryStorage(),

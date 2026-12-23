@@ -228,7 +228,9 @@ export async function evaluateRxSafety(
 
   for (const med of rx.medications) {
     const query = (med.brand ?? med.generic_salt ?? '').trim();
-    const hits = query ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 }) : [];
+    const hits = query
+      ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 })
+      : [];
     const top = hits[0];
     const dosing = resolveDosingForSafety(med.dose, med.frequency);
 
@@ -270,7 +272,12 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, after: unknown): void {
+function collectJsonPointerDiff(
+  out: EditDiff,
+  path: string,
+  before: unknown,
+  after: unknown,
+): void {
   if (Object.is(before, after)) return;
   if (Array.isArray(before) && Array.isArray(after)) {
     const len = Math.max(before.length, after.length);
@@ -300,10 +307,7 @@ function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, af
  * (stored in `prescriptions.edit_diff`, matching `EditDiffSchema` and DB array CHECK).
  * Returns `null` when there was no AI draft.
  */
-export function computeRxEditDiff(
-  aiDraft: RxDraft | null,
-  signed: ApprovableRx,
-): EditDiff | null {
+export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx): EditDiff | null {
   if (!aiDraft) return null;
   const out: EditDiff = [];
   collectJsonPointerDiff(out, '', aiDraft, signed);
@@ -576,10 +580,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(prescriptions)
           .where(
-            and(
-              eq(prescriptions.clinic_id, ctx.clinicId),
-              eq(prescriptions.encounter_id, enc.id),
-            ),
+            and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.encounter_id, enc.id)),
           )
           .orderBy(desc(prescriptions.version))
           .limit(1);

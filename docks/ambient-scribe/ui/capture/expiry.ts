@@ -42,7 +42,8 @@ export async function sweepExpiredSessions(deps: ExpiryDeps): Promise<BufferedSe
   const keep: BufferedSession[] = [];
   for (const s of await deps.buffer.listSessions()) {
     if (s.status === 'discarded') {
-      if (await deps.transport.discard(s.encounterId, s.sessionId)) await deps.buffer.clearSession(s.sessionId);
+      if (await deps.transport.discard(s.encounterId, s.sessionId))
+        await deps.buffer.clearSession(s.sessionId);
       continue;
     }
     if (s.finishedAt !== null && deps.now - s.finishedAt >= FINISH_UPLOAD_WINDOW_MS) {

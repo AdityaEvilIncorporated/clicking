@@ -60,3 +60,5 @@ D-035 — 2026-12-24 — **Running cost limit** (owner, 2026-12-24 00:04 IST): f
 D-036 — 2026-12-24 — **Product name is "Soma"** (owner, 2026-12-24 00:03 IST), by AnAtom Technologies; this replaces "SOMA-OS" and "Clinic OS" in anything a user sees. The repo keeps its codename. One task does the rename (T-058).
 
 D-037 — 2026-12-24 — **Safety checks can never be switched off** (HQ, applying AGENTS A1 §3). The `safety.*` switches proposed in docs/END-TO-END-LAUNCH-AND-OPS-PLAN.md are rejected; the API and database must refuse any flag key starting with `safety.` (T-056).
+
+D-038 — 2026-12-24 — **Launch plan approved, lab in, pharmacy later** (owner, 2026-12-24 00:20 IST, answering the plan approval card: "pharmacy can wait labs needs to be done"). HQ reads this as approval of the plan with one change: lab (T-051) is in the first launch and pharmacy (T-050) comes after it. `.collab/PAUSE` is removed.

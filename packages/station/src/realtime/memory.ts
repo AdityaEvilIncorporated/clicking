@@ -128,13 +128,11 @@ export function createMemoryRedis(now: () => number = () => Date.now()): RedisCl
         const [key = '', end = '+', start = '-', maybeCount, countVal] = rest;
         const stream = streams.get(key);
         if (!stream) return [];
-        let items = [...stream.entries]
-          .reverse()
-          .filter((e) => {
-            if (end !== '+' && compareStreamId(e.id, end) > 0) return false;
-            if (start !== '-' && compareStreamId(e.id, start) < 0) return false;
-            return true;
-          });
+        let items = [...stream.entries].reverse().filter((e) => {
+          if (end !== '+' && compareStreamId(e.id, end) > 0) return false;
+          if (start !== '-' && compareStreamId(e.id, start) < 0) return false;
+          return true;
+        });
         if (maybeCount?.toUpperCase() === 'COUNT' && countVal !== undefined) {
           items = items.slice(0, Number(countVal));
         }

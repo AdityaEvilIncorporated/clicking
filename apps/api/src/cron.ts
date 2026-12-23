@@ -37,10 +37,13 @@ export interface ScheduledDeps {
 const noDatabase: SweepAudit = { recordSweep: () => Promise.reject(new Error('no database')) };
 
 const sum = (rs: SweepResult[]): SweepResult =>
-  rs.reduce((a, r) => {
-    for (const k of Object.keys(a) as (keyof SweepResult)[]) a[k] += r[k];
-    return a;
-  }, { wiped: 0, objects: 0, pending: 0, auditErrors: 0, auditRefused: 0, deferred: 0, strays: 0 });
+  rs.reduce(
+    (a, r) => {
+      for (const k of Object.keys(a) as (keyof SweepResult)[]) a[k] += r[k];
+      return a;
+    },
+    { wiped: 0, objects: 0, pending: 0, auditErrors: 0, auditRefused: 0, deferred: 0, strays: 0 },
+  );
 
 export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: ScheduledDeps = {}) {
   let gcs: ObjectStorage | null = deps.storage ?? null;

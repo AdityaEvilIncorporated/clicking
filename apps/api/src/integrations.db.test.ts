@@ -176,7 +176,9 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const sysRows = await tx`SELECT * FROM system_settings`;
       expect(sysRows).toEqual([]);
       await expect(
-        tx.savepoint((sp) => sp`INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')`),
+        tx.savepoint(
+          (sp) => sp`INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')`,
+        ),
       ).rejects.toMatchObject({ code: '42501' });
       const updatedSys = await tx.savepoint(
         (sp) => sp`UPDATE system_settings SET data_mode = 'real' WHERE id = 1 RETURNING id`,
@@ -209,7 +211,10 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const enr = await browser.call('/api/auth/two-factor/enable', { body: {} });
       expect(enr.status).toBe(200);
       const secret = new URL(enr.body.totpURI as string).searchParams.get('secret') ?? '';
-      expect((await browser.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } })).status).toBe(200);
+      expect(
+        (await browser.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } }))
+          .status,
+      ).toBe(200);
 
       // Non-admin clinic owner is refused (403).
       const [ownerUser] = await s.control<{ email: string }[]>`
@@ -254,7 +259,10 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const getRes = await browser.call('/api/admin/integrations');
       expect(getRes.status).toBe(200);
       expect(JSON.stringify(getRes.body)).not.toContain(secretKey);
-      expect(getRes.body.resolved?.ai).toMatchObject({ provider_id: 'gemini_dev', source: 'config' });
+      expect(getRes.body.resolved?.ai).toMatchObject({
+        provider_id: 'gemini_dev',
+        source: 'config',
+      });
 
       // Runtime status & extractEncounter use the newly saved AI Studio provider without restart.
       const statusRes = await browser.call('/api/admin/integrations/runtime-status');
@@ -297,7 +305,8 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         type: 'service_account',
         project_id: 'clinic-os-india',
         private_key_id: 'k1',
-        private_key: '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n',
+        private_key:
+          '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n',
         client_email: 'sa@clinic-os-india.iam.gserviceaccount.com',
         token_uri: 'https://oauth2.googleapis.com/token',
       });
@@ -305,7 +314,11 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         method: 'PUT',
         body: {
           provider_id: 'vertex',
-          settings: { projectId: 'clinic-os-india', location: 'asia-south1', modelId: 'gemini-2.5-flash' },
+          settings: {
+            projectId: 'clinic-os-india',
+            location: 'asia-south1',
+            modelId: 'gemini-2.5-flash',
+          },
           secrets: { serviceAccountJson: fakeSa },
         },
       });

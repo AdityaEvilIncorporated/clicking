@@ -134,3 +134,4 @@
 2026-12-22 21:15 IST | AGY | — | updated end-to-end launch plan with synthetic-first scribe lifecycle, curated starter Indian drug list + 1-click admin CSV/ZIP upload, and public legal/contact suite (T-062); PAUSE remains active
 2026-12-23 23:58 IST | HQ | - | took the orchestrator lease per owner order; PAUSE kept until the SOMA-OS plan is approved
 2026-12-24 00:15 IST | HQ | - | recorded owner decisions of 2026-12-24 (AI exception, per-clinic deals, cost limit, name Soma)
+2026-12-24 00:45 IST | HQ | T-068 | plan approved by the owner (D-038); finished work archived, format check in CI, PAUSE removed

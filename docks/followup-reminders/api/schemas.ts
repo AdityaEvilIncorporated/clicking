@@ -11,11 +11,7 @@ function isValidIsoCalendarDate(value: string): boolean {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
   if (month < 1 || month > 12 || day < 1 || day > 31) return false;
   const dt = new Date(Date.UTC(year, month - 1, day));
-  return (
-    dt.getUTCFullYear() === year &&
-    dt.getUTCMonth() === month - 1 &&
-    dt.getUTCDate() === day
-  );
+  return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
 }
 
 export const DateStringSchema = z
@@ -60,10 +56,9 @@ export const UpdateReminderInputSchema = z
     due_date: DateStringSchema.optional(),
     language: ReminderLanguageSchema.optional(),
   })
-  .refine(
-    (v) => v.status !== undefined || v.due_date !== undefined || v.language !== undefined,
-    { message: 'at least one field must be provided' },
-  );
+  .refine((v) => v.status !== undefined || v.due_date !== undefined || v.language !== undefined, {
+    message: 'at least one field must be provided',
+  });
 export type UpdateReminderInput = z.infer<typeof UpdateReminderInputSchema>;
 
 export interface ReminderQueueItem {
@@ -214,7 +209,10 @@ const LATIN_RE = /[A-Za-z]/;
 
 export function sanitizeClinicDisplayName(raw?: string | null): string {
   if (!raw) return 'Clinic';
-  const cleaned = raw.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 80);
+  const cleaned = raw
+    .replace(/[\r\n\t]+/g, ' ')
+    .trim()
+    .slice(0, 80);
   return cleaned || 'Clinic';
 }
 
@@ -233,8 +231,7 @@ export function buildReminderMessage(params: {
   const clinic = sanitizeClinicDisplayName(params.clinicName);
 
   if (params.language === 'hi') {
-    const hiClinic =
-      DEVANAGARI_RE.test(clinic) && !LATIN_RE.test(clinic) ? clinic : 'आपके क्लिनिक';
+    const hiClinic = DEVANAGARI_RE.test(clinic) && !LATIN_RE.test(clinic) ? clinic : 'आपके क्लिनिक';
     return `${hiClinic} की ओर से सूचना: आपकी अगली जाँच की तिथि ${dateLabel} है। समय बदलने के लिए कृपया रिसेप्शन से संपर्क करें।`;
   }
 

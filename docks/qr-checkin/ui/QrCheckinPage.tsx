@@ -20,8 +20,7 @@ function buildDeterministicMatrix(seed: string): boolean[] {
   for (let i = 0; i < cells; i++) {
     const r = Math.floor(i / 7);
     const c = i % 7;
-    const isCorner =
-      (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
+    const isCorner = (r < 2 && c < 2) || (r < 2 && c > 4) || (r > 4 && c < 2);
     if (isCorner) {
       out.push(true);
     } else {
@@ -130,9 +129,7 @@ export default function QrCheckinPage() {
           <span className="font-label text-label-sm text-light-primary uppercase tracking-wider">
             {clinicName}
           </span>
-          <h2 className="font-headline text-headline-md text-light-on-surface">
-            Scan to Check In
-          </h2>
+          <h2 className="font-headline text-headline-md text-light-on-surface">Scan to Check In</h2>
           <div
             aria-label={`QR preview for ${checkinPath}`}
             className="w-44 h-44 rounded-xl border-2 border-light-primary p-3 bg-light-surface grid grid-cols-7 gap-1"

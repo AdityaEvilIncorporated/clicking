@@ -107,7 +107,13 @@ function UpiQrSvg({ value, label }: { value: string; label: string }) {
       className="rounded border border-light-outline-variant bg-white"
       shapeRendering="crispEdges"
     >
-      <rect x={-quiet} y={-quiet} width={size + quiet * 2} height={size + quiet * 2} fill="#FFFFFF" />
+      <rect
+        x={-quiet}
+        y={-quiet}
+        width={size + quiet * 2}
+        height={size + quiet * 2}
+        fill="#FFFFFF"
+      />
       <path d={path} fill="#0F172A" />
     </svg>
   );
@@ -148,7 +154,9 @@ function formatDateTimeIst(iso: string): string {
 
 function itemsSummary(invoice: BillingInvoiceDto): string {
   if (invoice.line_items.length === 0) return '—';
-  return invoice.line_items.map((li) => (li.quantity > 1 ? `${li.description} x${li.quantity}` : li.description)).join(' + ');
+  return invoice.line_items
+    .map((li) => (li.quantity > 1 ? `${li.description} x${li.quantity}` : li.description))
+    .join(' + ');
 }
 
 export function BillingPage({
@@ -356,7 +364,9 @@ export function BillingPage({
       setSettleTarget(null);
       setSettleUpiRef('');
       await loadSummary(selectedDate);
-      showToast(`Collected ${formatInrFromPaise(settleTarget.total_paise)} via ${settleMethod.toUpperCase()}`);
+      showToast(
+        `Collected ${formatInrFromPaise(settleTarget.total_paise)} via ${settleMethod.toUpperCase()}`,
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to settle invoice');
     } finally {
@@ -601,7 +611,9 @@ export function BillingPage({
           className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md tabular-nums"
         >
           <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Total Today</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              Total Today
+            </span>
             <p
               data-testid="billing-total"
               className="font-headline text-headline-md text-light-on-surface mt-gutter-xs"
@@ -701,7 +713,9 @@ export function BillingPage({
                     return (
                       <tr key={inv.id} data-testid={`invoice-row-${inv.invoice_number}`}>
                         <td className="py-gutter-md px-gutter-lg font-mono text-mono-sm text-light-on-surface-variant whitespace-nowrap">
-                          <div>{inv.token_number ? `A-${inv.token_number}` : inv.invoice_number}</div>
+                          <div>
+                            {inv.token_number ? `A-${inv.token_number}` : inv.invoice_number}
+                          </div>
                           {inv.token_number ? (
                             <div className="text-[11px] opacity-80">{inv.invoice_number}</div>
                           ) : null}
@@ -778,7 +792,9 @@ export function BillingPage({
                                 title="Refund"
                                 onClick={() => {
                                   setRefundTarget(inv);
-                                  setRefundAmountInr(paiseToDecimalRupees(inv.remaining_paid_paise));
+                                  setRefundAmountInr(
+                                    paiseToDecimalRupees(inv.remaining_paid_paise),
+                                  );
                                   setRefundMethod(inv.payment_method ?? 'cash');
                                   setRefundReason('');
                                   setRefundRef('');
@@ -811,7 +827,9 @@ export function BillingPage({
         >
           <div className="w-full max-w-xl bg-light-surface h-full flex flex-col border-l border-light-outline-variant shadow-xl">
             <div className="px-gutter-xl py-gutter-md border-b border-light-outline-variant flex items-center justify-between">
-              <h2 className="font-title text-title-md text-light-on-surface">New Itemized Invoice</h2>
+              <h2 className="font-title text-title-md text-light-on-surface">
+                New Itemized Invoice
+              </h2>
               <button
                 type="button"
                 aria-label="Close invoice builder"
@@ -824,7 +842,9 @@ export function BillingPage({
 
             <div className="flex-1 overflow-y-auto px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
               <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Patient</span>
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  Patient
+                </span>
                 <select
                   value={patientId}
                   onChange={(e) => setPatientId(e.target.value)}
@@ -1079,7 +1099,9 @@ export function BillingPage({
         >
           <div className="w-full max-w-sm bg-light-surface rounded-lg border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
             <div className="flex items-center justify-between">
-              <h2 className="font-title text-title-md">Collect {formatInrFromPaise(settleTarget.total_paise)}</h2>
+              <h2 className="font-title text-title-md">
+                Collect {formatInrFromPaise(settleTarget.total_paise)}
+              </h2>
               <button
                 type="button"
                 aria-label="Close collect dialog"
@@ -1386,7 +1408,9 @@ export function BillingPage({
         >
           <div className="w-full max-w-md bg-light-surface rounded-lg border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
             <div className="flex items-center justify-between">
-              <h2 className="font-title text-title-md">Issue Refund · {refundTarget.invoice_number}</h2>
+              <h2 className="font-title text-title-md">
+                Issue Refund · {refundTarget.invoice_number}
+              </h2>
               <button
                 type="button"
                 aria-label="Close refund dialog"

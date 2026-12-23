@@ -148,8 +148,13 @@ describe('public online booking API routes (T-046)', () => {
     });
 
     expect(
-      (await app.request('/api/public/book/arogya-care-clinic/submit', { method: 'POST', headers, body: payload }))
-        .status,
+      (
+        await app.request('/api/public/book/arogya-care-clinic/submit', {
+          method: 'POST',
+          headers,
+          body: payload,
+        })
+      ).status,
     ).toBe(201);
 
     const conflict = await app.request('/api/public/book/arogya-care-clinic/submit', {

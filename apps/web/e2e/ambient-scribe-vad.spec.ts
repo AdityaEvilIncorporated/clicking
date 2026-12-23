@@ -18,7 +18,11 @@ test.describe('Silero VAD on a silent fake microphone', () => {
     const srv = fakeServer(page);
     const foreign: string[] = [];
     page.on('request', (r) => {
-      if (!r.url().startsWith('http://localhost:5173/') && !r.url().startsWith('blob:') && !r.url().startsWith('data:')) {
+      if (
+        !r.url().startsWith('http://localhost:5173/') &&
+        !r.url().startsWith('blob:') &&
+        !r.url().startsWith('data:')
+      ) {
         foreign.push(new URL(r.url()).host);
       }
     });
@@ -27,7 +31,9 @@ test.describe('Silero VAD on a silent fake microphone', () => {
     await expect(phase(page)).toHaveAttribute('data-scribe-vad', 'on', { timeout: 60_000 });
     await page.waitForTimeout(1_500);
     await page.getByRole('button', { name: 'Finish' }).click();
-    await expect(page.getByText('No speech was picked up.', { exact: false })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText('No speech was picked up.', { exact: false })).toBeVisible({
+      timeout: 20_000,
+    });
     expect(Number(await phase(page).getAttribute('data-scribe-trimmed'))).toBeGreaterThanOrEqual(1);
     expect(srv.net.chunkPosts).toBe(0);
     expect(await srv.storage.list('scribe-audio/')).toEqual([]);

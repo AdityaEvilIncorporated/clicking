@@ -11,7 +11,11 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
     if (url.toLowerCase().includes('devanagari')) {
       devanagariRequests.push(url);
     }
-    if (!url.startsWith('http://localhost:') && !url.startsWith('http://127.0.0.1:') && !url.startsWith('data:')) {
+    if (
+      !url.startsWith('http://localhost:') &&
+      !url.startsWith('http://127.0.0.1:') &&
+      !url.startsWith('data:')
+    ) {
       externalRequests.push(url);
     }
   });

@@ -27,9 +27,7 @@ export type DockSettingsSchema = z.ZodObject<z.ZodRawShape>;
 export function defineSettings<S extends DockSettingsSchema>(schema: S): S {
   const res = schema.safeParse({});
   if (!res.success) {
-    throw new Error(
-      `dock settings need a default for every field: ${z.prettifyError(res.error)}`,
-    );
+    throw new Error(`dock settings need a default for every field: ${z.prettifyError(res.error)}`);
   }
   return schema;
 }

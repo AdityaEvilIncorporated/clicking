@@ -67,9 +67,8 @@ export function otpSignInTwoFactor(): BetterAuthPlugin {
           handler: createAuthMiddleware(async (ctx) => {
             const session = await getSessionFromCtx(ctx);
             if (!session) return;
-            const totpVerifiedAt = (
-              session.session as { totpVerifiedAt?: Date | string | null }
-            ).totpVerifiedAt;
+            const totpVerifiedAt = (session.session as { totpVerifiedAt?: Date | string | null })
+              .totpVerifiedAt;
             if (!isTotpFresh(totpVerifiedAt)) {
               throw APIError.from('FORBIDDEN', {
                 code: 'TWO_FACTOR_REQUIRED',

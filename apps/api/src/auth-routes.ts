@@ -132,8 +132,7 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
     if (!auth) return fail(c, 503, 'AUTH_NOT_CONFIGURED', 'Sign-in is not available');
     // No mail transport yet (unless configured via DB integrations or test inbox): say so instead
     // of letting Better Auth store a code that can never arrive.
-    const otpReady =
-      c.get('emailOtpConfigured') ?? c.get('authConfig')?.otpProvider === 'test';
+    const otpReady = c.get('emailOtpConfigured') ?? c.get('authConfig')?.otpProvider === 'test';
     if (c.req.path.endsWith('/send-verification-otp') && !otpReady) {
       return fail(c, 503, 'OTP_NOT_CONFIGURED', 'Sign-in codes cannot be sent yet');
     }

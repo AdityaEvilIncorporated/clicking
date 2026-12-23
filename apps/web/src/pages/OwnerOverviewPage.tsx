@@ -328,9 +328,14 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
                   <div className="h-48 flex items-end justify-between gap-gutter-md pt-gutter-md border-b border-light-outline-variant pb-gutter-sm tabular-nums">
                     {dailyVolume.map((day) => {
                       const heightPx =
-                        day.count > 0 ? Math.max(12, Math.round((day.count / maxDailyCount) * 144)) : 4;
+                        day.count > 0
+                          ? Math.max(12, Math.round((day.count / maxDailyCount) * 144))
+                          : 4;
                       return (
-                        <div key={day.date} className="flex-1 flex flex-col items-center gap-gutter-xs">
+                        <div
+                          key={day.date}
+                          className="flex-1 flex flex-col items-center gap-gutter-xs"
+                        >
                           <span className="font-mono text-mono-sm text-light-on-surface-variant">
                             {day.count}
                           </span>

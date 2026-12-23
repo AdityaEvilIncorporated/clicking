@@ -102,7 +102,11 @@ describe('reception-queue ui', () => {
   it('renders the 3-column Stitch A3 front desk without clutter or CDN icons', async () => {
     const { prelude } = await prerender(
       <DockProvider docks={[ui]} enabled={['reception-queue']}>
-        <ReceptionQueueDesk clinicName="Test Swasthya Clinic" initialState={sampleState} skipInitialFetch />
+        <ReceptionQueueDesk
+          clinicName="Test Swasthya Clinic"
+          initialState={sampleState}
+          skipInitialFetch
+        />
       </DockProvider>,
     );
     const out = await new Response(prelude).text();

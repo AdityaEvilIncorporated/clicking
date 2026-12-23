@@ -120,7 +120,8 @@ export function parseAgeSex(raw: string): { age_years: number | null; sex: Sex |
   const ageNum = Number(match[1]);
   const age_years = Number.isInteger(ageNum) && ageNum >= 0 && ageNum <= 130 ? ageNum : null;
   const code = match[2]?.toUpperCase();
-  const sex: Sex | null = code === 'M' ? 'male' : code === 'F' ? 'female' : code === 'O' ? 'other' : null;
+  const sex: Sex | null =
+    code === 'M' ? 'male' : code === 'F' ? 'female' : code === 'O' ? 'other' : null;
   return { age_years, sex };
 }
 

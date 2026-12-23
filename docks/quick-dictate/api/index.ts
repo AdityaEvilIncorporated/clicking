@@ -12,10 +12,7 @@ import {
   type AiEnv,
   type ScribeProvider,
 } from '@clinic-os/station/ai';
-import {
-  IntegrationConfigError,
-  IntegrationModeError,
-} from '@clinic-os/station/integrations';
+import { IntegrationConfigError, IntegrationModeError } from '@clinic-os/station/integrations';
 import type { Context } from 'hono';
 import { manifest } from '../manifest';
 import { createEmptyRxDraft, mergeDictatedDraft } from './merge';
@@ -110,7 +107,9 @@ const fail = (
   extra: Record<string, unknown> = {},
 ) => c.json({ error, ...extra }, status);
 
-function parseDurationMs(c: Context<DockEnv>): { ok: true; value: number } | { ok: false; code: 'invalid_request' | 'clip_too_long' } {
+function parseDurationMs(
+  c: Context<DockEnv>,
+): { ok: true; value: number } | { ok: false; code: 'invalid_request' | 'clip_too_long' } {
   const raw = c.req.query('durationMs') ?? c.req.header('x-clip-duration-ms');
   if (raw === undefined || raw.trim() === '') return { ok: true, value: 0 };
   if (!/^\d{1,9}$/.test(raw.trim())) return { ok: false, code: 'invalid_request' };
@@ -132,7 +131,8 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
       const duration = parseDurationMs(c);
       if (!duration.ok) return fail(c, 400, duration.code);
 
-      const mimeType = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+      const mimeType =
+        (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
       if (!(ACCEPTED_AUDIO_MIME_TYPES as readonly string[]).includes(mimeType)) {
         return fail(c, 415, 'unsupported_media_type');
       }
@@ -206,11 +206,16 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
       }
 
       if (errCode || !draft) {
-        return fail(c, errCode === 'extraction_unavailable' ? 503 : 502, errCode ?? 'extraction_failed', {
-          clipId,
-          wiped: true,
-          wipedAt,
-        });
+        return fail(
+          c,
+          errCode === 'extraction_unavailable' ? 503 : 502,
+          errCode ?? 'extraction_failed',
+          {
+            clipId,
+            wiped: true,
+            wipedAt,
+          },
+        );
       }
 
       return c.json({ ok: true, clipId, draft, wipedAt }, 200);

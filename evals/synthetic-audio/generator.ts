@@ -137,14 +137,15 @@ export async function generateSyntheticAudioSet(opts: GenerateOptions): Promise<
   const log = opts.log ?? ((line: string) => console.log(line));
   const parsed = parseAiEnv(opts.env);
   if (parsed.mode === 'vertex_mumbai') {
-    throw new Error('synthetic-audio must not run under AI_MODE=vertex_mumbai (use mock or dev_synthetic)');
+    throw new Error(
+      'synthetic-audio must not run under AI_MODE=vertex_mumbai (use mock or dev_synthetic)',
+    );
   }
   const aiMode = parsed.mode;
 
   const audioDir = opts.audioDir ?? join(opts.evalsDir, 'audio');
   const clipsDir = join(audioDir, 'clips');
-  const manifestPath =
-    opts.manifestPath ?? join(opts.evalsDir, 'synthetic-audio', 'manifest.json');
+  const manifestPath = opts.manifestPath ?? join(opts.evalsDir, 'synthetic-audio', 'manifest.json');
   const casesDir = join(opts.evalsDir, 'cases');
 
   const allCases = opts.cases ?? loadCases(casesDir);
@@ -198,7 +199,10 @@ export async function generateSyntheticAudioSet(opts: GenerateOptions): Promise<
     const voices = voicesForTranscript(gc.transcript);
     const speakers = [...new Set(gc.transcript.map((t) => t.speaker))];
     const scriptSha256 = computeScriptSha256(gc, noiseType, snrLevel, voices);
-    const expectedRel = relative(join(opts.evalsDir, 'synthetic-audio'), join(casesDir, `${gc.id}.json`));
+    const expectedRel = relative(
+      join(opts.evalsDir, 'synthetic-audio'),
+      join(casesDir, `${gc.id}.json`),
+    );
     const prev = prevById.get(gc.id);
 
     const baseEntry: SyntheticAudioManifestEntry = {

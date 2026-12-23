@@ -1,9 +1,5 @@
 import { buildWorld, openStack, refreshMirror, type World } from '@clinic-os/db/testing';
-import {
-  createDbEntitlements,
-  createDockRouter,
-  type DockEnv,
-} from '@clinic-os/dock-sdk/server';
+import { createDbEntitlements, createDockRouter, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createBillingApi } from '../api';

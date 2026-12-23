@@ -37,7 +37,9 @@ describe('appointments api', () => {
   });
 
   it('is 401 without a signed-in clinic', async () => {
-    expect((await appWith(['appointments'], false).request('/api/d/appointments')).status).toBe(401);
+    expect((await appWith(['appointments'], false).request('/api/d/appointments')).status).toBe(
+      401,
+    );
   });
 
   it('answers when the dock is enabled', async () => {
@@ -55,7 +57,12 @@ describe('appointments api', () => {
     const badBooking = await appWith(['appointments']).request('/api/d/appointments/bookings', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ patientName: 'Test', patientPhone: '12345', slotDate: '2026-12-22', slotTime: '10:30' }),
+      body: JSON.stringify({
+        patientName: 'Test',
+        patientPhone: '12345',
+        slotDate: '2026-12-22',
+        slotTime: '10:30',
+      }),
     });
     expect(badBooking.status).toBe(400);
 

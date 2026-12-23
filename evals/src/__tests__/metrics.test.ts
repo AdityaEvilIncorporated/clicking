@@ -102,9 +102,7 @@ describe('normalisers', () => {
     expect(normalizeFrequencyString('SOS (at night if fever or body ache is high)')).toBe('SOS');
     expect(normalizeFrequencyString('after every loose motion')).toBe('SOS');
     expect(normalizeFrequencyString('before sleep and before feeding')).toBe('BD');
-    expect(normalizeFrequencyString('single dose tonight, repeat once after 2 weeks')).toBe(
-      'STAT',
-    );
+    expect(normalizeFrequencyString('single dose tonight, repeat once after 2 weeks')).toBe('STAT');
 
     expect(normalizeDurationString('3 days')).toEqual({ value: 3, unit: 'days' });
     expect(normalizeDurationString('1 month')).toEqual({ value: 1, unit: 'months' });
@@ -211,7 +209,11 @@ describe('scoreCase', () => {
 
     const leaked = scoreCase(
       gold,
-      rx([drug(), UNSPOKEN, drug({ brand: 'Zifi 200', dose: null, frequency: null, duration: null })]),
+      rx([
+        drug(),
+        UNSPOKEN,
+        drug({ brand: 'Zifi 200', dose: null, frequency: null, duration: null }),
+      ]),
       { notPrescribedMentions: ['Zifi 200'] },
     );
     expect(leaked.notPrescribedLeaks).toBe(1);

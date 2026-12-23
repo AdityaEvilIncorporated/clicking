@@ -1,6 +1,12 @@
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { describe, expect, it } from 'vitest';
-import { aliveMarkerKey, AUDIO_ROOT, bundleKey, finishedMarkerKey, parseAudioKey } from '../api/keys';
+import {
+  aliveMarkerKey,
+  AUDIO_ROOT,
+  bundleKey,
+  finishedMarkerKey,
+  parseAudioKey,
+} from '../api/keys';
 import type { SweepAudit } from '../api/repo';
 import { FINISH_GRACE_MS, IDLE_MS, MAX_SESSIONS_PER_SWEEP, runSweep } from '../api/wipe';
 import { CLINIC_A, SESSION, finish, harness, putChunk } from './helpers';
@@ -80,7 +86,9 @@ describe('cron sweeper: the 5-minute wipe', () => {
     await storage.put(bundleKey(CLINIC_A, SESSION, T0), 'x');
     await storage.put(aliveMarkerKey(CLINIC_A, SESSION, T0 + 10 * MIN), '');
     const { audit, calls } = recordingAudit();
-    expect((await runSweep({ storage, audit, now: () => T0 + 10 * MIN + IDLE_MS - 1 })).pending).toBe(1);
+    expect(
+      (await runSweep({ storage, audit, now: () => T0 + 10 * MIN + IDLE_MS - 1 })).pending,
+    ).toBe(1);
     await runSweep({ storage, audit, now: () => T0 + 10 * MIN + IDLE_MS });
     expect(calls).toEqual([{ sessionId: SESSION, reason: 'sweeper_idle', objects: 1 }]);
     expect(await storage.list(AUDIO_ROOT)).toEqual([]);
@@ -88,7 +96,10 @@ describe('cron sweeper: the 5-minute wipe', () => {
 
   it('when capped, wipes the oldest due sessions first', async () => {
     const storage = createMemoryStorage();
-    const ids = Array.from({ length: 4 }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+    const ids = Array.from(
+      { length: 4 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
     // Written newest-first so list order (lexicographic by id) disagrees with age.
     for (const [i, id] of ids.entries()) {
       await storage.put(bundleKey(CLINIC_A, id, T0), 'x');
@@ -146,8 +157,9 @@ describe('cron sweeper: the 5-minute wipe', () => {
 
   it('caps the work per run (Workers Free subrequest limit) and finishes on the next', async () => {
     const storage = createMemoryStorage();
-    const ids = Array.from({ length: MAX_SESSIONS_PER_SWEEP + 3 }, (_, i) =>
-      `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    const ids = Array.from(
+      { length: MAX_SESSIONS_PER_SWEEP + 3 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
     );
     for (const id of ids) {
       await storage.put(bundleKey(CLINIC_A, id, T0), 'x');
@@ -176,10 +188,20 @@ describe('cron sweeper: the 5-minute wipe', () => {
   it('memory sweep audit mirrors the SQL rule: refuses a live recording, audits a finished one', async () => {
     const h = harness();
     await putChunk(h, 0);
-    const live = await h.store.sweepAudit.recordSweep({ clinicId: CLINIC_A, sessionId: SESSION, reason: 'orphan', objects: 1 });
+    const live = await h.store.sweepAudit.recordSweep({
+      clinicId: CLINIC_A,
+      sessionId: SESSION,
+      reason: 'orphan',
+      objects: 1,
+    });
     expect(live).toBe(false);
     h.clock.t += 20 * MIN;
-    const idle = await h.store.sweepAudit.recordSweep({ clinicId: CLINIC_A, sessionId: SESSION, reason: 'sweeper_idle', objects: 1 });
+    const idle = await h.store.sweepAudit.recordSweep({
+      clinicId: CLINIC_A,
+      sessionId: SESSION,
+      reason: 'sweeper_idle',
+      objects: 1,
+    });
     expect(idle).toBe(true);
     expect(h.store.audit.at(-1)).toMatchObject({ actorUserId: null, metadata: { by: 'sweeper' } });
   });

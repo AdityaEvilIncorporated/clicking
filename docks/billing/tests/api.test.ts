@@ -72,8 +72,20 @@ describe('billing integer-paise math & helpers', () => {
 
     // Rollup across mixed slabs
     const inv = calculateInvoiceTotals([
-      { category: 'consultation', description: 'OPD Consult', quantity: 1, unit_price_paise: 50_000, gst_bps: 0 },
-      { category: 'procedure', description: 'Dressing', quantity: 2, unit_price_paise: 15_000, gst_bps: 1200 },
+      {
+        category: 'consultation',
+        description: 'OPD Consult',
+        quantity: 1,
+        unit_price_paise: 50_000,
+        gst_bps: 0,
+      },
+      {
+        category: 'procedure',
+        description: 'Dressing',
+        quantity: 2,
+        unit_price_paise: 15_000,
+        gst_bps: 1200,
+      },
     ]);
     expect(inv.subtotal_paise).toBe(80_000);
     expect(inv.cgst_paise).toBe(1_800);
@@ -210,9 +222,7 @@ describe('billing api guards & validation', () => {
         })
       ).status,
     ).toBe(400);
-    expect(
-      (await enabled.request('/api/d/billing/invoices/not-a-uuid/receipt')).status,
-    ).toBe(400);
+    expect((await enabled.request('/api/d/billing/invoices/not-a-uuid/receipt')).status).toBe(400);
 
     // Doctor cannot issue refunds (owner/receptionist only).
     const doc = appWith(['billing'], { role: 'doctor' });

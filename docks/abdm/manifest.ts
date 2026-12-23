@@ -8,7 +8,8 @@ export const manifest = defineManifest({
   name: 'ABDM ABHA Sync',
   version: '0.1.0',
   tier: 'shell',
-  description: 'ABHA health ID lookup, consent-backed FHIR record linking, and ABDM sandbox readiness.',
+  description:
+    'ABHA health ID lookup, consent-backed FHIR record linking, and ABDM sandbox readiness.',
   routes: [{ path: '/abdm', title: 'ABDM ABHA Sync' }],
   sidebar: [{ label: 'ABDM ABHA Sync', path: '/abdm', icon: 'shield-check' }],
   slots: [],

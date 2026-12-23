@@ -69,7 +69,10 @@ export class ClinicRealtimeHubCore {
   private readonly retryMs: number;
   private readonly clients = new Map<
     number,
-    { controller: ReadableStreamDefaultController<Uint8Array>; timer?: ReturnType<typeof setInterval> }
+    {
+      controller: ReadableStreamDefaultController<Uint8Array>;
+      timer?: ReturnType<typeof setInterval>;
+    }
   >();
   private nextClientId = 1;
   private initialized = false;
@@ -179,12 +182,10 @@ export class ClinicRealtimeHubCore {
     if (lastEventId !== null && lastEventId !== '') {
       const lastSeq = Number(lastEventId);
       if (Number.isInteger(lastSeq) && lastSeq >= 0) {
-        const minRow = [...this.sql.exec<MinSeqRow>(`SELECT MIN(seq) AS min_seq FROM rt_events`)][0];
-        if (
-          minRow &&
-          typeof minRow.min_seq === 'number' &&
-          minRow.min_seq > lastSeq + 1
-        ) {
+        const minRow = [
+          ...this.sql.exec<MinSeqRow>(`SELECT MIN(seq) AS min_seq FROM rt_events`),
+        ][0];
+        if (minRow && typeof minRow.min_seq === 'number' && minRow.min_seq > lastSeq + 1) {
           gapDetected = true;
         }
         const rows = this.sql.exec<StoredRow>(
@@ -257,8 +258,7 @@ export class ClinicRealtimeHubCore {
         clinicId: r.clinic_id,
         eventId: r.event_id,
         type: r.type,
-        payload:
-          payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {},
+        payload: payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {},
         occurredAt: r.occurred_at,
       };
     } catch {
@@ -283,15 +283,16 @@ export class ClinicRealtimeHubCore {
 /**
  * `RealtimeBroker` backed by one Cloudflare Durable Object (`ClinicRealtimeHub`) per clinic.
  */
-export function createDurableObjectRealtime(
-  namespace: DurableObjectNamespaceLike,
-): RealtimeBroker {
+export function createDurableObjectRealtime(namespace: DurableObjectNamespaceLike): RealtimeBroker {
   function stubFor(clinicId: string): DurableObjectStubLike {
     assertClinicId(clinicId);
     return namespace.get(namespace.idFromName(clinicId));
   }
 
-  async function streamResponse(clinicId: string, options: SseStreamOptions = {}): Promise<Response> {
+  async function streamResponse(
+    clinicId: string,
+    options: SseStreamOptions = {},
+  ): Promise<Response> {
     const params = new URLSearchParams({ clinicId });
     if (options.heartbeatMs !== undefined) params.set('heartbeatMs', String(options.heartbeatMs));
     if (options.retryMs !== undefined) params.set('retryMs', String(options.retryMs));
@@ -326,7 +327,10 @@ export function createDurableObjectRealtime(
 
     streamResponse,
 
-    async subscribe(clinicId: string, options: SubscribeOptions = {}): Promise<RealtimeSubscription> {
+    async subscribe(
+      clinicId: string,
+      options: SubscribeOptions = {},
+    ): Promise<RealtimeSubscription> {
       const res = await streamResponse(clinicId, options);
       if (!res.ok || !res.body) {
         throw new RealtimeError(`Durable Object stream failed: HTTP ${res.status}`);

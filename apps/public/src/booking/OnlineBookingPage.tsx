@@ -30,7 +30,9 @@ export function OnlineBookingPage({
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>(() => {
     const firstDate = initialMeta?.days[0];
     const firstSlot = initialMeta?.slots.find((s) => s.slotDate === firstDate);
-    return firstSlot ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}` : '';
+    return firstSlot
+      ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`
+      : '';
   });
   const [phone, setPhone] = useState('');
   const [patientName, setPatientName] = useState('');
@@ -61,7 +63,9 @@ export function OnlineBookingPage({
         setSelectedDate(firstDay);
         const firstSlot = body.slots.find((s) => s.slotDate === firstDay);
         if (firstSlot) {
-          setSelectedSlotKey(`${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`);
+          setSelectedSlotKey(
+            `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`,
+          );
         }
       } catch {
         setUnavailable(true);
@@ -180,11 +184,15 @@ export function OnlineBookingPage({
             <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="w-full bg-light-surface border-2 border-light-primary rounded-xl p-gutter-xl flex flex-col gap-gutter-sm">
-            <span className="font-label text-label-sm text-safety-green">Appointment Confirmed</span>
+            <span className="font-label text-label-sm text-safety-green">
+              Appointment Confirmed
+            </span>
             <h1 className="font-headline text-headline-md text-light-on-surface">
               {confirmation.clinicName}
             </h1>
-            <p className="font-body text-body-md text-light-on-surface">{confirmation.doctorName}</p>
+            <p className="font-body text-body-md text-light-on-surface">
+              {confirmation.doctorName}
+            </p>
             <p className="font-mono text-title-md font-semibold text-light-primary tabular-nums">
               {`${formatBookingDateChip(confirmation.slotDate, todayIso)} · ${confirmation.slotTimeLabel}`}
             </p>
@@ -205,7 +213,10 @@ export function OnlineBookingPage({
         </main>
       ) : (
         <main id="p-book" className="flex-1 p-gutter-lg flex flex-col gap-gutter-lg">
-          <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 flex flex-col gap-gutter-lg">
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="flex-1 flex flex-col gap-gutter-lg"
+          >
             <div>
               <h1 className="font-headline text-headline-md text-light-on-surface">
                 Book Appointment

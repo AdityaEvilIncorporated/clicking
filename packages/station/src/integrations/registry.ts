@@ -22,11 +22,7 @@ import { createGcsStorage, createGcsStorageFromEnv } from '../storage/gcs';
 import { parseServiceAccountKey, serviceAccountTokenProvider } from '../storage/gcs-auth';
 import { createMemoryStorage } from '../storage/memory';
 import type { ObjectStorage } from '../storage/types';
-import {
-  findProviderDefinition,
-  type DataMode,
-  type IntegrationKind,
-} from './catalog';
+import { findProviderDefinition, type DataMode, type IntegrationKind } from './catalog';
 import { BrevoEmailOtpProvider, ZeptoMailEmailOtpProvider, type FetchLike } from './email-adapters';
 import {
   createMetaCloudWhatsAppProvider,
@@ -134,11 +130,7 @@ export interface ResolvedProviderMeta {
 
 const val = (s: unknown): string => (typeof s === 'string' ? s.trim() : '');
 
-function assertAllowedInMode(
-  kind: IntegrationKind,
-  providerId: string,
-  dataMode: DataMode,
-): void {
+function assertAllowedInMode(kind: IntegrationKind, providerId: string, dataMode: DataMode): void {
   if (dataMode !== 'real') return;
   const def = findProviderDefinition(kind, providerId);
   if (!def || !def.allowedInRealMode) {
@@ -279,7 +271,8 @@ export class IntegrationRegistry {
           : {}),
         ...(options.allowHosts ? { allowHosts: options.allowHosts } : {}),
       });
-      const resolvedId = providerOverride ?? (effectiveMode === 'dev_synthetic' ? 'gemini_dev' : 'mock');
+      const resolvedId =
+        providerOverride ?? (effectiveMode === 'dev_synthetic' ? 'gemini_dev' : 'mock');
       assertAllowedInMode('ai', resolvedId, dataMode);
       return {
         provider,
@@ -379,7 +372,10 @@ export class IntegrationRegistry {
           tokens: serviceAccountTokenProvider(key, options.fetch ? { fetch: options.fetch } : {}),
           ...(options.fetch ? { fetch: options.fetch } : {}),
         });
-        return { storage, meta: { kind: 'storage', providerId: 'gcs', source: 'config', dataMode } };
+        return {
+          storage,
+          meta: { kind: 'storage', providerId: 'gcs', source: 'config', dataMode },
+        };
       }
       if (cfg.provider_id === 'postgres') {
         if (options.createPostgresStorage) {
@@ -901,9 +897,7 @@ export async function testProviderConnection(
       if (providerId === 'zeptomail') {
         const endpoint = val(settings.apiEndpoint) || 'https://api.zeptomail.in/v1.1/email';
         const token = secrets.apiKey ?? '';
-        const authHeader = token.startsWith('Zoho-enczapikey')
-          ? token
-          : `Zoho-enczapikey ${token}`;
+        const authHeader = token.startsWith('Zoho-enczapikey') ? token : `Zoho-enczapikey ${token}`;
         const res = await doFetch(endpoint, {
           method: 'POST',
           headers: {

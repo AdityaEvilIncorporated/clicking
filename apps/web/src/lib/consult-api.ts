@@ -156,7 +156,12 @@ export class ConsultApiError extends Error {
   readonly code: string;
   readonly payload: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, payload: Record<string, unknown> = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    payload: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ConsultApiError';
     this.status = status;
@@ -244,8 +249,7 @@ export function formatDurationShort(duration: Duration | null): string {
 export function formatDurationLong(duration: Duration | null): string {
   if (!duration) return '';
   if (duration === 'CONTINUE') return 'Continue';
-  const unitLabel =
-    duration.value === 1 ? duration.unit.slice(0, -1) : duration.unit;
+  const unitLabel = duration.value === 1 ? duration.unit.slice(0, -1) : duration.unit;
   return `${duration.value} ${unitLabel}`;
 }
 

@@ -1,4 +1,8 @@
-import { createDockRouter, createStaticEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
+import {
+  createDockRouter,
+  createStaticEntitlements,
+  type DockEnv,
+} from '@clinic-os/dock-sdk/server';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
 import { createAmbientScribeApi, type AmbientScribeDeps } from '../api';
@@ -15,7 +19,7 @@ export const ENC_B = '00000000-0000-4000-8000-0000000e0b01';
 export const SESSION = '00000000-0000-4000-8000-00000005e551';
 
 /** A fake "WebM" chunk: synthetic bytes with a marker so leaks into logs are detectable. */
-export function chunk(seq: number, marker = "SYNTHAUDIO"): Uint8Array<ArrayBuffer> {
+export function chunk(seq: number, marker = 'SYNTHAUDIO'): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(`\x1aE\xdf\xa3${marker}-${seq}-`.padEnd(200, 'x'));
 }
 
@@ -28,7 +32,9 @@ export interface Harness {
   enabled: string[];
 }
 
-export function harness(opts: { extractor?: ScribeExtractor; enabled?: string[]; storage?: ObjectStorage | null } = {}): Harness {
+export function harness(
+  opts: { extractor?: ScribeExtractor; enabled?: string[]; storage?: ObjectStorage | null } = {},
+): Harness {
   const clock = { t: Date.UTC(2026, 11, 21, 4, 30) };
   const store = createMemoryScribeStore({ now: () => clock.t });
   store.encounters.add(`${CLINIC_A}/${ENC_A}`);
@@ -56,13 +62,20 @@ export function harness(opts: { extractor?: ScribeExtractor; enabled?: string[];
       if (who === 'b') c.set('clinic', { clinicId: CLINIC_B, userId: USER_B });
       await next();
     });
-    app.route('/api/d/ambient-scribe', createDockRouter(api, createStaticEntitlements({ enabled })));
+    app.route(
+      '/api/d/ambient-scribe',
+      createDockRouter(api, createStaticEntitlements({ enabled })),
+    );
     return { app, storage: storage as ObjectStorage, store, clock, as: build, enabled };
   };
   return build('a');
 }
 
-export function putChunk(h: Harness, seq: number, opts: { session?: string; enc?: string; body?: Uint8Array; type?: string } = {}) {
+export function putChunk(
+  h: Harness,
+  seq: number,
+  opts: { session?: string; enc?: string; body?: Uint8Array; type?: string } = {},
+) {
   return h.app.request(`/api/d/ambient-scribe/encounters/${opts.enc ?? ENC_A}/chunks`, {
     method: 'POST',
     headers: {
@@ -83,7 +96,10 @@ export function finish(h: Harness, seqs: number[], opts: { session?: string; enc
 }
 
 export function discard(h: Harness, opts: { session?: string; enc?: string } = {}) {
-  return h.app.request(`/api/d/ambient-scribe/encounters/${opts.enc ?? ENC_A}/sessions/${opts.session ?? SESSION}`, {
-    method: 'DELETE',
-  });
+  return h.app.request(
+    `/api/d/ambient-scribe/encounters/${opts.enc ?? ENC_A}/sessions/${opts.session ?? SESSION}`,
+    {
+      method: 'DELETE',
+    },
+  );
 }

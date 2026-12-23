@@ -31,7 +31,10 @@ export function defaultRecorderFactory(): RecorderFactory {
   return (stream) => {
     const MR = globalThis.MediaRecorder;
     const mimeType = MR.isTypeSupported(PREFERRED_MIME) ? PREFERRED_MIME : 'audio/webm';
-    return new MR(stream, { mimeType, audioBitsPerSecond: AUDIO_BITS_PER_SECOND }) as unknown as RecorderLike;
+    return new MR(stream, {
+      mimeType,
+      audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
+    }) as unknown as RecorderLike;
   };
 }
 
@@ -68,7 +71,12 @@ export function createRotatingRecorder(opts: {
   const now = opts.now ?? (() => performance.now());
   const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
   const clearTimer = opts.clearTimer ?? ((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
-  let current: { rec: RecorderLike; startedAt: number; done: Promise<void>; timer: unknown } | null = null;
+  let current: {
+    rec: RecorderLike;
+    startedAt: number;
+    done: Promise<void>;
+    timer: unknown;
+  } | null = null;
   let running = false;
 
   const begin = () => {

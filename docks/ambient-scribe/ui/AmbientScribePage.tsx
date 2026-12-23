@@ -17,7 +17,9 @@ function devParam(name: string): string | null {
  */
 export default function AmbientScribePage() {
   const fromUrl =
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('encounter');
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('encounter');
   const [encounterId] = useState(fromUrl && UUID.test(fromUrl) ? fromUrl : null);
   const trimSilence = devParam('scribe_vad') !== 'off';
   return (

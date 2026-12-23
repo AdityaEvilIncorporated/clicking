@@ -103,18 +103,12 @@ function defaultResolveWhatsAppProvider(c: Context<DockEnv>): Promise<WhatsAppPr
   const phoneNumberId = readEnvString(c, 'WA_PHONE_NUMBER_ID');
   const accessToken = readEnvString(c, 'WA_ACCESS_TOKEN');
   if (phoneNumberId && accessToken) {
-    return Promise.resolve(
-      createMetaCloudWhatsAppProvider({ phoneNumberId, accessToken }),
-    );
+    return Promise.resolve(createMetaCloudWhatsAppProvider({ phoneNumberId, accessToken }));
   }
   return Promise.resolve(createWaMeProvider('91'));
 }
 
-function toQueueItem(
-  row: ReminderDbRow,
-  today: string,
-  clinicName: string,
-): ReminderQueueItem {
+function toQueueItem(row: ReminderDbRow, today: string, clinicName: string): ReminderQueueItem {
   const dueDate = String(row.due_date).slice(0, 10);
   const language: ReminderLanguage = row.language === 'hi' ? 'hi' : 'en';
   const isOverdue = row.status === 'pending' && dueDate < today;
@@ -335,30 +329,27 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get(
-      '/queue',
-      requireRole('owner', 'doctor', 'receptionist', 'nurse'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.get('/queue', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const rawFilter = c.req.query('filter') ?? 'due';
-        const parsedFilter = QueueFilterSchema.safeParse(rawFilter);
-        if (!parsedFilter.success) return c.json({ error: 'invalid_filter' }, 400);
+      const rawFilter = c.req.query('filter') ?? 'due';
+      const parsedFilter = QueueFilterSchema.safeParse(rawFilter);
+      if (!parsedFilter.success) return c.json({ error: 'invalid_filter' }, 400);
 
-        const rawPatientId = c.req.query('patient_id');
-        let patientId: string | null = null;
-        if (rawPatientId !== undefined && rawPatientId !== '') {
-          const parsedPatient = IdParamSchema.safeParse(rawPatientId);
-          if (!parsedPatient.success) return c.json({ error: 'invalid_patient_id' }, 400);
-          patientId = parsedPatient.data;
-        }
+      const rawPatientId = c.req.query('patient_id');
+      let patientId: string | null = null;
+      if (rawPatientId !== undefined && rawPatientId !== '') {
+        const parsedPatient = IdParamSchema.safeParse(rawPatientId);
+        if (!parsedPatient.success) return c.json({ error: 'invalid_patient_id' }, 400);
+        patientId = parsedPatient.data;
+      }
 
-        const filter = parsedFilter.data;
-        const today = todayIstDate(nowFn());
+      const filter = parsedFilter.data;
+      const today = todayIstDate(nowFn());
 
-        const { counts, rows } = await clinicTx(c, async (tx) => {
-          const [agg] = await tx.execute<CountRow>(sql`
+      const { counts, rows } = await clinicTx(c, async (tx) => {
+        const [agg] = await tx.execute<CountRow>(sql`
             SELECT count(*) FILTER (WHERE status = 'pending' AND due_date <= ${today}::date)::int AS due,
                    count(*) FILTER (WHERE status = 'pending' AND due_date > ${today}::date)::int AS upcoming,
                    count(*) FILTER (WHERE status = 'sent')::int AS sent,
@@ -369,18 +360,18 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                AND (${patientId}::uuid IS NULL OR patient_id = ${patientId}::uuid)
           `);
 
-          const statusClause =
-            filter === 'due'
-              ? sql`i.status = 'pending' AND i.due_date <= ${today}::date`
-              : filter === 'upcoming'
-                ? sql`i.status = 'pending' AND i.due_date > ${today}::date`
-                : filter === 'sent'
-                  ? sql`i.status = 'sent'`
-                  : filter === 'skipped'
-                    ? sql`i.status IN ('dismissed', 'completed')`
-                    : sql`true`;
+        const statusClause =
+          filter === 'due'
+            ? sql`i.status = 'pending' AND i.due_date <= ${today}::date`
+            : filter === 'upcoming'
+              ? sql`i.status = 'pending' AND i.due_date > ${today}::date`
+              : filter === 'sent'
+                ? sql`i.status = 'sent'`
+                : filter === 'skipped'
+                  ? sql`i.status IN ('dismissed', 'completed')`
+                  : sql`true`;
 
-          const list = await tx.execute<ReminderDbRow>(sql`
+        const list = await tx.execute<ReminderDbRow>(sql`
             SELECT i.id,
                    i.clinic_id,
                    i.patient_id,
@@ -421,52 +412,48 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
              LIMIT 100
           `);
 
-          const computedCounts: QueueCounts = {
-            due: agg?.due ?? 0,
-            upcoming: agg?.upcoming ?? 0,
-            sent: agg?.sent ?? 0,
-            skipped: agg?.skipped ?? 0,
-            all: agg?.all ?? 0,
-          };
+        const computedCounts: QueueCounts = {
+          due: agg?.due ?? 0,
+          upcoming: agg?.upcoming ?? 0,
+          sent: agg?.sent ?? 0,
+          skipped: agg?.skipped ?? 0,
+          all: agg?.all ?? 0,
+        };
 
-          return { counts: computedCounts, rows: list };
-        });
+        return { counts: computedCounts, rows: list };
+      });
 
-        return c.json({
-          ok: true,
-          today,
-          filter,
-          counts,
-          items: rows.map((row) => toQueueItem(row, today, clinicName)),
-        });
-      },
-    );
+      return c.json({
+        ok: true,
+        today,
+        filter,
+        counts,
+        items: rows.map((row) => toQueueItem(row, today, clinicName)),
+      });
+    });
 
-    r.post(
-      '/items',
-      requireRole('owner', 'doctor', 'receptionist', 'nurse'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.post('/items', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const body = CreateReminderInputSchema.safeParse(await c.req.json().catch(() => null));
-        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      const body = CreateReminderInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const today = todayIstDate(nowFn());
-        const input = body.data;
+      const today = todayIstDate(nowFn());
+      const input = body.data;
 
-        const created = await clinicTx(c, async (tx) => {
-          const [pat] = await tx.execute<{ id: string }>(sql`
+      const created = await clinicTx(c, async (tx) => {
+        const [pat] = await tx.execute<{ id: string }>(sql`
             SELECT id
               FROM patients
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND id = ${input.patient_id}::uuid
              LIMIT 1
           `);
-          if (!pat) return { kind: 'patient_not_found' as const };
+        if (!pat) return { kind: 'patient_not_found' as const };
 
-          if (input.encounter_id) {
-            const [enc] = await tx.execute<{ id: string }>(sql`
+        if (input.encounter_id) {
+          const [enc] = await tx.execute<{ id: string }>(sql`
               SELECT id
                 FROM encounters
                WHERE clinic_id = ${ctx.clinicId}::uuid
@@ -474,23 +461,23 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                  AND patient_id = ${input.patient_id}::uuid
                LIMIT 1
             `);
-            if (!enc) return { kind: 'encounter_not_found' as const };
-          }
+          if (!enc) return { kind: 'encounter_not_found' as const };
+        }
 
-          if (input.prescription_id) {
-            const [rx] = await tx.execute<{ id: string }>(sql`
+        if (input.prescription_id) {
+          const [rx] = await tx.execute<{ id: string }>(sql`
               SELECT id
                 FROM prescriptions
                WHERE clinic_id = ${ctx.clinicId}::uuid
                  AND id = ${input.prescription_id}::uuid
                LIMIT 1
             `);
-            if (!rx) return { kind: 'prescription_not_found' as const };
-          }
+          if (!rx) return { kind: 'prescription_not_found' as const };
+        }
 
-          const consent = await fetchLatestWhatsappConsent(tx, ctx.clinicId, input.patient_id);
+        const consent = await fetchLatestWhatsappConsent(tx, ctx.clinicId, input.patient_id);
 
-          const [inserted] = await tx.execute<{ id: string }>(sql`
+        const [inserted] = await tx.execute<{ id: string }>(sql`
             INSERT INTO dk_followup_reminders_items (
               clinic_id,
               patient_id,
@@ -515,9 +502,9 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
             )
             RETURNING id
           `);
-          if (!inserted) throw new Error('insert followup reminder returned no row');
+        if (!inserted) throw new Error('insert followup reminder returned no row');
 
-          await tx.execute(sql`
+        await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -534,29 +521,25 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
             )
           `);
 
-          const row = await fetchReminderRow(tx, ctx.clinicId, inserted.id);
-          return { kind: 'created' as const, row };
-        });
+        const row = await fetchReminderRow(tx, ctx.clinicId, inserted.id);
+        return { kind: 'created' as const, row };
+      });
 
-        if (created.kind === 'patient_not_found') {
-          return c.json({ error: 'patient_not_found' }, 404);
-        }
-        if (created.kind === 'encounter_not_found') {
-          return c.json({ error: 'encounter_not_found' }, 404);
-        }
-        if (created.kind === 'prescription_not_found') {
-          return c.json({ error: 'prescription_not_found' }, 404);
-        }
-        if (!created.row) {
-          return c.json({ error: 'reminder_not_found' }, 404);
-        }
+      if (created.kind === 'patient_not_found') {
+        return c.json({ error: 'patient_not_found' }, 404);
+      }
+      if (created.kind === 'encounter_not_found') {
+        return c.json({ error: 'encounter_not_found' }, 404);
+      }
+      if (created.kind === 'prescription_not_found') {
+        return c.json({ error: 'prescription_not_found' }, 404);
+      }
+      if (!created.row) {
+        return c.json({ error: 'reminder_not_found' }, 404);
+      }
 
-        return c.json(
-          { ok: true, item: toQueueItem(created.row, today, clinicName) },
-          201,
-        );
-      },
-    );
+      return c.json({ ok: true, item: toQueueItem(created.row, today, clinicName) }, 201);
+    });
 
     r.post(
       '/items/:id/dispatch',
@@ -592,7 +575,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           return c.json({ error: 'whatsapp_consent_required' }, 403);
         }
 
-        const language: ReminderLanguage = requestedLanguage ?? (lookup.language === 'hi' ? 'hi' : 'en');
+        const language: ReminderLanguage =
+          requestedLanguage ?? (lookup.language === 'hi' ? 'hi' : 'en');
         const dueDate = String(lookup.due_date).slice(0, 10);
         const message = buildReminderMessage({ language, dueDate, clinicName });
         const phone = lookup.patient_phone ?? '';
@@ -675,33 +659,28 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
       },
     );
 
-    r.patch(
-      '/items/:id',
-      requireRole('owner', 'doctor', 'receptionist', 'nurse'),
-      async (c) => {
-        const ctx = c.get('clinic');
-        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.patch('/items/:id', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-        const parsedId = IdParamSchema.safeParse(c.req.param('id'));
-        if (!parsedId.success) return c.json({ error: 'invalid_id' }, 400);
+      const parsedId = IdParamSchema.safeParse(c.req.param('id'));
+      if (!parsedId.success) return c.json({ error: 'invalid_id' }, 400);
 
-        const parsedBody = UpdateReminderInputSchema.safeParse(
-          await c.req.json().catch(() => null),
-        );
-        if (!parsedBody.success) return c.json({ error: 'invalid_body' }, 400);
+      const parsedBody = UpdateReminderInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!parsedBody.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const patch = parsedBody.data;
-        const today = todayIstDate(nowFn());
+      const patch = parsedBody.data;
+      const today = todayIstDate(nowFn());
 
-        const updated = await clinicTx(c, async (tx) => {
-          const existing = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
-          if (!existing) return null;
+      const updated = await clinicTx(c, async (tx) => {
+        const existing = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+        if (!existing) return null;
 
-          const nextStatus = patch.status ?? existing.status;
-          const nextDueDate = patch.due_date ?? String(existing.due_date).slice(0, 10);
-          const nextLanguage = patch.language ?? (existing.language === 'hi' ? 'hi' : 'en');
+        const nextStatus = patch.status ?? existing.status;
+        const nextDueDate = patch.due_date ?? String(existing.due_date).slice(0, 10);
+        const nextLanguage = patch.language ?? (existing.language === 'hi' ? 'hi' : 'en');
 
-          await tx.execute(sql`
+        await tx.execute(sql`
             UPDATE dk_followup_reminders_items
                SET status = ${nextStatus},
                    due_date = ${nextDueDate}::date,
@@ -710,7 +689,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                AND id = ${parsedId.data}::uuid
           `);
 
-          await tx.execute(sql`
+        await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -726,13 +705,12 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
             )
           `);
 
-          return fetchReminderRow(tx, ctx.clinicId, parsedId.data);
-        });
+        return fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+      });
 
-        if (!updated) return c.json({ error: 'reminder_not_found' }, 404);
-        return c.json({ ok: true, item: toQueueItem(updated, today, clinicName) });
-      },
-    );
+      if (!updated) return c.json({ error: 'reminder_not_found' }, 404);
+      return c.json({ ok: true, item: toQueueItem(updated, today, clinicName) });
+    });
   });
 }
 

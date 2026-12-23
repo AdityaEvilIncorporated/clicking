@@ -146,9 +146,11 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
         `INSERT INTO public.${TABLE} (clinic_id, patient_id, due_date) VALUES ($1, $2, '2026-12-26'::date)`,
         [w.b.clinicId, patientB],
       ),
-      updB: await attempt(q, `UPDATE public.${TABLE} SET status = 'dismissed' WHERE clinic_id = $1`, [
-        w.b.clinicId,
-      ]),
+      updB: await attempt(
+        q,
+        `UPDATE public.${TABLE} SET status = 'dismissed' WHERE clinic_id = $1`,
+        [w.b.clinicId],
+      ),
       delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
       moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE clinic_id = $2`, [
         w.b.clinicId,

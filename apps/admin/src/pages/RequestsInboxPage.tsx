@@ -15,10 +15,7 @@ export interface RequestsInboxPageProps {
 
 type StatusTab = 'open' | 'approved' | 'declined' | 'all';
 
-export function RequestsInboxPage({
-  initialRequests,
-  onResolved,
-}: RequestsInboxPageProps) {
+export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInboxPageProps) {
   const [requests, setRequests] = useState<AdminDockRequestItem[]>(initialRequests ?? []);
   const [statusTab, setStatusTab] = useState<StatusTab>('open');
   const [selectedId, setSelectedId] = useState<string | null>(initialRequests?.[0]?.id ?? null);
@@ -54,10 +51,8 @@ export function RequestsInboxPage({
     all: requests.length,
   };
 
-  const visible =
-    statusTab === 'all' ? requests : requests.filter((r) => r.status === statusTab);
-  const selected =
-    visible.find((r) => r.id === selectedId) ?? visible[0] ?? null;
+  const visible = statusTab === 'all' ? requests : requests.filter((r) => r.status === statusTab);
+  const selected = visible.find((r) => r.id === selectedId) ?? visible[0] ?? null;
 
   async function decide(
     requestId: string,
@@ -68,9 +63,7 @@ export function RequestsInboxPage({
     try {
       await resolveAdminRequest(requestId, { decision, trial_days: 14 });
       setToast(
-        decision === 'decline'
-          ? 'Request declined'
-          : 'Dock enabled live for clinic via SSE',
+        decision === 'decline' ? 'Request declined' : 'Dock enabled live for clinic via SSE',
       );
       await refresh();
       onResolved?.();

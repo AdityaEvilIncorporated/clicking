@@ -62,7 +62,8 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
       note: null,
       issued_at: '2026-12-21T09:15:00.000Z',
       paid_at: '2026-12-21T09:16:00.000Z',
-      upi_uri: 'upi://pay?pa=arogyacare%40upi&pn=Arogya+Care&am=944.00&cu=INR&tn=Invoice+INV-20261221-0001',
+      upi_uri:
+        'upi://pay?pa=arogyacare%40upi&pn=Arogya+Care&am=944.00&cu=INR&tn=Invoice+INV-20261221-0001',
       line_items: [
         {
           id: '00000000-0000-4000-8000-00000000l001',
@@ -106,7 +107,8 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
       note: null,
       issued_at: '2026-12-21T09:40:00.000Z',
       paid_at: null,
-      upi_uri: 'upi://pay?pa=arogyacare%40upi&pn=Arogya+Care&am=500.00&cu=INR&tn=Invoice+INV-20261221-0002',
+      upi_uri:
+        'upi://pay?pa=arogyacare%40upi&pn=Arogya+Care&am=500.00&cu=INR&tn=Invoice+INV-20261221-0002',
       line_items: [
         {
           id: '00000000-0000-4000-8000-00000000l002',

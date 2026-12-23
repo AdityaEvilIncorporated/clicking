@@ -6,8 +6,7 @@ import { fetchReminderQueue } from './api-client';
 
 /** Lazy-loaded `reception.side-panel` slot showing due follow-up count and next reminders. */
 export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialItems = Array.isArray(props.initialItems)
     ? (props.initialItems as ReminderQueueItem[])

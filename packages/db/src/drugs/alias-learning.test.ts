@@ -60,9 +60,19 @@ describe('isSafeAliasText (zero-PII guard)', () => {
 describe('extractBrandAliasCandidates', () => {
   it('extracts valid mishearing replacements and deduplicates repeats', () => {
     const diff: EditDiff = [
-      { op: 'replace', path: '/medications/0/brand', before: 'Tab. Dholo 650 mg', after: 'Dolo 650' },
+      {
+        op: 'replace',
+        path: '/medications/0/brand',
+        before: 'Tab. Dholo 650 mg',
+        after: 'Dolo 650',
+      },
       { op: 'replace', path: '/medications/0/dose', before: '1 tab', after: '2 tab' },
-      { op: 'replace', path: '/medications/1/brand', before: 'Og men tin 625', after: 'Augmentin 625 Duo' },
+      {
+        op: 'replace',
+        path: '/medications/1/brand',
+        before: 'Og men tin 625',
+        after: 'Augmentin 625 Duo',
+      },
       { op: 'replace', path: '/medications/2/brand', before: 'dholo 650', after: 'Dolo 650' },
       { op: 'add', path: '/medications/3/brand', after: 'Pandi' },
       { op: 'remove', path: '/medications/4/brand', before: 'Oldbrand' },
@@ -89,7 +99,12 @@ describe('extractBrandAliasCandidates', () => {
     const diff: EditDiff = [
       { op: 'replace', path: '/medications/0/brand', before: 'Tab Dolo 650', after: 'Dolo 650' },
       { op: 'replace', path: '/medications/1/brand', before: 'Dolo 500', after: 'Dolo 650' },
-      { op: 'replace', path: '/medications/2/brand', before: 'Mr Synthetic 98765', after: 'Dolo 650' },
+      {
+        op: 'replace',
+        path: '/medications/2/brand',
+        before: 'Mr Synthetic 98765',
+        after: 'Dolo 650',
+      },
       { op: 'replace', path: '/medications/3/brand', before: null, after: 'Pan-D' },
       { op: 'replace', path: '/medications/4/brand', before: 'pandi', after: '   ' },
     ];

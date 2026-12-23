@@ -125,7 +125,14 @@ describe('web App', () => {
                 structured_rx: {
                   audio_quality: null,
                   chief_complaints: [],
-                  diagnosis: [{ text: 'Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+                  diagnosis: [
+                    {
+                      text: 'Viral Fever',
+                      certainty: 'confirmed',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
                   medications: [
                     {
                       brand: 'Dolo 650',
@@ -189,7 +196,9 @@ describe('web App', () => {
       members: [],
       invites: [],
     };
-    const letterheadHtml = renderToString(<SettingsPage initialState={{ settings: baseSettings }} />);
+    const letterheadHtml = renderToString(
+      <SettingsPage initialState={{ settings: baseSettings }} />,
+    );
     expect(letterheadHtml).toContain('Letterhead Calibrator');
     expect(letterheadHtml).toContain('42 mm');
     expect(letterheadHtml).toContain('Test Print');
@@ -303,9 +312,16 @@ describe('web App', () => {
         status: 'draft',
         structured_rx: {
           audio_quality: 'ok',
-          chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
+          chief_complaints: [
+            { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+          ],
           diagnosis: [
-            { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+            {
+              text: 'Acute Viral Fever',
+              certainty: 'provisional',
+              source_quote: null,
+              confidence: null,
+            },
           ],
           medications: [
             {
@@ -355,9 +371,16 @@ describe('web App', () => {
           alerts: [],
           rx: {
             audio_quality: 'ok',
-            chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
+            chief_complaints: [
+              { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+            ],
             diagnosis: [
-              { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+              {
+                text: 'Acute Viral Fever',
+                certainty: 'provisional',
+                source_quote: null,
+                confidence: null,
+              },
             ],
             medications: [
               {
@@ -492,7 +515,9 @@ describe('web App', () => {
     expect(blockedHtml).toContain('Confirm override');
     expect(blockedHtml).toContain('Keep');
     expect(blockedHtml).toContain('1 missing dose · 1 unconfirmed medicine · 1 allergy alert');
-    expect(blockedHtml).toMatch(/<button[^>]*disabled=""[^>]*data-state="blocked"[^>]*>|data-state="blocked"[^>]*disabled=""/);
+    expect(blockedHtml).toMatch(
+      /<button[^>]*disabled=""[^>]*data-state="blocked"[^>]*>|data-state="blocked"[^>]*disabled=""/,
+    );
     expect(blockedHtml).toContain('<span>Approve, Print &amp; Send</span>');
     expect(blockedHtml).not.toContain('Verified');
     expect(blockedHtml).not.toContain('material-symbols-outlined');
@@ -503,7 +528,11 @@ describe('web App', () => {
       ...blockedWorkspace,
       clinic: {
         ...blockedWorkspace.clinic,
-        letterhead: { ...blockedWorkspace.clinic.letterhead, mode: 'preprinted', top_margin_mm: 40 },
+        letterhead: {
+          ...blockedWorkspace.clinic.letterhead,
+          mode: 'preprinted',
+          top_margin_mm: 40,
+        },
       },
       prescription: {
         ...blockedWorkspace.prescription,
@@ -539,7 +568,12 @@ describe('web App', () => {
     expect(gatedHtml).not.toContain('Start Recording');
 
     expect(
-      safetyAlertKey({ code: 'ALLERGY', severity: 'block', indexes: [2, 0], allergen: 'Penicillin ' }),
+      safetyAlertKey({
+        code: 'ALLERGY',
+        severity: 'block',
+        indexes: [2, 0],
+        allergen: 'Penicillin ',
+      }),
     ).toBe('ALLERGY:0,2:penicillin');
   });
 

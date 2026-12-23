@@ -1,8 +1,4 @@
-import type {
-  InvoiceStatus,
-  LineItemCategory,
-  PaymentMethod,
-} from '../api/schemas';
+import type { InvoiceStatus, LineItemCategory, PaymentMethod } from '../api/schemas';
 
 export interface BillingConfigDto {
   clinic_gstin: string;

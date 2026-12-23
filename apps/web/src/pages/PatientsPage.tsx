@@ -1,7 +1,16 @@
 import { DockProvider, DockSlot } from '@clinic-os/dock-sdk/react';
 import type { Duration, Sex } from '@clinic-os/schemas';
 import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
-import { Activity, Download, MoreHorizontal, Plus, Printer, RotateCcw, Trash2, UserPlus } from 'lucide-react';
+import {
+  Activity,
+  Download,
+  MoreHorizontal,
+  Plus,
+  Printer,
+  RotateCcw,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
 import { devEnabledDocks } from '../dev-docks';
@@ -56,20 +65,26 @@ function formatDuration(d: Duration | null): string {
   return `${d.value} ${d.unit}`;
 }
 
-function extractNumericSeries(
-  encounters: PatientDetailDto['encounters'],
-  key: string,
-): number[] {
+function extractNumericSeries(encounters: PatientDetailDto['encounters'], key: string): number[] {
   const vals: number[] = [];
   for (const e of [...encounters].reverse()) {
     const raw = e.vitals?.[key];
-    const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number.parseFloat(raw) : NaN;
+    const n =
+      typeof raw === 'number' ? raw : typeof raw === 'string' ? Number.parseFloat(raw) : NaN;
     if (Number.isFinite(n)) vals.push(n);
   }
   return vals;
 }
 
-function VitalsSparkline({ label, values, unit }: { label: string; values: number[]; unit: string }) {
+function VitalsSparkline({
+  label,
+  values,
+  unit,
+}: {
+  label: string;
+  values: number[];
+  unit: string;
+}) {
   if (values.length === 0) return null;
   const latest = values[values.length - 1];
   const min = Math.min(...values);
@@ -396,7 +411,9 @@ export function PatientsPage({
                   </button>
                 </div>
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Full Name</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Full Name
+                  </span>
                   <input
                     required
                     value={newName}
@@ -406,7 +423,9 @@ export function PatientsPage({
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Mobile (+91)</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Mobile (+91)
+                  </span>
                   <input
                     required
                     value={newPhone}
@@ -416,7 +435,9 @@ export function PatientsPage({
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Age (yrs)</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Age (yrs)
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -428,7 +449,9 @@ export function PatientsPage({
                   />
                 </label>
                 <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">Sex</span>
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    Sex
+                  </span>
                   <select
                     value={newSex}
                     onChange={(e) => setNewSex(e.target.value as Sex | '')}
@@ -587,7 +610,9 @@ export function PatientsPage({
           {/* Right: Slide-Over Longitudinal Chart */}
           <aside className="bg-light-surface p-gutter-xl flex flex-col gap-gutter-lg">
             {loadingDetail ? (
-              <div className="text-body-sm text-light-on-surface-variant">Loading patient chart...</div>
+              <div className="text-body-sm text-light-on-surface-variant">
+                Loading patient chart...
+              </div>
             ) : !detail ? (
               <div className="flex-1 flex items-center justify-center text-center text-body-sm text-light-on-surface-variant">
                 Select a patient from the directory to open their chart.
@@ -719,7 +744,9 @@ export function PatientsPage({
                       const medsSummary = rx.structured_rx.medications
                         .map((m) => {
                           const name = m.brand ?? m.generic_salt ?? 'Medicine';
-                          const bits = [m.frequency, formatDuration(m.duration)].filter(Boolean).join(' · ');
+                          const bits = [m.frequency, formatDuration(m.duration)]
+                            .filter(Boolean)
+                            .join(' · ');
                           return bits ? `${name} (${bits})` : name;
                         })
                         .join(' · ');
@@ -756,7 +783,8 @@ export function PatientsPage({
                               type="button"
                               onClick={() => {
                                 setReprintRxId(rx.id);
-                                if (typeof window !== 'undefined') setTimeout(() => window.print(), 50);
+                                if (typeof window !== 'undefined')
+                                  setTimeout(() => window.print(), 50);
                               }}
                               className="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center gap-1"
                             >

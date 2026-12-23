@@ -25,7 +25,9 @@ const SAMPLE_CARD: PatientRxCardData = {
   pdfPath: '/api/public/rx/test-token/pdf',
   rx: {
     chief_complaints: [{ text: 'Fever x 3d', source_quote: null, confidence: null }],
-    diagnosis: [{ text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+    diagnosis: [
+      { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+    ],
     medications: [
       {
         brand: 'Dolo 650',
@@ -109,10 +111,7 @@ describe('public App (T-024)', () => {
 
   it('renders the unlocked C2 Patient Rx Card in Hindi (strictly one language)', () => {
     const html = renderToString(
-      <App
-        initialPath="/p/rx/sample-token"
-        initialRxCard={{ ...SAMPLE_CARD, language: 'hi' }}
-      />,
+      <App initialPath="/p/rx/sample-token" initialRxCard={{ ...SAMPLE_CARD, language: 'hi' }} />,
     );
     expect(html).toContain('1 सुबह');
     expect(html).toContain('1 दोपहर');
@@ -303,8 +302,19 @@ describe('public App C5 Online Booking (T-046)', () => {
       <App
         initialPath="/p/book/arogya-care-clinic"
         initialBookingMeta={{
-          clinic: { name: 'Arogya Care Clinic', slug: 'arogya-care-clinic', city: 'Pune', state: 'MH' },
-          doctors: [{ id: '00000000-0000-4000-8000-000000000d01', name: 'Dr. Ananya Sharma', specialty: 'General Medicine' }],
+          clinic: {
+            name: 'Arogya Care Clinic',
+            slug: 'arogya-care-clinic',
+            city: 'Pune',
+            state: 'MH',
+          },
+          doctors: [
+            {
+              id: '00000000-0000-4000-8000-000000000d01',
+              name: 'Dr. Ananya Sharma',
+              specialty: 'General Medicine',
+            },
+          ],
           days: ['2026-12-22', '2026-12-23'],
           slots: [
             {

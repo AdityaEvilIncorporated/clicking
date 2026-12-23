@@ -1,8 +1,4 @@
-import type {
-  RecordVitalsInput,
-  VitalsEntryRecord,
-  VitalsSparklines,
-} from '../api/schemas';
+import type { RecordVitalsInput, VitalsEntryRecord, VitalsSparklines } from '../api/schemas';
 
 const BASE = '/api/d/vitals-panel';
 
@@ -110,9 +106,7 @@ export async function recordVitalsEntry(
   );
 }
 
-export async function fetchRecentVitals(
-  fetcher?: typeof fetch,
-): Promise<VitalsEntryRecord[]> {
+export async function fetchRecentVitals(fetcher?: typeof fetch): Promise<VitalsEntryRecord[]> {
   const data = await requestJson<{ ok: true; entries: VitalsEntryRecord[] }>(
     `${BASE}/recent`,
     undefined,
@@ -121,9 +115,7 @@ export async function fetchRecentVitals(
   return data.entries;
 }
 
-export async function fetchClinicPatients(
-  fetcher?: typeof fetch,
-): Promise<ClinicPatientOption[]> {
+export async function fetchClinicPatients(fetcher?: typeof fetch): Promise<ClinicPatientOption[]> {
   const data = await requestJson<{ ok: true; patients: ClinicPatientOption[] }>(
     '/api/patients',
     undefined,

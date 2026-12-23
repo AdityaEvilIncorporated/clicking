@@ -129,7 +129,10 @@ export interface SidebarItem {
 }
 
 /** Sidebar items from the manifests of the enabled docks only (never hand-wired, AGENTS A1.1). */
-export function sidebarItems(docks: readonly DockUi[], enabled: ReadonlySet<string>): SidebarItem[] {
+export function sidebarItems(
+  docks: readonly DockUi[],
+  enabled: ReadonlySet<string>,
+): SidebarItem[] {
   return docks
     .filter((d) => enabled.has(d.manifest.id))
     .flatMap((d) => d.manifest.sidebar.map((s) => ({ dockId: d.manifest.id, ...s })));

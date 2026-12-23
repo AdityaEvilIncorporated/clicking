@@ -189,10 +189,7 @@ async function queryFamilyMembers(
     id: String(r.id),
     display_name: String(r.display_name ?? 'Patient'),
     age_years: typeof r.age_years === 'number' ? r.age_years : null,
-    sex:
-      r.sex === 'male' || r.sex === 'female' || r.sex === 'other'
-        ? r.sex
-        : null,
+    sex: r.sex === 'male' || r.sex === 'female' || r.sex === 'other' ? r.sex : null,
   }));
 }
 
@@ -230,7 +227,11 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
     slug: string,
   ): Promise<Response | null> {
     if (opts.rateLimit?.enabled === false) return null;
-    const env = (c as unknown as { env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string } }).env;
+    const env = (
+      c as unknown as {
+        env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string };
+      }
+    ).env;
     const store =
       opts.rateLimit?.storage ??
       (env?.UPSTASH_REDIS_REST_URL && env?.UPSTASH_REDIS_REST_TOKEN
@@ -313,7 +314,11 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
 
       const members = opts.lookupFamily
         ? await opts.lookupFamily(clinic.id, phone)
-        : await queryFamilyMembers(await needDbs(c).clinicDb.getClinicDb(clinic.id), clinic.id, phone);
+        : await queryFamilyMembers(
+            await needDbs(c).clinicDb.getClinicDb(clinic.id),
+            clinic.id,
+            phone,
+          );
 
       return c.json(
         {

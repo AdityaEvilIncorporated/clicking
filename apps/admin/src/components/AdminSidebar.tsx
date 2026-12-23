@@ -86,7 +86,9 @@ export function AdminSidebar({
             SA
           </div>
           <div className="min-w-0">
-            <p className="font-label text-label-sm text-dark-on-surface truncate">Founder Console</p>
+            <p className="font-label text-label-sm text-dark-on-surface truncate">
+              Founder Console
+            </p>
             <p className="font-mono text-mono-sm text-dark-outline truncate">ap-south-1</p>
           </div>
         </div>

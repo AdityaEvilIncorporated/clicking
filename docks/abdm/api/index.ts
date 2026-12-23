@@ -16,7 +16,9 @@ export const api = defineDockApi(manifest, (r) => {
 
   r.get('/items', async (c) => {
     const items = await clinicTx(c, (tx) =>
-      tx.execute(sql`SELECT id, title, created_at FROM dk_abdm_items ORDER BY created_at DESC LIMIT 50`),
+      tx.execute(
+        sql`SELECT id, title, created_at FROM dk_abdm_items ORDER BY created_at DESC LIMIT 50`,
+      ),
     );
     return c.json({ items });
   });

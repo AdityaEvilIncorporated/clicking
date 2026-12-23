@@ -3,11 +3,7 @@ import { Check, Copy, ExternalLink, MessageCircle, Printer } from 'lucide-react'
 import { useState } from 'react';
 import { resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
-import {
-  blobToBase64,
-  generateRxPdfBlob,
-  printRxPdf,
-} from '../../lib/rx-pdf/browser';
+import { blobToBase64, generateRxPdfBlob, printRxPdf } from '../../lib/rx-pdf/browser';
 import type { RxPdfInput } from '../../lib/rx-pdf/types';
 
 export interface ConsultPrintShareBarProps {
@@ -127,9 +123,7 @@ export function ConsultPrintShareBar({
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        | ({ ok: true } & ShareResultState)
-        | { ok: false; error?: string }
-        | null;
+        ({ ok: true } & ShareResultState) | { ok: false; error?: string } | null;
 
       if (!res.ok || !data || !data.ok) {
         throw new Error(

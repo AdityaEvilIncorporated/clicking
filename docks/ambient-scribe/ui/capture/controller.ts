@@ -1,5 +1,11 @@
 import type { BufferedSession, ChunkBuffer } from './buffer';
-import { createRotatingRecorder, isRecordingSupported, type RecorderFactory, type RotatingRecorder, type Segment } from './recorder';
+import {
+  createRotatingRecorder,
+  isRecordingSupported,
+  type RecorderFactory,
+  type RotatingRecorder,
+  type Segment,
+} from './recorder';
 import type { ScribeTransport } from './transport';
 import { FINISH_UPLOAD_WINDOW_MS, sweepExpiredSessions, wipeLocalSession } from './expiry';
 import { drainSession } from './uploader';
@@ -38,14 +44,7 @@ export type FallbackReason =
 export type VadStatus = 'off' | 'loading' | 'on' | 'failed';
 
 export type CapturePhase =
-  | 'idle'
-  | 'requesting'
-  | 'recording'
-  | 'paused'
-  | 'uploading'
-  | 'extracting'
-  | 'done'
-  | 'fallback';
+  'idle' | 'requesting' | 'recording' | 'paused' | 'uploading' | 'extracting' | 'done' | 'fallback';
 
 export interface CaptureState {
   phase: CapturePhase;
@@ -126,7 +125,8 @@ export interface CaptureController {
 export function createCaptureController(deps: ControllerDeps): CaptureController {
   const now = deps.now ?? (() => Date.now());
   const clock = deps.clock ?? (() => performance.now());
-  const isOnline = deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const isOnline =
+    deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const newId = deps.newId ?? (() => crypto.randomUUID());
   const getUserMedia =
     deps.getUserMedia ?? ((c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c));
@@ -192,9 +192,16 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   const startKeepalive = (sessionId: string) => {
     if (alive) return;
     const ping = async () => {
-      if (state.sessionId !== sessionId || (state.phase !== 'recording' && state.phase !== 'paused')) return;
-      const r = await deps.transport.keepalive(deps.encounterId, sessionId).catch(() => 'later' as const);
-      if (r === 'ok') await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
+      if (
+        state.sessionId !== sessionId ||
+        (state.phase !== 'recording' && state.phase !== 'paused')
+      )
+        return;
+      const r = await deps.transport
+        .keepalive(deps.encounterId, sessionId)
+        .catch(() => 'later' as const);
+      if (r === 'ok')
+        await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
       if (r === 'closed' && state.sessionId === sessionId) await closeRejected(sessionId);
     };
     alive = setInterval(() => void ping(), deps.keepaliveMs ?? KEEPALIVE_MS);
@@ -214,7 +221,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   /** Background upload while recording; Finish awaits it. */
   const kickDrain = (sessionId: string) => {
     if (draining || disposed) return;
-    const signal = { get aborted() { return abort.aborted || mine.aborted; } };
+    const signal = {
+      get aborted() {
+        return abort.aborted || mine.aborted;
+      },
+    };
     const mine = bgAbort;
     draining = drainSession(uploaderDeps, sessionId, { signal })
       .then(async (r) => {
@@ -295,9 +306,13 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   };
 
   const micError = (err: unknown): FallbackReason => {
-    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+    const name =
+      err && typeof err === 'object' && 'name' in err
+        ? String((err as { name: unknown }).name)
+        : '';
     if (name === 'NotAllowedError' || name === 'SecurityError') return 'mic_denied';
-    if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError') return 'no_mic';
+    if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError')
+      return 'no_mic';
     return 'no_mic';
   };
 
@@ -315,7 +330,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     if (abort.aborted) return;
     if (drained.kind !== 'drained') {
       await wipeLocal(session, true);
-      set({ phase: 'fallback', fallback: drained.kind === 'stopped' ? 'upload_timeout' : 'session_closed', pending: 0 });
+      set({
+        phase: 'fallback',
+        fallback: drained.kind === 'stopped' ? 'upload_timeout' : 'session_closed',
+        pending: 0,
+      });
       return;
     }
     const fresh = (await deps.buffer.getSession(session.sessionId)) ?? session;
@@ -326,7 +345,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     }
     set({ phase: 'extracting' });
     for (let attempt = 0; ; attempt += 1) {
-      const out = await deps.transport.finish(fresh.encounterId, fresh.sessionId, fresh.uploadedSeqs);
+      const out = await deps.transport.finish(
+        fresh.encounterId,
+        fresh.sessionId,
+        fresh.uploadedSeqs,
+      );
       if (out.ok) {
         await deps.buffer.clearSession(fresh.sessionId);
         set({ phase: 'done', draft: out.draft, pending: 0 });
@@ -353,7 +376,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   };
 
   const wipeLocal = (session: BufferedSession, tellServer: boolean) =>
-    wipeLocalSession({ buffer: deps.buffer, transport: deps.transport, now: now() }, session, tellServer);
+    wipeLocalSession(
+      { buffer: deps.buffer, transport: deps.transport, now: now() },
+      session,
+      tellServer,
+    );
 
   const controller: CaptureController = {
     get stream() {
@@ -366,7 +393,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     },
 
     async restore() {
-      const live = await sweepExpiredSessions({ buffer: deps.buffer, transport: deps.transport, now: now() });
+      const live = await sweepExpiredSessions({
+        buffer: deps.buffer,
+        transport: deps.transport,
+        now: now(),
+      });
       for (const s of live) {
         if (s.encounterId !== deps.encounterId) continue;
         if (s.status === 'finished') {

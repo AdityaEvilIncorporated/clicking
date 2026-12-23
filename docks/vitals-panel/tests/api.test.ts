@@ -99,10 +99,16 @@ describe('vitals-panel schemas and helpers', () => {
   it('rejects weights and heights that would round to zero in the database', () => {
     for (const field of ['weight_kg', 'height_cm']) {
       expect(
-        RecordVitalsInputSchema.safeParse({ patient_id: '11111111-1111-4111-8111-111111111111', [field]: 0.004 }).success,
+        RecordVitalsInputSchema.safeParse({
+          patient_id: '11111111-1111-4111-8111-111111111111',
+          [field]: 0.004,
+        }).success,
       ).toBe(false);
       expect(
-        RecordVitalsInputSchema.safeParse({ patient_id: '11111111-1111-4111-8111-111111111111', [field]: 0.1 }).success,
+        RecordVitalsInputSchema.safeParse({
+          patient_id: '11111111-1111-4111-8111-111111111111',
+          [field]: 0.1,
+        }).success,
       ).toBe(true);
     }
   });
@@ -176,12 +182,10 @@ describe('vitals-panel API gating and validation', () => {
     expect(health.status).toBe(200);
     expect(await health.json()).toEqual({ dock: 'vitals-panel', ok: true });
 
-    expect(
-      (await doc.request('/api/d/vitals-panel/patients/not-a-uuid/entries')).status,
-    ).toBe(400);
-    expect(
-      (await doc.request('/api/d/vitals-panel/encounters/not-a-uuid/summary')).status,
-    ).toBe(400);
+    expect((await doc.request('/api/d/vitals-panel/patients/not-a-uuid/entries')).status).toBe(400);
+    expect((await doc.request('/api/d/vitals-panel/encounters/not-a-uuid/summary')).status).toBe(
+      400,
+    );
     expect(
       (
         await doc.request('/api/d/vitals-panel/entries', {

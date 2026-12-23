@@ -1,4 +1,8 @@
-import { createMemoryRealtime, parseSseStream, type RealtimeMessage } from '@clinic-os/station/realtime';
+import {
+  createMemoryRealtime,
+  parseSseStream,
+  type RealtimeMessage,
+} from '@clinic-os/station/realtime';
 import { describe, expect, it } from 'vitest';
 import defaultApp, { app, createApp } from './index';
 

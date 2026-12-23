@@ -122,7 +122,10 @@ export function createUpstashRealtime(options: UpstashRealtimeOptions): Realtime
       };
     },
 
-    async subscribe(clinicId: string, subOptions: SubscribeOptions = {}): Promise<RealtimeSubscription> {
+    async subscribe(
+      clinicId: string,
+      subOptions: SubscribeOptions = {},
+    ): Promise<RealtimeSubscription> {
       assertClinicId(clinicId);
       const key = streamKey(clinicId);
 

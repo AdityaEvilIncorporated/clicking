@@ -6,7 +6,11 @@ test('C1 landing page: interactive synthetic demo, dock configurator, zero exter
   const externalRequests: string[] = [];
   page.on('request', (req) => {
     const url = req.url();
-    if (!url.startsWith('http://localhost:') && !url.startsWith('http://127.0.0.1:') && !url.startsWith('data:')) {
+    if (
+      !url.startsWith('http://localhost:') &&
+      !url.startsWith('http://127.0.0.1:') &&
+      !url.startsWith('data:')
+    ) {
       externalRequests.push(url);
     }
   });
@@ -76,7 +80,11 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
     if (url.toLowerCase().includes('devanagari')) {
       devanagariRequests.push(url);
     }
-    if (!url.startsWith('http://localhost:') && !url.startsWith('http://127.0.0.1:') && !url.startsWith('data:')) {
+    if (
+      !url.startsWith('http://localhost:') &&
+      !url.startsWith('http://127.0.0.1:') &&
+      !url.startsWith('data:')
+    ) {
       externalRequests.push(url);
     }
   });
@@ -95,9 +103,7 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
   // Switch to Hindi mode: strictly Hindi copy, English copy gone
   await page.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(page.getByRole('heading', { name: 'रोगी गोपनीयता आश्वासन' })).toBeVisible();
-  await expect(
-    page.getByText('परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।'),
-  ).toBeVisible();
+  await expect(page.getByText('परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।')).toBeVisible();
   await expect(page.getByText('Patient Privacy Promise')).toHaveCount(0);
   await expect(
     page.getByText('Consultation audio is automatically deleted within 5 minutes.'),

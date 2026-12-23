@@ -5,7 +5,11 @@ import {
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { createScribeProvider, type AiEnv } from '@clinic-os/station/ai';
-import { createGcsStorageFromEnv, type GcsEnv, type ObjectStorage } from '@clinic-os/station/storage';
+import {
+  createGcsStorageFromEnv,
+  type GcsEnv,
+  type ObjectStorage,
+} from '@clinic-os/station/storage';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { manifest } from '../manifest';
@@ -16,7 +20,14 @@ import {
   ExtractionUnavailableError,
   type ScribeExtractor,
 } from './extraction';
-import { aliveMarkerKey, bundleKey, finishedMarkerKey, isUuid, parseAudioKey, sessionPrefix } from './keys';
+import {
+  aliveMarkerKey,
+  bundleKey,
+  finishedMarkerKey,
+  isUuid,
+  parseAudioKey,
+  sessionPrefix,
+} from './keys';
 import { createSqlRepo, type ExtractionState, type ScribeRepo, type WipeReason } from './repo';
 import { deleteSessionAudio } from './wipe';
 
@@ -97,8 +108,12 @@ type ErrorCode =
   | 'extraction_unavailable'
   | 'extraction_failed';
 
-const fail = (c: Context<DockEnv>, status: 400 | 404 | 409 | 413 | 415 | 502 | 503, error: ErrorCode, extra: object = {}) =>
-  c.json({ error, ...extra }, status);
+const fail = (
+  c: Context<DockEnv>,
+  status: 400 | 404 | 409 | 413 | 415 | 502 | 503,
+  error: ErrorCode,
+  extra: object = {},
+) => c.json({ error, ...extra }, status);
 
 function storageOr503(deps: AmbientScribeDeps, c: Context<DockEnv>): ObjectStorage | null {
   try {
@@ -153,7 +168,12 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
         const key = bundleKey(clinicId, sessionId, deps.now());
         const body = encodeBundle(frames);
         await storage.put(key, body, { contentType: 'application/octet-stream' });
-        await s.saveChunk({ seq, bytes: bytes.byteLength, objectKey: key, totalBytes: body.byteLength });
+        await s.saveChunk({
+          seq,
+          bytes: bytes.byteLength,
+          objectKey: key,
+          totalBytes: body.byteLength,
+        });
         oldKey = row.objectKey && row.objectKey !== key ? row.objectKey : null;
         return 'ok' as const;
       });
@@ -192,7 +212,8 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       });
       if (locked.kind === 'not_found') return fail(c, 404, 'session_not_found');
       if (locked.kind === 'closed') return fail(c, 409, 'session_closed');
-      if (locked.kind === 'missing') return fail(c, 409, 'missing_chunks', { missing: locked.missing });
+      if (locked.kind === 'missing')
+        return fail(c, 409, 'missing_chunks', { missing: locked.missing });
 
       let status: ExtractionState;
       let draft: unknown = null;
@@ -221,7 +242,8 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
 
       const reason: WipeReason = status === 'done' ? 'extracted' : 'extraction_failed';
       const wiped = await wipeNow(storage, repo, clinicId, sessionId, reason, status);
-      if (errorCode) return fail(c, errorCode === 'extraction_unavailable' ? 503 : 502, errorCode, { wiped });
+      if (errorCode)
+        return fail(c, errorCode === 'extraction_unavailable' ? 503 : 502, errorCode, { wiped });
       return c.json({ draft, wiped }, 200);
     });
 
@@ -296,7 +318,12 @@ async function wipeNow(
     const { deleted, markers } = await deleteSessionAudio(storage, clinicId, sessionId, {
       keepMarkers: true,
     });
-    await repo.recordWipe({ sessionId, reason, objects: deleted, ...(extraction ? { extraction } : {}) });
+    await repo.recordWipe({
+      sessionId,
+      reason,
+      objects: deleted,
+      ...(extraction ? { extraction } : {}),
+    });
     for (const m of markers) await storage.delete(m);
     return true;
   } catch {
@@ -309,7 +336,18 @@ export const api = createAmbientScribeApi();
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
 export const subscriptions: DockSubscriptions = {};
 
-export { runSweep, deleteSessionAudio, FINISH_GRACE_MS, IDLE_MS, KEEPALIVE_MS, type SweepResult } from './wipe';
+export {
+  runSweep,
+  deleteSessionAudio,
+  FINISH_GRACE_MS,
+  IDLE_MS,
+  KEEPALIVE_MS,
+  type SweepResult,
+} from './wipe';
 export { createSqlSweepAudit, createMemoryScribeStore, type SweepAudit } from './repo';
 export type { ScribeExtractor, ScribeExtractionInput, ScribeAudioChunk } from './extraction';
-export { createScribeExtractor, createStubExtractor, ExtractionUnavailableError } from './extraction';
+export {
+  createScribeExtractor,
+  createStubExtractor,
+  ExtractionUnavailableError,
+} from './extraction';

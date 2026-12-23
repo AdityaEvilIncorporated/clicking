@@ -1,4 +1,11 @@
-import { asRole, attempt, buildWorld, openStack, refreshMirror, type World } from '@clinic-os/db/testing';
+import {
+  asRole,
+  attempt,
+  buildWorld,
+  openStack,
+  refreshMirror,
+  type World,
+} from '@clinic-os/db/testing';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -51,7 +58,8 @@ const enable = async (on: boolean) => {
 
 describe(`${TABLE} isolation`, () => {
   it('has RLS forced and only the dock_isolation (+ migration_owner) policies', async () => {
-    const [t] = await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${TABLE}`;
+    const [t] =
+      await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${TABLE}`;
     expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
     const policies = await owner<{ policyname: string }[]>`
       SELECT policyname FROM pg_policies WHERE tablename = ${TABLE} ORDER BY policyname`;
@@ -90,21 +98,14 @@ describe(`${TABLE} isolation`, () => {
          VALUES ($1, $2, $3, $4, 'processing', 15000)`,
         [randomUUID(), w.b.clinicId, w.b.encounterId, w.a.ownerId],
       ),
-      updB: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET duration_ms = 9999 WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
-      delB: await attempt(
-        q,
-        `DELETE FROM public.${TABLE} WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
-      moveToB: await attempt(
-        q,
-        `UPDATE public.${TABLE} SET clinic_id = $1 WHERE id = $2`,
-        [w.b.clinicId, clipA],
-      ),
+      updB: await attempt(q, `UPDATE public.${TABLE} SET duration_ms = 9999 WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
+      delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
+      moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE id = $2`, [
+        w.b.clinicId,
+        clipA,
+      ]),
       crossClinicFk: await attempt(
         q,
         `INSERT INTO public.${TABLE} (id, clinic_id, encounter_id, created_by, status, duration_ms)
@@ -129,7 +130,9 @@ describe(`${TABLE} isolation`, () => {
     expect(res.crossClinicFk.code).toBe('23503');
     expect(res.tooLongCheck.code).toBe('23514');
 
-    const [bRow] = await owner.unsafe(`SELECT duration_ms FROM public.${TABLE} WHERE id = $1`, [clipB]);
+    const [bRow] = await owner.unsafe(`SELECT duration_ms FROM public.${TABLE} WHERE id = $1`, [
+      clipB,
+    ]);
     expect(bRow?.duration_ms).toBe(12000);
   });
 });

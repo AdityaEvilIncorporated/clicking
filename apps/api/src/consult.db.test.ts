@@ -132,7 +132,9 @@ function makeSyntheticDraft(opts: { dose: string | null }): {
   };
 
   const rx: RxDraft = {
-    chief_complaints: [{ text: 'Sore throat 3 days', source_quote: 'gale mein dard', confidence: 0.9 }],
+    chief_complaints: [
+      { text: 'Sore throat 3 days', source_quote: 'gale mein dard', confidence: 0.9 },
+    ],
     diagnosis: [
       {
         text: 'Acute tonsillitis',
@@ -144,7 +146,11 @@ function makeSyntheticDraft(opts: { dose: string | null }): {
     investigations: [],
     advice: [{ text: 'Warm saline gargles', source_quote: 'garare karna' }],
     prior_meds_mentioned_not_prescribed: [],
-    follow_up: { after_days: 5, condition: 'review if fever persists', source_quote: 'paanch din baad' },
+    follow_up: {
+      after_days: 5,
+      condition: 'review if fever persists',
+      source_quote: 'paanch din baad',
+    },
     audio_quality: 'ok',
     medications: [med0, med1],
   };
