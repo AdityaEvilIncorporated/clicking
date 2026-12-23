@@ -1,5 +1,6 @@
 import type { SafetyPatient, SafetyRules } from '@clinic-os/safety';
 import type { EvalSafetyAlert } from '../../src/metrics';
+import type { CandidatePricing } from '../pricing';
 import type { AudioMimeType, BakeoffCandidateId, TokenUsage } from '../types';
 
 export interface AudioExtractionInput {
@@ -23,5 +24,7 @@ export interface AudioBakeoffAdapter {
   readonly id: BakeoffCandidateId;
   readonly label: string;
   readonly network: boolean;
+  /** Price of the configured model, when it is not the candidate's default. */
+  readonly pricing?: CandidatePricing;
   extractAudio(input: AudioExtractionInput): Promise<AudioExtractionResult>;
 }

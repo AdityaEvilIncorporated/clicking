@@ -1,3 +1,5 @@
+> **The look in this file is retired (2026-12-24, D-041).** Colours, type, layout and movement come from `docs/DESIGN.md` and `designs/soma/`. What each screen does still applies.
+
 # Clinic OS — Final Minimalist Frontend Design Specification
 
 *Paste this entire file into your frontend design model (v0, Stitch, Claude, Gemini, Figma AI). Pairs with `MASTER-PLAN.md`.*

@@ -44,12 +44,13 @@ Read this whole file at the start of every session, before touching code.
 
 ---
 
-## A2. Visual, UX & Motion Laws (Matched to `designs/stitch/`)
+## A2. Visual, UX & Motion Laws (`docs/DESIGN.md`, screens in `designs/soma/`)
 
-- Follow the locked Stitch visual tokens (`clinical-teal #0F766E`, `obsidian #0B1120` Super Admin sidebar, `ai-indigo #4F46E5`, `#F8FAFC`/`#FFFFFF` surfaces, `Inter` + `Source Code Pro` `tabular-nums`, `Noto Sans Devanagari` only when Hindi is selected).
-- Use bundled **`lucide-react`** SVG icons (zero external icon font CDN) so icons work 100% offline.
-- **Anti-Clutter Guardrails:** Zero `slot:` debug text in UI, zero trial/quota banners on clinical screens, zero permanent pill clouds under inputs, zero `Verified` badges on normal medicine rows (silence = verified!), strictly **ONE language at a time** on Rx views.
-- **Minimal Motion (`packages/ui/src/styles/motion.css`):** CSS-only GPU-composited (`transform`, `opacity`), exact timings (`100ms` state-change, `150ms` exit, `200ms` enter, `320ms` approve feedback), zero-CLS skeletons, mandatory `prefers-reduced-motion` support.
+- Follow `docs/DESIGN.md`: flat blue areas, underlined fields, one filled button per area, plain words instead of icons, pills and cards. Approved by the owner on 2026-12-24 (D-041).
+- The old Stitch look (`designs/stitch/`, teal, Inter, lucide icons) is retired. A screen keeps it only until its own task moves it. Do not mix the two looks on one screen.
+- All styles come from `packages/ui`. Fonts are bundled; nothing loads from another site.
+- **Anti-clutter:** no `slot:` or debug text, no trial or quota banners on clinical screens, no "Verified" badges (silence means verified), strictly **ONE language at a time** on prescription views.
+- **Motion:** only `transform` and `opacity`, zero layout shift, long lists draw 20 rows at a time, and `prefers-reduced-motion` is always respected.
 
 ---
 

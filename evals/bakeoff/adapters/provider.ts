@@ -10,6 +10,7 @@ import {
   type CreateScribeProviderOptions,
   type ScribeProvider,
 } from '@clinic-os/station/ai';
+import { geminiCandidatePricing, type CandidatePricing } from '../pricing';
 import type { AudioBakeoffAdapter, AudioExtractionInput, AudioExtractionResult } from './types';
 
 /*
@@ -29,8 +30,8 @@ const PROVIDER_OF: Record<LiveCandidateId, 'gemini_dev' | 'vertex' | 'azure_bedr
 };
 
 const LABEL_OF: Record<LiveCandidateId, string> = {
-  'gemini-dev': 'AI Studio, synthetic (gemini-2.5-flash)',
-  'vertex-audio': 'Vertex asia-south1 (VERTEX_MODEL_ID)',
+  'gemini-dev': 'AI Studio, synthetic',
+  'vertex-audio': 'Vertex asia-south1',
   'azure-asr-bedrock-llm': 'Azure centralindia ASR + Bedrock India LLM',
 };
 
@@ -41,6 +42,7 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
   readonly id: LiveCandidateId;
   readonly label: string;
   readonly network: boolean;
+  readonly pricing?: CandidatePricing;
   private readonly provider: ScribeProvider;
   private readonly matcher: DrugMatcher;
 
@@ -50,7 +52,10 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
     formulary: readonly (string | MasterDrug)[],
   ) {
     this.id = id;
-    this.label = LABEL_OF[id];
+    // Google provider ids are `<provider>:<model>`: name and price the model that really ran.
+    const model = id === 'azure-asr-bedrock-llm' ? null : (provider.id.split(':')[1] ?? null);
+    this.label = model === null ? LABEL_OF[id] : `${LABEL_OF[id]} (${model})`;
+    if (model !== null) this.pricing = geminiCandidatePricing(model);
     this.network = provider.network;
     this.provider = provider;
     this.matcher = createListMatcher(formulary);
@@ -109,7 +114,7 @@ export async function verifyVertex(
 }
 
 /**
- * T-012 D-031 step 1: verifies AI Studio (`gemini_dev`, `gemini-2.5-flash`) under
+ * T-012 D-031 step 1: verifies AI Studio (`gemini_dev`) under
  * `AI_MODE=dev_synthetic` using synthetic-only text before Vertex GCP is provisioned.
  */
 export async function verifyGeminiDev(

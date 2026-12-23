@@ -10,7 +10,7 @@ import {
   buildExtractUserPrompt,
   formularyLine,
 } from '../prompt';
-import type { ExtractOptions, FetchLike, ScribeProvider, Transcript } from '../types';
+import type { ExtractOptions, FetchLike, ModelUsage, ScribeProvider, Transcript } from '../types';
 
 /*
  * Shared generateContent client for Vertex (asia-south1) and the Gemini dev endpoint.
@@ -29,12 +29,22 @@ const GenerateContentResponseSchema = z.object({
     .min(1),
 });
 
+const count = z.number().int().nonnegative();
+const UsageResponseSchema = z.object({
+  usageMetadata: z.object({
+    promptTokenCount: count,
+    candidatesTokenCount: count.default(0),
+    thoughtsTokenCount: count.default(0),
+  }),
+});
+
 type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 export abstract class GenerateContentProvider implements ScribeProvider {
   readonly network = true;
   abstract readonly id: string;
   protected abstract readonly fetchImpl: FetchLike;
+  protected abstract readonly onUsage: ((usage: ModelUsage) => void) | undefined;
 
   /** Endpoint URL and auth headers for one call. */
   protected abstract endpoint(): Promise<{ url: string; headers: Record<string, string> }>;
@@ -43,9 +53,10 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     const { url, headers } = await this.endpoint();
     const body: Record<string, unknown> = {
       contents: [{ role: 'user', parts }],
+      // No temperature: Gemini 3.x ignores it and Google says later models will refuse it (T-067).
       generationConfig: json
-        ? { temperature: 0, responseMimeType: 'application/json', responseJsonSchema }
-        : { temperature: 0, responseMimeType: 'text/plain' },
+        ? { responseMimeType: 'application/json', responseJsonSchema }
+        : { responseMimeType: 'text/plain' },
     };
     if (json) body.systemInstruction = { parts: [{ text: SCRIBE_SYSTEM_PROMPT }] };
     const res = await this.fetchImpl(url, {
@@ -60,6 +71,15 @@ export abstract class GenerateContentProvider implements ScribeProvider {
       payload = await res.json();
     } catch {
       throw new AiError('provider', `${this.id}: response was not valid JSON`);
+    }
+    // Before the shape check: Google bills every 200 answer, including ones we can't use.
+    const usage = UsageResponseSchema.safeParse(payload);
+    if (usage.success) {
+      const u = usage.data.usageMetadata;
+      this.onUsage?.({
+        inputTokens: u.promptTokenCount,
+        outputTokens: u.candidatesTokenCount + u.thoughtsTokenCount,
+      });
     }
     const parsed = GenerateContentResponseSchema.safeParse(payload);
     if (!parsed.success) throw new AiError('provider', `${this.id}: unexpected response shape`);
