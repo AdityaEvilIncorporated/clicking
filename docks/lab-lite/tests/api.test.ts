@@ -64,6 +64,7 @@ describe('lab-lite api access', () => {
     for (const role of ['nurse', 'receptionist'] as const) {
       for (const [method, path] of [
         ['POST', '/orders'],
+        ['GET', '/visits'],
         ['POST', '/tests'],
         ['PUT', `/tests/${ID}`],
         ['DELETE', `/tests/${ID}`],
@@ -90,9 +91,8 @@ describe('lab-lite api access', () => {
     }
   });
 
-  it('refuses bad ids, unknown filters and a cancel without a reason', async () => {
+  it('refuses bad ids and a cancel without a reason', async () => {
     expect((await send('nurse', 'POST', '/orders/nope/collect')).status).toBe(400);
-    expect((await send('nurse', 'GET', '/orders?status=lost')).status).toBe(400);
     const res = await send('nurse', 'POST', `/orders/${ID}/cancel`, { reason: '  ' });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'reason_required' });

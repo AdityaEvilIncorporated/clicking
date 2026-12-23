@@ -15,7 +15,6 @@ import {
   CreateOrderInputSchema,
   FILE_EXTENSION,
   MAX_FILE_BYTES,
-  OrderFilterSchema,
   SaveResultsInputSchema,
   SaveTestInputSchema,
   sniffReportType,
@@ -26,6 +25,7 @@ import {
   type LabPermissions,
   type LabResultVersion,
   type LabTest,
+  type LabVisit,
   type OrderStatus,
   type ReportFileType,
 } from './schemas';
@@ -95,7 +95,8 @@ async function audit(
 }
 
 const SUMMARY_COLUMNS = sql`
-  o.id, o.patient_id, p.full_name AS patient_name, o.encounter_id, o.status,
+  o.id, o.order_number, o.patient_id, p.full_name AS patient_name, p.age_years AS patient_age,
+  p.sex AS patient_sex, o.encounter_id, o.status,
   o.ordered_at::text AS ordered_at,
   ARRAY(SELECT i.test_name FROM dk_lab_lite_order_items i
          WHERE i.clinic_id = o.clinic_id AND i.order_id = o.id ORDER BY i.sort_order) AS test_names`;
@@ -262,21 +263,17 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
 
     // ───────────── Orders ─────────────
 
+    // Orders that still need work first, so a long history can't push them off the list.
     r.get('/orders', requireRole(...ALL), async (c) => {
-      const filter = OrderFilterSchema.safeParse(c.req.query('status') ?? 'open');
-      if (!filter.success) return c.json({ error: 'invalid_status' }, 400);
       const { clinicId } = clinicOf(c);
-      const where =
-        filter.data === 'open'
-          ? sql`o.status IN ('ordered', 'collected', 'resulted')`
-          : sql`o.status = ${filter.data}`;
       const orders = await clinicTx(c, (tx) =>
         tx.execute<Row<LabOrderSummary>>(sql`
           SELECT ${SUMMARY_COLUMNS}
             FROM dk_lab_lite_orders o
             JOIN patients p ON p.clinic_id = o.clinic_id AND p.id = o.patient_id
-           WHERE o.clinic_id = ${clinicId}::uuid AND ${where}
-           ORDER BY o.ordered_at DESC LIMIT 200`),
+           WHERE o.clinic_id = ${clinicId}::uuid
+           ORDER BY o.status IN ('ordered', 'collected', 'resulted') DESC, o.ordered_at DESC
+           LIMIT 300`),
       );
       return c.json({ ok: true, orders, can: permissionsFor(c.get('role')) });
     });
@@ -320,6 +317,21 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
            ORDER BY o.ordered_at DESC LIMIT 20`),
       );
       return c.json({ ok: true, orders });
+    });
+
+    r.get('/visits', requireRole(...ORDER_ROLES), async (c) => {
+      const { clinicId } = clinicOf(c);
+      const visits = await clinicTx(c, (tx) =>
+        tx.execute<Row<LabVisit>>(sql`
+          SELECT e.id AS encounter_id, e.token_number, p.full_name AS patient_name
+            FROM encounters e
+            JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
+           WHERE e.clinic_id = ${clinicId}::uuid AND e.status <> 'cancelled'
+             AND (e.created_at AT TIME ZONE 'Asia/Kolkata')::date
+                 = (now() AT TIME ZONE 'Asia/Kolkata')::date
+           ORDER BY e.token_number LIMIT 300`),
+      );
+      return c.json({ ok: true, visits });
     });
 
     r.post(
@@ -368,10 +380,17 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
             })),
           ];
 
+          // One order at a time per clinic, so two can't take the same number.
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`lab-lite:${ctx.clinicId}`}, 0))`,
+          );
           const [order] = await tx.execute<{ id: string }>(sql`
-            INSERT INTO dk_lab_lite_orders (clinic_id, patient_id, encounter_id, ordered_by)
-            VALUES (${ctx.clinicId}::uuid, ${visit.patient_id}::uuid,
-                    ${input.encounter_id}::uuid, ${ctx.userId}::uuid)
+            INSERT INTO dk_lab_lite_orders
+              (clinic_id, patient_id, encounter_id, order_number, ordered_by)
+            VALUES (${ctx.clinicId}::uuid, ${visit.patient_id}::uuid, ${input.encounter_id}::uuid,
+                    (SELECT coalesce(max(order_number), 0) + 1 FROM dk_lab_lite_orders
+                      WHERE clinic_id = ${ctx.clinicId}::uuid),
+                    ${ctx.userId}::uuid)
             RETURNING id`);
           if (!order) throw new Error('lab_order_insert_failed');
           for (const [i, t] of items.entries()) {

@@ -5,10 +5,6 @@ import { z } from 'zod';
 export const ORDER_STATUSES = ['ordered', 'collected', 'resulted', 'shared', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
-/** `open` = everything that still needs someone to do something. */
-export const OrderFilterSchema = z.enum(['open', ...ORDER_STATUSES]);
-export type OrderFilter = z.infer<typeof OrderFilterSchema>;
-
 export const UuidParamSchema = z.uuid();
 
 const optionalText = (max: number) =>
@@ -139,12 +135,22 @@ export interface LabPermissions {
 
 export interface LabOrderSummary {
   id: string;
+  order_number: number;
   patient_id: string;
   patient_name: string;
+  patient_age: number | null;
+  patient_sex: string | null;
   encounter_id: string | null;
   status: OrderStatus;
   test_names: string[];
   ordered_at: string;
+}
+
+/** One of today's visits, for ordering from the lab page. */
+export interface LabVisit {
+  encounter_id: string;
+  token_number: number;
+  patient_name: string;
 }
 
 export interface LabResultValue {

@@ -24,8 +24,11 @@ const AT = '2026-12-24T05:00:00.000Z';
 
 const order = (over: Partial<LabOrderDetail> = {}): LabOrderDetail => ({
   id: 'o1',
+  order_number: 7,
   patient_id: 'p1',
   patient_name: 'Test Asha',
+  patient_age: 40,
+  patient_sex: 'female',
   encounter_id: 'e1',
   status: 'ordered',
   test_names: ['Sample test A'],

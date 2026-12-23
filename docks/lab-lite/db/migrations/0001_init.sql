@@ -26,6 +26,8 @@ CREATE TABLE dk_lab_lite_orders (
   clinic_id       uuid NOT NULL REFERENCES clinic_mirror (clinic_id),
   patient_id      uuid NOT NULL,
   encounter_id    uuid,
+  -- Counts up per clinic, so staff can name an order without naming the patient.
+  order_number    integer NOT NULL CHECK (order_number > 0),
   status          text NOT NULL DEFAULT 'ordered'
                   CHECK (status IN ('ordered', 'collected', 'resulted', 'shared', 'cancelled')),
   -- 0 = no result yet. Results of a higher version are not part of the record.
@@ -44,6 +46,7 @@ CREATE TABLE dk_lab_lite_orders (
   cancelled_at    timestamptz,
   cancel_reason   text CHECK (cancel_reason IS NULL OR (btrim(cancel_reason) <> '' AND length(cancel_reason) <= 240)),
   UNIQUE (clinic_id, id),
+  UNIQUE (clinic_id, order_number),
   FOREIGN KEY (clinic_id, patient_id) REFERENCES patients (clinic_id, id),
   FOREIGN KEY (clinic_id, encounter_id) REFERENCES encounters (clinic_id, id),
   CONSTRAINT dk_lab_lite_orders_collected CHECK (
@@ -132,8 +135,9 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF (NEW.id, NEW.clinic_id, NEW.patient_id, NEW.ordered_by, NEW.ordered_at)
-       IS DISTINCT FROM (OLD.id, OLD.clinic_id, OLD.patient_id, OLD.ordered_by, OLD.ordered_at)
+  IF (NEW.id, NEW.clinic_id, NEW.patient_id, NEW.order_number, NEW.ordered_by, NEW.ordered_at)
+       IS DISTINCT FROM
+       (OLD.id, OLD.clinic_id, OLD.patient_id, OLD.order_number, OLD.ordered_by, OLD.ordered_at)
      OR NEW.encounter_id IS DISTINCT FROM OLD.encounter_id
      OR (OLD.status <> 'ordered'
          AND (NEW.collected_by, NEW.collected_at) IS DISTINCT FROM (OLD.collected_by, OLD.collected_at))

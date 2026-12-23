@@ -4,7 +4,7 @@ import type {
   LabOrderSummary,
   LabPermissions,
   LabTest,
-  OrderFilter,
+  LabVisit,
   SaveResultsInput,
   SaveTestInput,
 } from '../api/schemas';
@@ -49,8 +49,9 @@ export const saveTest = (input: SaveTestInput, id?: string) =>
   call<{ id: string }>(id ? `/tests/${id}` : '/tests', id ? 'PUT' : 'POST', input);
 export const removeTest = (id: string) => call<object>(`/tests/${id}`, 'DELETE');
 
-export const fetchOrders = (status: OrderFilter) =>
-  call<{ orders: LabOrderSummary[]; can: LabPermissions }>(`/orders?status=${status}`);
+export const fetchOrders = () =>
+  call<{ orders: LabOrderSummary[]; can: LabPermissions }>('/orders');
+export const fetchVisits = () => call<{ visits: LabVisit[] }>('/visits');
 export const fetchPatientOrders = (patientId: string) =>
   call<{ orders: LabOrderSummary[] }>(`/patients/${patientId}/orders`);
 export const fetchEncounterOrders = (encounterId: string) =>

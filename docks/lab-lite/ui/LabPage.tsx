@@ -5,21 +5,36 @@ import {
   type LabOrderDetail,
   type LabOrderSummary,
   type LabPermissions,
-  type OrderFilter,
+  type OrderStatus,
 } from '../api/schemas';
 import { errorText, fetchOrder, fetchOrders, fetchTests, type TestList } from './api-client';
+import { NewOrder } from './NewOrder';
 import { OrderPanel } from './OrderPanel';
-import { ErrorNote, FIELD, formatWhen, LINK_BUTTON, STATUS_LABEL } from './shared';
+import {
+  ErrorNote,
+  FIELD,
+  formatWhen,
+  LINK_BUTTON,
+  patientLabel,
+  PRIMARY_BUTTON,
+  STATUS_LABEL,
+} from './shared';
 import { TestListPanel } from './TestListPanel';
 
-const FILTERS: [OrderFilter, string][] = [
-  ['open', 'To do'],
-  ['ordered', STATUS_LABEL.ordered],
-  ['collected', STATUS_LABEL.collected],
-  ['resulted', STATUS_LABEL.resulted],
-  ['shared', STATUS_LABEL.shared],
-  ['cancelled', STATUS_LABEL.cancelled],
+const TABS: { id: string; label: string; statuses: OrderStatus[] | null }[] = [
+  { id: 'all', label: 'All', statuses: null },
+  { id: 'collect', label: 'To collect', statuses: ['ordered'] },
+  { id: 'results', label: 'Results', statuses: ['collected', 'resulted'] },
 ];
+/** Rows drawn at first, and per "Show 20 more": long tables made the design freeze. */
+const PAGE = 20;
+
+function nextStep(status: OrderStatus, can: LabPermissions): string {
+  if (status === 'ordered' && can.record) return 'Collect sample';
+  if (status === 'collected' && can.record) return 'Enter result';
+  if (status === 'resulted' && can.share) return 'Tell patient';
+  return 'View';
+}
 
 /** `/lab-lite?order=<id>` opens that order (linked from the patient page). */
 function orderFromUrl(): string | null {
@@ -28,12 +43,15 @@ function orderFromUrl(): string | null {
   return id.success ? id.data : null;
 }
 
-/** One list with a status filter, and the picked order beside it. */
+/** One list with a status filter, and one panel for the picked order. */
 export default function LabPage(_props: DockSlotProps = {}) {
-  const [filter, setFilter] = useState<OrderFilter>('open');
+  const [tab, setTab] = useState('all');
+  const [search, setSearch] = useState('');
+  const [limit, setLimit] = useState(PAGE);
   const [orders, setOrders] = useState<LabOrderSummary[] | null>(null);
   const [can, setCan] = useState<LabPermissions | null>(null);
-  const [selected, setSelected] = useState<string | null>(orderFromUrl);
+  /** An order id, `new` for the order form, or null for no panel. */
+  const [open, setOpen] = useState<string | null>(orderFromUrl);
   const [order, setOrder] = useState<LabOrderDetail | null>(null);
   const [testList, setTestList] = useState<TestList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +62,7 @@ export default function LabPage(_props: DockSlotProps = {}) {
   const loadOrders = useCallback(async () => {
     const call = ++listCall.current;
     try {
-      const res = await fetchOrders(filter);
+      const res = await fetchOrders();
       if (call !== listCall.current) return;
       setOrders(res.orders);
       setCan(res.can);
@@ -52,7 +70,7 @@ export default function LabPage(_props: DockSlotProps = {}) {
     } catch (err) {
       if (call === listCall.current) setError(errorText(err, 'Could not load lab orders.'));
     }
-  }, [filter]);
+  }, []);
 
   const loadOrder = useCallback(async (id: string) => {
     const call = ++orderCall.current;
@@ -60,7 +78,10 @@ export default function LabPage(_props: DockSlotProps = {}) {
       const res = await fetchOrder(id);
       if (call === orderCall.current) setOrder(res.order);
     } catch (err) {
-      if (call === orderCall.current) setError(errorText(err, 'Could not open this order.'));
+      if (call === orderCall.current) {
+        setError(errorText(err, 'Could not open this order.'));
+        setOpen(null);
+      }
     }
   }, []);
 
@@ -68,127 +89,194 @@ export default function LabPage(_props: DockSlotProps = {}) {
     void loadOrders();
   }, [loadOrders]);
   useEffect(() => {
-    if (selected) void loadOrder(selected);
-  }, [loadOrder, selected]);
+    if (open && open !== 'new') void loadOrder(open);
+  }, [loadOrder, open]);
 
   const openTestList = async () => {
     try {
       setTestList(await fetchTests());
+      setError(null);
     } catch (err) {
       setError(errorText(err, 'Could not load the test list.'));
     }
   };
+  const showSaved = (next: LabOrderDetail) => {
+    orderCall.current += 1; // an older read must not replace the saved state
+    setOrder(next);
+    setOpen(next.id);
+    void loadOrders();
+  };
 
-  const shown = order && order.id === selected ? order : null;
-  return (
-    <main
-      data-dock-page="lab-lite"
-      className="max-w-6xl w-full mx-auto flex flex-col gap-gutter-xl font-body"
-    >
-      <header className="flex items-center justify-between gap-gutter-lg">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">
-          {testList ? 'Test list' : 'Lab'}
-        </h1>
-        {testList ? (
+  const inTab = (id: string) => {
+    const statuses = TABS.find((t) => t.id === id)?.statuses;
+    return (orders ?? []).filter((o) => !statuses || statuses.includes(o.status));
+  };
+  // Filtered here, not on the server, so a patient's name never lands in a web address.
+  const words = search.trim().toLowerCase();
+  const found = inTab(tab).filter(
+    (o) => o.patient_name.toLowerCase().includes(words) || String(o.order_number) === words,
+  );
+  const shown = order && order.id === open ? order : null;
+
+  if (testList) {
+    return (
+      <main data-dock-page="lab-lite" className="flex flex-col gap-gutter-xl font-body">
+        <header className="flex flex-wrap items-center gap-gutter-xl">
+          <h1 className="mr-auto font-headline text-headline-lg text-light-on-surface">
+            Test list
+          </h1>
           <button type="button" className={LINK_BUTTON} onClick={() => setTestList(null)}>
             Back to orders
           </button>
-        ) : (
-          can?.edit_tests && (
-            <button type="button" className={LINK_BUTTON} onClick={() => void openTestList()}>
-              Test list
-            </button>
-          )
-        )}
-      </header>
-      <ErrorNote text={error} />
-
-      {testList ? (
+        </header>
+        <ErrorNote text={error} />
         <TestListPanel
           tests={testList.tests}
           sampleTypes={testList.settings.sample_types}
           onChanged={openTestList}
         />
-      ) : (
-        <div className="grid lg:grid-cols-2 gap-section items-start">
-          <div className="flex flex-col gap-gutter-md">
-            <label className="flex items-center gap-gutter-md font-label text-label-lg text-light-on-surface">
-              Show
-              <select
-                value={filter}
-                onChange={(e) => {
-                  setOrders(null);
-                  setFilter(e.target.value as OrderFilter);
+      </main>
+    );
+  }
+
+  return (
+    <main data-dock-page="lab-lite" className="flex flex-col gap-gutter-lg font-body">
+      <header className="flex flex-wrap items-center gap-x-gutter-xl gap-y-gutter-sm">
+        <h1 className="mr-auto font-headline text-headline-lg text-light-on-surface">Lab</h1>
+        <input
+          type="search"
+          aria-label="Search lab orders"
+          placeholder="Patient or order number"
+          autoComplete="off"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className={`${FIELD} max-w-[220px]`}
+        />
+        {can?.edit_tests && (
+          <button type="button" className={LINK_BUTTON} onClick={() => void openTestList()}>
+            Test list
+          </button>
+        )}
+        {can?.order && (
+          <button type="button" className={PRIMARY_BUTTON} onClick={() => setOpen('new')}>
+            New order
+          </button>
+        )}
+      </header>
+      <ErrorNote text={error} />
+
+      <div className="flex flex-col lg:flex-row gap-gutter-xl items-stretch lg:items-start">
+        <div className="flex-1 min-w-0 flex flex-col gap-gutter-lg">
+          <div className="flex gap-gutter-xl">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={t.id === tab}
+                onClick={() => {
+                  setTab(t.id);
+                  setLimit(PAGE);
                 }}
-                className={`${FIELD} max-w-[220px]`}
+                className={`min-h-[38px] border-b-2 font-label text-title-md whitespace-nowrap ${
+                  t.id === tab
+                    ? 'border-clinical-teal text-light-on-surface'
+                    : 'border-transparent text-light-on-surface-variant'
+                }`}
               >
-                {FILTERS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {orders?.length === 0 && (
-              <p className="text-body-md text-light-on-surface-variant py-gutter-lg">
-                {filter === 'open'
-                  ? 'Nothing to do. Doctors order tests from the consultation screen.'
-                  : 'No orders here.'}
-              </p>
-            )}
-            <ul className="divide-y divide-light-outline-variant">
-              {orders?.map((o) => (
-                <li key={o.id}>
-                  <button
-                    type="button"
-                    aria-current={o.id === selected ? 'true' : undefined}
-                    onClick={() => setSelected(o.id)}
-                    className={`w-full text-left p-gutter-md flex justify-between gap-gutter-lg text-body-md ${
-                      o.id === selected
-                        ? 'bg-light-primary-container'
-                        : 'hover:bg-light-surface-container'
-                    }`}
-                  >
-                    <span>
-                      <strong className="block text-light-on-surface">{o.patient_name}</strong>
-                      <span className="text-light-on-surface-variant">
-                        {o.test_names.join(', ')}
-                      </span>
-                    </span>
-                    <span className="text-right shrink-0 text-light-on-surface-variant">
-                      <span className="block text-light-on-surface">{STATUS_LABEL[o.status]}</span>
-                      {formatWhen(o.ordered_at)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+                {orders ? `${t.label}, ${inTab(t.id).length}` : t.label}
+              </button>
+            ))}
           </div>
 
-          <div className="bg-light-surface p-gutter-xl min-h-[200px]">
-            {shown && can ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[620px] text-left text-title-md font-normal tabular-nums">
+              <thead className="bg-light-surface-container text-body-md text-light-on-surface-variant">
+                <tr>
+                  {['Order', 'Patient', 'Tests', 'Stage'].map((h) => (
+                    <th key={h} scope="col" className="font-normal p-gutter-md">
+                      {h}
+                    </th>
+                  ))}
+                  <th scope="col" className="font-normal p-gutter-md text-right">
+                    Next step
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-light-outline-variant font-normal text-light-on-surface">
+                {found.slice(0, limit).map((o) => (
+                  <tr key={o.id} className={o.id === open ? 'bg-light-primary-container' : ''}>
+                    <td className="px-gutter-md">{o.order_number}</td>
+                    <th scope="row" className="px-gutter-md font-semibold">
+                      {patientLabel(o)}
+                    </th>
+                    <td className="px-gutter-md">{o.test_names.join(', ')}</td>
+                    <td className="px-gutter-md">
+                      {STATUS_LABEL[o.status]}
+                      <span className="block text-body-sm text-light-on-surface-variant">
+                        {formatWhen(o.ordered_at)}
+                      </span>
+                    </td>
+                    <td className="px-gutter-md text-right">
+                      <button
+                        type="button"
+                        aria-label={`${can ? nextStep(o.status, can) : 'View'}, order ${o.order_number}`}
+                        className={LINK_BUTTON}
+                        onClick={() => setOpen(o.id)}
+                      >
+                        {can ? nextStep(o.status, can) : 'View'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {orders && found.length === 0 && (
+            <p className="text-body-md text-light-on-surface-variant">
+              {words ? 'No order matches this search.' : 'No orders here.'}
+            </p>
+          )}
+          {found.length > limit && (
+            <button
+              type="button"
+              className={`${LINK_BUTTON} self-start`}
+              onClick={() => setLimit((n) => n + PAGE)}
+            >
+              {`Show ${PAGE} more`}
+            </button>
+          )}
+        </div>
+
+        {open && (
+          <aside
+            key={open}
+            className="lg:w-[380px] shrink-0 order-first lg:order-none bg-light-surface-container p-gutter-xl flex flex-col gap-gutter-sm anim-surface-enter"
+          >
+            <button
+              type="button"
+              className={`${LINK_BUTTON} self-end -mt-gutter-md`}
+              onClick={() => setOpen(null)}
+            >
+              Close
+            </button>
+            {open === 'new' ? (
+              <NewOrder onOrdered={showSaved} />
+            ) : shown && can ? (
               <OrderPanel
-                key={shown.id}
                 order={shown}
                 can={can}
-                onSaved={(next) => {
-                  orderCall.current += 1; // an older read must not replace the saved state
-                  setOrder(next);
-                  void loadOrders();
-                }}
+                onSaved={showSaved}
                 onRefused={() => {
                   void loadOrder(shown.id);
                   void loadOrders();
                 }}
               />
             ) : (
-              <p className="text-body-md text-light-on-surface-variant">
-                {selected ? 'Opening…' : 'Pick an order to see it here.'}
-              </p>
+              <p className="text-body-md text-light-on-surface-variant">Opening…</p>
             )}
-          </div>
-        </div>
-      )}
+          </aside>
+        )}
+      </div>
     </main>
   );
 }

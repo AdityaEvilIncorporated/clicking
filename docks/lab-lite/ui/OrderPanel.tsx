@@ -8,7 +8,15 @@ import {
   saveResults,
   shareOrder,
 } from './api-client';
-import { ErrorNote, FIELD, formatWhen, LINK_BUTTON, PRIMARY_BUTTON, STATUS_LABEL } from './shared';
+import {
+  ErrorNote,
+  FIELD,
+  formatWhen,
+  LINK_BUTTON,
+  patientLabel,
+  PRIMARY_BUTTON,
+  STATUS_LABEL,
+} from './shared';
 
 export interface OrderPanelProps {
   order: LabOrderDetail;
@@ -61,10 +69,10 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
     <section aria-label="Lab order" className="flex flex-col gap-gutter-lg">
       <header>
         <h2 className="font-headline text-headline-md text-light-on-surface">
-          {order.patient_name}
+          {patientLabel(order)}
         </h2>
         <p className="font-body text-body-md text-light-on-surface-variant">
-          {`${STATUS_LABEL[order.status]} · ordered ${formatWhen(order.ordered_at)}`}
+          {`Order ${order.order_number} · ${STATUS_LABEL[order.status]} · ordered ${formatWhen(order.ordered_at)}`}
         </p>
       </header>
 
@@ -152,7 +160,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
       )}
 
       {can.cancel && (order.status === 'ordered' || order.status === 'collected') && (
-        <div className="border-t border-light-outline-variant pt-gutter-md">
+        <div>
           {cancelling ? (
             <form
               className="flex flex-col gap-gutter-sm"
@@ -189,7 +197,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
       )}
 
       {order.results.length > 1 && !entering && (
-        <details className="border-t border-light-outline-variant pt-gutter-md">
+        <details>
           <summary className="cursor-pointer font-label text-label-lg text-clinical-teal">
             Earlier versions
           </summary>

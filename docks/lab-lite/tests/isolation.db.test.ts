@@ -4,105 +4,159 @@ import {
   buildWorld,
   openStack,
   refreshMirror,
+  type ClinicWorld,
   type World,
 } from '@clinic-os/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /*
- * Cross-clinic isolation for every dk_lab_lite_* table (AGENTS A1.2). Same pattern as
- * packages/db/test/docks.db.test.ts. The global setup has already applied this dock's migrations
- * to the patient DB. Entitlements live in the control plane (D-024) and reach the patient DB
- * through the signed mirror refresh.
+ * Cross-clinic isolation for every lab table (AGENTS A1.2):
+ * dk_lab_lite_tests, dk_lab_lite_orders, dk_lab_lite_order_items, dk_lab_lite_results.
  */
 
 const DOCK = 'lab-lite';
-const TABLE = 'dk_lab_lite_items';
+const TABLES = [
+  'dk_lab_lite_tests',
+  'dk_lab_lite_orders',
+  'dk_lab_lite_order_items',
+  'dk_lab_lite_results',
+] as const;
 const s = openStack();
 const owner = s.patient;
 const app = s.patientApp;
 let w: World;
+let rowsB: { test: string; order: string; item: string };
+
+/** One row per table for a clinic, with a finished result. */
+async function fill(c: ClinicWorld) {
+  const id = async (text: string, params: unknown[]) =>
+    String((await owner.unsafe(`${text} RETURNING id`, params as never[]))[0]?.id);
+  const test = await id(
+    `INSERT INTO dk_lab_lite_tests (clinic_id, name, sample_type) VALUES ($1, 'Sample test', 'Blood')`,
+    [c.clinicId],
+  );
+  const order = await id(
+    `INSERT INTO dk_lab_lite_orders (clinic_id, patient_id, encounter_id, order_number, ordered_by)
+     VALUES ($1, $2, $3, 1, $4)`,
+    [c.clinicId, c.patientId, c.encounterId, c.doctorId],
+  );
+  const item = await id(
+    `INSERT INTO dk_lab_lite_order_items (clinic_id, order_id, test_id, test_name, sample_type)
+     VALUES ($1, $2, $3, 'Sample test', 'Blood')`,
+    [c.clinicId, order, test],
+  );
+  await owner`UPDATE dk_lab_lite_orders
+                 SET status = 'collected', collected_by = ${c.ownerId}, collected_at = now()
+               WHERE id = ${order}`;
+  await owner`INSERT INTO dk_lab_lite_results (clinic_id, order_id, order_item_id, version, value, entered_by)
+              VALUES (${c.clinicId}, ${order}, ${item}, 1, '1', ${c.ownerId})`;
+  await owner`UPDATE dk_lab_lite_orders SET status = 'resulted', result_version = 1,
+                     resulted_by = ${c.ownerId}, resulted_at = now() WHERE id = ${order}`;
+  return { test, order, item };
+}
 
 beforeAll(async () => {
   w = await buildWorld(s);
-  await owner.unsafe(
-    `INSERT INTO public.${TABLE} (clinic_id, title) VALUES ($1, 'item a'), ($2, 'item b')`,
-    [w.a.clinicId, w.b.clinicId],
-  );
+  await fill(w.a);
+  rowsB = await fill(w.b);
 });
-
 afterAll(async () => {
   await s.end();
 });
 
 const asA = () => ({ userId: w.a.ownerId, clinicId: w.a.clinicId });
-const countAs = (ctx: { userId: string; clinicId: string }) =>
-  asRole(
-    app,
-    ctx,
-    async (q) => (await q.unsafe(`SELECT count(*)::int AS n FROM public.${TABLE}`))[0]?.n,
+const clinicsSeen = (table: string) =>
+  asRole(app, asA(), async (q) =>
+    (await q.unsafe(`SELECT clinic_id FROM ${table}`)).map((r) => String(r.clinic_id)),
   );
 
-describe(`${TABLE} isolation`, () => {
-  it('has RLS forced and only the dock_isolation (+ migration_owner) policies', async () => {
-    const [t] =
-      await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${TABLE}`;
-    expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
-    const policies = await owner<{ policyname: string }[]>`
-      SELECT policyname FROM pg_policies WHERE tablename = ${TABLE} ORDER BY policyname`;
-    expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+/** An insert into each table that is valid except for whose clinic it is. */
+const insertsFor = (c: ClinicWorld, r: typeof rowsB): [string, unknown[]][] => [
+  [
+    `INSERT INTO dk_lab_lite_tests (clinic_id, name, sample_type) VALUES ($1, 'Other', 'Blood')`,
+    [c.clinicId],
+  ],
+  [
+    `INSERT INTO dk_lab_lite_orders (clinic_id, patient_id, order_number, ordered_by)
+     VALUES ($1, $2, 99, $3)`,
+    [c.clinicId, c.patientId, w.a.ownerId],
+  ],
+  [
+    `INSERT INTO dk_lab_lite_order_items (clinic_id, order_id, test_name, sample_type)
+     VALUES ($1, $2, 'Other', 'Blood')`,
+    [c.clinicId, r.order],
+  ],
+  [
+    `INSERT INTO dk_lab_lite_results (clinic_id, order_id, order_item_id, version, value, entered_by)
+     VALUES ($1, $2, $3, 2, '2', $4)`,
+    [c.clinicId, r.order, r.item, w.a.ownerId],
+  ],
+];
+
+describe('lab-lite tables isolation', () => {
+  it('forces row security with only the dock_isolation and migration_owner policies', async () => {
+    for (const table of TABLES) {
+      const [t] =
+        await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${table}`;
+      expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+      const policies = await owner<{ policyname: string }[]>`
+        SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
+      expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+    }
   });
 
-  it('is denied entirely while the clinic lacks the dock', async () => {
-    expect(await countAs(asA())).toBe(0);
+  it('is closed while the clinic lacks the dock', async () => {
+    for (const table of TABLES) expect(await clinicsSeen(table)).toEqual([]);
     const ins = await asRole(app, asA(), (q) =>
-      attempt(q, `INSERT INTO public.${TABLE} (clinic_id, title) VALUES ($1, 'x')`, [w.a.clinicId]),
+      attempt(
+        q,
+        `INSERT INTO dk_lab_lite_tests (clinic_id, name, sample_type) VALUES ($1, 'x', 'Blood')`,
+        [w.a.clinicId],
+      ),
     );
     expect(ins.code).toBe('42501');
   });
 
-  it('opens for Clinic A once enabled, and Clinic A still cannot read or write Clinic B rows', async () => {
+  it('shows and accepts only the own clinic’s rows once the dock is on', async () => {
     for (const c of [w.a, w.b]) {
       await s.control`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
                       VALUES (${c.clinicId}, ${DOCK}, true, 'override')`;
       await refreshMirror(s, c.clinicId);
     }
-    const res = await asRole(app, asA(), async (q) => ({
-      rows: await q.unsafe(`SELECT clinic_id FROM public.${TABLE}`),
-      insOwn: await attempt(
-        q,
-        `INSERT INTO public.${TABLE} (clinic_id, title) VALUES ($1, 'mine')`,
-        [w.a.clinicId],
-      ),
-      insB: await attempt(
-        q,
-        `INSERT INTO public.${TABLE} (clinic_id, title) VALUES ($1, 'theirs')`,
-        [w.b.clinicId],
-      ),
-      updB: await attempt(q, `UPDATE public.${TABLE} SET title = 'hijack' WHERE clinic_id = $1`, [
-        w.b.clinicId,
-      ]),
-      delB: await attempt(q, `DELETE FROM public.${TABLE} WHERE clinic_id = $1`, [w.b.clinicId]),
-      moveToB: await attempt(q, `UPDATE public.${TABLE} SET clinic_id = $1 WHERE clinic_id = $2`, [
-        w.b.clinicId,
-        w.a.clinicId,
-      ]),
-    }));
-    expect(res.rows.length).toBeGreaterThan(0);
-    expect(res.rows.every((r) => r.clinic_id === w.a.clinicId)).toBe(true);
-    expect(res.insOwn.ok).toBe(true);
-    expect(res.insB.code).toBe('42501');
-    expect(res.updB.count).toBe(0);
-    expect(res.delB.count).toBe(0);
-    expect(res.moveToB.code).toBe('42501');
-    const [b] = await owner.unsafe(`SELECT title FROM public.${TABLE} WHERE clinic_id = $1`, [
-      w.b.clinicId,
-    ]);
-    expect(b?.title).toBe('item b');
+    for (const table of TABLES) expect(await clinicsSeen(table)).toEqual([w.a.clinicId]);
+
+    await asRole(app, asA(), async (q) => {
+      for (const [text, params] of insertsFor(w.b, rowsB)) {
+        expect([text, (await attempt(q, text, params)).code]).toEqual([text, '42501']);
+      }
+      for (const table of ['dk_lab_lite_tests', 'dk_lab_lite_orders']) {
+        const own = table === 'dk_lab_lite_tests' ? 'active = false' : `cancel_reason = 'x'`;
+        const upd = await attempt(q, `UPDATE ${table} SET ${own} WHERE clinic_id = $1`, [
+          w.b.clinicId,
+        ]);
+        expect(upd).toEqual({ ok: true, count: 0 });
+      }
+      const move = await attempt(q, `UPDATE dk_lab_lite_tests SET clinic_id = $1`, [w.b.clinicId]);
+      expect(move.code).toBe('42501');
+    });
+  });
+
+  it('never lets the app delete lab rows, or change a stored item or result', async () => {
+    await asRole(app, asA(), async (q) => {
+      for (const table of TABLES) {
+        expect((await attempt(q, `DELETE FROM ${table}`)).code).toBe('42501');
+      }
+      expect((await attempt(q, `UPDATE dk_lab_lite_results SET value = '9'`)).code).toBe('42501');
+      expect((await attempt(q, `UPDATE dk_lab_lite_order_items SET unit = 'x'`)).code).toBe(
+        '42501',
+      );
+    });
   });
 
   it('closes again when the dock is switched off', async () => {
-    await s.control`UPDATE clinic_dock_overrides SET enabled = false WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
+    await s.control`UPDATE clinic_dock_overrides SET enabled = false
+                     WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);
-    expect(await countAs(asA())).toBe(0);
+    for (const table of TABLES) expect(await clinicsSeen(table)).toEqual([]);
   });
 });
