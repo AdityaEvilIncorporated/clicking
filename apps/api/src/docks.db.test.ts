@@ -15,6 +15,7 @@ import {
   defineSettings,
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
+import { DEFAULT_SNAPSHOT, IntegrationRegistry } from '@clinic-os/station/integrations';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
@@ -168,7 +169,11 @@ describe('hello-dock over the real database', () => {
       await s.control`UPDATE clinic_scribe_settings SET live = ${live}, eval_run_id = ${run?.id as string}
                        WHERE clinic_id = ${w.a.clinicId}`;
     };
+    // Fixed settings: other tests leave a live AI provider configured in the control plane.
+    const registry = new IntegrationRegistry({ ttlMs: 60_000 });
+    await registry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT));
     const app = createApp({
+      integrationRegistry: registry,
       databases: {
         controlUrl: CONTROL_APP_URL,
         defaultPatientUrl: PATIENT_APP_URL,

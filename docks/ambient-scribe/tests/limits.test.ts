@@ -77,6 +77,7 @@ describe('storage is never called inside a session transaction', () => {
     await putChunk(h, 0);
     let open = 0;
     let calls = 0;
+    let inside = 0; // counted, not thrown: a refusal swallows storage errors
     const real = h.store.forRequest;
     h.store.forRequest = (ctx) => {
       const repo = real(ctx);
@@ -95,12 +96,13 @@ describe('storage is never called inside a session transaction', () => {
       const inner = (h.storage[m] as (...a: unknown[]) => Promise<unknown>).bind(h.storage);
       (h.storage as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => {
         calls += 1;
-        expect(open).toBe(0);
+        if (open > 0) inside += 1;
         return inner(...a);
       };
     }
     expect((await call(h)).status).toBeLessThan(404);
     expect(calls).toBeGreaterThan(0);
+    expect(inside).toBe(0);
   });
 });
 
