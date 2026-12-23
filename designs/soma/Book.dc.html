@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Online booking</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400..800&amp;family=Mukta:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1D3FA8}a:hover{color:#142D7C}
+button:hover{text-decoration:underline;text-underline-offset:4px}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:2px solid #1D3FA8;outline-offset:3px}
+input:focus,textarea:focus{outline:0;box-shadow:0 2px 0 #1D3FA8}
+input::placeholder{color:#565D6B;opacity:1}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes level{from{transform:scaleY(.14)}to{transform:scaleY(1)}}
+@keyframes wait{from{opacity:1}to{opacity:.45}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+@keyframes call{0%{opacity:0;transform:translateY(22%)}30%{opacity:1;transform:none}50%{opacity:.35}70%{opacity:1}85%{opacity:.35}100%{opacity:1}}
+@keyframes tick{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:none}}
+@keyframes fill{from{transform:scaleX(0)}to{transform:none}}
+@keyframes feed{from{transform:translateY(-100%)}to{transform:none}}
+.in{animation:in .2s cubic-bezier(.2,.7,.2,1) both}.tick{animation:tick .22s cubic-bezier(.2,.7,.2,1) both}
+.bar{animation:level .6s ease-in-out infinite alternate}.sk{animation:wait .9s ease-in-out infinite alternate}
+.spin{animation:spin .8s linear infinite}.slide{animation:slide 1.3s ease-in-out infinite}.call{animation:call 1.4s ease-out both}
+button{transition:transform .09s ease-out}button:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</helmet>
+<main style="font-family:Mukta,'Noto Sans',sans-serif;color:#14171F;background:#fff;width:100%;display:flex;flex-direction:column;min-height:844px;box-sizing:border-box;padding:0 22px 24px;gap:14px"><span style="font-size:16px;font-weight:600;background:#E2EAF9;margin:0 -22px 8px;padding:14px 22px">Arogya Care Clinic</span><h1 style="margin:0;font-family:'Anek Latin',Mukta,sans-serif;font-weight:700;font-size:34px;line-height:1.1">Book a visit</h1><div style="min-width:0;width:100%"><span style="display:block;font-size:15px;line-height:1.5;color:#565D6B">Doctor</span><select aria-label="Doctor"  style="height:38px;box-sizing:border-box;border:0;border-bottom:1px solid #7A8293;border-radius:0;background:transparent;color:#14171F;font:500 17px/1.2 Mukta,sans-serif;padding:0;width:100%"><option>Dr. Ananya Sharma</option><option>Dr. Nikhil Patel</option></select></div><span style="font-size:15px;color:#565D6B">Day</span><div style="display:flex;gap:4px 22px;margin-top:-12px"><button type="button" aria-pressed="true" style="border:0;background:transparent;padding:0;min-height:44px;font:600 17px/1.2 Mukta,sans-serif;color:#14171F;text-align:left;cursor:pointer;"><span style="padding-bottom:4px;border-bottom:2px solid #1D3FA8">Today</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;"><span style="padding-bottom:4px;border-bottom:2px solid transparent">Sat 26</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;"><span style="padding-bottom:4px;border-bottom:2px solid transparent">Mon 28</span></button></div><span style="font-size:15px;color:#565D6B">Time</span><div style="display:flex;flex-wrap:wrap;gap:4px 22px;margin-top:-12px"><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid transparent">11:30</span></button><button type="button" aria-pressed="true" style="border:0;background:transparent;padding:0;min-height:44px;font:600 17px/1.2 Mukta,sans-serif;color:#14171F;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid #1D3FA8">12:00</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid transparent">5:30</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid transparent">6:00</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid transparent">6:30</span></button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:0;min-height:44px;font:400 17px/1.2 Mukta,sans-serif;color:#565D6B;text-align:left;cursor:pointer;flex:1 0 28%"><span style="padding-bottom:4px;border-bottom:2px solid transparent">7:00</span></button></div><div style="min-width:0;"><label for="b1" style="display:block;font-size:15px;line-height:1.5;color:#565D6B">Name</label><input id="b1" value=""  style="height:38px;box-sizing:border-box;border:0;border-bottom:1px solid #7A8293;border-radius:0;background:transparent;color:#14171F;font:500 17px/1.2 Mukta,sans-serif;padding:0;width:100%"></div><div style="min-width:0;"><label for="b2" style="display:block;font-size:15px;line-height:1.5;color:#565D6B">WhatsApp number</label><input id="b2" value=""  style="height:38px;box-sizing:border-box;border:0;border-bottom:1px solid #7A8293;border-radius:0;background:transparent;color:#14171F;font:500 17px/1.2 Mukta,sans-serif;padding:0;width:100%"></div><button type="button"  style="background:#1D3FA8;color:#fff;border:1px solid #1D3FA8;border-radius:3px;height:52px;padding:0 16px;font:600 16px/1 Mukta,sans-serif;white-space:nowrap;cursor:pointer;width:100%;font-size:18px">Book</button></main>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 844}}'>
+class Component extends DCLogic {
+renderVals() { return { yes: true }; }
+}
+</script>
+</body>
+</html>

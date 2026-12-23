@@ -1,54 +1,23 @@
 import { useEffect, useState } from 'react';
 import { AppBootLoader } from '@clinic-os/ui';
-import { AdminSidebar, type AdminNavSection } from './components/AdminSidebar';
-import {
-  ApiClientError,
-  getAdminWhoAmI,
-  signOutAdmin,
-  type AdminAiOpsResponse,
-  type AdminCatalogResponse,
-  type AdminClinicDetail,
-  type AdminClinicListItem,
-  type AdminDockRequestItem,
-  type AdminDrugsResponse,
-  type AdminIntegrationsResponse,
-  type AdminOverviewResponse,
-} from './lib/admin-api';
+import { AdminSidebar } from './components/AdminSidebar';
+import { ApiClientError, getAdminWhoAmI, signOutAdmin } from './lib/admin-api';
 import { AdminLoginPage, type LoginPhase } from './pages/AdminLoginPage';
-import { AdminOverviewPage } from './pages/AdminOverviewPage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ClinicDetailPage } from './pages/ClinicDetailPage';
-import { ClinicsDirectoryPage } from './pages/ClinicsDirectoryPage';
-import { RequestsInboxPage } from './pages/RequestsInboxPage';
-import { SystemPage } from './pages/SystemPage';
+import { sectionForPath } from './sections';
+import type { AdminInitialData } from './sections/types';
 
-export interface AppProps {
+export interface AppProps extends AdminInitialData {
   initialPath?: string;
   /** Skip session probe (tests/SSR). */
   initialAuthState?: 'loading' | 'authenticated' | 'unauthenticated';
   initialLoginPhase?: LoginPhase;
-  initialOverview?: AdminOverviewResponse;
-  initialClinics?: AdminClinicListItem[];
-  initialClinicDetail?: AdminClinicDetail;
-  initialRequests?: AdminDockRequestItem[];
-  initialCatalog?: AdminCatalogResponse;
-  initialIntegrations?: AdminIntegrationsResponse;
-  initialAiOps?: AdminAiOpsResponse;
-  initialDrugs?: AdminDrugsResponse;
 }
 
 export function App({
   initialPath,
   initialAuthState,
   initialLoginPhase = 'email',
-  initialOverview,
-  initialClinics,
-  initialClinicDetail,
-  initialRequests,
-  initialCatalog,
-  initialIntegrations,
-  initialAiOps,
-  initialDrugs,
+  ...initial
 }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
@@ -116,22 +85,13 @@ export function App({
     );
   }
 
-  const clinicMatch = pathname.match(/^\/clinics\/([^/]+)$/);
-  const activeNav: AdminNavSection = pathname.startsWith('/clinics')
-    ? 'clinics'
-    : pathname.startsWith('/requests')
-      ? 'requests'
-      : pathname.startsWith('/catalog')
-        ? 'catalog'
-        : pathname.startsWith('/system')
-          ? 'system'
-          : 'overview';
+  const section = sectionForPath(pathname);
 
   return (
     <div className="min-h-screen bg-light-background text-light-on-background flex">
       <AdminSidebar
-        active={activeNav}
-        pendingRequests={initialOverview?.kpis.pending_requests ?? 0}
+        active={section.key}
+        initial={initial}
         onNavigate={(p) => {
           setOnboardOpen(false);
           navigate(p);
@@ -146,39 +106,7 @@ export function App({
       />
 
       <main className="flex-1 flex flex-col min-w-0">
-        {clinicMatch?.[1] ? (
-          <ClinicDetailPage
-            clinicId={clinicMatch[1]}
-            {...(initialClinicDetail ? { initialDetail: initialClinicDetail } : {})}
-            onNavigate={navigate}
-          />
-        ) : activeNav === 'clinics' ? (
-          <ClinicsDirectoryPage
-            {...(initialClinics ? { initialClinics } : {})}
-            {...(initialOverview?.plans ? { plans: initialOverview.plans } : {})}
-            initialOnboardOpen={onboardOpen}
-            onNavigate={navigate}
-          />
-        ) : activeNav === 'requests' ? (
-          <RequestsInboxPage {...(initialRequests ? { initialRequests } : {})} />
-        ) : activeNav === 'catalog' ? (
-          <CatalogPage {...(initialCatalog ? { initialData: initialCatalog } : {})} />
-        ) : activeNav === 'system' ? (
-          <SystemPage
-            {...(initialIntegrations ? { initialData: initialIntegrations } : {})}
-            {...(initialAiOps ? { initialAiOps } : {})}
-            {...(initialDrugs ? { initialDrugs } : {})}
-          />
-        ) : (
-          <AdminOverviewPage
-            {...(initialOverview ? { initialData: initialOverview } : {})}
-            onNavigate={navigate}
-            onOpenOnboard={() => {
-              setOnboardOpen(true);
-              navigate('/clinics');
-            }}
-          />
-        )}
+        {section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })}
       </main>
     </div>
   );

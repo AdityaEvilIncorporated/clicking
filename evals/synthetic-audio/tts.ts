@@ -1,5 +1,6 @@
 import {
   AiError,
+  DEFAULT_GEMINI_MODEL_ID,
   assertVertexModel,
   createScribeProvider,
   parseAiEnv,
@@ -19,7 +20,8 @@ import { DEFAULT_SPEAKER_VOICES, SAMPLE_RATE_HZ, type VoiceProfile } from './typ
  * Never logs transcript text or API keys (AGENTS A1.3).
  */
 
-export const DEFAULT_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+/** Replaces gemini-2.5-flash-preview-tts, which Google shut down on 2026-11-17 (T-067). */
+export const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export const GEMINI_DEV_HOST = 'generativelanguage.googleapis.com';
 
 const TtsResponseSchema = z.object({
@@ -152,7 +154,7 @@ export class GeminiSyntheticTtsClient {
     createScribeProvider(
       {
         ...opts.env,
-        VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || DEFAULT_GEMINI_MODEL_ID,
       },
       { provider: 'gemini_dev', ...(opts.fetch ? { fetch: opts.fetch } : {}) },
     );

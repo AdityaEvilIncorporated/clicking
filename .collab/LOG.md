@@ -135,3 +135,6 @@
 2026-12-23 23:58 IST | HQ | - | took the orchestrator lease per owner order; PAUSE kept until the SOMA-OS plan is approved
 2026-12-24 00:15 IST | HQ | - | recorded owner decisions of 2026-12-24 (AI exception, per-clinic deals, cost limit, name Soma)
 2026-12-24 00:45 IST | HQ | T-068 | plan approved by the owner (D-038); finished work archived, format check in CI, PAUSE removed
+2026-12-24 01:10 IST | CC | T-065, T-080, T-081, T-082, T-083 | voice consent, safe errors, QR check-in, staff changes and admin sign-in; reviewed and merged by HQ
+2026-12-24 01:15 IST | HQ | - | model chosen for each task (D-040); screen tasks T-075, T-100 to T-111 and T-112 and T-088, T-099 written
+2026-12-24 01:15 IST | HQ | T-108 | owner approved the design (D-041): copied to designs/soma, rules in docs/DESIGN.md, AGENTS A2 changed, Stitch look retired

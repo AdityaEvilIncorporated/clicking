@@ -1,34 +1,17 @@
-import { Building2, Grid, Inbox, LayoutDashboard, LogOut, SlidersHorizontal } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { cn } from '@clinic-os/ui';
-
-export type AdminNavSection = 'overview' | 'clinics' | 'requests' | 'catalog' | 'system';
+import { ADMIN_SECTIONS } from '../sections';
+import type { AdminInitialData } from '../sections/types';
 
 export interface AdminSidebarProps {
-  active: AdminNavSection;
-  pendingRequests?: number;
+  /** Key of the open section. */
+  active: string;
+  initial: AdminInitialData;
   onNavigate: (path: string) => void;
   onSignOut: () => void;
 }
 
-const NAV_ITEMS: ReadonlyArray<{
-  key: AdminNavSection;
-  label: string;
-  path: string;
-  icon: typeof LayoutDashboard;
-}> = [
-  { key: 'overview', label: 'Overview', path: '/', icon: LayoutDashboard },
-  { key: 'clinics', label: 'Clinics', path: '/clinics', icon: Building2 },
-  { key: 'requests', label: 'Requests', path: '/requests', icon: Inbox },
-  { key: 'catalog', label: 'Plans & Docks', path: '/catalog', icon: Grid },
-  { key: 'system', label: 'System & AI', path: '/system', icon: SlidersHorizontal },
-];
-
-export function AdminSidebar({
-  active,
-  pendingRequests = 0,
-  onNavigate,
-  onSignOut,
-}: AdminSidebarProps) {
+export function AdminSidebar({ active, initial, onNavigate, onSignOut }: AdminSidebarProps) {
   return (
     <aside
       aria-label="Super Admin navigation"
@@ -46,9 +29,10 @@ export function AdminSidebar({
         </div>
 
         <nav className="flex flex-col gap-gutter-xs">
-          {NAV_ITEMS.map((item) => {
+          {ADMIN_SECTIONS.map((item) => {
             const Icon = item.icon;
             const current = active === item.key;
+            const badge = item.badge?.(initial) ?? 0;
             return (
               <a
                 key={item.key}
@@ -69,9 +53,9 @@ export function AdminSidebar({
                   <Icon className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
                   <span>{item.label}</span>
                 </span>
-                {item.key === 'requests' && pendingRequests > 0 && (
+                {badge > 0 && (
                   <span className="px-gutter-xs py-0.5 rounded bg-clinical-teal text-light-on-primary font-mono text-mono-sm tabular-nums">
-                    {pendingRequests}
+                    {badge}
                   </span>
                 )}
               </a>

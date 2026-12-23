@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-24 00:45 IST by HQ (T-068: repo cleanup, plan approved, build resumed)
+updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; model per task; screen tasks written)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -79,6 +79,11 @@ updated: 2026-12-24 00:45 IST by HQ (T-068: repo cleanup, plan approved, build r
 | `appointments` dock (`a7` `/appointments` + `c5` `/p/book/:slug`, T-046) | WORKS (merged, PR #59 `6d212f8`; 3/3 CI green; E2E fix `ddfa5e1`) | 2026-12-22 | AGY | Patient `0015_public_appointments.sql`, `dk_appointments_slots`/`bookings` with forced RLS + advisory-lock check-in & double-book guard, `/api/d/appointments/*` + `/api/public/book/:slug/*`, Stitch `a7` UI & `c5` 3-tap mobile booking page. |
 | `followup-reminders` dock (`rx.approved` subscriber + consent gate, T-047) | WORKS (merged, PR #58 `4d3c600`; 3/3 CI green) | 2026-12-22 | AGY | `dk_followup_reminders_items` with forced RLS, idempotent `rx.approved` Port 1 subscriber (`createFollowupRemindersSubscriptions` ready to bind `runClinicTx`), `whatsapp_rx` consent gate, strictly single-language EN/HI templates, `patient.profile.tab` + `reception.side-panel` slots. |
 | `billing` dock (`a6` itemized invoices, GST, UPI QR, refunds, T-048) | WORKS (merged, PR #60 `d389256`; 3/3 CI green; 44/44 E2E) | 2026-12-22 | AGY | `dk_billing_{invoices,line_items,refunds}` with forced RLS, deterministic integer-paise CGST/SGST + `int4` overflow guard, client-side ISO/IEC 18004 V1–V10 UPI QR SVG (`upi_uri: null` on refunded receipts), `/billing` separated from `/fee-tally` (`16` docks ok, `117/117` test files / `1183` tests, `61/61` matrix). |
+| Voice consent on the server (T-065) | WORKS (unit + DB + e2e + mock evals) | 2026-12-24 | CC | every voice route needs owner or doctor role and the patient's latest consent; visit recording also needs the clinic's scribe gate; a withdrawal wipes held audio at once and is audited |
+| Safe errors and logs (T-080) | WORKS (unit + DB + e2e) | 2026-12-24 | CC | error list in `packages/schemas`, `safeLog` and error handler in `@clinic-os/station/observability`, `support_ref` on every 5xx, Cloudflare request logs off. Preview log line not checked yet (T-063) |
+| Staff removal and role changes (T-082) | WORKS (unit + DB) | 2026-12-24 | CC | owner only, last owner protected in the database, sessions ended, audited. Open live-update connections do not close yet (T-066) |
+| Admin sign-in guards (T-083) | WORKS (unit + DB) | 2026-12-24 | CC | per-email code limits; both `UPSTASH_REDIS_REST_*` secrets are required in production. Live Upstash untested |
+| Safe QR check-in (T-081) | WORKS (unit + DB + e2e) | 2026-12-24 | CC | public check-in is an unverified request with no phone lookup; reception matches or creates the patient and confirms consent on `/qr-checkin` |
 
 ## Environments
 | Env | URL | Branch | State |
@@ -101,12 +106,13 @@ updated: 2026-12-24 00:45 IST by HQ (T-068: repo cleanup, plan approved, build r
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - Production was never deployed. The web preview's `/api` calls do not reach the API (T-063).
 - The scheduled database backup and keep-alive workflows fail (T-064).
-- The server does not check consent before accepting voice audio (T-065).
-- The public QR check-in reveals and can change existing patient data (T-081).
-- Unhandled errors can print patient details to logs (T-080).
-- The admin authenticator check can be bypassed with a stale session (T-083).
+- Visit recording hangs when files are kept in Postgres instead of Google Cloud Storage (T-112).
+- The printed check-in QR code is a decoration and cannot be scanned (T-107).
+- Two patients can get the same token number when the front desk and a QR or appointment arrival happen together (T-110).
+- Patient search looks only at the newest 200 patients (T-099).
+- A re-shared old prescription can show the clinic owner's registration instead of the approving doctor's (T-088).
 - Events published to the outbox have no running dispatcher (T-066).
-- The web home page is a placeholder, and the public site mentions features that are not built (T-055, T-062).
+- The web home page is a placeholder, and the public site mentions features that are not built (T-104, T-106).
 
 ## Owner pre-launch configuration (by design, not broken)
 - **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `archive/msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
