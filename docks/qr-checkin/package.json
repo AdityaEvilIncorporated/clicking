@@ -13,7 +13,9 @@
   },
   "dependencies": {
     "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/station": "workspace:*",
     "@clinic-os/ui": "workspace:*",
+    "hono": "5.0.3",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
     "zod": "4.6.7"
@@ -25,7 +27,6 @@
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "hono": "5.0.3",
     "react-dom": "19.3.1"
   }
 }

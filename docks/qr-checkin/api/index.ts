@@ -4,8 +4,11 @@ import {
   publish,
   requireRole,
   sql,
+  type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
+import type { Context } from 'hono';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
 import {
@@ -68,6 +71,14 @@ const UUID_SCHEMA = z.uuid();
 /** Escapes LIKE wildcards so a search for "%" doesn't list every patient. */
 function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
+
+/** Refreshes open front desk screens: a check-in joined the queue or left the waiting list. */
+function notifyFrontDesk(c: Context<DockEnv>, clinicId: string): Promise<void> {
+  return notifyClinic(c.env as unknown as RealtimeSelectionEnv | undefined, clinicId, {
+    type: 'queue.updated',
+    payload: { source: 'qr_checkin' },
+  });
 }
 
 export const api = defineDockApi(manifest, (r) => {
@@ -237,26 +248,16 @@ export const api = defineDockApi(manifest, (r) => {
         `);
       }
 
-      // Same lock key as appointments check-in, so the two never issue the same queue token.
-      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ctx.clinicId} || ':qr_token'))`);
-      const [next] = await tx.execute<{ token_number: number; queue_position: number }>(sql`
-        SELECT (coalesce(max(token_number) FILTER (
-                  WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date
-                        = (now() AT TIME ZONE 'Asia/Kolkata')::date), 0) + 1)::int AS token_number,
-               (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int
-                 AS queue_position
-          FROM encounters
-         WHERE clinic_id = ${ctx.clinicId}::uuid
-      `);
-      const tokenNumber = next?.token_number ?? 1;
       const vitals = pending.symptom_chip ? { chief_complaint: pending.symptom_chip } : {};
-      const [encounter] = await tx.execute<{ id: string }>(sql`
-        INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
-        VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, NULL, ${tokenNumber}::integer, 'waiting',
-                ${next?.queue_position ?? 0}::integer, ${JSON.stringify(vitals)}::text::jsonb)
-        RETURNING id
+      // The database gives the token and the place in the queue (patient migration 0019).
+      const [encounter] = await tx.execute<{ id: string; token_number: number }>(sql`
+        INSERT INTO encounters (clinic_id, patient_id, doctor_id, status, vitals)
+        VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, NULL, 'waiting',
+                ${JSON.stringify(vitals)}::text::jsonb)
+        RETURNING id, token_number
       `);
       if (!encounter) throw new Error('Check-in confirmation did not create a visit');
+      const tokenNumber = encounter.token_number;
 
       await tx.execute(sql`
         UPDATE dk_qr_checkin_submissions
@@ -302,6 +303,7 @@ export const api = defineDockApi(manifest, (r) => {
             : 404;
       return c.json({ error: result.error }, status);
     }
+    await notifyFrontDesk(c, ctx.clinicId);
     return c.json(
       {
         ok: true,
@@ -337,6 +339,7 @@ export const api = defineDockApi(manifest, (r) => {
       return true;
     });
     if (!dismissed) return c.json({ error: 'not_waiting' }, 409);
+    await notifyFrontDesk(c, ctx.clinicId);
     return c.json({ ok: true });
   });
 });
