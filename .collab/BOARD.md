@@ -11,6 +11,8 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list and order: `PLA
 - T-069: Admin split (cc)
 - T-067: Current Google AI models (cc)
 - T-051: Lab (cc)
+- T-097: Cash and UPI payments that add up (cc)
+- T-063: Mumbai server, setup script first (cc)
 
 ## Ready
 - (none)
@@ -19,7 +21,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list and order: `PLA
 - (none)
 
 ## Blocked (waiting on something)
-- T-063, then T-064, T-084, T-059: hosting account and T-080
+- T-064, T-084, T-059: T-063
 - T-070, T-071: T-069
 - T-058: owner's logo
 - T-062, T-055, T-075: owner-approved design

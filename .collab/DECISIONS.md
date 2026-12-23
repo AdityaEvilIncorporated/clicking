@@ -62,3 +62,5 @@ D-036 — 2026-12-24 — **Product name is "Soma"** (owner, 2026-12-24 00:03 IST
 D-037 — 2026-12-24 — **Safety checks can never be switched off** (HQ, applying AGENTS A1 §3). The `safety.*` switches proposed in docs/END-TO-END-LAUNCH-AND-OPS-PLAN.md are rejected; the API and database must refuse any flag key starting with `safety.` (T-056).
 
 D-038 — 2026-12-24 — **Launch plan approved, lab in, pharmacy later** (owner, 2026-12-24 00:20 IST, answering the plan approval card: "pharmacy can wait labs needs to be done"). HQ reads this as approval of the plan with one change: lab (T-051) is in the first launch and pharmacy (T-050) comes after it. `.collab/PAUSE` is removed.
+
+D-039 — 2026-12-24 — **Hosting design to test** (HQ, under D-035): Postgres 16 on one small Google Cloud server in Mumbai with no open port, reached from Cloudflare through a tunnel and Hyperdrive, with backups made on the server. Details: `docs/HOSTING.md`. It replaces Supabase in D-024 only after T-063 passes; the two-database split and row security stay the same.
