@@ -1,0 +1,69 @@
+# Data Processing Agreement
+
+**DRAFT, not in force. Lawyer review needed before real patients.**
+
+Between the clinic ("Clinic", the Data Fiduciary) and AnAtom Technologies, [REGISTERED ENTITY NAME AND TYPE] ("AnAtom", the Data Processor). It is part of the Terms of Service or the Pilot Agreement. It is the contract that section 8(2) of the Digital Personal Data Protection Act, 2023 requires. Until 13 May 2027 it also supports the Information Technology (Reasonable Security Practices) Rules, 2011.
+
+## 1. What is processed
+
+| Item | Detail |
+|---|---|
+| Purpose | Running SOMA-OS for the Clinic: reception, records, drafting and issuing prescriptions, billing, reminders, support |
+| People | Patients, their relatives who speak during a recorded visit, clinic staff |
+| Data | Identity and contact details, health data, prescriptions, bills, consent records, short-lived voice audio |
+| Duration | While the account is active, then until deletion under clause 9 |
+
+## 2. AnAtom will
+
+1. Process patient data only on the Clinic's written instructions, which are these documents and the Clinic's settings in the app.
+2. Not sell it, use it for advertising, or train AI models with it.
+3. Limit access to people who need it and who are bound to confidentiality. Support staff open patient data only when the Clinic asks, and the access is recorded.
+4. Tell the Clinic if an instruction appears to break the law.
+
+## 3. The Clinic will
+
+1. Have a lawful basis for the data, give the notice, and collect and keep proof of consent, including for recording.
+2. Get a parent's or guardian's consent for a patient under 18 where the law requires it.
+3. Enter accurate data, manage its staff's access, and decide how long records are kept.
+
+## 4. Audio and AI
+
+1. AnAtom deletes consultation audio when the draft is ready or fails, with a design limit of 5 minutes after Finish, or about 5 minutes after the browser's last contact.
+2. Audio is not included in backups. Each deletion is logged without patient details.
+3. The AI extracts what was said. Unspoken values stay blank and block approval.
+4. If deletion misses the limit, AnAtom will delete the audio as soon as it finds it and tell the Clinic.
+
+## 5. Location
+
+Patient databases, files and backups holding real patient data are kept in India. AI processing of real patient data happens only in Indian regions. Network traffic may pass through servers outside India on its way. AnAtom will not otherwise move patient data outside India without the Clinic's written agreement.
+
+## 6. Security
+
+AnAtom maintains at least: encryption in transit; encryption at rest; database rules that separate clinics; role-based access; a second sign-in check for administrators; activity logs kept at least one year; encrypted backups with restore tests; and a written incident plan.
+
+## 7. Sub-processors
+
+The Clinic approves the providers in the [Sub-processor list](09-subprocessors.md). AnAtom will bind them to suitable data protection terms, stay responsible for their work, and give [30] days' notice of a new one. If the Clinic has a reasonable objection that cannot be resolved, it may cancel and get a refund for unused prepaid time.
+
+## 8. Breaches and requests
+
+1. AnAtom will tell the Clinic about a personal data breach without delay, and within [24] hours of becoming aware. It will say what happened, whose data is involved, the likely effect, and what is being done.
+2. The Clinic notifies patients and the Data Protection Board. The Rules require notice to both without delay and a detailed report to the Board within 72 hours. AnAtom will help.
+3. Each side makes its own reports to CERT-In, which are due within 6 hours for listed incidents.
+4. AnAtom will pass on patient requests within [2] working days and help the Clinic answer them.
+
+## 9. Return and deletion
+
+When the account ends, the Clinic has [30] days to export its data. AnAtom then deletes it, and backups expire within [30] more days. AnAtom keeps only what the law requires, and confirms deletion in writing if asked.
+
+## 10. Checks
+
+Once a year, or after a breach, the Clinic may ask for information that shows compliance. If that is not enough, it may audit with [30] days' notice, at its own cost and without access to other clinics' data.
+
+## 11. Liability
+
+The limits in the Terms apply. [LAWYER: confirm whether data breaches need a higher cap.] Under section 8(1) of the Act, the Clinic stays responsible to patients and the Board even when AnAtom does the processing.
+
+Signed for the Clinic: ____________ Name, role, date: ____________
+
+Signed for AnAtom: ____________ Name, role, date: ____________
