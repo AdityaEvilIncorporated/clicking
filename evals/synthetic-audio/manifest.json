@@ -3,7 +3,7 @@
   "synthetic": true,
   "generatedAt": "2026-12-20T10:16:09.862Z",
   "aiMode": "mock",
-  "ttsModel": "gemini-2.5-flash-preview-tts",
+  "ttsModel": "gemini-3.8-flash-lite-tts",
   "sampleRateHz": 24000,
   "codec": "opus",
   "bitrateKbps": 24,

@@ -1,6 +1,6 @@
 import { assertVertexLocation, assertVertexModel } from '../region';
 import { AiError } from '../errors';
-import type { FetchLike } from '../types';
+import type { FetchLike, ModelUsage } from '../types';
 import { GenerateContentProvider } from './gemini-common';
 
 export interface VertexConfig {
@@ -12,12 +12,14 @@ export interface VertexConfig {
   /** Returns an OAuth access token (service-account JWT exchange, or a gcloud token for manual runs). */
   getAccessToken: () => Promise<string>;
   fetch: FetchLike;
+  onUsage?: ((usage: ModelUsage) => void) | undefined;
 }
 
 /** Vertex AI generateContent in Mumbai with inline audio (D-027). Never the Live endpoint. */
 export class VertexProvider extends GenerateContentProvider {
   readonly id: string;
   protected readonly fetchImpl: FetchLike;
+  protected readonly onUsage: ((usage: ModelUsage) => void) | undefined;
   private readonly url: string;
   private readonly getAccessToken: () => Promise<string>;
 
@@ -30,6 +32,7 @@ export class VertexProvider extends GenerateContentProvider {
     }
     this.id = `vertex:${model}`;
     this.fetchImpl = cfg.fetch;
+    this.onUsage = cfg.onUsage;
     this.getAccessToken = cfg.getAccessToken;
     this.url =
       `https://${location}-aiplatform.googleapis.com/v1/projects/${cfg.projectId}` +

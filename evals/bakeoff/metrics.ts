@@ -61,7 +61,7 @@ export async function runBakeoffCandidate(
   const scores: CaseScore[] = [];
   const latencies: number[] = [];
   const costsInr: number[] = [];
-  const pricing = CANDIDATE_PRICING[adapter.id];
+  const pricing = adapter.pricing ?? CANDIDATE_PRICING[adapter.id];
 
   for (const item of items) {
     const gold = toGoldCase(item.clip);

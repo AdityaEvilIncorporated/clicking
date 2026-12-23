@@ -49,7 +49,7 @@ describe('integrations catalog & validation', () => {
 
     const saved = validateProviderPayload(
       def,
-      { modelId: 'gemini-2.5-flash' },
+      { modelId: 'gemini-3.5-flash-lite' },
       { apiKey: 'AIzaSySyntheticKey9988' },
     );
     expect(saved.secrets.apiKey).toBe('AIzaSySyntheticKey9988');
@@ -57,7 +57,7 @@ describe('integrations catalog & validation', () => {
 
     const edited = validateProviderPayload(
       def,
-      { modelId: 'gemini-2.5-flash' },
+      { modelId: 'gemini-3.5-flash-lite' },
       { apiKey: '' },
       saved.secrets,
     );
@@ -159,7 +159,7 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
           kind: 'ai',
           provider_id: 'gemini_dev',
           enabled: true,
-          settings: { modelId: 'gemini-2.5-flash' },
+          settings: { modelId: 'gemini-3.5-flash-lite' },
           secret_enc: encAi,
           version: 1,
         },
@@ -242,7 +242,7 @@ describe('IntegrationRegistry resolution, caching, defaults, env overrides & mod
           kind: 'ai',
           provider_id: 'gemini_dev',
           enabled: true,
-          settings: { modelId: 'gemini-2.5-flash' },
+          settings: { modelId: 'gemini-3.5-flash-lite' },
           secret_enc: encAi,
           version: 1,
         },
@@ -462,7 +462,7 @@ describe('connection test probes and email/whatsapp adapters', () => {
     const aiRes = await testProviderConnection(
       'ai',
       'gemini_dev',
-      { modelId: 'gemini-2.5-flash' },
+      { modelId: 'gemini-3.5-flash-lite' },
       { apiKey: 'AIzaSyTest' },
       { dataMode: 'synthetic', fetch: aiFetch.fetch },
     );

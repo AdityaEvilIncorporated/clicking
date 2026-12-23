@@ -113,7 +113,7 @@ describe('scribe pipeline adapter (T-021)', () => {
       {
         AI_MODE: 'vertex_mumbai',
         GCP_PROJECT_ID: 'test-project',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       },
       {
         getVertexAccessToken: () => Promise.resolve('not-a-real-token'),
