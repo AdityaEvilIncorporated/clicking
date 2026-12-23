@@ -1,0 +1,41 @@
+// Overview page.
+import { requestJson } from './client';
+import type { AdminPlan } from './common';
+
+export interface AdminOverviewResponse {
+  ok: true;
+  kpis: {
+    total_clinics: number;
+    active_clinics: number;
+    mrr_paise: number;
+    pending_requests: number;
+    monthly_cogs_paise: number;
+    cogs_guardrail_paise: number;
+    scribe_live_clinics: number;
+    eval_runs_count: number;
+  };
+  pending_requests: Array<{
+    id: string;
+    clinic_id: string;
+    clinic_name: string;
+    clinic_city: string | null;
+    dock_id: string;
+    note: string | null;
+    status: 'open' | 'approved' | 'declined';
+    created_at: string;
+  }>;
+  quota_alerts: Array<{
+    clinic_id: string;
+    clinic_name: string;
+    dock_id: string;
+    meter_key: string;
+    used: number;
+    limit: number;
+    percent: number;
+  }>;
+  plans: AdminPlan[];
+}
+
+export function getAdminOverview(): Promise<AdminOverviewResponse> {
+  return requestJson('/api/admin/overview', { method: 'GET' });
+}

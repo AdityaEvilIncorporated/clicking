@@ -43,11 +43,7 @@ import {
 import { createDockApi } from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
-import {
-  registerAdminIntegrationsRoutes,
-  type IntegrationRouteVariables,
-} from './admin-integrations-routes';
-import { registerAdminRoutes } from './admin-routes';
+import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { registerConsultRoutes } from './consult-routes';
@@ -444,12 +440,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   });
   registerSettingsRoutes(app);
   registerOwnerRoutes(app);
-  registerAdminRoutes(app, { publishClinicEvent });
-  registerAdminIntegrationsRoutes(app, {
-    registry,
-    getEncryptionKey: (c) => opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
-    getEnv: (c) => buildIntegrationEnv(opts, c.env),
-    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  registerAdminRoutes(app, {
+    publishClinicEvent,
+    integrations: {
+      registry,
+      getEncryptionKey: (c) => opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
+      getEnv: (c) => buildIntegrationEnv(opts, c.env),
+      ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+    },
   });
 
   // 3b. Realtime SSE stream (T-016).
