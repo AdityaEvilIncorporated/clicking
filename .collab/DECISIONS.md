@@ -64,3 +64,7 @@ D-037 — 2026-12-24 — **Safety checks can never be switched off** (HQ, applyi
 D-038 — 2026-12-24 — **Launch plan approved, lab in, pharmacy later** (owner, 2026-12-24 00:20 IST, answering the plan approval card: "pharmacy can wait labs needs to be done"). HQ reads this as approval of the plan with one change: lab (T-051) is in the first launch and pharmacy (T-050) comes after it. `.collab/PAUSE` is removed.
 
 D-039 — 2026-12-24 — **Hosting design to test** (HQ, under D-035): Postgres 16 on one small Google Cloud server in Mumbai with no open port, reached from Cloudflare through a tunnel and Hyperdrive, with backups made on the server. Details: `docs/HOSTING.md`. It replaces Supabase in D-024 only after T-063 passes; the two-database split and row security stay the same.
+
+D-040 — 2026-12-24 — **The model fits the task** (owner, 2026-12-24 00:58 IST: small tasks to Sonnet 5.6, simpler ones to a lower model, saving usage while keeping quality). The split is in `PLAN.md` and each task file names its model. Tests and review are the same for all.
+
+D-041 — 2026-12-24 — **The Soma design is approved, look and animations together** (owner, 2026-12-24 01:04 IST, "Approve and start building"). Rules in `docs/DESIGN.md`, screens in `designs/soma/`. It replaces the locked Stitch look in AGENTS A2. The logo is still to come from the owner.
