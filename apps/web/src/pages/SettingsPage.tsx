@@ -5,10 +5,12 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
 import { fetchMe } from '../lib/auth-client';
 import {
+  changeStaffRole,
   fetchAuditLogs,
   fetchEnabledDocks,
   fetchSettings,
   inviteClinicStaff,
+  removeStaffMember,
   resolveSignatureImgSrc,
   revokeClinicInvite,
   saveSettings,
@@ -20,14 +22,7 @@ import {
 } from '../lib/clinic-api';
 
 export type SettingsTab =
-  | 'letterhead'
-  | 'clinic'
-  | 'doctor'
-  | 'team'
-  | 'consent'
-  | 'docks'
-  | 'audit'
-  | 'privacy';
+  'letterhead' | 'clinic' | 'doctor' | 'team' | 'consent' | 'docks' | 'audit' | 'privacy';
 
 export interface SettingsPageProps {
   initialTab?: SettingsTab;
@@ -145,6 +140,19 @@ export function SettingsPage({
   const [inviteReg, setInviteReg] = useState('');
   const [inviteCouncil, setInviteCouncil] = useState('State Medical Council');
   const [inviting, setInviting] = useState(false);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
+
+  // The staff change waiting for confirmation (T-082)
+  const [staffAction, setStaffAction] = useState<{
+    kind: 'role' | 'remove';
+    member: ClinicMemberDto;
+  } | null>(null);
+  const [newRole, setNewRole] = useState<Role>('receptionist');
+  const [newReg, setNewReg] = useState('');
+  const [newCouncil, setNewCouncil] = useState('');
+  const [newQualifications, setNewQualifications] = useState('');
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const [staffSaving, setStaffSaving] = useState(false);
 
   // Consent card language (strictly one language at a time)
   const [consentLang, setConsentLang] = useState<'en' | 'hi'>('en');
@@ -195,6 +203,7 @@ export function SettingsPage({
     setBottomMarginMm(res.settings.letterhead.bottom_margin_mm);
     setLeftMarginMm(res.settings.letterhead.left_margin_mm ?? 16);
 
+    if (me) setMyUserId(me.user.id);
     if (me?.user.full_name) setDoctorName(me.user.full_name);
     const doc = res.settings.owner_doctor_profile;
     if (doc) {
@@ -385,6 +394,56 @@ export function SettingsPage({
     }
   };
 
+  const openStaffAction = (kind: 'role' | 'remove', member: ClinicMemberDto) => {
+    setNewRole(member.role);
+    setNewReg('');
+    setNewCouncil('');
+    setNewQualifications('');
+    setStaffError(null);
+    setStaffAction({ kind, member });
+  };
+
+  const closeStaffAction = () => {
+    if (!staffSaving) setStaffAction(null);
+  };
+
+  const handleConfirmStaffAction = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!staffAction) return;
+    const { kind, member } = staffAction;
+    setStaffError(null);
+    setStaffSaving(true);
+    try {
+      if (kind === 'remove') {
+        await removeStaffMember(member.id);
+      } else {
+        await changeStaffRole(member.id, {
+          role: newRole,
+          doctor_profile:
+            newRole === 'doctor'
+              ? {
+                  registration_number: newReg.trim(),
+                  council: newCouncil.trim(),
+                  qualifications: newQualifications
+                    .split(',')
+                    .map((q) => q.trim())
+                    .filter(Boolean),
+                  specialty: null,
+                  signature_url: null,
+                }
+              : null,
+        });
+      }
+      setStaffAction(null);
+      await loadAllSettings();
+      showToast(kind === 'remove' ? 'Staff member removed' : 'Role changed');
+    } catch (err) {
+      setStaffError(err instanceof Error ? err.message : 'Could not save this change');
+    } finally {
+      setStaffSaving(false);
+    }
+  };
+
   const handleSwitchConsentLanguage = (lang: 'en' | 'hi') => {
     setConsentLang(lang);
     if (lang === 'hi') {
@@ -394,6 +453,9 @@ export function SettingsPage({
 
   const resolvedSigSrc = resolveSignatureImgSrc(signatureUrl);
   const canEdit = role === 'owner';
+  const activeOwners = members.filter((m) => m.active && m.role === 'owner').length;
+  // The server refuses these too; hiding them saves the owner a dead end.
+  const isLastOwner = (m: ClinicMemberDto) => m.role === 'owner' && activeOwners <= 1;
 
   return (
     <ClinicChrome
@@ -751,7 +813,8 @@ export function SettingsPage({
                   Doctor Profile &amp; Signature
                 </h1>
                 <p className="font-body text-body-sm text-light-on-surface-variant">
-                  Mandatory NMC/IMC registration fields and digital signature printed on prescriptions.
+                  Mandatory NMC/IMC registration fields and digital signature printed on
+                  prescriptions.
                 </p>
               </div>
 
@@ -878,7 +941,31 @@ export function SettingsPage({
                         </td>
                         <td className="py-gutter-sm px-gutter-md capitalize">{m.role}</td>
                         <td className="py-gutter-sm pl-gutter-md">
-                          {m.active ? 'Active' : 'Inactive'}
+                          <div className="flex items-center justify-between gap-gutter-md">
+                            <span>{m.active ? 'Active' : 'Inactive'}</span>
+                            {canEdit && m.active && !isLastOwner(m) ? (
+                              <span className="flex items-center gap-gutter-md">
+                                <button
+                                  type="button"
+                                  aria-label={`Change role for ${m.full_name}`}
+                                  onClick={() => openStaffAction('role', m)}
+                                  className="font-label text-label-sm text-light-primary hover:underline"
+                                >
+                                  Change role
+                                </button>
+                                {m.user_id !== myUserId ? (
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${m.full_name}`}
+                                    onClick={() => openStaffAction('remove', m)}
+                                    className="font-label text-label-sm text-safety-red hover:underline"
+                                  >
+                                    Remove
+                                  </button>
+                                ) : null}
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1056,8 +1143,8 @@ export function SettingsPage({
                     Patient Privacy &amp; Consultation Notice · {clinicName}
                   </h2>
                   <p className="font-body text-body-md text-light-on-surface">
-                    Your doctor may use a clinical documentation assistant during consultation so they
-                    can focus on you instead of typing.
+                    Your doctor may use a clinical documentation assistant during consultation so
+                    they can focus on you instead of typing.
                   </p>
                   <ul className="list-disc pl-5 font-body text-body-sm text-light-on-surface-variant flex flex-col gap-1">
                     <li>Audio is processed transiently and deleted within 5 minutes.</li>
@@ -1075,8 +1162,8 @@ export function SettingsPage({
                     रोगी गोपनीयता एवं परामर्श सूचना · {clinicName}
                   </h2>
                   <p className="text-devanagari-md text-light-on-surface">
-                    आपके डॉक्टर परामर्श के समय टाइप करने के बजाय आप पर ध्यान देने के लिए क्लिनिकल
-                    सहायक का उपयोग कर सकते हैं।
+                    आपके डॉक्टर परामर्श के समय टाइप करने के बजाय आप पर ध्यान देने के लिए क्लिनिकल सहायक का
+                    उपयोग कर सकते हैं।
                   </p>
                   <ul className="list-disc pl-5 text-devanagari-sm text-light-on-surface-variant flex flex-col gap-1">
                     <li>ऑडियो अस्थायी रूप से प्रोसेस होता है और 5 मिनट में हटा दिया जाता है।</li>
@@ -1227,8 +1314,8 @@ export function SettingsPage({
                     India Data Residency
                   </span>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Mumbai ({dataRegion}) hosting · Postgres RLS isolation enabled across all patient
-                    records.
+                    Mumbai ({dataRegion}) hosting · Postgres RLS isolation enabled across all
+                    patient records.
                   </p>
                 </div>
                 <div className="border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-1">
@@ -1248,6 +1335,137 @@ export function SettingsPage({
       </div>
 
       <div className="print:hidden">
+        {staffAction ? (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="staff-action-title"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') closeStaffAction();
+            }}
+            className="fixed inset-0 z-40 flex items-center justify-center bg-light-on-surface/20 p-gutter-lg print:hidden"
+          >
+            <form
+              onSubmit={(e) => void handleConfirmStaffAction(e)}
+              className="w-full max-w-md rounded-lg bg-light-surface border border-light-outline-variant p-gutter-xl flex flex-col gap-gutter-md"
+            >
+              <h2
+                id="staff-action-title"
+                className="font-headline text-headline-md text-light-on-surface"
+              >
+                {staffAction.kind === 'remove'
+                  ? `Remove ${staffAction.member.full_name}?`
+                  : `Change role for ${staffAction.member.full_name}`}
+              </h2>
+
+              {staffAction.kind === 'remove' ? (
+                <p className="font-body text-body-sm text-light-on-surface-variant">
+                  They lose access to this clinic straight away. Their past work stays in your
+                  records, and you can invite them again later.
+                </p>
+              ) : (
+                <>
+                  <label className="flex flex-col gap-1">
+                    <span className="font-label text-label-sm text-light-on-surface-variant">
+                      New role
+                    </span>
+                    <select
+                      autoFocus
+                      value={newRole}
+                      onChange={(e) => setNewRole(e.target.value as Role)}
+                      className="h-10 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    >
+                      <option value="receptionist">Receptionist</option>
+                      <option value="doctor">Doctor</option>
+                      <option value="nurse">Nurse</option>
+                      <option value="owner">Owner</option>
+                    </select>
+                  </label>
+                  {newRole === 'doctor' && staffAction.member.role !== 'doctor' ? (
+                    <>
+                      {(
+                        [
+                          ['Registration number', newReg, setNewReg],
+                          ['Medical council', newCouncil, setNewCouncil],
+                          [
+                            'Qualifications (separate with commas)',
+                            newQualifications,
+                            setNewQualifications,
+                          ],
+                        ] as const
+                      ).map(([label, value, setValue]) => (
+                        <label key={label} className="flex flex-col gap-1">
+                          <span className="font-label text-label-sm text-light-on-surface-variant">
+                            {label}
+                          </span>
+                          <input
+                            required
+                            pattern=".*[^\s,].*"
+                            value={value}
+                            onChange={(e) => setValue(e.target.value)}
+                            className="h-10 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                          />
+                        </label>
+                      ))}
+                    </>
+                  ) : null}
+                  {staffAction.member.role === 'doctor' && newRole !== 'doctor' ? (
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      This clears their doctor registration details. You will need to enter them
+                      again to make them a doctor later.
+                    </p>
+                  ) : null}
+                  {staffAction.member.user_id === myUserId && newRole !== 'owner' ? (
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      You will no longer be able to manage staff or clinic settings.
+                    </p>
+                  ) : null}
+                </>
+              )}
+
+              {staffError ? (
+                <p
+                  role="alert"
+                  className="rounded border border-safety-red/30 bg-safety-red-bg text-on-safety-red-bg px-gutter-md py-gutter-sm font-body text-body-sm"
+                >
+                  {staffError}
+                </p>
+              ) : null}
+
+              <div className="flex justify-end gap-gutter-sm">
+                <button
+                  type="button"
+                  autoFocus={staffAction.kind === 'remove'}
+                  disabled={staffSaving}
+                  onClick={closeStaffAction}
+                  className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    staffSaving ||
+                    (staffAction.kind === 'role' && newRole === staffAction.member.role)
+                  }
+                  className={cn(
+                    'min-h-[44px] px-gutter-md rounded font-label text-label-sm disabled:opacity-60',
+                    staffAction.kind === 'remove'
+                      ? 'border border-safety-red text-safety-red'
+                      : 'bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover',
+                  )}
+                >
+                  {staffSaving
+                    ? 'Saving...'
+                    : staffAction.kind === 'remove'
+                      ? 'Remove from clinic'
+                      : 'Change role'}
+                </button>
+              </div>
+            </form>
+          </div>
+        ) : null}
+
         <ClinicalToast
           visible={toastMsg !== null}
           message={toastMsg ?? ''}

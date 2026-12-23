@@ -3,7 +3,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { AUDIO_ROOT, parseAudioKey } from '../api/keys';
 import { ABANDONED_MS, sweepExpiredSessions } from '../ui/capture/expiry';
 import { openChunkBuffer, type ChunkBuffer } from '../ui/capture/buffer';
-import { createCaptureController, FINISH_UPLOAD_WINDOW_MS, type CaptureController, type ControllerDeps } from '../ui/capture/controller';
+import {
+  createCaptureController,
+  FINISH_UPLOAD_WINDOW_MS,
+  type CaptureController,
+  type ControllerDeps,
+} from '../ui/capture/controller';
 import type { RecorderLike } from '../ui/capture/recorder';
 import { createFetchTransport, type ScribeTransport } from '../ui/capture/transport';
 import type { SpeechMonitor } from '../ui/capture/vad';
@@ -39,13 +44,15 @@ function fakeRecorderFactory() {
   };
 }
 
-const fakeStream = () => ({ getTracks: () => [{ stop: () => undefined }] }) as unknown as MediaStream;
+const fakeStream = () =>
+  ({ getTracks: () => [{ stop: () => undefined }] }) as unknown as MediaStream;
 
 /** Fetch transport into the real dock API (memory storage + repo), with an offline switch. */
 function wire(h: Harness) {
   const net = { online: true };
   const transport = createFetchTransport({
-    fetch: async (url, init) => (net.online ? h.app.request(url, init) : Promise.reject(new TypeError("Failed to fetch"))),
+    fetch: async (url, init) =>
+      net.online ? h.app.request(url, init) : Promise.reject(new TypeError('Failed to fetch')),
   });
   return { transport, net };
 }
@@ -117,7 +124,12 @@ describe('capture controller (fake mic, real API in memory)', () => {
       stop: () => Promise.resolve(),
     };
     const { h, make } = await setup({
-      loadDetector: () => Promise.resolve({ process: () => Promise.resolve(0), reset: () => undefined, release: () => Promise.resolve() }),
+      loadDetector: () =>
+        Promise.resolve({
+          process: () => Promise.resolve(0),
+          reset: () => undefined,
+          release: () => Promise.resolve(),
+        }),
       startMonitor: () => Promise.resolve(monitor),
     });
     const c = make();
@@ -147,7 +159,8 @@ describe('capture controller (fake mic, real API in memory)', () => {
 
   it('handles mic denied, no mic and unsupported browsers', async () => {
     const denied = (await setup()).make({
-      getUserMedia: () => Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })),
+      getUserMedia: () =>
+        Promise.reject(Object.assign(new Error('x'), { name: 'NotAllowedError' })),
     });
     await denied.start();
     expect(denied.getState()).toMatchObject({ phase: 'fallback', fallback: 'mic_denied' });
@@ -230,7 +243,10 @@ describe('capture controller (fake mic, real API in memory)', () => {
     const sid = ids();
     await buffer.createSession({ sessionId: sid, encounterId: ENC_A, now: 0 });
     await buffer.putChunk(sid, 0, new Uint8Array([1, 2, 3]), 0);
-    await buffer.updateSession(sid, { status: 'finished', finishedAt: Date.now() - FINISH_UPLOAD_WINDOW_MS - 1 });
+    await buffer.updateSession(sid, {
+      status: 'finished',
+      finishedAt: Date.now() - FINISH_UPLOAD_WINDOW_MS - 1,
+    });
     await make().restore();
     expect(await buffer.listSessions()).toEqual([]);
     expect(h.store.audit).toEqual([]); // nothing reached the server, nothing to wipe there
@@ -239,7 +255,11 @@ describe('capture controller (fake mic, real API in memory)', () => {
   it('on load, wipes an unfinished session with no activity for 10 min (abandoned tab)', async () => {
     const { buffer, make } = await setup();
     const sid = ids();
-    await buffer.createSession({ sessionId: sid, encounterId: ENC_A, now: Date.now() - ABANDONED_MS - 1 });
+    await buffer.createSession({
+      sessionId: sid,
+      encounterId: ENC_A,
+      now: Date.now() - ABANDONED_MS - 1,
+    });
     await buffer.putChunk(sid, 0, new Uint8Array([1, 2, 3]), 0);
     const c = make();
     await c.restore();
@@ -251,7 +271,11 @@ describe('capture controller (fake mic, real API in memory)', () => {
     const { buffer, transport } = await setup();
     const old = ids();
     const live = ids();
-    await buffer.createSession({ sessionId: old, encounterId: ENC_B, now: Date.now() - ABANDONED_MS - 1 });
+    await buffer.createSession({
+      sessionId: old,
+      encounterId: ENC_B,
+      now: Date.now() - ABANDONED_MS - 1,
+    });
     await buffer.createSession({ sessionId: live, encounterId: ENC_B, now: Date.now() });
     const kept = await sweepExpiredSessions({ buffer, transport, now: Date.now() });
     expect(kept.map((k) => k.sessionId)).toEqual([live]);
@@ -264,7 +288,9 @@ describe('capture controller (fake mic, real API in memory)', () => {
     await c.start();
     await wait(CHUNK_MS * 2);
     await c.pause();
-    await until(async () => (await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'alive'));
+    await until(async () =>
+      (await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'alive'),
+    );
     await c.finish();
     expect(c.getState().phase).toBe('done');
     expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
@@ -284,6 +310,48 @@ describe('capture controller (fake mic, real API in memory)', () => {
     expect(await buffer.listSessions()).toEqual([]);
   });
 
+  it.each([
+    ['while recording', false],
+    ['while paused (keepalive)', true],
+  ])('stops, clears both copies and says why when consent is withdrawn %s', async (_n, paused) => {
+    const { h, buffer, make } = await setup();
+    const c = make({ keepaliveMs: 15 });
+    await c.start();
+    await until(async () => (await h.storage.list(AUDIO_ROOT)).length >= 1);
+    if (paused) await c.pause();
+    h.consent(false);
+    await until(() => c.getState().phase === 'fallback');
+    expect(c.getState().fallback).toBe('consent_required');
+    expect(await buffer.listSessions()).toEqual([]);
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
+    expect(h.store.audit.map((a) => a.metadata.reason)).toEqual(['consent_withdrawn']);
+  });
+
+  it('shows the refusal when it only comes at Finish', async () => {
+    const { h, buffer, make } = await setup();
+    const c = make({ chunkMs: 60_000 });
+    await c.start();
+    h.gate.live = false;
+    await c.finish();
+    expect(c.getState()).toMatchObject({ phase: 'fallback', fallback: 'scribe_not_live' });
+    expect(await buffer.listSessions()).toEqual([]);
+  });
+
+  it('retries Finish when the server can not read the scribe gate for a moment', async () => {
+    const { h, make } = await setup();
+    const c = make({
+      sleep: () => {
+        h.gate.live = true;
+        return Promise.resolve();
+      },
+    });
+    await c.start();
+    await until(async () => (await h.storage.list(AUDIO_ROOT)).length >= 1);
+    h.gate.live = 'down';
+    await c.finish();
+    expect(c.getState().phase).toBe('done');
+  });
+
   it('Discard clears the buffer and the server copy at once', async () => {
     const { h, buffer, make } = await setup();
     const c = make();
@@ -294,7 +362,9 @@ describe('capture controller (fake mic, real API in memory)', () => {
     expect(c.getState().phase).toBe('idle');
     expect(await buffer.listSessions()).toEqual([]);
     expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
-    expect(h.store.audit.map((a) => [a.clinicId, a.metadata.reason])).toEqual([[CLINIC_A, 'discarded']]);
+    expect(h.store.audit.map((a) => [a.clinicId, a.metadata.reason])).toEqual([
+      [CLINIC_A, 'discarded'],
+    ]);
   });
 
   it('keeps recording when the tab is hidden and saves the audio so far at once', async () => {

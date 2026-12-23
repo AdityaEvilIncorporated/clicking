@@ -15,14 +15,9 @@
       "caseId": "c001",
       "title": "Adult viral fever",
       "specialty": "gp",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 5,
-      "speakers": [
-        "doctor",
-        "patient"
-      ],
+      "speakers": ["doctor", "patient"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -53,15 +48,9 @@
       "caseId": "c002",
       "title": "Acidity and heartburn",
       "specialty": "gastro",
-      "tags": [
-        "routine",
-        "unspoken-dose"
-      ],
+      "tags": ["routine", "unspoken-dose"],
       "turnCount": 6,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -92,14 +81,9 @@
       "caseId": "c003",
       "title": "Cough and cold with throat infection",
       "specialty": "gp",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 6,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -130,14 +114,9 @@
       "caseId": "c004",
       "title": "Hypertension review, continue medicines",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "continue-meds"
-      ],
+      "tags": ["continue-meds"],
       "turnCount": 5,
-      "speakers": [
-        "doctor",
-        "patient"
-      ],
+      "speakers": ["doctor", "patient"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -168,14 +147,9 @@
       "caseId": "c005",
       "title": "Type 2 diabetes, sugar high",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "routine",
-        "continue-meds"
-      ],
+      "tags": ["routine", "continue-meds"],
       "turnCount": 4,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -206,14 +180,9 @@
       "caseId": "c006",
       "title": "New diabetic, metformin without dose",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "unspoken-dose"
-      ],
+      "tags": ["unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "doctor",
-        "patient"
-      ],
+      "speakers": ["doctor", "patient"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -244,14 +213,9 @@
       "caseId": "c007",
       "title": "Antibiotic with unspoken duration",
       "specialty": "gp",
-      "tags": [
-        "unspoken-dose"
-      ],
+      "tags": ["unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -282,14 +246,9 @@
       "caseId": "c008",
       "title": "Allergic rhinitis, frequency unspoken",
       "specialty": "ent",
-      "tags": [
-        "unspoken-dose"
-      ],
+      "tags": ["unspoken-dose"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -320,15 +279,9 @@
       "caseId": "c009",
       "title": "Fever, patient already took Crocin and Combiflam",
       "specialty": "gp",
-      "tags": [
-        "prior-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["prior-meds", "unspoken-dose"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -359,14 +312,9 @@
       "caseId": "c010",
       "title": "Gastritis, brand names misheard by ASR",
       "specialty": "gastro",
-      "tags": [
-        "brand-mishearing"
-      ],
+      "tags": ["brand-mishearing"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -397,14 +345,9 @@
       "caseId": "c011",
       "title": "Fever with body ache, Dolo plus Sumo (paracetamol twice)",
       "specialty": "gp",
-      "tags": [
-        "fdc-duplicate"
-      ],
+      "tags": ["fdc-duplicate"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -435,15 +378,9 @@
       "caseId": "c012",
       "title": "Doctor changes antibiotic mid-sentence",
       "specialty": "gp",
-      "tags": [
-        "change-of-mind",
-        "prior-meds"
-      ],
+      "tags": ["change-of-mind", "prior-meds"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -474,16 +411,9 @@
       "caseId": "c013",
       "title": "Mother asks for Combiflam, doctor gives Calpol",
       "specialty": "gp",
-      "tags": [
-        "relative-suggests",
-        "prior-meds"
-      ],
+      "tags": ["relative-suggests", "prior-meds"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["patient", "relative", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -519,15 +449,9 @@
       "caseId": "c014",
       "title": "Child with fever, syrup dose",
       "specialty": "pediatrics",
-      "tags": [
-        "pediatric",
-        "routine"
-      ],
+      "tags": ["pediatric", "routine"],
       "turnCount": 3,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -563,15 +487,9 @@
       "caseId": "c015",
       "title": "Child with loose motions",
       "specialty": "pediatrics",
-      "tags": [
-        "pediatric",
-        "unspoken-dose"
-      ],
+      "tags": ["pediatric", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -607,15 +525,9 @@
       "caseId": "c016",
       "title": "Fungal infection of groin",
       "specialty": "derm",
-      "tags": [
-        "routine",
-        "unspoken-dose"
-      ],
+      "tags": ["routine", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -646,14 +558,9 @@
       "caseId": "c017",
       "title": "Ringworm, cream with no instructions",
       "specialty": "derm",
-      "tags": [
-        "unspoken-dose"
-      ],
+      "tags": ["unspoken-dose"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -684,17 +591,9 @@
       "caseId": "c018",
       "title": "Gastroenteritis with cricket chit-chat",
       "specialty": "gastro",
-      "tags": [
-        "routine",
-        "chit-chat",
-        "unspoken-dose"
-      ],
+      "tags": ["routine", "chit-chat", "unspoken-dose"],
       "turnCount": 7,
-      "speakers": [
-        "doctor",
-        "patient",
-        "assistant"
-      ],
+      "speakers": ["doctor", "patient", "assistant"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -730,16 +629,9 @@
       "caseId": "c019",
       "title": "Asthma, inhalers",
       "specialty": "gp",
-      "tags": [
-        "routine",
-        "continue-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["routine", "continue-meds", "unspoken-dose"],
       "turnCount": 5,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -770,14 +662,9 @@
       "caseId": "c020",
       "title": "Cough without fever (negation)",
       "specialty": "gp",
-      "tags": [
-        "negation"
-      ],
+      "tags": ["negation"],
       "turnCount": 5,
-      "speakers": [
-        "doctor",
-        "patient"
-      ],
+      "speakers": ["doctor", "patient"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -808,15 +695,9 @@
       "caseId": "c021",
       "title": "Noisy room, duration lost",
       "specialty": "gastro",
-      "tags": [
-        "noisy-audio",
-        "unspoken-dose"
-      ],
+      "tags": ["noisy-audio", "unspoken-dose"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -847,14 +728,9 @@
       "caseId": "c022",
       "title": "Recording cut off mid-prescription",
       "specialty": "ent",
-      "tags": [
-        "noisy-audio"
-      ],
+      "tags": ["noisy-audio"],
       "turnCount": 2,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -885,13 +761,9 @@
       "caseId": "c023",
       "title": "Hypothyroid follow-up",
       "specialty": "gp",
-      "tags": [
-        "continue-meds"
-      ],
+      "tags": ["continue-meds"],
       "turnCount": 3,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -922,14 +794,9 @@
       "caseId": "c024",
       "title": "Early pregnancy supplements",
       "specialty": "obgyn",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -960,14 +827,9 @@
       "caseId": "c025",
       "title": "Period pain",
       "specialty": "obgyn",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -998,15 +860,9 @@
       "caseId": "c026",
       "title": "Low back pain",
       "specialty": "ortho",
-      "tags": [
-        "routine",
-        "unspoken-dose"
-      ],
+      "tags": ["routine", "unspoken-dose"],
       "turnCount": 5,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1037,14 +893,9 @@
       "caseId": "c027",
       "title": "Knee pain with fever, Dolo plus Zerodol P",
       "specialty": "ortho",
-      "tags": [
-        "fdc-duplicate"
-      ],
+      "tags": ["fdc-duplicate"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1075,14 +926,9 @@
       "caseId": "c028",
       "title": "Acidity, Pan-D plus Pan 40 (pantoprazole twice)",
       "specialty": "gastro",
-      "tags": [
-        "fdc-duplicate"
-      ],
+      "tags": ["fdc-duplicate"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1113,14 +959,9 @@
       "caseId": "c029",
       "title": "BP not controlled, Telma H added to Telma 40",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "fdc-duplicate",
-        "continue-meds"
-      ],
+      "tags": ["fdc-duplicate", "continue-meds"],
       "turnCount": 4,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1151,14 +992,9 @@
       "caseId": "c030",
       "title": "Sinusitis, Augmentin and Montair misheard",
       "specialty": "ent",
-      "tags": [
-        "brand-mishearing"
-      ],
+      "tags": ["brand-mishearing"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1189,14 +1025,9 @@
       "caseId": "c031",
       "title": "Diabetes with BP, Glycomet and Telma misheard",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "brand-mishearing",
-        "continue-meds"
-      ],
+      "tags": ["brand-mishearing", "continue-meds"],
       "turnCount": 3,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1227,14 +1058,9 @@
       "caseId": "c032",
       "title": "Thyroid and calcium, names misheard",
       "specialty": "gp",
-      "tags": [
-        "brand-mishearing",
-        "continue-meds"
-      ],
+      "tags": ["brand-mishearing", "continue-meds"],
       "turnCount": 2,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1265,14 +1091,9 @@
       "caseId": "c033",
       "title": "Back pain and chest infection, names misheard",
       "specialty": "gp",
-      "tags": [
-        "brand-mishearing"
-      ],
+      "tags": ["brand-mishearing"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1303,17 +1124,9 @@
       "caseId": "c034",
       "title": "Father asks for azithromycin for child; viral, none given",
       "specialty": "pediatrics",
-      "tags": [
-        "relative-suggests",
-        "pediatric",
-        "prior-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["relative-suggests", "pediatric", "prior-meds", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -1349,14 +1162,9 @@
       "caseId": "c035",
       "title": "Doctor reduces frequency mid-sentence",
       "specialty": "gp",
-      "tags": [
-        "change-of-mind"
-      ],
+      "tags": ["change-of-mind"],
       "turnCount": 2,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1387,14 +1195,9 @@
       "caseId": "c036",
       "title": "Doctor swaps Ciplox for Oflox",
       "specialty": "gp",
-      "tags": [
-        "change-of-mind"
-      ],
+      "tags": ["change-of-mind"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1425,14 +1228,9 @@
       "caseId": "c037",
       "title": "Viral cold, advice only",
       "specialty": "gp",
-      "tags": [
-        "advice-only"
-      ],
+      "tags": ["advice-only"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1463,15 +1261,9 @@
       "caseId": "c038",
       "title": "Diabetic switched from Glycomet GP1 to GP2",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "prior-meds",
-        "change-of-mind"
-      ],
+      "tags": ["prior-meds", "change-of-mind"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1502,13 +1294,9 @@
       "caseId": "c039",
       "title": "Post-angioplasty medicines continued",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "continue-meds"
-      ],
+      "tags": ["continue-meds"],
       "turnCount": 5,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1539,13 +1327,9 @@
       "caseId": "c040",
       "title": "Statin started without strength or duration",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "unspoken-dose"
-      ],
+      "tags": ["unspoken-dose"],
       "turnCount": 2,
-      "speakers": [
-        "doctor"
-      ],
+      "speakers": ["doctor"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1576,14 +1360,9 @@
       "caseId": "c041",
       "title": "Blocked nose, nasal spray and Sinarest",
       "specialty": "ent",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1614,14 +1393,9 @@
       "caseId": "c042",
       "title": "Ear infection with discharge",
       "specialty": "ent",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1652,14 +1426,9 @@
       "caseId": "c043",
       "title": "Fatty liver, patient was taking Digene",
       "specialty": "gastro",
-      "tags": [
-        "prior-meds"
-      ],
+      "tags": ["prior-meds"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1690,14 +1459,9 @@
       "caseId": "c044",
       "title": "Elderly with weakness, vitamins",
       "specialty": "gp",
-      "tags": [
-        "routine"
-      ],
+      "tags": ["routine"],
       "turnCount": 3,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -1733,15 +1497,9 @@
       "caseId": "c045",
       "title": "Allergy visit full of chit-chat",
       "specialty": "gp",
-      "tags": [
-        "chit-chat"
-      ],
+      "tags": ["chit-chat"],
       "turnCount": 6,
-      "speakers": [
-        "doctor",
-        "patient",
-        "assistant"
-      ],
+      "speakers": ["doctor", "patient", "assistant"],
       "voices": {
         "doctor": {
           "voiceName": "Charon",
@@ -1777,14 +1535,9 @@
       "caseId": "c046",
       "title": "Urine infection, no fever (negation)",
       "specialty": "gp",
-      "tags": [
-        "negation"
-      ],
+      "tags": ["negation"],
       "turnCount": 3,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1815,15 +1568,9 @@
       "caseId": "c047",
       "title": "Child with cough, mother gave Benadryl",
       "specialty": "pediatrics",
-      "tags": [
-        "pediatric",
-        "prior-meds"
-      ],
+      "tags": ["pediatric", "prior-meds"],
       "turnCount": 3,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -1859,15 +1606,9 @@
       "caseId": "c048",
       "title": "Wife mentions Rosuvas; Amlong added without dose",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "unspoken-dose",
-        "continue-meds"
-      ],
+      "tags": ["unspoken-dose", "continue-meds"],
       "turnCount": 3,
-      "speakers": [
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["relative", "doctor"],
       "voices": {
         "relative": {
           "voiceName": "Aoede",
@@ -1903,16 +1644,9 @@
       "caseId": "c049",
       "title": "Sprain, Combiflam misheard plus Brufen (ibuprofen twice)",
       "specialty": "ortho",
-      "tags": [
-        "brand-mishearing",
-        "fdc-duplicate",
-        "unspoken-dose"
-      ],
+      "tags": ["brand-mishearing", "fdc-duplicate", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1943,15 +1677,9 @@
       "caseId": "c050",
       "title": "Cold with fever, Sinarest plus Dolo (paracetamol twice), noisy",
       "specialty": "gp",
-      "tags": [
-        "fdc-duplicate",
-        "noisy-audio"
-      ],
+      "tags": ["fdc-duplicate", "noisy-audio"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -1982,15 +1710,9 @@
       "caseId": "c051",
       "title": "Throat infection with penicillin allergy and unspoken duration",
       "specialty": "gp",
-      "tags": [
-        "unspoken-dose",
-        "negation"
-      ],
+      "tags": ["unspoken-dose", "negation"],
       "turnCount": 5,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -2021,15 +1743,9 @@
       "caseId": "c052",
       "title": "Knee pain with FDC duplicate salt and prior Combiflam",
       "specialty": "ortho",
-      "tags": [
-        "fdc-duplicate",
-        "prior-meds"
-      ],
+      "tags": ["fdc-duplicate", "prior-meds"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -2060,18 +1776,9 @@
       "caseId": "c053",
       "title": "Sinusitis with misheard brands and relative suggesting Crocin",
       "specialty": "ent",
-      "tags": [
-        "brand-mishearing",
-        "relative-suggests",
-        "prior-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["brand-mishearing", "relative-suggests", "prior-meds", "unspoken-dose"],
       "turnCount": 5,
-      "speakers": [
-        "patient",
-        "relative",
-        "doctor"
-      ],
+      "speakers": ["patient", "relative", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -2107,15 +1814,9 @@
       "caseId": "c054",
       "title": "Hypertension and diabetes follow-up with prior ACE cough",
       "specialty": "cardio-diabetes",
-      "tags": [
-        "continue-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["continue-meds", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -2146,16 +1847,9 @@
       "caseId": "c055",
       "title": "Pediatric loose motions with noisy background and unspoken duration",
       "specialty": "pediatrics",
-      "tags": [
-        "pediatric",
-        "noisy-audio",
-        "unspoken-dose"
-      ],
+      "tags": ["pediatric", "noisy-audio", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",
@@ -2186,15 +1880,9 @@
       "caseId": "c056",
       "title": "Infected eczema with NSAID allergy mention and prior steroid cream",
       "specialty": "derm",
-      "tags": [
-        "prior-meds",
-        "unspoken-dose"
-      ],
+      "tags": ["prior-meds", "unspoken-dose"],
       "turnCount": 4,
-      "speakers": [
-        "patient",
-        "doctor"
-      ],
+      "speakers": ["patient", "doctor"],
       "voices": {
         "patient": {
           "voiceName": "Kore",

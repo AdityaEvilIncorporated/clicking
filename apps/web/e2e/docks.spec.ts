@@ -6,7 +6,9 @@ import { expect, test } from '@playwright/test';
 
 const isPageChunk = (url: string) => url.includes('HelloDockPage');
 
-test('hello-dock route is locked and its page chunk not downloaded without the dock', async ({ page }) => {
+test('hello-dock route is locked and its page chunk not downloaded without the dock', async ({
+  page,
+}) => {
   const requested: string[] = [];
   page.on('request', (r) => requested.push(r.url()));
   await page.goto('/hello-dock');

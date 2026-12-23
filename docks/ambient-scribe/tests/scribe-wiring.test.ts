@@ -43,13 +43,15 @@ const SAMPLE_DRUGS: MasterDrug[] = [
   },
 ];
 
-function makeStationApp(opts: {
-  storage?: ReturnType<typeof createMemoryStorage> | null;
-  resolveAiProvider?: () => Promise<DockAiProvider>;
-  drugs?: MasterDrug[];
-  allergies?: string[];
-  formulary?: string[];
-} = {}) {
+function makeStationApp(
+  opts: {
+    storage?: ReturnType<typeof createMemoryStorage> | null;
+    resolveAiProvider?: () => Promise<DockAiProvider>;
+    drugs?: MasterDrug[];
+    allergies?: string[];
+    formulary?: string[];
+  } = {},
+) {
   const storage = opts.storage === undefined ? createMemoryStorage() : opts.storage;
   const store = createMemoryScribeStore({
     drugs: opts.drugs ?? SAMPLE_DRUGS,
@@ -69,15 +71,18 @@ function makeStationApp(opts: {
     },
     formulary: opts.formulary ?? ['Dolo 650', 'Augmentin 625'],
   });
+  store.consents.set(`${CLINIC_A}/${ENC_A}`, { granted: true, noticeVersion: '2026-12-v1' });
   const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
   const api = createAmbientScribeApi({
     ...defaultDeps,
+    scribeLive: () => Promise.resolve(true),
     repo: () => repo,
   });
 
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: CLINIC_A, userId: USER_A });
+    c.set('role', 'doctor');
     if (opts.storage !== undefined) c.set('storage', storage);
     else c.set('storage', storage);
     if (opts.resolveAiProvider) c.set('resolveAiProvider', opts.resolveAiProvider);
@@ -93,26 +98,33 @@ function makeStationApp(opts: {
 describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () => {
   it('uses Station c.var.storage and fails closed (503) when c.var.storage is null', async () => {
     const nullStorage = makeStationApp({ storage: null });
-    const resNull = await putChunk(
-      { app: nullStorage.app } as Parameters<typeof putChunk>[0],
-      0,
-    );
+    const resNull = await putChunk({ app: nullStorage.app } as Parameters<typeof putChunk>[0], 0);
     expect(resNull.status).toBe(503);
     expect(await resNull.json()).toEqual({ error: 'storage_unavailable' });
 
     const withStorage = makeStationApp();
-    const resOk = await putChunk(
-      { app: withStorage.app } as Parameters<typeof putChunk>[0],
-      0,
-    );
+    const resOk = await putChunk({ app: withStorage.app } as Parameters<typeof putChunk>[0], 0);
     expect(resOk.status).toBe(201);
     expect(await withStorage.storage?.list(AUDIO_ROOT)).toHaveLength(1);
   });
 
   it('completes /finish under AI_MODE=vertex_mumbai with mocked Vertex fetch, returns ScribeDraft, persists ai_draft_rx, and wipes audio', async () => {
     const rxDraft: RxDraft = {
-      chief_complaints: [{ text: 'Fever and sore throat', source_quote: 'Gale mein dard aur bukhar hai', confidence: 0.94 }],
-      diagnosis: [{ text: 'Acute pharyngitis', certainty: 'provisional', source_quote: 'Throat infection lag raha hai', confidence: 0.88 }],
+      chief_complaints: [
+        {
+          text: 'Fever and sore throat',
+          source_quote: 'Gale mein dard aur bukhar hai',
+          confidence: 0.94,
+        },
+      ],
+      diagnosis: [
+        {
+          text: 'Acute pharyngitis',
+          certainty: 'provisional',
+          source_quote: 'Throat infection lag raha hai',
+          confidence: 0.88,
+        },
+      ],
       investigations: [],
       advice: [{ text: 'Warm salt water gargles', source_quote: 'Garam paani se garare kijiye' }],
       prior_meds_mentioned_not_prescribed: [],
@@ -134,7 +146,8 @@ describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () =
     };
 
     const vertexFetch = vi.fn<FetchLike>((input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const url =
+        typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       expect(url).toContain('asia-south1-aiplatform.googleapis.com');
       const bodyText = typeof init?.body === 'string' ? init.body : '';
       const isExtract = bodyText.includes('responseJsonSchema');
@@ -177,9 +190,13 @@ describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () =
     expect(ScribeDraftSchema.safeParse(body.draft).success).toBe(true);
     expect(body.draft.provider).toBe('vertex:gemini-2.5-flash');
     expect(body.draft.rx.medications[0]?.brand).toBe('Augmentin 625');
-    expect(body.draft.rx.medications[0]?.generic_salt).toBe('Amoxicillin 500 mg + Clavulanic Acid 125 mg');
+    expect(body.draft.rx.medications[0]?.generic_salt).toBe(
+      'Amoxicillin 500 mg + Clavulanic Acid 125 mg',
+    );
     // Penicillin allergy from patient context triggers deterministic ALLERGY block alert.
-    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(true);
+    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(
+      true,
+    );
     expect(body.draft.approvable_as_is).toBe(false);
 
     // Persisted as version 1 ai_draft_rx when absent, and audio wiped immediately.

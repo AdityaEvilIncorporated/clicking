@@ -1,9 +1,5 @@
 import type { PaymentMethod, LineItemInput } from '../api/schemas';
-import type {
-  BillingPatientOptionDto,
-  BillingReceiptDto,
-  BillingSummaryDto,
-} from './types';
+import type { BillingPatientOptionDto, BillingReceiptDto, BillingSummaryDto } from './types';
 
 const BASE = '/api/d/billing';
 

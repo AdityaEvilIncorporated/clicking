@@ -1,7 +1,14 @@
 import { prerender } from 'react-dom/static';
 import { describe, expect, it, vi } from 'vitest';
 import { baseManifest } from '../test-fixtures';
-import { defineDockUi, DockProvider, DockRoute, DockSlot, sidebarItems, type DockLoader } from './index';
+import {
+  defineDockUi,
+  DockProvider,
+  DockRoute,
+  DockSlot,
+  sidebarItems,
+  type DockLoader,
+} from './index';
 
 async function html(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -26,7 +33,12 @@ describe('dock UI (port 2)', () => {
   it('a disabled dock shows its lock card and never calls the page loader', async () => {
     const { ui, page } = makeUi();
     const out = await html(
-      <DockProvider docks={[ui]} enabled={[]} onRequestDock={() => undefined} requested={['demo-dock']}>
+      <DockProvider
+        docks={[ui]}
+        enabled={[]}
+        onRequestDock={() => undefined}
+        requested={['demo-dock']}
+      >
         <DockRoute path="/demo-dock" />
       </DockProvider>,
     );
@@ -114,8 +126,18 @@ describe('dock UI (port 2)', () => {
 
   it('defineDockUi rejects routes or slots missing from the manifest', () => {
     const { ui } = makeUi();
-    expect(() => defineDockUi(baseManifest, { ...ui, routes: { ...ui.routes, '/demo-dock/x': ui.routes['/demo-dock'] as DockLoader } })).toThrow(/not in the manifest/);
+    expect(() =>
+      defineDockUi(baseManifest, {
+        ...ui,
+        routes: { ...ui.routes, '/demo-dock/x': ui.routes['/demo-dock'] as DockLoader },
+      }),
+    ).toThrow(/not in the manifest/);
     expect(() => defineDockUi(baseManifest, { ...ui, routes: {} })).toThrow(/has no page/);
-    expect(() => defineDockUi(baseManifest, { ...ui, slots: { 'other.slot': ui.routes['/demo-dock'] as DockLoader } })).toThrow(/slot/);
+    expect(() =>
+      defineDockUi(baseManifest, {
+        ...ui,
+        slots: { 'other.slot': ui.routes['/demo-dock'] as DockLoader },
+      }),
+    ).toThrow(/slot/);
   });
 });

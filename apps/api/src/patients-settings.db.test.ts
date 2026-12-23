@@ -107,9 +107,24 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
     expect(listA.body.patients.some((p: { id: string }) => p.id === w.a.patientId)).toBe(true);
     expect(listA.body.patients.some((p: { id: string }) => p.id === w.b.patientId)).toBe(false);
 
+    // Search text goes in the body; the search stays inside the clinic and matches name or phone
+    const sample = listA.body.patients[0] as { id: string; full_name: string; phone: string };
+    for (const q of [sample.full_name.toUpperCase(), sample.phone]) {
+      const found = await ownerA.call('/api/patients/search', { body: { q } });
+      expect(found.status).toBe(200);
+      expect(found.body.patients.map((p: { id: string }) => p.id)).toContain(sample.id);
+      const other = await ownerB.call('/api/patients/search', { body: { q } });
+      expect(other.body.patients.map((p: { id: string }) => p.id)).not.toContain(sample.id);
+    }
+    const none = await ownerA.call('/api/patients/search', { body: { q: 'zz-no-such-patient' } });
+    expect(none.body.patients).toEqual([]);
+    expect((await ownerA.call('/api/patients/search', { body: { q: 5 } })).status).toBe(400);
+
     // Clinic A cannot view, queue, export, or delete Clinic B's patient
     expect((await ownerA.call(`/api/patients/${w.b.patientId}`)).status).toBe(404);
-    expect((await ownerA.call(`/api/patients/${w.b.patientId}/queue`, { body: {} })).status).toBe(404);
+    expect((await ownerA.call(`/api/patients/${w.b.patientId}/queue`, { body: {} })).status).toBe(
+      404,
+    );
     expect((await ownerA.call(`/api/patients/${w.b.patientId}/export`)).status).toBe(404);
     expect((await ownerA.call(`/api/patients/${w.b.patientId}`, { method: 'DELETE' })).status).toBe(
       404,

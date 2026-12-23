@@ -41,6 +41,13 @@ export const InvoicePaidPayloadSchema = z.strictObject({
   method: z.enum(['cash', 'upi', 'card', 'other']),
 });
 
+/** One lab order. The same ids for every lab event; test names and values never travel here. */
+export const LabOrderPayloadSchema = z.strictObject({
+  order_id: UuidSchema,
+  patient_id: UuidSchema,
+  encounter_id: UuidSchema.nullable(),
+});
+
 export const EncounterCreatedEventSchema = z.strictObject({
   ...envelope,
   type: z.literal('encounter.created'),
@@ -56,13 +63,39 @@ export const InvoicePaidEventSchema = z.strictObject({
   type: z.literal('invoice.paid'),
   payload: InvoicePaidPayloadSchema,
 });
+export const LabOrderedEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('lab.ordered'),
+  payload: LabOrderPayloadSchema,
+});
+export const LabResultedEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('lab.resulted'),
+  payload: LabOrderPayloadSchema,
+});
+export const LabSharedEventSchema = z.strictObject({
+  ...envelope,
+  type: z.literal('lab.shared'),
+  payload: LabOrderPayloadSchema,
+});
 
 export const OutboxEventSchema = z.discriminatedUnion('type', [
   EncounterCreatedEventSchema,
   RxApprovedEventSchema,
   InvoicePaidEventSchema,
+  LabOrderedEventSchema,
+  LabResultedEventSchema,
+  LabSharedEventSchema,
 ]);
 export type OutboxEvent = z.infer<typeof OutboxEventSchema>;
 
-export const EventTypeSchema = z.enum(['encounter.created', 'rx.approved', 'invoice.paid']);
+/** Must match the CHECK on event_outbox.type (patient migration 0017). */
+export const EventTypeSchema = z.enum([
+  'encounter.created',
+  'rx.approved',
+  'invoice.paid',
+  'lab.ordered',
+  'lab.resulted',
+  'lab.shared',
+]);
 export type EventType = z.infer<typeof EventTypeSchema>;

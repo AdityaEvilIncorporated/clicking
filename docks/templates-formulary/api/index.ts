@@ -82,7 +82,8 @@ function asFollowUp(value: unknown): TemplateFollowUp | null {
   const obj = value as { after_days?: unknown; condition?: unknown };
   const after_days =
     typeof obj.after_days === 'number' && Number.isInteger(obj.after_days) ? obj.after_days : null;
-  const condition = typeof obj.condition === 'string' && obj.condition.trim() !== '' ? obj.condition : null;
+  const condition =
+    typeof obj.condition === 'string' && obj.condition.trim() !== '' ? obj.condition : null;
   if (after_days === null && condition === null) return null;
   return { after_days, condition };
 }
@@ -325,8 +326,7 @@ export function createTemplatesFormularyApi() {
         const nextDiagnosis = patch.diagnosis ?? current.diagnosis;
         const nextAdvice = patch.advice ?? current.advice;
         const nextMeds = patch.medications ?? current.medications;
-        const nextFollowUp =
-          patch.follow_up !== undefined ? patch.follow_up : current.follow_up;
+        const nextFollowUp = patch.follow_up !== undefined ? patch.follow_up : current.follow_up;
 
         const [row] = await tx.execute<TemplateRow>(sql`
           UPDATE dk_templates_formulary_templates

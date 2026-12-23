@@ -39,7 +39,9 @@ const BASE_INPUT: RxPdfInput = {
   },
   rx: {
     chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
-    diagnosis: [{ text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+    diagnosis: [
+      { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+    ],
     medications: [
       {
         brand: 'Dolo 650',
@@ -177,8 +179,9 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     ]);
 
     await ensurePdfDevanagariFont();
+    const hiDocument = buildRxPdfDocument({ ...BASE_INPUT, language: 'hi' });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
-    const hiBuffer = await renderToBuffer(buildRxPdfDocument({ ...BASE_INPUT, language: 'hi' }) as any);
+    const hiBuffer = await renderToBuffer(hiDocument as any);
     expect(hiBuffer.byteLength).toBeGreaterThan(500);
     expect(hiBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });

@@ -26,7 +26,8 @@ export function encodeBundle(frames: readonly AudioFrame[]): Uint8Array<ArrayBuf
   for (let i = 0; i < sorted.length; i += 1) {
     const f = sorted[i];
     if (!f) continue;
-    if (!Number.isInteger(f.seq) || f.seq < 0 || f.seq > 0xffff) throw new BundleFormatError('bad seq');
+    if (!Number.isInteger(f.seq) || f.seq < 0 || f.seq > 0xffff)
+      throw new BundleFormatError('bad seq');
     if (i > 0 && sorted[i - 1]?.seq === f.seq) throw new BundleFormatError('duplicate seq');
     size += HEADER + f.bytes.byteLength;
   }

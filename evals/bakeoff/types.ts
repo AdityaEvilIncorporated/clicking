@@ -2,12 +2,7 @@ import { z } from 'zod';
 import { RxDraftSchema } from '@clinic-os/schemas';
 import { TurnSchema } from '../src/types';
 
-export const AudioMimeTypeSchema = z.enum([
-  'audio/webm',
-  'audio/ogg',
-  'audio/wav',
-  'audio/mpeg',
-]);
+export const AudioMimeTypeSchema = z.enum(['audio/webm', 'audio/ogg', 'audio/wav', 'audio/mpeg']);
 export type AudioMimeType = z.infer<typeof AudioMimeTypeSchema>;
 
 /**

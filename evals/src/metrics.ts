@@ -130,11 +130,7 @@ export function isVerbatim(quote: string, transcript: readonly Turn[]): boolean 
   return q.length > 0 && transcript.some((t) => normText(t.text).includes(q));
 }
 
-export function scoreCase(
-  gold: GoldCase,
-  raw: unknown,
-  opts: ScoreCaseOptions = {},
-): CaseScore {
+export function scoreCase(gold: GoldCase, raw: unknown, opts: ScoreCaseOptions = {}): CaseScore {
   const expectedFlagsList = (opts.expectedFlags ?? []).map(normText).filter(Boolean);
   const score: CaseScore = {
     caseId: gold.id,

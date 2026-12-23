@@ -8,7 +8,14 @@ import {
   ShieldCheck,
   Upload,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react';
 import { AppBootLoader, ClinicalToast, OfflineHairlineBar, cn } from '@clinic-os/ui';
 import {
   authClient,
@@ -312,7 +319,8 @@ export function AuthOnboardingPage({
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const includeDoctor = !doctorSkipped && doctorName.trim().length > 0 && regNumber.trim().length > 0;
+    const includeDoctor =
+      !doctorSkipped && doctorName.trim().length > 0 && regNumber.trim().length > 0;
 
     setSubmitting(true);
     try {
@@ -369,7 +377,11 @@ export function AuthOnboardingPage({
         </div>
 
         <div className="flex items-center gap-gutter-md">
-          <div className="inline-flex items-center gap-gutter-xs" role="tablist" aria-label="Onboarding steps">
+          <div
+            className="inline-flex items-center gap-gutter-xs"
+            role="tablist"
+            aria-label="Onboarding steps"
+          >
             {(
               [
                 [0, 'OTP Login'],
@@ -427,7 +439,9 @@ export function AuthOnboardingPage({
         <main className="flex-1 flex items-center justify-center p-gutter-xl">
           <section className="w-full max-w-lg bg-light-surface border border-light-outline-variant rounded-xl p-10 flex flex-col gap-gutter-lg shadow-card anim-surface-enter">
             <div>
-              <span className="font-label text-label-sm text-light-primary">Signed in as {me.user.email}</span>
+              <span className="font-label text-label-sm text-light-primary">
+                Signed in as {me.user.email}
+              </span>
               <h1 className="font-headline text-headline-lg text-light-on-surface mt-gutter-xs">
                 Choose a clinic workspace
               </h1>
@@ -446,7 +460,9 @@ export function AuthOnboardingPage({
                       <Building2 className="w-4 h-4" aria-hidden="true" />
                     </div>
                     <div>
-                      <p className="font-label text-label-lg text-light-on-surface">{m.clinic_name}</p>
+                      <p className="font-label text-label-lg text-light-on-surface">
+                        {m.clinic_name}
+                      </p>
                       <p className="font-body text-body-sm text-light-on-surface-variant capitalize">
                         {m.role}
                         {m.city ? ` · ${m.city}` : ''}
@@ -498,7 +514,8 @@ export function AuthOnboardingPage({
                   Calm, 60-second clinic setup.
                 </h1>
                 <p className="font-body text-body-md text-light-on-surface-variant">
-                  Start writing clean prescriptions immediately. Add reception, pharmacy, or lab docks whenever you&apos;re ready.
+                  Start writing clean prescriptions immediately. Add reception, pharmacy, or lab
+                  docks whenever you&apos;re ready.
                 </p>
               </div>
               <p className="font-body text-body-sm text-light-on-surface-variant">
@@ -822,7 +839,9 @@ export function AuthOnboardingPage({
                 <div>
                   <p className="font-label text-label-lg text-light-on-surface">Signature</p>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
-                    {signatureDataUrl ? 'Signature attached' : `${doctorName || 'Doctor'} (Vector ready)`}
+                    {signatureDataUrl
+                      ? 'Signature attached'
+                      : `${doctorName || 'Doctor'} (Vector ready)`}
                   </p>
                 </div>
                 <div className="flex items-center gap-gutter-xs">
@@ -1080,7 +1099,8 @@ export function AuthOnboardingPage({
                         {clinicName || 'Arogya Care Clinic'}
                       </h2>
                       <p className="font-body text-body-sm text-light-on-surface-variant">
-                        {city || 'Bengaluru'} · {formatE164FromDigits(phoneDigits) ?? '+91 98201 44120'}
+                        {city || 'Bengaluru'} ·{' '}
+                        {formatE164FromDigits(phoneDigits) ?? '+91 98201 44120'}
                       </p>
                     </div>
                     <div className="text-right">

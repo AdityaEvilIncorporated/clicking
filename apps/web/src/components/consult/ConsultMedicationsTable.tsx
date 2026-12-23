@@ -124,7 +124,8 @@ function findReviewForMed(
     if (
       orig &&
       (orig.brand ?? '').trim().toLowerCase() === brand &&
-      (orig.generic_salt ?? '').trim().toLowerCase() === (med.generic_salt ?? '').trim().toLowerCase()
+      (orig.generic_salt ?? '').trim().toLowerCase() ===
+        (med.generic_salt ?? '').trim().toLowerCase()
     ) {
       return aiDraft.review[index] ?? null;
     }
@@ -660,7 +661,10 @@ export function ConsultMedicationsTable({
                         className="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums whitespace-nowrap inline-flex items-center gap-1"
                       >
                         <span>{med.frequency}</span>
-                        <ChevronDown className="w-3.5 h-3.5 text-light-outline" aria-hidden="true" />
+                        <ChevronDown
+                          className="w-3.5 h-3.5 text-light-outline"
+                          aria-hidden="true"
+                        />
                       </button>
                     )}
 
@@ -735,7 +739,10 @@ export function ConsultMedicationsTable({
                         className="min-h-[36px] px-gutter-sm rounded hover:bg-light-surface-container font-body text-body-sm text-light-on-surface tabular-nums whitespace-nowrap inline-flex items-center gap-1"
                       >
                         <span>{formatDurationShort(med.duration)}</span>
-                        <ChevronDown className="w-3.5 h-3.5 text-light-outline" aria-hidden="true" />
+                        <ChevronDown
+                          className="w-3.5 h-3.5 text-light-outline"
+                          aria-hidden="true"
+                        />
                       </button>
                     )}
 
@@ -785,7 +792,9 @@ export function ConsultMedicationsTable({
                             className="w-3.5 h-3.5 text-safety-amber shrink-0"
                             aria-hidden="true"
                           />
-                          <span>Copied from previous Rx — tap to confirm dose before approval.</span>
+                          <span>
+                            Copied from previous Rx — tap to confirm dose before approval.
+                          </span>
                         </span>
                         <button
                           type="button"
@@ -808,8 +817,13 @@ export function ConsultMedicationsTable({
                     <td colSpan={5} className="px-gutter-lg py-gutter-sm">
                       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                         <span className="font-body text-body-sm text-on-safety-red-bg flex items-center gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 text-safety-red shrink-0" aria-hidden="true" />
-                          <span>Not grounded in transcript — confirm keeping or remove before approval.</span>
+                          <AlertTriangle
+                            className="w-3.5 h-3.5 text-safety-red shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>
+                            Not grounded in transcript — confirm keeping or remove before approval.
+                          </span>
                         </span>
                         <div className="flex items-center gap-gutter-sm">
                           <button
@@ -870,14 +884,20 @@ export function ConsultMedicationsTable({
                             {isOverridden && !isEditing ? (
                               <div className="flex items-center justify-between gap-gutter-sm text-body-sm text-on-safety-red-bg">
                                 <span className="inline-flex items-center gap-1.5">
-                                  <Check className="w-3.5 h-3.5 text-safety-green" aria-hidden="true" />
+                                  <Check
+                                    className="w-3.5 h-3.5 text-safety-green"
+                                    aria-hidden="true"
+                                  />
                                   <span>Override recorded: {savedReason}</span>
                                 </span>
                                 <div className="flex items-center gap-gutter-sm">
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setOverrideInputs((prev) => ({ ...prev, [key]: savedReason ?? '' }));
+                                      setOverrideInputs((prev) => ({
+                                        ...prev,
+                                        [key]: savedReason ?? '',
+                                      }));
                                       setEditingOverrideKey(key);
                                     }}
                                     className="font-label text-label-sm underline"

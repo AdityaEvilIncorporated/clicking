@@ -13,24 +13,16 @@ test.describe('/ui-kit demo page', () => {
     });
 
     await page.goto('/ui-kit');
-    await expect(
-      page.getByRole('heading', { name: 'States, Motion & Loading Kit' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'States, Motion & Loading Kit' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Active Recording Bar' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Approve Micro-Feedback' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /AI Extracting Skeleton/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Queue & Patients Skeleton' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Offline Hairline Bar' })).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Mini Pharmacy is not active' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mini Pharmacy is not active' })).toBeVisible();
     await expect(page.getByText('No patients waiting')).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Microphone access blocked' }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { name: 'Live Clinic Sidebar Preview' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Microphone access blocked' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Live Clinic Sidebar Preview' })).toBeVisible();
 
     expect(externalCdnRequests).toEqual([]);
   });
@@ -48,9 +40,9 @@ test.describe('/ui-kit demo page', () => {
 
     const afterConsultBox = await consultCard.boundingBox();
     expect(afterConsultBox).not.toBeNull();
-    expect(Math.abs((afterConsultBox?.height ?? 0) - (beforeConsultBox?.height ?? 0))).toBeLessThanOrEqual(
-      1,
-    );
+    expect(
+      Math.abs((afterConsultBox?.height ?? 0) - (beforeConsultBox?.height ?? 0)),
+    ).toBeLessThanOrEqual(1);
 
     const queueCard = page.getByTestId('queue-skeleton-card');
     const beforeQueueBox = await queueCard.boundingBox();
@@ -61,9 +53,9 @@ test.describe('/ui-kit demo page', () => {
 
     const afterQueueBox = await queueCard.boundingBox();
     expect(afterQueueBox).not.toBeNull();
-    expect(Math.abs((afterQueueBox?.height ?? 0) - (beforeQueueBox?.height ?? 0))).toBeLessThanOrEqual(
-      1,
-    );
+    expect(
+      Math.abs((afterQueueBox?.height ?? 0) - (beforeQueueBox?.height ?? 0)),
+    ).toBeLessThanOrEqual(1);
   });
 
   test('respects prefers-reduced-motion: reduce by disabling CSS animations', async ({ page }) => {

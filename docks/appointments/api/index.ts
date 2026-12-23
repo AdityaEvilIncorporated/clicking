@@ -131,7 +131,9 @@ async function emitQueueUpdated(
   const url =
     typeof c.env?.UPSTASH_REDIS_REST_URL === 'string' ? c.env.UPSTASH_REDIS_REST_URL : undefined;
   const token =
-    typeof c.env?.UPSTASH_REDIS_REST_TOKEN === 'string' ? c.env.UPSTASH_REDIS_REST_TOKEN : undefined;
+    typeof c.env?.UPSTASH_REDIS_REST_TOKEN === 'string'
+      ? c.env.UPSTASH_REDIS_REST_TOKEN
+      : undefined;
   if (url && token) {
     const broker = createUpstashRealtime({
       redis: createUpstashRedisFromEnv({
@@ -243,7 +245,13 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         const matchingWindows = activeSlots.filter((w) => w.day_of_week === dow);
         const slotTimesSet = new Map<
           string,
-          { slotDate: string; slotTime: string; durationMins: number; doctorId: string | null; doctorName: string }
+          {
+            slotDate: string;
+            slotTime: string;
+            durationMins: number;
+            doctorId: string | null;
+            doctorName: string;
+          }
         >();
         for (const w of matchingWindows) {
           for (const t of expandTimeWindow(w.start_time, w.end_time, w.slot_duration_mins)) {
@@ -318,7 +326,11 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         const parsed = CreateBookingInputSchema.safeParse(raw);
         if (!parsed.success) {
           return c.json(
-            { ok: false, error: 'invalid_body', field: parsed.error.issues[0]?.path.join('.') ?? '' },
+            {
+              ok: false,
+              error: 'invalid_body',
+              field: parsed.error.issues[0]?.path.join('.') ?? '',
+            },
             400,
           );
         }
@@ -510,7 +522,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         }
         if (!patientId) throw new Error('Failed to resolve patient for appointment check-in');
 
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ctx.clinicId} || ':qr_token'))`);
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${ctx.clinicId} || ':qr_token'))`,
+        );
 
         const [nextTokenRow] = await tx.execute<{ token_number: number }>(sql`
           SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number
@@ -677,9 +691,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           if (!existing) return { kind: 'not_found' as const };
 
           const movesSlot =
-            parsed.data.slotDate !== undefined ||
-            parsed.data.slotTime !== undefined ||
-            hasDoctor;
+            parsed.data.slotDate !== undefined || parsed.data.slotTime !== undefined || hasDoctor;
           const nextStatus = parsed.data.status;
 
           if (
@@ -747,10 +759,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           return c.json({ ok: false, error: 'not_found' }, 404);
         }
         if (result.kind === 'invalid_transition') {
-          return c.json(
-            { ok: false, error: 'invalid_transition', status: result.status },
-            409,
-          );
+          return c.json({ ok: false, error: 'invalid_transition', status: result.status }, 409);
         }
 
         return c.json({ ok: true, booking: serializeBooking(result.row, new Map()) });

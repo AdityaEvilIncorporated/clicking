@@ -4,11 +4,9 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   CHECKIN_COPY,
   formatClinicNameFromCheckinSlug,
-  formatMemberChipLabel,
   isValidMobileInput,
   translateSymptomChip,
   type CheckInClinicMeta,
-  type FamilyMemberChip,
   type IssuedTokenResult,
 } from './format';
 
@@ -33,19 +31,14 @@ export function QrCheckInPage({
   const [unavailable, setUnavailable] = useState(false);
 
   const [phone, setPhone] = useState('');
-  const [members, setMembers] = useState<FamilyMemberChip[]>([]);
-  const [lookupDone, setLookupDone] = useState(false);
-  const [lookingUp, setLookingUp] = useState(false);
-
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
-  const [addingNew, setAddingNew] = useState(false);
   const [fullName, setFullName] = useState('');
   const [ageText, setAgeText] = useState('');
-  const [sex, setSex] = useState<'male' | 'female' | 'other'>('male');
+  const [sex, setSex] = useState<'' | 'male' | 'female' | 'other'>('');
 
   const [symptomChip, setSymptomChip] = useState<string | null>(null);
-  const [consentWhatsapp, setConsentWhatsapp] = useState(true);
-  const [consentAmbient, setConsentAmbient] = useState(true);
+  // Consent boxes start empty: a tick must be the visitor's own act.
+  const [consentWhatsapp, setConsentWhatsapp] = useState(false);
+  const [consentAmbient, setConsentAmbient] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,60 +98,14 @@ export function QrCheckInPage({
     }
   }
 
-  async function runLookup(targetPhone: string) {
-    if (!isValidMobileInput(targetPhone)) {
-      setError(copy.invalidPhoneError);
-      return;
-    }
-    setError(null);
-    setLookingUp(true);
-    try {
-      const res = await fetch(`/api/public/checkin/${encodeURIComponent(slug)}/lookup`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone: targetPhone }),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(errBody.error ?? copy.invalidPhoneError);
-        return;
-      }
-      const body = (await res.json()) as { members?: FamilyMemberChip[] };
-      const list = Array.isArray(body.members) ? body.members : [];
-      setMembers(list);
-      setLookupDone(true);
-      if (list.length > 0 && list[0]) {
-        setSelectedPatientId(list[0].id);
-        setAddingNew(false);
-      } else {
-        setSelectedPatientId(null);
-        setAddingNew(true);
-      }
-    } catch {
-      setError(copy.unavailableBody);
-    } finally {
-      setLookingUp(false);
-    }
-  }
-
-  function handlePhoneChange(next: string) {
-    setPhone(next);
-    setError(null);
-    const digits = next.replace(/\D/g, '');
-    if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
-      void runLookup(next);
-    }
-  }
-
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!isValidMobileInput(phone)) {
       setError(copy.invalidPhoneError);
       return;
     }
-    const useNew = addingNew || !selectedPatientId;
-    if (useNew && !fullName.trim()) {
-      setError(copy.missingMemberError);
+    if (!fullName.trim()) {
+      setError(copy.missingNameError);
       return;
     }
 
@@ -171,13 +118,9 @@ export function QrCheckInPage({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           phone,
-          ...(useNew
-            ? {
-                fullName: fullName.trim(),
-                ageYears: Number.isInteger(parsedAge) ? parsedAge : null,
-                sex,
-              }
-            : { patientId: selectedPatientId }),
+          fullName: fullName.trim(),
+          ageYears: Number.isInteger(parsedAge) ? parsedAge : null,
+          sex: sex || null,
           symptomChip,
           consentWhatsapp,
           consentAmbient,
@@ -189,12 +132,12 @@ export function QrCheckInPage({
         setError(errBody.error ?? copy.unavailableBody);
         return;
       }
-      const body = (await res.json()) as IssuedTokenResult;
+      const body = (await res.json()) as Omit<IssuedTokenResult, 'displayName'>;
       setIssuedToken({
         token: body.token,
         tokenNumber: body.tokenNumber,
         estimatedWaitMinutes: body.estimatedWaitMinutes,
-        displayName: body.displayName,
+        displayName: fullName.trim().split(/\s+/)[0] ?? '',
       });
     } catch {
       setError(copy.unavailableBody);
@@ -205,10 +148,11 @@ export function QrCheckInPage({
 
   function handleResetForFamily() {
     setIssuedToken(null);
-    setSelectedPatientId(null);
-    setAddingNew(true);
     setFullName('');
     setAgeText('');
+    setSex('');
+    setConsentWhatsapp(false);
+    setConsentAmbient(false);
     setSymptomChip(null);
     setError(null);
   }
@@ -289,6 +233,7 @@ export function QrCheckInPage({
               {copy.waitUnit}
             </p>
           </div>
+          <p className="font-body text-body-md text-light-on-surface">{copy.confirmAtDesk}</p>
           <button
             type="button"
             onClick={handleResetForFamily}
@@ -299,11 +244,12 @@ export function QrCheckInPage({
         </main>
       ) : (
         <main id="checkin-form" className="flex-1 p-gutter-lg flex flex-col gap-gutter-md">
-          <form onSubmit={(e) => void handleSubmit(e)} className="flex-1 flex flex-col gap-gutter-md">
+          <form
+            onSubmit={(e) => void handleSubmit(e)}
+            className="flex-1 flex flex-col gap-gutter-md"
+          >
             <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">
-                {copy.title}
-              </h1>
+              <h1 className="font-headline text-headline-md text-light-on-surface">{copy.title}</h1>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 {copy.subtitle}
               </p>
@@ -316,118 +262,66 @@ export function QrCheckInPage({
               >
                 {copy.mobileLabel}
               </label>
-              <div className="flex gap-gutter-xs">
+              <input
+                id="qr-phone-input"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                value={phone}
+                placeholder={copy.mobilePlaceholder}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setError(null);
+                }}
+                className="min-h-[44px] px-gutter-md rounded border border-light-primary bg-light-surface font-body text-body-md tabular-nums"
+              />
+            </div>
+
+            <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-sm text-light-on-surface-variant">
+                  {copy.fullNameLabel}
+                </span>
                 <input
-                  id="qr-phone-input"
-                  type="tel"
-                  inputMode="tel"
-                  value={phone}
-                  placeholder={copy.mobilePlaceholder}
-                  onChange={(e) => handlePhoneChange(e.target.value)}
-                  className="flex-1 min-w-0 min-h-[44px] px-gutter-md rounded border border-light-primary bg-light-surface font-body text-body-md tabular-nums"
+                  type="text"
+                  value={fullName}
+                  maxLength={120}
+                  placeholder={copy.fullNamePlaceholder}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
                 />
-                <button
-                  type="button"
-                  onClick={() => void runLookup(phone)}
-                  disabled={lookingUp}
-                  className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm hover:bg-light-surface-container whitespace-nowrap"
-                >
-                  {lookingUp ? copy.lookingUp : copy.lookupButton}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                {copy.familyLabel}
-              </span>
-              <div className="flex flex-wrap gap-gutter-xs">
-                {members.map((m) => {
-                  const selected = !addingNew && selectedPatientId === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => {
-                        setSelectedPatientId(m.id);
-                        setAddingNew(false);
-                        setError(null);
-                      }}
-                      className={`min-h-[44px] px-gutter-md rounded-full font-label text-label-sm transition-colors duration-state-change ${
-                        selected
-                          ? 'bg-light-primary text-light-on-primary'
-                          : 'bg-light-surface border border-light-outline-variant text-light-on-surface'
-                      }`}
-                    >
-                      {formatMemberChipLabel(m)}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  aria-pressed={addingNew}
-                  onClick={() => {
-                    setAddingNew(true);
-                    setSelectedPatientId(null);
-                    setError(null);
-                  }}
-                  className={`min-h-[44px] px-gutter-md rounded-full border border-dashed font-label text-label-sm ${
-                    addingNew
-                      ? 'border-light-primary bg-light-primary-container text-light-on-primary-container'
-                      : 'border-light-outline text-light-primary bg-light-surface'
-                  }`}
-                >
-                  {copy.newMember}
-                </button>
-              </div>
-            </div>
-
-            {(addingNew || (lookupDone && members.length === 0)) && (
-              <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+              </label>
+              <div className="grid grid-cols-2 gap-gutter-sm">
                 <label className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-sm text-light-on-surface-variant">
-                    {copy.fullNameLabel}
+                    {copy.ageLabel}
                   </span>
                   <input
-                    type="text"
-                    value={fullName}
-                    placeholder={copy.fullNamePlaceholder}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
+                    type="number"
+                    min={0}
+                    max={130}
+                    value={ageText}
+                    onChange={(e) => setAgeText(e.target.value)}
+                    className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
                   />
                 </label>
-                <div className="grid grid-cols-2 gap-gutter-sm">
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      {copy.ageLabel}
-                    </span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={130}
-                      value={ageText}
-                      onChange={(e) => setAgeText(e.target.value)}
-                      className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
-                    />
-                  </label>
-                  <label className="flex flex-col gap-gutter-xs">
-                    <span className="font-label text-label-sm text-light-on-surface-variant">
-                      {copy.sexLabel}
-                    </span>
-                    <select
-                      value={sex}
-                      onChange={(e) => setSex(e.target.value as 'male' | 'female' | 'other')}
-                      className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-                    >
-                      <option value="male">{copy.sexOptions.male}</option>
-                      <option value="female">{copy.sexOptions.female}</option>
-                      <option value="other">{copy.sexOptions.other}</option>
-                    </select>
-                  </label>
-                </div>
+                <label className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-sm text-light-on-surface-variant">
+                    {copy.sexLabel}
+                  </span>
+                  <select
+                    value={sex}
+                    onChange={(e) => setSex(e.target.value as typeof sex)}
+                    className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
+                  >
+                    <option value="">{copy.sexUnset}</option>
+                    <option value="male">{copy.sexOptions.male}</option>
+                    <option value="female">{copy.sexOptions.female}</option>
+                    <option value="other">{copy.sexOptions.other}</option>
+                  </select>
+                </label>
               </div>
-            )}
+            </div>
 
             <div className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-sm text-light-on-surface-variant">

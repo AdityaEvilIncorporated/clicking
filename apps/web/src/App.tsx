@@ -106,7 +106,8 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
       typeof window !== 'undefined'
         ? new URLSearchParams(window.location.search).get('encounter')
         : null;
-    const consultDocks = enabledDocks ?? (devEnabledDocks().length > 0 ? devEnabledDocks() : liveDocks ?? undefined);
+    const consultDocks =
+      enabledDocks ?? (devEnabledDocks().length > 0 ? devEnabledDocks() : (liveDocks ?? undefined));
     return (
       <ConsultPage
         encounterId={seg ?? queryEnc}

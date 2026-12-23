@@ -232,10 +232,10 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
     expect(detail.status).toBe(200);
     expect(detail.body.scribe.latest_eval.passes_gate).toBe(true);
 
-    const liveScribe = await adminBrowser.call(
-      `/api/admin/clinics/${onboardedClinicId}/scribe`,
-      { method: 'PUT', body: { live: true } },
-    );
+    const liveScribe = await adminBrowser.call(`/api/admin/clinics/${onboardedClinicId}/scribe`, {
+      method: 'PUT',
+      body: { live: true },
+    });
     expect(liveScribe.status).toBe(200);
     expect(liveScribe.body.scribe.live).toBe(true);
   });

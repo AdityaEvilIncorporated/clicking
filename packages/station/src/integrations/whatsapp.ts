@@ -48,9 +48,7 @@ export interface MetaCloudWhatsAppOptions {
 }
 
 /** Meta WhatsApp Cloud API transport (`graph.facebook.com`). Never logs phone numbers or tokens. */
-export function createMetaCloudWhatsAppProvider(
-  opts: MetaCloudWhatsAppOptions,
-): WhatsAppProvider {
+export function createMetaCloudWhatsAppProvider(opts: MetaCloudWhatsAppOptions): WhatsAppProvider {
   const doFetch: FetchLike = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const version = (opts.apiVersion ?? 'v21.0').trim() || 'v21.0';
   const waMe = createWaMeProvider('91');

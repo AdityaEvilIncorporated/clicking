@@ -209,7 +209,11 @@ export function ClinicsDirectoryPage({
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter by status">
+        <div
+          className="flex flex-wrap items-center gap-gutter-xs"
+          role="group"
+          aria-label="Filter by status"
+        >
           {(
             [
               { key: 'all', label: 'All' },

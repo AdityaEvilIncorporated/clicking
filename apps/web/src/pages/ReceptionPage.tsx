@@ -16,11 +16,7 @@ import {
   QueueSkeleton,
   cn,
 } from '@clinic-os/ui';
-import {
-  authClient,
-  fetchClinicBootstrap,
-  type ClinicBootstrapDto,
-} from '../lib/auth-client';
+import { authClient, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
 
 export interface ReceptionPageProps {
   onNavigate?: (path: string) => void;
@@ -201,9 +197,7 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
         <main className="flex-1 p-gutter-xl max-w-5xl mx-auto w-full flex flex-col gap-gutter-lg">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">
-                Front Desk
-              </h1>
+              <h1 className="font-headline text-headline-md text-light-on-surface">Front Desk</h1>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 {data?.clinic?.city ? `${data.clinic.city} · ` : ''}
                 Ready for walk-ins and token check-in

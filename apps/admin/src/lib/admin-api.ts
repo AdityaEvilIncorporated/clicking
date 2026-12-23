@@ -462,7 +462,12 @@ export function disableAdminIntegration(
 export function updateAdminDataMode(body: {
   data_mode: AdminDataMode;
   confirm_pilot_and_consent?: boolean;
-}): Promise<{ ok: true; data_mode: AdminDataMode; real_mode_confirmed_at: string | null; version: number }> {
+}): Promise<{
+  ok: true;
+  data_mode: AdminDataMode;
+  real_mode_confirmed_at: string | null;
+  version: number;
+}> {
   return requestJson('/api/admin/system/data-mode', {
     method: 'PUT',
     body: JSON.stringify(body),

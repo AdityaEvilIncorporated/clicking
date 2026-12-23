@@ -7,11 +7,7 @@ import {
   type VitalsEntryRecord,
   type VitalsSparklines,
 } from '../api/schemas';
-import {
-  fetchClinicPatients,
-  fetchPatientVitals,
-  type ClinicPatientOption,
-} from './api-client';
+import { fetchClinicPatients, fetchPatientVitals, type ClinicPatientOption } from './api-client';
 import { VitalsSparklineCard } from './Sparkline';
 import { VitalsEntryForm } from './VitalsEntryForm';
 
@@ -53,9 +49,7 @@ export function VitalsPanelPage({
   const [sparklines, setSparklines] = useState<VitalsSparklines>(() =>
     buildVitalsSparklines(initialEntries ?? []),
   );
-  const [loadingPatients, setLoadingPatients] = useState(
-    !initialPatients && !skipInitialFetch,
-  );
+  const [loadingPatients, setLoadingPatients] = useState(!initialPatients && !skipInitialFetch);
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -184,6 +178,7 @@ export function VitalsPanelPage({
                 )}
               </div>
               <VitalsEntryForm
+                key={selectedPatientId}
                 patientId={selectedPatientId}
                 {...(fetcher ? { fetcher } : {})}
                 onRecorded={(res) => {

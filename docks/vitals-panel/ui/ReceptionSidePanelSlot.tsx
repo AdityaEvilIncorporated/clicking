@@ -6,7 +6,7 @@ import { fetchClinicPatients, type ClinicPatientOption } from './api-client';
 import { VitalsEntryForm } from './VitalsEntryForm';
 
 /**
- * Lazy-loaded UI slot for `reception.sidePanel`.
+ * Lazy-loaded UI slot for `reception.side-panel`.
  * Compact front-desk vitals triage entry widget.
  */
 export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
@@ -18,8 +18,7 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
     typeof props.encounterId === 'string' && UuidParamSchema.safeParse(props.encounterId).success
       ? props.encounterId
       : null;
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialPatients = Array.isArray(props.initialPatients)
     ? (props.initialPatients as ClinicPatientOption[])
@@ -30,9 +29,7 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
       : undefined;
 
   const [patients, setPatients] = useState<ClinicPatientOption[]>(initialPatients ?? []);
-  const [selectedPatientId, setSelectedPatientId] = useState<string>(
-    propPatientId || initialPatients?.[0]?.id || '',
-  );
+  const [selectedPatientId, setSelectedPatientId] = useState<string>(propPatientId);
 
   useEffect(() => {
     if (propPatientId) {
@@ -46,7 +43,6 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
         const list = await fetchClinicPatients(fetcher);
         if (cancelled) return;
         setPatients(list);
-        setSelectedPatientId((prev) => prev || list[0]?.id || '');
       } catch {
         // Keep silent if directory unavailable in isolated render.
       }
@@ -77,6 +73,9 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
             onChange={(e) => setSelectedPatientId(e.target.value)}
             className="min-h-[34px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm"
           >
+            <option value="" disabled>
+              Select patient
+            </option>
             {patients.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.full_name}
@@ -88,6 +87,7 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
 
       {selectedPatientId ? (
         <VitalsEntryForm
+          key={selectedPatientId}
           patientId={selectedPatientId}
           encounterId={propEncounterId}
           compact

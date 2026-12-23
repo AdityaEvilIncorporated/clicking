@@ -24,8 +24,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
     typeof props.patientId === 'string' && IdParamSchema.safeParse(props.patientId).success
       ? props.patientId
       : '';
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialItems = Array.isArray(props.initialItems)
     ? (props.initialItems as ReminderQueueItem[])

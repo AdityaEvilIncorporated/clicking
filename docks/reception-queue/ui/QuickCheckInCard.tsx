@@ -299,7 +299,6 @@ export function QuickCheckInCard({
               className="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-sm"
             />
           </label>
-          <DockSlot name="reception.sidePanel" />
         </details>
 
         <div className="grid grid-cols-2 gap-gutter-sm">
@@ -419,6 +418,9 @@ export function QuickCheckInCard({
           {busy ? 'Issuing Token…' : 'Issue Token (Enter)'}
         </button>
       </form>
+
+      {/* Outside the check-in form: dock fills may contain their own forms. */}
+      <DockSlot name="reception.side-panel" />
     </section>
   );
 }

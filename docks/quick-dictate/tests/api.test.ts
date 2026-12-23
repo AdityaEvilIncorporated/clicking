@@ -5,7 +5,7 @@ import {
   type DockEnv,
   type DockVariables,
 } from '@clinic-os/dock-sdk/server';
-import type { RxDraft } from '@clinic-os/schemas';
+import type { Role, RxDraft } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type MasterDrug, type ScribeDraft } from '@clinic-os/scribe';
 import { AiError, MockProvider, type ScribeProvider } from '@clinic-os/station/ai';
 import {
@@ -96,7 +96,12 @@ const DICTATED_RAW_DRAFT: RxDraft = {
 const APPROVED_PRIOR_RX: RxDraft = {
   chief_complaints: [{ text: 'Hypertension follow-up', source_quote: null, confidence: null }],
   diagnosis: [
-    { text: 'Essential hypertension', certainty: 'confirmed', source_quote: 'BP high hai', confidence: 0.9 },
+    {
+      text: 'Essential hypertension',
+      certainty: 'confirmed',
+      source_quote: 'BP high hai',
+      confidence: 0.9,
+    },
   ],
   investigations: [{ name: 'Serum Creatinine', source_quote: 'Creatinine karwa lo' }],
   advice: [{ text: 'Low salt diet', source_quote: 'Namak kam khayein' }],
@@ -129,14 +134,19 @@ const APPROVED_PRIOR_RX: RxDraft = {
   ],
 };
 
-function makeHarness(opts: {
-  enabled?: string[];
-  provider?: ScribeProvider;
-  useDefaultProvider?: boolean;
-  resolveAiProvider?: DockVariables['resolveAiProvider'];
-  store?: MemoryQuickDictateStore;
-  now?: () => number;
-} = {}) {
+function makeHarness(
+  opts: {
+    enabled?: string[];
+    provider?: ScribeProvider;
+    useDefaultProvider?: boolean;
+    resolveAiProvider?: DockVariables['resolveAiProvider'];
+    store?: MemoryQuickDictateStore;
+    role?: Role;
+    /** Latest voice consent; null = never recorded. */
+    consent?: boolean | null;
+    now?: () => number;
+  } = {},
+) {
   let clock = 1_766_300_000_000;
   const now = opts.now ?? (() => clock);
   const store =
@@ -158,6 +168,12 @@ function makeHarness(opts: {
       patient: { age_years: 34, weight_kg: 68, allergies: ['penicillin'] },
     });
   }
+  if (opts.consent !== null) {
+    store.consents.set(`${CLINIC_A}/${PATIENT_A}`, {
+      granted: opts.consent ?? true,
+      noticeVersion: '2026-12-v1',
+    });
+  }
   const provider =
     opts.provider ??
     new MockProvider({ transcript: DICTATED_TRANSCRIPT, draft: DICTATED_RAW_DRAFT });
@@ -177,6 +193,7 @@ function makeHarness(opts: {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { userId: USER_A, clinicId: CLINIC_A });
+    c.set('role', opts.role ?? 'doctor');
     if (opts.resolveAiProvider) {
       c.set('resolveAiProvider', opts.resolveAiProvider);
     }
@@ -184,7 +201,10 @@ function makeHarness(opts: {
   });
   app.route(
     `/api/d/${manifest.id}`,
-    createDockRouter(dockApi, createStaticEntitlements({ enabled: opts.enabled ?? ['quick-dictate'] })),
+    createDockRouter(
+      dockApi,
+      createStaticEntitlements({ enabled: opts.enabled ?? ['quick-dictate'] }),
+    ),
   );
 
   return {
@@ -226,17 +246,14 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     expect(resQuery.status).toBe(400);
     expect(await resQuery.json()).toEqual({ error: 'clip_too_long' });
 
-    const resHeader = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate`,
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'audio/webm',
-          'x-clip-duration-ms': String(MAX_CLIP_MS + 5000),
-        },
-        body: new Uint8Array([1, 2, 3, 4]),
+    const resHeader = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/dictate`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'audio/webm',
+        'x-clip-duration-ms': String(MAX_CLIP_MS + 5000),
       },
-    );
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
     expect(resHeader.status).toBe(400);
     expect(await resHeader.json()).toEqual({ error: 'clip_too_long' });
   });
@@ -351,7 +368,9 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     );
     expect(res.status).toBe(200);
     const body = (await res.json()) as { draft: ScribeDraft };
-    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(true);
+    expect(body.draft.alerts.some((a) => a.code === 'ALLERGY' && a.severity === 'block')).toBe(
+      true,
+    );
     expect(body.draft.approvable_as_is).toBe(false);
   });
 
@@ -448,7 +467,12 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
 
     expect(res.status).toBe(200);
     expect(resolveAiProvider).toHaveBeenCalledTimes(1);
-    const body = (await res.json()) as { ok: boolean; clipId: string; draft: ScribeDraft; wipedAt: string };
+    const body = (await res.json()) as {
+      ok: boolean;
+      clipId: string;
+      draft: ScribeDraft;
+      wipedAt: string;
+    };
     expect(body.ok).toBe(true);
     expect(body.draft.provider).toBe('station-resolved');
     expect(body.draft.rx.medications[0]?.brand).toBe('Dolo 650');
@@ -517,7 +541,10 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
     const errors: (() => Promise<DockAiProvider>)[] = [
       async () =>
         (
-          await registry.resolveAiProvider({}, await registry.getSnapshot(() => Promise.reject(new Error('cached'))))
+          await registry.resolveAiProvider(
+            {},
+            await registry.getSnapshot(() => Promise.reject(new Error('cached'))),
+          )
         ).provider,
       () => Promise.reject(new IntegrationModeError('synthetic provider refused in real mode')),
       () => Promise.reject(new IntegrationConfigError('unknown AI provider')),
@@ -558,11 +585,89 @@ describe('POST /api/d/quick-dictate/encounters/:id/dictate', () => {
   });
 });
 
+describe('voice consent and role on /dictate (T-065)', () => {
+  const dictate = (app: Hono<DockEnv>, encounterId = ENCOUNTER_A) =>
+    app.request(`/api/d/quick-dictate/encounters/${encounterId}/dictate?durationMs=3000`, {
+      method: 'POST',
+      headers: { 'content-type': 'audio/webm' },
+      body: new Uint8Array([1, 2, 3, 4]),
+    });
+  const spyProvider = () => {
+    const mock = new MockProvider({ transcript: DICTATED_TRANSCRIPT, draft: DICTATED_RAW_DRAFT });
+    const transcribe = vi.fn<ScribeProvider['transcribe']>((a, m) => mock.transcribe(a, m));
+    const provider: ScribeProvider = {
+      id: 'mock',
+      network: false,
+      transcribe,
+      extract: (t, o) => mock.extract(t, o),
+    };
+    return { provider, transcribe };
+  };
+
+  it.each([
+    ['consent was never recorded', { consent: null }, 'consent_required'],
+    ['consent was withdrawn', { consent: false }, 'consent_required'],
+    ['a receptionist sends it', { role: 'receptionist' }, 'role_not_allowed'],
+    ['a nurse sends it', { role: 'nurse' }, 'role_not_allowed'],
+  ] as const)('refuses the clip when %s, and the AI never sees it', async (_n, opts, error) => {
+    const { provider, transcribe } = spyProvider();
+    const { app, store } = makeHarness({ ...opts, provider });
+    const res = await dictate(app);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error });
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(store.clips.size).toBe(0);
+  });
+
+  it('reads consent for every clip: a withdrawal stops the next one', async () => {
+    const { provider, transcribe } = spyProvider();
+    const { app, store } = makeHarness({ provider, role: 'owner' });
+    expect((await dictate(app)).status).toBe(200);
+    store.consents.set(`${CLINIC_A}/${PATIENT_A}`, { granted: false, noticeVersion: '2026-12-v1' });
+    expect((await dictate(app)).status).toBe(403);
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(store.clips.size).toBe(1);
+  });
+
+  it("refuses another clinic's encounter and an unknown one with the same answer", async () => {
+    const { app, store } = makeHarness();
+    const foreign = '00000000-0000-4000-8000-0000000020b1';
+    const clinicB = '00000000-0000-4000-8000-0000000000b1';
+    store.addEncounter({ clinicId: clinicB, encounterId: foreign, patientId: PATIENT_A });
+    store.consents.set(`${clinicB}/${PATIENT_A}`, { granted: true, noticeVersion: '2026-12-v1' });
+    for (const enc of [foreign, '00000000-0000-4000-8000-0000000020ff']) {
+      const res = await dictate(app, enc);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: 'encounter_not_found' });
+    }
+    expect(store.clips.size).toBe(0);
+  });
+
+  it('repeat-last carries no voice, so it works without consent and for any role', async () => {
+    const { app, store } = makeHarness({ consent: null, role: 'nurse' });
+    store.addPrescription({
+      id: PRIOR_RX_ID,
+      clinicId: CLINIC_A,
+      patientId: PATIENT_A,
+      encounterId: PRIOR_ENCOUNTER_A,
+      status: 'approved',
+      rx: APPROVED_PRIOR_RX,
+      approvedAt: '2026-12-10T10:00:00.000Z',
+    });
+    const res = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`, {
+      method: 'POST',
+    });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe('mergeDictatedDraft', () => {
   it('merges dictated meds, complaints, and advice without wiping manual doctor edits', () => {
     const manualDraft: RxDraft = {
       chief_complaints: [{ text: 'Body ache', source_quote: null, confidence: null }],
-      diagnosis: [{ text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        { text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       investigations: [{ name: 'CBC', source_quote: null }],
       advice: [{ text: 'Rest for 2 days', source_quote: null }],
       prior_meds_mentioned_not_prescribed: [],
@@ -661,10 +766,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
       approvedAt: '2026-12-10T10:00:00.000Z',
     });
 
-    const res = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`,
-      { method: 'POST' },
-    );
+    const res = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`, {
+      method: 'POST',
+    });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       ok: boolean;
@@ -715,10 +819,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
       approvedAt: null,
     });
 
-    const res = await app.request(
-      `/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`,
-      { method: 'POST' },
-    );
+    const res = await app.request(`/api/d/quick-dictate/encounters/${ENCOUNTER_A}/repeat-last`, {
+      method: 'POST',
+    });
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'no_prior_approved_rx' });
   });
@@ -728,7 +831,9 @@ describe('Repeat Last Rx (POST /api/d/quick-dictate/encounters/:id/repeat-last &
     expect(result.auto_approved).toBe(false);
     expect(result.status).toBe('draft');
     expect(result.needs_confirm).toEqual([0, 1]);
-    expect(APPROVED_PRIOR_RX.medications[0]?.source_quote).toBe('Telma 40 roz subah ek goli 30 din');
+    expect(APPROVED_PRIOR_RX.medications[0]?.source_quote).toBe(
+      'Telma 40 roz subah ek goli 30 din',
+    );
     expect(result.draft.medications[0]?.source_quote).toBeNull();
   });
 });

@@ -37,9 +37,10 @@ const REMINDER_ID = '00000000-0000-4000-8000-00000000f041';
 const DEVANAGARI_RE = /[\u0900-\u097F]/;
 const LATIN_RE = /[A-Za-z]/;
 
-function makeFakeClinicDb(
-  handler: (sqlText: string, params: unknown[]) => unknown[],
-): { runner: ClinicTxRunner; queries: Array<{ text: string; params: unknown[] }> } {
+function makeFakeClinicDb(handler: (sqlText: string, params: unknown[]) => unknown[]): {
+  runner: ClinicTxRunner;
+  queries: Array<{ text: string; params: unknown[] }>;
+} {
   const queries: Array<{ text: string; params: unknown[] }> = [];
   const runner: ClinicTxRunner = {
     async withClinic(_ctx, fn) {
@@ -83,7 +84,9 @@ function makeApp(options: {
   const dockApi = createFollowupRemindersApi({
     now: () => new Date('2026-12-21T06:00:00Z'),
     clinicDisplayName: 'Asha Clinic',
-    ...(options.provider ? { resolveWhatsAppProvider: async () => options.provider as WhatsAppProvider } : {}),
+    ...(options.provider
+      ? { resolveWhatsAppProvider: async () => options.provider as WhatsAppProvider }
+      : {}),
   });
 
   const app = new Hono<DockEnv>();
@@ -133,12 +136,20 @@ describe('followup-reminders schemas & pure helpers', () => {
 
   it('extracts follow-up dates from structured_rx without inventing missing dates', () => {
     expect(
-      resolveFollowUpDueDate({ follow_up: { after_days: 7, condition: 'fever' } }, '2026-12-20T19:00:00Z'),
+      resolveFollowUpDueDate(
+        { follow_up: { after_days: 7, condition: 'fever' } },
+        '2026-12-20T19:00:00Z',
+      ),
     ).toBe('2026-12-28');
     expect(
       resolveFollowUpDueDate({ follow_up: { due_date: '2026-12-30' } }, '2026-12-21T00:00:00Z'),
     ).toBe('2026-12-30');
-    expect(resolveFollowUpDueDate({ follow_up: { after_days: null, condition: 'if worse' } }, '2026-12-21T00:00:00Z')).toBeNull();
+    expect(
+      resolveFollowUpDueDate(
+        { follow_up: { after_days: null, condition: 'if worse' } },
+        '2026-12-21T00:00:00Z',
+      ),
+    ).toBeNull();
     expect(resolveFollowUpDueDate({ follow_up: null }, '2026-12-21T00:00:00Z')).toBeNull();
     expect(resolveFollowUpDueDate({}, '2026-12-21T00:00:00Z')).toBeNull();
   });
@@ -172,7 +183,9 @@ describe('followup-reminders schemas & pure helpers', () => {
   });
 
   it('validates create, dispatch, and patch schemas strictly', () => {
-    expect(CreateReminderInputSchema.safeParse({ patient_id: 'bad', due_date: '2026-12-21' }).success).toBe(false);
+    expect(
+      CreateReminderInputSchema.safeParse({ patient_id: 'bad', due_date: '2026-12-21' }).success,
+    ).toBe(false);
     expect(DispatchReminderInputSchema.safeParse({ mode: 'sms' }).success).toBe(false);
     expect(UpdateReminderInputSchema.safeParse({}).success).toBe(false);
     expect(UpdateReminderInputSchema.safeParse({ status: 'completed' }).success).toBe(true);
@@ -354,7 +367,7 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       return [];
     });
     const calls: Array<[string, string]> = [];
-    const runTx = <T,>(
+    const runTx = <T>(
       clinicId: string,
       actorUserId: string,
       fn: (tx: Parameters<typeof ingestRxApprovedEvent>[0]) => Promise<T>,

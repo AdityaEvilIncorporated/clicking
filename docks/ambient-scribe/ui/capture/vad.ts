@@ -9,7 +9,8 @@
  * hadSpeech(start, end) for each 10 s segment and drops silent ones before upload.
  */
 
-export const SILERO_MODEL_SHA256 = '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f';
+export const SILERO_MODEL_SHA256 =
+  '2623a2953f6ff3d2c1e61740c6cdb7168133479b267dfef114a4a3cc5bdd788f';
 export const FRAME_SAMPLES = 512;
 export const SAMPLE_RATE = 16_000;
 export const SPEECH_THRESHOLD = 0.5;
@@ -26,17 +27,29 @@ export interface SpeechDetector {
 
 /** Minimal shape of onnxruntime-web we use (so tests can pass the Node build). */
 export interface OrtLike {
-  Tensor: new (type: 'float32' | 'int64', data: Float32Array | BigInt64Array, dims: number[]) => unknown;
+  Tensor: new (
+    type: 'float32' | 'int64',
+    data: Float32Array | BigInt64Array,
+    dims: number[],
+  ) => unknown;
   InferenceSession: {
-    create(model: ArrayBuffer | Uint8Array, opts?: object): Promise<{
-      run(feeds: Record<string, unknown>): Promise<Record<string, { data: ArrayLike<number> } | undefined>>;
+    create(
+      model: ArrayBuffer | Uint8Array,
+      opts?: object,
+    ): Promise<{
+      run(
+        feeds: Record<string, unknown>,
+      ): Promise<Record<string, { data: ArrayLike<number> } | undefined>>;
       release(): Promise<void>;
     }>;
   };
 }
 
 /** Silero v5 wrapper: 512-sample frames plus 64 samples of context, one recurrent state. */
-export async function createSileroDetector(ort: OrtLike, model: ArrayBuffer | Uint8Array): Promise<SpeechDetector> {
+export async function createSileroDetector(
+  ort: OrtLike,
+  model: ArrayBuffer | Uint8Array,
+): Promise<SpeechDetector> {
   const session = await ort.InferenceSession.create(model, { executionProviders: ['wasm'] });
   const sr = new ort.Tensor('int64', BigInt64Array.from([BigInt(SAMPLE_RATE)]), [1]);
   const freshState = () => new ort.Tensor('float32', new Float32Array(2 * 128), [2, 1, 128]);
@@ -83,7 +96,8 @@ export async function loadBrowserDetector(): Promise<SpeechDetector> {
   const res = await fetch(modelUrl);
   if (!res.ok) throw new Error('vad: model download failed');
   const model = await res.arrayBuffer();
-  if ((await sha256Hex(model)) !== SILERO_MODEL_SHA256) throw new Error('vad: model checksum mismatch');
+  if ((await sha256Hex(model)) !== SILERO_MODEL_SHA256)
+    throw new Error('vad: model checksum mismatch');
   return createSileroDetector(ort as unknown as OrtLike, model);
 }
 

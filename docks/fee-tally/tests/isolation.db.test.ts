@@ -117,9 +117,10 @@ describe(`${TABLE} isolation`, () => {
     expect(res.delB.count).toBe(0);
     expect(res.moveToB.code).toBe('42501');
 
-    const [b] = await owner.unsafe(`SELECT fee_status, amount_paise FROM public.${TABLE} WHERE clinic_id = $1`, [
-      w.b.clinicId,
-    ]);
+    const [b] = await owner.unsafe(
+      `SELECT fee_status, amount_paise FROM public.${TABLE} WHERE clinic_id = $1`,
+      [w.b.clinicId],
+    );
     expect(b?.fee_status).toBe('upi');
     expect(b?.amount_paise).toBe(50000);
   });

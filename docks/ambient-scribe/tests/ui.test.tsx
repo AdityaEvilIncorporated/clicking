@@ -3,7 +3,7 @@ import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { ui } from '../ui';
 import AmbientScribeSlot from '../ui/AmbientScribeSlot';
-import { draftMedicineCount } from '../ui/AmbientScribeRecorder';
+import { draftMedicineCount, FALLBACK_TEXT } from '../ui/AmbientScribeRecorder';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -60,10 +60,23 @@ describe('ambient-scribe ui', () => {
     expect(slotDisabled).toBe('');
   });
 
+  it('has a clear message for every way the server can refuse a recording', () => {
+    expect(FALLBACK_TEXT.consent_required).toContain('has not agreed to voice recording');
+    // Quick Dictation needs the same consent, so it is not offered here.
+    expect(FALLBACK_TEXT.consent_required).not.toContain('Quick Dictation');
+    expect(FALLBACK_TEXT.scribe_not_live).toContain('not turned on for this clinic');
+    expect(FALLBACK_TEXT.role_not_allowed).toContain('Only a doctor or the clinic owner');
+  });
+
   it('counts medicines for both ScribeDraft (draft.rx.medications) and RxDraft (draft.medications)', () => {
     expect(draftMedicineCount(null)).toBe(0);
     expect(draftMedicineCount({ medications: [{ brand: 'Dolo 650' }] })).toBe(1);
-    expect(draftMedicineCount({ version: 1, rx: { medications: [{ brand: 'Dolo 650' }, { brand: 'Pan 40' }] } })).toBe(2);
+    expect(
+      draftMedicineCount({
+        version: 1,
+        rx: { medications: [{ brand: 'Dolo 650' }, { brand: 'Pan 40' }] },
+      }),
+    ).toBe(2);
     expect(draftMedicineCount({ version: 1, rx: { medications: [] } })).toBe(0);
   });
 });

@@ -254,7 +254,10 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
     await page.screenshot({ path: testInfo.outputPath('a9-owner-overview.png') });
 
     // Navigate via Owner Rail to /docks (Stitch a10)
-    await page.getByRole('navigation', { name: 'Owner navigation' }).getByTitle('Docks & Plan').click();
+    await page
+      .getByRole('navigation', { name: 'Owner navigation' })
+      .getByTitle('Docks & Plan')
+      .click();
     await expect(page.getByText('Growth Clinic · ₹2,499 / mo')).toBeVisible();
     await expect(page.getByText('240 / 600')).toBeVisible();
     await expect(page.getByText('820 / 1,000')).toBeVisible();
@@ -264,7 +267,9 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
 
     // Open slide-over drawer from locked card & submit request
     await page.getByRole('button', { name: 'Request Feature' }).click();
-    await expect(page.getByRole('heading', { name: 'Request Waiting Room TV Board' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Request Waiting Room TV Board' }),
+    ).toBeVisible();
     await page
       .getByPlaceholder('Tell us how your clinic plans to use this...')
       .fill('Need lobby token board for 2 doctors');

@@ -18,10 +18,7 @@ export interface AdminLoginPageProps {
   onAuthenticated: () => void;
 }
 
-export function AdminLoginPage({
-  initialPhase = 'email',
-  onAuthenticated,
-}: AdminLoginPageProps) {
+export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: AdminLoginPageProps) {
   const [phase, setPhase] = useState<LoginPhase>(initialPhase);
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
@@ -156,9 +153,7 @@ export function AdminLoginPage({
             <h1 className="font-title text-title-md text-dark-on-surface">
               Clinic OS · Super Admin
             </h1>
-            <p className="font-body text-body-sm text-dark-outline">
-              Mandatory TOTP verification
-            </p>
+            <p className="font-body text-body-sm text-dark-outline">Mandatory TOTP verification</p>
           </div>
         </div>
 

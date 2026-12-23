@@ -1,6 +1,12 @@
 import type { BufferedSession, ChunkBuffer } from './buffer';
-import { createRotatingRecorder, isRecordingSupported, type RecorderFactory, type RotatingRecorder, type Segment } from './recorder';
-import type { ScribeTransport } from './transport';
+import {
+  createRotatingRecorder,
+  isRecordingSupported,
+  type RecorderFactory,
+  type RotatingRecorder,
+  type Segment,
+} from './recorder';
+import { isRefusalCode, type RefusalCode, type ScribeTransport } from './transport';
 import { FINISH_UPLOAD_WINDOW_MS, sweepExpiredSessions, wipeLocalSession } from './expiry';
 import { drainSession } from './uploader';
 import type { SpeechDetector, SpeechMonitor } from './vad';
@@ -33,19 +39,17 @@ export type FallbackReason =
   | 'session_closed'
   | 'no_speech'
   | 'extraction_unavailable'
-  | 'extraction_failed';
+  | 'extraction_failed'
+  | RefusalCode;
+
+/** Why the server closed the session, as something the screen can explain. */
+const closedReason = (code: string): FallbackReason =>
+  isRefusalCode(code) ? code : 'session_closed';
 
 export type VadStatus = 'off' | 'loading' | 'on' | 'failed';
 
 export type CapturePhase =
-  | 'idle'
-  | 'requesting'
-  | 'recording'
-  | 'paused'
-  | 'uploading'
-  | 'extracting'
-  | 'done'
-  | 'fallback';
+  'idle' | 'requesting' | 'recording' | 'paused' | 'uploading' | 'extracting' | 'done' | 'fallback';
 
 export interface CaptureState {
   phase: CapturePhase;
@@ -126,7 +130,8 @@ export interface CaptureController {
 export function createCaptureController(deps: ControllerDeps): CaptureController {
   const now = deps.now ?? (() => Date.now());
   const clock = deps.clock ?? (() => performance.now());
-  const isOnline = deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const isOnline =
+    deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const newId = deps.newId ?? (() => crypto.randomUUID());
   const getUserMedia =
     deps.getUserMedia ?? ((c: MediaStreamConstraints) => navigator.mediaDevices.getUserMedia(c));
@@ -164,6 +169,8 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   let alive: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
   let draining: Promise<unknown> | null = null;
+  /** The session the server refused; its fallback message must not be replaced by Finish. */
+  let rejectedId: string | null = null;
   const abort = { aborted: false };
   /** Stops only the background drain (Finish takes over with its own 5-minute deadline). */
   let bgAbort = { aborted: false };
@@ -192,10 +199,18 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   const startKeepalive = (sessionId: string) => {
     if (alive) return;
     const ping = async () => {
-      if (state.sessionId !== sessionId || (state.phase !== 'recording' && state.phase !== 'paused')) return;
-      const r = await deps.transport.keepalive(deps.encounterId, sessionId).catch(() => 'later' as const);
-      if (r === 'ok') await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
-      if (r === 'closed' && state.sessionId === sessionId) await closeRejected(sessionId);
+      if (
+        state.sessionId !== sessionId ||
+        (state.phase !== 'recording' && state.phase !== 'paused')
+      )
+        return;
+      const r = await deps.transport
+        .keepalive(deps.encounterId, sessionId)
+        .catch(() => 'later' as const);
+      if (r === 'ok')
+        await deps.buffer.updateSession(sessionId, { lastActivityAt: now() }).catch(() => null);
+      if (r !== 'ok' && r !== 'later' && state.sessionId === sessionId)
+        await closeRejected(sessionId, closedReason(r));
     };
     alive = setInterval(() => void ping(), deps.keepaliveMs ?? KEEPALIVE_MS);
   };
@@ -214,25 +229,31 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   /** Background upload while recording; Finish awaits it. */
   const kickDrain = (sessionId: string) => {
     if (draining || disposed) return;
-    const signal = { get aborted() { return abort.aborted || mine.aborted; } };
+    const signal = {
+      get aborted() {
+        return abort.aborted || mine.aborted;
+      },
+    };
     const mine = bgAbort;
     draining = drainSession(uploaderDeps, sessionId, { signal })
       .then(async (r) => {
-        if (r.kind === 'rejected' && r.code !== 'session_gone') await closeRejected(sessionId);
+        if (r.kind === 'rejected' && r.code !== 'session_gone')
+          await closeRejected(sessionId, closedReason(r.code));
       })
       .finally(() => {
         draining = null;
       });
   };
 
-  const closeRejected = async (sessionId: string) => {
+  const closeRejected = async (sessionId: string, fallback: FallbackReason) => {
+    rejectedId = sessionId;
     stopKeepalive();
     await recorder?.stop();
     recorder = null;
     stopTick();
     await releaseMic();
     await deps.buffer.clearSession(sessionId);
-    set({ phase: 'fallback', fallback: 'session_closed', pending: 0 });
+    set({ phase: 'fallback', fallback, pending: 0 });
   };
 
   const onSegment = (sessionId: string) => (seg: Segment) => {
@@ -295,14 +316,19 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   };
 
   const micError = (err: unknown): FallbackReason => {
-    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+    const name =
+      err && typeof err === 'object' && 'name' in err
+        ? String((err as { name: unknown }).name)
+        : '';
     if (name === 'NotAllowedError' || name === 'SecurityError') return 'mic_denied';
-    if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError') return 'no_mic';
+    if (name === 'NotFoundError' || name === 'OverconstrainedError' || name === 'NotReadableError')
+      return 'no_mic';
     return 'no_mic';
   };
 
   /** Upload the rest, then ask the server to extract. Clears the buffer in every outcome. */
   const completeFinish = async (session: BufferedSession) => {
+    if (rejectedId === session.sessionId) return;
     const finishedAt = session.finishedAt ?? now();
     const until = finishedAt + FINISH_UPLOAD_WINDOW_MS;
     stopKeepalive();
@@ -310,12 +336,17 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     bgAbort.aborted = true;
     wake?.();
     await draining;
+    if (rejectedId === session.sessionId) return;
     bgAbort = { aborted: false };
     const drained = await drainSession(uploaderDeps, session.sessionId, { until, signal: abort });
     if (abort.aborted) return;
     if (drained.kind !== 'drained') {
       await wipeLocal(session, true);
-      set({ phase: 'fallback', fallback: drained.kind === 'stopped' ? 'upload_timeout' : 'session_closed', pending: 0 });
+      set({
+        phase: 'fallback',
+        fallback: drained.kind === 'stopped' ? 'upload_timeout' : closedReason(drained.code),
+        pending: 0,
+      });
       return;
     }
     const fresh = (await deps.buffer.getSession(session.sessionId)) ?? session;
@@ -326,7 +357,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     }
     set({ phase: 'extracting' });
     for (let attempt = 0; ; attempt += 1) {
-      const out = await deps.transport.finish(fresh.encounterId, fresh.sessionId, fresh.uploadedSeqs);
+      const out = await deps.transport.finish(
+        fresh.encounterId,
+        fresh.sessionId,
+        fresh.uploadedSeqs,
+      );
       if (out.ok) {
         await deps.buffer.clearSession(fresh.sessionId);
         set({ phase: 'done', draft: out.draft, pending: 0 });
@@ -346,14 +381,18 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
             ? 'extraction_failed'
             : code === 'upload_timeout'
               ? 'upload_timeout'
-              : 'session_closed';
+              : closedReason(code);
       set({ phase: 'fallback', fallback: reason, pending: 0 });
       return;
     }
   };
 
   const wipeLocal = (session: BufferedSession, tellServer: boolean) =>
-    wipeLocalSession({ buffer: deps.buffer, transport: deps.transport, now: now() }, session, tellServer);
+    wipeLocalSession(
+      { buffer: deps.buffer, transport: deps.transport, now: now() },
+      session,
+      tellServer,
+    );
 
   const controller: CaptureController = {
     get stream() {
@@ -366,7 +405,11 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     },
 
     async restore() {
-      const live = await sweepExpiredSessions({ buffer: deps.buffer, transport: deps.transport, now: now() });
+      const live = await sweepExpiredSessions({
+        buffer: deps.buffer,
+        transport: deps.transport,
+        now: now(),
+      });
       for (const s of live) {
         if (s.encounterId !== deps.encounterId) continue;
         if (s.status === 'finished') {

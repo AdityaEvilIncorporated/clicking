@@ -119,7 +119,10 @@ function createFakePostgresStore(): PostgresRealtimeStore {
       return Promise.resolve(
         rows
           .filter((r) => r.clinicId === clinicId && Date.parse(r.occurredAt) >= sinceMs)
-          .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id))
+          .sort(
+            (a, b) =>
+              Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id),
+          )
           .slice(0, limit),
       );
     },
@@ -494,15 +497,22 @@ describe('Auth rate-limit storage (T-031)', () => {
       },
       fakeFetch,
     );
-    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+    expect(
+      await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 }),
+    ).toEqual({
       allowed: true,
       retryAfter: null,
     });
-    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+    expect(
+      await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 }),
+    ).toEqual({
       allowed: true,
       retryAfter: null,
     });
-    const third = await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 });
+    const third = await storage.consume('ip|/email-otp/send-verification-otp', {
+      window: 60,
+      max: 2,
+    });
     expect(third).toEqual({ allowed: false, retryAfter: 60 });
     expect(commands.map((c) => c[0])).toEqual(['INCR', 'EXPIRE', 'INCR', 'INCR', 'TTL']);
     expect(createRedisRateLimitStorage(mem)).toBeDefined();

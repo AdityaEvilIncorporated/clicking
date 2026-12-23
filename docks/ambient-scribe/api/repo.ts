@@ -12,6 +12,7 @@ import {
 } from '@clinic-os/scribe';
 import { createDbDrugMatcher, saveAiDraft, ScribeDbError } from '@clinic-os/scribe/db';
 import type { Context } from 'hono';
+import { readVoiceConsent, type VoiceConsent } from './consent';
 
 /*
  * Session bookkeeping for capture (ids, counts, times; never audio or PHI). Two implementations:
@@ -25,7 +26,9 @@ export type WipeReason =
   | 'discarded'
   | 'sweeper_finished'
   | 'sweeper_idle'
-  | 'orphan';
+  | 'orphan'
+  | 'consent_withdrawn'
+  | 'scribe_off';
 
 export type ExtractionState = 'running' | 'done' | 'failed' | 'unavailable';
 
@@ -61,9 +64,16 @@ export interface ExtractionDbDeps {
 export interface SessionTx {
   /** The locked row, or null if it does not exist (and wasn't created). */
   readonly row: SessionRow | null;
+  /** Consent re-read inside the lock, for the session's own encounter (T-065). */
+  voiceConsent(): Promise<VoiceConsent | null>;
   chunkSeqs(): Promise<number[]>;
   /** Upserts the chunk row and points the session at its new bundle. */
-  saveChunk(input: { seq: number; bytes: number; objectKey: string; totalBytes: number }): Promise<void>;
+  saveChunk(input: {
+    seq: number;
+    bytes: number;
+    objectKey: string;
+    totalBytes: number;
+  }): Promise<void>;
   /** Keepalive: the browser still has this session open. */
   touch(): Promise<void>;
   markFinished(): Promise<void>;
@@ -71,8 +81,8 @@ export interface SessionTx {
 }
 
 export interface ScribeRepo {
-  /** Is the encounter visible to the current clinic (RLS)? */
-  encounterExists(encounterId: string): Promise<boolean>;
+  /** The patient's latest voice consent; null when the encounter isn't in this clinic (RLS). */
+  voiceConsent(encounterId: string): Promise<VoiceConsent | null>;
   /** Resolves encounter + safety-only patient attributes (no name/phone) in current clinic. */
   getEncounterContext(encounterId: string): Promise<EncounterContext | null>;
   /** Runs `fn` with a clinic-scoped DrugMatcher and curated SafetyRules. */
@@ -187,12 +197,7 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
   const run = <T>(fn: (tx: Tx) => Promise<T>) => clinicTx(c, fn);
 
   return {
-    async encounterExists(encounterId) {
-      const rows = await run((tx) =>
-        tx.execute(sql`SELECT 1 FROM encounters WHERE id = ${encounterId}::uuid`),
-      );
-      return rows.length > 0;
-    },
+    voiceConsent: (encounterId) => run((tx) => readVoiceConsent(tx, encounterId)),
 
     async getEncounterContext(encounterId) {
       return run(async (tx) => {
@@ -280,6 +285,7 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
         const row = found ? toSession(found) : null;
         const s: SessionTx = {
           row,
+          voiceConsent: () => (row ? readVoiceConsent(tx, row.encounterId) : Promise.resolve(null)),
           async chunkSeqs() {
             const rows = await tx.execute<{ seq: number }>(
               sql`SELECT seq FROM dk_ambient_scribe_chunks WHERE session_id = ${sessionId}::uuid ORDER BY seq`,
@@ -362,10 +368,15 @@ export interface MemoryAuditRow {
 }
 
 export interface MemoryScribeStore {
-  sessions: Map<string, SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }>;
+  sessions: Map<
+    string,
+    SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }
+  >;
   chunks: Map<string, Map<number, number>>;
   encounters: Set<string>;
   encounterContexts: Map<string, EncounterContext>;
+  /** Latest voice consent per `<clinic>/<encounter>`; missing = never recorded (refused). */
+  consents: Map<string, VoiceConsent>;
   prescriptions: Map<string, ScribeDraft>;
   drugs: MasterDrug[];
   rules: SafetyRules;
@@ -387,6 +398,7 @@ export function createMemoryScribeStore(
     chunks: new Map(),
     encounters: new Set(),
     encounterContexts: new Map(),
+    consents: new Map(),
     prescriptions: new Map(),
     drugs: opts.drugs ?? [],
     rules: opts.rules ?? NO_RULES,
@@ -397,12 +409,15 @@ export function createMemoryScribeStore(
         const s = store.sessions.get(id);
         return s && s.clinicId === ctx.clinicId ? s : undefined;
       };
+      const voiceConsent = (encounterId: string): Promise<VoiceConsent | null> => {
+        const key = `${ctx.clinicId}/${encounterId}`;
+        if (!store.encounters.has(key) && !store.encounterContexts.has(key)) {
+          return Promise.resolve(null);
+        }
+        return Promise.resolve(store.consents.get(key) ?? { granted: false, noticeVersion: null });
+      };
       return {
-        encounterExists: (encounterId) =>
-          Promise.resolve(
-            store.encounters.has(`${ctx.clinicId}/${encounterId}`) ||
-              store.encounterContexts.has(`${ctx.clinicId}/${encounterId}`),
-          ),
+        voiceConsent,
         getEncounterContext: (encounterId) => {
           const key = `${ctx.clinicId}/${encounterId}`;
           const explicit = store.encounterContexts.get(key);
@@ -431,7 +446,10 @@ export function createMemoryScribeStore(
           const prev = locks.get(sessionId) ?? Promise.resolve();
           let release: () => void = () => undefined;
           const mine = new Promise<void>((r) => (release = r));
-          locks.set(sessionId, prev.then(() => mine));
+          locks.set(
+            sessionId,
+            prev.then(() => mine),
+          );
           await prev;
           try {
             const at = new Date(store.now());
@@ -456,8 +474,11 @@ export function createMemoryScribeStore(
             const row = visible(sessionId);
             const tx: SessionTx = {
               row: row ? { ...row } : null,
+              voiceConsent: () => (row ? voiceConsent(row.encounterId) : Promise.resolve(null)),
               chunkSeqs: () =>
-                Promise.resolve([...(store.chunks.get(sessionId)?.keys() ?? [])].sort((a, b) => a - b)),
+                Promise.resolve(
+                  [...(store.chunks.get(sessionId)?.keys() ?? [])].sort((a, b) => a - b),
+                ),
               saveChunk({ seq, bytes, objectKey, totalBytes }) {
                 const s = visible(sessionId);
                 if (!s) return Promise.reject(new Error('no session'));

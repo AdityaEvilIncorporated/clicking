@@ -1,11 +1,4 @@
-import {
-  FileText,
-  Pill,
-  Plus,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { FileText, Pill, Plus, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   formatTemplateSummary,
@@ -202,15 +195,11 @@ export function TemplatesFormularyPage({
     if (!q) return formulary;
     return formulary.filter(
       (item) =>
-        item.brand_name.toLowerCase().includes(q) ||
-        item.generic_salt.toLowerCase().includes(q),
+        item.brand_name.toLowerCase().includes(q) || item.generic_salt.toLowerCase().includes(q),
     );
   }, [formulary, query]);
 
-  const formularyDrugIds = useMemo(
-    () => new Set(formulary.map((i) => i.drug_id)),
-    [formulary],
-  );
+  const formularyDrugIds = useMemo(() => new Set(formulary.map((i) => i.drug_id)), [formulary]);
 
   const openCreateModal = () => {
     setEditingId(null);
@@ -233,7 +222,9 @@ export function TemplatesFormularyPage({
     setFormComplaints(tpl.chief_complaints.join(', '));
     setFormDiagnosis(tpl.diagnosis.join(', '));
     setFormAdvice(tpl.advice.join(', '));
-    setFormMeds(tpl.medications.length > 0 ? tpl.medications.map(toDraftMedRow) : [{ ...EMPTY_MED_ROW }]);
+    setFormMeds(
+      tpl.medications.length > 0 ? tpl.medications.map(toDraftMedRow) : [{ ...EMPTY_MED_ROW }],
+    );
     setFormFollowUpDays(tpl.follow_up?.after_days ? String(tpl.follow_up.after_days) : '');
     setFormFollowUpCondition(tpl.follow_up?.condition ?? '');
     setFormError(null);
@@ -626,7 +617,10 @@ export function TemplatesFormularyPage({
             className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md"
           >
             <div className="flex items-center justify-between">
-              <h2 id="tpl-modal-title" className="font-headline text-headline-md text-light-on-surface">
+              <h2
+                id="tpl-modal-title"
+                className="font-headline text-headline-md text-light-on-surface"
+              >
                 {editingId ? 'Edit Protocol' : 'New Protocol'}
               </h2>
               <button
@@ -893,7 +887,10 @@ export function TemplatesFormularyPage({
         >
           <div className="w-full max-w-lg max-h-[85vh] overflow-hidden bg-light-surface border border-light-outline-variant rounded-xl flex flex-col">
             <div className="p-gutter-lg border-b border-light-outline-variant flex items-center justify-between">
-              <h2 id="drug-modal-title" className="font-headline text-headline-md text-light-on-surface">
+              <h2
+                id="drug-modal-title"
+                className="font-headline text-headline-md text-light-on-surface"
+              >
                 Add to My Top Medicines
               </h2>
               <button

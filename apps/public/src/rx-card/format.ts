@@ -215,7 +215,11 @@ function formatIcsDate(date: Date): string {
 }
 
 function escapeIcsText(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll(',', '\\,').replaceAll(';', '\\;').replace(/\r?\n/g, '\\n');
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll(',', '\\,')
+    .replaceAll(';', '\\;')
+    .replace(/\r?\n/g, '\\n');
 }
 
 /**

@@ -9,21 +9,9 @@ import {
   type VitalsEntryRecord,
   type VitalsSparklines,
 } from '../api/schemas';
-import {
-  fetchClinicPatients,
-  fetchPatientVitals,
-  type ClinicPatientOption,
-} from './api-client';
+import { fetchClinicPatients, fetchPatientVitals, type ClinicPatientOption } from './api-client';
 import { VitalsSparklineCard } from './Sparkline';
 import { VitalsEntryForm } from './VitalsEntryForm';
-
-function resolvePatientIdFromUrl(): string {
-  if (typeof window === 'undefined') return '';
-  const match = /^\/patients\/([0-9a-fA-F-]{36})/.exec(window.location.pathname);
-  if (!match?.[1]) return '';
-  const parsed = UuidParamSchema.safeParse(match[1]);
-  return parsed.success ? parsed.data : '';
-}
 
 function formatDateIst(iso: string): string {
   const d = new Date(iso);
@@ -46,8 +34,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
     typeof props.patientId === 'string' && UuidParamSchema.safeParse(props.patientId).success
       ? props.patientId
       : '';
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const skipInitialFetch = props.skipInitialFetch === true;
   const initialEntries = Array.isArray(props.initialEntries)
     ? (props.initialEntries as VitalsEntryRecord[])
@@ -57,10 +44,9 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
       ? (props.onRecorded as (entry: VitalsEntryRecord) => void)
       : undefined;
 
-  const [urlPatientId, setUrlPatientId] = useState<string>(() => resolvePatientIdFromUrl());
   const [fallbackPatients, setFallbackPatients] = useState<ClinicPatientOption[]>([]);
   const [pickedPatientId, setPickedPatientId] = useState<string>('');
-  const activePatientId = propPatientId || urlPatientId || pickedPatientId;
+  const activePatientId = propPatientId || pickedPatientId;
 
   const [entries, setEntries] = useState<VitalsEntryRecord[]>(initialEntries ?? []);
   const [sparklines, setSparklines] = useState<VitalsSparklines>(() =>
@@ -71,13 +57,6 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || propPatientId) return;
-    const onPopState = () => setUrlPatientId(resolvePatientIdFromUrl());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [propPatientId]);
-
-  useEffect(() => {
     if (activePatientId || skipInitialFetch) return;
     let cancelled = false;
     void (async () => {
@@ -85,7 +64,6 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
         const list = await fetchClinicPatients(fetcher);
         if (cancelled) return;
         setFallbackPatients(list);
-        if (list[0]?.id) setPickedPatientId(list[0].id);
       } catch {
         // Silent in slot if directory cannot load.
       }
@@ -140,13 +118,16 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
         </div>
 
         <div className="flex items-center gap-gutter-xs">
-          {!propPatientId && !urlPatientId && fallbackPatients.length > 0 && (
+          {!propPatientId && fallbackPatients.length > 0 && (
             <select
               aria-label="Select patient for vitals"
               value={pickedPatientId}
               onChange={(e) => setPickedPatientId(e.target.value)}
               className="min-h-[32px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm"
             >
+              <option value="" disabled>
+                Select patient
+              </option>
               {fallbackPatients.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.full_name}
@@ -185,6 +166,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
       {showForm && activePatientId && (
         <div className="border border-light-outline-variant rounded-lg p-gutter-sm bg-light-surface-container-low">
           <VitalsEntryForm
+            key={activePatientId}
             patientId={activePatientId}
             compact
             submitLabel="Save Vitals"

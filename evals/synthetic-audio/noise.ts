@@ -12,7 +12,7 @@ function createPrng(seed: number): () => number {
     state ^= state << 13;
     state ^= state >>> 17;
     state ^= state << 5;
-    return ((state >>> 0) / 0x80000000) - 1;
+    return (state >>> 0) / 0x80000000 - 1;
   };
 }
 
@@ -78,12 +78,9 @@ export function generateClinicNoise(
       const swell = 0.65 + 0.35 * Math.sin(2 * Math.PI * 0.17 * t + 0.8);
       // Periodic distant vehicle horn pulses (~every 4.2 s, 180 ms dual-tone burst)
       const phase = t % 4.2;
-      const hornEnv =
-        phase > 1.4 && phase < 1.58 ? Math.sin((Math.PI * (phase - 1.4)) / 0.18) : 0;
+      const hornEnv = phase > 1.4 && phase < 1.58 ? Math.sin((Math.PI * (phase - 1.4)) / 0.18) : 0;
       const horn =
-        hornEnv *
-        0.18 *
-        (Math.sin(2 * Math.PI * 415 * t) + 0.8 * Math.sin(2 * Math.PI * 523 * t));
+        hornEnv * 0.18 * (Math.sin(2 * Math.PI * 415 * t) + 0.8 * Math.sin(2 * Math.PI * 523 * t));
       out[i] = (rumble * 0.8 + hp * 0.4) * swell + horn;
     }
     return normaliseToUnitRms(out);

@@ -54,7 +54,8 @@ const STRINGS = {
     notFoundTitle: 'Prescription link not found',
     notFoundBody: 'Please check the link sent by your clinic or ask the front desk for a new one.',
     expiredTitle: 'Prescription link expired',
-    expiredBody: 'For your privacy, prescription links expire after 30 days. Please contact the clinic.',
+    expiredBody:
+      'For your privacy, prescription links expire after 30 days. Please contact the clinic.',
     lockedTitle: 'PIN entry temporarily locked',
     lockedBody: 'Too many incorrect PIN attempts. Please try again in 15 minutes.',
     invalidPin: 'Incorrect PIN',
@@ -326,9 +327,7 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
       ) : expired && !card ? (
         <main className="flex-1 p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md">
           <Lock className="w-8 h-8 text-safety-amber" aria-hidden="true" />
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            {t.expiredTitle}
-          </h1>
+          <h1 className="font-headline text-headline-md text-light-on-surface">{t.expiredTitle}</h1>
           <p className="text-body-sm text-light-on-surface-variant">{t.expiredBody}</p>
         </main>
       ) : !card ? (
@@ -605,7 +604,9 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
                     </button>
                   </>
                 ) : card.rx.follow_up?.condition ? (
-                  <p className="text-body-sm text-light-on-surface">{card.rx.follow_up.condition}</p>
+                  <p className="text-body-sm text-light-on-surface">
+                    {card.rx.follow_up.condition}
+                  </p>
                 ) : null}
               </section>
             ) : null}

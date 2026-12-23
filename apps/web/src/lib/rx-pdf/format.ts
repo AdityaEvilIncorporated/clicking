@@ -192,10 +192,7 @@ export function formatInstructions(instructions: string | null, language: Langua
   return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
 }
 
-export function formatFollowUp(
-  followUp: RxDraft['follow_up'],
-  language: Language,
-): string | null {
+export function formatFollowUp(followUp: RxDraft['follow_up'], language: Language): string | null {
   if (!followUp) return null;
   const parts: string[] = [];
   if (followUp.after_days !== null) {
@@ -282,20 +279,14 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
     const docHeader = [
       input.doctor.name,
       input.doctor.qualifications?.length ? input.doctor.qualifications.join(', ') : null,
-      input.doctor.registrationNumber
-        ? `${labels.regNo} ${input.doctor.registrationNumber}`
-        : null,
+      input.doctor.registrationNumber ? `${labels.regNo} ${input.doctor.registrationNumber}` : null,
     ]
       .filter((v): v is string => Boolean(v))
       .join(' · ');
     if (docHeader) lines.push(docHeader);
   }
 
-  const demo = formatPatientDemographics(
-    input.patient.ageYears,
-    input.patient.sex,
-    input.language,
-  );
+  const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, input.language);
   const patientLine = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
   lines.push(`${labels.patient}: ${patientLine}`);
 
@@ -303,9 +294,7 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
   if (dateText) lines.push(`${labels.date}: ${dateText}`);
 
   if (input.rx.chief_complaints.length > 0) {
-    lines.push(
-      `${labels.complaints}: ${input.rx.chief_complaints.map((c) => c.text).join(', ')}`,
-    );
+    lines.push(`${labels.complaints}: ${input.rx.chief_complaints.map((c) => c.text).join(', ')}`);
   }
 
   if (input.rx.diagnosis.length > 0) {

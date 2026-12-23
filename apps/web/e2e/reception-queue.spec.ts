@@ -7,7 +7,9 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
     const requested: string[] = [];
     page.on('request', (r) => requested.push(r.url()));
     await page.goto('/reception-queue');
-    await expect(page.getByRole('heading', { name: 'Reception Queue is not active' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Reception Queue is not active' }),
+    ).toBeVisible();
     expect(requested.filter(isPageChunk)).toEqual([]);
   });
 
@@ -152,7 +154,12 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, encounter_id: encId, patient_id: p.id, token_number: token }),
+          body: JSON.stringify({
+            ok: true,
+            encounter_id: encId,
+            patient_id: p.id,
+            token_number: token,
+          }),
         });
         return;
       }
@@ -162,7 +169,11 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
         const idx = waiting.findIndex((wRow) => wRow.encounter_id === encId);
         if (idx >= 0) {
           const [picked] = waiting.splice(idx, 1);
-          inCabin.splice(0, inCabin.length, { ...picked, status: 'in_consult', queue_position: null });
+          inCabin.splice(0, inCabin.length, {
+            ...picked,
+            status: 'in_consult',
+            queue_position: null,
+          });
         }
         await route.fulfill({
           status: 200,
@@ -204,7 +215,9 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
     await page.getByRole('button', { name: 'Cash' }).click();
     await page.getByRole('button', { name: /Issue Token/ }).click();
 
-    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Sunita Kulkarni · 58F');
+    await expect(page.getByTestId('waiting-queue-list')).toContainText(
+      'Test Sunita Kulkarni · 58F',
+    );
     await expect(page.getByTestId('waiting-queue-list')).toContainText('A-14');
 
     // Call Next moves patient into In Cabin highlight card.

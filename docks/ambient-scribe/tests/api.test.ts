@@ -84,9 +84,15 @@ describe('ambient-scribe api: chunks', () => {
     expect(await big.json()).toEqual({ error: 'chunk_too_large' });
   });
 
-  it('404s an encounter of another clinic, and never shows another clinic its session', async () => {
+  it('refuses an encounter of another clinic, and never shows another clinic its session', async () => {
     const h = harness();
-    expect((await putChunk(h, 0, { enc: ENC_B })).status).toBe(404);
+    const foreign = await putChunk(h, 0, { enc: ENC_B });
+    expect(foreign.status).toBe(403);
+    expect(await foreign.json()).toEqual({ error: 'encounter_not_found' });
+    const missing = await putChunk(h, 0, { enc: '00000000-0000-4000-8000-0000000e0fff' });
+    expect(missing.status).toBe(403); // same answer: nothing learned about other clinics
+    expect(await missing.json()).toEqual({ error: 'encounter_not_found' });
+    expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
     await putChunk(h, 0);
     const b = h.as('b');
     const res = await putChunk(b, 1, { enc: ENC_B });
@@ -99,6 +105,7 @@ describe('ambient-scribe api: chunks', () => {
     const h = harness();
     const enc2 = '00000000-0000-4000-8000-0000000e0a02';
     h.store.encounters.add(`${CLINIC_A}/${enc2}`);
+    h.consent(true, enc2);
     await putChunk(h, 0);
     expect((await putChunk(h, 1, { enc: enc2 })).status).toBe(404);
   });
@@ -129,7 +136,10 @@ describe('ambient-scribe api: finish and the immediate wipe', () => {
     expect(body.wiped).toBe(true);
     expect(body.draft.medications[0]?.brand).toBe('Dolo 650');
     expect(await h.storage.list(AUDIO_ROOT)).toEqual([]);
-    expect(h.store.sessions.get(SESSION)).toMatchObject({ wipeReason: 'extracted', extraction: 'done' });
+    expect(h.store.sessions.get(SESSION)).toMatchObject({
+      wipeReason: 'extracted',
+      extraction: 'done',
+    });
     expect(h.store.audit).toEqual([
       {
         clinicId: CLINIC_A,
@@ -178,7 +188,10 @@ describe('ambient-scribe api: finish and the immediate wipe', () => {
 
   it('wipes even when extraction fails, and says so with a code only', async () => {
     const h = harness({
-      extractor: { id: 'boom', extract: () => Promise.reject(new Error('SYNTHAUDIO transcript leaked')) },
+      extractor: {
+        id: 'boom',
+        extract: () => Promise.reject(new Error('SYNTHAUDIO transcript leaked')),
+      },
     });
     await putChunk(h, 0);
     const res = await finish(h, [0]);
@@ -243,7 +256,9 @@ describe('ambient-scribe api: discard', () => {
 
 describe('ambient-scribe api: keepalive and the no-Finish retention', () => {
   const keepalive = (h: ReturnType<typeof harness>, session = SESSION, enc = ENC_A) =>
-    h.app.request(`/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`, { method: 'POST' });
+    h.app.request(`/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`, {
+      method: 'POST',
+    });
   const MIN = 60_000;
 
   it('keeps one alive marker per open session and refreshes the row', async () => {
@@ -274,7 +289,9 @@ describe('ambient-scribe api: keepalive and the no-Finish retention', () => {
       expect((await keepalive(h)).status).toBe(200);
       await runSweep({ storage: h.storage, audit: h.store.sweepAudit, now: () => h.clock.t });
     }
-    expect((await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'bundle')).toBe(true);
+    expect(
+      (await h.storage.list(AUDIO_ROOT)).some((k) => parseAudioKey(k)?.kind === 'bundle'),
+    ).toBe(true);
     // Tab closed: no Finish, no keepalive.
     const lastContact = h.clock.t;
     let goneAfter: number | null = null;
@@ -285,7 +302,9 @@ describe('ambient-scribe api: keepalive and the no-Finish retention', () => {
     }
     expect(goneAfter).not.toBeNull();
     expect(goneAfter).toBeLessThanOrEqual(5);
-    expect(h.store.audit.at(-1)).toMatchObject({ metadata: { reason: 'sweeper_idle', by: 'sweeper' } });
+    expect(h.store.audit.at(-1)).toMatchObject({
+      metadata: { reason: 'sweeper_idle', by: 'sweeper' },
+    });
     // The browser comes back: the session is closed, so it falls back instead of re-recording.
     h.clock.t = lastContact + 6 * MIN;
     expect((await keepalive(h)).status).toBe(409);

@@ -44,12 +44,7 @@ const UpdateDigestSchema = z.strictObject({
 
 class DbNotConfiguredError extends Error {}
 
-function fail(
-  c: C,
-  status: 400 | 401 | 403 | 404 | 409 | 503,
-  code: string,
-  error: string,
-) {
+function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 
@@ -106,55 +101,57 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
       const now = new Date();
 
       const data = await withClinic(dbs.control.db, ctx, async (tx) => {
-        const [[clinic], [sub], dockRows, overrideRows, meterRows, requestRows] = await Promise.all([
-          tx
-            .select({
-              id: clinics.id,
-              name: clinics.name,
-              city: clinics.city,
-              state: clinics.state,
-            })
-            .from(clinics)
-            .where(eq(clinics.id, ctx.clinicId)),
-          tx
-            .select({
-              id: clinicSubscriptions.id,
-              plan_id: clinicSubscriptions.plan_id,
-              status: clinicSubscriptions.status,
-              starts_at: clinicSubscriptions.starts_at,
-              ends_at: clinicSubscriptions.ends_at,
-            })
-            .from(clinicSubscriptions)
-            .where(eq(clinicSubscriptions.clinic_id, ctx.clinicId))
-            .orderBy(desc(clinicSubscriptions.created_at))
-            .limit(1),
-          tx.select().from(docks).orderBy(asc(docks.name)),
-          tx
-            .select()
-            .from(clinicDockOverrides)
-            .where(eq(clinicDockOverrides.clinic_id, ctx.clinicId)),
-          tx
-            .select()
-            .from(usageMeters)
-            .where(
-              and(
-                eq(usageMeters.clinic_id, ctx.clinicId),
-                eq(usageMeters.period_start, periodStart),
+        const [[clinic], [sub], dockRows, overrideRows, meterRows, requestRows] = await Promise.all(
+          [
+            tx
+              .select({
+                id: clinics.id,
+                name: clinics.name,
+                city: clinics.city,
+                state: clinics.state,
+              })
+              .from(clinics)
+              .where(eq(clinics.id, ctx.clinicId)),
+            tx
+              .select({
+                id: clinicSubscriptions.id,
+                plan_id: clinicSubscriptions.plan_id,
+                status: clinicSubscriptions.status,
+                starts_at: clinicSubscriptions.starts_at,
+                ends_at: clinicSubscriptions.ends_at,
+              })
+              .from(clinicSubscriptions)
+              .where(eq(clinicSubscriptions.clinic_id, ctx.clinicId))
+              .orderBy(desc(clinicSubscriptions.created_at))
+              .limit(1),
+            tx.select().from(docks).orderBy(asc(docks.name)),
+            tx
+              .select()
+              .from(clinicDockOverrides)
+              .where(eq(clinicDockOverrides.clinic_id, ctx.clinicId)),
+            tx
+              .select()
+              .from(usageMeters)
+              .where(
+                and(
+                  eq(usageMeters.clinic_id, ctx.clinicId),
+                  eq(usageMeters.period_start, periodStart),
+                ),
               ),
-            ),
-          tx
-            .select({
-              id: dockRequests.id,
-              dock_id: dockRequests.dock_id,
-              note: dockRequests.note,
-              status: dockRequests.status,
-              created_at: dockRequests.created_at,
-              resolved_at: dockRequests.resolved_at,
-            })
-            .from(dockRequests)
-            .where(eq(dockRequests.clinic_id, ctx.clinicId))
-            .orderBy(desc(dockRequests.created_at)),
-        ]);
+            tx
+              .select({
+                id: dockRequests.id,
+                dock_id: dockRequests.dock_id,
+                note: dockRequests.note,
+                status: dockRequests.status,
+                created_at: dockRequests.created_at,
+                resolved_at: dockRequests.resolved_at,
+              })
+              .from(dockRequests)
+              .where(eq(dockRequests.clinic_id, ctx.clinicId))
+              .orderBy(desc(dockRequests.created_at)),
+          ],
+        );
 
         const [plan] = sub
           ? await tx
@@ -240,9 +237,7 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
         });
 
         // Merge usage meters with plan_docks.meter_limits (no hard-coded plan checks).
-        const usedByKey = new Map(
-          meterRows.map((m) => [`${m.dock_id}:${m.meter_key}`, m.used]),
-        );
+        const usedByKey = new Map(meterRows.map((m) => [`${m.dock_id}:${m.meter_key}`, m.used]));
         const meterKeys = new Set<string>(usedByKey.keys());
         for (const [dockId, limits] of planDockMap.entries()) {
           for (const key of Object.keys(limits ?? {})) {
@@ -250,22 +245,20 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
           }
         }
 
-        const meters = [...meterKeys]
-          .sort()
-          .map((compound) => {
-            const sep = compound.indexOf(':');
-            const dockId = compound.slice(0, sep);
-            const meterKey = compound.slice(sep + 1);
-            const limits = planDockMap.get(dockId);
-            const limitVal = limits && meterKey in limits ? (limits[meterKey] ?? null) : null;
-            return {
-              dock_id: dockId,
-              dock_name: dockById.get(dockId)?.name ?? dockId,
-              meter_key: meterKey,
-              used: usedByKey.get(compound) ?? 0,
-              limit: limitVal,
-            };
-          });
+        const meters = [...meterKeys].sort().map((compound) => {
+          const sep = compound.indexOf(':');
+          const dockId = compound.slice(0, sep);
+          const meterKey = compound.slice(sep + 1);
+          const limits = planDockMap.get(dockId);
+          const limitVal = limits && meterKey in limits ? (limits[meterKey] ?? null) : null;
+          return {
+            dock_id: dockId,
+            dock_name: dockById.get(dockId)?.name ?? dockId,
+            meter_key: meterKey,
+            used: usedByKey.get(compound) ?? 0,
+            limit: limitVal,
+          };
+        });
 
         const requests = requestRows.map((req) => ({
           id: req.id,
@@ -507,7 +500,9 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
           }
         }
         const topDiagnoses = [...diagCounts.values()]
-          .sort((a, b) => (b.count !== a.count ? b.count - a.count : a.label.localeCompare(b.label)))
+          .sort((a, b) =>
+            b.count !== a.count ? b.count - a.count : a.label.localeCompare(b.label),
+          )
           .slice(0, 4)
           .map((d) => ({
             text: d.label,

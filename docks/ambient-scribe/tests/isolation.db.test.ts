@@ -1,4 +1,11 @@
-import { asRole, attempt, buildWorld, openStack, refreshMirror, type World } from '@clinic-os/db/testing';
+import {
+  asRole,
+  attempt,
+  buildWorld,
+  openStack,
+  refreshMirror,
+  type World,
+} from '@clinic-os/db/testing';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -28,10 +35,10 @@ beforeAll(async () => {
       `INSERT INTO public.${SESSIONS} (id, clinic_id, encounter_id, created_by) VALUES ($1, $2, $3, $4)`,
       [sid, c.clinicId, c.encounterId, c.doctorId],
     );
-    await owner.unsafe(`INSERT INTO public.${CHUNKS} (clinic_id, session_id, seq, bytes) VALUES ($1, $2, 0, 100)`, [
-      c.clinicId,
-      sid,
-    ]);
+    await owner.unsafe(
+      `INSERT INTO public.${CHUNKS} (clinic_id, session_id, seq, bytes) VALUES ($1, $2, 0, 100)`,
+      [c.clinicId, sid],
+    );
   }
 });
 
@@ -41,7 +48,11 @@ afterAll(async () => {
 
 const asA = () => ({ userId: w.a.ownerId, clinicId: w.a.clinicId });
 const countAs = (ctx: { userId: string; clinicId: string }, table: string) =>
-  asRole(app, ctx, async (q) => (await q.unsafe(`SELECT count(*)::int AS n FROM public.${table}`))[0]?.n);
+  asRole(
+    app,
+    ctx,
+    async (q) => (await q.unsafe(`SELECT count(*)::int AS n FROM public.${table}`))[0]?.n,
+  );
 
 const enable = async (on: boolean) => {
   for (const c of [w.a, w.b]) {
@@ -54,7 +65,8 @@ const enable = async (on: boolean) => {
 
 describe.each([SESSIONS, CHUNKS])('%s isolation', (table) => {
   it('has RLS forced and only the dock_isolation (+ migration_owner) policies', async () => {
-    const [t] = await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${table}`;
+    const [t] =
+      await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${table}`;
     expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
     const policies = await owner<{ policyname: string }[]>`
       SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
@@ -87,13 +99,21 @@ describe('ambient-scribe tables with the dock on', () => {
         `INSERT INTO public.${SESSIONS} (id, clinic_id, encounter_id, created_by) VALUES ($1, $2, $3, $4)`,
         [randomUUID(), w.b.clinicId, w.b.encounterId, w.a.ownerId],
       ),
-      chunkIntoB: await attempt(q, `INSERT INTO public.${CHUNKS} (clinic_id, session_id, seq, bytes) VALUES ($1, $2, 5, 10)`, [
-        w.b.clinicId,
-        sessionB,
-      ]),
-      updB: await attempt(q, `UPDATE public.${SESSIONS} SET chunk_count = 99 WHERE clinic_id = $1`, [w.b.clinicId]),
+      chunkIntoB: await attempt(
+        q,
+        `INSERT INTO public.${CHUNKS} (clinic_id, session_id, seq, bytes) VALUES ($1, $2, 5, 10)`,
+        [w.b.clinicId, sessionB],
+      ),
+      updB: await attempt(
+        q,
+        `UPDATE public.${SESSIONS} SET chunk_count = 99 WHERE clinic_id = $1`,
+        [w.b.clinicId],
+      ),
       delB: await attempt(q, `DELETE FROM public.${CHUNKS} WHERE clinic_id = $1`, [w.b.clinicId]),
-      moveToB: await attempt(q, `UPDATE public.${SESSIONS} SET clinic_id = $1 WHERE id = $2`, [w.b.clinicId, sessionA]),
+      moveToB: await attempt(q, `UPDATE public.${SESSIONS} SET clinic_id = $1 WHERE id = $2`, [
+        w.b.clinicId,
+        sessionA,
+      ]),
     }));
     expect(res.sessions.length).toBeGreaterThan(0);
     expect(res.sessions.every((r) => r.clinic_id === w.a.clinicId)).toBe(true);
@@ -104,18 +124,19 @@ describe('ambient-scribe tables with the dock on', () => {
     expect(res.updB.count).toBe(0);
     expect(res.delB.count).toBe(0);
     expect(res.moveToB.code).toBe('42501');
-    const [b] = await owner.unsafe(`SELECT chunk_count FROM public.${SESSIONS} WHERE id = $1`, [sessionB]);
+    const [b] = await owner.unsafe(`SELECT chunk_count FROM public.${SESSIONS} WHERE id = $1`, [
+      sessionB,
+    ]);
     expect(b?.chunk_count).toBe(0);
   });
 
   it('a session must point at an encounter of the same clinic', async () => {
     const r = await asRole(app, asA(), (q) =>
-      attempt(q, `INSERT INTO public.${SESSIONS} (id, clinic_id, encounter_id, created_by) VALUES ($1, $2, $3, $4)`, [
-        randomUUID(),
-        w.a.clinicId,
-        w.b.encounterId,
-        w.a.ownerId,
-      ]),
+      attempt(
+        q,
+        `INSERT INTO public.${SESSIONS} (id, clinic_id, encounter_id, created_by) VALUES ($1, $2, $3, $4)`,
+        [randomUUID(), w.a.clinicId, w.b.encounterId, w.a.ownerId],
+      ),
     );
     expect(r.code).toBe('23503');
   });
@@ -134,7 +155,8 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
       )
     )[0];
   const auditCount = async (sid: string) =>
-    (await owner.unsafe(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1`, [sid]))[0]?.n;
+    (await owner.unsafe(`SELECT count(*)::int AS n FROM audit_logs WHERE entity_id = $1`, [sid]))[0]
+      ?.n;
 
   it('only the cron role clinic_storage_sweeper may execute it: not clinic_app, not PUBLIC', async () => {
     const [acl] = await owner<{ public_exec: boolean; app_exec: boolean; sweeper_exec: boolean }[]>`
@@ -172,23 +194,35 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
     const base = `scribe-audio/${w.a.clinicId}/${sid}/`;
     await expect(ins(`${base}a-1766300000000.bin`, 4)).rejects.toMatchObject({ code: '42501' });
     await expect(ins(`${base}m-swept-1766300000000`, 4)).rejects.toMatchObject({ code: '42501' });
-    await expect(ins(`scribe-audio/${w.b.clinicId}/${sid}/m-swept-1766300000000`, 0)).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      ins(`scribe-audio/${w.b.clinicId}/${sid}/m-swept-1766300000000`, 0),
+    ).rejects.toMatchObject({ code: '42501' });
     await ins(`${base}m-swept-1766300000000`, 0);
-    await owner.unsafe(`DELETE FROM storage_transient WHERE key = $1`, [`${base}m-swept-1766300000000`]);
+    await owner.unsafe(`DELETE FROM storage_transient WHERE key = $1`, [
+      `${base}m-swept-1766300000000`,
+    ]);
   });
 
   it("clinic A (request path, clinic_app) can't sweep clinic B's due session; B's row is unchanged", async () => {
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [sessionB]);
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [
+      sessionB,
+    ]);
     const before = await rowOf(sessionB);
-    const r = await asRole(app, asA(), (q) => attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]));
+    const r = await asRole(app, asA(), (q) =>
+      attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]),
+    );
     expect(r.code).toBe('42501');
     // Even with the sweeper role, a caller carrying clinic A's context is refused for clinic B.
-    const r2 = await asRole(sweeper, asA(), (q) => attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]));
+    const r2 = await asRole(sweeper, asA(), (q) =>
+      attempt(q, SQL, [w.b.clinicId, sessionB, 'sweeper_finished', 1]),
+    );
     expect(r2.code).toBe('42501');
     expect(await rowOf(sessionB)).toEqual(before);
     expect(before?.wiped_at).toBeNull();
     expect(await auditCount(sessionB)).toBe(0);
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = NULL WHERE id = $1`, [sessionB]);
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = NULL WHERE id = $1`, [
+      sessionB,
+    ]);
   });
 
   it('refuses a live recording, so nobody can fake an early wipe', async () => {
@@ -198,7 +232,9 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
   });
 
   it('marks a finished session wiped and writes an ids-only audit row with a system actor', async () => {
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [sessionA]);
+    await owner.unsafe(`UPDATE public.${SESSIONS} SET finished_at = now() WHERE id = $1`, [
+      sessionA,
+    ]);
     const [r] = await sweep(w.a.clinicId, sessionA);
     expect(r?.ok).toBe(true);
     expect((await rowOf(sessionA))?.wipe_reason).toBe('sweeper_finished');
@@ -218,13 +254,23 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
   });
 
   it('silent sessions (no chunk or keepalive for 3.5 min) are due; wrong clinic or bad input is not', async () => {
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '200 seconds' WHERE id = $1`, [sessionB]);
+    await owner.unsafe(
+      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '200 seconds' WHERE id = $1`,
+      [sessionB],
+    );
     expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // keepalive 200 s ago: alive
-    await owner.unsafe(`UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '211 seconds' WHERE id = $1`, [sessionB]);
+    await owner.unsafe(
+      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '211 seconds' WHERE id = $1`,
+      [sessionB],
+    );
     expect((await sweep(w.a.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // B's session, A's id
     expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(true);
-    await expect(sweep(w.b.clinicId, sessionB, 'extracted')).rejects.toMatchObject({ code: '22023' });
-    await expect(sweep(w.b.clinicId, sessionB, 'orphan', -1)).rejects.toMatchObject({ code: '22023' });
+    await expect(sweep(w.b.clinicId, sessionB, 'extracted')).rejects.toMatchObject({
+      code: '22023',
+    });
+    await expect(sweep(w.b.clinicId, sessionB, 'orphan', -1)).rejects.toMatchObject({
+      code: '22023',
+    });
   });
 
   it('a session open for over 90 min is due even with fresh keepalives', async () => {
@@ -239,9 +285,11 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
 
   it('clinic_app still cannot write audit rows for others directly', async () => {
     const r = await asRole(app, asA(), (q) =>
-      attempt(q, `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ($1, NULL, 'scribe.audio_wiped', 'x')`, [
-        w.a.clinicId,
-      ]),
+      attempt(
+        q,
+        `INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type) VALUES ($1, NULL, 'scribe.audio_wiped', 'x')`,
+        [w.a.clinicId],
+      ),
     );
     expect(r.code).toBe('42501');
   });

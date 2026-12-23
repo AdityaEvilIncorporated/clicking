@@ -14,7 +14,9 @@ export default function PatientPortalPage() {
               <UserCheck className="w-5 h-5" aria-hidden="true" />
             </span>
             <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">{manifest.name}</h1>
+              <h1 className="font-headline text-headline-md text-light-on-surface">
+                {manifest.name}
+              </h1>
               <p className="font-body text-body-sm text-light-on-surface-variant">
                 Roadmap Shell Module · Early Access Preview
               </p>
@@ -24,10 +26,13 @@ export default function PatientPortalPage() {
             Coming Soon
           </span>
         </div>
-        <p className="font-body text-body-md text-light-on-surface-variant">{manifest.description}</p>
+        <p className="font-body text-body-md text-light-on-surface-variant">
+          {manifest.description}
+        </p>
         <div className="border-t border-light-outline-variant pt-gutter-md flex items-center justify-between gap-gutter-md flex-wrap">
           <span className="font-body text-body-sm text-light-on-surface-variant">
-            Longitudinal patient portal workflows are queued for V3. Manage dock requests from Docks &amp; My Plan.
+            Longitudinal patient portal workflows are queued for V3. Manage dock requests from Docks
+            &amp; My Plan.
           </span>
           <a
             href="/docks"

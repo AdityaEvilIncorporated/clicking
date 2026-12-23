@@ -8,10 +8,7 @@ import {
  * SSE + Redis Pub/Sub realtime hub for `reception-queue` (D-022).
  * Payloads carry event types and version numbers only — zero PII ever enters Redis or SSE frames.
  */
-export type QueueRealtimeEventType =
-  | 'connected'
-  | 'queue.updated'
-  | 'print_tray.updated';
+export type QueueRealtimeEventType = 'connected' | 'queue.updated' | 'print_tray.updated';
 
 export interface QueueRealtimePayload {
   type: QueueRealtimeEventType;
@@ -77,7 +74,8 @@ export function createQueueRealtimeHub(redis: RedisClient = createMemoryRedis())
 }
 
 export function resolveRedisFromEnv(env: Record<string, unknown> | undefined): RedisClient {
-  const url = typeof env?.UPSTASH_REDIS_REST_URL === 'string' ? env.UPSTASH_REDIS_REST_URL : undefined;
+  const url =
+    typeof env?.UPSTASH_REDIS_REST_URL === 'string' ? env.UPSTASH_REDIS_REST_URL : undefined;
   const token =
     typeof env?.UPSTASH_REDIS_REST_TOKEN === 'string' ? env.UPSTASH_REDIS_REST_TOKEN : undefined;
   if (url && token) {

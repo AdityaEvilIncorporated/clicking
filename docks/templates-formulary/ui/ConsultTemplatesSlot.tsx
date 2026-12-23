@@ -23,8 +23,7 @@ export default function ConsultTemplatesSlot(props: DockSlotProps = {}) {
       : undefined;
   const onError =
     typeof props.onError === 'function' ? (props.onError as (code: string) => void) : undefined;
-  const fetcher =
-    typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
+  const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
   const disabled = props.disabled === true;
 
   const [open, setOpen] = useState(false);

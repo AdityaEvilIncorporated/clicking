@@ -67,7 +67,9 @@ export function collectSubscribers(
     for (const [type, handler] of Object.entries(subscriptions ?? {})) {
       if (!handler) continue;
       if (!manifest.events.consumes.includes(type as EventType)) {
-        throw new Error(`dock ${manifest.id} handles ${type} but doesn't list it in events.consumes`);
+        throw new Error(
+          `dock ${manifest.id} handles ${type} but doesn't list it in events.consumes`,
+        );
       }
       out.push({ dockId: manifest.id, type: type as EventType, handler: handler as EventHandler });
     }

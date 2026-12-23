@@ -33,7 +33,12 @@ export interface QuickDictateButtonProps {
   fetcher?: typeof fetch;
 }
 
-const PREFERRED_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+const PREFERRED_MIME_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg;codecs=opus',
+  'audio/ogg',
+];
 
 function pickMimeType(): string {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -45,7 +50,7 @@ function pickMimeType(): string {
   return 'audio/webm';
 }
 
-function errorMessageForCode(code: string): string {
+export function errorMessageForCode(code: string): string {
   switch (code) {
     case 'mic_denied':
       return 'Microphone access denied. Allow mic permission in browser settings or type manually.';
@@ -59,6 +64,10 @@ function errorMessageForCode(code: string): string {
       return 'Audio clip exceeded 512 KB limit.';
     case 'extraction_unavailable':
       return 'Dictation extraction is temporarily unavailable.';
+    case 'consent_required':
+      return 'The patient has not agreed to voice recording, or has withdrawn. Type the prescription instead.';
+    case 'role_not_allowed':
+      return 'Only a doctor or the clinic owner can dictate.';
     case 'empty_clip':
       return 'No audio captured. Try speaking again.';
     default:
@@ -166,7 +175,9 @@ export function QuickDictateButton({
       setErrorCode(null);
       const boundedDuration = Math.max(0, Math.min(clampedMax * 1000, Math.round(durationMs)));
       const contentType = (blob.type || 'audio/webm').split(';')[0]?.trim() || 'audio/webm';
-      const doFetch = fetcher ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
+      const doFetch =
+        fetcher ??
+        ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
 
       try {
         const res = await doFetch(
@@ -178,9 +189,13 @@ export function QuickDictateButton({
             credentials: 'same-origin',
           },
         );
-        const payload = (await res.json().catch(() => null)) as
-          | { ok?: boolean; clipId?: string; draft?: ScribeDraft; wipedAt?: string; error?: string }
-          | null;
+        const payload = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          clipId?: string;
+          draft?: ScribeDraft;
+          wipedAt?: string;
+          error?: string;
+        } | null;
 
         if (!res.ok || !payload?.ok || !payload.draft || !payload.clipId || !payload.wipedAt) {
           reportError(typeof payload?.error === 'string' ? payload.error : 'extraction_failed');

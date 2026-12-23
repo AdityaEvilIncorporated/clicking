@@ -24,6 +24,7 @@ import {
   type IntegrationEnv,
   type RuntimeIntegrationsSnapshot,
 } from '@clinic-os/station/integrations';
+import { handleUnexpectedError, safeErrors } from '@clinic-os/station/observability';
 import {
   createDbOutboxStore,
   createRateLimitStorage,
@@ -55,7 +56,10 @@ import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
 import { registerPublicBookRoutes, type PublicBookRouteOptions } from './book-public-routes';
-import { registerPublicCheckinRoutes, type PublicCheckinRouteOptions } from './checkin-public-routes';
+import {
+  registerPublicCheckinRoutes,
+  type PublicCheckinRouteOptions,
+} from './checkin-public-routes';
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
@@ -218,6 +222,9 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const registry =
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
+  // Before every route: no raw error text may reach a log or a reply (T-080).
+  app.use('*', safeErrors());
+  app.onError(handleUnexpectedError);
   app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
   app.get('/health', (c) => c.json({ ok: true }));
 
@@ -249,10 +256,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
         : DEFAULT_SNAPSHOT;
       c.set('integrationsSnapshot', snapshot);
-      c.set(
-        'storage',
-        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
-      );
+      c.set('storage', await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
       return next();
     }
     const urls = {
@@ -265,10 +269,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
         : DEFAULT_SNAPSHOT;
       c.set('integrationsSnapshot', snapshot);
-      c.set(
-        'storage',
-        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
-      );
+      c.set('storage', await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
       return next();
     }
     const ctx = waitUntilOf(c);
@@ -276,10 +277,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       c.set('dbs', dbs);
       const snapshot = await registry.getSnapshot(() => loadRuntimeSnapshot(dbs.control.db));
       c.set('integrationsSnapshot', snapshot);
-      c.set(
-        'storage',
-        await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv),
-      );
+      c.set('storage', await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
       const authUrl = authUrlOf(opts, c.env).AUTH_DATABASE_URL;
       if (!cfg || !authUrl) return next();
       // postgres.js connects lazily: a request that never touches auth opens no socket.
@@ -375,8 +373,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const hasPostgres = Boolean(urls.control && urls.defaultPatient && urls.encryptionKey);
     const hasEnvRt = Boolean(
       env.REALTIME_PROVIDER ||
-        env.REALTIME_HUB ||
-        (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+      env.REALTIME_HUB ||
+      (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
     );
     if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
       if (hasPostgres || selectRealtimeKind(apiCtx.env ?? {}, hasPostgres) === 'postgres') return;
@@ -410,8 +408,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       const snapshot = apiCtx.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
       const hasEnvRt = Boolean(
         (env.REALTIME_PROVIDER && env.REALTIME_PROVIDER !== 'postgres') ||
-          env.REALTIME_HUB ||
-          (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
+        env.REALTIME_HUB ||
+        (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN),
       );
       if (!hasEnvRt && !snapshot.configs.some((cfg) => cfg.kind === 'realtime' && cfg.enabled)) {
         return null;
@@ -430,7 +428,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       const apiCtx = c as unknown as import('hono').Context<ApiEnv>;
       const urls = {
         control: opts.databases?.controlUrl ?? apiCtx.env?.CONTROL_DATABASE_URL,
-        defaultPatient: opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
+        defaultPatient:
+          opts.databases?.defaultPatientUrl ?? apiCtx.env?.DEFAULT_PATIENT_DATABASE_URL,
         encryptionKey: opts.databases?.encryptionKey ?? apiCtx.env?.CLINIC_DB_ENCRYPTION_KEY,
       };
       if (!urls.control || !urls.defaultPatient || !urls.encryptionKey) {
@@ -516,6 +515,9 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
+    // `sub.fetch` runs on its own, so it needs its own error boundary (T-080).
+    sub.use('*', safeErrors());
+    sub.onError(handleUnexpectedError);
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
       if (role) c.set('role', role);
@@ -567,7 +569,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       );
     }
     return forward(
-      dockApp(clinic, role, createDbEntitlements(dbs.control.db), storage, resolveAiProvider, dbs.clinicDb),
+      dockApp(
+        clinic,
+        role,
+        createDbEntitlements(dbs.control.db),
+        storage,
+        resolveAiProvider,
+        dbs.clinicDb,
+      ),
     );
   });
   return app;

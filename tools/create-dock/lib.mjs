@@ -63,16 +63,18 @@ export function dockFiles(n, { tier = 'shell', description } = {}) {
         'react-dom': '19.3.1',
       },
     }),
-    'tsconfig.json': json({
-      extends: '@clinic-os/config/tsconfig.base.json',
-      compilerOptions: {
-        lib: ['ES2022', 'DOM', 'DOM.Iterable'],
-        jsx: 'react-jsx',
-        types: ['node'],
-      },
-      // css.d.ts: @clinic-os/ui imports its font CSS, which tsc can't resolve on its own.
-      include: ['manifest.ts', 'api', 'ui', 'tests', '../../packages/ui/src/css.d.ts'],
-    }),
+    // Written as text, not JSON.stringify, so the short arrays match the repo's Prettier style.
+    // css.d.ts: @clinic-os/ui imports its font CSS, which tsc can't resolve on its own.
+    'tsconfig.json': `{
+  "extends": "@clinic-os/config/tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["node"]
+  },
+  "include": ["manifest.ts", "api", "ui", "tests", "../../packages/ui/src/css.d.ts"]
+}
+`,
     'manifest.ts': `import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
@@ -118,7 +120,9 @@ export const api = defineDockApi(manifest, (r) => {
 
   r.get('/items', async (c) => {
     const items = await clinicTx(c, (tx) =>
-      tx.execute(sql\`SELECT id, title, created_at FROM ${n.table} ORDER BY created_at DESC LIMIT 50\`),
+      tx.execute(
+        sql\`SELECT id, title, created_at FROM ${n.table} ORDER BY created_at DESC LIMIT 50\`,
+      ),
     );
     return c.json({ items });
   });

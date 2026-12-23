@@ -116,14 +116,20 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<{
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const body = await readJson<{ ok: boolean; error?: string; clinic?: { id: string; name: string; slug: string } }>(res);
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    clinic?: { id: string; name: string; slug: string };
+  }>(res);
   if (!res.ok || !body.ok || !body.clinic) {
     throw new Error(body.error || 'Could not complete clinic setup');
   }
   return { clinic: body.clinic };
 }
 
-export async function sendWhatsAppOtp(phone: string): Promise<{ status: string; provider: string }> {
+export async function sendWhatsAppOtp(
+  phone: string,
+): Promise<{ status: string; provider: string }> {
   const res = await fetch('/api/auth/whatsapp-otp/send', {
     method: 'POST',
     credentials: 'include',

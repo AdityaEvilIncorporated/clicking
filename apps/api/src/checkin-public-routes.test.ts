@@ -1,12 +1,16 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk/server';
 import { createMemoryStorage } from '@clinic-os/station/storage';
 import { describe, expect, it } from 'vitest';
-import { normalizePublicCheckinPhone } from './checkin-public-routes';
+import {
+  normalizePublicCheckinPhone,
+  type PublicCheckinRouteOptions,
+  type PublicSubmitInput,
+} from './checkin-public-routes';
 import { createApp } from './index';
 
 const CLINIC_A = '00000000-0000-4000-8000-0000000000a1';
 
-describe('public QR self-check-in API routes (T-043)', () => {
+describe('public QR self-check-in API routes (T-043, T-081)', () => {
   it('normalizes 10-digit Indian mobiles and rejects malformed numbers', () => {
     expect(normalizePublicCheckinPhone('98201 44120')).toBe('+919820144120');
     expect(normalizePublicCheckinPhone('+919000000101')).toBe('+919000000101');
@@ -40,200 +44,124 @@ describe('public QR self-check-in API routes (T-043)', () => {
     expect((await disabled.json()) as { code: string }).toMatchObject({ code: 'DOCK_DISABLED' });
   });
 
-  it('serves info, family chip lookup, and submit with SSE queue.updated event', async () => {
-    const published: Array<{ clinicId: string; type: string; payload: Record<string, unknown> }> = [];
-    const app = createApp({
+  const clinic = {
+    id: CLINIC_A,
+    name: 'Arogya Care Clinic',
+    slug: 'arogya-care-clinic',
+    city: 'Pune',
+    state: 'Maharashtra',
+    qr_checkin_enabled: true,
+  };
+  const base = '/api/public/checkin/arogya-care-clinic';
+  const post = (body: unknown, ip = '203.0.113.10') => ({
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    body: JSON.stringify(body),
+  });
+  const visitor = { phone: '98201 44120', fullName: 'Test Walk-in' };
+
+  function makeApp(publicCheckin: PublicCheckinRouteOptions = {}) {
+    return createApp({
       entitlements: createStaticEntitlements({ enabled: ['qr-checkin'] }),
       storage: createMemoryStorage(),
       publicCheckin: {
-        lookupClinicBySlug: async (slug) =>
-          slug === 'arogya-care-clinic'
-            ? {
-                id: CLINIC_A,
-                name: 'Arogya Care Clinic',
-                slug: 'arogya-care-clinic',
-                city: 'Pune',
-                state: 'Maharashtra',
-                qr_checkin_enabled: true,
-              }
-            : null,
-        lookupFamily: async () => [
-          {
-            id: '00000000-0000-4000-8000-000000000501',
-            display_name: 'Ramesh',
-            age_years: 48,
-            sex: 'male',
-          },
-        ],
-        submitCheckin: async () => ({
-          encounter_id: '00000000-0000-4000-8000-000000000701',
-          patient_id: '00000000-0000-4000-8000-000000000501',
-          token_number: 18,
-          waiting_ahead: 2,
-          display_name: 'Ramesh',
-        }),
-        publishClinicEvent: async (_c, clinicId, event) => {
-          published.push({ clinicId, type: event.type, payload: event.payload });
-        },
+        lookupClinicBySlug: async (slug) => (slug === clinic.slug ? clinic : null),
+        submitCheckin: async () => ({ token_number: 7, waiting_ahead: 2 }),
+        ...publicCheckin,
+      },
+    });
+  }
+
+  it('serves info, stores what the visitor typed, and publishes an event without ids', async () => {
+    const stored: PublicSubmitInput[] = [];
+    const published: unknown[] = [];
+    const app = makeApp({
+      submitCheckin: async (input) => {
+        stored.push(input);
+        return { token_number: 7, waiting_ahead: 2 };
+      },
+      publishClinicEvent: async (_c, clinicId, event) => {
+        published.push({ clinicId, ...event });
       },
     });
 
-    const info = await app.request('/api/public/checkin/arogya-care-clinic/info');
+    const info = await app.request(`${base}/info`);
     expect(info.status).toBe(200);
-    expect((await info.json()) as { clinic: { name: string } }).toMatchObject({
+    expect(await info.json()).toMatchObject({
       clinic: { name: 'Arogya Care Clinic', slug: 'arogya-care-clinic' },
     });
 
-    const lookup = await app.request('/api/public/checkin/arogya-care-clinic/lookup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ phone: '98201 44120' }),
-    });
-    expect(lookup.status).toBe(200);
-    const lookupBody = (await lookup.json()) as {
-      members: Array<{ displayName: string; ageYears: number }>;
-    };
-    expect(lookupBody.members).toEqual([
-      {
-        id: '00000000-0000-4000-8000-000000000501',
-        displayName: 'Ramesh',
-        ageYears: 48,
-        sex: 'male',
-      },
-    ]);
-
-    const submit = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        phone: '98201 44120',
-        patientId: '00000000-0000-4000-8000-000000000501',
-        symptomChip: 'Fever',
-        consentWhatsapp: true,
-        consentAmbient: true,
-        language: 'en',
-      }),
-    });
+    const submit = await app.request(
+      `${base}/submit`,
+      post({ ...visitor, symptomChip: 'Fever', consentWhatsapp: true }),
+    );
     expect(submit.status).toBe(201);
-    const submitBody = (await submit.json()) as {
-      token: string;
-      tokenNumber: number;
-      estimatedWaitMinutes: number;
-    };
-    expect(submitBody).toMatchObject({
-      token: 'A-18',
-      tokenNumber: 18,
+    // The whole body: no patient id, visit id or name.
+    expect(await submit.json()).toEqual({
+      ok: true,
+      tokenNumber: 7,
+      token: 'Q-7',
+      waitingAhead: 2,
       estimatedWaitMinutes: 16,
     });
-    expect(published).toEqual([
+    expect(stored).toEqual([
       {
         clinicId: CLINIC_A,
-        type: 'queue.updated',
-        payload: {
-          encounter_id: '00000000-0000-4000-8000-000000000701',
-          patient_id: '00000000-0000-4000-8000-000000000501',
-          token_number: 18,
-          source: 'qr_checkin',
-        },
+        phone: '+919820144120',
+        fullName: 'Test Walk-in',
+        ageYears: null,
+        sex: null,
+        symptomChip: 'Fever',
+        consentWhatsapp: true,
+        consentAmbient: false,
+        language: 'en',
       },
+    ]);
+    expect(published).toEqual([
+      { clinicId: CLINIC_A, type: 'queue.updated', payload: { source: 'qr_checkin' } },
     ]);
   });
 
-  it('validates missing patientId and fullName on submit with 400', async () => {
-    const app = createApp({
-      entitlements: createStaticEntitlements({ enabled: ['qr-checkin'] }),
-      storage: createMemoryStorage(),
-      publicCheckin: {
-        lookupClinicBySlug: async () => ({
-          id: CLINIC_A,
-          name: 'Arogya Care Clinic',
-          slug: 'arogya-care-clinic',
-          city: null,
-          state: null,
-          qr_checkin_enabled: true,
-        }),
-      },
-    });
-
-    const bad = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        phone: '9820144120',
-        consentWhatsapp: true,
-      }),
-    });
-    expect(bad.status).toBe(400);
+  it('has no phone lookup route', async () => {
+    const app = makeApp();
+    const res = await app.request(`${base}/lookup`, post({ phone: visitor.phone }));
+    expect(res.status).toBe(404);
   });
 
-  it('rate-limits repeated /lookup and /submit calls with 429 RATE_LIMITED and Retry-After', async () => {
-    const app = createApp({
-      entitlements: createStaticEntitlements({ enabled: ['qr-checkin'] }),
-      storage: createMemoryStorage(),
-      publicCheckin: {
-        rateLimit: { lookupMax: 2, lookupWindowSeconds: 60, submitMax: 1, submitWindowSeconds: 60 },
-        lookupClinicBySlug: async () => ({
-          id: CLINIC_A,
-          name: 'Arogya Care Clinic',
-          slug: 'arogya-care-clinic',
-          city: null,
-          state: null,
-          qr_checkin_enabled: true,
-        }),
-        lookupFamily: async () => [],
-        submitCheckin: async () => ({
-          encounter_id: '00000000-0000-4000-8000-000000000701',
-          patient_id: '00000000-0000-4000-8000-000000000501',
-          token_number: 19,
-          waiting_ahead: 0,
-          display_name: 'Sunita',
-        }),
-      },
-    });
+  it('needs a typed name and refuses a patient id', async () => {
+    const app = makeApp();
+    const noName = await app.request(`${base}/submit`, post({ phone: visitor.phone }));
+    expect(noName.status).toBe(400);
+    const withId = await app.request(
+      `${base}/submit`,
+      post({ ...visitor, patientId: '00000000-0000-4000-8000-000000000501' }),
+    );
+    expect(withId.status).toBe(400);
+  });
 
-    const ipHeader = { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.10' };
-    for (let i = 0; i < 2; i++) {
-      const ok = await app.request('/api/public/checkin/arogya-care-clinic/lookup', {
-        method: 'POST',
-        headers: ipHeader,
-        body: JSON.stringify({ phone: '9820144120' }),
-      });
-      expect(ok.status).toBe(200);
+  it('rate-limits one address without blocking another', async () => {
+    const app = makeApp({ rateLimit: { submitMax: 1, submitWindowSeconds: 60 } });
+    expect((await app.request(`${base}/submit`, post(visitor))).status).toBe(201);
+    const blocked = await app.request(`${base}/submit`, post(visitor));
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBeTruthy();
+    expect(await blocked.json()).toMatchObject({ code: 'RATE_LIMITED' });
+    expect((await app.request(`${base}/submit`, post(visitor, '203.0.113.11'))).status).toBe(201);
+  });
+
+  it('rate-limits a clinic across addresses, and bad requests do not use up its allowance', async () => {
+    let stored = 0;
+    const app = makeApp({
+      rateLimit: { clinicMax: 2, clinicWindowSeconds: 60 },
+      submitCheckin: async () => ({ token_number: ++stored, waiting_ahead: 0 }),
+    });
+    const bad = await app.request(`${base}/submit`, post({ phone: visitor.phone }, '203.0.113.1'));
+    expect(bad.status).toBe(400);
+    const statuses: number[] = [];
+    for (const n of [2, 3, 4]) {
+      statuses.push((await app.request(`${base}/submit`, post(visitor, `203.0.113.${n}`))).status);
     }
-    const blockedLookup = await app.request('/api/public/checkin/arogya-care-clinic/lookup', {
-      method: 'POST',
-      headers: ipHeader,
-      body: JSON.stringify({ phone: '9820144120' }),
-    });
-    expect(blockedLookup.status).toBe(429);
-    expect(blockedLookup.headers.get('retry-after')).toBeTruthy();
-    expect((await blockedLookup.json()) as { code: string }).toMatchObject({
-      code: 'RATE_LIMITED',
-    });
-
-    const firstSubmit = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
-      method: 'POST',
-      headers: ipHeader,
-      body: JSON.stringify({
-        phone: '9820144120',
-        fullName: 'Sunita Test',
-        ageYears: 44,
-        sex: 'female',
-      }),
-    });
-    expect(firstSubmit.status).toBe(201);
-
-    const blockedSubmit = await app.request('/api/public/checkin/arogya-care-clinic/submit', {
-      method: 'POST',
-      headers: ipHeader,
-      body: JSON.stringify({
-        phone: '9820144120',
-        fullName: 'Sunita Test',
-        ageYears: 44,
-        sex: 'female',
-      }),
-    });
-    expect(blockedSubmit.status).toBe(429);
-    expect(blockedSubmit.headers.get('retry-after')).toBeTruthy();
+    expect(statuses).toEqual([201, 201, 429]);
+    expect(stored).toBe(2);
   });
 });

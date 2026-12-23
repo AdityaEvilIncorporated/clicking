@@ -1,8 +1,8 @@
-// Public C4 QR self-check-in API routes (T-043).
-// Unauthenticated mobile endpoints under `/api/public/checkin/:slug/*` backed by narrow
-// `clinic_security` SECURITY DEFINER helpers (control 0012 + patient 0013) + `dk_qr_checkin_record_submission`.
-// Exposes zero allergies, clinical notes, or Rx history; writes zero-PII audit & outbox rows.
-import type { Db } from '@clinic-os/db/client';
+// Public C4 QR self-check-in API routes (T-043, T-081).
+// Unauthenticated mobile endpoints under `/api/public/checkin/:slug/*`. A submission is stored as an
+// unverified request (patient 0016 + dock qr-checkin 0002) for reception to match or create.
+// These routes never look up, link or change a patient, so no reply depends on whether a phone
+// number is known. Do not add a lookup here.
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   createMemoryRateLimitStorage,
@@ -26,62 +26,51 @@ export interface PublicClinicSlugRow {
   qr_checkin_enabled: boolean;
 }
 
-export interface PublicFamilyChipRow {
-  id: string;
-  display_name: string;
-  age_years: number | null;
-  sex: 'male' | 'female' | 'other' | null;
-}
-
 export interface PublicSubmitResultRow {
-  encounter_id: string;
-  patient_id: string;
   token_number: number;
   waiting_ahead: number;
-  display_name: string;
+}
+
+export interface PublicSubmitInput {
+  clinicId: string;
+  phone: string;
+  fullName: string;
+  ageYears: number | null;
+  sex: 'male' | 'female' | 'other' | null;
+  symptomChip: string | null;
+  /** What the visitor ticked. A request only: reception turns it into a consent row. */
+  consentWhatsapp: boolean;
+  consentAmbient: boolean;
+  language: 'en' | 'hi';
 }
 
 export interface PublicCheckinRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. `queue.updated`) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
-  /** Rate limit overrides for `/lookup` and `/submit` (defaults to Upstash when configured, else memory). */
+  /** Rate limit overrides for `/submit` (defaults to Upstash when configured, else memory). */
   rateLimit?: {
     enabled?: boolean;
     storage?: RateLimitStorage;
-    lookupMax?: number;
-    lookupWindowSeconds?: number;
+    /** Per client address, per clinic link. */
     submitMax?: number;
     submitWindowSeconds?: number;
+    /** All addresses together, per clinic. */
+    clinicMax?: number;
+    clinicWindowSeconds?: number;
   };
   /** Optional test overrides so unit tests can run without Postgres. */
   lookupClinicBySlug?: (slug: string) => Promise<PublicClinicSlugRow | null>;
-  lookupFamily?: (clinicId: string, phone: string) => Promise<PublicFamilyChipRow[]>;
-  submitCheckin?: (input: {
-    clinicId: string;
-    phone: string;
-    patientId: string | null;
-    fullName: string | null;
-    ageYears: number | null;
-    sex: 'male' | 'female' | 'other' | null;
-    symptomChip: string | null;
-    consentWhatsapp: boolean;
-    consentAmbient: boolean;
-    language: 'en' | 'hi';
-  }) => Promise<PublicSubmitResultRow>;
+  submitCheckin?: (input: PublicSubmitInput) => Promise<PublicSubmitResultRow>;
 }
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const DEFAULT_SYMPTOM_CHIPS = ['Fever', 'Cough / Cold', 'Follow-up'] as const;
-const DEFAULT_TOKEN_PREFIX = 'A';
-
-const LookupBodySchema = z.strictObject({
-  phone: z.string().trim().min(7).max(24),
-});
+/** Check-in numbers are `Q-n`, a separate series from the clinic's own queue tokens (`A-n`). */
+const CHECKIN_TOKEN_PREFIX = 'Q';
 
 const SubmitBodySchema = z.strictObject({
   phone: z.string().trim().min(7).max(24),
-  patientId: z.uuid().nullable().optional(),
-  fullName: z.string().trim().min(1).max(120).nullable().optional(),
+  fullName: z.string().trim().min(1).max(120),
   ageYears: z.number().int().min(0).max(130).nullable().optional(),
   sex: z.enum(['male', 'female', 'other']).nullable().optional(),
   symptomChip: z.string().trim().max(80).nullable().optional(),
@@ -102,10 +91,10 @@ function fail(
   return c.json({ ok: false, code, error }, status, headers);
 }
 
-const DEFAULT_LOOKUP_MAX = 20;
-const DEFAULT_LOOKUP_WINDOW_SEC = 60;
 const DEFAULT_SUBMIT_MAX = 15;
 const DEFAULT_SUBMIT_WINDOW_SEC = 60;
+const DEFAULT_CLINIC_MAX = 60;
+const DEFAULT_CLINIC_WINDOW_SEC = 60;
 
 function extractClientIpKey(c: C): string {
   const cfIp = c.req.header('cf-connecting-ip')?.trim();
@@ -176,24 +165,30 @@ async function resolveClinicBySlug(
   };
 }
 
-async function queryFamilyMembers(
-  db: Db,
-  clinicId: string,
-  phone: string,
-): Promise<PublicFamilyChipRow[]> {
-  const rows = await db.execute<Record<string, unknown>>(
-    sql`SELECT id, display_name, age_years, sex
-          FROM app.public_qr_lookup_family(${clinicId}::uuid, ${phone})`,
+async function storeUnverifiedCheckin(
+  c: C,
+  input: PublicSubmitInput,
+): Promise<PublicSubmitResultRow> {
+  const db = await needDbs(c).clinicDb.getClinicDb(input.clinicId);
+  const [row] = await db.execute<Record<string, unknown>>(
+    sql`SELECT token_number, waiting_ahead
+          FROM app.public_qr_submit_checkin(
+            ${input.clinicId}::uuid,
+            ${input.phone},
+            ${input.fullName},
+            ${input.ageYears}::integer,
+            ${input.sex},
+            ${input.symptomChip},
+            ${input.consentWhatsapp}::boolean,
+            ${input.consentAmbient}::boolean,
+            ${input.language}
+          )`,
   );
-  return rows.map((r) => ({
-    id: String(r.id),
-    display_name: String(r.display_name ?? 'Patient'),
-    age_years: typeof r.age_years === 'number' ? r.age_years : null,
-    sex:
-      r.sex === 'male' || r.sex === 'female' || r.sex === 'other'
-        ? r.sex
-        : null,
-  }));
+  if (!row) throw new Error('QR check-in submission did not return a token');
+  return {
+    token_number: Number(row.token_number),
+    waiting_ahead: Number(row.waiting_ahead ?? 0),
+  };
 }
 
 function handleError(c: C, err: unknown): Response {
@@ -226,26 +221,35 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
 
   async function enforceRateLimit(
     c: C,
-    bucket: 'lookup' | 'submit',
+    scope: 'address' | 'clinic',
     slug: string,
   ): Promise<Response | null> {
     if (opts.rateLimit?.enabled === false) return null;
-    const env = (c as unknown as { env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string } }).env;
+    const env = (
+      c as unknown as {
+        env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string };
+      }
+    ).env;
     const store =
       opts.rateLimit?.storage ??
       (env?.UPSTASH_REDIS_REST_URL && env?.UPSTASH_REDIS_REST_TOKEN
         ? createRateLimitStorage(env)
         : fallbackStore);
-    const max =
-      bucket === 'lookup'
-        ? (opts.rateLimit?.lookupMax ?? DEFAULT_LOOKUP_MAX)
-        : (opts.rateLimit?.submitMax ?? DEFAULT_SUBMIT_MAX);
-    const window =
-      bucket === 'lookup'
-        ? (opts.rateLimit?.lookupWindowSeconds ?? DEFAULT_LOOKUP_WINDOW_SEC)
-        : (opts.rateLimit?.submitWindowSeconds ?? DEFAULT_SUBMIT_WINDOW_SEC);
-    // Key strictly on slug + client IP (never phone numbers or patient names).
-    const key = `qr-${bucket}:${slug}:${extractClientIpKey(c)}`;
+    const [max, window] =
+      scope === 'clinic'
+        ? [
+            opts.rateLimit?.clinicMax ?? DEFAULT_CLINIC_MAX,
+            opts.rateLimit?.clinicWindowSeconds ?? DEFAULT_CLINIC_WINDOW_SEC,
+          ]
+        : [
+            opts.rateLimit?.submitMax ?? DEFAULT_SUBMIT_MAX,
+            opts.rateLimit?.submitWindowSeconds ?? DEFAULT_SUBMIT_WINDOW_SEC,
+          ];
+    // Keys hold the clinic link and client address only (never phone numbers or patient names).
+    const key =
+      scope === 'clinic'
+        ? `qr-submit-clinic:${slug}`
+        : `qr-submit:${slug}:${extractClientIpKey(c)}`;
     const result = await store.consume(key, { window, max });
     if (!result.allowed) {
       const retryAfter = String(result.retryAfter ?? window);
@@ -279,51 +283,8 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
             city: clinic.city,
             state: clinic.state,
           },
-          tokenPrefix: DEFAULT_TOKEN_PREFIX,
+          tokenPrefix: CHECKIN_TOKEN_PREFIX,
           symptomChips: [...DEFAULT_SYMPTOM_CHIPS],
-        },
-        200,
-        { 'cache-control': 'no-store' },
-      );
-    } catch (err) {
-      return handleError(c, err);
-    }
-  });
-
-  r.post('/api/public/checkin/:slug/lookup', async (c) => {
-    try {
-      const slug = c.req.param('slug').trim().toLowerCase();
-      const limited = await enforceRateLimit(c, 'lookup', slug);
-      if (limited) return limited;
-
-      const raw: unknown = await c.req.json().catch(() => ({}));
-      const parsed = LookupBodySchema.parse(raw);
-      const phone = normalizePublicCheckinPhone(parsed.phone);
-      if (!phone) {
-        return fail(c, 400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number');
-      }
-
-      const clinic = await resolveClinicBySlug(c, slug, opts);
-      if (!clinic) {
-        return fail(c, 404, 'CLINIC_NOT_FOUND', 'Clinic check-in link not found');
-      }
-      if (!clinic.qr_checkin_enabled) {
-        return fail(c, 403, 'DOCK_DISABLED', 'QR self check-in is not enabled for this clinic');
-      }
-
-      const members = opts.lookupFamily
-        ? await opts.lookupFamily(clinic.id, phone)
-        : await queryFamilyMembers(await needDbs(c).clinicDb.getClinicDb(clinic.id), clinic.id, phone);
-
-      return c.json(
-        {
-          ok: true,
-          members: members.map((m) => ({
-            id: m.id,
-            displayName: m.display_name,
-            ageYears: m.age_years,
-            sex: m.sex,
-          })),
         },
         200,
         { 'cache-control': 'no-store' },
@@ -336,7 +297,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
   r.post('/api/public/checkin/:slug/submit', async (c) => {
     try {
       const slug = c.req.param('slug').trim().toLowerCase();
-      const limited = await enforceRateLimit(c, 'submit', slug);
+      const limited = await enforceRateLimit(c, 'address', slug);
       if (limited) return limited;
 
       const raw: unknown = await c.req.json().catch(() => ({}));
@@ -344,14 +305,6 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
       const phone = normalizePublicCheckinPhone(parsed.phone);
       if (!phone) {
         return fail(c, 400, 'INVALID_PHONE', 'Enter a valid 10-digit mobile number');
-      }
-      if (!parsed.patientId && !parsed.fullName) {
-        return fail(
-          c,
-          400,
-          'VALIDATION_ERROR',
-          'Select an existing family member or enter full name',
-        );
       }
 
       const clinic = await resolveClinicBySlug(c, slug, opts);
@@ -362,78 +315,28 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
         return fail(c, 403, 'DOCK_DISABLED', 'QR self check-in is not enabled for this clinic');
       }
 
-      let outcome: PublicSubmitResultRow;
-      if (opts.submitCheckin) {
-        outcome = await opts.submitCheckin({
-          clinicId: clinic.id,
-          phone,
-          patientId: parsed.patientId ?? null,
-          fullName: parsed.fullName ?? null,
-          ageYears: parsed.ageYears ?? null,
-          sex: parsed.sex ?? null,
-          symptomChip: parsed.symptomChip ?? null,
-          consentWhatsapp: parsed.consentWhatsapp,
-          consentAmbient: parsed.consentAmbient,
-          language: parsed.language,
-        });
-      } else {
-        const patientDb = await needDbs(c).clinicDb.getClinicDb(clinic.id);
-        outcome = await patientDb.transaction(async (tx) => {
-          const rows = await tx.execute<Record<string, unknown>>(
-            sql`SELECT encounter_id, patient_id, token_number, waiting_ahead, display_name
-                  FROM app.public_qr_submit_checkin(
-                    ${clinic.id}::uuid,
-                    ${phone},
-                    ${parsed.patientId ?? null}::uuid,
-                    ${parsed.fullName ?? null},
-                    ${parsed.ageYears ?? null}::integer,
-                    ${parsed.sex ?? null},
-                    ${parsed.symptomChip ?? null},
-                    ${parsed.consentWhatsapp}::boolean,
-                    ${parsed.consentAmbient}::boolean,
-                    ${parsed.language}
-                  )`,
-          );
-          const r0 = rows[0];
-          if (!r0) {
-            throw new Error('QR check-in submission did not return an encounter');
-          }
-          const encounterId = String(r0.encounter_id);
-          const patientId = String(r0.patient_id);
-          const tokenNumber = Number(r0.token_number);
-          await tx.execute(
-            sql`SELECT public.dk_qr_checkin_record_submission(
-                  ${clinic.id}::uuid,
-                  ${encounterId}::uuid,
-                  ${patientId}::uuid,
-                  ${phone},
-                  ${parsed.symptomChip ?? null},
-                  ${parsed.consentWhatsapp}::boolean,
-                  ${parsed.consentAmbient}::boolean,
-                  ${parsed.language},
-                  ${tokenNumber}::integer
-                )`,
-          );
-          return {
-            encounter_id: encounterId,
-            patient_id: patientId,
-            token_number: tokenNumber,
-            waiting_ahead: Number(r0.waiting_ahead ?? 0),
-            display_name: String(r0.display_name ?? 'Patient'),
-          };
-        });
-      }
+      // Counted last, so malformed or already limited requests don't use up the clinic's allowance.
+      const clinicLimited = await enforceRateLimit(c, 'clinic', clinic.slug);
+      if (clinicLimited) return clinicLimited;
+
+      const input: PublicSubmitInput = {
+        clinicId: clinic.id,
+        phone,
+        fullName: parsed.fullName,
+        ageYears: parsed.ageYears ?? null,
+        sex: parsed.sex ?? null,
+        symptomChip: parsed.symptomChip ?? null,
+        consentWhatsapp: parsed.consentWhatsapp,
+        consentAmbient: parsed.consentAmbient,
+        language: parsed.language,
+      };
+      const outcome = await (opts.submitCheckin?.(input) ?? storeUnverifiedCheckin(c, input));
 
       if (opts.publishClinicEvent) {
         try {
           await opts.publishClinicEvent(c, clinic.id, {
             type: 'queue.updated',
-            payload: {
-              encounter_id: outcome.encounter_id,
-              patient_id: outcome.patient_id,
-              token_number: outcome.token_number,
-              source: 'qr_checkin',
-            },
+            payload: { source: 'qr_checkin' },
           });
         } catch {
           // Realtime fan-out failure must never abort a committed self check-in.
@@ -444,13 +347,10 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
       return c.json(
         {
           ok: true,
-          encounterId: outcome.encounter_id,
-          patientId: outcome.patient_id,
           tokenNumber: outcome.token_number,
-          token: `${DEFAULT_TOKEN_PREFIX}-${outcome.token_number}`,
+          token: `${CHECKIN_TOKEN_PREFIX}-${outcome.token_number}`,
           waitingAhead: outcome.waiting_ahead,
           estimatedWaitMinutes,
-          displayName: outcome.display_name,
         },
         201,
         { 'cache-control': 'no-store' },

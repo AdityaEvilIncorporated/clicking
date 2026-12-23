@@ -39,10 +39,7 @@ export const TemplateFollowUpSchema = z.strictObject({
 });
 export type TemplateFollowUp = z.infer<typeof TemplateFollowUpSchema>;
 
-const StringListSchema = z
-  .array(NonEmptyStringSchema.max(200))
-  .max(20)
-  .default([]);
+const StringListSchema = z.array(NonEmptyStringSchema.max(200)).max(20).default([]);
 
 export const TemplateCreateInputSchema = z.strictObject({
   name: NonEmptyStringSchema.max(120),
@@ -119,10 +116,12 @@ export interface DrugSearchResult {
  * Converts a stored template into an `RxDraft` payload ready to apply into `/consult`.
  * Leaves `source_quote`, `confidence`, and every unspecified medication field as `null`.
  */
-export function templateToRxDraft(template: Pick<
-  TemplateRecord,
-  'chief_complaints' | 'diagnosis' | 'advice' | 'medications' | 'follow_up'
->): RxDraft {
+export function templateToRxDraft(
+  template: Pick<
+    TemplateRecord,
+    'chief_complaints' | 'diagnosis' | 'advice' | 'medications' | 'follow_up'
+  >,
+): RxDraft {
   const draft: RxDraft = {
     audio_quality: null,
     chief_complaints: template.chief_complaints.map((text) => ({

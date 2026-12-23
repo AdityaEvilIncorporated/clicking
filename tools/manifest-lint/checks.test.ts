@@ -73,7 +73,9 @@ describe('manifest-lint checks', () => {
     const fn = `CREATE FUNCTION public.dk_a_f() RETURNS void LANGUAGE plpgsql AS $$
       BEGIN INSERT INTO public.audit_logs (action) VALUES ('a.b'); END $$;`;
     expect(foreignInserts(fn, 'dk_a_', 'a')).toEqual([]);
-    expect(foreignInserts("INSERT INTO audit_logs (action) VALUES ('a.b');", 'dk_a_', 'a')).toHaveLength(1);
+    expect(
+      foreignInserts("INSERT INTO audit_logs (action) VALUES ('a.b');", 'dk_a_', 'a'),
+    ).toHaveLength(1);
     const other = 'CREATE FUNCTION f() RETURNS void AS $fn$ INSERT INTO patients VALUES (1) $fn$;';
     expect(foreignInserts(other, 'dk_a_', 'a')).toHaveLength(1);
   });

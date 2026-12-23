@@ -6,19 +6,12 @@ export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 export const PaymentMethodSchema = z.enum(['cash', 'upi', 'card', 'other']);
 export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
 
-export const LineItemCategorySchema = z.enum([
-  'consultation',
-  'procedure',
-  'consumable',
-  'other',
-]);
+export const LineItemCategorySchema = z.enum(['consultation', 'procedure', 'consumable', 'other']);
 export type LineItemCategory = z.infer<typeof LineItemCategorySchema>;
 
 export const UuidParamSchema = z.uuid();
 
-export const DateParamSchema = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD');
+export const DateParamSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'date must be YYYY-MM-DD');
 
 export const GstinSchema = z
   .string()
@@ -98,10 +91,7 @@ export const MAX_PG_INT32 = 2_147_483_647;
  * Rounds total GST half-up in integer arithmetic (`floor((taxable * bps + 5000) / 10000)`),
  * then splits evenly into CGST + SGST so `cgst + sgst === total_gst` always holds with zero leak.
  */
-export function calculateLineItemTotals(
-  item: LineItemInput,
-  sortOrder = 0,
-): CalculatedLineItem {
+export function calculateLineItemTotals(item: LineItemInput, sortOrder = 0): CalculatedLineItem {
   const quantity = Math.trunc(item.quantity);
   const unitPricePaise = Math.trunc(item.unit_price_paise);
   const gstBps = Math.trunc(item.gst_bps);
@@ -180,7 +170,12 @@ export function todayIstDate(now: Date = new Date()): string {
 
 /** Formats sequential invoice number, e.g. ("INV", "2026-12-21", 1) -> "INV-20261221-0001". */
 export function formatInvoiceNumber(prefix: string, dateStr: string, seqNumber: number): string {
-  const cleanPrefix = prefix.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 12) || 'INV';
+  const cleanPrefix =
+    prefix
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9-]/g, '')
+      .slice(0, 12) || 'INV';
   const compactDate = dateStr.replaceAll('-', '');
   const seq = String(Math.max(1, Math.trunc(seqNumber))).padStart(4, '0');
   return `${cleanPrefix}-${compactDate}-${seq}`;

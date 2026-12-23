@@ -12,6 +12,7 @@ pnpm exec playwright install --with-deps chromium   # matches pinned @playwright
 
 ## Full suite (what CI runs, in order)
 ```bash
+pnpm format:check # Prettier, whole repo (`pnpm format` fixes it)
 pnpm typecheck   # tsc strict: root configs + every workspace package
 pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test + manifest-lint
 pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/ + tests/locked/
@@ -20,7 +21,7 @@ pnpm e2e         # playwright: smoke test per app (web 5173, admin 5174, public 
 pnpm test:safety # safety library + T-008 locked tests with coverage (fails under 95% branches)
 pnpm test:db     # Postgres 16 RLS/isolation tests (needs the dev compose stack, below)
 ```
-One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
+One line: `pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
 
 ## Local Postgres + Redis (dev only)
 Needs Docker with `docker compose`. Services bind to 127.0.0.1 only. The credentials in `docker-compose.dev.yml` are non-secret placeholders for a throwaway local DB.

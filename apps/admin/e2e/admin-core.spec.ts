@@ -33,7 +33,11 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
     }
 
     if (path === '/api/auth/email-otp/send-verification-otp') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":true}' });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"status":true}',
+      });
     }
     if (path === '/api/auth/test-otp') {
       return route.fulfill({
@@ -91,7 +95,13 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               : [],
           quota_alerts: [],
           plans: [
-            { id: PLAN_ID, key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+            {
+              id: PLAN_ID,
+              key: 'growth',
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              active: true,
+            },
           ],
         }),
       });
@@ -152,7 +162,13 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
             ends_at: null,
           },
           plans: [
-            { id: PLAN_ID, key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+            {
+              id: PLAN_ID,
+              key: 'growth',
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              active: true,
+            },
           ],
           docks: [
             {

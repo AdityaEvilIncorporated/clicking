@@ -117,7 +117,14 @@ describe('rx-share-routes helpers (T-024)', () => {
               prescription_version: 1,
               structured_rx: {
                 chief_complaints: [],
-                diagnosis: [{ text: 'Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+                diagnosis: [
+                  {
+                    text: 'Viral Fever',
+                    certainty: 'provisional',
+                    source_quote: null,
+                    confidence: null,
+                  },
+                ],
                 medications: [
                   {
                     brand: 'Dolo 650',

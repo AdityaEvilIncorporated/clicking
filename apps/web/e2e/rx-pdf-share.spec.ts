@@ -49,9 +49,16 @@ const WORKSPACE = {
     version: 1,
     status: 'draft',
     structured_rx: {
-      chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+      ],
       diagnosis: [
-        { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+        {
+          text: 'Acute Viral Fever',
+          certainty: 'provisional',
+          source_quote: null,
+          confidence: null,
+        },
       ],
       medications: [
         {

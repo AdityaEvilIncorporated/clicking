@@ -62,7 +62,8 @@ export function createDbEntitlements(db: Db): EntitlementSource {
             return {
               key: m.key,
               period: 'month',
-              limit: typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? limit : null,
+              limit:
+                typeof limit === 'number' && Number.isInteger(limit) && limit >= 0 ? limit : null,
               used: used.get(m.key) ?? 0,
             };
           }),

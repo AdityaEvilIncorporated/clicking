@@ -56,13 +56,23 @@ export interface AdminIntegrationsRouteOptions {
 }
 
 const SaveIntegrationSchema = z.strictObject({
-  provider_id: z.string().trim().min(2).max(64).regex(/^[a-z0-9._-]+$/),
+  provider_id: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9._-]+$/),
   settings: z.record(z.string(), z.unknown()).default({}),
   secrets: z.record(z.string(), z.unknown()).default({}),
 });
 
 const TestIntegrationSchema = z.strictObject({
-  provider_id: z.string().trim().min(2).max(64).regex(/^[a-z0-9._-]+$/),
+  provider_id: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .regex(/^[a-z0-9._-]+$/),
   settings: z.record(z.string(), z.unknown()).default({}),
   secrets: z.record(z.string(), z.unknown()).default({}),
 });
@@ -72,12 +82,7 @@ const UpdateDataModeSchema = z.strictObject({
   confirm_pilot_and_consent: z.boolean().optional(),
 });
 
-function fail(
-  c: C,
-  status: 400 | 401 | 403 | 404 | 409 | 502 | 503,
-  code: string,
-  error: string,
-) {
+function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 502 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 
@@ -218,10 +223,7 @@ export function registerAdminIntegrationsRoutes<
       const env = opts.getEnv(c);
 
       const data = await withUser(control, { userId }, async (tx) => {
-        const [sys] = await tx
-          .select()
-          .from(systemSettings)
-          .where(eq(systemSettings.id, 1));
+        const [sys] = await tx.select().from(systemSettings).where(eq(systemSettings.id, 1));
         const rows = await tx.select().from(providerConfigs).orderBy(providerConfigs.kind);
         const auditRows = await tx
           .select()
@@ -363,12 +365,7 @@ export function registerAdminIntegrationsRoutes<
 
         const secretEnc =
           cryptoKey && Object.keys(validated.secrets).length > 0
-            ? await encryptIntegrationSecrets(
-                cryptoKey,
-                kind,
-                input.provider_id,
-                validated.secrets,
-              )
+            ? await encryptIntegrationSecrets(cryptoKey, kind, input.provider_id, validated.secrets)
             : null;
 
         const [row] = await tx

@@ -31,7 +31,11 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
             await route.fulfill({
               status: 401,
               contentType: 'application/json',
-              body: JSON.stringify({ ok: false, code: 'UNAUTHENTICATED', error: 'Sign in required' }),
+              body: JSON.stringify({
+                ok: false,
+                code: 'UNAUTHENTICATED',
+                error: 'Sign in required',
+              }),
             });
             return;
           }
@@ -88,7 +92,10 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
           await route.fulfill({
             status: 200,
             contentType: 'application/json',
-            body: JSON.stringify({ token: 'synthetic-session', user: { id: '00000000-0000-4000-8000-000000000901', email: ownerEmail } }),
+            body: JSON.stringify({
+              token: 'synthetic-session',
+              user: { id: '00000000-0000-4000-8000-000000000901', email: ownerEmail },
+            }),
           });
           return;
         }
@@ -151,7 +158,9 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
     }
 
     await page.goto('/login');
-    await expect(page.getByRole('heading', { name: 'Calm, 60-second clinic setup.' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Calm, 60-second clinic setup.' }),
+    ).toBeVisible();
 
     // Send OTP
     await page.getByPlaceholder('doctor@clinic.in').fill(ownerEmail);

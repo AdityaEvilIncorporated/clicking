@@ -9,7 +9,9 @@ test.use({
 });
 
 test.describe('fake microphone (beep), VAD off', () => {
-  test('record → pause → finish: draft shown, audio gone from storage and IndexedDB', async ({ page }) => {
+  test('record → pause → finish: draft shown, audio gone from storage and IndexedDB', async ({
+    page,
+  }) => {
     const srv = fakeServer(page);
     await page.goto(url('&scribe_vad=off'));
     await page.getByRole('button', { name: 'Start Recording' }).click();
@@ -22,14 +24,18 @@ test.describe('fake microphone (beep), VAD off', () => {
     await page.getByRole('button', { name: 'Resume recording' }).click();
     await page.waitForTimeout(1_000);
     await page.getByRole('button', { name: 'Finish' }).click();
-    await expect(page.getByText('Draft ready: 1 medicine. The audio has been deleted.')).toBeVisible();
+    await expect(
+      page.getByText('Draft ready: 1 medicine. The audio has been deleted.'),
+    ).toBeVisible();
     expect(await srv.storage.list('scribe-audio/')).toEqual([]);
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
     expect(srv.store.audit.map((a) => a.metadata.reason)).toEqual(['extracted']);
     expect(srv.net.chunkPosts).toBeGreaterThanOrEqual(2);
   });
 
-  test('offline: chunks wait encrypted in IndexedDB, survive a reload, upload when online', async ({ page }) => {
+  test('offline: chunks wait encrypted in IndexedDB, survive a reload, upload when online', async ({
+    page,
+  }) => {
     const srv = fakeServer(page);
     srv.net.online = false;
     await page.goto(url('&scribe_vad=off'));
@@ -80,4 +86,3 @@ test.describe('microphone blocked', () => {
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
   });
 });
-

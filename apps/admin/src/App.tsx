@@ -160,13 +160,9 @@ export function App({
             onNavigate={navigate}
           />
         ) : activeNav === 'requests' ? (
-          <RequestsInboxPage
-            {...(initialRequests ? { initialRequests } : {})}
-          />
+          <RequestsInboxPage {...(initialRequests ? { initialRequests } : {})} />
         ) : activeNav === 'catalog' ? (
-          <CatalogPage
-            {...(initialCatalog ? { initialData: initialCatalog } : {})}
-          />
+          <CatalogPage {...(initialCatalog ? { initialData: initialCatalog } : {})} />
         ) : activeNav === 'system' ? (
           <SystemPage
             {...(initialIntegrations ? { initialData: initialIntegrations } : {})}

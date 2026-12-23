@@ -1,29 +1,74 @@
 import {
   clinicTx,
   defineDockApi,
+  publish,
   requireRole,
   sql,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { z } from 'zod';
 import { manifest, settings } from '../manifest';
-import { formatQueueToken, maskPhoneLast4 } from './schemas';
+import {
+  CHECKIN_NUMBER_PREFIX,
+  ConfirmSubmissionInputSchema,
+  formatQueueToken,
+  maskPhoneLast4,
+} from './schemas';
+
+type Sex = 'male' | 'female' | 'other';
+type SubmissionStatus = 'unverified' | 'confirmed' | 'dismissed';
 
 interface SubmissionRow {
   [key: string]: unknown;
   id: string;
-  encounter_id: string;
-  patient_id: string;
-  patient_name: string;
+  status: SubmissionStatus;
+  full_name: string;
+  age_years: number | null;
+  sex: Sex | null;
   phone: string;
   symptom_chip: string | null;
   consent_whatsapp: boolean;
   consent_ambient: boolean;
   language: 'en' | 'hi';
   token_number: number;
+  queue_token_number: number | null;
+  patient_id: string | null;
+  patient_name: string | null;
+  encounter_id: string | null;
   checked_in_at: string;
 }
 
+interface PendingRow {
+  [key: string]: unknown;
+  status: SubmissionStatus;
+  phone: string;
+  full_name: string;
+  age_years: number | null;
+  sex: Sex | null;
+  symptom_chip: string | null;
+  consent_whatsapp: boolean;
+  consent_ambient: boolean;
+  language: 'en' | 'hi';
+  notice_version: string;
+}
+
+interface CandidateRow {
+  [key: string]: unknown;
+  id: string;
+  full_name: string;
+  age_years: number | null;
+  sex: Sex | null;
+  phone: string;
+  same_phone: boolean;
+}
+
 const STAFF_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+const UUID_SCHEMA = z.uuid();
+
+/** Escapes LIKE wildcards so a search for "%" doesn't list every patient. */
+function likePattern(q: string): string {
+  return `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
+}
 
 export const api = defineDockApi(manifest, (r) => {
   r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -41,28 +86,37 @@ export const api = defineDockApi(manifest, (r) => {
     });
   });
 
+  // Today's (IST) check-ins, the ones still waiting for reception first.
   r.get('/submissions', requireRole(...STAFF_ROLES), async (c) => {
-    const ctx = c.get('clinic');
-    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
     const parsedSettings = settings.parse({});
 
     const rows = await clinicTx(c, (tx) =>
       tx.execute<SubmissionRow>(sql`
         SELECT s.id,
-               s.encounter_id,
-               s.patient_id,
-               p.full_name AS patient_name,
+               s.status,
+               s.full_name,
+               s.age_years,
+               s.sex,
                s.phone,
                s.symptom_chip,
                s.consent_whatsapp,
                s.consent_ambient,
                s.language,
                s.token_number,
+               e.token_number AS queue_token_number,
+               s.patient_id,
+               p.full_name AS patient_name,
+               s.encounter_id,
                s.checked_in_at::text AS checked_in_at
           FROM dk_qr_checkin_submissions s
-          JOIN patients p ON p.clinic_id = s.clinic_id AND p.id = s.patient_id
-         ORDER BY s.checked_in_at DESC
-         LIMIT 50
+          LEFT JOIN patients p ON p.clinic_id = s.clinic_id AND p.id = s.patient_id
+          LEFT JOIN encounters e ON e.clinic_id = s.clinic_id AND e.id = s.encounter_id
+         WHERE (s.checked_in_at AT TIME ZONE 'Asia/Kolkata')::date
+               = (now() AT TIME ZONE 'Asia/Kolkata')::date
+         ORDER BY (s.status = 'unverified') DESC,
+                  CASE WHEN s.status = 'unverified' THEN s.checked_in_at END ASC,
+                  s.checked_in_at DESC
+         LIMIT 100
       `),
     );
 
@@ -70,19 +124,220 @@ export const api = defineDockApi(manifest, (r) => {
       ok: true,
       submissions: rows.map((row) => ({
         id: row.id,
-        encounterId: row.encounter_id,
-        patientId: row.patient_id,
-        patientName: row.patient_name,
+        status: row.status,
+        fullName: row.full_name,
+        ageYears: row.age_years,
+        sex: row.sex,
         maskedPhone: maskPhoneLast4(row.phone),
         symptomChip: row.symptom_chip,
-        consentWhatsapp: row.consent_whatsapp,
-        consentAmbient: row.consent_ambient,
+        requestedWhatsapp: row.consent_whatsapp,
+        requestedAmbient: row.consent_ambient,
         language: row.language,
-        tokenNumber: row.token_number,
-        tokenLabel: formatQueueToken(parsedSettings.token_prefix, row.token_number),
+        checkinNumber: formatQueueToken(CHECKIN_NUMBER_PREFIX, row.token_number),
+        queueToken:
+          row.queue_token_number === null
+            ? null
+            : formatQueueToken(parsedSettings.token_prefix, row.queue_token_number),
+        patientId: row.patient_id,
+        patientName: row.patient_name,
+        encounterId: row.encounter_id,
         checkedInAt: row.checked_in_at,
       })),
     });
+  });
+
+  // Existing patients reception may match: same phone first, or by name with ?q=.
+  r.get('/submissions/:id/candidates', requireRole(...STAFF_ROLES), async (c) => {
+    const id = UUID_SCHEMA.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid_id' }, 400);
+    const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+    const pattern = q.length >= 2 ? likePattern(q) : null;
+
+    const rows = await clinicTx(c, (tx) =>
+      tx.execute<CandidateRow>(sql`
+        SELECT p.id, p.full_name, p.age_years, p.sex, p.phone, (p.phone = s.phone) AS same_phone
+          FROM dk_qr_checkin_submissions s
+          JOIN patients p
+            ON p.clinic_id = s.clinic_id
+           AND (p.phone = s.phone
+                OR (${pattern}::text IS NOT NULL AND p.full_name ILIKE ${pattern}::text))
+         WHERE s.id = ${id.data}::uuid
+           AND s.status = 'unverified'
+         ORDER BY (p.phone = s.phone) DESC, p.full_name ASC, p.id ASC
+         LIMIT 20
+      `),
+    );
+
+    return c.json({
+      ok: true,
+      candidates: rows.map((row) => ({
+        id: row.id,
+        fullName: row.full_name,
+        ageYears: row.age_years,
+        sex: row.sex,
+        maskedPhone: maskPhoneLast4(row.phone),
+        samePhone: row.same_phone,
+      })),
+    });
+  });
+
+  // Reception has seen the person: link or create the patient, record the consents they confirmed,
+  // and put them in the queue.
+  r.post('/submissions/:id/confirm', requireRole(...STAFF_ROLES), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    const id = UUID_SCHEMA.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid_id' }, 400);
+    const body = ConfirmSubmissionInputSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    const input = body.data;
+
+    const result = await clinicTx(c, async (tx) => {
+      // The row lock makes a double click or two receptionists safe: the second sees 'confirmed'.
+      const [pending] = await tx.execute<PendingRow>(sql`
+        SELECT status, phone, full_name, age_years, sex, symptom_chip,
+               consent_whatsapp, consent_ambient, language, notice_version
+          FROM dk_qr_checkin_submissions
+         WHERE id = ${id.data}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+           FOR UPDATE
+      `);
+      if (!pending) return { error: 'not_found' as const };
+      if (pending.status !== 'unverified') return { error: 'already_handled' as const };
+      if (
+        (input.consentWhatsapp && !pending.consent_whatsapp) ||
+        (input.consentAmbient && !pending.consent_ambient)
+      ) {
+        return { error: 'consent_not_requested' as const };
+      }
+
+      const [patient] = input.patientId
+        ? await tx.execute<{ id: string }>(sql`
+            SELECT id FROM patients
+             WHERE id = ${input.patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+          `)
+        : await tx.execute<{ id: string }>(sql`
+            INSERT INTO patients (clinic_id, phone, full_name, age_years, sex)
+            VALUES (${ctx.clinicId}::uuid, ${pending.phone}, ${pending.full_name},
+                    ${pending.age_years}::integer, ${pending.sex})
+            RETURNING id
+          `);
+      if (!patient) return { error: 'patient_not_found' as const };
+
+      // Only confirmed requests are written. An unticked box is not a withdrawal, so it never
+      // overrides a consent the patient already has on record.
+      const purposes = [
+        ...(input.consentWhatsapp ? ['whatsapp_rx'] : []),
+        ...(input.consentAmbient ? ['ambient_recording'] : []),
+      ];
+      for (const purpose of purposes) {
+        await tx.execute(sql`
+          INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+          VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, ${purpose}, true,
+                  ${pending.notice_version}, ${pending.language}, ${ctx.userId}::uuid)
+        `);
+      }
+
+      // Same lock key as appointments check-in, so the two never issue the same queue token.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${ctx.clinicId} || ':qr_token'))`);
+      const [next] = await tx.execute<{ token_number: number; queue_position: number }>(sql`
+        SELECT (coalesce(max(token_number) FILTER (
+                  WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date
+                        = (now() AT TIME ZONE 'Asia/Kolkata')::date), 0) + 1)::int AS token_number,
+               (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int
+                 AS queue_position
+          FROM encounters
+         WHERE clinic_id = ${ctx.clinicId}::uuid
+      `);
+      const tokenNumber = next?.token_number ?? 1;
+      const vitals = pending.symptom_chip ? { chief_complaint: pending.symptom_chip } : {};
+      const [encounter] = await tx.execute<{ id: string }>(sql`
+        INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
+        VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, NULL, ${tokenNumber}::integer, 'waiting',
+                ${next?.queue_position ?? 0}::integer, ${JSON.stringify(vitals)}::text::jsonb)
+        RETURNING id
+      `);
+      if (!encounter) throw new Error('Check-in confirmation did not create a visit');
+
+      await tx.execute(sql`
+        UPDATE dk_qr_checkin_submissions
+           SET status = 'confirmed',
+               patient_id = ${patient.id}::uuid,
+               encounter_id = ${encounter.id}::uuid,
+               handled_by = ${ctx.userId}::uuid,
+               handled_at = now()
+         WHERE id = ${id.data}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+      `);
+
+      await publish(tx, {
+        clinic_id: ctx.clinicId,
+        type: 'encounter.created',
+        idempotency_key: `qr-checkin:${encounter.id}`,
+        version: 1,
+        payload: {
+          encounter_id: encounter.id,
+          patient_id: patient.id,
+          doctor_id: null,
+          token_number: tokenNumber,
+        },
+      });
+      await tx.execute(sql`
+        INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES (${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'qr_checkin.confirmed', 'qr_checkin',
+                ${id.data}::uuid,
+                ${JSON.stringify({
+                  encounter_id: encounter.id,
+                  matched_existing: input.patientId !== null,
+                  consents_recorded: purposes,
+                })}::text::jsonb)
+      `);
+      return { encounterId: encounter.id, patientId: patient.id, tokenNumber };
+    });
+
+    if ('error' in result) {
+      const status =
+        result.error === 'already_handled'
+          ? 409
+          : result.error === 'consent_not_requested'
+            ? 400
+            : 404;
+      return c.json({ error: result.error }, status);
+    }
+    return c.json(
+      {
+        ok: true,
+        encounterId: result.encounterId,
+        patientId: result.patientId,
+        queueToken: formatQueueToken(settings.parse({}).token_prefix, result.tokenNumber),
+      },
+      201,
+    );
+  });
+
+  r.post('/submissions/:id/dismiss', requireRole(...STAFF_ROLES), async (c) => {
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    const id = UUID_SCHEMA.safeParse(c.req.param('id'));
+    if (!id.success) return c.json({ error: 'invalid_id' }, 400);
+
+    const dismissed = await clinicTx(c, async (tx) => {
+      const rows = await tx.execute<{ id: string }>(sql`
+        UPDATE dk_qr_checkin_submissions
+           SET status = 'dismissed', handled_by = ${ctx.userId}::uuid, handled_at = now()
+         WHERE id = ${id.data}::uuid
+           AND clinic_id = ${ctx.clinicId}::uuid
+           AND status = 'unverified'
+        RETURNING id
+      `);
+      if (rows.length === 0) return false;
+      await tx.execute(sql`
+        INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+        VALUES (${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'qr_checkin.dismissed', 'qr_checkin',
+                ${id.data}::uuid, '{}'::jsonb)
+      `);
+      return true;
+    });
+    if (!dismissed) return c.json({ error: 'not_waiting' }, 409);
+    return c.json({ ok: true });
   });
 });
 

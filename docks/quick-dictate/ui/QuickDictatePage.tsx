@@ -14,7 +14,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export default function QuickDictatePage() {
   const fromUrl =
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('encounter');
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('encounter');
   const [encounterId] = useState<string | null>(fromUrl && UUID_RE.test(fromUrl) ? fromUrl : null);
   const [draft, setDraft] = useState<RxDraft>(() => createEmptyRxDraft());
   const [needsConfirm, setNeedsConfirm] = useState<number[]>([]);
@@ -37,8 +39,7 @@ export default function QuickDictatePage() {
         { method: 'POST', credentials: 'same-origin' },
       );
       const body = (await res.json().catch(() => null)) as
-        | ({ ok?: boolean; error?: string } & Partial<RepeatLastRxResult>)
-        | null;
+        ({ ok?: boolean; error?: string } & Partial<RepeatLastRxResult>) | null;
       if (!res.ok || !body?.ok || !body.draft) {
         setRepeatError(
           body?.error === 'no_prior_approved_rx'
@@ -120,7 +121,9 @@ export default function QuickDictatePage() {
                           {med.brand ?? med.generic_salt}
                         </span>
                         <span className="text-xs text-light-on-surface-variant font-mono tabular-nums">
-                          {[med.dose ?? 'Select dose', med.frequency ?? 'Select frequency'].join(' · ')}
+                          {[med.dose ?? 'Select dose', med.frequency ?? 'Select frequency'].join(
+                            ' · ',
+                          )}
                         </span>
                       </div>
                       {unconfirmed && (

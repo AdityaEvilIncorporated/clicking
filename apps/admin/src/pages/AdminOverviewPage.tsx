@@ -54,7 +54,10 @@ export function AdminOverviewPage({
   }
 
   const cogsRatio = data
-    ? Math.min(100, Math.round((data.kpis.monthly_cogs_paise / data.kpis.cogs_guardrail_paise) * 100))
+    ? Math.min(
+        100,
+        Math.round((data.kpis.monthly_cogs_paise / data.kpis.cogs_guardrail_paise) * 100),
+      )
     : 0;
 
   return (
@@ -179,9 +182,7 @@ export function AdminOverviewPage({
               {data.pending_requests.length === 0 ? (
                 <div className="py-gutter-xl flex flex-col items-center gap-gutter-xs text-center">
                   <CheckCircle2 className="w-6 h-6 text-safety-green" aria-hidden="true" />
-                  <p className="font-label text-label-sm text-light-on-surface">
-                    Inbox clear
-                  </p>
+                  <p className="font-label text-label-sm text-light-on-surface">Inbox clear</p>
                   <p className="font-body text-body-sm text-light-on-surface-variant">
                     No open dock requests awaiting approval.
                   </p>

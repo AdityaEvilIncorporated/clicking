@@ -1,6 +1,7 @@
 import {
   checkMeter,
   defineDockApi,
+  requireRole,
   type DockAiProvider,
   type DockEnv,
   type DockSubscriptions,
@@ -12,10 +13,7 @@ import {
   type AiEnv,
   type ScribeProvider,
 } from '@clinic-os/station/ai';
-import {
-  IntegrationConfigError,
-  IntegrationModeError,
-} from '@clinic-os/station/integrations';
+import { IntegrationConfigError, IntegrationModeError } from '@clinic-os/station/integrations';
 import type { Context } from 'hono';
 import { manifest } from '../manifest';
 import { createEmptyRxDraft, mergeDictatedDraft } from './merge';
@@ -50,6 +48,10 @@ import {
  *                                    → immediate in-memory buffer zeroing + wipe audit
  *   POST /encounters/:id/repeat-last copies the patient's latest approved Rx into a new draft
  *                                    with source_quote=null & needs_confirm indexes (never auto-approves)
+ *
+ * /dictate needs role owner or doctor and the patient's latest ambient_recording consent, read on
+ * every clip (T-065); a refusal is 403 and the clip never leaves memory. repeat-last carries no
+ * voice, so it needs neither.
  *
  * Works independently of ambient-scribe and its per-clinic gate (T-023, AGENTS A1.1).
  * Audio is PHI (AGENTS A1.3): never persisted long-term, zeroed in `finally`, never logged.
@@ -98,6 +100,7 @@ type ErrorCode =
   | 'clip_too_long'
   | 'clip_too_large'
   | 'encounter_not_found'
+  | 'consent_required'
   | 'no_prior_approved_rx'
   | 'invalid_source_rx'
   | 'extraction_unavailable'
@@ -105,12 +108,14 @@ type ErrorCode =
 
 const fail = (
   c: Context<DockEnv>,
-  status: 400 | 404 | 413 | 415 | 502 | 503,
+  status: 400 | 403 | 404 | 413 | 415 | 502 | 503,
   error: ErrorCode,
   extra: Record<string, unknown> = {},
 ) => c.json({ error, ...extra }, status);
 
-function parseDurationMs(c: Context<DockEnv>): { ok: true; value: number } | { ok: false; code: 'invalid_request' | 'clip_too_long' } {
+function parseDurationMs(
+  c: Context<DockEnv>,
+): { ok: true; value: number } | { ok: false; code: 'invalid_request' | 'clip_too_long' } {
   const raw = c.req.query('durationMs') ?? c.req.header('x-clip-duration-ms');
   if (raw === undefined || raw.trim() === '') return { ok: true, value: 0 };
   if (!/^\d{1,9}$/.test(raw.trim())) return { ok: false, code: 'invalid_request' };
@@ -125,14 +130,17 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.post('/encounters/:id/dictate', checkMeter(manifest, 'clips_dictated'), async (c) => {
+    const voiceRole = requireRole('owner', 'doctor');
+    const clipMeter = checkMeter(manifest, 'clips_dictated');
+    r.post('/encounters/:id/dictate', voiceRole, clipMeter, async (c) => {
       const encounterId = c.req.param('id');
       if (!isUuid(encounterId)) return fail(c, 400, 'invalid_request');
 
       const duration = parseDurationMs(c);
       if (!duration.ok) return fail(c, 400, duration.code);
 
-      const mimeType = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+      const mimeType =
+        (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
       if (!(ACCEPTED_AUDIO_MIME_TYPES as readonly string[]).includes(mimeType)) {
         return fail(c, 415, 'unsupported_media_type');
       }
@@ -157,9 +165,12 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
 
       const repo = deps.repo(c);
       const encounter = await repo.getEncounterContext(encounterId);
-      if (!encounter) {
+      // Read last, right before the clip is used, so a withdrawal stops the very next clip.
+      const consent = encounter ? await repo.getVoiceConsent(encounterId) : null;
+      if (!encounter || !consent?.granted) {
         audioBytes.fill(0);
-        return fail(c, 404, 'encounter_not_found');
+        // The same answer for a missing encounter and another clinic's.
+        return fail(c, 403, encounter && consent ? 'consent_required' : 'encounter_not_found');
       }
 
       const clipId = deps.newId();
@@ -206,11 +217,16 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
       }
 
       if (errCode || !draft) {
-        return fail(c, errCode === 'extraction_unavailable' ? 503 : 502, errCode ?? 'extraction_failed', {
-          clipId,
-          wiped: true,
-          wipedAt,
-        });
+        return fail(
+          c,
+          errCode === 'extraction_unavailable' ? 503 : 502,
+          errCode ?? 'extraction_failed',
+          {
+            clipId,
+            wiped: true,
+            wipedAt,
+          },
+        );
       }
 
       return c.json({ ok: true, clipId, draft, wipedAt }, 200);

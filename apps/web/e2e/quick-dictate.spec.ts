@@ -17,7 +17,12 @@ const PRIOR_APPROVED_RX = {
   audio_quality: null,
   chief_complaints: [{ text: 'BP follow-up', source_quote: null, confidence: null }],
   diagnosis: [
-    { text: 'Essential hypertension', certainty: 'confirmed' as const, source_quote: null, confidence: null },
+    {
+      text: 'Essential hypertension',
+      certainty: 'confirmed' as const,
+      source_quote: null,
+      confidence: null,
+    },
   ],
   medications: [
     {
@@ -52,7 +57,9 @@ const PRIOR_APPROVED_RX = {
 const MANUAL_WORKING_RX = {
   audio_quality: null,
   chief_complaints: [{ text: 'Acidity', source_quote: null, confidence: null }],
-  diagnosis: [{ text: 'Gastritis', certainty: 'provisional' as const, source_quote: null, confidence: null }],
+  diagnosis: [
+    { text: 'Gastritis', certainty: 'provisional' as const, source_quote: null, confidence: null },
+  ],
   medications: [
     {
       brand: 'Pan 40 Tab',
@@ -321,27 +328,30 @@ async function setupConsultRoutes(
     });
   });
 
-  await page.route(`**/api/d/quick-dictate/encounters/${ENCOUNTER_ID}/repeat-last`, async (route) => {
-    repeatApiCalled += 1;
-    await route.fulfill({
-      status: 200,
-      json: {
-        ok: true,
-        status: 'draft',
-        auto_approved: false,
-        source_prescription_id: PRIOR_RX_ID,
-        needs_confirm: [0, 1],
-        medication_confirmations: [
-          { index: 0, needs_confirm: true },
-          { index: 1, needs_confirm: true },
-        ],
-        draft: {
-          ...PRIOR_APPROVED_RX,
-          chief_complaints: [],
+  await page.route(
+    `**/api/d/quick-dictate/encounters/${ENCOUNTER_ID}/repeat-last`,
+    async (route) => {
+      repeatApiCalled += 1;
+      await route.fulfill({
+        status: 200,
+        json: {
+          ok: true,
+          status: 'draft',
+          auto_approved: false,
+          source_prescription_id: PRIOR_RX_ID,
+          needs_confirm: [0, 1],
+          medication_confirmations: [
+            { index: 0, needs_confirm: true },
+            { index: 1, needs_confirm: true },
+          ],
+          draft: {
+            ...PRIOR_APPROVED_RX,
+            chief_complaints: [],
+          },
         },
-      },
-    });
-  });
+      });
+    },
+  );
 
   return {
     getApprovedCount: () => approvedCount,
@@ -423,7 +433,9 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     // Both copied medicines + diagnosis + tests + advice appear
     await expect(page.locator('[data-med-row="0"]')).toContainText('Telma 40');
     await expect(page.locator('[data-med-row="1"]')).toContainText('Amlokind 5');
-    await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Essential hypertension');
+    await expect(page.locator('article[data-rx-lang="en"]')).toContainText(
+      'Essential hypertension',
+    );
     await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Serum Creatinine');
     await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Low salt diet');
 
@@ -460,7 +472,9 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await page.goto(`/consult/${ENCOUNTER_ID}`);
 
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Quick Dictate up to 60 seconds' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Quick Dictate up to 60 seconds' })).toHaveCount(
+      0,
+    );
 
     await page.getByRole('tab', { name: /History/ }).click();
     await page.getByRole('button', { name: 'Repeat Rx' }).click();

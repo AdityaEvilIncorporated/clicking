@@ -1,17 +1,23 @@
 import { expect, test } from '@playwright/test';
 
-test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle with lazy Devanagari font, and token card on 360px', async ({
+test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी toggle with lazy Devanagari font, and token card on 360px', async ({
   page,
 }) => {
   const externalRequests: string[] = [];
   const devanagariRequests: string[] = [];
+  const checkinCalls: string[] = [];
+  let submitted: unknown = null;
 
   page.on('request', (req) => {
     const url = req.url();
     if (url.toLowerCase().includes('devanagari')) {
       devanagariRequests.push(url);
     }
-    if (!url.startsWith('http://localhost:') && !url.startsWith('http://127.0.0.1:') && !url.startsWith('data:')) {
+    if (
+      !url.startsWith('http://localhost:') &&
+      !url.startsWith('http://127.0.0.1:') &&
+      !url.startsWith('data:')
+    ) {
       externalRequests.push(url);
     }
   });
@@ -19,6 +25,7 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
   await page.route('**/api/public/checkin/arogya-care-clinic/**', async (route) => {
     const req = route.request();
     const url = req.url();
+    checkinCalls.push(url.split('/').pop() ?? '');
     if (url.endsWith('/info')) {
       await route.fulfill({
         status: 200,
@@ -26,49 +33,23 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
         body: JSON.stringify({
           ok: true,
           clinic: { name: 'Arogya Care', slug: 'arogya-care-clinic', city: 'Pune', state: 'MH' },
-          tokenPrefix: 'A',
+          tokenPrefix: 'Q',
           symptomChips: ['Fever', 'Cough / Cold', 'Follow-up'],
         }),
       });
       return;
     }
-    if (url.endsWith('/lookup')) {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ok: true,
-          members: [
-            {
-              id: '00000000-0000-4000-8000-000000000501',
-              displayName: 'Ramesh',
-              ageYears: 48,
-              sex: 'male',
-            },
-            {
-              id: '00000000-0000-4000-8000-000000000502',
-              displayName: 'Sunita',
-              ageYears: 44,
-              sex: 'female',
-            },
-          ],
-        }),
-      });
-      return;
-    }
     if (url.endsWith('/submit')) {
+      submitted = req.postDataJSON();
       await route.fulfill({
         status: 201,
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
-          encounterId: '00000000-0000-4000-8000-000000000701',
-          patientId: '00000000-0000-4000-8000-000000000501',
-          tokenNumber: 18,
-          token: 'A-18',
+          tokenNumber: 7,
+          token: 'Q-7',
           waitingAhead: 2,
           estimatedWaitMinutes: 15,
-          displayName: 'Ramesh',
         }),
       });
       return;
@@ -83,8 +64,15 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
   await expect(page.getByRole('heading', { name: 'Quick Self Check-In' })).toBeVisible();
 
   await page.getByLabel('Mobile Number').fill('9820144120');
-  await expect(page.getByRole('button', { name: 'Ramesh 48M' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sunita 44F' })).toBeVisible();
+  await page.getByLabel('Full Name').fill('Ramesh Test');
+  await page.getByRole('spinbutton', { name: 'Age' }).fill('48');
+
+  // Consent is opt-in: both boxes start empty, and only the visitor's own tick is sent.
+  const whatsapp = page.getByRole('checkbox', { name: /WhatsApp delivery/ });
+  const voice = page.getByRole('checkbox', { name: /voice-assisted notes/ });
+  await expect(whatsapp).not.toBeChecked();
+  await expect(voice).not.toBeChecked();
+  await whatsapp.check();
 
   // Select symptom chip + toggle Hindi cleanly (strictly single language)
   await page.getByRole('button', { name: 'Fever' }).click();
@@ -92,16 +80,25 @@ test('C4 QR self check-in: family lookup, + New, EN/हिन्दी toggle wi
   await expect(page.getByRole('heading', { name: 'त्वरित सेल्फ चेक-इन' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Quick Self Check-In' })).toHaveCount(0);
 
-  // Switch back to EN, test + New flow, then select Ramesh 48M and submit
   await page.getByRole('button', { name: 'EN' }).click();
-  await page.getByRole('button', { name: '+ New' }).click();
-  await expect(page.getByLabel('Full Name')).toBeVisible();
-  await page.getByRole('button', { name: 'Ramesh 48M' }).click();
   await page.getByRole('button', { name: 'Get Token' }).click();
 
   await expect(page.getByText('Checked In')).toBeVisible();
-  await expect(page.getByText('A-18')).toBeVisible();
+  await expect(page.getByText('Q-7')).toBeVisible();
   await expect(page.getByText('Ramesh · Est. wait 15 mins')).toBeVisible();
+  await expect(page.getByText('Show this number at the reception desk.')).toBeVisible();
+  expect(submitted).toEqual({
+    phone: '9820144120',
+    fullName: 'Ramesh Test',
+    ageYears: 48,
+    sex: null,
+    symptomChip: 'Fever',
+    consentWhatsapp: true,
+    consentAmbient: false,
+    language: 'en',
+  });
+  // The page never asks the server about the phone number.
+  expect(new Set(checkinCalls)).toEqual(new Set(['info', 'submit']));
 
   const hasOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,

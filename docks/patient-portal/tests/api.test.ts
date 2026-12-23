@@ -27,7 +27,9 @@ describe('patient-portal api', () => {
   });
 
   it('is 401 without a signed-in clinic', async () => {
-    expect((await appWith(['patient-portal'], false).request('/api/d/patient-portal')).status).toBe(401);
+    expect((await appWith(['patient-portal'], false).request('/api/d/patient-portal')).status).toBe(
+      401,
+    );
   });
 
   it('answers when the dock is enabled', async () => {

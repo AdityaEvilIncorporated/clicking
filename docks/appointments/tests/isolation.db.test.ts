@@ -120,11 +120,9 @@ describe('dk_appointments_* isolation & lifecycle', () => {
         `UPDATE public.dk_appointments_bookings SET status = 'cancelled' WHERE clinic_id = $1`,
         [w.b.clinicId],
       ),
-      delB: await attempt(
-        q,
-        `DELETE FROM public.dk_appointments_bookings WHERE clinic_id = $1`,
-        [w.b.clinicId],
-      ),
+      delB: await attempt(q, `DELETE FROM public.dk_appointments_bookings WHERE clinic_id = $1`, [
+        w.b.clinicId,
+      ]),
     }));
 
     expect(res.slots.length).toBeGreaterThan(0);
@@ -150,7 +148,10 @@ describe('dk_appointments_* isolation & lifecycle', () => {
       c.set('db', s.orm('patientApp'));
       await next();
     });
-    hono.route('/api/d/appointments', createDockRouter(dockApi, createStaticEntitlements({ enabled: [DOCK] })));
+    hono.route(
+      '/api/d/appointments',
+      createDockRouter(dockApi, createStaticEntitlements({ enabled: [DOCK] })),
+    );
 
     const slotDate = tomorrowIst();
     const createRes = await hono.request('/api/d/appointments/bookings', {
@@ -184,9 +185,12 @@ describe('dk_appointments_* isolation & lifecycle', () => {
     expect(dupRes.status).toBe(409);
 
     // Check in to queue in 1 click
-    const checkInRes = await hono.request(`/api/d/appointments/bookings/${created.booking.id}/check-in`, {
-      method: 'POST',
-    });
+    const checkInRes = await hono.request(
+      `/api/d/appointments/bookings/${created.booking.id}/check-in`,
+      {
+        method: 'POST',
+      },
+    );
     expect(checkInRes.status).toBe(200);
     const checkedIn = (await checkInRes.json()) as {
       encounterId: string;
@@ -261,7 +265,9 @@ describe('dk_appointments_* isolation & lifecycle', () => {
       body: JSON.stringify({ status: 'no_show' }),
     });
     expect(patchRes.status).toBe(200);
-    expect(((await patchRes.json()) as { booking: { status: string } }).booking.status).toBe('no_show');
+    expect(((await patchRes.json()) as { booking: { status: string } }).booking.status).toBe(
+      'no_show',
+    );
   });
 
   it('closes again when the dock is switched off', async () => {

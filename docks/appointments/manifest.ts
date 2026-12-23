@@ -8,8 +8,7 @@ export const manifest = defineManifest({
   name: 'Appointments',
   version: '0.1.0',
   tier: 'v1',
-  description:
-    'Day/week appointment slots, public online booking, and 1-click check-in to queue.',
+  description: 'Day/week appointment slots, public online booking, and 1-click check-in to queue.',
   routes: [{ path: '/appointments', title: 'Appointments' }],
   sidebar: [{ label: 'Appointments', path: '/appointments', icon: 'calendar' }],
   slots: [],

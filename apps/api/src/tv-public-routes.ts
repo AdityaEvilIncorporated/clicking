@@ -71,12 +71,7 @@ const RELEVANT_EVENTS = new Set(['queue.updated', 'encounter.created', 'rx.appro
 class DbNotConfiguredError extends Error {}
 export class TvDockDisabledError extends Error {}
 
-function fail(
-  c: C,
-  status: 403 | 404 | 503,
-  code: string,
-  error: string,
-) {
+function fail(c: C, status: 403 | 404 | 503, code: string, error: string) {
   return c.json({ ok: false, code, error }, status);
 }
 

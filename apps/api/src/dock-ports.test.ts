@@ -89,7 +89,9 @@ describe('station dock ports (T-033)', () => {
           const storage = c.get('storage');
           const resolveAi = c.get('resolveAiProvider');
           const ai = resolveAi ? await resolveAi() : null;
-          const draft = ai ? await ai.extract({ text: 'DOCTOR: Dolo 650 1 tablet BD 3 days' }) : null;
+          const draft = ai
+            ? await ai.extract({ text: 'DOCTOR: Dolo 650 1 tablet BD 3 days' })
+            : null;
           return c.json({
             storageKind: storage?.kind ?? null,
             aiId: ai?.id ?? null,

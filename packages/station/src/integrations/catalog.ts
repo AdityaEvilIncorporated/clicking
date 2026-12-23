@@ -404,7 +404,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     kind: 'whatsapp',
     providerId: 'wa_me',
     label: 'wa.me Deep Links (Pilot Zero-Account)',
-    description: 'Opens pre-filled WhatsApp share links directly from the browser (no WABA needed).',
+    description:
+      'Opens pre-filled WhatsApp share links directly from the browser (no WABA needed).',
     residency: 'local',
     allowedInRealMode: true,
     settingsSchema: z.object({
@@ -499,7 +500,9 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     settingsSchema: z.object({
       fromEmail: z.email('Valid sender email is required'),
       fromName: z.string().trim().min(1).default('Clinic OS'),
-      apiEndpoint: httpsUrl('ZeptoMail API Endpoint').default('https://api.zeptomail.in/v1.1/email'),
+      apiEndpoint: httpsUrl('ZeptoMail API Endpoint').default(
+        'https://api.zeptomail.in/v1.1/email',
+      ),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('ZeptoMail Send Mail Token'),
@@ -652,7 +655,10 @@ export function validateProviderPayload(
     const submitted = rawSecrets[field.name];
     if (typeof submitted === 'string' && submitted.trim() !== '') {
       mergedSecrets[field.name] = submitted.trim();
-    } else if (typeof existingSecrets[field.name] === 'string' && existingSecrets[field.name] !== '') {
+    } else if (
+      typeof existingSecrets[field.name] === 'string' &&
+      existingSecrets[field.name] !== ''
+    ) {
       mergedSecrets[field.name] = existingSecrets[field.name] as string;
     }
   }

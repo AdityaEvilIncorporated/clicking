@@ -85,11 +85,7 @@ export function VitalsEntryForm({
       setPulse('');
       setSpo2('');
       setHeightCm('');
-      setSavedMsg(
-        res.synced_patient_weight
-          ? 'Vitals saved & weight synced'
-          : 'Vitals recorded',
-      );
+      setSavedMsg(res.synced_patient_weight ? 'Vitals saved & weight synced' : 'Vitals recorded');
       onRecorded?.(res);
     } catch (err) {
       if (err instanceof VitalsApiError) {
@@ -160,7 +156,9 @@ export function VitalsEntryForm({
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-label text-label-sm text-light-on-surface-variant">Weight (kg)</span>
+          <span className="font-label text-label-sm text-light-on-surface-variant">
+            Weight (kg)
+          </span>
           <input
             type="number"
             step="0.1"
@@ -174,7 +172,9 @@ export function VitalsEntryForm({
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-label text-label-sm text-light-on-surface-variant">Pulse (bpm)</span>
+          <span className="font-label text-label-sm text-light-on-surface-variant">
+            Pulse (bpm)
+          </span>
           <input
             type="number"
             inputMode="numeric"
@@ -202,7 +202,9 @@ export function VitalsEntryForm({
           />
         </label>
         <label className="flex flex-col gap-1">
-          <span className="font-label text-label-sm text-light-on-surface-variant">Height (cm)</span>
+          <span className="font-label text-label-sm text-light-on-surface-variant">
+            Height (cm)
+          </span>
           <input
             type="number"
             step="0.1"
