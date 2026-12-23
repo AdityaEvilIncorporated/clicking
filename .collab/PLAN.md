@@ -21,8 +21,9 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 | T-069 | Split the admin into one file per section | T-068 |
 | T-067 | Current Google AI models, compared on made-up consultations | T-068 |
 | T-051 | Lab: orders, samples, results | T-068 |
-| T-063 | Working preview on the low-cost hosting | T-080, hosting account |
-| T-064 | Backups on the new hosting | T-063 |
+| T-097 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
+| T-063 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
+| T-064 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-084 | Audio cleanup proven when deployed | T-063 |
 | T-059 | Web protection: headers, limits, bot checks | T-063 |
 | T-070 | Admin access levels and audit | T-069 |
