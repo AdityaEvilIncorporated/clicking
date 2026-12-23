@@ -145,8 +145,16 @@ export function resolveSignatureImgSrc(url: string | null | undefined): string |
 }
 
 export async function fetchPatients(query = ''): Promise<PatientSummary[]> {
-  const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-  const res = await fetch(`/api/patients${q}`, { credentials: 'include' });
+  const q = query.trim();
+  // Search text goes in the body, never in the address, which can end up in logs (T-080).
+  const res = q
+    ? await fetch('/api/patients/search', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q }),
+      })
+    : await fetch('/api/patients', { credentials: 'include' });
   const body = await readJson<{ ok: boolean; error?: string; patients?: PatientSummary[] }>(res);
   assertOk(res, body, 'Failed to load patients');
   return body.patients ?? [];
