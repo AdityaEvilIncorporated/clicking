@@ -184,6 +184,7 @@ export function VitalsPanelPage({
                 )}
               </div>
               <VitalsEntryForm
+                key={selectedPatientId}
                 patientId={selectedPatientId}
                 {...(fetcher ? { fetcher } : {})}
                 onRecorded={(res) => {

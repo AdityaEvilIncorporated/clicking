@@ -10,10 +10,10 @@ export const RecordVitalsInputSchema = z
     bp_sys: z.number().int().min(40).max(300).nullable().optional(),
     bp_dia: z.number().int().min(20).max(200).nullable().optional(),
     temp_f: z.number().min(85).max(115).nullable().optional(),
-    weight_kg: z.number().positive().max(400).nullable().optional(),
+    weight_kg: z.number().min(0.1).max(400).nullable().optional(),
     pulse: z.number().int().min(20).max(260).nullable().optional(),
     spo2: z.number().int().min(40).max(100).nullable().optional(),
-    height_cm: z.number().positive().max(250).nullable().optional(),
+    height_cm: z.number().min(0.1).max(250).nullable().optional(),
   })
   .refine(
     (v) =>

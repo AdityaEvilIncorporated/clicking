@@ -833,6 +833,28 @@ export function ConsultPage({
     }
   };
 
+  // A dock saved a new weight: keep the vitals popover and safety alerts on that value, so a later
+  // "save vitals" cannot write the old weight back.
+  const handleWeightSynced = (encounterId: string, weightKg: number) => {
+    if (encounterId !== activeEncounterId) return;
+    setVitalsWeight(String(weightKg));
+    setWorkspace((prev) =>
+      prev?.encounter.id === encounterId
+        ? {
+            ...prev,
+            encounter: {
+              ...prev.encounter,
+              vitals: { ...prev.encounter.vitals, weight_kg: weightKg },
+            },
+            patient: { ...prev.patient, weight_kg: weightKg },
+          }
+        : prev,
+    );
+    void checkConsultSafety(encounterId, rx)
+      .then((checked) => setSafetyAlerts(checked.alerts))
+      .catch(() => setErrorMsg('Weight saved, but the safety check could not be refreshed'));
+  };
+
   // Text field sync helpers
   const handleComplaintsChange = (val: string) => {
     setComplaintsText(val);
@@ -1272,9 +1294,12 @@ export function ConsultPage({
                         </div>
                       )}
                       <DockSlot
+                        key={workspace.encounter.id}
                         name="consult.actions"
                         props={{
                           encounterId: workspace.encounter.id,
+                          onWeightSynced: (weightKg: number) =>
+                            handleWeightSynced(workspace.encounter.id, weightKg),
                           onApplyRx: handleScribeDraft,
                         }}
                       />

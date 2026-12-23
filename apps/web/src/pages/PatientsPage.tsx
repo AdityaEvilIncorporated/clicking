@@ -771,7 +771,11 @@ export function PatientsPage({
                 </div>
 
                 {/* Dock-contributed patient profile tabs (rendered via DockSlot only) */}
-                <DockSlot name="patient.profile.tab" />
+                <DockSlot
+                  key={detail.patient.id}
+                  name="patient.profile.tab"
+                  props={{ patientId: detail.patient.id }}
+                />
 
                 {reprintRx ? (
                   <div className="hidden print:block border-t border-light-outline-variant pt-gutter-md">
