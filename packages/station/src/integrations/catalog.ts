@@ -1,5 +1,6 @@
 import { maskSecretValue } from '@clinic-os/db/crypto';
 import { z } from 'zod';
+import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
 
 export const INTEGRATION_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
 export const IntegrationKindSchema = z.enum(INTEGRATION_KINDS);
@@ -88,13 +89,13 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
   {
     kind: 'ai',
     providerId: 'gemini_dev',
-    label: 'Google AI Studio (gemini-2.5-flash)',
+    label: 'Google AI Studio (testing)',
     description:
       'Synthetic data only. Uses GEMINI_DEV_SYNTHETIC_API_KEY; blocked automatically in Real mode.',
     residency: 'synthetic_only',
     allowedInRealMode: false,
     settingsSchema: z.object({
-      modelId: z.string().trim().min(1).default('gemini-2.5-flash'),
+      modelId: z.string().trim().min(1).default(DEFAULT_GEMINI_MODEL_ID),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('AI Studio API Key'),
@@ -106,8 +107,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'gemini-2.5-flash',
-        placeholder: 'gemini-2.5-flash',
+        defaultValue: DEFAULT_GEMINI_MODEL_ID,
+        placeholder: DEFAULT_GEMINI_MODEL_ID,
       },
       {
         name: 'apiKey',
@@ -131,7 +132,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     settingsSchema: z.object({
       projectId: nonEmpty('GCP Project ID'),
       location: z.literal('asia-south1').default('asia-south1'),
-      modelId: z.string().trim().min(1).default('gemini-2.5-flash'),
+      modelId: z.string().trim().min(1).default(DEFAULT_GEMINI_MODEL_ID),
     }),
     secretsSchema: z.object({
       serviceAccountJson: serviceAccountJsonSchema,
@@ -160,8 +161,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'gemini-2.5-flash',
-        placeholder: 'gemini-2.5-flash',
+        defaultValue: DEFAULT_GEMINI_MODEL_ID,
+        placeholder: DEFAULT_GEMINI_MODEL_ID,
       },
       {
         name: 'serviceAccountJson',

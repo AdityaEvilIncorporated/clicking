@@ -15,24 +15,26 @@ import { manifest as d5m, settings as d5s } from '@clinic-os/dock-followup-remin
 import { api as d5a, subscriptions as d5e } from '@clinic-os/dock-followup-reminders/api';
 import { manifest as d6m, settings as d6s } from '@clinic-os/dock-hello-dock/manifest';
 import { api as d6a, subscriptions as d6e } from '@clinic-os/dock-hello-dock/api';
-import { manifest as d7m, settings as d7s } from '@clinic-os/dock-patient-portal/manifest';
-import { api as d7a, subscriptions as d7e } from '@clinic-os/dock-patient-portal/api';
-import { manifest as d8m, settings as d8s } from '@clinic-os/dock-qr-checkin/manifest';
-import { api as d8a, subscriptions as d8e } from '@clinic-os/dock-qr-checkin/api';
-import { manifest as d9m, settings as d9s } from '@clinic-os/dock-quick-dictate/manifest';
-import { api as d9a, subscriptions as d9e } from '@clinic-os/dock-quick-dictate/api';
-import { manifest as d10m, settings as d10s } from '@clinic-os/dock-reception-queue/manifest';
-import { api as d10a, subscriptions as d10e } from '@clinic-os/dock-reception-queue/api';
-import { manifest as d11m, settings as d11s } from '@clinic-os/dock-specialty-packs/manifest';
-import { api as d11a, subscriptions as d11e } from '@clinic-os/dock-specialty-packs/api';
-import { manifest as d12m, settings as d12s } from '@clinic-os/dock-teleconsult/manifest';
-import { api as d12a, subscriptions as d12e } from '@clinic-os/dock-teleconsult/api';
-import { manifest as d13m, settings as d13s } from '@clinic-os/dock-templates-formulary/manifest';
-import { api as d13a, subscriptions as d13e } from '@clinic-os/dock-templates-formulary/api';
-import { manifest as d14m, settings as d14s } from '@clinic-os/dock-tv-board/manifest';
-import { api as d14a, subscriptions as d14e } from '@clinic-os/dock-tv-board/api';
-import { manifest as d15m, settings as d15s } from '@clinic-os/dock-vitals-panel/manifest';
-import { api as d15a, subscriptions as d15e } from '@clinic-os/dock-vitals-panel/api';
+import { manifest as d7m, settings as d7s } from '@clinic-os/dock-lab-lite/manifest';
+import { api as d7a, subscriptions as d7e } from '@clinic-os/dock-lab-lite/api';
+import { manifest as d8m, settings as d8s } from '@clinic-os/dock-patient-portal/manifest';
+import { api as d8a, subscriptions as d8e } from '@clinic-os/dock-patient-portal/api';
+import { manifest as d9m, settings as d9s } from '@clinic-os/dock-qr-checkin/manifest';
+import { api as d9a, subscriptions as d9e } from '@clinic-os/dock-qr-checkin/api';
+import { manifest as d10m, settings as d10s } from '@clinic-os/dock-quick-dictate/manifest';
+import { api as d10a, subscriptions as d10e } from '@clinic-os/dock-quick-dictate/api';
+import { manifest as d11m, settings as d11s } from '@clinic-os/dock-reception-queue/manifest';
+import { api as d11a, subscriptions as d11e } from '@clinic-os/dock-reception-queue/api';
+import { manifest as d12m, settings as d12s } from '@clinic-os/dock-specialty-packs/manifest';
+import { api as d12a, subscriptions as d12e } from '@clinic-os/dock-specialty-packs/api';
+import { manifest as d13m, settings as d13s } from '@clinic-os/dock-teleconsult/manifest';
+import { api as d13a, subscriptions as d13e } from '@clinic-os/dock-teleconsult/api';
+import { manifest as d14m, settings as d14s } from '@clinic-os/dock-templates-formulary/manifest';
+import { api as d14a, subscriptions as d14e } from '@clinic-os/dock-templates-formulary/api';
+import { manifest as d15m, settings as d15s } from '@clinic-os/dock-tv-board/manifest';
+import { api as d15a, subscriptions as d15e } from '@clinic-os/dock-tv-board/api';
+import { manifest as d16m, settings as d16s } from '@clinic-os/dock-vitals-panel/manifest';
+import { api as d16a, subscriptions as d16e } from '@clinic-os/dock-vitals-panel/api';
 
 export const serverDocks: readonly DockServerModule[] = [
   { manifest: d0m, settings: d0s, api: d0a, subscriptions: d0e },
@@ -51,4 +53,5 @@ export const serverDocks: readonly DockServerModule[] = [
   { manifest: d13m, settings: d13s, api: d13a, subscriptions: d13e },
   { manifest: d14m, settings: d14s, api: d14a, subscriptions: d14e },
   { manifest: d15m, settings: d15s, api: d15a, subscriptions: d15e },
+  { manifest: d16m, settings: d16s, api: d16a, subscriptions: d16e },
 ];

@@ -52,6 +52,7 @@ export {
   type CreateRealtimeBrokerOptions,
   type RealtimeSelectionEnv,
 } from './select';
+export { notifyClinic, realtimeFromEnv } from './notify';
 export {
   createMemoryRateLimitStorage,
   createRateLimitStorage,

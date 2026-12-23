@@ -3,7 +3,7 @@ import { createMemoryRealtime, parseSseStream } from '@clinic-os/station/realtim
 import type { MiddlewareHandler } from 'hono';
 import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import type { AuthenticatedContext } from '@clinic-os/station/auth';
-import { evalRunSummary } from './admin-routes';
+import { evalRunSummary } from './admin/eval-summary';
 import { createApp } from './index';
 
 function sessionFor(

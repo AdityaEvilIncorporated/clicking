@@ -1,6 +1,6 @@
 # Hosting design: Mumbai database server and Cloudflare
 
-Status: **design, not built or tested** (2026-12-24). T-063 proves it with made-up data before anything real is stored. It replaces the Supabase plan in D-024 only once that test passes.
+Status: **server created, nothing installed or tested** (2026-12-24). T-063 proves it with made-up data before anything real is stored. It replaces the Supabase plan in D-024 only once that test passes.
 
 ## The shape
 
@@ -75,6 +75,16 @@ Our code sets the user and clinic inside each transaction, which works with Hype
 - **Files bucket** `soma-518619-files`: soft delete off, versioning off, uniform access, public access prevented. Lifecycle: delete anything under `scribe-audio/` after 1 day, as a last resort behind the five-minute cleanup. The deploy refuses to continue if soft delete or versioning is on.
 - **Backups bucket** `soma-518619-backups`: uniform access, public access prevented, soft delete 7 days. Lifecycle: delete after 30 days. Secret name: `BACKUP_GCS_BUCKET`.
 - Backups run **on the server** by a timer, not from GitHub, so the database needs no route from GitHub and no backup key exists. Each dump is encrypted with the owner's public GPG key before upload.
+
+## What exists (reported by the setup thread, 2026-12-24)
+
+- `soma-db` runs with internal address `10.10.0.2` and external IPv6, without an external IPv4, on `soma-vpc` with the single sign-in rule. Google's form shows $9.74 a month before tax, about ₹900. Default disk snapshots and the Ops Agent are off.
+- Not tested: login, outgoing IPv6, the tunnel, GitHub's sign-in.
+- "Block project-wide SSH keys" did not save. The setup script sets `block-project-ssh-keys=true` and checks it.
+- The server has the `cloud-platform` scope, because the default scope makes storage read-only. What it may do is limited by its one role: create objects in the backups bucket.
+- `soma-files-api` has Storage Object User and Storage Legacy Bucket Reader on the files bucket, and no key yet.
+- GitHub provider: `projects/594874279420/locations/global/workloadIdentityPools/github-actions/providers/clicking-repo`. It accepts this repository on `main` only. Scheduled workflows run from the default branch, `dev`, so T-064 needs one more rule: that exact workflow file on `dev`, not the whole branch.
+- Login and GitHub's sign-in need the Google APIs `iap.googleapis.com` and `iamcredentials.googleapis.com` turned on. Both are off; the setup thread asks the owner to turn them on.
 
 ## Limits to measure in T-063
 

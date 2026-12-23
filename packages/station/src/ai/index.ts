@@ -15,11 +15,13 @@ export {
   type ExtractOptions,
   type Extractor,
   type FetchLike,
+  type ModelUsage,
   type ProviderId,
   type ScribeProvider,
   type Transcriber,
   type Transcript,
 } from './types';
+export { DEFAULT_GEMINI_MODEL_ID } from './models';
 export { SCRIBE_SYSTEM_PROMPT, TRANSCRIBE_PROMPT, buildExtractUserPrompt } from './prompt';
 export { parseDraftText } from './draft';
 export { SUPPORTED_AUDIO_MIME_TYPES, MAX_INLINE_AUDIO_BYTES } from './audio';

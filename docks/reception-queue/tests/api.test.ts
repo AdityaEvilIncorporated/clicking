@@ -6,12 +6,11 @@ import {
   defineSettings,
 } from '@clinic-os/dock-sdk/server';
 import type { DockEnv } from '@clinic-os/dock-sdk/server';
-import { createMemoryRedis } from '@clinic-os/station/realtime';
+import { createMemoryRealtime } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { api, createReceptionApi, createReceptionSubscriptions } from '../api';
-import { createQueueRealtimeHub } from '../api/realtime';
 import { formatTokenLabel, isRecordingConsentGranted, normalizePatientPhone } from '../api/schemas';
 import { manifest } from '../manifest';
 import { formatAgeSex, parseAgeSex, parseVitalsDraft, resolvePaymentCapability } from '../ui/types';
@@ -125,13 +124,11 @@ describe('reception-queue helpers & consent gate', () => {
   });
 });
 
-describe('reception-queue SSE + Redis Pub/Sub realtime', () => {
-  it('streams connected and queue/print_tray updates with zero PII', async () => {
-    const redis = createMemoryRedis();
-    const hub = createQueueRealtimeHub(redis);
-    const customApi = createReceptionApi({ realtimeHub: hub });
-    const subs = createReceptionSubscriptions(hub);
-    const app = appWith(['reception-queue'], true, customApi);
+describe('reception-queue live updates', () => {
+  it('streams queue and print tray updates with zero PII', async () => {
+    const realtime = createMemoryRealtime();
+    const app = appWith(['reception-queue'], true, createReceptionApi({ realtime }));
+    const subs = createReceptionSubscriptions(realtime);
 
     const abort = new AbortController();
     const res = await app.request('/api/d/reception-queue/stream', { signal: abort.signal });
@@ -139,19 +136,11 @@ describe('reception-queue SSE + Redis Pub/Sub realtime', () => {
     expect(res.headers.get('content-type')).toContain('text/event-stream');
 
     const reader = res.body?.getReader();
-    expect(reader).toBeDefined();
-    const dec = new TextDecoder();
+    const read = async () => new TextDecoder().decode((await reader?.read())?.value);
+    expect(await read()).toContain(': connected');
 
-    const first = await reader?.read();
-    const chunk1 = dec.decode(first?.value);
-    expect(chunk1).toContain('event: connected');
-    expect(chunk1).toContain(ctx.clinicId);
-
-    await hub.publish(ctx.clinicId, 'queue.updated');
-    const second = await reader?.read();
-    const chunk2 = dec.decode(second?.value);
-    expect(chunk2).toContain('event: queue.updated');
-    expect(chunk2).toContain('"version":1');
+    await realtime.publish(ctx.clinicId, { type: 'queue.updated', payload: {} });
+    expect(await read()).toContain('event: queue.updated');
 
     await subs['rx.approved']?.({
       id: '00000000-0000-4000-8000-000000000001',
@@ -168,13 +157,10 @@ describe('reception-queue SSE + Redis Pub/Sub realtime', () => {
         approved_by: ctx.userId,
       },
     });
-    const third = await reader?.read();
-    const chunk3 = dec.decode(third?.value);
-    expect(chunk3).toContain('event: print_tray.updated');
-    expect(chunk3).toContain('"version":2');
-    expect(await redis.get(`clinic:${ctx.clinicId}:rq:v`)).toBe('2');
+    const tray = await read();
+    expect(tray).toContain('event: print_tray.updated');
+    expect(tray).toContain('"payload":{}');
 
     abort.abort();
-    await reader?.cancel();
   });
 });
