@@ -57,7 +57,15 @@ export function ConsultPrintShareBar({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   async function buildPdfInput(calibrationTest = false): Promise<RxPdfInput> {
-    const signatureDataUrl = await fetchSignatureDataUrl(clinic.doctor_profile?.signature_url);
+    // Printed details come from the prescription itself, never from whoever is signed in. The
+    // signature and specialty are added only when the signed-in doctor is the approver.
+    const approver = prescription.approver;
+    const ownProfile =
+      clinic.doctor_profile?.registration_number === approver.registration_number &&
+      clinic.doctor_profile.council === approver.council
+        ? clinic.doctor_profile
+        : null;
+    const signatureDataUrl = await fetchSignatureDataUrl(ownProfile?.signature_url);
     return {
       clinic: {
         name: clinic.name,
@@ -65,11 +73,11 @@ export function ConsultPrintShareBar({
         state: clinic.state,
       },
       doctor: {
-        name: clinic.doctor_name,
-        qualifications: clinic.doctor_profile?.qualifications ?? [],
-        registrationNumber: clinic.doctor_profile?.registration_number ?? null,
-        council: clinic.doctor_profile?.council ?? null,
-        specialty: clinic.doctor_profile?.specialty ?? null,
+        name: approver.name,
+        qualifications: approver.qualifications,
+        registrationNumber: approver.registration_number,
+        council: approver.council,
+        specialty: ownProfile?.specialty ?? null,
         signatureDataUrl,
       },
       patient: {

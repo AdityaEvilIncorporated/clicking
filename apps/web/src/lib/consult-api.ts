@@ -6,7 +6,9 @@ import type {
   Duration,
   EditDiff,
   MissingRxField,
+  RxApprover,
   RxDraft,
+  RxSafetyOverride,
   Sex,
 } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
@@ -53,6 +55,8 @@ export interface ConsultHistoryItemDto {
   version: number;
   structured_rx: RxDraft;
   approved_at: string | null;
+  /** Safety warnings the doctor overrode, with the typed reasons. */
+  safety_overrides?: RxSafetyOverride[];
 }
 
 export interface ConsultWorkspaceDto {
@@ -142,6 +146,8 @@ export interface ConsultApproveResponseDto {
     edit_diff: EditDiff | null;
     approved_at: string | null;
     approved_by: string | null;
+    /** The doctor details saved with this prescription; print and share use only these. */
+    approver: RxApprover;
   };
   safety_alerts: SafetyAlert[];
   handoff: {
