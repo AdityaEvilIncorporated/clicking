@@ -1,5 +1,6 @@
 import type { ObjectStorage } from '@clinic-os/station/storage';
 import { AUDIO_ROOT, parseAudioKey, sessionOfKey, sessionPrefix, sweptMarkerKey } from './keys';
+import { limitStorage } from './limits';
 import type { SweepAudit } from './repo';
 
 /*
@@ -90,6 +91,7 @@ export async function runSweep(deps: {
   maxSessions?: number;
 }): Promise<SweepResult> {
   const now = (deps.now ?? Date.now)();
+  const storage = limitStorage(deps.storage);
   const max = deps.maxSessions ?? MAX_SESSIONS_PER_SWEEP;
   const result: SweepResult = {
     wiped: 0,
@@ -102,11 +104,11 @@ export async function runSweep(deps: {
   };
 
   const groups = new Map<string, Group>();
-  for (const key of await deps.storage.list(AUDIO_ROOT)) {
+  for (const key of await storage.list(AUDIO_ROOT)) {
     const owner = sessionOfKey(key);
     if (!owner) {
       // Not in the session layout at all: not ours to keep. Audio may still be in it, so delete.
-      await deps.storage.delete(key);
+      await storage.delete(key);
       result.strays += 1;
       continue;
     }
@@ -168,7 +170,7 @@ export async function runSweep(deps: {
   result.deferred = Math.max(0, due.length - max);
 
   for (const { g, reason } of due.slice(0, max)) {
-    for (const k of g.audio) await deps.storage.delete(k);
+    for (const k of g.audio) await storage.delete(k);
     result.objects += g.audio.length;
     if (g.audio.length > 0) result.wiped += 1;
 
@@ -187,10 +189,10 @@ export async function runSweep(deps: {
     }
 
     if (audited) {
-      for (const k of g.markers) await deps.storage.delete(k);
+      for (const k of g.markers) await storage.delete(k);
     } else if (g.markers.length === 0) {
       // Keep a trace so the audit is retried next run (the audio itself is already gone).
-      await deps.storage.put(sweptMarkerKey(g.clinicId, g.sessionId, now), '', {
+      await storage.put(sweptMarkerKey(g.clinicId, g.sessionId, now), '', {
         contentType: 'text/plain',
       });
     }

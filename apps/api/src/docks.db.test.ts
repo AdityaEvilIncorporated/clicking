@@ -17,6 +17,7 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from './index';
@@ -154,5 +155,60 @@ describe('hello-dock over the real database', () => {
     const res = await app.request('/api/d/pg-storage-probe/roundtrip', { method: 'POST' });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ kind: 'postgres', text: 'SYNTHPROBE' });
+  });
+
+  it('records a visit through createApp with files in Postgres: scribe gate, one connection (T-112)', async () => {
+    const setLive = async (live: boolean) => {
+      const [run] = await s.control`
+        INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+                                      predicted_rows, hallucinated_rows, pipeline_version, report_sha256)
+        VALUES (${w.a.clinicId}, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 1, 2, 61, 0, 'test',
+                ${'0'.repeat(64)})
+        RETURNING id`;
+      await s.control`UPDATE clinic_scribe_settings SET live = ${live}, eval_run_id = ${run?.id as string}
+                       WHERE clinic_id = ${w.a.clinicId}`;
+    };
+    const app = createApp({
+      databases: {
+        controlUrl: CONTROL_APP_URL,
+        defaultPatientUrl: PATIENT_APP_URL,
+        encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+      },
+      auth: async (c, next) => {
+        c.set('clinic', { userId: w.a.doctorId, clinicId: w.a.clinicId });
+        c.set('role', 'doctor');
+        await next();
+      },
+    });
+    const session = randomUUID();
+    const base = `/api/d/ambient-scribe/encounters/${w.a.encounterId}`;
+    const chunk = () =>
+      app.request(`${base}/chunks`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'audio/webm',
+          'x-scribe-session': session,
+          'x-scribe-seq': '0',
+        },
+        body: new TextEncoder().encode('SYNTHAUDIO'),
+      });
+    await setLive(false);
+    const off = await chunk();
+    expect(off.status).toBe(403);
+    expect(await off.json()).toEqual({ error: 'scribe_not_live' });
+
+    await setLive(true);
+    expect((await chunk()).status).toBe(201);
+    const audio = () =>
+      owner`SELECT key FROM storage_transient WHERE split_part(key, '/', 3) = ${session}`;
+    expect(await audio()).toHaveLength(1);
+    const res = await app.request(`${base}/finish`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId: session, seqs: [0] }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ wiped: true });
+    expect(await audio()).toHaveLength(0);
   });
 });

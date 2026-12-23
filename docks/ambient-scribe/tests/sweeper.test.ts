@@ -48,7 +48,8 @@ describe('cron sweeper: the 5-minute wipe', () => {
     await putChunk(h, 0);
     await putChunk(h, 1);
     expect((await finish(h, [0, 1])).status).toBe(200);
-    expect((await storage.list(AUDIO_ROOT)).length).toBe(2);
+    // Both bundles (deleting the replaced one failed too) and the marker.
+    expect((await storage.list(AUDIO_ROOT)).length).toBe(3);
     state.ok = true;
 
     // Every cron minute from Finish onwards; by Finish + 5 min nothing may remain.
