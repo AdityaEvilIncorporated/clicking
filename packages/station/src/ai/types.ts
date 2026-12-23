@@ -34,6 +34,13 @@ export interface ScribeProvider extends Transcriber, Extractor {
   ): Promise<RxDraft>;
 }
 
+/** Tokens the provider billed for one call. Counts only, never content. */
+export interface ModelUsage {
+  inputTokens: number;
+  /** Answer plus thinking tokens: Google bills both at the output price. */
+  outputTokens: number;
+}
+
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export const PROVIDER_IDS = ['mock', 'gemini_dev', 'vertex', 'azure_bedrock'] as const;

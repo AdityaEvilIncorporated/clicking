@@ -1,7 +1,7 @@
 # evals/: scribe eval harness (T-007)
 
 Gate for every scribe change (AGENTS A3): **0% hallucinated doses** and **drug F1 ≥ 92%**.
-All 50 cases are synthetic (D-004). Written in TypeScript (D-005 allows Python; TS lets gold
+All 56 cases are synthetic (D-004). Written in TypeScript (D-005 allows Python; TS lets gold
 drafts be validated directly against `RxDraftSchema` from `@clinic-os/schemas`).
 
 ## Run
@@ -14,6 +14,25 @@ AI_MODE=vertex_mumbai GCP_PROJECT_ID=... VERTEX_MODEL_ID=<gemini model id> \
 GCP_ACCESS_TOKEN=$(gcloud auth print-access-token) pnpm evals --adapter vertex
 # or --adapter azure_bedrock (Azure centralindia ASR + Bedrock India; env names in .env.example)
 ```
+
+## Compare Google models (T-067)
+
+```sh
+AI_MODE=dev_synthetic GEMINI_DEV_SYNTHETIC_API_KEY=... \
+pnpm evals --adapter gemini_dev --models gemini-3.5-flash-lite,gemini-3.8-flash --max-inr 300
+```
+
+Prints one table: gate, drug F1, hallucinated doses, null-correctness, invalid outputs, average
+tokens and estimated rupees per consultation. Every model gets the same cases, prompt, pipeline and
+gate; the command fails if any model fails the gate.
+
+- Costs use the token counts Google returns (thinking included) and the list prices in
+  `src/pricing.ts`, before tax. A model without a price there is refused.
+- The run stops once `--max-inr` (default 300) is spent. Rupee rate: `BAKEOFF_INR_PER_USD`.
+- The cases are text, so this measures reading the conversation, not hearing it, and a real visit
+  costs more. For audio, run the bake-off once per model with `VERTEX_MODEL_ID` set.
+- `--json` writes the comparison. It is not a gate report: `pnpm record-eval` refuses it.
+- `pnpm evals --models a,b` alone runs the mock: it checks the command, not the models.
 
 Since T-021 every adapter runs the **production scribe pipeline** (`@clinic-os/scribe`
 `extractEncounter`): provider from `createScribeProvider` (T-019, `AI_MODE`) → model draft →
@@ -37,7 +56,9 @@ paths. The unit tests in `src/__tests__/` also run in the main `pnpm test`.
 | `src/metrics.ts` | drug F1, dose hallucination, null-correctness, source_quote verbatim |
 | `src/gate.ts` | thresholds and gate (plus contract checks: valid RxDraft, null generic_salt) |
 | `src/self-test.ts` | proves the gate fails on a planted invented dose, an unprescribed drug and F1 < 92% (raw), and that the pipeline removes the first two |
-| `src/adapters/` | `ModelAdapter` interface, raw `mock` (gate self-test), `pipeline` (mock / vertex / azure_bedrock through the scribe pipeline) |
+| `src/adapters/` | `ModelAdapter` interface, raw `mock` (gate self-test), `pipeline` (mock / gemini_dev / vertex / azure_bedrock through the scribe pipeline) |
+| `src/compare.ts` | `--models`: the same run for several model ids, in one table |
+| `src/pricing.ts` | Google list prices (dated) and the rupee rate |
 | `src/validate-gold.ts` | hard checks on the gold set itself |
 
 ## Gold conventions (extractive only, A1.3)

@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createListMatcher, type EvalDataset } from '@clinic-os/scribe';
+import { DEFAULT_GEMINI_MODEL_ID } from '@clinic-os/station/ai';
 import { loadCases, loadFormulary } from '../src/load';
+import { inrPerUsdFromEnv } from '../src/pricing';
 import { MockBakeoffAdapter } from './adapters/mock';
 import {
   liveCandidate,
@@ -16,7 +18,6 @@ import {
   type BakeoffCandidateReport,
   type BakeoffClipItem,
 } from './metrics';
-import { DEFAULT_INR_PER_USD } from './pricing';
 import { buildMasterDrugs, OWNER_SET_SAFETY_RULES } from './safety-rules';
 import { AudioClipCaseSchema, BakeoffCandidateIdSchema, type BakeoffCandidateId } from './types';
 
@@ -160,13 +161,13 @@ async function main(): Promise<void> {
   const allBrands = masterDrugs.map((d) => d.brand);
   const matcher = createListMatcher(masterDrugs);
   const expectedById = new Map(items.map((item) => [item.clip.id, item.clip.expected]));
-  const inrPerUsd = Number(process.env.BAKEOFF_INR_PER_USD ?? DEFAULT_INR_PER_USD);
+  const inrPerUsd = inrPerUsdFromEnv(process.env);
 
   const adapters: AudioBakeoffAdapter[] = opts.candidates.map((id) => {
     if (id === 'mock-vertex') {
       return new MockBakeoffAdapter({
         id: 'mock-vertex',
-        label: 'Mock: Vertex asia-south1 (gemini-2.5-flash)',
+        label: `Mock: Vertex asia-south1 (${DEFAULT_GEMINI_MODEL_ID})`,
         baseLatencyMs: 2400,
         expectedByCaseId: expectedById,
         matcher,

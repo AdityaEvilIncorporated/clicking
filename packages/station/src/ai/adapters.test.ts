@@ -3,15 +3,20 @@ import { MOCK_DRAFT, MockProvider } from './adapters/mock';
 import { VertexProvider } from './adapters/vertex';
 import { parseDraftText } from './draft';
 import { AiError } from './errors';
-import { SYNTH_AUDIO, fakeFetch, geminiText } from './test-helpers';
+import { SYNTH_AUDIO, fakeFetch, geminiText, json } from './test-helpers';
+import type { ModelUsage } from './types';
 
-const vertex = (fetch: ReturnType<typeof fakeFetch>['fetch']): VertexProvider =>
+const vertex = (
+  fetch: ReturnType<typeof fakeFetch>['fetch'],
+  onUsage?: (usage: ModelUsage) => void,
+): VertexProvider =>
   new VertexProvider({
     projectId: 'cos-synthetic-test',
     location: 'asia-south1',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     getAccessToken: () => Promise.resolve('t'),
     fetch,
+    onUsage,
   });
 
 describe('parseDraftText', () => {
@@ -67,13 +72,27 @@ describe('VertexProvider', () => {
     expect(draft).toEqual(MOCK_DRAFT);
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       systemInstruction: unknown;
-      generationConfig: { responseJsonSchema: unknown; temperature: number };
+      generationConfig: { responseJsonSchema: unknown; temperature?: number };
       contents: { parts: { text: string }[] }[];
     };
     expect(body.systemInstruction).toBeDefined();
     expect(body.generationConfig.responseJsonSchema).toBeDefined();
-    expect(body.generationConfig.temperature).toBe(0);
+    // Gemini 3.x ignores sampling settings and later models refuse them (T-067).
+    expect(body.generationConfig.temperature).toBeUndefined();
     expect(body.contents[0]?.parts[0]?.text).toContain("Doctor's formulary: Dolo 650");
+  });
+
+  it('reports billed tokens, thinking included, even when the answer is unusable', async () => {
+    const seen: ModelUsage[] = [];
+    const f = fakeFetch(() =>
+      json({
+        candidates: [],
+        usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 40, thoughtsTokenCount: 60 },
+      }),
+    );
+    const p = vertex(f.fetch, (u) => seen.push(u));
+    await expect(p.extract({ text: 'DOCTOR: synthetic' })).rejects.toThrow(AiError);
+    expect(seen).toEqual([{ inputTokens: 900, outputTokens: 100 }]);
   });
 
   it('rejects empty audio, unsupported types and empty transcripts before any request', async () => {
