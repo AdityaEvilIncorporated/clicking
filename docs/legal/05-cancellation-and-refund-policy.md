@@ -1,11 +1,11 @@
 # Cancellation and Refund Policy
 
-**DRAFT, not in force.** The numbers in brackets are proposals for the owner to confirm.
+**DRAFT, not in force.** The numbers in brackets are proposals for the owner to confirm. Your order sets your price and whether you pay monthly or yearly.
 
 - **Trial or pilot:** no charge unless we agreed one in writing. Stop at any time.
 - **First paid order:** full refund if you ask within [14] days of paying.
-- **Monthly plan:** cancel any time. It stays active to the end of the paid month. We do not refund part of a month.
-- **Yearly plan:** cancel any time. We refund the unused full months.
+- **Monthly billing:** cancel any time. It stays active to the end of the paid month. We do not refund part of a month.
+- **Yearly billing:** cancel any time. We refund the unused full months.
 - **Our fault:** if a paid feature is unusable for more than [3] days in a row and we cannot fix it, you may cancel and get a refund for the unused period.
 - **Wrong or double charge:** refunded in full.
 - **Setup, training or custom work:** not refundable once done, unless we did not deliver it.

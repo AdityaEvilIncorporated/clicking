@@ -4,8 +4,9 @@
 
 | Provider | What it does | Patient data | Location |
 |---|---|---|---|
-| Supabase | Databases, and files when no separate storage is set | Yes | Mumbai |
-| Google Cloud | AI drafting, file storage, backups | Yes, once set up | Mumbai for storage. [CONFIRM AI PROCESSING LOCATION] |
+| Google Cloud: hosting | Databases, files and backups (planned, not set up) | Yes, once set up | Mumbai |
+| Google Cloud: Gemini AI | Turns recordings and dictation into a draft. Off by default, for approved clinics only | Yes, voice and the text made from it | **May be outside India** |
+| Supabase (current setup, may be replaced) | Databases | None yet | Mumbai |
 | Cloudflare | Website, app traffic, live screen updates | Passes through | Global network, not limited to India |
 | Upstash (if used) | Rate limits, live updates | Identifiers only | Mumbai |
 | Brevo or Zoho ZeptoMail | Sign-in emails to doctors and staff | No | [CONFIRM. ZeptoMail uses its India service] |

@@ -36,8 +36,9 @@ These are places where the product or hosting does not yet match what the drafts
 ## Hosting promises to correct
 
 - **"100% India data residency" on the landing page and "hosted exclusively in Mumbai" on the desk card are too strong.** Cloudflare handles traffic on a global network. [Its live-update storage has no India option](https://developers.cloudflare.com/durable-objects/reference/data-location/). The drafts say the databases are in Mumbai and traffic may pass outside India.
-- **India-only AI is not confirmed.** Google says [regional processing outside the US and EU needs a special reserved-capacity plan](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/data-residency). Confirm that Mumbai works on a normal account before promising it.
-- **The AI model may already be retired.** [Third-party reports](https://tokencost.app/blog/gemini-2-5-shutdown-october-20-migration-cost) say `gemini-2.5-flash` stopped on Google's business platform on 20 October 2026. Google's own page did not settle it. Test it, and choose a replacement if needed.
+- **AI may process recordings outside India.** The owner approved this on 24 December 2026 for one or two consenting clinics. Google says [regional processing outside the US and EU needs reserved capacity](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/data-residency), which is over budget. Storage and backups stay in India. The "100% India" wording on the site, and "hosted exclusively in Mumbai" on the desk card, must not be used for these clinics.
+- **The code does not support this exception yet.** It needs a per-clinic switch that is off by default, and a server check that the patient's stored consent mentions processing outside India. The India-only product rule and D-027 also need updating. Keep real recordings off until then.
+- **The planned AI model must change.** The code still names `gemini-2.5-flash`, which is reported retired.
 - **"Zero data retention" is not automatic.** Google [caches inputs for up to 24 hours by default and may log prompts to detect abuse](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/data-governance). Turn caching off and settle the logging question first. Until then, "deleted within 5 minutes" is true only of our own servers.
 - **Audio can outlast 5 minutes in failure cases.** The clean-up job handles 15 sessions a minute, and the browser's encrypted copy waits until the app is next opened. The privacy draft discloses the browser case.
 - **Retention periods are not automated.** No job was found that deletes old accounts, logs or expired links.
@@ -50,6 +51,7 @@ These are places where the product or hosting does not yet match what the drafts
 | [DPDP Rules, 2025](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf) | Notice, security, breach notice (Board report in 72 hours), one-year logs, grievance reply within 90 days | Main duties start 18 months after publication, so about 13 May 2027. A [shorter period was reported](https://dpdprules.org/blog/dpdp-18-months-to-12-months-proposal) but no notification was found |
 | [DPDP Act, 2023](https://www.indiacode.nic.in/bitstream/123456789/22037/2/a2023-22.pdf) | Free, specific consent; easy withdrawal; processor contract; parental consent; penalties up to ₹250 crore | Same |
 | [IT Rules on sensitive data, 2011](https://PRSINDIA.org/files/bills_acts/bills_parliament/2011/IT_Rules_2011.pdf) | Health data needs written consent, a privacy policy, and a grievance officer who answers within one month | In force now, [until 13 May 2027](https://www.taxmann.com/post/blog/spdi-rules-vs-dpdp-act) |
+| Sending health data abroad | No ban on sending health data abroad was found. Today, [2011 Rule 7](https://PRSINDIA.org/files/bills_acts/bills_parliament/2011/IT_Rules_2011.pdf) needs equal protection at the receiving end, plus consent or a contract that needs the transfer. From May 2027 the government may [restrict countries or set conditions](https://www.taxmann.com/post/blog/data-localisation-cross-border-transfer-dpdp) | No restricted country was notified as of October 2026 |
 | [CERT-In directions, 2022](https://nishithdesai.com/research-and-articles/hotline/technology-law-analysis/cyber-security-india-revamps-rules-on-mandatory-incident-reporting-allied-compliances-5507) | Report listed incidents within 6 hours; keep logs in India for 180 days | In force |
 | [Medical ethics regulations, 2002](https://ijme.in/articles/the-indian-medical-council-professional-conduct-etiquette-and-ethics-regulations-2002/?galley=html) | Confidentiality; 3-year records for admitted patients; records given within 72 hours; registration number on prescriptions | In force. No OPD period is stated in the clause, so ask the lawyer |
 | [Telemedicine guidelines](https://covid19dashboard.mohfw.gov.in/pdf/Telemedicine.pdf) | AI may not prescribe or counsel; the doctor must | In force |
@@ -66,7 +68,7 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 - [ ] Grievance officer: name, email, phone
 - [ ] Emails for support, privacy, billing, legal and security, plus phone and support hours
 - [ ] Final domain, and proof that you own it
-- [ ] Prices and plans. The landing page shows ₹1,499, ₹2,499 and ₹4,999 a month
+- [ ] An order for each clinic: features, doctors, limits, price and billing period. The landing page still shows fixed plans and needs to change
 - [ ] Refund window (14 days proposed) and late-payment grace (15 days proposed)
 - [ ] Data export window and backup expiry (30 days each proposed)
 - [ ] City for court jurisdiction
@@ -80,3 +82,8 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 3. How long must OPD records be kept in the launch state, and how does that limit erasure?
 4. Is the liability cap valid, and should data breaches have a higher one?
 5. Which children's consent exemption applies to a clinic and to us?
+6. Does our consent wording meet Rule 7 of the 2011 Rules for sending voice recordings to Google outside India?
+7. Do Google Cloud's standard terms give "the same level of data protection", or do we need more?
+8. Does any state clinic law, medical council rule or ABDM policy restrict processing patient data abroad? The [ABDM policy we read](https://ia601700.us.archive.org/28/items/health_management_policy/health_management_policy.pdf) has no clear rule, and it may not be the latest version.
+9. Does a relative who speaks in the room need to give separate consent for processing abroad?
+10. Should a parent or guardian be able to agree to this for a child, or should children be left out of the pilot?

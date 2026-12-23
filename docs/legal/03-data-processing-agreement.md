@@ -35,7 +35,15 @@ Between the clinic ("Clinic", the Data Fiduciary) and AnAtom Technologies, [REGI
 
 ## 5. Location
 
-Patient databases, files and backups holding real patient data are kept in India. AI processing of real patient data happens only in Indian regions. Network traffic may pass through servers outside India on its way. AnAtom will not otherwise move patient data outside India without the Clinic's written agreement.
+1. Patient databases, files and backups holding real patient data are kept in India. Network traffic may pass through servers outside India on its way.
+2. **Exception for AI voice features.** If the Clinic ticks the box below, Google Cloud may process recordings, dictation and the text made from them outside India, only to produce the draft prescription. The box is empty by default, and the features stay off until it is ticked.
+3. The exception applies only to a patient whose stored consent mentions processing outside India. AnAtom will use a paid Google Cloud service, never a free or trial AI service that may use the data for training.
+4. Google may hold a temporary copy for up to [24 hours] and may keep limited logs to detect misuse. [CONFIRM GOOGLE SETTINGS BEFORE USE]
+5. The Clinic may withdraw this at any time. AnAtom will then switch the features off. Processing already done cannot be undone.
+6. AnAtom will stop these transfers if the government restricts them or sets a condition it cannot meet.
+7. AnAtom will not otherwise move patient data outside India without the Clinic's written agreement.
+
+☐ The Clinic allows AI processing outside India as described in this clause. Initials: ______ Date: ______
 
 ## 6. Security
 

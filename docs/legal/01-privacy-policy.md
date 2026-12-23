@@ -17,7 +17,7 @@ Soma is outpatient clinic software from AnAtom Technologies ([REGISTERED ENTITY 
 | Patients (for the clinic) | Voice during the consultation, only when the recording feature is used | To draft the prescription for the doctor to check |
 | Doctors and staff | Name, email, phone, role, registration number and council, qualifications, signature image | To sign you in, set permissions and print a valid prescription |
 | Doctors and staff | Sign-in sessions with IP address and browser type, and a log of actions | Security and accountability |
-| Clinic owners | Clinic details, plan and payment records | To provide and bill the service |
+| Clinic owners | Clinic details, order and payment records | To provide and bill the service |
 | Website visitors | What you send us when you contact us | To reply |
 
 We do not sell personal data, show advertising, or use third-party advertising or analytics trackers.
@@ -25,17 +25,17 @@ We do not sell personal data, show advertising, or use third-party advertising o
 ## 3. Voice recording and AI
 
 1. Recording starts only when the doctor starts it. Patients can say no, and care continues without it.
-2. Audio is sent encrypted to our servers, and an AI service turns it into a draft prescription.
+2. Audio is sent encrypted to our servers. Google Cloud's AI service turns it into text and a draft prescription. **Google may process the recording and that text outside India.** This happens only at a clinic that has agreed to it in writing, and only for a patient who has agreed to it.
 3. The AI only writes down what was said. It is instructed not to suggest a diagnosis, medicine or dose. Anything not said is left blank, and the doctor must complete it.
 4. The doctor checks, edits and approves every prescription. The AI never approves one.
-5. **We delete the audio from our servers as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact.
+5. **We delete the audio from our servers as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact. Google may hold a temporary copy for up to [24 hours] and may keep limited logs to detect misuse. [CONFIRM GOOGLE SETTINGS BEFORE USE]
 6. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time Soma is opened on that device.
 7. We do not keep the full transcript. The draft keeps short quotes from the conversation beside each item, so the doctor can check where it came from. These stay with the clinic's record.
 8. We do not use patient audio or records to train AI models, and we do not allow our AI provider to do so.
 
 ## 4. Where data is kept
 
-Clinic and patient databases are hosted in Mumbai, India. A clinic may instead choose its own database in India. The AI service we use for real patients must run in an Indian region.
+Patient records, files and backups are stored in India. A clinic may choose its own database in India. The one planned exception is AI processing of voice recordings and dictation, described in section 3, which may take place outside India. It is limited to clinics that have agreed to it. Without that agreement, the AI voice features stay off.
 
 Web traffic passes through Cloudflare's global network, so data may pass briefly through servers outside India. Sign-in emails to doctors and staff are sent by an email provider that may process the email address outside India. If a clinic shares something on WhatsApp, WhatsApp handles the phone number and message under its own terms.
 

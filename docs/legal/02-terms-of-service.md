@@ -6,7 +6,7 @@ These terms are between AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], 
 
 ## 1. What Soma is
 
-Soma is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. Features depend on your plan. Features marked beta or coming soon may change or be withdrawn.
+Soma is administrative and documentation software for outpatient clinics: reception, records, prescription writing, billing and related tools. Your order lists the features you get. Features marked beta or coming soon may change or be withdrawn.
 
 ## 2. What it is not
 
@@ -36,11 +36,12 @@ You own your clinic's data. You allow us to process it only to provide, secure a
 
 ## 6. Fees
 
-1. Prices are those shown on your order or in the app: [PRICE LIST]. GST is extra if it applies.
-2. Plans are billed in advance, monthly or yearly.
+1. Each clinic has its own written order. It lists your features, number of doctors, usage limits, price, billing period and start date. GST is extra if it applies.
+2. We bill in advance for the period on your order, monthly or yearly. We both confirm any change to features or price in writing.
 3. If payment is late, we will remind you. After [15] days we may limit new entries. **We will keep your records available to read and export for at least [30] more days.**
-4. We may change prices from your next billing period with [30] days' notice.
-5. Refunds follow the [Cancellation and Refund Policy](05-cancellation-and-refund-policy.md).
+4. We may change your price from your next billing period with [30] days' notice. You may cancel before it starts.
+5. If these terms and your order differ on features, price or billing period, the order wins.
+6. Refunds follow the [Cancellation and Refund Policy](05-cancellation-and-refund-policy.md).
 
 ## 7. Availability and support
 
@@ -48,7 +49,7 @@ We aim to keep the service running and will announce planned maintenance where w
 
 ## 8. Our software
 
-We own Soma and its content, or have the right to use it. You get a non-exclusive, non-transferable right to use it while your plan is active. If you send suggestions, we may use them without payment.
+We own Soma and its content, or have the right to use it. You get a non-exclusive, non-transferable right to use it while your order is active. If you send suggestions, we may use them without payment.
 
 ## 9. Suspension and ending
 
