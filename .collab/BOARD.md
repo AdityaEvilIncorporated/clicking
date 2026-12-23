@@ -7,18 +7,16 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list and order: `PLA
 - T-065: Consent enforced on the server for all voice features (cc)
 - T-081: Safe QR check-in (cc)
 - T-082: Remove staff and change roles (cc)
-- T-083: Admin sign-in fixes (cc)
-- T-069: Admin split (cc)
-- T-067: Current Google AI models (cc)
-- T-051: Lab (cc)
-- T-097: Cash and UPI payments that add up (cc)
-- T-063: Mumbai server, setup script first (cc)
+
+## Paused until the owner confirms the design (owner, 2026-12-24 00:54 IST)
+- T-051: Lab, T-069: Admin split, T-067: Current Google AI models (started, work pushed)
+- T-097: Cash and UPI payments, T-063: Mumbai server (not started)
 
 ## Ready
 - (none)
 
 ## Review
-- (none)
+- T-083: Admin sign-in fixes (PR 68)
 
 ## Blocked (waiting on something)
 - T-064, T-084, T-059: T-063
