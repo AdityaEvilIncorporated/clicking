@@ -1,4 +1,9 @@
-import type { PaymentMethod, LineItemInput } from '../api/schemas';
+import type {
+  CreateInvoiceInput,
+  DayCloseInput,
+  PaymentInput,
+  PaymentMethod,
+} from '../api/schemas';
 import type { BillingPatientOptionDto, BillingReceiptDto, BillingSummaryDto } from './types';
 
 const BASE = '/api/d/billing';
@@ -31,30 +36,34 @@ export function fetchBillingPatients(query?: string): Promise<{
   return requestJson<{ ok: true; patients: BillingPatientOptionDto[] }>(`/patients${qs}`);
 }
 
-export function createInvoice(payload: {
-  patient_id: string;
-  encounter_id?: string | null;
-  line_items: LineItemInput[];
-  clinic_gstin?: string | null;
-  payment_method?: PaymentMethod | null;
-  upi_reference?: string | null;
-  note?: string | null;
-  invoice_date?: string;
-  settle_immediately?: boolean;
-}): Promise<{ ok: true }> {
+export function createInvoice(payload: CreateInvoiceInput): Promise<{ ok: true }> {
   return requestJson<{ ok: true }>('/invoices', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
 }
 
-export function settleInvoice(
+export function addPayments(
   invoiceId: string,
-  payload: { payment_method: PaymentMethod; upi_reference?: string | null },
+  payload: { payments: PaymentInput[]; expected_due_paise: number },
 ): Promise<{ ok: true }> {
-  return requestJson<{ ok: true }>(`/invoices/${encodeURIComponent(invoiceId)}/settle`, {
+  return requestJson<{ ok: true }>(`/invoices/${encodeURIComponent(invoiceId)}/payments`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function closeDay(payload: DayCloseInput): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/day-close', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function reopenDay(date: string, reason: string): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/day-close/reopen', {
+    method: 'POST',
+    body: JSON.stringify({ date, reason }),
   });
 }
 

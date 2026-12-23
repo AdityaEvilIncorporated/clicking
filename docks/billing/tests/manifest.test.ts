@@ -13,7 +13,9 @@ describe('billing manifest', () => {
     expect(manifest.tables).toEqual([
       'dk_billing_invoices',
       'dk_billing_line_items',
+      'dk_billing_payments',
       'dk_billing_refunds',
+      'dk_billing_day_closes',
     ]);
   });
 
@@ -26,6 +28,7 @@ describe('billing manifest', () => {
     expect(manifest.capabilities.provides).toEqual([]);
     expect(manifest.events.emits).toContain('invoice.paid');
     expect(manifest.events.consumes).toContain('encounter.created');
+    expect(manifest.events.consumes).toContain('invoice.paid');
     expect(manifest.meters.some((m) => m.key === 'invoices_issued')).toBe(true);
   });
 

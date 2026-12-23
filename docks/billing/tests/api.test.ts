@@ -4,7 +4,10 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { api, createBillingApi } from '../api';
 import {
+  AddPaymentsInputSchema,
+  amountDuePaise,
   buildUpiUri,
+  calculateDayTotals,
   calculateInvoiceTotals,
   calculateLineItemTotals,
   csvCell,
@@ -184,6 +187,59 @@ describe('billing integer-paise math & helpers', () => {
   });
 });
 
+describe('payments and day totals', () => {
+  it('takes refunds off the method they were paid out by', () => {
+    const totals = calculateDayTotals(
+      [
+        { method: 'cash', amount_paise: 30_050 },
+        { method: 'upi', amount_paise: 20_000 },
+        { method: 'cash', amount_paise: 5 },
+        { method: 'card', amount_paise: 100 },
+      ],
+      [
+        { method: 'cash', amount_paise: 10_000 },
+        { method: 'other', amount_paise: 700 },
+      ],
+    );
+    expect(totals.cash).toEqual({
+      received_paise: 30_055,
+      refunded_paise: 10_000,
+      net_paise: 20_055,
+    });
+    expect(totals.upi.net_paise).toBe(20_000);
+    expect(totals.other).toEqual({ received_paise: 0, refunded_paise: 700, net_paise: -700 });
+    expect(totals.all).toEqual({
+      received_paise: 50_155,
+      refunded_paise: 10_700,
+      net_paise: 39_455,
+    });
+  });
+
+  it('knows what is still due', () => {
+    expect(amountDuePaise({ status: 'part_paid', total_paise: 500, paid_paise: 200 })).toBe(300);
+    expect(amountDuePaise({ status: 'paid', total_paise: 500, paid_paise: 500 })).toBe(0);
+    expect(amountDuePaise({ status: 'refunded', total_paise: 500, paid_paise: 200 })).toBe(0);
+  });
+
+  it('refuses floats, zero, short cash and cash received on another method', () => {
+    const ok = (payment: object) =>
+      AddPaymentsInputSchema.safeParse({ expected_due_paise: 500, payments: [payment] }).success;
+    expect(ok({ method: 'cash', amount_paise: 500, cash_tendered_paise: 1000 })).toBe(true);
+    expect(ok({ method: 'cash', amount_paise: 500, cash_tendered_paise: 499 })).toBe(false);
+    expect(ok({ method: 'upi', amount_paise: 500, cash_tendered_paise: 500 })).toBe(false);
+    expect(ok({ method: 'cash', amount_paise: 0 })).toBe(false);
+    expect(ok({ method: 'cash', amount_paise: 1.5 })).toBe(false);
+  });
+
+  it('lets only an owner reopen a day, and only owner or reception close one', async () => {
+    const post = (role: 'receptionist' | 'doctor', path: string) =>
+      appWith(['billing'], { role }).request(`/api/d/billing${path}`, { method: 'POST' });
+    expect((await post('receptionist', '/day-close/reopen')).status).toBe(403);
+    expect((await post('doctor', '/day-close')).status).toBe(403);
+    expect((await post('receptionist', '/day-close')).status).toBe(400);
+  });
+});
+
 describe('billing api guards & validation', () => {
   it('is blocked (403) for a clinic without the dock', async () => {
     const res = await appWith([]).request('/api/d/billing');
@@ -215,10 +271,13 @@ describe('billing api guards & validation', () => {
     ).toBe(400);
     expect(
       (
-        await enabled.request('/api/d/billing/invoices/not-a-uuid/settle', {
+        await enabled.request('/api/d/billing/invoices/not-a-uuid/payments', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ payment_method: 'cash' }),
+          body: JSON.stringify({
+            expected_due_paise: 100,
+            payments: [{ method: 'cash', amount_paise: 100 }],
+          }),
         })
       ).status,
     ).toBe(400);

@@ -9,8 +9,15 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { formatInrFromPaise, todayIstDate } from '../api/schemas';
-import { closeDayTally, fetchDaySummary, recordFeeEntry } from './api-client';
+import { formatInrFromPaise, parseRupeesToPaise, todayIstDate } from '../api/schemas';
+import {
+  closeDayTally,
+  errorText,
+  fetchDaySummary,
+  recordFeeEntry,
+  reopenDayTally,
+} from './api-client';
+import { DayClosePanel } from './DayClosePanel';
 import { FeeTallySkeleton } from './Skeleton';
 import type { DaySummaryDto, FeeStatus } from './types';
 
@@ -39,6 +46,9 @@ function emptySummary(date: string): DaySummaryDto {
     unpaid: [],
     day_closed: false,
     closed_at: null,
+    day_close: null,
+    can_reopen_day: false,
+    billing_active: false,
   };
 }
 
@@ -63,8 +73,9 @@ export function FeeTallyPage({
   );
   const [loading, setLoading] = useState<boolean>(!initialSummary && !skipInitialFetch);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [closingDay, setClosingDay] = useState<boolean>(false);
+  const [savingDay, setSavingDay] = useState<boolean>(false);
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
+  const [cashDrafts, setCashDrafts] = useState<Record<string, string>>({});
   const [upiRefDrafts, setUpiRefDrafts] = useState<Record<string, string>>({});
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -85,7 +96,7 @@ export function FeeTallyPage({
       setSummary(next);
       setErrorMsg(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load day close summary');
+      setErrorMsg(errorText(err, 'The day could not be loaded. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -108,13 +119,26 @@ export function FeeTallyPage({
     void loadSummary(selectedDate);
   }, [loadSummary, selectedDate, skipInitialFetch]);
 
-  const handleRecordFee = async (encounterId: string, status: FeeStatus, fallbackPaise: number) => {
-    const rawInr = amountDrafts[encounterId];
-    const parsedRupees = rawInr !== undefined && rawInr.trim() !== '' ? Number(rawInr) : null;
-    const amountPaise =
-      parsedRupees !== null && Number.isFinite(parsedRupees) && parsedRupees >= 0
-        ? Math.round(parsedRupees * 100)
-        : fallbackPaise;
+  const handleRecordFee = async (
+    encounterId: string,
+    status: FeeStatus,
+    fallbackPaise: number,
+    seenStatus: FeeStatus,
+  ) => {
+    const raw = amountDrafts[encounterId]?.trim();
+    const amountPaise = raw ? parseRupeesToPaise(raw) : fallbackPaise;
+    if (amountPaise === null) {
+      setErrorMsg('Type the fee in rupees, like 500');
+      return;
+    }
+    const cashRaw = cashDrafts[encounterId]?.trim();
+    if (status === 'cash' && cashRaw) {
+      const received = parseRupeesToPaise(cashRaw);
+      if (received === null || received < amountPaise) {
+        setErrorMsg('The cash received is less than the fee');
+        return;
+      }
+    }
     const upiRef = (upiRefDrafts[encounterId] ?? '').trim();
 
     setBusyId(encounterId);
@@ -124,6 +148,7 @@ export function FeeTallyPage({
         encounter_id: encounterId,
         fee_status: status,
         amount_paise: amountPaise,
+        seen_status: seenStatus,
         ...(status === 'upi' && upiRef ? { upi_reference: upiRef } : {}),
       });
       await loadSummary(selectedDate);
@@ -133,23 +158,26 @@ export function FeeTallyPage({
           : `Recorded ${status.toUpperCase()} ${formatInrFromPaise(amountPaise)}`,
       );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not record fee');
+      // Reload first: the usual reason is that someone else changed this visit.
+      await loadSummary(selectedDate);
+      setErrorMsg(errorText(err, 'The fee was not saved. Try again.'));
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleCloseDay = async () => {
-    setClosingDay(true);
+  const handleDay = async (save: () => Promise<unknown>, done: string) => {
+    setSavingDay(true);
     setErrorMsg(null);
     try {
-      await closeDayTally(selectedDate);
+      await save();
       await loadSummary(selectedDate);
-      showToast(`Day close locked for ${selectedDate}`);
+      showToast(done);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not close day');
+      await loadSummary(selectedDate);
+      setErrorMsg(errorText(err, 'This was not saved. Try again.'));
     } finally {
-      setClosingDay(false);
+      setSavingDay(false);
     }
   };
 
@@ -231,16 +259,6 @@ export function FeeTallyPage({
               <Printer className="w-4 h-4" aria-hidden="true" />
               Print Summary
             </button>
-
-            <button
-              type="button"
-              disabled={closingDay || summary.day_closed}
-              onClick={() => void handleCloseDay()}
-              className="h-9 px-4 rounded bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover disabled:opacity-50 font-label text-label-sm inline-flex items-center gap-1.5 whitespace-nowrap transition-colors duration-state-change"
-            >
-              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-              {summary.day_closed ? 'Day Closed' : closingDay ? 'Closing…' : 'Close Day'}
-            </button>
           </div>
         </header>
 
@@ -251,6 +269,16 @@ export function FeeTallyPage({
           >
             {errorMsg}
           </div>
+        ) : null}
+
+        {summary.billing_active ? (
+          <p className="font-body text-body-md text-light-on-surface">
+            Payments are taken in{' '}
+            <a href="/billing" className="text-clinical-teal underline">
+              Billing
+            </a>
+            . Only fees taken here before are shown.
+          </p>
         ) : null}
 
         {/* A6 Minimalist Top Summary Strip */}
@@ -340,15 +368,22 @@ export function FeeTallyPage({
 
             {summary.unpaid.length === 0 ? (
               <p className="py-6 text-center font-body text-body-sm text-light-on-surface-variant">
-                All checked-in visits for {summary.date} are settled.
+                {summary.billing_active
+                  ? 'Billing shows what is due.'
+                  : `All checked-in visits for ${summary.date} are settled.`}
               </p>
             ) : (
               <ul className="flex flex-col gap-gutter-sm">
                 {summary.unpaid.map((visit) => {
-                  const defaultInr = String(Math.round(visit.expected_amount_paise / 100));
+                  const defaultInr = String(visit.expected_amount_paise / 100);
                   const amountVal = amountDrafts[visit.encounter_id] ?? defaultInr;
                   const refVal = upiRefDrafts[visit.encounter_id] ?? '';
-                  const isBusy = busyId === visit.encounter_id;
+                  const isBusy = busyId === visit.encounter_id || summary.day_closed;
+                  const cashVal = cashDrafts[visit.encounter_id] ?? '';
+                  const feePaise = parseRupeesToPaise(amountVal);
+                  const receivedPaise = parseRupeesToPaise(cashVal);
+                  const change =
+                    feePaise === null || receivedPaise === null ? null : receivedPaise - feePaise;
                   return (
                     <li
                       key={visit.encounter_id}
@@ -393,6 +428,34 @@ export function FeeTallyPage({
                           />
                         </label>
 
+                        <label className="flex items-center gap-1 text-label-sm text-light-on-surface-variant whitespace-nowrap">
+                          <span>Cash received ₹</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            aria-label={`Cash received from ${visit.patient_name}`}
+                            value={cashVal}
+                            onChange={(e) =>
+                              setCashDrafts((prev) => ({
+                                ...prev,
+                                [visit.encounter_id]: e.target.value,
+                              }))
+                            }
+                            className="w-20 h-8 px-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-body-sm tabular-nums"
+                          />
+                        </label>
+                        <span
+                          data-testid={`change-${visit.encounter_id}`}
+                          aria-live="polite"
+                          className="font-title text-body-md text-light-on-surface tabular-nums"
+                        >
+                          {change === null
+                            ? ''
+                            : change < 0
+                              ? `${formatInrFromPaise(-change)} short`
+                              : `Give back ${formatInrFromPaise(change)}`}
+                        </span>
+
                         <input
                           type="text"
                           placeholder="UPI ref (optional)"
@@ -415,6 +478,7 @@ export function FeeTallyPage({
                               visit.encounter_id,
                               'cash',
                               visit.expected_amount_paise,
+                              'due',
                             )
                           }
                           className="h-8 px-2.5 rounded bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover disabled:opacity-50 font-label text-label-sm whitespace-nowrap transition-colors duration-state-change"
@@ -430,6 +494,7 @@ export function FeeTallyPage({
                               visit.encounter_id,
                               'upi',
                               visit.expected_amount_paise,
+                              'due',
                             )
                           }
                           className="h-8 px-2.5 rounded border border-clinical-teal text-clinical-teal hover:bg-light-primary-container disabled:opacity-50 font-label text-label-sm whitespace-nowrap transition-colors duration-state-change"
@@ -524,6 +589,7 @@ export function FeeTallyPage({
                                     entry.encounter_id,
                                     nextMode,
                                     entry.amount_paise,
+                                    entry.fee_status,
                                   )
                                 }
                                 className="text-clinical-teal hover:underline font-label text-label-sm whitespace-nowrap disabled:opacity-50"
@@ -545,6 +611,18 @@ export function FeeTallyPage({
             )}
           </section>
         </div>
+
+        <DayClosePanel
+          key={`${summary.date}-${summary.day_close?.id ?? 'open'}`}
+          summary={summary}
+          busy={savingDay}
+          onClose={(input) =>
+            void handleDay(() => closeDayTally({ date: summary.date, ...input }), 'Day closed')
+          }
+          onReopen={(reason) =>
+            void handleDay(() => reopenDayTally(summary.date, reason), 'Day reopened')
+          }
+        />
 
         {/* Printable summary footer */}
         <footer className="hidden print:block border-t border-light-outline-variant pt-4 text-body-sm">

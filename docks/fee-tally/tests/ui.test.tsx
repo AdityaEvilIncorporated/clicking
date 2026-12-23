@@ -70,6 +70,9 @@ const SAMPLE_SUMMARY: DaySummaryDto = {
   ],
   day_closed: false,
   closed_at: null,
+  day_close: null,
+  can_reopen_day: false,
+  billing_active: false,
 };
 
 describe('fee-tally UI', () => {

@@ -15,6 +15,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildUpiUri,
+  calculateDayTotals,
   calculateInvoiceTotals,
   csvCell,
   formatGstPercent,
@@ -27,13 +28,25 @@ import {
   type PaymentMethod,
 } from '../api/schemas';
 import {
+  addPayments,
+  closeDay,
   createInvoice,
   fetchBillingPatients,
   fetchBillingSummary,
   fetchInvoiceReceipt,
   refundInvoice,
-  settleInvoice,
+  reopenDay,
 } from './api-client';
+import { DayClosePanel } from './DayClosePanel';
+import {
+  emptyPaymentDraft,
+  errorText,
+  METHOD_LABEL,
+  METHODS,
+  readPaymentDraft,
+  type PaymentDraft,
+} from './money';
+import { PaymentFields } from './PaymentFields';
 import { generateQrMatrix, qrMatrixToSvgPath } from './qr';
 import { Skeleton } from './Skeleton';
 import type {
@@ -72,19 +85,12 @@ function emptySummary(date: string, clinicName: string): BillingSummaryDto {
       invoice_prefix: 'INV',
       allow_refunds: true,
     },
-    totals: {
-      total_paise: 0,
-      net_paise: 0,
-      cash_paise: 0,
-      upi_paise: 0,
-      card_paise: 0,
-      other_paise: 0,
-      pending_paise: 0,
-      refunded_paise: 0,
-      paid_count: 0,
-      due_count: 0,
-      invoice_count: 0,
-    },
+    totals: calculateDayTotals([], []),
+    outstanding_paise: 0,
+    day_payments: [],
+    day_refunds: [],
+    day_close: null,
+    can_reopen_day: false,
     invoices: [],
   };
 }
@@ -119,6 +125,13 @@ function UpiQrSvg({ value, label }: { value: string; label: string }) {
   );
 }
 
+/** "Cash + UPI" for a split bill, "Cash" for a plain one. */
+function methodsUsed(invoice: BillingInvoiceDto): string {
+  return METHODS.filter((m) => invoice.payments.some((p) => p.method === m))
+    .map((m) => METHOD_LABEL[m])
+    .join(' + ');
+}
+
 function modeBadge(invoice: BillingInvoiceDto): { label: string; className: string } {
   if (invoice.status === 'refunded') {
     return { label: 'Refunded', className: 'bg-safety-red-bg text-on-safety-red-bg' };
@@ -126,8 +139,7 @@ function modeBadge(invoice: BillingInvoiceDto): { label: string; className: stri
   if (invoice.status === 'partially_refunded') {
     return { label: 'Part Refund', className: 'bg-safety-amber-bg text-on-safety-amber-bg' };
   }
-  const m = invoice.payment_method ?? 'other';
-  const label = m === 'upi' ? 'UPI' : m === 'cash' ? 'Cash' : m === 'card' ? 'Card' : 'Other';
+  const label = methodsUsed(invoice) || 'Paid';
   return { label, className: 'bg-safety-green-bg text-on-safety-green-bg' };
 }
 
@@ -184,15 +196,17 @@ export function BillingPage({
   const [patientId, setPatientId] = useState<string>(initialPatients[0]?.id ?? '');
   const [draftLines, setDraftLines] = useState<DraftLineItem[]>([makeDraftLine(0, 0)]);
   const [gstinDraft, setGstinDraft] = useState<string>('');
-  const [payMode, setPayMode] = useState<'due' | PaymentMethod>('upi');
-  const [upiRefDraft, setUpiRefDraft] = useState<string>('');
+  const [payNow, setPayNow] = useState(true);
+  const [payDraft, setPayDraft] = useState<PaymentDraft>(emptyPaymentDraft());
+  /** Shown after the server says the visit's fee was already taken in the fee tally. */
+  const [askSeparate, setAskSeparate] = useState(false);
+  const [notForVisit, setNotForVisit] = useState(false);
   const [noteDraft, setNoteDraft] = useState<string>('');
   const [savingInvoice, setSavingInvoice] = useState(false);
 
   // Settle modal state
   const [settleTarget, setSettleTarget] = useState<BillingInvoiceDto | null>(null);
-  const [settleMethod, setSettleMethod] = useState<PaymentMethod>('upi');
-  const [settleUpiRef, setSettleUpiRef] = useState('');
+  const [settleDraft, setSettleDraft] = useState<PaymentDraft>(emptyPaymentDraft());
   const [settling, setSettling] = useState(false);
 
   // UPI QR modal state
@@ -216,6 +230,7 @@ export function BillingPage({
   const [refundReason, setRefundReason] = useState('');
   const [refundRef, setRefundRef] = useState('');
   const [savingRefund, setSavingRefund] = useState(false);
+  const [savingDay, setSavingDay] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -228,7 +243,7 @@ export function BillingPage({
       setSummary(next);
       setErrorMsg(null);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to load billing summary');
+      setErrorMsg(errorText(err, 'The bills could not be loaded. Try again.'));
     } finally {
       setLoading(false);
     }
@@ -254,8 +269,10 @@ export function BillingPage({
   const openBuilder = async () => {
     setGstinDraft(summary.config.clinic_gstin);
     setDraftLines([makeDraftLine(summary.config.default_gst_bps, 0)]);
-    setPayMode('upi');
-    setUpiRefDraft('');
+    setPayNow(true);
+    setPayDraft(emptyPaymentDraft());
+    setAskSeparate(false);
+    setNotForVisit(false);
     setNoteDraft('');
     setBuilderOpen(true);
     if (patients.length === 0 && !skipInitialFetch) {
@@ -320,6 +337,12 @@ export function BillingPage({
       });
     }
 
+    const paid = readPaymentDraft(payDraft, previewTotals.total_paise);
+    if (payNow && paid.problem) {
+      setErrorMsg(paid.problem);
+      return;
+    }
+
     setSavingInvoice(true);
     setErrorMsg(null);
     try {
@@ -329,22 +352,21 @@ export function BillingPage({
         line_items: lineItems,
         invoice_date: selectedDate,
         ...(gstinTrimmed ? { clinic_gstin: gstinTrimmed } : { clinic_gstin: null }),
-        ...(payMode === 'due'
-          ? { payment_method: null, settle_immediately: false }
-          : {
-              payment_method: payMode,
-              settle_immediately: true,
-              ...(payMode === 'upi' && upiRefDraft.trim()
-                ? { upi_reference: upiRefDraft.trim() }
-                : {}),
-            }),
+        payments: payNow ? paid.payments : [],
+        ...(notForVisit ? { encounter_id: null } : {}),
         ...(noteDraft.trim() ? { note: noteDraft.trim() } : {}),
       });
       setBuilderOpen(false);
       await loadSummary(selectedDate);
-      showToast(payMode === 'due' ? 'Invoice issued as Due' : 'Invoice issued and settled');
+      const leftPaise = payNow ? paid.leftPaise : previewTotals.total_paise;
+      showToast(
+        leftPaise > 0
+          ? `Invoice issued, ${formatInrFromPaise(leftPaise)} due`
+          : 'Invoice issued and settled',
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to issue invoice');
+      if (err instanceof Error && err.message === 'visit_paid_in_fee_tally') setAskSeparate(true);
+      setErrorMsg(errorText(err, 'The invoice was not saved. Try again.'));
     } finally {
       setSavingInvoice(false);
     }
@@ -352,42 +374,55 @@ export function BillingPage({
 
   const handleSettleSubmit = async () => {
     if (!settleTarget) return;
+    const paid = readPaymentDraft(settleDraft, settleTarget.due_paise);
+    if (paid.problem) {
+      setErrorMsg(paid.problem);
+      return;
+    }
     setSettling(true);
     setErrorMsg(null);
     try {
-      await settleInvoice(settleTarget.id, {
-        payment_method: settleMethod,
-        ...(settleMethod === 'upi' && settleUpiRef.trim()
-          ? { upi_reference: settleUpiRef.trim() }
-          : {}),
+      await addPayments(settleTarget.id, {
+        payments: paid.payments,
+        expected_due_paise: settleTarget.due_paise,
       });
-      setSettleTarget(null);
-      setSettleUpiRef('');
+      showToast(`Collected ${formatInrFromPaise(settleTarget.due_paise - paid.leftPaise)}`);
       await loadSummary(selectedDate);
-      showToast(
-        `Collected ${formatInrFromPaise(settleTarget.total_paise)} via ${settleMethod.toUpperCase()}`,
-      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to settle invoice');
+      // Reload first: the usual reason is that someone else changed this bill.
+      await loadSummary(selectedDate);
+      setErrorMsg(errorText(err, 'The payment was not saved. Try again.'));
     } finally {
+      setSettleTarget(null);
       setSettling(false);
     }
   };
 
-  const openQrForInvoice = (inv: BillingInvoiceDto) => {
+  const handleDay = async (save: () => Promise<unknown>, done: string) => {
+    setSavingDay(true);
+    setErrorMsg(null);
+    try {
+      await save();
+      await loadSummary(selectedDate);
+      showToast(done);
+    } catch (err) {
+      await loadSummary(selectedDate);
+      setErrorMsg(errorText(err, 'This was not saved. Try again.'));
+    } finally {
+      setSavingDay(false);
+    }
+  };
+
+  const openQrForInvoice = (inv: BillingInvoiceDto, amountPaise = inv.due_paise) => {
     const vpa = summary.config.upi_vpa;
     const payeeName = summary.config.upi_payee_name || summary.clinic_name || clinicName;
-    const amountPaise =
-      inv.status === 'due' ? inv.total_paise : inv.remaining_paid_paise || inv.total_paise;
-    const uri =
-      inv.upi_uri ??
-      buildUpiUri({
-        vpa,
-        payeeName,
-        amountPaise,
-        transactionNote: `Invoice ${inv.invoice_number}`,
-        transactionRef: inv.invoice_number,
-      });
+    const uri = buildUpiUri({
+      vpa,
+      payeeName,
+      amountPaise,
+      transactionNote: `Invoice ${inv.invoice_number}`,
+      transactionRef: inv.invoice_number,
+    });
     if (!uri) {
       setErrorMsg('Configure clinic UPI VPA in dock settings to show QR');
       return;
@@ -418,6 +453,7 @@ export function BillingPage({
         upi_uri: inv.upi_uri ?? null,
         invoice: inv,
         line_items: inv.line_items,
+        payments: inv.payments,
         refunds: inv.refunds,
       });
     } finally {
@@ -458,7 +494,7 @@ export function BillingPage({
       await loadSummary(selectedDate);
       showToast(`Refunded ${formatInrFromPaise(amountPaise)}`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to process refund');
+      setErrorMsg(errorText(err, 'The refund was not saved. Try again.'));
     } finally {
       setSavingRefund(false);
     }
@@ -476,8 +512,9 @@ export function BillingPage({
       'Total (INR)',
       'Paid (INR)',
       'Refunded (INR)',
+      'Due (INR)',
       'Status',
-      'Mode',
+      'Payments',
     ].join(',');
     const rows = summary.invoices.map((inv) =>
       [
@@ -491,8 +528,13 @@ export function BillingPage({
         csvCell(paiseToDecimalRupees(inv.total_paise)),
         csvCell(paiseToDecimalRupees(inv.paid_paise)),
         csvCell(paiseToDecimalRupees(inv.refunded_paise)),
+        csvCell(paiseToDecimalRupees(inv.due_paise)),
         csvCell(inv.status),
-        csvCell(inv.payment_method ?? 'due'),
+        csvCell(
+          inv.payments
+            .map((p) => `${METHOD_LABEL[p.method]} ${paiseToDecimalRupees(p.amount_paise)}`)
+            .join('; '),
+        ),
       ].join(','),
     );
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -513,6 +555,9 @@ export function BillingPage({
       // Clipboard may be blocked in headless browsers.
     }
   };
+
+  const settleRead = settleTarget ? readPaymentDraft(settleDraft, settleTarget.due_paise) : null;
+  const settleUpiPaise = settleRead?.payments.find((p) => p.method === 'upi')?.amount_paise ?? 0;
 
   if (loading) {
     return (
@@ -611,18 +656,16 @@ export function BillingPage({
           className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-md tabular-nums"
         >
           <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Total Today
-            </span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">Received</span>
             <p
               data-testid="billing-total"
               className="font-headline text-headline-md text-light-on-surface mt-gutter-xs"
             >
-              {formatInrFromPaise(summary.totals.total_paise)}
+              {formatInrFromPaise(summary.totals.all.net_paise)}
             </p>
-            {summary.totals.refunded_paise > 0 ? (
+            {summary.totals.all.refunded_paise > 0 ? (
               <p className="font-mono text-mono-sm text-safety-red mt-1">
-                {`Refunded ${formatInrFromPaise(summary.totals.refunded_paise)}`}
+                {`After ${formatInrFromPaise(summary.totals.all.refunded_paise)} refunded`}
               </p>
             ) : null}
           </div>
@@ -633,7 +676,7 @@ export function BillingPage({
               data-testid="billing-upi"
               className="font-headline text-headline-md text-safety-green mt-gutter-xs"
             >
-              {formatInrFromPaise(summary.totals.upi_paise)}
+              {formatInrFromPaise(summary.totals.upi.net_paise)}
             </p>
           </div>
 
@@ -643,17 +686,17 @@ export function BillingPage({
               data-testid="billing-cash"
               className="font-headline text-headline-md text-light-on-surface mt-gutter-xs"
             >
-              {formatInrFromPaise(summary.totals.cash_paise)}
+              {formatInrFromPaise(summary.totals.cash.net_paise)}
             </p>
           </div>
 
           <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md">
-            <span className="font-label text-label-sm text-light-on-surface-variant">Pending</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant">Due</span>
             <p
               data-testid="billing-pending"
               className="font-headline text-headline-md text-safety-amber mt-gutter-xs"
             >
-              {formatInrFromPaise(summary.totals.pending_paise)}
+              {formatInrFromPaise(summary.outstanding_paise)}
             </p>
           </div>
         </section>
@@ -708,7 +751,7 @@ export function BillingPage({
                     const badge = modeBadge(inv);
                     const canRefund =
                       summary.config.allow_refunds &&
-                      inv.status !== 'due' &&
+                      !summary.day_close &&
                       inv.remaining_paid_paise > 0;
                     return (
                       <tr key={inv.id} data-testid={`invoice-row-${inv.invoice_number}`}>
@@ -742,17 +785,21 @@ export function BillingPage({
                           ) : null}
                         </td>
                         <td className="py-gutter-md px-gutter-md text-right whitespace-nowrap">
-                          {inv.status === 'due' ? (
+                          {inv.payments.length > 0 && inv.due_paise > 0 ? (
+                            <div className="font-body text-body-sm text-light-on-surface-variant mb-1">
+                              {`${methodsUsed(inv)} ${formatInrFromPaise(inv.paid_paise)} paid`}
+                            </div>
+                          ) : null}
+                          {inv.due_paise > 0 ? (
                             <button
                               type="button"
                               onClick={() => {
                                 setSettleTarget(inv);
-                                setSettleMethod('upi');
-                                setSettleUpiRef('');
+                                setSettleDraft(emptyPaymentDraft());
                               }}
                               className="px-gutter-sm py-gutter-xs rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm hover:opacity-90"
                             >
-                              {`Collect ${formatInrFromPaise(inv.total_paise)}`}
+                              {`Collect ${formatInrFromPaise(inv.due_paise)}`}
                             </button>
                           ) : (
                             <span
@@ -774,7 +821,7 @@ export function BillingPage({
                             >
                               <Printer className="w-4 h-4" aria-hidden="true" />
                             </button>
-                            {summary.config.upi_vpa ? (
+                            {summary.config.upi_vpa && inv.due_paise > 0 ? (
                               <button
                                 type="button"
                                 aria-label={`UPI QR for ${inv.invoice_number}`}
@@ -795,7 +842,7 @@ export function BillingPage({
                                   setRefundAmountInr(
                                     paiseToDecimalRupees(inv.remaining_paid_paise),
                                   );
-                                  setRefundMethod(inv.payment_method ?? 'cash');
+                                  setRefundMethod(inv.payments[0]?.method ?? 'cash');
                                   setRefundReason('');
                                   setRefundRef('');
                                 }}
@@ -814,6 +861,18 @@ export function BillingPage({
             </div>
           )}
         </section>
+
+        <DayClosePanel
+          key={`${summary.date}-${summary.day_close?.id ?? 'open'}`}
+          summary={summary}
+          busy={savingDay}
+          onClose={(input) =>
+            void handleDay(() => closeDay({ date: summary.date, ...input }), 'Day closed')
+          }
+          onReopen={(reason) =>
+            void handleDay(() => reopenDay(summary.date, reason), 'Day reopened')
+          }
+        />
       </div>
 
       {/* Itemized Invoice Builder Drawer */}
@@ -1022,33 +1081,36 @@ export function BillingPage({
 
                 <label className="flex flex-col gap-1">
                   <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Payment Status
+                    Payment
                   </span>
                   <select
-                    value={payMode}
-                    onChange={(e) => setPayMode(e.target.value as 'due' | PaymentMethod)}
+                    value={payNow ? 'now' : 'later'}
+                    onChange={(e) => setPayNow(e.target.value === 'now')}
                     className="h-9 px-2.5 rounded border border-light-outline-variant bg-light-surface text-body-sm"
                   >
-                    <option value="upi">Paid · UPI</option>
-                    <option value="cash">Paid · Cash</option>
-                    <option value="card">Paid · Card</option>
-                    <option value="due">Leave Due</option>
+                    <option value="now">Paid now</option>
+                    <option value="later">Leave due</option>
                   </select>
                 </label>
               </div>
 
-              {payMode === 'upi' ? (
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    UPI Reference (optional)
-                  </span>
+              {payNow ? (
+                <PaymentFields
+                  draft={payDraft}
+                  duePaise={previewTotals.total_paise}
+                  onChange={setPayDraft}
+                />
+              ) : null}
+
+              {askSeparate ? (
+                <label className="flex items-start gap-2 font-body text-body-sm text-light-on-surface">
                   <input
-                    type="text"
-                    placeholder="UTR / transaction ref"
-                    value={upiRefDraft}
-                    onChange={(e) => setUpiRefDraft(e.target.value)}
-                    className="h-9 px-2.5 rounded border border-light-outline-variant bg-light-surface font-mono text-body-sm"
+                    type="checkbox"
+                    checked={notForVisit}
+                    onChange={(e) => setNotForVisit(e.target.checked)}
+                    className="mt-1"
                   />
+                  This bill is for something else, not the visit fee taken in Fee Tally
                 </label>
               ) : null}
 
@@ -1066,6 +1128,11 @@ export function BillingPage({
               </label>
             </div>
 
+            {errorMsg ? (
+              <p role="alert" className="px-gutter-xl pb-2 font-body text-body-sm text-safety-red">
+                {errorMsg}
+              </p>
+            ) : null}
             <div className="px-gutter-xl py-gutter-md border-t border-light-outline-variant flex items-center justify-end gap-gutter-sm">
               <button
                 type="button"
@@ -1097,10 +1164,10 @@ export function BillingPage({
           aria-modal="true"
           aria-label={`Collect payment for ${settleTarget.invoice_number}`}
         >
-          <div className="w-full max-w-sm bg-light-surface rounded-lg border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
+          <div className="w-full max-w-md bg-light-surface rounded-lg border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="font-title text-title-md">
-                Collect {formatInrFromPaise(settleTarget.total_paise)}
+                Collect {formatInrFromPaise(settleTarget.due_paise)}
               </h2>
               <button
                 type="button"
@@ -1114,36 +1181,16 @@ export function BillingPage({
             <p className="font-body text-body-sm text-light-on-surface-variant">
               {settleTarget.invoice_number} · {settleTarget.patient_name}
             </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(['upi', 'cash', 'card'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setSettleMethod(m)}
-                  className={`h-9 rounded border font-label text-label-sm uppercase ${
-                    settleMethod === m
-                      ? 'border-clinical-teal bg-light-primary-container text-light-on-primary-container'
-                      : 'border-light-outline-variant text-light-on-surface'
-                  }`}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
-            {settleMethod === 'upi' ? (
-              <input
-                type="text"
-                placeholder="UPI reference (optional)"
-                value={settleUpiRef}
-                onChange={(e) => setSettleUpiRef(e.target.value)}
-                className="h-9 px-2.5 rounded border border-light-outline-variant bg-light-surface font-mono text-body-sm"
-              />
-            ) : null}
+            <PaymentFields
+              draft={settleDraft}
+              duePaise={settleTarget.due_paise}
+              onChange={setSettleDraft}
+            />
             <div className="flex items-center justify-between gap-2 pt-1">
-              {summary.config.upi_vpa ? (
+              {summary.config.upi_vpa && settleUpiPaise > 0 ? (
                 <button
                   type="button"
-                  onClick={() => openQrForInvoice(settleTarget)}
+                  onClick={() => openQrForInvoice(settleTarget, settleUpiPaise)}
                   className="text-clinical-teal font-label text-label-sm inline-flex items-center gap-1 hover:underline"
                 >
                   <QrCode className="w-4 h-4" aria-hidden="true" />
@@ -1154,11 +1201,11 @@ export function BillingPage({
               )}
               <button
                 type="button"
-                disabled={settling}
+                disabled={settling || Boolean(settleRead?.problem)}
                 onClick={() => void handleSettleSubmit()}
                 className="min-h-[36px] px-gutter-md rounded bg-clinical-teal hover:bg-clinical-teal-hover text-light-on-primary font-label text-label-sm disabled:opacity-50"
               >
-                {settling ? 'Saving…' : 'Mark Paid'}
+                {settling ? 'Saving…' : 'Save payment'}
               </button>
             </div>
           </div>
@@ -1277,14 +1324,6 @@ export function BillingPage({
                 <p className="font-label text-label-lg uppercase">
                   {receiptModal.invoice.status.replace('_', ' ')}
                 </p>
-                {receiptModal.invoice.payment_method ? (
-                  <p className="font-mono text-mono-sm text-light-on-surface-variant uppercase">
-                    {receiptModal.invoice.payment_method}
-                    {receiptModal.invoice.upi_reference
-                      ? ` · ${receiptModal.invoice.upi_reference}`
-                      : ''}
-                  </p>
-                ) : null}
               </div>
             </div>
 
@@ -1336,6 +1375,24 @@ export function BillingPage({
                 <span>Grand Total</span>
                 <span>{formatInrFromPaise(receiptModal.invoice.total_paise)}</span>
               </div>
+              {receiptModal.payments.map((p) => (
+                <div key={p.id} className="flex justify-between text-light-on-surface-variant">
+                  <span>
+                    Paid, {METHOD_LABEL[p.method]}
+                    {p.received_on === receiptModal.invoice.invoice_date
+                      ? ''
+                      : ` on ${p.received_on}`}
+                    {p.reference ? ` (${p.reference})` : ''}
+                  </span>
+                  <span>{formatInrFromPaise(p.amount_paise)}</span>
+                </div>
+              ))}
+              {receiptModal.invoice.due_paise > 0 ? (
+                <div className="flex justify-between font-semibold text-safety-amber">
+                  <span>Still due</span>
+                  <span>{formatInrFromPaise(receiptModal.invoice.due_paise)}</span>
+                </div>
+              ) : null}
               {receiptModal.invoice.refunded_paise > 0 ? (
                 <div className="flex justify-between text-safety-red">
                   <span>Refunded</span>

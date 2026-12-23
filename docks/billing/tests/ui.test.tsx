@@ -1,15 +1,29 @@
 import { DockProvider, DockRoute } from '@clinic-os/dock-sdk/react';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
+import { calculateDayTotals, type PaymentMethod } from '../api/schemas';
 import { ui } from '../ui';
 import { BillingPage } from '../ui/BillingPage';
 import { generateQrMatrix, qrMatrixToSvgPath } from '../ui/qr';
-import type { BillingSummaryDto } from '../ui/types';
+import { emptyPaymentDraft, errorText, readPaymentDraft } from '../ui/money';
+import type { BillingPaymentDto, BillingSummaryDto } from '../ui/types';
 
 async function html(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
   return new Response(prelude).text();
 }
+
+const payment = (method: PaymentMethod, amount: number): BillingPaymentDto => ({
+  id: `${method}-${amount}`,
+  invoice_id: '00000000-0000-4000-8000-00000000i001',
+  method,
+  amount_paise: amount,
+  cash_tendered_paise: null,
+  reference: null,
+  received_by: '00000000-0000-4000-8000-00000000u001',
+  received_at: '2026-12-21T09:16:00.000Z',
+  received_on: '2026-12-21',
+});
 
 const SAMPLE_SUMMARY: BillingSummaryDto = {
   ok: true,
@@ -23,19 +37,18 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
     invoice_prefix: 'INV',
     allow_refunds: true,
   },
-  totals: {
-    total_paise: 144_400,
-    net_paise: 134_400,
-    cash_paise: 50_000,
-    upi_paise: 94_400,
-    card_paise: 0,
-    other_paise: 0,
-    pending_paise: 50_000,
-    refunded_paise: 10_000,
-    paid_count: 2,
-    due_count: 1,
-    invoice_count: 3,
-  },
+  totals: calculateDayTotals(
+    [
+      { method: 'cash', amount_paise: 60_000 },
+      { method: 'upi', amount_paise: 94_400 },
+    ],
+    [{ method: 'cash', amount_paise: 10_000 }],
+  ),
+  outstanding_paise: 40_000,
+  day_payments: [],
+  day_refunds: [],
+  day_close: null,
+  can_reopen_day: false,
   invoices: [
     {
       id: '00000000-0000-4000-8000-00000000i001',
@@ -49,8 +62,6 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
       invoice_date: '2026-12-21',
       seq_number: 1,
       status: 'paid',
-      payment_method: 'upi',
-      upi_reference: 'UTR123',
       clinic_gstin: '27ABCDE1234F1Z5',
       subtotal_paise: 80_000,
       cgst_paise: 7_200,
@@ -58,6 +69,7 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
       total_paise: 94_400,
       paid_paise: 94_400,
       refunded_paise: 0,
+      due_paise: 0,
       remaining_paid_paise: 94_400,
       note: null,
       issued_at: '2026-12-21T09:15:00.000Z',
@@ -80,6 +92,7 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
           sort_order: 0,
         },
       ],
+      payments: [payment('cash', 50_000), payment('upi', 44_400)],
       refunds: [],
     },
     {
@@ -93,17 +106,16 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
       invoice_number: 'INV-20261221-0002',
       invoice_date: '2026-12-21',
       seq_number: 2,
-      status: 'due',
-      payment_method: null,
-      upi_reference: null,
+      status: 'part_paid',
       clinic_gstin: '27ABCDE1234F1Z5',
       subtotal_paise: 50_000,
       cgst_paise: 0,
       sgst_paise: 0,
       total_paise: 50_000,
-      paid_paise: 0,
+      paid_paise: 10_000,
       refunded_paise: 0,
-      remaining_paid_paise: 0,
+      due_paise: 40_000,
+      remaining_paid_paise: 10_000,
       note: null,
       issued_at: '2026-12-21T09:40:00.000Z',
       paid_at: null,
@@ -125,6 +137,7 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
           sort_order: 0,
         },
       ],
+      payments: [payment('cash', 10_000)],
       refunds: [],
     },
   ],
@@ -153,15 +166,18 @@ describe('billing ui', () => {
   it('renders Stitch a6 4-KPI strip, itemized ledger rows, GST line, and zero external CDN refs', async () => {
     const out = await html(<BillingPage initialSummary={SAMPLE_SUMMARY} skipInitialFetch />);
     expect(out).toContain('data-dock-page="billing"');
-    expect(out).toContain('Total Today');
+    expect(out).toContain('Received');
+    expect(out).toContain('Cash + UPI');
+    expect(out).toContain('Cash ₹100 paid');
+    expect(out).toContain('Close the day');
     expect(out).toContain('₹1,444');
     expect(out).toContain('₹944');
     expect(out).toContain('₹500');
-    expect(out).toContain('Refunded ₹100');
+    expect(out).toContain('After ₹100 refunded');
     expect(out).toContain('Test Ramesh Verma');
     expect(out).toContain('OPD Consult + ECG');
     expect(out).toContain('GST ₹144');
-    expect(out).toContain('Collect ₹500');
+    expect(out).toContain('Collect ₹400');
     expect(out).toContain('Export CSV');
     expect(out).toContain('New Invoice');
     expect(out).not.toContain('https://');
@@ -186,5 +202,42 @@ describe('billing ui', () => {
     const path = qrMatrixToSvgPath(matrix);
     expect(path.startsWith('M')).toBe(true);
     expect(path.length).toBeGreaterThan(100);
+  });
+
+  it('works out the change, and records the bill amount instead of the cash handed over', () => {
+    const cash = readPaymentDraft({ ...emptyPaymentDraft('cash'), cashReceived: '500' }, 35_050);
+    expect(cash.changePaise).toBe(14_950);
+    expect(cash.payments).toEqual([
+      { method: 'cash', amount_paise: 35_050, cash_tendered_paise: 50_000 },
+    ]);
+    const short = readPaymentDraft({ ...emptyPaymentDraft('cash'), cashReceived: '300' }, 35_050);
+    expect(short.problem).toBe('The cash received is less than the cash amount');
+  });
+
+  it('reads a split, says what stays due, and refuses more than the bill', () => {
+    const split = (cash: string, upi: string) => ({
+      ...emptyPaymentDraft('split'),
+      split: { cash, upi, card: '', other: '' },
+    });
+    const part = readPaymentDraft(split('300', '100.50'), 50_000);
+    expect(part.payments.map((p) => [p.method, p.amount_paise])).toEqual([
+      ['cash', 30_000],
+      ['upi', 10_050],
+    ]);
+    expect(part).toMatchObject({ leftPaise: 9_950, problem: null });
+    expect(readPaymentDraft(split('300', '201'), 50_000).problem).toBe(
+      'This is more than the bill',
+    );
+    expect(readPaymentDraft(split('abc', ''), 50_000).problem).toContain('Cash amount');
+    expect(readPaymentDraft(split('', ''), 50_000).problem).toBe('Type at least one amount');
+    expect(readPaymentDraft(emptyPaymentDraft('cash'), 0)).toMatchObject({
+      payments: [],
+      problem: null,
+    });
+  });
+
+  it('never shows an error code to staff', () => {
+    expect(errorText(new Error('day_closed'), 'x')).toContain('An owner can reopen it');
+    expect(errorText(new Error('http_500'), 'Try again.')).toBe('Try again.');
   });
 });
