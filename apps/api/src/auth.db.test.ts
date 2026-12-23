@@ -377,6 +377,7 @@ describe('T-009: privacy', () => {
 
   it('the test OTP route exists only with the test provider', async () => {
     const prod = createApp({
+      rateLimit: { storage: createMemoryRateLimitStorage() },
       databases: {
         controlUrl: CONTROL_APP_URL,
         defaultPatientUrl: PATIENT_APP_URL,
@@ -390,11 +391,26 @@ describe('T-009: privacy', () => {
     });
     const res = await prod.request('/api/auth/test-otp?recipient=x@example.test');
     expect(res.status).toBe(404);
+    const sendCode = (env?: Record<string, string>) =>
+      prod.request(
+        '/api/auth/email-otp/send-verification-otp',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', origin: 'http://localhost:8787' },
+          body: JSON.stringify({ email: `nomail-${randomUUID()}@example.test`, type: 'sign-in' }),
+        },
+        env,
+      );
+    // T-083: production without a shared rate-limit store serves no Better Auth route at all.
+    const noStore = await sendCode();
+    expect(noStore.status).toBe(503);
+    expect(await noStore.json()).toMatchObject({ code: 'RATE_LIMIT_NOT_CONFIGURED' });
+    const session = await prod.request('/api/auth/get-session');
+    expect(session.status).toBe(503);
     // Without a mail transport, asking for a code fails closed (no code is created or shown).
-    const send = await prod.request('/api/auth/email-otp/send-verification-otp', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://localhost:8787' },
-      body: JSON.stringify({ email: `nomail-${randomUUID()}@example.test`, type: 'sign-in' }),
+    const send = await sendCode({
+      UPSTASH_REDIS_REST_URL: 'https://redis.example.test', // never called: storage is injected
+      UPSTASH_REDIS_REST_TOKEN: 'test-only',
     });
     expect(send.status).toBe(503);
     expect(await send.json()).toMatchObject({ code: 'OTP_NOT_CONFIGURED' });
@@ -547,5 +563,213 @@ describe('T-031: auth hardening (distributed rate limits & fresh TOTP)', () => {
 
     const okDisable = await enrolBrowser.call('/api/auth/two-factor/disable', { body: {} });
     expect(okDisable.status).toBe(200);
+  });
+});
+
+describe('T-083: admin sign-in fixes', () => {
+  /** An admin with the authenticator set up; `b` has a fresh check until `stale()` ages it. */
+  async function adminWithTotp() {
+    const email = `t083-${randomUUID()}@example.test`;
+    const b = new Browser();
+    await b.signIn(email);
+    await s.control`UPDATE users SET is_super_admin = true WHERE email = ${email}`;
+    const en = await b.call('/api/auth/two-factor/enable', { body: {} });
+    expect(en.status).toBe(200);
+    const secret = new URL(String(en.body.totpURI)).searchParams.get('secret') ?? '';
+    const verify = () =>
+      b.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } });
+    const stale = () => s.control`
+      UPDATE sessions SET totp_verified_at = now() - interval '13 hours'
+       WHERE user_id = (SELECT id FROM users WHERE email = ${email})`;
+    return { email, b, secret, backupCodes: en.body.backupCodes as string[], verify, stale };
+  }
+
+  it('get-totp-uri works during setup and is refused once setup is complete', async () => {
+    const { b, secret, verify, stale } = await adminWithTotp();
+    const during = await b.call('/api/auth/two-factor/get-totp-uri', { body: {} });
+    expect(during.status).toBe(200);
+    expect(new URL(String(during.body.totpURI)).searchParams.get('secret')).toBe(secret);
+
+    expect((await verify()).status).toBe(200);
+    for (const age of [async () => undefined, stale]) {
+      await age();
+      for (const path of ['/two-factor/get-totp-uri', '/two-factor/get-totp-uri/']) {
+        const res = await b.call(`/api/auth${path}`, { body: {} });
+        expect(res.status).toBeGreaterThanOrEqual(400);
+        expect(JSON.stringify(res.body)).not.toContain('otpauth');
+      }
+    }
+    const refused = await b.call('/api/auth/two-factor/get-totp-uri', { body: {} });
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('TOTP_ALREADY_SET_UP');
+  });
+
+  it('a stale session cannot make backup codes, disable or re-enrol; a fresh one can make codes', async () => {
+    const { b, verify, stale } = await adminWithTotp();
+    expect((await verify()).status).toBe(200);
+    await stale();
+    for (const path of ['generate-backup-codes', 'disable']) {
+      const res = await b.call(`/api/auth/two-factor/${path}`, { body: {} });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('TWO_FACTOR_REQUIRED');
+    }
+    const enable = await b.call('/api/auth/two-factor/enable', { body: {} });
+    expect(enable.status).toBe(400);
+    expect(enable.body.totpURI).toBeUndefined();
+
+    expect((await verify()).status).toBe(200);
+    const ok = await b.call('/api/auth/two-factor/generate-backup-codes', { body: {} });
+    expect(ok.status).toBe(200);
+    expect(ok.body.backupCodes).toHaveLength(10);
+  });
+
+  it('a stale session cannot mark itself fresh with a backup code or by editing the session', async () => {
+    const { b, backupCodes, verify, stale } = await adminWithTotp();
+    expect((await verify()).status).toBe(200);
+    await stale();
+    const backup = await b.call('/api/auth/two-factor/verify-backup-code', {
+      body: { code: backupCodes[0] },
+    });
+    expect(backup.status).toBe(200);
+    const edit = await b.call('/api/auth/update-session', {
+      body: { totpVerifiedAt: new Date().toISOString() },
+    });
+    expect(edit.status).toBe(400);
+    expect((await b.call('/api/admin/whoami')).status).toBe(403);
+    expect((await b.call('/api/auth/two-factor/generate-backup-codes', { body: {} })).status).toBe(
+      403,
+    );
+  });
+
+  it('endpoints Soma does not use answer 404, and only sign-in codes can be sent', async () => {
+    const { email, b, verify, stale } = await adminWithTotp();
+    expect((await verify()).status).toBe(200);
+    await stale();
+    const body = {
+      email,
+      newEmail: email,
+      otp: '000000',
+      code: '000000',
+      password: 'x'.repeat(12),
+    };
+    for (const path of [
+      'two-factor/send-otp',
+      'two-factor/verify-otp',
+      'email-otp/check-verification-otp',
+      'email-otp/verify-email',
+      'email-otp/request-password-reset',
+      'email-otp/reset-password',
+      'email-otp/request-email-change',
+      'email-otp/change-email',
+      'forget-password/email-otp',
+    ]) {
+      const res = await b.call(`/api/auth/${path}`, { body: { ...body, type: 'sign-in' } });
+      expect([path, res.status]).toEqual([path, 404]);
+    }
+    for (const type of ['forget-password', 'email-verification']) {
+      const send = (to: string) =>
+        b.call('/api/auth/email-otp/send-verification-otp', { body: { email: to, type } });
+      const known = await send(email);
+      expect(known.status).toBe(400);
+      expect(await send(`nobody-${randomUUID()}@example.test`)).toEqual(known);
+    }
+  });
+
+  it('limits code sends, code guesses and session authenticator checks across addresses', async () => {
+    const keys: string[] = [];
+    const memory = createMemoryRateLimitStorage();
+    const limited = createApp({
+      databases: {
+        controlUrl: CONTROL_APP_URL,
+        defaultPatientUrl: PATIENT_APP_URL,
+        encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+        authUrl: CONTROL_AUTH_URL,
+      },
+      authEnv: {
+        BETTER_AUTH_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
+        BETTER_AUTH_URL: 'http://localhost:8787',
+        WEB_ORIGIN: ORIGIN,
+        APP_ENV: 'test',
+        AUTH_OTP_PROVIDER: 'test',
+      },
+      testInbox: inbox,
+      rateLimit: {
+        enabled: true,
+        storage: {
+          consume: (key, rule) => {
+            keys.push(key);
+            return memory.consume(key, rule);
+          },
+        },
+      },
+    });
+    let n = 0;
+    // Every call comes from a new address, so only the per-email / per-account limits can bite.
+    const post = async (path: string, body: unknown, cookie?: string) => {
+      const res = await limited.request(`/api/auth/${path}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: ORIGIN,
+          'cf-connecting-ip': `198.51.100.${++n}`,
+          ...(cookie ? { cookie } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+      return {
+        status: res.status,
+        text: await res.text(),
+        cookie: res.headers
+          .getSetCookie()
+          .map((sc) => sc.split(';')[0])
+          .join('; '),
+      };
+    };
+    const send = (email: string) =>
+      post('email-otp/send-verification-otp', { email, type: 'sign-in' });
+
+    const known = `t083-known-${randomUUID()}@example.test`;
+    await new Browser().signIn(known); // the account now exists
+    const unknown = `t083-unknown-${randomUUID()}@example.test`;
+
+    const run = async (email: string) => {
+      const replies: { status: number; text: string }[] = [];
+      for (let i = 0; i < 6; i++) {
+        // Changing the letter case is not a way around the limit.
+        const { status, text } = await send(i % 2 ? email.toUpperCase() : email);
+        replies.push({ status, text });
+      }
+      for (let i = 0; i < 11; i++) {
+        const { status, text } = await post('sign-in/email-otp', { email, otp: 'wrong!' });
+        replies.push({ status, text });
+      }
+      return replies;
+    };
+    const forKnown = await run(known);
+    expect(forKnown.slice(0, 6).map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 429]);
+    expect(forKnown.slice(6, 16).every((r) => r.status === 400 || r.status === 403)).toBe(true);
+    expect(forKnown[16]?.status).toBe(429);
+    // Identical replies for an address with no account.
+    expect(await run(unknown)).toEqual(forKnown);
+    // Another email is unaffected.
+    const other = `t083-other-${randomUUID()}@example.test`;
+    expect((await send(other)).status).toBe(200);
+
+    const signedIn = await post('sign-in/email-otp', {
+      email: other,
+      otp: inbox.take('email', other)?.otp,
+    });
+    expect(signedIn.status).toBe(200);
+    expect((await post('two-factor/enable', {}, signedIn.cookie)).status).toBe(200);
+    for (let i = 0; i < 10; i++) {
+      const res = await post('two-factor/verify-totp', { code: 'wrong!' }, signedIn.cookie);
+      expect(res.status).toBe(401);
+    }
+    const eleventh = await post('two-factor/verify-totp', { code: 'wrong!' }, signedIn.cookie);
+    expect(eleventh.status).toBe(429);
+
+    // The store never sees an email address.
+    expect(keys.some((k) => k.startsWith('otp-guess:'))).toBe(true);
+    expect(keys.join('\n')).not.toMatch(/@|t083/i);
   });
 });

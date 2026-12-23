@@ -8,6 +8,11 @@ export interface AuthConfig {
   baseURL: string;
   trustedOrigins: string[];
   otpProvider: 'none' | 'test';
+  /**
+   * False in production without a shared rate-limit store: per-isolate counters would let an
+   * attacker spread guesses over isolates, so auth-routes.ts refuses to serve sign-in.
+   */
+  rateLimitReady: boolean;
 }
 
 /** Thrown for a bad auth configuration. Fixed codes, never the values. */
@@ -44,5 +49,13 @@ export function readAuthConfig(env: Env | undefined): AuthConfig | null {
   if (appEnv === 'development' || appEnv === 'test') {
     trustedOrigins.push('http://localhost:5173', 'http://127.0.0.1:5173');
   }
-  return { appEnv, secret, baseURL, trustedOrigins: [...new Set(trustedOrigins)], otpProvider };
+  const hasSharedStore = Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
+  return {
+    appEnv,
+    secret,
+    baseURL,
+    trustedOrigins: [...new Set(trustedOrigins)],
+    otpProvider,
+    rateLimitReady: appEnv !== 'production' || hasSharedStore,
+  };
 }
