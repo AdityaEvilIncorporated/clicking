@@ -2,6 +2,8 @@
 
 **DRAFT, not in force.** Publish this page only when a named person has agreed to the role.
 
+Soma is a brand of AnAtom ([EXACT LEGAL NAME AND FORM]). AnAtom handles all complaints about it.
+
 **Grievance Officer:** [NAME]
 **Email:** [EMAIL] · **Phone:** [PHONE], [HOURS] IST
 **Address:** [REGISTERED ADDRESS]
@@ -16,4 +18,6 @@
 
 **Medical care complaints** go to the clinic or the State Medical Council. We cannot decide them.
 
-**Security problems:** write to [SECURITY EMAIL]. Please do not open other people's data or publish the problem before we fix it.
+**Security problems:** write to [security@anatomlabs.in, once set up]. Please do not open other people's data or publish the problem before we fix it.
+
+**Changes:** contact details and steps can change, and we update this page and its date when they do. A change does not reduce the time limits for a complaint you have already made.

@@ -12,5 +12,10 @@
 | Brevo or Zoho ZeptoMail | Sign-in emails to doctors and staff | No | [CONFIRM. ZeptoMail uses its India service] |
 | Microsoft Azure and Amazon Web Services (backup AI, not in use) | AI drafting if the main AI fails | Yes, if switched on | Indian regions |
 | Meta (WhatsApp) | Messages the clinic sends | Phone number and a private link | Global. Governed by WhatsApp's terms |
+| Payment provider: [NOT CHOSEN YET] | Clinics' subscription payments and autopay | No. Payer details only | [CONFIRM] |
 
 GitHub holds our code and may hold test backups with made-up data only. It must never hold real patient backups.
+
+All provider accounts for live clinic data must be held in AnAtom's business name, with at least two authorised administrators, so they do not depend on one person and can move with Soma.
+
+**Changes:** we give clinics at least [30] days' notice before a new provider handles patient data, or tell them as soon as we can in an emergency. New processing outside India always needs the clinic's written agreement.

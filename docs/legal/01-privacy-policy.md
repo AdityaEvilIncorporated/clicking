@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before real patients.** Effective date: [EFFECTIVE DATE]
 
-Soma is outpatient clinic software from AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS]) ("we"). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
+Soma by AnAtom is outpatient clinic software. Soma is a brand, not a separate company. The business behind it is AnAtom ([EXACT LEGAL NAME AND FORM], [REGISTERED ADDRESS]) ("we"). Our website is [SOMA WEB ADDRESS ON anatomlabs.in]. This policy explains what we do with personal data. It is available in English and will be available in Hindi.
 
 ## 1. Who is responsible for your data
 
@@ -43,6 +43,8 @@ Web traffic passes through Cloudflare's global network, so data may pass briefly
 
 - The clinic's authorised staff.
 - The providers in our [Sub-processor list](09-subprocessors.md), only to run the service.
+- Our payment provider, for a clinic's subscription payments: [PROVIDER]. It receives the payer's details, not patient data.
+- A business that takes over Soma, as described in section 12.
 - Authorities, when the law requires it.
 
 A shared prescription is opened by a private link and a 4-digit PIN. Links expire after 30 days unless the clinic picks another period, up to 90 days. The WhatsApp message itself does not contain the diagnosis or medicines.
@@ -62,7 +64,7 @@ A shared prescription is opened by a private link and a 4-digit PIN. Links expir
 You can ask to see your data, correct it, have it erased, withdraw consent, or complain. Withdrawing consent is as easy as giving it, and does not undo what was lawfully done before.
 
 - **Patients:** ask at the clinic's reception, or contact the clinic.
-- **Doctors, staff and visitors:** write to [PRIVACY EMAIL].
+- **Doctors, staff and visitors:** write to [privacy@anatomlabs.in, once set up].
 
 Some medical records must be kept by law even if erasure is requested. The clinic will tell you if that applies. From 13 May 2027 you may also nominate a person to act for you if you die or cannot act, and complain to the Data Protection Board of India after using our grievance process.
 
@@ -82,6 +84,10 @@ See the [Cookie Notice](06-cookie-notice.md).
 
 Grievance Officer: [NAME], [EMAIL], [PHONE], [ADDRESS]. We acknowledge complaints within [2] working days and resolve them within one month. See [Grievance Redressal](07-grievance-redressal.md).
 
-## 12. Changes
+## 12. If Soma moves to another business
 
-We will post changes here and tell clinics about important ones at least [30] days ahead, unless the law requires a faster change.
+AnAtom may move or sell Soma. We would tell account holders at least [30] days before their data moves. The new business must keep to this policy or give new notice, and get new consent where the law requires it. Patient data moves only as the clinic's agreement allows, and stays under the clinic's control. A possible buyer does not get to see patient records.
+
+## 13. Changes
+
+Our services, features, providers and this policy can change. We post each new version here with its date. We tell account holders about important changes at least [30] days ahead, unless the law or an urgent security problem needs a faster change. We will not use data already collected for a new purpose without the notice or consent the law requires.

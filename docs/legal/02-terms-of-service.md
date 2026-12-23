@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before any paid contract.** Effective date: [EFFECTIVE DATE]
 
-These terms are between AnAtom Technologies ([REGISTERED ENTITY NAME AND TYPE], [REGISTERED ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic.
+Soma by AnAtom is a product. Soma is a brand, not a separate company. These terms are between AnAtom ([EXACT LEGAL NAME AND FORM], [REGISTERED ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic. AnAtom signs contracts, sends bills and receives payments for Soma. Your agreement is with AnAtom as a business, not with any individual who works for it.
 
 ## 1. What Soma is
 
@@ -32,20 +32,22 @@ Do not break the law, record people secretly, upload malicious code, test securi
 
 ## 5. Data
 
-You own your clinic's data. You allow us to process it only to provide, secure and support the service. The [Data Processing Agreement](03-data-processing-agreement.md) is part of these terms and wins on personal data. You can export patient records while your account is active.
+Your clinic's records stay under your control. **We do not own your patients' medical records.** You allow us to process it only to provide, secure and support the service. The [Data Processing Agreement](03-data-processing-agreement.md) is part of these terms and wins on personal data. You can export patient records while your account is active.
+
+AnAtom holds its own business records, such as contracts, bills, support messages and the accounts it uses to run Soma. They are held for the business, not by any individual.
 
 ## 6. Fees
 
 1. Each clinic has its own written order. It lists your features, number of doctors, usage limits, price, billing period and start date. GST is extra if it applies.
-2. We bill in advance for the period on your order, monthly or yearly. We both confirm any change to features or price in writing.
+2. We bill in advance for the period on your order, monthly or yearly. The price on your order is fixed for the price period shown there.
 3. If payment is late, we will remind you. After [15] days we may limit new entries. **We will keep your records available to read and export for at least [30] more days.**
-4. We may change your price from your next billing period with [30] days' notice. You may cancel before it starts.
+4. When the price period ends, we may change the price from the next billing period with at least [30] days' written notice. You may cancel before it starts. If you ask for more features, doctors or usage, the new price starts when we both agree in writing.
 5. If these terms and your order differ on features, price or billing period, the order wins.
 6. Refunds follow the [Cancellation and Refund Policy](05-cancellation-and-refund-policy.md).
 
 ## 7. Availability and support
 
-We aim to keep the service running and will announce planned maintenance where we can. We do not promise uninterrupted service unless we have signed a service level agreement. Support: [SUPPORT EMAIL], [SUPPORT PHONE OR WHATSAPP], [SUPPORT HOURS] IST.
+We aim to keep the service running and will announce planned maintenance where we can. We do not promise uninterrupted service unless we have signed a service level agreement. Support: [support@anatomlabs.in, once set up], [SUPPORT PHONE OR WHATSAPP], [SUPPORT HOURS] IST.
 
 ## 8. Our software
 
@@ -69,6 +71,47 @@ You are responsible for claims arising from clinical decisions or from recording
 
 Indian law applies. We will first try to settle a dispute by talking for 30 days. After that, the courts at [CITY] have jurisdiction. This does not remove any right the law gives you to use another forum.
 
-## 12. General
+## 12. Changes
 
-We may update these terms with [30] days' notice of important changes. If you disagree, you may cancel before they start and get a refund for unused prepaid time. If one part is invalid, the rest continues. Neither side is liable for events beyond its reasonable control. Notices go to the email on the account and to [LEGAL EMAIL].
+**Our services, features, limits, prices, providers and these terms can change.** This is how:
+
+1. **Small changes.** We may improve or adjust the service at any time if this does not noticeably reduce what you ordered.
+2. **Important changes.** We give at least [30] days' written notice before we remove or noticeably reduce something on your order, or change these terms in a way that affects your rights or duties.
+3. **Urgent changes.** We may act faster if the law, a security or patient safety problem, or a supplier's withdrawal leaves no reasonable choice. We will tell you as soon as we can.
+4. **Your price.** A change to these terms does not change your agreed price. Price changes follow section 6.
+5. **Your choice.** If an important change makes things worse for you, you may cancel by writing to us within [30] days of our notice. We will refund prepaid time you have not used. Until you leave, we will keep the old term for you where the law and the service allow.
+6. **Agreement.** If you keep using Soma after the notice period, the change applies to you. Where the law needs your clear agreement, we will ask for it.
+7. Changes do not apply to the past. We keep earlier versions and give you a copy if you ask.
+
+## 13. Autopay
+
+Autopay is optional unless your order says otherwise. The provider is [PAYMENT PROVIDER].
+
+1. **Your own mandate.** Each clinic approves its own mandate. Your order shows the amount or maximum amount, the billing cycle, the start date and the end date. One clinic's mandate is never used for another clinic.
+2. **Approval.** You approve it through your bank, card or UPI app. We never ask for your PIN or one-time password, and we do not store full card details.
+3. **Notice before a charge.** Your bank or payment app must tell you at least 24 hours before each charge. We also send a bill or reminder at least [3] days before.
+4. **Amount.** We charge only what your order and bill allow, and never more than the maximum you approved. A higher maximum needs your new approval. Under current rules, a charge above ₹15,000 needs your approval each time.
+5. **Failed payment.** We tell you, and may try again up to [3] times in [7] days, within the mandate and the provider's rules. We do not add a fee for a failed charge. You can pay another way. If the bill stays unpaid, section 6 applies.
+6. **Stopping autopay.** You can stop one charge or the whole mandate at any time, in your bank or payment app. You can also ask us, and we will stop it within [2] working days. Stopping autopay does not cancel your order or a bill already due. Cancelling your order also ends the mandate.
+7. **Wrong charge.** Tell us at [billing@anatomlabs.in, once set up]. We refund a wrong or double charge in full. You can also complain to your bank.
+
+## 14. Keeping the deal private
+
+1. Your price, discounts, custom features and other deal terms are confidential. You must not publish them or share them with another clinic, a competitor or the public. We will not share your deal with other clinics either.
+2. You may share them with your staff, partners, accountants, lawyers, auditors, banks and insurers who need them and keep them private. You may also share them where the law, a court, a tax office or a regulator requires it, or to enforce these terms. We may do the same, and may share them in confidence with a possible buyer of Soma.
+3. This does not cover information that is already public without a breach.
+4. **Nothing here stops you from giving an honest review, reporting a safety or privacy problem, or complaining to an authority.** Please leave the price out of a public review.
+5. This duty lasts while your order is active and for [2] years after it ends.
+
+## 15. If Soma moves to another business
+
+1. We may transfer this agreement, your order and the Soma service to another business that takes over all or part of Soma, including after a sale or a change in AnAtom's legal form.
+2. We will give you at least [30] days' written notice with the new business's name and contact details.
+3. The new business must take on our duties to you, including your agreed price for the rest of its price period and the Data Processing Agreement.
+4. If you do not want to move, you may cancel before the transfer date, export your data and get a refund for unused prepaid time. We will then delete your data instead of transferring it, except what the law requires us to keep.
+5. A new business may need its own autopay approval from you.
+6. You may transfer your agreement only with our written consent. We will not refuse without good reason if someone takes over your clinic.
+
+## 16. General
+
+If one part of these terms is invalid, the rest continues. Neither side is liable for events beyond its reasonable control. These terms, your order and the Data Processing Agreement are the whole agreement between us. For personal data, the Data Processing Agreement comes first. For features, price and billing, the order comes first. Notices go to the email on the account and to [legal@anatomlabs.in, once set up].

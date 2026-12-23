@@ -14,9 +14,10 @@ The clinic gives this notice. Fill in the clinic's details before use. Show one 
 - **Why:** computer software (AI) turns it into a draft prescription. Your doctor checks and approves it.
 - **It may leave India:** Google's AI service may process your recording, and the text made from it, on computers outside India. Once that has happened, it cannot be undone. Your clinic record stays stored in India.
 - **What happens to the recording:** Soma's servers delete it within 5 minutes after the doctor finishes. Google may hold a temporary copy for up to [24 hours] and may keep limited logs to detect misuse. [CONFIRM GOOGLE SETTINGS BEFORE USE] Your prescription, with short quotes from the conversation, stays in your clinic record.
-- **Who handles it:** this clinic, and Soma by AnAtom Technologies and Google Cloud, working for the clinic. It is not sold or used to train AI.
+- **Who handles it:** this clinic, and Soma by AnAtom and Google Cloud, working for the clinic. It is not sold or used to train AI.
 - **Your choice:** you can say no. You can also change your mind at any time, even during the visit. Tell the doctor or reception. Your treatment will be the same.
 - **Your rights:** ask reception to see, correct or erase your data. Some records must be kept by law.
+- **If this changes:** the clinic will tell you, and will ask again before using your recording in a new way.
 - **Complaints:** [CLINIC CONTACT NAME, PHONE, EMAIL]. If the clinic does not resolve it, you can complain to the Data Protection Board of India at [BOARD COMPLAINT LINK] once that process applies.
 
 ☐ **I agree to my consultation being recorded for this purpose, and to Google processing the recording outside India.**
@@ -40,9 +41,10 @@ Recorded by (staff): ____________
 - **क्यों:** कंप्यूटर सॉफ़्टवेयर (AI) इससे पर्चे का मसौदा बनाता है। डॉक्टर उसे जाँचकर मंज़ूरी देते हैं।
 - **यह भारत से बाहर जा सकती है:** Google की AI सेवा आपकी रिकॉर्डिंग और उससे बने लिखित पाठ को भारत के बाहर के कंप्यूटरों पर प्रोसेस कर सकती है। एक बार ऐसा हो जाने पर इसे वापस नहीं किया जा सकता। आपका क्लिनिक रिकॉर्ड भारत में ही रखा जाता है।
 - **रिकॉर्डिंग का क्या होगा:** डॉक्टर के काम पूरा करने के 5 मिनट के भीतर Soma के सर्वर इसे मिटा देते हैं। Google इसकी अस्थायी कॉपी [24 घंटे] तक रख सकता है और दुरुपयोग पकड़ने के लिए सीमित लॉग रख सकता है। [CONFIRM GOOGLE SETTINGS BEFORE USE] आपका पर्चा और बातचीत के छोटे अंश क्लिनिक के रिकॉर्ड में रहते हैं।
-- **इसे कौन संभालता है:** यह क्लिनिक, और क्लिनिक की ओर से AnAtom Technologies का Soma और Google Cloud। इसे बेचा नहीं जाता और AI को सिखाने में इस्तेमाल नहीं किया जाता।
+- **इसे कौन संभालता है:** यह क्लिनिक, और क्लिनिक की ओर से Soma by AnAtom और Google Cloud। इसे बेचा नहीं जाता और AI को सिखाने में इस्तेमाल नहीं किया जाता।
 - **आपकी मर्ज़ी:** आप मना कर सकते हैं। आप कभी भी, परामर्श के बीच में भी, अपना फ़ैसला बदल सकते हैं। डॉक्टर या रिसेप्शन को बताएँ। आपके इलाज पर कोई असर नहीं पड़ेगा।
 - **आपके अधिकार:** अपनी जानकारी देखने, ठीक कराने या मिटवाने के लिए रिसेप्शन से कहें। कुछ रिकॉर्ड कानून के अनुसार रखने होते हैं।
+- **अगर इसमें कुछ बदलता है:** क्लिनिक आपको बताएगा, और आपकी रिकॉर्डिंग का किसी नए तरीके से इस्तेमाल करने से पहले फिर से पूछेगा।
 - **शिकायत:** [क्लिनिक संपर्क का नाम, फ़ोन, ईमेल]। समाधान न मिलने पर, यह प्रक्रिया लागू होने के बाद, आप भारतीय डेटा संरक्षण बोर्ड से शिकायत कर सकते हैं: [BOARD COMPLAINT LINK]
 
 ☐ **मैं इस उद्देश्य के लिए अपने परामर्श की रिकॉर्डिंग की, और Google द्वारा भारत के बाहर उसे प्रोसेस किए जाने की, सहमति देता/देती हूँ।**
@@ -69,3 +71,7 @@ Recorded by (staff): ____________
 3. If the answer is no, type the prescription, or use templates. Do not use dictation for that patient, because it goes to the same AI service.
 4. If the patient changes their mind, stop, press Discard, and record the withdrawal.
 5. In an emergency, treat first. Do not record.
+
+## Changing this notice
+
+Give each version a new number and keep the old ones. A new purpose, a new type of data, a new AI provider or a new processing location needs a new notice and a fresh tick. An old consent does not cover it. If Soma moves to another business, change the name here before that business handles any patient data.
