@@ -36,7 +36,7 @@ state = { w: 1366, v: this.props.view ?? 'over', c: this.props.view === 'clinics
 renderVals() {
 const s = this.state, n = {}, w = {}, set = {}, d = s.cs[Math.max(0, s.c)];
 const put = (o) => this.setState((q) => ({ msg: '', cs: q.cs.map((x, i) => i === q.c ? { ...x, ...o } : x) }));
-const tog = (v) => ({ on: v ? 'true' : 'false', bg: v ? '#1D3FA8' : '#FFFFFF', bd: v ? '#1D3FA8' : '#6B7280', word: v ? 'On' : 'Off', dot: v ? '#1D3FA8' : '#565D6B', side: v ? 'flex-end' : 'flex-start' });
+const tog = (v) => ({ on: v ? 'true' : 'false', bg: v ? '#1D3FA8' : '#FFFFFF', bd: v ? '#1D3FA8' : '#565D6B', word: v ? 'On' : 'Off', dot: v ? '#1D3FA8' : '#565D6B', side: v ? 'flex-end' : 'flex-start' });
 for (const k of ['over', 'clinics', 'req', 'site', 'legal', 'meds', 'ai', 'conn', 'team', 'log']) { const on = s.v === k; n[k] = { go: () => this.setState({ v: k, c: -1, msg: '' }), show: on, fw: on ? '700' : '400', fg: on ? '#1D3FA8' : '#14171F' }; }
 for (const k in W) w[k] = { v: s.web[k] || '(empty)', ol: s.ws === k ? '2px solid #1D3FA8' : '1px dashed #9AA1AF', pick: () => this.setState({ ws: k }) };
 for (const k of ['price', 'setup', 'disc', 'docs', 'gst']) set[k] = (e) => put({ [k]: e.target.value });

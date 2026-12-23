@@ -20,7 +20,7 @@ Areas are separated by flat shades of blue. No cards, boxes, shadows or gradient
 | Allergy, missing dose, danger | `#B3261E` |
 | Money due, stock low, no internet | `#7A4B00`, on `#FFF1D0` for a message line |
 
-Red and amber are never decoration, and never the only sign: words say it too. All text pairs above meet WCAG AA. (The design files use a lighter grey for placeholders that does not. Use `#565D6B`.)
+Red and amber are never decoration, and never the only sign: words say it too. All text pairs above meet WCAG AA.
 
 ## Type
 - Anek Latin for headings and the wordmark, Mukta for everything else, including Hindi. Both are bundled with the app.
@@ -53,7 +53,7 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 
 ## Words
 - Short, plain and exact: "Give token", "Take ₹500", "Send prescription on WhatsApp".
-- Never promise what the app does not do. The design's no-internet message says that changes are saved on this computer. Today only a visit recording is kept on the device while offline. A screen may use that sentence only if it really keeps the change and sends it later, with a test. Otherwise it says: "No internet. You can read this page. Changes can't be saved until it is back."
+- Never promise what the app does not do. Today only a visit recording is kept on the device while offline, so the no-internet message says: "No internet. You can read this page. Changes can't be saved until it is back." A screen may say that changes are saved on this computer only when it really keeps them and sends them later, with a test.
 - No public prices. The home page says "Contact us for pricing".
 
 ## Name and logo

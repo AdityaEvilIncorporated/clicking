@@ -30,7 +30,7 @@ a{{color:{PEN}}}a:hover{{color:{DEEP}}}
 button:hover{{text-decoration:underline;text-underline-offset:4px}}
 button:focus-visible,a:focus-visible,select:focus-visible{{outline:2px solid {PEN};outline-offset:3px}}
 input:focus,textarea:focus{{outline:0;box-shadow:0 2px 0 {PEN}}}
-input::placeholder{{color:#6B7280;opacity:1}}
+input::placeholder{{color:#565D6B;opacity:1}}
 @keyframes in{{from{{opacity:0;transform:translateY(8px)}}to{{opacity:1;transform:none}}}}
 @keyframes level{{from{{transform:scaleY(.14)}}to{{transform:scaleY(1)}}}}
 @keyframes wait{{from{{opacity:1}}to{{opacity:.45}}}}
