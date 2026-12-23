@@ -47,7 +47,7 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 | T-095 | Google AI for one or two consenting clinics (D-033) | T-065, T-067, T-070, T-093 |
 
 ## Step 3: polish and launch
-T-091 shared error codes on every screen (runs alone), T-075 new look, T-076 consultation cleanup, T-092 support desk, T-077 launch rehearsal, T-078 release v2.0.0. The owner then deploys production (D-020).
+T-091 shared error codes on every screen (runs alone), T-075 new look, T-076 consultation cleanup, T-092 support desk, T-098 smooth under heavy use (screens and server), T-077 launch rehearsal, T-078 release v2.0.0. The owner then deploys production (D-020).
 
 ## After launch
 T-050 pharmacy (owner: can wait), T-049 paper scan, T-052 analytics and branches, T-053 WhatsApp API, T-056 feature switches, T-079 message wording.

@@ -24,7 +24,8 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list and order: `PLA
 - T-064, T-084, T-059: T-063
 - T-070, T-071: T-069
 - T-058: owner's logo
-- T-062, T-055, T-075: owner-approved design
+- T-062, T-055, T-075: design handover (owner approved the look on 2026-12-24)
+- T-098: T-063 and T-075
 
 ## Done since v1.0.0 planning
 - T-068: Clean repo, format check, new plan

@@ -43,7 +43,12 @@ describe('OutboxEventSchema', () => {
       method: 'upi',
     },
   };
-  const events = [created, approved, paid];
+  const lab = ['lab.ordered', 'lab.resulted', 'lab.shared'].map((type) => ({
+    ...env,
+    type,
+    payload: { order_id: id(70), patient_id: PATIENT_1, encounter_id: null },
+  }));
+  const events = [created, approved, paid, ...lab];
 
   it.each(events.map((e) => [e.type, e]))('accepts %s', (_t, e) => {
     expect(OutboxEventSchema.safeParse(e).success).toBe(true);
@@ -57,6 +62,15 @@ describe('OutboxEventSchema', () => {
 
   it('rejects a payload that does not match its type', () => {
     expect(OutboxEventSchema.safeParse({ ...created, type: 'rx.approved' }).success).toBe(false);
+  });
+
+  it('rejects a lab event that carries a test name', () => {
+    expect(
+      OutboxEventSchema.safeParse({
+        ...lab[0],
+        payload: { ...lab[0]?.payload, test_name: 'Made-up test' },
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects PII smuggled into a payload', () => {
