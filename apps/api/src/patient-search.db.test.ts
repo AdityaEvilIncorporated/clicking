@@ -1,7 +1,6 @@
 import { createClinicDbRouter, type ClinicDbRouter } from '@clinic-os/db/router';
 import {
   buildWorld,
-  CONTROL_APP_URL,
   DEV_CLINIC_DB_ENCRYPTION_KEY,
   openStack,
   PATIENT_APP_URL,
