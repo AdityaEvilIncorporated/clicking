@@ -24,7 +24,7 @@ These are places where the product or hosting does not yet match what the drafts
 |---|---|---|---|
 | 1 | Consent boxes start ticked at reception and on QR check-in. The DPDP Act asks for a clear affirmative action. | `docks/reception-queue/ui/QuickCheckInCard.tsx:55`, `apps/public/src/checkin/QrCheckInPage.tsx:47` | Start both empty |
 | 2 | The recording API does not check consent. Only the consult screen hides the button. | `docks/ambient-scribe/api/index.ts` | Refuse audio on the server without current consent |
-| 3 | Quick Dictate works without consent and could record a patient in the room. | `docks/quick-dictate/api/index.ts` | Ask for consent, or confirm the patient has left |
+| 3 | Quick Dictate works without consent. It could record a patient in the room, and it sends audio to the same AI service. | `docks/quick-dictate/api/index.ts` | Refuse audio on the server without current consent |
 | 4 | No withdrawal button was found. Staff can only change the choice at the next check-in. | Patient profile | Add one-tap withdrawal |
 | 5 | The consent text shown is one line. It lacks the purpose, rights and complaint details, and has no guardian field. | `docks/reception-queue/ui/types.ts:84`, `apps/public/src/checkin/format.ts` | Use document 04 and save its version |
 | 6 | Erasing a patient clears the profile only. Visits, prescriptions, PDFs and shared links stay. | `apps/api/src/patient-routes.ts:415` | Erase or lock the rest, and end shared links |
