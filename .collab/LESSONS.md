@@ -353,3 +353,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-075 A speed test was far slower than the app (T-075)
 → React's development build is several times slower. Build and preview inside the spec, and measure only built apps.
 → "webServer was not able to start" means another Vite server for the same app is running. Stop it first.
+
+### L-076 Five PIN tries became many when they arrived together (T-088)
+→ "Check, then count" lets simultaneous tries through even when the counter itself is atomic.
+→ Count first under the row lock, then check, and take the try back on success.

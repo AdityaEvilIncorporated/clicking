@@ -5,7 +5,7 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 ## Rules for this plan
 - A task starts only when everything it needs is merged and no running task shares its files (owner, 2026-12-24). Waiting tasks are not opened.
 - Tasks that run at the same time never share files. Each task file lists what it may touch.
-- Migration numbers are reserved. Patient: `0018` T-099, `0019` T-110, `0020` T-088, `0021` T-072. Control: `0014` T-070, `0015` T-071, `0016` T-094, `0017` T-073, `0018` T-113.
+- Migration numbers are reserved. Patient: `0018` T-099, `0019` T-110, `0020` T-088, `0021` T-072. Control: `0014` T-070, `0015` T-071, `0016` T-094, `0017` T-073, `0018` T-113, `0019` T-114.
 - Made-up data only until the owner confirms the pilot agreement and consent flow are live.
 - No fixed prices anywhere: each clinic has its own deal (D-034). Total running cost stays within the limit in D-035.
 - Safety checks can never be switched off (D-037).
@@ -67,6 +67,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-054 | Opus 5.6 | Signed database access context | T-082 |
 | T-085 | Opus 5.6 | Patient erasure, and how long unconfirmed QR check-ins are kept | lawyer's retention answer |
 | T-088 | Opus 5.6 | Prescription records: the approving doctor's own registration, PIN safety, override reasons | T-080, T-082 |
+| T-114 | Opus 5.6 | Registration details for each owner (before any clinic with two owners) | T-088, T-111 |
 | T-089, T-090 | Sonnet 5.6 | Alerts, support instructions for AI agents | T-087 |
 | T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033); first check whether the chosen model answers in Mumbai at all | T-065, T-067, T-070, T-093 |
 

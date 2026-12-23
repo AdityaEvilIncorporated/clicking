@@ -4,7 +4,6 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 
 ## In progress
 - T-063: Mumbai server
-- T-088: Prescription records
 - T-097: Cash and UPI payments
 
 ## Ready (everything they need is merged, no shared files), in this order
@@ -15,7 +14,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-106: New look, public and patient pages
 - T-109: New look, appointments, templates, reminders
 - T-111: New look, settings
-- T-101: New look, consultation. Best after T-088
+- T-101: New look, consultation
 - T-071: Content store. Best after T-070
 
 ## Review
@@ -25,7 +24,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-102: T-099. T-103: T-097. T-100: T-097, T-107. T-105, T-074, T-094: T-070
 - T-058: runs alone after the screen tasks
 - T-064, T-084, T-059: T-063
-- T-072, T-073: T-094. T-113 autopay: T-073
+- T-114: T-111. T-072, T-073: T-094. T-113 autopay: T-073
 - T-062: T-071 and the lawyer
 - T-098: T-063 and the new screens
 
@@ -43,3 +42,4 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-075: New look, foundation (PR 81)
 - T-110: One rule for queue tokens (PR 78)
 - T-112: Recording with Postgres files (PR 79)
+- T-088: Prescription records that stay correct (PR 82)

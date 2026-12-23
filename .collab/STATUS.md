@@ -110,7 +110,7 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The printed check-in QR code is a decoration and cannot be scanned (T-107).
 - Patient search looks only at the newest 200 patients (T-099).
-- A re-shared old prescription can show the clinic owner's registration instead of the approving doctor's (T-088).
+- In a clinic with two owners, once both have saved Settings neither can approve prescriptions (T-114).
 - Events published to the outbox have no running dispatcher (T-066).
 - The web home page is a placeholder, and the public site mentions features that are not built (T-104, T-106).
 
