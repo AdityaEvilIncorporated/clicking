@@ -50,12 +50,12 @@ Required:
 - `DEFAULT_PATIENT_DATABASE_URL` — Supabase `cos-patients` **`clinic_app`** role URL (`?sslmode=require`)
 - `AUTH_DATABASE_URL` — Supabase `cos-control` **`clinic_auth`** role URL for Better Auth (`?sslmode=require`)
 - `CLINIC_DB_ENCRYPTION_KEY`, `BETTER_AUTH_SECRET`
+- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`: the shared store for sign-in limits. Without both, production refuses every sign-in (T-083)
 
 Optional / India-only production secrets (also addable later via Super Admin → Integrations, `D-031`):
 - `STORAGE_SWEEPER_DATABASE_URL` — Supabase `cos-patients` **`clinic_storage_sweeper`** role URL (`?sslmode=require`; required for the 5-minute Postgres audio-fallback sweeper and GCS wipe audit hook in `apps/api/src/cron.ts`)
 - `BETTER_AUTH_URL`, `WEB_ORIGIN`, `AUTH_OTP_PROVIDER`
 - `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` *(bootstrap email OTP fallback; active `/system → Integrations` DB config always wins)*
-- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
 - `GCP_PROJECT_ID`, `GCP_LOCATION` (`asia-south1`), `GCP_SA_KEY_JSON`, `GCS_BUCKET`, `VERTEX_MODEL_ID`
 - `AZURE_OPENAI_*`, `AWS_*`, `BEDROCK_MODEL_ID`
 - `WA_PHONE_NUMBER_ID`, `WA_ACCESS_TOKEN`

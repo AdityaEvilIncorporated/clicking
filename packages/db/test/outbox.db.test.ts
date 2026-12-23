@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { EventTypeSchema } from '@clinic-os/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { asRole, buildWorld, openStack, type World } from './world';
 
@@ -177,5 +178,18 @@ describe('app.outbox_has_dock()', () => {
         ),
     );
     expect(res).toBe('42501');
+  });
+});
+
+describe('event_outbox.type', () => {
+  it('accepts every event type in the contract and nothing else', async () => {
+    const insert = (type: string) =>
+      owner`INSERT INTO event_outbox (clinic_id, type, idempotency_key, payload)
+            VALUES (${w.a.clinicId}, ${type}, ${`type-${randomUUID()}`}, '{}'::jsonb)`.then(
+        () => 'ok',
+        (e: { code?: string }) => e.code,
+      );
+    for (const type of EventTypeSchema.options) expect(await insert(type), type).toBe('ok');
+    expect(await insert('lab.deleted')).toBe('23514');
   });
 });
