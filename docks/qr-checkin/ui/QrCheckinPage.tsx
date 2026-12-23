@@ -1,5 +1,5 @@
 import { Check, Copy, ExternalLink, Printer, QrCode, Smartphone } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   fetchClinicSlugSummary,
   fetchQrInfo,
@@ -8,6 +8,9 @@ import {
   type QrInfoResponse,
   type QrSubmissionItem,
 } from './api-client';
+import { SubmissionList } from './SubmissionList';
+
+const REFRESH_MS = 15_000;
 
 function buildDeterministicMatrix(seed: string): boolean[] {
   const cells = 49; // 7x7 crisp preview grid
@@ -38,30 +41,41 @@ export default function QrCheckinPage() {
   const [submissions, setSubmissions] = useState<QrSubmissionItem[]>([]);
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      setSubmissions(await fetchQrSubmissions());
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
     void (async () => {
       try {
-        const [qrInfo, recent, slugSummary] = await Promise.all([
-          fetchQrInfo(),
-          fetchQrSubmissions(),
-          fetchClinicSlugSummary(),
-        ]);
+        const [qrInfo, slugSummary] = await Promise.all([fetchQrInfo(), fetchClinicSlugSummary()]);
         if (!active) return;
         setInfo(qrInfo);
-        setSubmissions(recent);
         setClinic(slugSummary);
       } catch {
         // Keep calm empty state when API is mocked/SSR
-      } finally {
-        if (active) setLoading(false);
       }
     })();
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
 
   const slug = clinic?.slug ?? 'arogya-care-clinic';
   const clinicName = clinic?.name ?? 'Clinic Reception';
@@ -95,8 +109,8 @@ export default function QrCheckinPage() {
               QR Self Check-In
             </h1>
             <p className="font-body text-body-sm text-light-on-surface-variant">
-              Print the reception desk QR card so walk-in patients issue their own OPD token in
-              under 20 seconds.
+              Walk-in patients scan the desk QR and type their details. Confirm who they are here to
+              add them to the queue.
             </p>
           </div>
         </div>
@@ -168,70 +182,12 @@ export default function QrCheckinPage() {
           </a>
         </article>
 
-        <section className="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md print:hidden">
-          <div className="flex items-center justify-between">
-            <h2 className="font-title text-title-md text-light-on-surface">
-              Recent QR Self Check-Ins
-            </h2>
-            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-              {submissions.length} shown
-            </span>
-          </div>
-
-          {loading ? (
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Loading recent check-ins…
-            </p>
-          ) : submissions.length === 0 ? (
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              No self check-ins yet today. Patients scanning the desk QR appear here and on Front
-              Desk immediately.
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-light-outline-variant font-label text-label-sm text-light-on-surface-variant">
-                    <th className="py-gutter-sm pr-gutter-md">Token</th>
-                    <th className="py-gutter-sm pr-gutter-md">Patient</th>
-                    <th className="py-gutter-sm pr-gutter-md">Symptom</th>
-                    <th className="py-gutter-sm pr-gutter-md">Consents</th>
-                    <th className="py-gutter-sm">Lang</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-light-outline-variant font-body text-body-sm">
-                  {submissions.map((item) => (
-                    <tr key={item.id}>
-                      <td className="py-gutter-sm pr-gutter-md font-mono font-semibold text-light-primary tabular-nums">
-                        {item.tokenLabel}
-                      </td>
-                      <td className="py-gutter-sm pr-gutter-md text-light-on-surface">
-                        <div>{item.patientName}</div>
-                        <div className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                          {item.maskedPhone}
-                        </div>
-                      </td>
-                      <td className="py-gutter-sm pr-gutter-md text-light-on-surface-variant">
-                        {item.symptomChip ?? '—'}
-                      </td>
-                      <td className="py-gutter-sm pr-gutter-md text-light-on-surface-variant">
-                        {[
-                          item.consentWhatsapp ? 'WhatsApp' : null,
-                          item.consentAmbient ? 'Voice' : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || 'None'}
-                      </td>
-                      <td className="py-gutter-sm uppercase font-mono text-mono-sm text-light-on-surface-variant">
-                        {item.language}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+        <SubmissionList
+          submissions={submissions}
+          loading={loading}
+          loadFailed={loadFailed}
+          onChanged={refresh}
+        />
       </div>
     </section>
   );

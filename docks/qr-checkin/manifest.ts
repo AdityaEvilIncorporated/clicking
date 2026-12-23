@@ -9,7 +9,7 @@ export const manifest = defineManifest({
   version: '0.1.0',
   tier: 'v1',
   description:
-    'Mobile QR walk-in self check-in with family chips, DPDP consents, and instant token issuance.',
+    'Walk-in patients check in from their phone by QR; reception confirms who they are before they join the queue.',
   routes: [{ path: '/qr-checkin', title: 'QR Self Check-In' }],
   sidebar: [{ label: 'QR Check-In', path: '/qr-checkin', icon: 'qr-code' }],
   slots: [],

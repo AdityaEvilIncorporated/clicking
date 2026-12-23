@@ -33,18 +33,16 @@ export function formatQueueToken(prefix: string, tokenNumber: number): string {
   return `${cleanPrefix}-${tokenNumber}`;
 }
 
-export const QrCheckinLookupInputSchema = z.strictObject({
-  phone: z.string().trim().min(7).max(24),
-});
+/** Check-in numbers shown to visitors (`Q-7`) are a separate series from queue tokens (`A-18`). */
+export const CHECKIN_NUMBER_PREFIX = 'Q';
 
-export const QrCheckinSubmitInputSchema = z.strictObject({
-  phone: z.string().trim().min(7).max(24),
-  patientId: z.uuid().optional(),
-  fullName: z.string().trim().min(1).max(120).optional(),
-  ageYears: z.number().int().min(0).max(130).nullable().optional(),
-  sex: z.enum(['male', 'female', 'other']).nullable().optional(),
-  symptomChip: z.string().trim().max(80).nullable().optional(),
-  consentWhatsapp: z.boolean().default(false),
-  consentAmbient: z.boolean().default(false),
-  language: z.enum(['en', 'hi']).default('en'),
+/**
+ * Reception's decision on an unverified check-in. `patientId` matches an existing patient; null
+ * creates a new one from what the visitor typed. A consent flag means "confirmed with the patient"
+ * and is only accepted for a box the visitor ticked.
+ */
+export const ConfirmSubmissionInputSchema = z.strictObject({
+  patientId: z.uuid().nullable(),
+  consentWhatsapp: z.boolean(),
+  consentAmbient: z.boolean(),
 });
