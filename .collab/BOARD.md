@@ -6,15 +6,15 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 
 ## In progress
 - T-057: A real Indian medicine list (importer first)
+- T-064 with T-084: Backups and audio cleanup proven on the real server
 - T-127: Delete abandoned recordings well inside five minutes
 - T-113: Autopay for each clinic
 - T-123: Old records stay readable when a feature is off
 
 ## Waiting for a free place, in this order
-- T-064 with T-084: Backups and audio cleanup proven on the real server
+- T-129, then T-126: Doctors call patients in, the front desk does the rest; then the invitation email
 - T-121: The API on the Mumbai server: load, sign-in, outside check
 - T-128: Same medicine under two names, and doses that can't be added up
-- T-126: Email the invitation
 - T-124: WhatsApp switch and message state on screen
 - T-116: One menu on every screen
 
