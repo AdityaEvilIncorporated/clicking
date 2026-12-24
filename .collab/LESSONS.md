@@ -364,3 +364,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-078 Day totals did not match the cash drawer (T-097)
 → Count money on the India day it moved, not on the visit's or bill's day, and take a refund off the method it was paid out by.
+
+### L-079 Two first voice uploads at once: one failed with a 500 now and then (T-112)
+→ `ON CONFLICT (id)` still raises an error when the table has a second unique key holding the same column, here `UNIQUE (clinic_id, id)`.
+→ Leave the target out (`ON CONFLICT DO NOTHING`). Repeated with 16 clients: 15 errors with the target, none without.
