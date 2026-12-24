@@ -38,6 +38,7 @@ export {
   CHECKED_FIELDS,
   checkSupport,
   doseSupported,
+  plainDose,
   durationSupported,
   frequencySupported,
   stripBrandNumbers,
@@ -75,3 +76,4 @@ export {
   type GateReason,
   type ParsedEvalReport,
 } from './gate';
+export { heardName, NAME_HEARD_MIN, type HeardName } from './heard';

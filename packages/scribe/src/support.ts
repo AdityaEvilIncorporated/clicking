@@ -2,7 +2,13 @@
 // must be backed by the words the doctor actually said, or the field becomes null and the doctor
 // fills it. Pure TypeScript, no LLM. When in doubt the value is removed, never kept.
 import type { RxDraftDrug } from '@clinic-os/schemas';
-import { canonicalText, numbersInTokens, numbersInValue, wordNumbersInValue } from './tokens';
+import {
+  canonicalText,
+  numbersInTokens,
+  numbersInValue,
+  wordNumbersInValue,
+  tokenize,
+} from './tokens';
 
 /** Fields the number check can clear. `strength` = the number in the brand ("Metformin 500"). */
 export const CHECKED_FIELDS = [
@@ -86,10 +92,45 @@ export function durationSupported(
   return numbersInTokens(evidence).has(duration.value) && has(text, UNIT_CUES[duration.unit]);
 }
 
+/** Numbers written in a dose. Here "do" is always two: a dose has no verb "do" (give). */
+const doseNumbers = (dose: string): number[] => [
+  ...numbersInValue(dose),
+  ...wordNumbersInValue(dose),
+  ...tokenize(dose).flatMap((t) => (t === 'do' ? [2] : [])),
+];
+
 /** Every number in the dose ("1 tablet", "half tablet", "1/2 tablet", "5 ml") must have been said. */
 export function doseSupported(dose: string, evidence: readonly string[]): boolean {
   const nums = numbersInTokens(evidence);
-  return [...numbersInValue(dose), ...wordNumbersInValue(dose)].every((n) => nums.has(n));
+  return doseNumbers(dose).every((n) => nums.has(n));
+}
+
+const DOSE_WORDS: Readonly<Record<string, readonly [one: string, many: string]>> = {
+  goli: ['tablet', 'tablets'],
+  golis: ['tablet', 'tablets'],
+  goliyan: ['tablet', 'tablets'],
+  goliyaan: ['tablet', 'tablets'],
+  goliya: ['tablet', 'tablets'],
+  boond: ['drop', 'drops'],
+  boondein: ['drop', 'drops'],
+  chammach: ['spoon', 'spoons'],
+  chamach: ['spoon', 'spoons'],
+};
+
+/**
+ * The same dose in the form the prescription and the max dose check read: "do goli" → "2 tablets",
+ * "aadhi goli" → "0.5 tablet". Only words change, never the amount. A dose with no number or more
+ * than one ("ek do goli") keeps its wording.
+ */
+export function plainDose(dose: string): string {
+  const [first = '', ...rest] = dose.trim().split(/\s+/);
+  const lead = doseNumbers(first);
+  const others = doseNumbers(rest.join(' '));
+  const amount = lead[0];
+  if (amount === undefined || lead.length > 1 || others.length > 0) return dose;
+  const words = rest.map((w) => DOSE_WORDS[w.toLowerCase()]?.[amount > 1 ? 1 : 0] ?? w);
+  // "5ml" and "1/2" are figures already.
+  return [/\d/.test(first) ? first : String(amount), ...words].join(' ');
 }
 
 /** Every number in a text field (`instructions`, `route`) must be backed by the spoken evidence. */
@@ -144,6 +185,7 @@ export function checkSupport(
     dose = null;
     removed.push('dose');
   }
+  if (dose !== null) dose = plainDose(dose);
   if (frequency !== null && !frequencySupported(frequency, evidence)) {
     frequency = null;
     removed.push('frequency');
