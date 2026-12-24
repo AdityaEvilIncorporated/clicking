@@ -54,6 +54,7 @@ export const ERROR_MESSAGES = {
 
   // Setup
   AUTH_MISCONFIGURED: 'Sign-in is not set up correctly. Please contact support.',
+  RATE_LIMIT_NOT_CONFIGURED: 'Sign-in is not available right now. Please contact support.',
   AUTH_NOT_CONFIGURED: 'Sign-in is not set up yet. Please contact support.',
   DB_NOT_CONFIGURED: 'The clinic records are not set up yet. Please contact support.',
   PATIENT_DB_UNAVAILABLE: 'We cannot reach the clinic records right now. Try again in a minute.',

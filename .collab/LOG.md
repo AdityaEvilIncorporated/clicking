@@ -138,3 +138,7 @@
 2026-12-24 01:10 IST | CC | T-065, T-080, T-081, T-082, T-083 | voice consent, safe errors, QR check-in, staff changes and admin sign-in; reviewed and merged by HQ
 2026-12-24 01:15 IST | HQ | - | model chosen for each task (D-040); screen tasks T-075, T-100 to T-111 and T-112 and T-088, T-099 written
 2026-12-24 01:15 IST | HQ | T-108 | owner approved the design (D-041): copied to designs/soma, rules in docs/DESIGN.md, AGENTS A2 changed, Stitch look retired
+2026-12-24 05:20 IST | CC | T-051, T-067, T-069 | lab, current Google AI models, admin split (no behaviour change); reviewed and merged by HQ
+2026-12-24 05:30 IST | HQ | - | brand, domain and logo recorded (D-042); autopay task T-113 and T-058, T-070 to T-074, T-094 written
+2026-12-24 05:35 IST | CC | T-075, T-110, T-112 | new look foundation, one rule for queue tokens, recording with Postgres files; reviewed and merged by HQ
+2026-12-24 05:40 IST | CC | T-088 | approver and override reasons saved with each prescription, PIN tries counted first; reviewed and merged by HQ

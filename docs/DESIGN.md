@@ -57,4 +57,4 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 - No public prices. The home page says "Contact us for pricing".
 
 ## Name and logo
-The product is "Soma", written "soma" in the wordmark. The owner will supply the logo. Until then, use the wordmark from one shared component, and do not invent a symbol.
+The product is "Soma", written "soma" in the wordmark. The owner's logo is in `designs/soma/logo/`: `soma-light.svg` on light areas, `soma-dark.svg` on dark ones. Use it through one shared component and never redraw or recolour it. Its teal is only for the logo: the screens stay blue. The company behind Soma is AnAtom: write "Soma by AnAtom" in plain text, since AnAtom has no logo yet.

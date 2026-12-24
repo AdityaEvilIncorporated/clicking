@@ -1,6 +1,6 @@
 # Soma
 
-Software that runs a small Indian outpatient clinic (1 to 5 doctors): reception queue, consultation, voice-to-prescription notes, printed and shared prescriptions, billing and lab. Made by AnAtom Technologies. "Clinic OS" is the old working name and still appears in package names.
+Software that runs a small Indian outpatient clinic (1 to 5 doctors): reception queue, consultation, voice-to-prescription notes, printed and shared prescriptions, billing and lab. Made by AnAtom. "Clinic OS" is the old working name and still appears in package names.
 
 The voice scribe only writes down what the doctor said. It never suggests a diagnosis, a medicine or a dose, and the doctor approves every prescription.
 
