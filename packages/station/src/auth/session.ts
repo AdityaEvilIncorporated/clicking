@@ -1,9 +1,8 @@
 // Who is calling (T-009): the verified Better Auth session → user, their active memberships and
-// the selected clinic + role, read from the control plane as clinic_app under RLS (withUser).
+// the selected clinic + role, read from the control plane as clinic_app under RLS.
 // Worker-safe (no node:*). Errors carry codes only, never PII.
-import { and, eq, sql } from 'drizzle-orm';
-import { withUser, type Db } from '@clinic-os/db/client';
-import { clinicMemberships, clinics, users } from '@clinic-os/db/schema';
+import { sql, type SQLWrapper } from 'drizzle-orm';
+import { readTogether, type Db, type Row } from '@clinic-os/db/client';
 import type { Role } from '@clinic-os/schemas';
 import { ADMIN_PERMISSIONS, type AdminLevel, type AdminPermission } from './admin-access';
 import type { ClinicAuth } from './better-auth';
@@ -91,6 +90,37 @@ export function requestedClinicId(headers: Headers): string | null {
 }
 
 /**
+ * Other control-plane reads of the same call, sent together with the session's own (T-117). They
+ * run as the signed-in user in the clinic that the request asks for.
+ */
+export interface SessionReads {
+  /** Checked uuids and constants only: see readTogether(). */
+  queries: (ctx: { userId: string; clinicId: string }) => SQLWrapper[] | Promise<SQLWrapper[]>;
+  /** Called only when the user is an active member of that clinic. Rows in the queries' order. */
+  use: (ctx: { userId: string; clinicId: string }, rows: Row[][]) => void | Promise<void>;
+}
+
+/** The user with every active membership: one row for each, or one with an empty clinic. */
+const identityQuery = (userId: string) => sql`
+  SELECT u.id, u.email, u.full_name, u.is_super_admin, u.two_factor_enabled,
+         app.admin_level() AS admin_level,
+         m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role
+    FROM users u
+    LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
+      ON m.user_id = u.id AND m.active
+   WHERE u.id = ${userId}::uuid
+   ORDER BY c.name`;
+
+type IdentityRow = AuthenticatedContext['user'] &
+  (WorkspaceMembership | { [K in keyof WorkspaceMembership]: null });
+
+/** The database refused a query (SQLSTATE), as opposed to not being reachable. */
+function refusedByDatabase(err: unknown): boolean {
+  const code = (err as { cause?: { code?: unknown } }).cause?.code;
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code);
+}
+
+/**
  * Verifies the session cookie with Better Auth and loads the caller's context from the control
  * plane. null = not signed in (or the session's user is gone).
  */
@@ -98,6 +128,7 @@ export async function getAuthenticatedContext(
   auth: ClinicAuth,
   control: Db,
   headers: Headers,
+  alongside?: SessionReads,
 ): Promise<AuthenticatedContext | null> {
   const session = await auth.api.getSession({ headers });
   const userId = session?.user?.id;
@@ -111,47 +142,57 @@ export async function getAuthenticatedContext(
         : null;
   const wanted = requestedClinicId(headers);
 
-  return withUser(control, { userId }, async (tx) => {
-    const [dbUser] = await tx
-      .select({
-        id: users.id,
-        email: users.email,
-        full_name: users.full_name,
-        is_super_admin: users.is_super_admin,
-        two_factor_enabled: users.two_factor_enabled,
-        admin_level: sql<AdminLevel | null>`app.admin_level()`,
-      })
-      .from(users)
-      .where(eq(users.id, userId));
-    if (!dbUser) return null;
+  const asked = { userId, clinicId: wanted };
+  const extra = alongside && wanted ? await alongside.queries({ userId, clinicId: wanted }) : [];
+  let results: Row[][];
+  try {
+    results = await readTogether(control, asked, [identityQuery(userId), ...extra]);
+  } catch (err) {
+    if (extra.length === 0 || !refusedByDatabase(err)) throw err;
+    // One of the other reads failed. Who is signed in doesn't depend on it: whoever needs that
+    // read makes it on its own, and reports its own error.
+    results = await readTogether(control, asked, [identityQuery(userId)]);
+  }
+  const rows = (results[0] ?? []) as unknown as IdentityRow[];
+  const [first] = rows;
+  if (!first) return null;
 
-    const memberships = await tx
-      .select({
-        clinic_id: clinicMemberships.clinic_id,
-        clinic_name: clinics.name,
-        clinic_slug: clinics.slug,
-        city: clinics.city,
-        role: clinicMemberships.role,
-      })
-      .from(clinicMemberships)
-      .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
-      .where(and(eq(clinicMemberships.user_id, userId), eq(clinicMemberships.active, true)))
-      .orderBy(clinics.name);
+  const memberships = rows.flatMap((r): WorkspaceMembership[] =>
+    r.clinic_id === null
+      ? []
+      : [
+          {
+            clinic_id: r.clinic_id,
+            clinic_name: r.clinic_name,
+            clinic_slug: r.clinic_slug,
+            city: r.city,
+            role: r.role,
+          },
+        ],
+  );
+  const active = wanted
+    ? memberships.find((m) => m.clinic_id === wanted)
+    : memberships.length === 1
+      ? memberships[0]
+      : undefined;
+  if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
+    await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
+  }
 
-    const active = wanted
-      ? memberships.find((m) => m.clinic_id === wanted)
-      : memberships.length === 1
-        ? memberships[0]
-        : undefined;
-
-    return {
-      user: dbUser,
-      memberships,
-      activeClinicId: active?.clinic_id ?? null,
-      activeRole: active?.role ?? null,
-      totp_verified_at: totpVerifiedAt,
-    };
-  });
+  return {
+    user: {
+      id: first.id,
+      email: first.email,
+      full_name: first.full_name,
+      is_super_admin: first.is_super_admin,
+      two_factor_enabled: first.two_factor_enabled,
+      admin_level: first.admin_level ?? null,
+    },
+    memberships,
+    activeClinicId: active?.clinic_id ?? null,
+    activeRole: active?.role ?? null,
+    totp_verified_at: totpVerifiedAt,
+  };
 }
 
 export function assertSignedIn(ctx: AuthenticatedContext | null): AuthenticatedContext {

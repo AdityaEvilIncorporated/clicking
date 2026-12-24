@@ -20,6 +20,7 @@ import {
   assertSuperAdmin,
   getAuthenticatedContext,
   type AuthenticatedContext,
+  type SessionReads,
 } from './session';
 
 export interface SessionVariables {
@@ -36,6 +37,8 @@ export interface SessionMiddlewareOptions<C extends Context = Context> {
   getAuth: (c: C) => ClinicAuth | undefined;
   /** Control plane as clinic_app for this request. */
   getControl: (c: C) => Db | undefined;
+  /** What else this call needs from the control plane, to be read together with the session. */
+  alongside?: (c: C) => SessionReads | undefined;
 }
 
 /** Sets c.var.session / clinic / role. Never refuses by itself: use requireRole() for that. */
@@ -46,7 +49,10 @@ export function sessionMiddleware<C extends Context = Context>(
     const auth = opts.getAuth(c as unknown as C);
     const control = opts.getControl(c as unknown as C);
     let session: AuthenticatedContext | null = null;
-    if (auth && control) session = await getAuthenticatedContext(auth, control, c.req.raw.headers);
+    if (auth && control) {
+      const alongside = opts.alongside?.(c as unknown as C);
+      session = await getAuthenticatedContext(auth, control, c.req.raw.headers, alongside);
+    }
     c.set('session', session);
     if (session?.activeClinicId && session.activeRole) {
       c.set('clinic', { userId: session.user.id, clinicId: session.activeClinicId });

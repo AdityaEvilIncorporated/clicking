@@ -9,13 +9,15 @@
 //   per request: membership + mirror freshness check ──► withClinic(patientDb, ctx, fn) (RLS)
 //
 // URLs are held only in memory, never logged; errors carry fixed messages and codes.
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   createDb,
+  readTogether,
   withClinic,
   type ClinicContext,
   type Db,
   type DbHandle,
+  type Row,
   type Tx,
 } from './client';
 import { decryptPatientDbUrl, importClinicDbKeys, type ClinicDbKeys } from './crypto';
@@ -64,11 +66,28 @@ export interface ClinicDbRouter {
   ensureFresh(ctx: ClinicContext): Promise<Db>;
   /** ensureFresh + withClinic on the clinic's patient DB. */
   withClinic<T>(ctx: ClinicContext, fn: (tx: Tx) => Promise<T>): Promise<T>;
+  /**
+   * A view of this router for ONE API call (T-117): it reads the clinic's route and checks the
+   * mirror once, and shares the pools. ensureFresh() on it always reads again. Never keep it
+   * after the call, and don't use it in a call that changes members or features and then relies
+   * on withClinic() to bring the patient DB up to date.
+   */
+  forCall(): CallDbRouter;
   /** Open patient DB pools (for tests and metrics). */
   readonly size: number;
   /** Closes every pool this router opened. */
   close(): Promise<void>;
 }
+
+export interface CallDbRouter extends ClinicDbRouter {
+  /** Hands over the row of clinicRouteQuery(), read in this call as this user in this clinic. */
+  know(ctx: ClinicContext, row: Row | undefined): void;
+}
+
+/** The clinic's route, for readTogether(). `is_member` is about the user and clinic set there. */
+export const clinicRouteQuery = (clinicId: string): SQL => sql`
+    SELECT patient_db_url_enc, sync_version, is_member
+      FROM app.clinic_patient_route(${clinicId}::uuid)`;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -78,13 +97,7 @@ interface Route {
   isMember: boolean;
 }
 
-type Row = Record<string, unknown>;
-
-async function readRoute(q: Db | Tx, clinicId: string): Promise<Route | null> {
-  const rows = await q.execute<Row>(sql`
-    SELECT patient_db_url_enc, sync_version, is_member
-      FROM app.clinic_patient_route(${clinicId}::uuid)`);
-  const r = rows[0];
+function toRoute(r: Row | undefined): Route | null {
   if (!r) return null;
   return {
     enc: typeof r.patient_db_url_enc === 'string' ? r.patient_db_url_enc : null,
@@ -92,6 +105,28 @@ async function readRoute(q: Db | Tx, clinicId: string): Promise<Route | null> {
     isMember: r.is_member === true,
   };
 }
+
+interface Member {
+  patient: Db;
+  /** The control plane's version of the clinic's members and features. */
+  version: number;
+}
+
+/** What the patient DB holds, as one value. Same source as readMirrorVersion(). */
+const mirrorVersionValue = (clinicId: string): SQL =>
+  sql`(SELECT to_jsonb(v) FROM app.clinic_mirror_version(${clinicId}::uuid) v)`;
+
+function toMirrorVersion(held: unknown): { version: number; refreshAfter: Date | null } | null {
+  if (!held) return null;
+  const v = held as { version: number; refresh_after: string | null };
+  return {
+    version: Number(v.version),
+    refreshAfter: v.refresh_after ? new Date(v.refresh_after) : null,
+  };
+}
+
+/** Stops the first transaction of a call before it does anything: the mirror is out of date. */
+class StaleMirror extends Error {}
 
 export function createClinicDbRouter(opts: ClinicDbRouterOptions): ClinicDbRouter {
   const maxPools = opts.maxPools ?? 8;
@@ -142,35 +177,108 @@ export function createClinicDbRouter(opts: ClinicDbRouterOptions): ClinicDbRoute
       throw new ClinicDbError('invalid_clinic_id', 'clinicId must be a uuid');
   }
 
+  /** The control plane's word on this user and clinic, now. Refuses anyone but an active member. */
+  async function memberRoute(ctx: ClinicContext, known?: Route | null): Promise<Member> {
+    assertId(ctx.clinicId);
+    const route =
+      known === undefined
+        ? toRoute((await readTogether(opts.control, ctx, [clinicRouteQuery(ctx.clinicId)]))[0]?.[0])
+        : known;
+    if (!route) throw new ClinicDbError('clinic_not_found', 'unknown clinic');
+    if (!route.isMember) {
+      throw new ClinicDbError('not_a_member', 'user is not an active member of this clinic');
+    }
+    return { version: route.version, patient: await resolve(ctx.clinicId, route) };
+  }
+
+  async function refresh(ctx: ClinicContext, patient: Db): Promise<void> {
+    const snapshot = await takeMirrorSnapshot(opts.control, ctx.clinicId, ctx);
+    if (!snapshot) {
+      // Membership ended between the two control-plane reads.
+      throw new ClinicDbError('not_a_member', 'user is not an active member of this clinic');
+    }
+    await applyMirrorSnapshot(patient, await keys(), snapshot);
+  }
+
+  /** withClinic, with the mirror checked in the same transaction, before `fn` starts. */
+  async function checkedTx<T>(
+    ctx: ClinicContext,
+    { patient, version }: Member,
+    fn: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await withClinic(patient, ctx, fn, {
+        value: mirrorVersionValue(ctx.clinicId),
+        check: (held) => {
+          if (mirrorIsStale(toMirrorVersion(held), version)) throw new StaleMirror();
+        },
+      });
+    } catch (err) {
+      if (!(err instanceof StaleMirror)) throw err;
+    }
+    await refresh(ctx, patient);
+    return withClinic(patient, ctx, fn);
+  }
+
   const router: ClinicDbRouter = {
     async getClinicDb(clinicId) {
       assertId(clinicId);
-      const route = await readRoute(opts.control, clinicId);
+      const route = toRoute((await opts.control.execute<Row>(clinicRouteQuery(clinicId)))[0]);
       if (!route) throw new ClinicDbError('clinic_not_found', 'unknown clinic');
       return resolve(clinicId, route);
     },
 
     async ensureFresh(ctx) {
-      assertId(ctx.clinicId);
-      const route = await withClinic(opts.control, ctx, (tx) => readRoute(tx, ctx.clinicId));
-      if (!route) throw new ClinicDbError('clinic_not_found', 'unknown clinic');
-      if (!route.isMember) {
-        throw new ClinicDbError('not_a_member', 'user is not an active member of this clinic');
-      }
-      const patient = await resolve(ctx.clinicId, route);
-      if (mirrorIsStale(await readMirrorVersion(patient, ctx.clinicId), route.version)) {
-        const snapshot = await takeMirrorSnapshot(opts.control, ctx.clinicId, ctx);
-        if (!snapshot) {
-          // Membership ended between the two control-plane reads.
-          throw new ClinicDbError('not_a_member', 'user is not an active member of this clinic');
-        }
-        await applyMirrorSnapshot(patient, await keys(), snapshot);
+      const { patient, version } = await memberRoute(ctx);
+      if (mirrorIsStale(await readMirrorVersion(patient, ctx.clinicId), version)) {
+        await refresh(ctx, patient);
       }
       return patient;
     },
 
     async withClinic(ctx, fn) {
-      return withClinic(await router.ensureFresh(ctx), ctx, fn);
+      return checkedTx(ctx, await memberRoute(ctx), fn);
+    },
+
+    forCall() {
+      const known = new Map<string, Route | null>();
+      const members = new Map<string, Promise<Member>>();
+      /** Users and clinics whose mirror was found, or made, up to date in this call. */
+      const fresh = new Set<string>();
+      const keyOf = (ctx: ClinicContext) => `${ctx.userId}|${ctx.clinicId}`;
+      const call: CallDbRouter = {
+        know(ctx, row) {
+          known.set(keyOf(ctx), toRoute(row));
+        },
+        getClinicDb: (clinicId) => router.getClinicDb(clinicId),
+        async ensureFresh(ctx) {
+          const key = keyOf(ctx);
+          for (const seen of [known, members, fresh]) seen.delete(key);
+          return router.ensureFresh(ctx);
+        },
+        async withClinic(ctx, fn) {
+          const key = keyOf(ctx);
+          let member = members.get(key);
+          if (!member) {
+            member = memberRoute(ctx, known.get(key));
+            members.set(key, member);
+            // A failed read is not an answer: the next one in this call asks again.
+            member.catch(() => members.delete(key));
+          }
+          const found = await member;
+          if (fresh.has(key)) return withClinic(found.patient, ctx, fn);
+          return checkedTx(ctx, found, (tx) => {
+            fresh.add(key);
+            return fn(tx);
+          });
+        },
+        forCall: () => router.forCall(),
+        get size() {
+          return router.size;
+        },
+        close: () => router.close(),
+      };
+      return call;
     },
 
     get size() {

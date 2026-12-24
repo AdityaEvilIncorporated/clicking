@@ -11,6 +11,8 @@ import {
 import type { Db } from '@clinic-os/db/client';
 import { Hono } from 'hono';
 
+export { createCallEntitlements, entitlementsQuery, toEntitlements } from './entitlements';
+
 /*
  * Server ports of the station:
  *   GET /api/docks          the current clinic's enabled dock ids (drives sidebar + slots)
