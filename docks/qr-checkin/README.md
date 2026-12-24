@@ -14,3 +14,9 @@ event_outbox or `capability()`; tables `dk_qr_checkin_*` with RLS via `app.enabl
 | `db/migrations/` | this dock's tables, applied to every patient DB after the patient migrations, recorded as `docks/qr-checkin/NNNN_*.sql` |
 | `db/seed.sql` | synthetic seed for the test clinics |
 | `tests/` | manifest, API gate, UI lock/lazy, and the cross-clinic isolation test (`pnpm test:db`) |
+
+## Desk QR code
+
+The code holds `<public site>/p/checkin/<clinic slug>`. The API Worker needs `PUBLIC_ORIGIN` (the
+public site's origin, for example `https://public.example.test`). Without it the page says the link
+could not be loaded and printing is off.
