@@ -7,7 +7,7 @@ import {
   SkeletonRows,
   WordAction,
 } from '@clinic-os/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   buildUpiUri,
   calculateDayTotals,
@@ -83,7 +83,7 @@ function emptySummary(date: string, clinicName: string): BillingSummaryDto {
 }
 
 export function BillingPage({
-  clinicName = 'Clinic OS',
+  clinicName = 'Clinic',
   initialSummary,
   initialPatients = [],
   skipInitialFetch = false,
@@ -120,14 +120,23 @@ export function BillingPage({
     setTimeout(() => setToastMsg(null), 3200);
   }, []);
 
+  /** The day on screen, and the newest load of it. */
+  const shownDate = useRef(selectedDate);
+  const loadSeq = useRef(0);
+
   const loadSummary = useCallback(async (date: string) => {
+    // Staff may have moved to another day while something was being saved or loaded.
+    if (date !== shownDate.current) return;
+    const seq = (loadSeq.current += 1);
     setLoadFailed(false);
     try {
       const next = await fetchBillingSummary(date);
+      if (seq !== loadSeq.current) return;
       setSummary(next);
       setLoadedDate(date);
       setErrorMsg(null);
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       setErrorMsg(errorText(err, 'The bills could not be loaded. Try again.'));
       setLoadFailed(true);
     }
@@ -326,9 +335,12 @@ export function BillingPage({
                 type="date"
                 value={selectedDate}
                 onChange={(e) => {
-                  if (!e.target.value) return;
+                  if (!e.target.value || e.target.value === selectedDate) return;
                   setSelectedId(null);
                   setErrorMsg(null);
+                  // An answer still on its way is for the day that was left.
+                  shownDate.current = e.target.value;
+                  loadSeq.current += 1;
                   setSelectedDate(e.target.value);
                 }}
               />

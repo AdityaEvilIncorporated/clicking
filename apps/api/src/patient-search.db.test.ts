@@ -71,11 +71,7 @@ function client(clinic: { clinicId: string; ownerId: string }) {
 }
 
 /** The front desk dock's own search, as the same signed-in owner. */
-async function frontDesk(
-  clinic: { clinicId: string; ownerId: string },
-  q: unknown,
-  method: 'POST' | 'GET' = 'POST',
-) {
+async function frontDesk(clinic: { clinicId: string; ownerId: string }, q: unknown) {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: clinic.clinicId, userId: clinic.ownerId });
@@ -84,14 +80,13 @@ async function frontDesk(
     await next();
   });
   app.route('/d', createDockRouter(receptionApi, createDbEntitlements(s.orm('controlApp'))));
-  const res =
-    method === 'GET'
-      ? await app.request(`/d/patients/search?q=${encodeURIComponent(String(q))}`)
-      : await app.request('/d/patients/search', {
-          method,
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ q }),
-        });
+  // The text goes in the body only: an address would end up in logs and history.
+  expect((await app.request('/d/patients/search?q=x')).status).toBe(404);
+  const res = await app.request('/d/patients/search', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ q }),
+  });
   const body = (await res.json()) as { patients?: Listed[] };
   return { status: res.status, patients: body.patients ?? [] };
 }
@@ -219,7 +214,6 @@ describe('patient search over the whole clinic (T-099)', () => {
       const desk = await frontDesk(w.a, q);
       expect(desk.status).toBe(200);
       expect(ids(desk.patients), q).toEqual(directory);
-      expect(ids((await frontDesk(w.a, q, 'GET')).patients), q).toEqual(directory);
     }
     expect((await frontDesk(w.b, 'frontdesk')).patients).toEqual([]);
     expect((await frontDesk(w.a, 5)).status).toBe(400);

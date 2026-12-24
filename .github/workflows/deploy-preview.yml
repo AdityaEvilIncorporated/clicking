@@ -4,6 +4,9 @@ name: Deploy preview
 # with synthetic data only, on one of two databases:
 #   - the Mumbai server through Hyperdrive, when the four HYPERDRIVE_*_ID variables are set (T-063).
 #     GitHub has no route to it, so the owner runs infra/server/migrate.sh after a schema change;
+#   - or the API on that server, when the variable PREVIEW_API_ORIGIN is set (T-118, T-121). Then only
+#     the three sites are deployed here. The owner updates the API with infra/server/deploy-api.sh.
+#     Removing the variable goes back to the Worker;
 #   - otherwise PREVIEW_DATABASE_URL (Aiven Free PG18), migrated and seeded here.
 # Skips cleanly with a ::notice:: when required bootstrap secrets are missing (never red CI).
 # Started by hand (L-088): it cost minutes on every merge while the preview was not set up yet.
@@ -48,14 +51,26 @@ jobs:
       HYPERDRIVE_SWEEPER_ID: ${{ vars.HYPERDRIVE_SWEEPER_ID }}
       PREVIEW_FILES_BUCKET: ${{ vars.PREVIEW_FILES_BUCKET }}
       PREVIEW_FILES_SA_KEY_JSON: ${{ secrets.PREVIEW_FILES_SA_KEY_JSON }}
+      PREVIEW_API_ORIGIN: ${{ vars.PREVIEW_API_ORIGIN }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
     steps:
       - name: Check required secrets (skip cleanly if missing)
         id: secrets
+        env:
+          API_PROXY_KEY: ${{ secrets.PREVIEW_API_PROXY_KEY }}
         run: |
           missing=()
-          if [ -n "$HYPERDRIVE_CONTROL_ID$HYPERDRIVE_PATIENT_ID$HYPERDRIVE_AUTH_ID$HYPERDRIVE_SWEEPER_ID" ]; then
+          always='CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLINIC_DB_ENCRYPTION_KEY'
+          if [ -n "$PREVIEW_API_ORIGIN" ]; then
+            # The API on our own server keeps its own settings. Only the sites are deployed.
+            [[ "$PREVIEW_API_ORIGIN" =~ ^https://[a-z0-9.-]+$ ]] \
+              || { echo '::error::PREVIEW_API_ORIGIN must be only https:// and a name'; exit 1; }
+            database=server
+            always='CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID'
+            needed=PREVIEW_API_PROXY_KEY
+            PREVIEW_API_PROXY_KEY=$API_PROXY_KEY
+          elif [ -n "$HYPERDRIVE_CONTROL_ID$HYPERDRIVE_PATIENT_ID$HYPERDRIVE_AUTH_ID$HYPERDRIVE_SWEEPER_ID" ]; then
             database=hyperdrive
             needed='BETTER_AUTH_SECRET HYPERDRIVE_CONTROL_ID HYPERDRIVE_PATIENT_ID HYPERDRIVE_AUTH_ID HYPERDRIVE_SWEEPER_ID'
           else
@@ -63,7 +78,7 @@ jobs:
             needed=PREVIEW_DATABASE_URL
           fi
           echo "database=$database" >> "$GITHUB_OUTPUT"
-          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLINIC_DB_ENCRYPTION_KEY $needed; do
+          for n in $always $needed; do
             [ -n "${!n}" ] || missing+=("$n")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -119,7 +134,7 @@ jobs:
           pnpm --filter @clinic-os/app-public build
 
       - name: Deploy API Worker (preview) and push secrets
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database != 'server'
         run: |
           set -euo pipefail
           config=$(node infra/deploy/api-config.mjs preview)
@@ -135,6 +150,8 @@ jobs:
 
       - name: Deploy Pages apps (web, admin, public preview)
         if: steps.secrets.outputs.ready == 'true'
+        env:
+          API_PROXY_KEY: ${{ secrets.PREVIEW_API_PROXY_KEY }}
         run: |
           set -euo pipefail
           WRANGLER="$PWD/apps/api/node_modules/.bin/wrangler"
@@ -142,8 +159,13 @@ jobs:
           for app in web admin public; do
             proj="${prefix}-${app}"
             site="$RUNNER_TEMP/site-$app"
-            node infra/deploy/pages-site.mjs "$app" "$proj" clinic-os-api-preview "$site"
+            node infra/deploy/pages-site.mjs "$app" "$proj" "${PREVIEW_API_ORIGIN:-clinic-os-api-preview}" "$site"
             (cd "$site" && "$WRANGLER" pages project create "$proj" --production-branch main || true)
+            if [ -n "$PREVIEW_API_ORIGIN" ]; then
+              # A deployment takes the secrets that are there when it is made.
+              printf '%s' "$API_PROXY_KEY" \
+                | (cd "$site" && "$WRANGLER" pages secret put API_PROXY_KEY --project-name "$proj" --env preview)
+            fi
             (cd "$site" && "$WRANGLER" pages deploy --project-name "$proj" --branch dev) \
               | tee "$RUNNER_TEMP/pages-$app.log"
           done
@@ -152,7 +174,12 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: |
           api_url=$(grep -Eo 'https://[a-zA-Z0-9._-]+\.workers\.dev' "$RUNNER_TEMP/api-preview.log" | head -n 1 || true)
-          if [ -n "$api_url" ]; then
+          if [ -n "$PREVIEW_API_ORIGIN" ]; then
+            # Without the key the server must refuse: only our own sites may use it.
+            status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$PREVIEW_API_ORIGIN/api/me")
+            [ "$status" = 403 ] || { echo "::error::the server answered HTTP $status without the key, not 403"; exit 1; }
+            echo "preview server refuses calls without the key"
+          elif [ -n "$api_url" ]; then
             curl -fsS --max-time 20 "$api_url/health" | grep -q '"ok":true'
             echo "preview api smoke ok: $api_url"
           else

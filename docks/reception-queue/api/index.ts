@@ -9,6 +9,7 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import type { Allergy } from '@clinic-os/schemas';
 import {
   createSseResponse,
   notifyClinic,
@@ -18,6 +19,7 @@ import {
 } from '@clinic-os/station/realtime';
 import type { Context } from 'hono';
 import { manifest, settings } from '../manifest';
+import { keepAllergyDetails } from './allergies';
 import {
   CallNextInputSchema,
   CheckInInputSchema,
@@ -28,7 +30,15 @@ import {
   UpdateFeeInputSchema,
   type FeeStatus,
 } from './schemas';
-import { moneyDocks, savedFees, shownFeeStatus, takeFee } from './visit-fee';
+import {
+  askedPayments,
+  feeOutcome,
+  moneyDocks,
+  notedFee,
+  savedFees,
+  shownFeeStatus,
+  takeFee,
+} from './visit-fee';
 
 export interface ReceptionApiOptions {
   /** Override the clinic event channel for isolated tests. */
@@ -244,6 +254,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
+          // Can a fee be taken part in cash and part by UPI? Only some money docks can save that.
+          takes_split: docks[0]?.impl.takesSplit ?? false,
           // QR check-ins to confirm on /qr-checkin. null = the clinic doesn't have that feature.
           qr_checkins_waiting: qr?.waiting ?? null,
           stats: {
@@ -258,8 +270,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     });
 
     // Same database search as the patient directory (patient migration 0018), plus consent.
-    const searchPatients = async (c: Context<DockEnv>, text: unknown) => {
-      const parsed = PatientSearchTextSchema.safeParse(text);
+    // The text travels in the body: addresses end up in logs and browser history (T-080).
+    r.post('/patients/search', async (c) => {
+      const body = (await c.req.json().catch(() => null)) as { q?: unknown } | null;
+      const parsed = PatientSearchTextSchema.safeParse(body?.q);
       if (!parsed.success) return c.json({ error: 'invalid_body', field: 'q' }, 400);
       const q = parsed.data;
       if (!q) return c.json({ patients: [] });
@@ -287,15 +301,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         `),
       );
       return c.json({ patients });
-    };
-
-    // The text travels in the body: addresses end up in logs and browser history (T-080).
-    r.post('/patients/search', async (c) => {
-      const body = (await c.req.json().catch(() => null)) as { q?: unknown } | null;
-      return searchPatients(c, body?.q);
     });
-    // Kept only until the front desk screen uses the POST route above (T-100).
-    r.get('/patients/search', (c) => searchPatients(c, c.req.query('q') ?? ''));
 
     r.get('/consent-status/:patientId', async (c) => {
       const patientId = c.req.param('patientId');
@@ -350,6 +356,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const result = await clinicTx(c, async (tx) => {
           const docks = await moneyDocks(c, tx);
           const requestId = input.request_id ?? null;
+          const asked = askedPayments(input.fee_status, input.fee_amount_paise, input.fee_split);
           if (requestId) {
             // The request id becomes the visit's id, so a check-in sent twice is one visit.
             await tx.execute(
@@ -374,16 +381,11 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               const fee = docks.length
                 ? (await savedFees(tx, docks, ctx.clinicId, [requestId])).get(requestId)
                 : undefined;
-              const paid = Boolean(fee);
-              const wanted = input.fee_status !== 'due' && docks.length > 0;
+              const outcome = docks.length
+                ? feeOutcome(fee, asked, earlier.fee_amount_paise, null)
+                : { ...notedFee(asked, earlier.fee_amount_paise), fee_status: earlier.fee_status };
               return {
-                visit: {
-                  ...earlier,
-                  fee_status: docks.length ? (shownFeeStatus(fee) ?? 'due') : earlier.fee_status,
-                  fee_amount_paise: fee?.amountPaise ?? earlier.fee_amount_paise,
-                  payment_saved: wanted ? paid : null,
-                  payment_error: wanted && !paid ? 'payment_not_saved' : null,
-                },
+                visit: { ...earlier, ...outcome },
                 count: async () => {},
               };
             }
@@ -407,9 +409,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             `);
             patientId = createdPatient?.id ?? null;
           } else if (patientId && input.allergies) {
+            const [onRecord] = await tx.execute<{ allergies: Allergy[] }>(sql`
+              SELECT allergies FROM patients
+               WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+                 FOR UPDATE
+            `);
+            const allergies = keepAllergyDetails(onRecord?.allergies ?? [], input.allergies);
             await tx.execute(sql`
               UPDATE patients
-                 SET allergies = ${JSON.stringify(input.allergies)}::text::jsonb
+                 SET allergies = ${JSON.stringify(allergies)}::text::jsonb
                WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
             `);
           }
@@ -471,8 +479,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             encounterId: encounter.id,
             patientId,
             userId: ctx.userId,
-            method: input.fee_status,
             amountPaise: input.fee_amount_paise,
+            payments: asked,
           });
 
           await tx.execute(sql`
@@ -484,7 +492,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${ctx.clinicId}::uuid,
               ${encounter.id}::uuid,
               ${patientId}::uuid,
-              ${outcome.fee_status},
+              ${outcome.fee_status ?? 'due'},
               ${outcome.fee_amount_paise},
               ${input.consent.ambient_recording},
               ${input.consent.whatsapp_rx},
@@ -700,17 +708,18 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                FOR UPDATE
           `);
           if (!checkin) return null;
+          const amountPaise = body.data.fee_amount_paise ?? checkin.fee_amount_paise;
           const { outcome, count } = await takeFee(c, tx, await moneyDocks(c, tx), {
             clinicId: ctx.clinicId,
             encounterId,
             patientId: checkin.patient_id,
             userId: ctx.userId,
-            method: body.data.fee_status,
-            amountPaise: body.data.fee_amount_paise ?? checkin.fee_amount_paise,
+            amountPaise,
+            payments: askedPayments(body.data.fee_status, amountPaise),
           });
           await tx.execute(sql`
             UPDATE dk_reception_queue_checkins
-               SET fee_status = ${outcome.fee_status}, fee_amount_paise = ${outcome.fee_amount_paise}
+               SET fee_status = ${outcome.fee_status ?? 'due'}, fee_amount_paise = ${outcome.fee_amount_paise}
              WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
           `);
           await tx.execute(sql`
