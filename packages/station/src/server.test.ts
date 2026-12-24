@@ -44,7 +44,7 @@ describe('createDockApi', () => {
     expect((await app.request('/api/d/station-test')).status).toBe(401);
   });
 
-  it('forwards storage and resolveAiProvider to dock handlers', async () => {
+  it('forwards storage, resolveAiProvider and scribeLive to dock handlers', async () => {
     const portManifest = defineManifest({
       ...manifest,
       id: 'station-ports',
@@ -56,7 +56,8 @@ describe('createDockApi', () => {
         r.get('/check', async (c) => {
           const st = c.get('storage');
           const ai = await c.get('resolveAiProvider')?.();
-          return c.json({ storageKind: st?.kind ?? null, aiId: ai?.id ?? null });
+          const live = await c.get('scribeLive')?.();
+          return c.json({ storageKind: st?.kind ?? null, aiId: ai?.id ?? null, live });
         });
       }),
     };
@@ -74,6 +75,7 @@ describe('createDockApi', () => {
         docks: [portDock],
         entitlements: createStaticEntitlements({ enabled: ['station-ports'] }),
         storage: createMemoryStorage(),
+        scribeLive: () => Promise.resolve(true),
         resolveAiProvider: () =>
           Promise.resolve({
             id: 'mock',
@@ -96,6 +98,6 @@ describe('createDockApi', () => {
 
     const res = await app.request('/api/d/station-ports/check');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ storageKind: 'memory', aiId: 'mock' });
+    expect(await res.json()).toEqual({ storageKind: 'memory', aiId: 'mock', live: true });
   });
 });

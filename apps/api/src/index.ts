@@ -7,7 +7,8 @@ import {
   type DockVariables,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
-import { createDb, type Tx } from '@clinic-os/db/client';
+import { createDb, withClinic, type Tx } from '@clinic-os/db/client';
+import { getScribeMode } from '@clinic-os/scribe/db';
 import {
   createClinicAuth,
   sessionMiddleware,
@@ -511,6 +512,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     storage: DockVariables['storage'],
     resolveAiProvider: DockVariables['resolveAiProvider'],
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
+    scribeLive?: DockVariables['scribeLive'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
     // `sub.fetch` runs on its own, so it needs its own error boundary (T-080).
@@ -529,6 +531,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ...(storage !== undefined ? { storage } : {}),
         ...(resolveAiProvider ? { resolveAiProvider } : {}),
         ...(clinicDb ? { clinicDb } : {}),
+        ...(scribeLive ? { scribeLive } : {}),
       }),
     );
     return sub;
@@ -566,6 +569,12 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ),
       );
     }
+    // Same rule as the consult screen, on this request's control connection (T-112).
+    const scribeLive = clinic
+      ? async () =>
+          (await withClinic(dbs.control.db, clinic, (tx) => getScribeMode(tx, clinic.clinicId)))
+            .mode === 'ambient'
+      : undefined;
     return forward(
       dockApp(
         clinic,
@@ -574,6 +583,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         storage,
         resolveAiProvider,
         dbs.clinicDb,
+        scribeLive,
       ),
     );
   });

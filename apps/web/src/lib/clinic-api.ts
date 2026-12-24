@@ -1,4 +1,4 @@
-import type { Allergy, DoctorProfile, Role, RxDraft, Sex } from '@clinic-os/schemas';
+import type { Allergy, DoctorProfile, Role, RxApprover, RxDraft, Sex } from '@clinic-os/schemas';
 import type { LetterheadConfig } from '@clinic-os/station/auth';
 
 export interface PatientSummary {
@@ -245,6 +245,17 @@ export async function deleteOrErasePatient(id: string): Promise<'deleted' | 'era
   const body = await readJson<{ ok: boolean; error?: string; mode?: 'deleted' | 'erased' }>(res);
   assertOk(res, body, 'Could not remove patient data');
   return body.mode ?? 'erased';
+}
+
+/** The approving doctor's details for a reprint; rejects with a clear message if there are none. */
+export async function fetchRxApprover(prescriptionId: string): Promise<RxApprover> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/approver`, {
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; approver?: RxApprover }>(res);
+  assertOk(res, body, 'Could not load the prescribing doctor');
+  if (!body.approver) throw new Error('Could not load the prescribing doctor');
+  return body.approver;
 }
 
 export async function fetchSettings(): Promise<SettingsResponseDto> {

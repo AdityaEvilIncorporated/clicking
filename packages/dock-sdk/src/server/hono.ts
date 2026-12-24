@@ -64,6 +64,11 @@ export interface DockVariables {
   storage?: DockObjectStorage | null;
   /** Lazy station resolver for the active AI scribe provider (IntegrationRegistry / env). */
   resolveAiProvider?: () => Promise<DockAiProvider>;
+  /**
+   * Is the ambient scribe live for the current clinic (control plane, T-021 gate)? Rejects when it
+   * can't be read. Absent or rejected = refuse the audio (T-112).
+   */
+  scribeLive?: () => Promise<boolean>;
 }
 
 /** What clinicTx needs from the per-clinic DB router (ClinicDbRouter satisfies it). */

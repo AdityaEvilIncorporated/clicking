@@ -15,6 +15,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
   test('patient directory, longitudinal profile, queue check-in, letterhead save, signature upload, and audit viewer', async ({
     page,
   }, testInfo) => {
+    let approverKnown = false;
     const externalCdnRequests: string[] = [];
     page.on('request', (req) => {
       const url = req.url();
@@ -260,6 +261,26 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
         return;
       }
 
+      if (path.endsWith('/approver') && method === 'GET') {
+        await route.fulfill(
+          approverKnown
+            ? {
+                status: 200,
+                json: {
+                  ok: true,
+                  approver: {
+                    name: 'Dr. Saved Approver',
+                    qualifications: ['MBBS'],
+                    council: 'Test Medical Council',
+                    registration_number: 'TEST-77001',
+                  },
+                },
+              }
+            : { status: 409, json: { ok: false, error: 'The prescribing doctor has no details' } },
+        );
+        return;
+      }
+
       if (path === `/api/patients/${PATIENT_A_ID}/export` && method === 'GET') {
         await route.fulfill({
           status: 200,
@@ -419,6 +440,19 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     // 1-click Add to Queue
     await page.getByRole('button', { name: 'Add to Queue' }).first().click();
     await expect(page.getByText('Token #14 added to queue')).toBeVisible();
+
+    // Reprint carries the saved approver, and refuses when there is none (T-088)
+    await page.evaluate(() => {
+      window.print = () => undefined;
+    });
+    await page.getByRole('button', { name: 'Reprint' }).click();
+    await expect(page.getByText('The prescribing doctor has no details')).toBeVisible();
+    await expect(page.getByTestId('reprint-approver')).toHaveCount(0);
+    approverKnown = true;
+    await page.getByRole('button', { name: 'Reprint' }).click();
+    await expect(page.getByTestId('reprint-approver')).toHaveText(
+      'Dr. Saved Approver, MBBS · Test Medical Council · Reg. No. TEST-77001',
+    );
 
     // 2. Settings: Letterhead Calibrator + Save + Signature Upload + Staff Invite + Audit Log
     await page.goto('/settings');

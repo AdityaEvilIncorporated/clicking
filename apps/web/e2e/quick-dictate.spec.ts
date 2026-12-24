@@ -253,6 +253,12 @@ async function setupConsultRoutes(
           edit_diff: { had_ai_draft: false },
           approved_at: new Date().toISOString(),
           approved_by: 'doc-1',
+          approver: {
+            name: 'Dr. Saved Approver',
+            qualifications: ['MBBS'],
+            council: 'Test Medical Council',
+            registration_number: 'TEST-77001',
+          },
         },
         safety_alerts: [],
         handoff: {
