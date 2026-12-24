@@ -402,7 +402,7 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
             const schedule = parseScheduleSlots(med.frequency);
             const detailLine = formatMealAndDuration(med.instructions, med.duration, language);
             return (
-              <article key={`${idx}-${title}`} className="border-t border-soma-field/40 pt-3">
+              <article key={`${idx}-${title}`} className="border-t border-soma-row pt-3">
                 <h2 className="text-[20px] font-semibold">{`${idx + 1}. ${title}`}</h2>
                 {med.brand && med.generic_salt ? (
                   <p className="text-soma-sm text-soma-muted">{med.generic_salt}</p>
@@ -433,14 +433,14 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
           })}
 
           {card.rx.investigations.length > 0 ? (
-            <section className="border-t border-soma-field/40 pt-3">
+            <section className="border-t border-soma-row pt-3">
               <h2 className="text-soma-sm text-soma-muted">{t.testsHeading}</h2>
               <p>{card.rx.investigations.map((inv) => inv.name).join(', ')}</p>
             </section>
           ) : null}
 
           {card.rx.advice.length > 0 || card.rx.follow_up ? (
-            <section className="border-t border-soma-field/40 pt-3">
+            <section className="border-t border-soma-row pt-3">
               <h2 className="text-soma-sm text-soma-muted">{t.adviceHeading}</h2>
               {card.rx.advice.length > 0 ? (
                 <p>{card.rx.advice.map((a) => a.text).join('. ')}</p>

@@ -28,7 +28,7 @@ export function PrivacyCardPage({ slug, initialLanguage = 'en' }: PrivacyCardPag
         <p className="text-soma-muted">{copy.subtitle}</p>
         <ul>
           {copy.points.map((point) => (
-            <li key={point.id} className="border-t border-soma-field/40 py-3">
+            <li key={point.id} className="border-t border-soma-row py-3">
               {point.text}
             </li>
           ))}

@@ -209,7 +209,7 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
                 {nextTokens.map((item) => (
                   <li
                     key={item.token}
-                    className="flex items-center justify-between gap-4 border-t border-soma-field/40 py-3"
+                    className="flex items-center justify-between gap-4 border-t border-soma-row py-3"
                   >
                     <span className="font-soma-head text-[52px] font-bold leading-none">
                       {item.token}
