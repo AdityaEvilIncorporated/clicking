@@ -9,7 +9,7 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
-import type { Allergy } from '@clinic-os/schemas';
+import { AskedConsentSchema, type Allergy } from '@clinic-os/schemas';
 import {
   createSseResponse,
   notifyClinic,
@@ -20,6 +20,7 @@ import {
 import type { Context } from 'hono';
 import { manifest, settings } from '../manifest';
 import { keepAllergyDetails } from './allergies';
+import { agrees, latestAnswer, type LatestAnswers } from './consent';
 import {
   CallNextInputSchema,
   CheckInInputSchema,
@@ -53,9 +54,7 @@ interface PatientSearchRow {
   age_years: number | null;
   sex: 'male' | 'female' | 'other' | null;
   allergies: unknown;
-  ambient_consent_granted: boolean | null;
-  whatsapp_consent_granted: boolean | null;
-  consent_language: 'en' | 'hi' | null;
+  consents: LatestAnswers;
 }
 
 interface QueueRow {
@@ -146,20 +145,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  p.allergies,
                  chk.fee_status,
                  chk.fee_amount_paise,
-                 coalesce(
-                   (SELECT c1.granted FROM consents c1
-                     WHERE c1.patient_id = e.patient_id AND c1.purpose = 'ambient_recording'
-                     ORDER BY c1.recorded_at DESC LIMIT 1),
-                   chk.consent_ambient,
-                   false
-                 ) AS consent_ambient,
-                 coalesce(
-                   (SELECT c2.granted FROM consents c2
-                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                     ORDER BY c2.recorded_at DESC LIMIT 1),
-                   chk.consent_whatsapp,
-                   false
-                 ) AS consent_whatsapp,
+                 coalesce(${agrees('ambient_recording', sql`e.patient_id`)}, false) AS consent_ambient,
+                 coalesce(${agrees('whatsapp_rx', sql`e.patient_id`)}, false) AS consent_whatsapp,
                  chk.consent_language
             FROM encounters e
             JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
@@ -195,9 +182,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  coalesce(pt.status, 'ready') AS tray_status,
                  pt.printed_at::text AS printed_at,
                  pt.whatsapp_sent_at::text AS whatsapp_sent_at,
-                 (SELECT c2.granted FROM consents c2
-                   WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
+                 ${agrees('whatsapp_rx', sql`e.patient_id`)} AS whatsapp_consent_granted,
                  pr.structured_rx
             FROM prescriptions pr
             JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
@@ -286,15 +271,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  p.age_years,
                  p.sex,
                  p.allergies,
-                 (SELECT c1.granted FROM consents c1
-                   WHERE c1.patient_id = p.id AND c1.purpose = 'ambient_recording'
-                   ORDER BY c1.recorded_at DESC LIMIT 1) AS ambient_consent_granted,
-                 (SELECT c2.granted FROM consents c2
-                   WHERE c2.patient_id = p.id AND c2.purpose = 'whatsapp_rx'
-                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
-                 (SELECT c3.language FROM consents c3
-                   WHERE c3.patient_id = p.id AND c3.purpose = 'ambient_recording'
-                   ORDER BY c3.recorded_at DESC LIMIT 1) AS consent_language
+                 jsonb_build_object(
+                   'ambient_recording', ${latestAnswer('ambient_recording', sql`p.id`)},
+                   'whatsapp_rx', ${latestAnswer('whatsapp_rx', sql`p.id`)}
+                 ) AS consents
             FROM app.search_patients(${q}) hit
             JOIN patients p ON p.id = hit.patient_id
            ORDER BY hit.rank
@@ -317,7 +297,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               FROM consents
              WHERE patient_id = ${patientId}::uuid
                AND purpose = 'ambient_recording'
-             ORDER BY recorded_at DESC
+             ORDER BY recorded_at DESC, granted ASC
              LIMIT 1
           `,
         ),
@@ -414,7 +394,11 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
                  FOR UPDATE
             `);
-            const allergies = keepAllergyDetails(onRecord?.allergies ?? [], input.allergies);
+            const allergies = keepAllergyDetails(
+              onRecord?.allergies ?? [],
+              input.allergies,
+              input.allergies_shown ?? [],
+            );
             await tx.execute(sql`
               UPDATE patients
                  SET allergies = ${JSON.stringify(allergies)}::text::jsonb
@@ -424,31 +408,23 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
           if (!patientId) return null;
 
-          // Record DPDP consent rows (append-only).
-          await tx.execute(sql`
-            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${patientId}::uuid,
-              'ambient_recording',
-              ${input.consent.ambient_recording},
-              ${input.consent.notice_version},
-              ${input.consent.language},
-              ${ctx.userId}::uuid
-            )
-          `);
-          await tx.execute(sql`
-            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${patientId}::uuid,
-              'whatsapp_rx',
-              ${input.consent.whatsapp_rx},
-              ${input.consent.notice_version},
-              ${input.consent.language},
-              ${ctx.userId}::uuid
-            )
-          `);
+          // One new row for each question the patient answered now. No answer writes nothing (T-093).
+          for (const purpose of AskedConsentSchema.options) {
+            const granted = input.consent[purpose];
+            if (granted === null) continue;
+            await tx.execute(sql`
+              INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+              VALUES (
+                ${ctx.clinicId}::uuid,
+                ${patientId}::uuid,
+                ${purpose},
+                ${granted},
+                ${input.consent.notice_version},
+                ${input.consent.language},
+                ${ctx.userId}::uuid
+              )
+            `);
+          }
 
           const vitals = input.vitals ?? {};
           const doctorId = input.doctor_id ?? null;
@@ -494,8 +470,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${patientId}::uuid,
               ${outcome.fee_status ?? 'due'},
               ${outcome.fee_amount_paise},
-              ${input.consent.ambient_recording},
-              ${input.consent.whatsapp_rx},
+              ${input.consent.ambient_recording === true},
+              ${input.consent.whatsapp_rx === true},
               ${input.consent.language},
               ${input.consent.notice_version},
               ${ctx.userId}::uuid
@@ -822,9 +798,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                    pr.encounter_id,
                    e.patient_id,
                    p.phone AS patient_phone,
-                   (SELECT c2.granted FROM consents c2
-                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                     ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_granted
+                   ${agrees('whatsapp_rx', sql`e.patient_id`)} AS whatsapp_granted
               FROM prescriptions pr
               JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
               JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id

@@ -32,9 +32,7 @@ const PATIENT = {
   weight_kg: 70,
   abha_number: null,
   allergies: [] as string[],
-  ambient_consent_granted: true,
-  whatsapp_consent_granted: true,
-  consent_language: 'en' as const,
+  consents: { ambient_recording: null, whatsapp_rx: null },
 };
 
 const EMPTY_RX = {
@@ -447,8 +445,10 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.keyboard.press('n');
     await page.getByLabel('Phone or name').fill('9820194821');
     await page.getByRole('radio', { name: 'Test, 42M' }).click();
-    await page.getByRole('checkbox', { name: /Voice scribe consent/ }).check();
-    await page.getByRole('checkbox', { name: /on WhatsApp/ }).check();
+    for (const name of [/Voice scribe consent/, /on WhatsApp/]) {
+      const question = page.getByRole('radiogroup', { name });
+      await question.getByRole('radio', { name: 'Agrees' }).click();
+    }
     await page.getByRole('button', { name: 'Give token' }).click();
 
     await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Aarav Mehta, 42M');

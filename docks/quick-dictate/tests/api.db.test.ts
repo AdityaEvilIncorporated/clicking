@@ -8,7 +8,7 @@ import {
   type World,
 } from '@clinic-os/db/testing';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
-import type { Role } from '@clinic-os/schemas';
+import { CONSENT_NOTICE_VERSION, type Role } from '@clinic-os/schemas';
 import { createDockApi } from '@clinic-os/station/server';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -56,9 +56,13 @@ const dictate = (app: Hono<DockEnv>, encounterId: string) =>
     },
     { AI_MODE: 'mock' },
   );
-const recordConsent = (granted: boolean, purpose = 'ambient_recording') =>
+const recordConsent = (
+  granted: boolean,
+  purpose = 'ambient_recording',
+  version = CONSENT_NOTICE_VERSION,
+) =>
   s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (${w.a.clinicId}, ${w.a.patientId}, ${purpose}, ${granted}, '2026-12-v1', 'en', ${w.a.ownerId})`;
+            VALUES (${w.a.clinicId}, ${w.a.patientId}, ${purpose}, ${granted}, ${version}, 'en', ${w.a.ownerId})`;
 const clipCount = async () =>
   (
     await s.patient`SELECT count(*)::int AS n FROM dk_quick_dictate_clips WHERE clinic_id = ${w.a.clinicId}`
@@ -115,6 +119,9 @@ describe('quick-dictate consent over the real database', () => {
     );
     expect(repeat.status).not.toBe(403);
 
+    // An agreement to an older notice doesn't count: the patient has to be asked again (T-093).
+    await recordConsent(true, 'ambient_recording', '2025-01-v1');
+    expect((await dictate(as(w.a), w.a.encounterId)).status).toBe(403);
     await recordConsent(true);
     expect((await dictate(as(w.a), w.a.encounterId)).status).toBe(200);
   });

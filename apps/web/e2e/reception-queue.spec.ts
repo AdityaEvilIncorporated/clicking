@@ -8,6 +8,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
 
+/** An answer on file, as the front desk search returns it. */
+const agreed = {
+  granted: true,
+  notice_version: '2026-12-v1',
+  language: 'en',
+  recorded_at: '2026-12-10T05:00:00+00:00',
+};
+
 test.describe('Reception Front Desk (a3 / reception-queue)', () => {
   test('route is locked and chunk not downloaded when dock is off', async ({ page }) => {
     const requested: string[] = [];
@@ -38,9 +46,7 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
       age_years: 62,
       sex: 'male',
       allergies: [],
-      ambient_consent_granted: true,
-      whatsapp_consent_granted: true,
-      consent_language: 'en',
+      consents: { ambient_recording: agreed, whatsapp_rx: null },
     };
     const patientB = {
       id: '00000000-0000-4000-8000-00000000p002',
@@ -49,9 +55,7 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
       age_years: 58,
       sex: 'female',
       allergies: [],
-      ambient_consent_granted: true,
-      whatsapp_consent_granted: true,
-      consent_language: 'en',
+      consents: { ambient_recording: agreed, whatsapp_rx: null },
     };
 
     const inCabin: Record<string, unknown>[] = [];
@@ -131,7 +135,7 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
         const payload = route.request().postDataJSON() as {
           patient_id?: string;
           fee_status: string;
-          consent: { ambient_recording: boolean };
+          consent: { ambient_recording: boolean | null };
         };
         const p = payload.patient_id === patientB.id ? patientB : patientA;
         const encId = `00000000-0000-4000-8000-00000000e0${nextToken}`;
@@ -218,8 +222,9 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
 
     // Pick returning family member + toggle Cash + Issue Token.
     await page.getByRole('radio', { name: 'Test, 58F' }).click();
-    // Consent starts empty, even for a patient who agreed before.
-    await expect(page.getByRole('checkbox', { name: /Voice scribe consent/ })).not.toBeChecked();
+    // The answer on file is shown, and nothing is chosen for the patient.
+    await expect(page.getByText('Agreed on 10 Dec 2026')).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Agrees', checked: true })).toHaveCount(0);
     await page.getByRole('radio', { name: 'Cash' }).click();
     await page.getByLabel('Cash received, ₹').fill('1000');
     await expect(page.getByText('Give back ₹500', { exact: true })).toBeVisible();
@@ -330,20 +335,18 @@ test.describe('Front desk check-in form', () => {
     age_years: 58,
     sex: 'female',
     allergies: [penicillin],
-    ambient_consent_granted: null,
-    whatsapp_consent_granted: null,
-    consent_language: 'en',
+    consents: { ambient_recording: agreed, whatsapp_rx: { ...agreed, granted: false } },
   };
 
   /** Opens the front desk with one known patient. Returns the check-ins it sends. */
-  async function open(page: Page, takesSplit = true) {
+  async function open(page: Page, takesSplit = true, found: object = patient) {
     const sent: Record<string, unknown>[] = [];
     await page.route('**/api/d/reception-queue/**', async (route) => {
       const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
       if (path === '/state') {
         return route.fulfill({ json: { ...stateWith([]), takes_split: takesSplit } });
       }
-      if (path === '/patients/search') return route.fulfill({ json: { patients: [patient] } });
+      if (path === '/patients/search') return route.fulfill({ json: { patients: [found] } });
       if (path === '/check-in') {
         sent.push(route.request().postDataJSON() as Record<string, unknown>);
         return route.fulfill({
@@ -423,6 +426,7 @@ test.describe('Front desk check-in form', () => {
       { substance: 'Penicillin', reaction: null, severity: null },
       { substance: 'Dust', reaction: null, severity: null },
     ]);
+    expect(sent[0]?.allergies_shown).toEqual(['Penicillin']);
   });
 
   test('typing another phone clears everything that came from the picked patient', async ({
@@ -432,15 +436,64 @@ test.describe('Front desk check-in form', () => {
     await pick(page);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Test Sunita Rao');
     await expect(page.getByLabel('Allergies')).toHaveValue('Penicillin');
-    const boxes = page.getByRole('checkbox');
-    await boxes.nth(0).check();
-    await boxes.nth(1).check();
+    const recording = page.getByRole('radiogroup', { name: /Voice scribe consent/ });
+    await recording.getByRole('radio', { name: 'Says no' }).click();
     await page.getByLabel('Phone or name').fill('9000000032');
     for (const label of ['Name', 'Age, sex', 'Allergies']) {
       await expect(page.getByLabel(label, { exact: true })).toHaveValue('');
     }
-    await expect(boxes.nth(0)).not.toBeChecked();
-    await expect(boxes.nth(1)).not.toBeChecked();
+    await expect(recording.getByRole('radio', { checked: true })).toHaveCount(0);
+    await expect(page.getByText('Agreed on 10 Dec 2026')).toHaveCount(0);
+  });
+
+  test('an answer on file stands until the patient changes it', async ({ page }) => {
+    const sent = await open(page);
+    await pick(page);
+    await expect(page.getByText('Agreed on 10 Dec 2026')).toBeVisible();
+    await expect(page.getByText('Said no on 10 Dec 2026')).toBeVisible();
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-01 given.')).toBeVisible();
+    expect(sent[0]?.consent).toMatchObject({ ambient_recording: null, whatsapp_rx: null });
+
+    // By keyboard, in Hindi, on a phone. A slip can be undone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await pick(page);
+    await page.getByRole('radio', { name: 'हिन्दी' }).click();
+    await expect(page.getByText('को सहमति दी')).toBeVisible();
+    const recording = page.getByRole('radiogroup', { name: /आवाज़ रिकॉर्डिंग सहमति/ });
+    await recording.getByRole('radio', { name: 'सहमत हैं' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(recording.getByRole('radio', { name: 'मना करते हैं' })).toBeChecked();
+    const whatsapp = page.getByRole('radiogroup', { name: /WhatsApp पर भेजें/ });
+    await whatsapp.getByRole('radio', { name: 'सहमत हैं' }).click();
+    await page.getByRole('button', { name: 'चुनाव हटाएँ' }).last().click();
+    await expect(whatsapp.getByRole('radio', { checked: true })).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+    if (process.env.SHOTS)
+      await page.screenshot({ fullPage: true, path: `${process.env.SHOTS}/checkin-phone-hi.png` });
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-02 given.')).toBeVisible();
+    expect(sent[1]?.consent).toMatchObject({
+      ambient_recording: false,
+      whatsapp_rx: null,
+      language: 'hi',
+    });
+  });
+
+  test('an agreement to an older notice is asked again', async ({ page }) => {
+    await open(page, true, {
+      ...patient,
+      consents: { ambient_recording: { ...agreed, notice_version: '2025-01-v1' } },
+    });
+    await pick(page);
+    await expect(
+      page.getByText('Agreed to an older notice on 10 Dec 2026. Ask again.'),
+    ).toBeVisible();
+    await expect(page.getByText(/recording stays disabled/)).toBeVisible();
+    if (process.env.SHOTS)
+      await page.screenshot({ fullPage: true, path: `${process.env.SHOTS}/checkin-desk.png` });
   });
 
   test('Split is not offered where it cannot be saved', async ({ page }) => {

@@ -1,6 +1,7 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk';
 import { createDockRouter, type DockVariables } from '@clinic-os/dock-sdk/server';
 import { asRole, buildWorld, openStack, refreshMirror, type World } from '@clinic-os/db/testing';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api } from '../api';
@@ -78,8 +79,7 @@ describe('reception confirms a QR check-in', () => {
     const id = await visitorSubmits(w.a.clinicId, { whatsapp: true, ambient: true });
     const res = await as(w.a).post(`/submissions/${id}/confirm`, {
       patientId: null,
-      consentWhatsapp: true,
-      consentAmbient: false,
+      consents: { whatsapp_rx: true, ambient_recording: null },
     });
     expect(res.status).toBe(201);
     const patientId = String(res.body.patientId);
@@ -127,8 +127,7 @@ describe('reception confirms a QR check-in', () => {
 
     const res = await as(w.a).post(`/submissions/${id}/confirm`, {
       patientId: w.a.patientId,
-      consentWhatsapp: false,
-      consentAmbient: false,
+      consents: { whatsapp_rx: null, ambient_recording: null },
     });
     expect(res.status).toBe(201);
     expect(res.body.patientId).toBe(w.a.patientId);
@@ -137,16 +136,46 @@ describe('reception confirms a QR check-in', () => {
     expect(await consentsOf(w.a.patientId)).toEqual(consentsBefore);
   });
 
+  it('shows where a returning patient stands and records a spoken no as a new row', async () => {
+    const [p] = await s.patient`SELECT phone FROM patients WHERE id = ${w.a.patientId}`;
+    const before = await consentsOf(w.a.patientId);
+    const visit = () => visitorSubmits(w.a.clinicId, { phone: String(p?.phone) });
+    const standing = async (id: string) => {
+      const res = await as(w.a).post(`/submissions/${id}/candidates`, {});
+      const all = res.body.candidates as { id: string; consents: Record<string, unknown> }[];
+      return all.find((c) => c.id === w.a.patientId)?.consents;
+    };
+    const first = await visit();
+    expect(await standing(first)).toEqual({
+      ambient_recording: {
+        granted: true,
+        notice_version: CONSENT_NOTICE_VERSION,
+        language: 'en',
+        recorded_at: expect.any(String) as string,
+      },
+      whatsapp_rx: null,
+    });
+    const res = await as(w.a).post(`/submissions/${first}/confirm`, {
+      patientId: w.a.patientId,
+      consents: { whatsapp_rx: null, ambient_recording: false },
+    });
+    expect(res.status).toBe(201);
+    expect(await consentsOf(w.a.patientId)).toEqual([
+      ...before,
+      { purpose: 'ambient_recording', granted: false, recorded_by: w.a.ownerId, language: 'hi' },
+    ]);
+    expect(await standing(await visit())).toMatchObject({ ambient_recording: { granted: false } });
+  });
+
   it('refuses a consent the visitor did not tick, and a second confirmation', async () => {
     const id = await visitorSubmits(w.a.clinicId, { whatsapp: true });
     const extra = await as(w.a).post(`/submissions/${id}/confirm`, {
       patientId: null,
-      consentWhatsapp: true,
-      consentAmbient: true,
+      consents: { whatsapp_rx: true, ambient_recording: true },
     });
     expect(extra).toEqual({ status: 400, body: { error: 'consent_not_requested' } });
 
-    const body = { patientId: null, consentWhatsapp: false, consentAmbient: false };
+    const body = { patientId: null, consents: { whatsapp_rx: null, ambient_recording: null } };
     const both = await Promise.all([
       as(w.a).post(`/submissions/${id}/confirm`, body),
       as(w.a).post(`/submissions/${id}/confirm`, body),
@@ -171,7 +200,7 @@ describe('reception confirms a QR check-in', () => {
   it("keeps clinic B's check-ins and patients out of clinic A's reach", async () => {
     const idB = await visitorSubmits(w.b.clinicId, { whatsapp: true });
     const idA = await visitorSubmits(w.a.clinicId);
-    const body = { patientId: null, consentWhatsapp: false, consentAmbient: false };
+    const body = { patientId: null, consents: { whatsapp_rx: null, ambient_recording: null } };
 
     const list = await as(w.a).get('/submissions');
     const ids = (list.body.submissions as { id: string }[]).map((x) => x.id);

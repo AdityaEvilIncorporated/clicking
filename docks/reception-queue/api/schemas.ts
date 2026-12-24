@@ -1,10 +1,13 @@
 import {
   AllergySchema,
+  CONSENT_NOTICE_VERSION,
+  consentStanding,
   LanguageSchema,
   PhoneSchema,
   SexSchema,
   UuidSchema,
   VitalsSchema,
+  type Consent,
 } from '@clinic-os/schemas';
 import { z } from 'zod';
 
@@ -22,11 +25,15 @@ export const FeeSplitSchema = z.strictObject({
 });
 export type FeeSplit = z.infer<typeof FeeSplitSchema>;
 
+/**
+ * What the patient answered at this check-in. null or left out: they were not asked, or did not
+ * answer. That writes nothing, so what they said before stands (T-093).
+ */
 export const ConsentInputSchema = z.strictObject({
-  ambient_recording: z.boolean(),
-  whatsapp_rx: z.boolean().default(false),
+  ambient_recording: z.boolean().nullable().default(null),
+  whatsapp_rx: z.boolean().nullable().default(null),
   language: LanguageSchema.default('en'),
-  notice_version: z.string().trim().min(1).max(40).default('2026-12-v1'),
+  notice_version: z.string().trim().min(1).max(40).default(CONSENT_NOTICE_VERSION),
 });
 
 export const NewPatientInputSchema = z.strictObject({
@@ -47,6 +54,8 @@ export const CheckInInputSchema = z
     vitals: VitalsSchema.optional(),
     /** A returning patient's whole list, sent only when it was changed. See keepAllergyDetails. */
     allergies: z.array(AllergySchema).optional(),
+    /** The names the form showed when the patient was picked. Only these can be removed. */
+    allergies_shown: z.array(z.string()).max(100).optional(),
     fee_status: CheckInPaymentSchema.default('due'),
     fee_amount_paise: z.number().int().min(0).max(5_000_000).default(50_000),
     fee_split: FeeSplitSchema.optional(),
@@ -105,10 +114,10 @@ export function formatTokenLabel(tokenNumber: number, prefix = 'A'): string {
 
 /**
  * Deterministic DPDP gate (D-004): a consultation may record audio only when the latest
- * `ambient_recording` consent row for the patient has `granted = true`.
+ * `ambient_recording` consent row for the patient is an agreement to the notice in use.
  */
 export function isRecordingConsentGranted(
-  latestConsent: { granted: boolean } | null | undefined,
+  latestConsent: Pick<Consent, 'granted' | 'notice_version'> | null | undefined,
 ): boolean {
-  return latestConsent?.granted === true;
+  return consentStanding(latestConsent) === 'agreed';
 }

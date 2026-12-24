@@ -1,3 +1,4 @@
+import type { AskedConsent } from '@clinic-os/schemas';
 import { z } from 'zod';
 
 /**
@@ -38,13 +39,16 @@ export const CHECKIN_NUMBER_PREFIX = 'Q';
 
 /**
  * Reception's decision on an unverified check-in. `patientId` matches an existing patient; null
- * creates a new one from what the visitor typed. A consent flag means "confirmed with the patient"
- * and is only accepted for a box the visitor ticked.
+ * creates a new one from what the visitor typed. `consents` holds what the patient told reception:
+ * true is only accepted for a box they ticked on the phone, false is a no said out loud, and null is
+ * no answer, which writes nothing (T-093).
  */
 export const ConfirmSubmissionInputSchema = z.strictObject({
   patientId: z.uuid().nullable(),
-  consentWhatsapp: z.boolean(),
-  consentAmbient: z.boolean(),
+  consents: z.strictObject({
+    whatsapp_rx: z.boolean().nullable(),
+    ambient_recording: z.boolean().nullable(),
+  } satisfies Record<AskedConsent, z.ZodType>),
 });
 
 /** Name search for matching a visitor to a patient. Empty means same-phone matches only. */

@@ -1,9 +1,10 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { CONSENT_NOTICES, consentStanding } from '@clinic-os/schemas';
 import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
 import type { CheckInReply, CheckInRequest } from './api-client';
+import { ConsentQuestion } from './ConsentQuestion';
 import { MAX_FEE_INR, cashCheck, parseRupees, rupees, splitCheck } from './payment';
 import {
-  CONSENT_NOTICES,
   allergyNames,
   formatAgeSex,
   parseAgeSex,
@@ -71,15 +72,15 @@ export function NewTokenForm({
   const [splitUpi, setSplitUpi] = useState('');
   const [someoneNew, setSomeoneNew] = useState(false);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
-  // Consent always starts empty, also for a patient who agreed before.
-  const [ambient, setAmbient] = useState(false);
-  const [whatsapp, setWhatsapp] = useState(false);
+  // Always starts unanswered. Left so, nothing is saved and what the patient said before stands.
+  const [ambient, setAmbient] = useState<boolean | null>(null);
+  const [whatsapp, setWhatsapp] = useState<boolean | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const request = useRef<{ who: string; id: string } | null>(null);
 
   const clearConsent = () => {
-    setAmbient(false);
-    setWhatsapp(false);
+    setAmbient(null);
+    setWhatsapp(null);
   };
 
   /** Empties everything that came from, or was agreed by, the person chosen before. */
@@ -97,7 +98,8 @@ export function NewTokenForm({
     setAgeSexRaw(formatAgeSex(patient.age_years, patient.sex));
     setAllergyText(allergyNames(patient.allergies));
     clearConsent();
-    if (patient.consent_language) setLanguage(patient.consent_language);
+    const asked = patient.consents?.ambient_recording ?? patient.consents?.whatsapp_rx;
+    if (asked) setLanguage(asked.language);
     setFormError(null);
     onSelectFamilyMember(patient);
   };
@@ -108,7 +110,8 @@ export function NewTokenForm({
     onAddNewMember();
   };
 
-  const notice = CONSENT_NOTICES[language];
+  const said = selectedPatient?.consents;
+  const mayRecord = ambient ?? consentStanding(said?.ambient_recording) === 'agreed';
   const feeValue = feeText ?? String(defaultFeeInr);
   const fee = parseRupees(feeValue);
   const cash = method === 'cash' && fee !== null ? cashCheck(fee, received) : { back: 0, short: 0 };
@@ -175,7 +178,9 @@ export function NewTokenForm({
               allergies,
             },
           }),
-      ...(selectedPatient && allergiesChanged ? { allergies } : {}),
+      ...(selectedPatient && allergiesChanged
+        ? { allergies, allergies_shown: onRecord.map((a) => a.substance) }
+        : {}),
       ...(vitals ? { vitals } : {}),
       doctor_id: doctorId || doctors[0]?.id || null,
       fee_status: method,
@@ -404,44 +409,23 @@ export function NewTokenForm({
           onChange={setLanguage}
           className="flex items-center gap-4"
         />
-        {(
-          [
-            [
-              ambient,
-              setAmbient,
-              notice.ambientLabel,
-              selectedPatient?.ambient_consent_granted,
-              'recording',
-            ],
-            [
-              whatsapp,
-              setWhatsapp,
-              notice.whatsappLabel,
-              selectedPatient?.whatsapp_consent_granted,
-              'WhatsApp',
-            ],
-          ] as const
-        ).map(([checked, set, label, before, what]) => (
-          <div key={what}>
-            <label className="flex min-h-[44px] items-center gap-2.5 md:min-h-[34px]">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(e) => set(e.target.checked)}
-                className="size-[19px] shrink-0 accent-soma-pen"
-              />
-              <span lang={language}>{label}</span>
-            </label>
-            {before && !checked && (
-              <p className="pl-[29px] text-soma-sm text-soma-muted">
-                Agreed to {what} before. Ask again: left empty, it is saved as no.
-              </p>
-            )}
-          </div>
-        ))}
-        {!ambient && (
+        <ConsentQuestion
+          purpose="ambient_recording"
+          language={language}
+          before={said?.ambient_recording}
+          answer={ambient}
+          onAnswer={setAmbient}
+        />
+        <ConsentQuestion
+          purpose="whatsapp_rx"
+          language={language}
+          before={said?.whatsapp_rx}
+          answer={whatsapp}
+          onAnswer={setWhatsapp}
+        />
+        {!mayRecord && (
           <p lang={language} className="text-soma-sm text-soma-muted">
-            {notice.retentionNote}
+            {CONSENT_NOTICES[language].without_recording}
           </p>
         )}
 
