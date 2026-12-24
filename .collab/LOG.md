@@ -196,3 +196,7 @@
 2026-12-24 21:45 IST | CC | T-137 | only real feature switches in admin; control 0030, which goes in before the API
 2026-12-24 21:45 IST | HQ | #137 | /consult opens the doctor's own patient
 2026-12-24 21:50 IST | CC | T-135 | one frame and menu for every clinic page, clean front desk, vitals in the queue row; pictures compared with the approved design by HQ
+2026-12-24 22:12 IST | CC | T-134 | one shape for vitals, PDF stored on approval, patient link from PUBLIC_ORIGIN; reviewed line by line by HQ
+2026-12-24 22:12 IST | CC | T-126 | invitation emails, limits in the database, "Your name"; control 0025 goes in before the API
+2026-12-25 01:55 IST | CC | T-132 | autopay set-up list and one click; control 0028 goes in before the API; never tried with Cashfree
+2026-12-25 02:00 IST | HQ | T-059, T-077, T-139 | written; order for the first two clinics
