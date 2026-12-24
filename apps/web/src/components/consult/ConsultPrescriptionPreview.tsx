@@ -1,4 +1,11 @@
-import type { Duration, Frequency, RxDraft, RxDraftDrug, Sex } from '@clinic-os/schemas';
+import type {
+  Duration,
+  Frequency,
+  RxDraft,
+  RxDraftDrug,
+  RxSafetyOverride,
+  Sex,
+} from '@clinic-os/schemas';
 import { cn, loadDevanagariFont } from '@clinic-os/ui';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
@@ -177,6 +184,24 @@ function renderMedLine(
   }
 
   return { text: parts.join(' · '), isPending };
+}
+
+const OVERRIDE_LABELS: Readonly<Record<string, string>> = {
+  ALLERGY: 'Allergy',
+  MAX_DAILY_DOSE: 'Max daily dose',
+  DUPLICATE_SALT: 'Duplicate salt',
+};
+
+/** e.g. "Allergy warning (penicillin) overridden for Augmentin 625: tolerated before". */
+function describeOverride(o: RxSafetyOverride, rx: RxDraft): string {
+  const label = OVERRIDE_LABELS[o.code] ?? 'Safety';
+  const meds = o.indexes
+    .map((i) => rx.medications[i]?.brand ?? rx.medications[i]?.generic_salt)
+    .filter(Boolean)
+    .join(', ');
+  return `${label} warning${o.subject ? ` (${o.subject})` : ''} overridden${
+    meds ? ` for ${meds}` : ''
+  }: ${o.reason}`;
 }
 
 export function ConsultPrescriptionPreview({
@@ -486,6 +511,15 @@ export function ConsultPrescriptionPreview({
                       </li>
                     ))}
                   </ul>
+                  {(item.safety_overrides ?? []).map((o, i) => (
+                    <p
+                      key={`${item.id}-override-${i}`}
+                      data-rx-override={o.code}
+                      className="font-body text-body-sm text-light-on-surface-variant"
+                    >
+                      {describeOverride(o, item.structured_rx)}
+                    </p>
+                  ))}
                 </div>
               );
             })

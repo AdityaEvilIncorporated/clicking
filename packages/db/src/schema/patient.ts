@@ -9,6 +9,8 @@ import {
   PrescriptionStatusSchema,
   RoleSchema,
   SexSchema,
+  type RxApprover,
+  type RxSafetyOverride,
 } from '@clinic-os/schemas';
 import { sql } from 'drizzle-orm';
 import {
@@ -120,6 +122,10 @@ export const prescriptions = pgTable('prescriptions', {
   edit_diff: jsonb('edit_diff'),
   approved_at: tz('approved_at'),
   approved_by: uuid('approved_by'),
+  /** The approving doctor's details at approval (0020); null on older approved rows. */
+  approver: jsonb('approver').$type<RxApprover>(),
+  /** Overridden safety warnings with the doctor's typed reasons (0020). */
+  safety_overrides: jsonb('safety_overrides').$type<RxSafetyOverride[]>(),
   created_at: createdAt(),
 });
 

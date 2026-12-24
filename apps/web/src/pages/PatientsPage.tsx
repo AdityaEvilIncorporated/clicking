@@ -1,5 +1,5 @@
 import { DockProvider, DockSlot } from '@clinic-os/dock-sdk/react';
-import type { Duration, Sex } from '@clinic-os/schemas';
+import type { Duration, RxApprover, Sex } from '@clinic-os/schemas';
 import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
 import {
   Activity,
@@ -24,6 +24,7 @@ import {
   fetchEnabledDocks,
   fetchPatientDetail,
   fetchPatients,
+  fetchRxApprover,
   type PatientDetailDto,
   type PatientSummary,
 } from '../lib/clinic-api';
@@ -153,6 +154,7 @@ export function PatientsPage({
   const [dpdpOpen, setDpdpOpen] = useState(false);
   const [confirmErase, setConfirmErase] = useState(false);
   const [reprintRxId, setReprintRxId] = useState<string | null>(null);
+  const [reprintApprover, setReprintApprover] = useState<RxApprover | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -160,6 +162,19 @@ export function PatientsPage({
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3200);
+  };
+
+  // A reprint always carries the details of the doctor who approved it, or doesn't print.
+  const handleReprint = async (rxId: string) => {
+    try {
+      const approver = await fetchRxApprover(rxId);
+      setReprintApprover(approver);
+      setReprintRxId(rxId);
+      if (typeof window !== 'undefined') setTimeout(() => window.print(), 50);
+    } catch (err) {
+      setReprintRxId(null);
+      showToast(err instanceof Error ? err.message : 'Could not reprint this prescription');
+    }
   };
 
   useEffect(() => {
@@ -781,11 +796,7 @@ export function PatientsPage({
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                setReprintRxId(rx.id);
-                                if (typeof window !== 'undefined')
-                                  setTimeout(() => window.print(), 50);
-                              }}
+                              onClick={() => void handleReprint(rx.id)}
                               className="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center gap-1"
                             >
                               <Printer className="w-3.5 h-3.5" aria-hidden="true" />
@@ -805,7 +816,7 @@ export function PatientsPage({
                   props={{ patientId: detail.patient.id }}
                 />
 
-                {reprintRx ? (
+                {reprintRx && reprintApprover ? (
                   <div className="hidden print:block border-t border-light-outline-variant pt-gutter-md">
                     <h4 className="font-title text-title-md">Prescription Reprint</h4>
                     <p className="text-body-sm">
@@ -819,6 +830,10 @@ export function PatientsPage({
                         </li>
                       ))}
                     </ul>
+                    <p className="mt-2 text-body-sm" data-testid="reprint-approver">
+                      {reprintApprover.name}, {reprintApprover.qualifications.join(', ')} ·{' '}
+                      {reprintApprover.council} · Reg. No. {reprintApprover.registration_number}
+                    </p>
                   </div>
                 ) : null}
               </>

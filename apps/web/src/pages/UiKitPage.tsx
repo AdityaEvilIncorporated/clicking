@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ClinicChrome } from '../components/ClinicChrome';
 import {
   AdminKpiSkeleton,
   AppBootLoader,
@@ -14,6 +15,23 @@ import {
   QueueSkeleton,
   ScribeRecordingBar,
   TableSkeleton,
+  Area,
+  Choice,
+  Dialog,
+  Field,
+  FilledButton,
+  LongList,
+  MessageLine,
+  OfflineMessage,
+  OnOff,
+  OpeningSoma,
+  RecordingBars,
+  RecordingTimer,
+  SelectField,
+  SkeletonRows,
+  Table,
+  Tabs,
+  WordAction,
   colors,
   loadDevanagariFont,
   type ApproveButtonState,
@@ -66,6 +84,196 @@ const LOCKED_SWATCHES = [
   { name: 'safety-red', hex: colors['safety-red'] },
   { name: 'light-background', hex: colors['light-background'] },
 ] as const;
+
+const SOMA_WAITING = Array.from({ length: 300 }, (_, i) => ({
+  token: `A-${i + 1}`,
+  name: `Test Person ${i + 1}`,
+}));
+
+const SOMA_BILLS = [
+  { id: 'b1', name: 'Test Person A', paid: '₹500', due: '₹0' },
+  { id: 'b2', name: 'Test Person B', paid: '₹200', due: '₹300' },
+];
+
+const somaRow = (row: (typeof SOMA_WAITING)[number]) => (
+  <>
+    <strong className="w-14 text-soma-lg font-semibold">{row.token}</strong>
+    <span>{row.name}</span>
+  </>
+);
+
+const somaRowKey = (row: (typeof SOMA_WAITING)[number]) => row.token;
+
+function SomaRecordingDemo() {
+  const [paused, setPaused] = useState(false);
+  const clock = useRef({ total: 0, since: Date.now() });
+  const elapsed = useCallback(
+    () => clock.current.total + (paused ? 0 : Date.now() - clock.current.since),
+    [paused],
+  );
+  // Stands in for the microphone: the real screen passes the measured level.
+  const level = useCallback(() => 0.2 + 0.8 * Math.abs(Math.sin(Date.now() / 230)), []);
+  const toggle = () => {
+    if (paused) clock.current.since = Date.now();
+    else clock.current.total += Date.now() - clock.current.since;
+    setPaused(!paused);
+  };
+  return (
+    <div className="flex items-center gap-5" data-testid="soma-recording">
+      <span className="font-semibold">{paused ? 'Paused' : 'Listening'}</span>
+      <RecordingTimer getElapsedMs={elapsed} />
+      <RecordingBars getLevel={level} paused={paused} className="flex-1" />
+      <WordAction onClick={toggle}>{paused ? 'Carry on' : 'Pause'}</WordAction>
+    </div>
+  );
+}
+
+/** Keeps the queue to itself, so calling a patient redraws the list and nothing else. */
+function SomaQueueDemo() {
+  const [waiting, setWaiting] = useState(SOMA_WAITING);
+  return (
+    <>
+      <WordAction onClick={() => setWaiting((rows) => rows.slice(1))}>Call next</WordAction>
+      <LongList
+        label="Waiting patients"
+        items={waiting}
+        itemKey={somaRowKey}
+        renderItem={somaRow}
+      />
+    </>
+  );
+}
+
+/** The Soma look (docs/DESIGN.md). Screens move to these one task at a time. */
+function SomaKit() {
+  const [pay, setPay] = useState<'cash' | 'upi' | 'later' | null>(null);
+  const [tab, setTab] = useState<'waiting' | 'print'>('waiting');
+  const [tv, setTv] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setBusy(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+
+  return (
+    <section
+      aria-labelledby="soma-kit"
+      data-testid="soma-kit"
+      className="bg-white font-soma text-soma-md text-soma-ink"
+    >
+      <h2 id="soma-kit" className="p-5 font-soma-head text-soma-title">
+        Soma look
+      </h2>
+
+      <div className="flex flex-wrap items-stretch">
+        <Area tone="side" className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
+          <h3 className="text-soma-h2">Fields and choices</h3>
+          <Field label="Patient phone" placeholder="10 digits" />
+          <Field label="Age in years" error="Age is missing" />
+          <SelectField label="Visit type">
+            <option>New visit</option>
+            <option>Follow-up</option>
+          </SelectField>
+          <Choice
+            label="Pay by"
+            value={pay}
+            onChange={setPay}
+            options={[
+              { value: 'cash', label: 'Cash' },
+              { value: 'upi', label: 'UPI' },
+              { value: 'later', label: 'Later' },
+            ]}
+          />
+          <OnOff label="Show TV board" checked={tv} onChange={setTv} />
+          <Area tone="band" className="flex items-center justify-between gap-4">
+            <span className="text-soma-lg">Fee ₹500</span>
+            <FilledButton busy={busy} busyLabel="Printing" onClick={() => setBusy(true)}>
+              Give token
+            </FilledButton>
+          </Area>
+          <WordAction className="self-start" onClick={() => setAsking(true)}>
+            Cancel token
+          </WordAction>
+        </Area>
+
+        <Area tone="work" className="min-w-0 flex-[2_1_420px]">
+          <Tabs
+            label="Front desk lists"
+            value={tab}
+            onChange={setTab}
+            tabs={[
+              {
+                id: 'waiting',
+                label: 'Waiting',
+                content: <SomaQueueDemo />,
+              },
+              {
+                id: 'print',
+                label: 'To print',
+                content: (
+                  <Table
+                    caption="Bills to print"
+                    rows={SOMA_BILLS}
+                    rowKey={(r) => r.id}
+                    minWidth={320}
+                    columns={[
+                      { id: 'name', header: 'Name', cell: (r) => r.name },
+                      { id: 'paid', header: 'Paid', cell: (r) => r.paid, numeric: true },
+                      { id: 'due', header: 'Due', cell: (r) => r.due, numeric: true },
+                    ]}
+                  />
+                ),
+              },
+            ]}
+          />
+        </Area>
+      </div>
+
+      <Area tone="work" className="flex flex-col gap-4">
+        <h3 className="text-soma-h2">Messages</h3>
+        <OfflineMessage offline />
+        <MessageLine tone="danger" lead="Allergy: penicillin.">
+          Remove the medicine or type a reason.
+        </MessageLine>
+        <h3 className="text-soma-h2">Recording and loading</h3>
+        <SomaRecordingDemo />
+        <div className="flex flex-wrap items-center gap-10">
+          <OpeningSoma />
+          <div className="min-w-0 flex-1" data-testid="soma-loading">
+            <SkeletonRows rows={2} label="Loading the queue" />
+          </div>
+        </div>
+        <h3 className="text-soma-h2">Page frame</h3>
+      </Area>
+      <ClinicChrome
+        look="soma"
+        active="reception"
+        clinicName="Test Clinic"
+        frameClassName="!min-h-[260px]"
+        onNavigate={() => undefined}
+      >
+        <Area tone="work">The work area of a page.</Area>
+      </ClinicChrome>
+
+      <Dialog
+        open={asking}
+        title="Cancel token A-12?"
+        onClose={() => setAsking(false)}
+        actions={
+          <>
+            <WordAction onClick={() => setAsking(false)}>Keep it</WordAction>
+            <FilledButton onClick={() => setAsking(false)}>Cancel token</FilledButton>
+          </>
+        }
+      >
+        The patient leaves the queue.
+      </Dialog>
+    </section>
+  );
+}
 
 export function UiKitPage() {
   const [recState, setRecState] = useState<ScribeRecordingState>('recording');
@@ -596,6 +804,7 @@ export function UiKitPage() {
           </div>
         </section>
       </main>
+      <SomaKit />
     </div>
   );
 }

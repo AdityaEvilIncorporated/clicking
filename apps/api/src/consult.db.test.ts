@@ -424,6 +424,31 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     });
     const approvedPrescriptionId = approvedRes.body.prescription.id as string;
 
+    // The approver's details and the typed override reason are saved with it (T-088).
+    const [saved] = await s.patient`
+      SELECT approver, safety_overrides FROM prescriptions WHERE id = ${approvedPrescriptionId}`;
+    expect(saved?.approver).toEqual({
+      name: 'Test Doctor',
+      qualifications: ['MBBS'],
+      council: 'Test Medical Council',
+      registration_number: 'TEST-99999',
+    });
+    expect(approvedRes.body.prescription.approver).toEqual(saved?.approver);
+    const overrides = [
+      {
+        code: 'ALLERGY',
+        indexes: [0],
+        subject: 'penicillin',
+        reason: 'Patient previously tolerated oral amoxicillin safely',
+      },
+    ];
+    expect(saved?.safety_overrides).toEqual(overrides);
+    const reloaded = await doctorA.call(`/api/consult/${consultEncounterId}`);
+    expect(reloaded.body.workspace.history[0]).toMatchObject({
+      id: approvedPrescriptionId,
+      safety_overrides: overrides,
+    });
+
     // Verify realtime broker published `rx.approved` for Clinic A.
     const nextEvent = await sub[Symbol.asyncIterator]().next();
     sub.close();
@@ -473,6 +498,7 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     const auditMetadataText = JSON.stringify(auditRow?.metadata ?? {});
     expect(auditMetadataText).not.toContain(ALLERGY_PATIENT_NAME);
     expect(auditMetadataText).not.toContain(ALLERGY_PATIENT_PHONE);
+    expect(auditMetadataText).not.toContain('tolerated');
 
     const [outboxRow] = await s.patient`
       SELECT type, payload

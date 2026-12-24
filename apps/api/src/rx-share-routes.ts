@@ -8,21 +8,19 @@ import { withClinic, type Db } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
-  clinicMemberships,
   clinics,
-  clinicSettings,
   encounters,
   patients,
   prescriptions,
   rxShareTokens,
-  users,
   type RxShareDoctorMeta,
 } from '@clinic-os/db/schema';
-import { DoctorProfileSchema, LanguageSchema } from '@clinic-os/schemas';
+import { LanguageSchema, type RxApprover } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import { readApproverMember, resolveApprover, type ApproverResult } from './consult-routes';
 import type { SettingsRouteVariables } from './settings-routes';
 
 type C = Context<{ Variables: SettingsRouteVariables }>;
@@ -62,7 +60,7 @@ class DbNotConfiguredError extends Error {}
 
 function fail(
   c: C,
-  status: 400 | 401 | 403 | 404 | 410 | 413 | 429 | 503,
+  status: 400 | 401 | 403 | 404 | 409 | 410 | 413 | 429 | 503,
   code: string,
   error: string,
   extra?: Record<string, unknown>,
@@ -285,12 +283,6 @@ interface LookupShareRow {
   patient_sex: string | null;
 }
 
-interface AttemptRow {
-  failed_attempts: number;
-  locked_until: string | Date | null;
-  last_accessed_at: string | Date | null;
-}
-
 function toIso(value: string | Date | null | undefined): string | null {
   if (!value) return null;
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
@@ -332,22 +324,43 @@ async function lookupShareToken(db: Db, tokenHash: string): Promise<LookupShareR
   return r as unknown as LookupShareRow;
 }
 
-async function recordShareAttempt(
+/**
+ * Counts this try first, then checks the PIN, so simultaneous tries can't share one count. The try
+ * is taken back only when the PIN is right.
+ */
+async function tryPin(
   db: Db,
   tokenHash: string,
-  success: boolean,
-): Promise<AttemptRow | null> {
-  const rows = await db.execute<Record<string, unknown>>(
-    sql`SELECT failed_attempts, locked_until, last_accessed_at
-          FROM app.record_rx_share_attempt(${tokenHash}, ${success}, ${MAX_PIN_ATTEMPTS}, ${PIN_LOCK_MINUTES})`,
+  pin: string,
+  pinHash: string,
+): Promise<{ matched: boolean; failedAttempts: number; lockedUntil: string | null }> {
+  const [r] = await db.execute<Record<string, unknown>>(
+    sql`SELECT allowed, failed_attempts, locked_until
+          FROM app.begin_rx_share_attempt(${tokenHash}, ${MAX_PIN_ATTEMPTS}, ${PIN_LOCK_MINUTES})`,
   );
-  const r = rows[0];
-  if (!r) return null;
+  const matched = r?.allowed === true && (await verifyPin(pin, pinHash));
+  if (matched) {
+    await db.execute(sql`SELECT 1 FROM app.record_rx_share_attempt(${tokenHash}, ${true})`);
+  }
   return {
-    failed_attempts: Number(r.failed_attempts ?? 0),
-    locked_until: (r.locked_until as string | Date | null) ?? null,
-    last_accessed_at: (r.last_accessed_at as string | Date | null) ?? null,
+    matched,
+    failedAttempts: Number(r?.failed_attempts ?? MAX_PIN_ATTEMPTS),
+    lockedUntil: toIso(r?.locked_until as string | Date | null | undefined),
   };
+}
+
+/** The details saved at approval; for older prescriptions, the approver's own current details. */
+async function approverOf(
+  dbs: ReturnType<typeof needDbs>,
+  ctx: { userId: string; clinicId: string },
+  rx: { approved_by: string | null; approver: RxApprover | null },
+): Promise<ApproverResult> {
+  if (rx.approver) return { ok: true, approver: rx.approver };
+  const approverId = rx.approved_by ?? '';
+  const member = await readApproverMember(dbs.control.db, ctx, approverId);
+  return dbs.clinicDb.withClinic(ctx, (tx) =>
+    resolveApprover(tx, ctx.clinicId, approverId, member),
+  );
 }
 
 export interface RxShareRouteOptions {
@@ -377,6 +390,16 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
       }
       const dbs = needDbs(c);
+
+      // Web addresses end up in logs and browser history, so a PIN never travels in one.
+      if (c.req.query('pin') !== undefined) {
+        return fail(
+          c,
+          400,
+          'PIN_IN_URL',
+          'Never put the PIN in a web address; send it in the X-Rx-Pin header',
+        );
+      }
 
       const contentType = (c.req.header('content-type') ?? '').toLowerCase();
       let pdfBytes: Uint8Array<ArrayBuffer> | null = null;
@@ -416,8 +439,8 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         pdfBytes = toOwnedBytes(new Uint8Array(await c.req.arrayBuffer()));
         const qLang = c.req.query('language');
         if (qLang) language = LanguageSchema.parse(qLang);
-        const qPin = c.req.query('pin');
-        if (qPin) explicitPin = PinSchema.parse(qPin);
+        const headerPin = c.req.header('x-rx-pin');
+        if (headerPin) explicitPin = PinSchema.parse(headerPin);
         const qDays = c.req.query('expiresInDays');
         if (qDays) expiresInDays = z.coerce.number().int().min(1).max(90).parse(qDays);
       } else {
@@ -439,15 +462,15 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         return fail(c, 400, 'INVALID_PDF', 'Uploaded bytes are not a valid PDF document');
       }
 
-      // Fetch prescription + patient + settings under clinic RLS.
-      const clinicalData = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+      // Fetch prescription + patient under clinic RLS.
+      const rx = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const rows = await tx
           .select({
             id: prescriptions.id,
             version: prescriptions.version,
             status: prescriptions.status,
             approved_by: prescriptions.approved_by,
-            encounter_doctor_id: encounters.doctor_id,
+            approver: prescriptions.approver,
             patient_id: patients.id,
             patient_phone: patients.phone,
           })
@@ -458,20 +481,12 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
             and(eq(prescriptions.id, prescriptionId), eq(prescriptions.clinic_id, ctx.clinicId)),
           )
           .limit(1);
-        const rx = rows[0] ?? null;
-        if (!rx) return null;
-        const [settings] = await tx
-          .select({ owner_doctor_profile: clinicSettings.owner_doctor_profile })
-          .from(clinicSettings)
-          .where(eq(clinicSettings.clinic_id, ctx.clinicId))
-          .limit(1);
-        return { rx, ownerDoctorProfile: settings?.owner_doctor_profile ?? null };
+        return rows[0] ?? null;
       });
 
-      if (!clinicalData) {
+      if (!rx) {
         return fail(c, 404, 'NOT_FOUND', 'Prescription not found');
       }
-      const { rx, ownerDoctorProfile } = clinicalData;
       if (rx.status !== 'approved') {
         return fail(
           c,
@@ -481,9 +496,12 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         );
       }
 
-      const doctorUserId = rx.approved_by ?? rx.encounter_doctor_id ?? ctx.userId;
+      const resolvedApprover = await approverOf(dbs, ctx, rx);
+      if (!resolvedApprover.ok) {
+        return fail(c, 409, resolvedApprover.code, resolvedApprover.error);
+      }
+      const doctorMeta: RxShareDoctorMeta = resolvedApprover.approver;
 
-      // Read clinic name + doctor display metadata from control plane (zero PHI).
       const controlMeta = await withClinic(dbs.control.db, ctx, async (tx) => {
         const [clinicRow] = await tx
           .select({ name: clinics.name })
@@ -491,37 +509,10 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           .where(eq(clinics.id, ctx.clinicId))
           .limit(1);
 
-        const [docRow] = await tx
-          .select({
-            full_name: users.full_name,
-            doctor_profile: clinicMemberships.doctor_profile,
-          })
-          .from(clinicMemberships)
-          .innerJoin(users, eq(users.id, clinicMemberships.user_id))
-          .where(
-            and(
-              eq(clinicMemberships.clinic_id, ctx.clinicId),
-              eq(clinicMemberships.user_id, doctorUserId),
-            ),
-          )
-          .limit(1);
-
         return {
           clinicName: clinicRow?.name ?? 'Clinic',
-          doctorName: docRow?.full_name ?? null,
-          memberProfile: docRow?.doctor_profile ?? null,
         };
       });
-
-      const parsedProfile = DoctorProfileSchema.safeParse(
-        controlMeta.memberProfile ?? ownerDoctorProfile,
-      );
-      const doctorMeta: RxShareDoctorMeta = {
-        name: controlMeta.doctorName,
-        qualifications: parsedProfile.success ? parsedProfile.data.qualifications : [],
-        registration_number: parsedProfile.success ? parsedProfile.data.registration_number : null,
-        council: parsedProfile.success ? parsedProfile.data.council : null,
-      };
 
       const pin = explicitPin ?? deriveDefaultPinFromPhone(rx.patient_phone);
       if (!pin) {
@@ -660,6 +651,38 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
     }
   });
 
+  // ── 2b. Authenticated clinic endpoint: whose details to print on a reprint ──
+  r.get('/api/rx/:prescriptionId/approver', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const id = z.uuid().safeParse(c.req.param('prescriptionId'));
+      if (!id.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid prescription id');
+      const dbs = needDbs(c);
+      const rx = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [row] = await tx
+          .select({ approved_by: prescriptions.approved_by, approver: prescriptions.approver })
+          .from(prescriptions)
+          .where(
+            and(
+              eq(prescriptions.id, id.data),
+              eq(prescriptions.clinic_id, ctx.clinicId),
+              eq(prescriptions.status, 'approved'),
+            ),
+          )
+          .limit(1);
+        return row ?? null;
+      });
+      if (!rx) return fail(c, 404, 'NOT_FOUND', 'Prescription not found');
+      const resolved = await approverOf(dbs, ctx, rx);
+      if (!resolved.ok) return fail(c, 409, resolved.code, resolved.error);
+      return c.json({ ok: true, approver: resolved.approver }, 200, {
+        'cache-control': 'private, no-store',
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
   // ── 3. Public C2 endpoint: non-PHI metadata before PIN entry ──
   r.get('/api/public/rx/:token/meta', async (c) => {
     try {
@@ -728,11 +751,9 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         );
       }
 
-      const matched = await verifyPin(parsed.data.pin, row.pin_hash);
-      if (!matched) {
-        const updated = await recordShareAttempt(resolved.db, resolved.tokenHash, false);
-        const attempts = updated?.failed_attempts ?? row.failed_attempts + 1;
-        const lockedUntil = updated?.locked_until ? toIso(updated.locked_until) : null;
+      const attempt = await tryPin(resolved.db, resolved.tokenHash, parsed.data.pin, row.pin_hash);
+      if (!attempt.matched) {
+        const { failedAttempts, lockedUntil } = attempt;
         if (lockedUntil && toEpochMs(lockedUntil) > now) {
           return fail(
             c,
@@ -743,11 +764,9 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           );
         }
         return fail(c, 401, 'INVALID_PIN', 'Incorrect PIN', {
-          attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - attempts),
+          attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - failedAttempts),
         });
       }
-
-      await recordShareAttempt(resolved.db, resolved.tokenHash, true);
 
       return c.json(
         {
@@ -823,11 +842,9 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         );
       }
 
-      const matched = await verifyPin(parsedPin.data, row.pin_hash);
-      if (!matched) {
-        const updated = await recordShareAttempt(resolved.db, resolved.tokenHash, false);
-        const attempts = updated?.failed_attempts ?? row.failed_attempts + 1;
-        const lockedUntil = updated?.locked_until ? toIso(updated.locked_until) : null;
+      const attempt = await tryPin(resolved.db, resolved.tokenHash, parsedPin.data, row.pin_hash);
+      if (!attempt.matched) {
+        const { failedAttempts, lockedUntil } = attempt;
         if (lockedUntil && toEpochMs(lockedUntil) > now) {
           return fail(
             c,
@@ -838,11 +855,9 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           );
         }
         return fail(c, 401, 'INVALID_PIN', 'Incorrect PIN', {
-          attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - attempts),
+          attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - failedAttempts),
         });
       }
-
-      await recordShareAttempt(resolved.db, resolved.tokenHash, true);
 
       const obj = await storage.get(row.pdf_storage_key);
       if (!obj) {
