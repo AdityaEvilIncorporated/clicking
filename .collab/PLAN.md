@@ -19,9 +19,9 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 Every task passes the same tests and the same Opus review, whichever model wrote it. A task that fails its checks comes back to HQ, who splits it, writes it more clearly or gives it another model. Nothing switches model by itself. A Sonnet or Haiku task that turns out to need a change to safety, privacy, access, the database or money stops and reports it.
 
 ## Order from 2026-12-24 (owner: large work first, then small)
-1. **Now:** T-057 medicine list, T-113 autopay, T-123 old records, T-127 abandoned recordings. T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
-2. **Next large:** T-129 (separate doctor and front desk accounts, owner's wish) and T-126 invitation email in one thread, T-064 with T-084 (backups before any real data), T-121, T-128 (medicine checks), T-059. The server is live with made-up data.
-3. **Then:** T-125 (after the live score), T-087 with T-066, T-054, T-095 (after the lawyer), T-085.
+1. **Now, before anything new:** the ten faults of the two-account test: T-129 (separate accounts, real doctors to choose), T-134 (vitals, PDF, patient link), T-135 (one menu, clean front desk). Then T-131 ("500mg"), T-124, T-064 with T-084 (backups before any real data), T-122's last part (the scribe in one step). T-057, T-113, T-123, T-127, T-128, T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
+2. **Next large:** T-126 (invitation email, in T-129's thread), T-121, T-132 and T-133 (autopay and WhatsApp one click away, owner's wish), T-125, T-059. The server is live with made-up data.
+3. **Then:** T-087 with T-066, T-054, T-095 (after the lawyer), T-085.
 4. **Small, last:** T-124, T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 
 At most four build threads at once.
@@ -85,6 +85,12 @@ At most four build threads at once.
 | T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094, T-105 |
 | T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
 | T-057 | Opus 5.6 | A real Indian medicine list | T-070 |
+| T-134 | Opus 5.6 | Vitals reach the doctor, the prescription reaches the patient | T-128 |
+| T-135 | Opus 5.6 | One clean front desk and one menu | T-129's branch |
+| T-136 | Opus 5.6 | No readable trace of a deleted recording | T-064, T-122 |
+| T-131 | Opus 5.6 | "500mg" without a space is a strength | T-128 |
+| T-132, T-133 | Opus 5.6 | Autopay, then automatic WhatsApp, one click away | T-113, T-124 |
+| T-130 | Opus 5.6 | Autopay tried against Cashfree's test mode | T-113, the owner's Cashfree account |
 | T-127 | Opus 5.6 | Delete abandoned recordings well inside five minutes | T-117 |
 | T-126 | Opus 5.6 | Email the invitation | T-105, T-074 |
 | T-125 | Opus 5.6 | The scribe on the test site, its tests in CI | T-122 |
