@@ -3,6 +3,7 @@ import { Dialog, FilledButton, MessageLine, Table, WordAction } from '@clinic-os
 import { Loaded } from '../../components/SomaPage';
 import {
   getClinicAutopay,
+  proposeFirstAutopay,
   setAutopayStatus,
   type AdminAutopay,
   type AutopayCharge,
@@ -11,7 +12,15 @@ import {
 } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
 import { AutopayDialog } from './AutopayDialog';
-import { AUTOPAY_PERIOD_WORDS, CONNECTION_WORDS, dayWords, rupees } from './words';
+import { KeysProblem } from './KeysProblem';
+import {
+  AUTOPAY_PERIOD_WORDS,
+  CONNECTION_WORDS,
+  dayWords,
+  PIN_FREE_PAISE,
+  rupees,
+  sentWords,
+} from './words';
 
 const termsWords = (t: AutopayTerms) =>
   `${rupees(t.amount_paise)} ${AUTOPAY_PERIOD_WORDS[t.billing_period].toLowerCase()} from ${dayWords(t.first_charge_on)}` +
@@ -37,6 +46,22 @@ const END_WORDS = {
   clinic: 'The clinic stopped autopay',
   finished: 'Autopay reached its end date',
 } as const;
+
+const WAITING_WORDS: Record<NonNullable<AdminAutopay['offer']>, { lead: string; next: string }> = {
+  offered: {
+    lead: 'Waiting for the clinic to approve.',
+    next: 'The owner finds it under Settings, Features and plan.',
+  },
+  held: { lead: 'Waiting for real money.', next: 'The clinic sees it once real money is on.' },
+  late: {
+    lead: 'The first charge date is too near.',
+    next: 'The clinic can’t see this until you choose a new date.',
+  },
+  other_account: {
+    lead: 'Made with another payment account.',
+    next: 'The clinic can’t approve this. Send other terms.',
+  },
+};
 
 function differenceWords(d: AutopayDifference): string {
   const ours = rupees(d.ours_paise ?? 0);
@@ -65,7 +90,7 @@ export function AutopaySection({
 }) {
   const load = useCallback(() => getClinicAutopay(clinicId), [clinicId]);
   const { data, failed, reload } = useLoad(load);
-  const [open, setOpen] = useState<'terms' | 'end' | null>(null);
+  const [open, setOpen] = useState<'terms' | 'redo' | 'end' | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -97,6 +122,19 @@ export function AutopaySection({
     }
   };
 
+  const sendDeal = async (terms: AutopayTerms, held: boolean) => {
+    setBusy(true);
+    try {
+      await proposeFirstAutopay(clinicId, terms);
+      finish(sentWords(held));
+    } catch (err) {
+      setMessage({ ok: false, text: err instanceof Error ? err.message : 'Nothing was sent' });
+      void reload();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section aria-label="Autopay" className="flex flex-col gap-3">
       <h2 className="text-soma-h2 font-semibold">Autopay</h2>
@@ -109,8 +147,13 @@ export function AutopaySection({
         </MessageLine>
       )}
       <Loaded label="Loading autopay" data={data} failed={failed} onRetry={() => void reload()}>
-        {({ connection, current, waiting, last_end, deal, charges, differences }) => {
-          const ready = ['practice', 'test', 'live'].includes(connection);
+        {({ connection, keys_state, current, waiting, last_end, deal, charges, differences }) => {
+          const ready = ['practice', 'test', 'live_off', 'live'].includes(connection);
+          const held = connection === 'live_off';
+          const first =
+            ready && !current && !waiting && deal && deal.amount_paise > 0
+              ? { ...deal, ends_on: null }
+              : null;
           const other = current && !current.connected && ready;
           return (
             <>
@@ -120,6 +163,7 @@ export function AutopaySection({
                   {connection === 'live_off' && ' Turn it on under All clinics.'}
                 </p>
               )}
+              <KeysProblem state={keys_state} />
               {differences.length > 0 && (
                 <MessageLine tone="warn" lead="Check this with the payment company.">
                   {differences.map(differenceWords).join(' ')}
@@ -140,9 +184,9 @@ export function AutopaySection({
               {waiting && (
                 <p>
                   <strong className="font-semibold text-soma-amber">
-                    Waiting for the clinic to approve.
+                    {WAITING_WORDS[waiting.offer ?? 'offered'].lead}
                   </strong>{' '}
-                  {termsWords(waiting)}. The owner finds it under Settings, Features and plan.
+                  {termsWords(waiting)}. {WAITING_WORDS[waiting.offer ?? 'offered'].next}
                 </p>
               )}
               {!current && !waiting && (
@@ -152,8 +196,37 @@ export function AutopaySection({
                     : 'This clinic has no autopay.'}
                 </p>
               )}
+              {first && (
+                <div className="flex flex-col gap-3 bg-soma-wash px-4 py-3">
+                  <p>
+                    <strong className="font-semibold">From the deal:</strong> {termsWords(first)}.
+                    {held && ' The clinic sees it once real money is on.'}
+                    {first.max_paise > PIN_FREE_PAISE && (
+                      <span className="block text-soma-amber">
+                        The clinic must approve each charge above ₹15,000 in its UPI app. A shorter
+                        period can avoid that.
+                      </span>
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <FilledButton
+                      busy={busy}
+                      busyLabel="Sending"
+                      onClick={() => void sendDeal(first, held)}
+                    >
+                      Send for approval
+                    </FilledButton>
+                    <WordAction disabled={busy} onClick={() => setOpen('terms')}>
+                      Change first
+                    </WordAction>
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap gap-x-6">
-                {ready && (
+                {ready && waiting?.offer === 'late' && (
+                  <WordAction onClick={() => setOpen('redo')}>Choose a new date</WordAction>
+                )}
+                {ready && !first && (
                   <WordAction onClick={() => setOpen('terms')}>
                     {current ? 'Change' : waiting ? 'Send other terms' : 'Set up autopay'}
                   </WordAction>
@@ -204,10 +277,12 @@ export function AutopaySection({
                   ]}
                 />
               )}
-              {open === 'terms' && (
+              {(open === 'terms' || open === 'redo') && (
                 <AutopayDialog
                   clinicId={clinicId}
                   current={current}
+                  redo={open === 'redo' ? waiting : null}
+                  held={held}
                   deal={deal}
                   onClose={() => setOpen(null)}
                   onDone={finish}

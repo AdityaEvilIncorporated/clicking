@@ -38,10 +38,15 @@ export interface ChargeState {
   reason: ChargeFailure | null;
 }
 
+/** `refused`: the company does not accept our keys. `unreachable`: no clear answer. */
+export type KeysState = 'ok' | 'refused' | 'unreachable';
+
 export interface AutopayProvider {
   readonly id: string;
   /** Real money. */
   readonly live: boolean;
+  /** Asks the company whether it accepts our keys. Changes nothing there, and never throws. */
+  checkKeys(): Promise<KeysState>;
   createMandate(request: MandateRequest): Promise<ApprovalStep>;
   /** The next step again, for an approval that is still waiting. */
   resumeApproval(ref: string): Promise<ApprovalStep>;

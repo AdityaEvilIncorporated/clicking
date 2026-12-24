@@ -72,6 +72,7 @@ export function createFakeAutopayProvider(company: FakeCompany = practice): Auto
   return {
     id: 'fake',
     live: false,
+    checkKeys: async () => (company.down ? 'unreachable' : 'ok'),
     createMandate: async (r) => {
       find(r.ref);
       company.mandates.set(r.ref, {

@@ -29,7 +29,7 @@ export const MONTHS_IN_AUTOPAY = { monthly: 1, quarterly: 3, half_yearly: 6, yea
 /** A charge is handed over this many days before its day, so that the notice has time. */
 export const LEAD_DAYS = 3;
 /** The database refuses anything earlier: less would not leave 24 hours for the notice. */
-const FIRST_DAYS = 2;
+export const NOTICE_DAYS = 2;
 /** Every hour, at this minute. Messages from the payment company come in between. */
 const RUN_AT_MINUTE = 7;
 
@@ -81,7 +81,7 @@ export function chargesToPlan(item: AutopayItem, today: string): PlannedCharge[]
     const from = addMonths(autopay.first_charge_on, i * months);
     const to = addMonths(autopay.first_charge_on, (i + 1) * months);
     if (from > addDays(today, LEAD_DAYS)) break;
-    const chargeOn = latest(from, addDays(today, FIRST_DAYS));
+    const chargeOn = latest(from, addDays(today, NOTICE_DAYS));
     if (chargeOn >= to || (autopay.ends_on && chargeOn > autopay.ends_on)) continue;
     if (booked.some((p) => p.from < to && from < p.to)) continue;
     // What the clinic owes up to the end of the period, once the charges under way have come in.
@@ -176,7 +176,7 @@ export async function syncItem(
     }
     if (known) await saveCharge(db, c.id, known);
     else if (stopped) await saveCharge(db, c.id, dropped('cancelled', c, null));
-    else if (c.charge_on < addDays(today, FIRST_DAYS)) {
+    else if (c.charge_on < addDays(today, NOTICE_DAYS)) {
       await saveCharge(db, c.id, dropped('failed', c, 'notice_not_sent'));
     } else await raise(db, provider, ref, c);
   }
@@ -289,6 +289,19 @@ async function check(db: Db, provider: AutopayProvider, ref: string): Promise<vo
   );
 }
 
+/** Notes whether the company still accepts the keys. The Payments page shows it. */
+async function checkKeys(
+  db: Db,
+  env: IntegrationEnv,
+  snapshot: RuntimeIntegrationsSnapshot,
+  fetch?: FetchLike,
+): Promise<void> {
+  const saved = snapshot.configs.find((c) => c.kind === 'payments' && c.enabled);
+  if (!saved) return;
+  const state = await new IntegrationRegistry().checkAutopayKeys(env, snapshot, fetch);
+  if (state) await db.execute(sql`SELECT app.autopay_save_keys_state(${saved.version}, ${state})`);
+}
+
 export interface AutopayJobDeps {
   /** Tests play the payment company. */
   provider?: AutopayProvider;
@@ -309,7 +322,9 @@ export async function runAutopayJob(
     const db = handle.db;
     const [row] = await db.execute<{ work: Work }>(sql`SELECT app.autopay_work() AS work`);
     const work = row?.work;
-    if (!work || work.items.length === 0) return true;
+    if (!work) return true;
+    await checkKeys(db, env, work.snapshot, deps.fetch);
+    if (work.items.length === 0) return true;
     let provider = deps.provider;
     if (!provider) {
       try {

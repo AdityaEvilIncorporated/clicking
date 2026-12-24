@@ -94,23 +94,26 @@ export function createCashfreeAutopayProvider(options: CashfreeOptions): Autopay
   const doFetch: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const base = `https://${live ? 'api' : 'sandbox'}.cashfree.com/pg/subscriptions`;
 
+  const send = (method: 'GET' | 'POST', path: string, body?: object, key?: string) =>
+    doFetch(`${base}${path}`, {
+      method,
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'x-api-version': API_VERSION,
+        'x-client-id': clientId,
+        'x-client-secret': clientSecret,
+        ...(key ? { 'x-idempotency-key': key } : {}),
+      },
+      signal: AbortSignal.timeout(15_000),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+
   /** null = 404. */
   async function call(method: 'GET' | 'POST', path: string, body?: object, key?: string) {
     let res: Response;
     try {
-      res = await doFetch(`${base}${path}`, {
-        method,
-        headers: {
-          accept: 'application/json',
-          'content-type': 'application/json',
-          'x-api-version': API_VERSION,
-          'x-client-id': clientId,
-          'x-client-secret': clientSecret,
-          ...(key ? { 'x-idempotency-key': key } : {}),
-        },
-        signal: AbortSignal.timeout(15_000),
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
+      res = await send(method, path, body, key);
     } catch {
       throw new AutopayError('unavailable');
     }
@@ -138,6 +141,17 @@ export function createCashfreeAutopayProvider(options: CashfreeOptions): Autopay
   return {
     id: 'cashfree',
     live,
+    async checkKeys() {
+      try {
+        // Asking for an approval that doesn't exist: any answer about it means the keys are good.
+        const res = await send('GET', '/soma-connection-test');
+        await res.body?.cancel();
+        if (res.status === 401 || res.status === 403) return 'refused';
+        return res.ok || res.status === 400 || res.status === 404 ? 'ok' : 'unreachable';
+      } catch {
+        return 'unreachable';
+      }
+    },
     async createMandate(r) {
       const created = await call(
         'POST',

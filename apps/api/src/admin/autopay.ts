@@ -19,9 +19,18 @@ import {
   type FetchLike,
   type IntegrationEnv,
 } from '@clinic-os/station/integrations';
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { addDays, isWith, LEAD_DAYS, loadItem, syncItem, type Autopay } from '../autopay-job';
+import {
+  addDays,
+  isWith,
+  NOTICE_DAYS,
+  LEAD_DAYS,
+  loadItem,
+  syncItem,
+  type Autopay,
+} from '../autopay-job';
+import type { Env } from '../env';
 import { writeAudit } from './audit';
 import type { IntegrationRouteVariables } from './integrations-shared';
 import { clinicAccounts, lockClinic } from './payments';
@@ -37,9 +46,11 @@ import {
 
 /**
  * none: nothing saved. practice and test move no money. live_off: live keys, waiting for a Super
- * Admin's yes. problem: the saved connection can't be used.
+ * Admin's yes. test_with_real: practice or test keys, which are not used next to real data.
+ * problem: the saved keys can't be read.
  */
-export type ConnectionState = 'none' | 'practice' | 'test' | 'live_off' | 'live' | 'problem';
+export type ConnectionState =
+  'none' | 'practice' | 'test' | 'live_off' | 'live' | 'test_with_real' | 'problem';
 
 /** The payment company in use, or why there is none. */
 export async function autopayConnection(
@@ -65,10 +76,34 @@ export async function autopayConnection(
     const state = provider.live ? 'live' : provider.id === 'fake' ? 'practice' : 'test';
     return { state, provider };
   } catch (err) {
-    const off = err instanceof IntegrationModeError && saved.settings.environment === 'live';
-    return { state: off ? 'live_off' : 'problem', provider: null };
+    if (!(err instanceof IntegrationModeError)) return { state: 'problem', provider: null };
+    const live = saved.settings.environment === 'live';
+    return { state: live ? 'live_off' : 'test_with_real', provider: null };
   }
 }
+
+/** The account that new terms are made for. While real money is off, terms wait for it. */
+function accountOf(state: ConnectionState, provider: AutopayProvider | null) {
+  if (provider) return { provider: provider.id, live: provider.live };
+  return state === 'live_off' ? { provider: 'cashfree', live: true } : null;
+}
+
+/** The saved keys of a real payment company, if any. */
+async function savedKeys(tx: Tx) {
+  const [cfg] = await tx
+    .select()
+    .from(providerConfigs)
+    .where(and(eq(providerConfigs.kind, 'payments'), eq(providerConfigs.enabled, true)));
+  if (cfg?.provider_id !== 'cashfree') return null;
+  const environment = cfg.settings.environment === 'live' ? 'live' : 'test';
+  return { environment, version: cfg.version } as const;
+}
+
+/** What the company last said about exactly these keys. null = not asked yet. */
+const keysStateOf = (
+  live: typeof autopayLive.$inferSelect | undefined,
+  keys: { version: number } | null,
+) => (keys && live?.keys_version === keys.version ? live.keys_state : null);
 
 /** Tells the payment company now. false = it could not be reached, and the hourly job goes on. */
 export async function syncNow(db: Db, provider: AutopayProvider | null, ref: string | null) {
@@ -93,10 +128,16 @@ const TermsSchema = z
     billing_period: z.enum(AUTOPAY_PERIODS),
     first_charge_on: Day,
     ends_on: Day.nullable(),
+    /** From the button beside the deal's terms: only for a clinic that has no autopay yet. */
+    first_only: z.boolean().optional(),
   })
   .refine((t) => t.max_paise >= t.amount_paise, { path: ['max_paise'] })
   .refine((t) => !t.ends_on || t.ends_on >= t.first_charge_on, { path: ['ends_on'] });
 const ActionSchema = z.strictObject({ action: z.enum(['pause', 'resume', 'cancel']) });
+const SetupSchema = z.strictObject({
+  step: z.enum(['webhook', 'upi', 'upi_high', 'tried']),
+  done: z.boolean(),
+});
 const LiveSchema = z.strictObject({ live: z.boolean(), confirm: z.literal(true) });
 
 const termsOf = (a: Autopay) => ({
@@ -106,6 +147,17 @@ const termsOf = (a: Autopay) => ({
   first_charge_on: a.first_charge_on,
   ends_on: a.ends_on,
 });
+
+const sameTerms = (a: Autopay, terms: ReturnType<typeof termsOf>) =>
+  a.status !== 'active' &&
+  a.status !== 'paused' &&
+  (Object.keys(terms) as (keyof typeof terms)[]).every((key) => a[key] === terms[key]);
+
+/** Where the payment company sends its messages: through the clinics' site, like every call. */
+const webhookUrl = (c: C) => {
+  const site = (c.env as Env | undefined)?.WEB_ORIGIN?.split(',')[0]?.trim();
+  return `${site || new URL(c.req.url).origin}/api/public/autopay/webhook`;
+};
 
 /** The end of the last period that already has a charge. Later terms start there or after. */
 async function chargedUntil(tx: Tx, clinicId: string): Promise<string | null> {
@@ -130,13 +182,54 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
     return autopayConnection(c, needControlDb(c), key ? { CLINIC_DB_ENCRYPTION_KEY: key } : {});
   };
 
+  /**
+   * Asks the company about the saved keys, if it has not said yes to them yet. So a saved or
+   * mended key shows at once; a key that stops working is noticed by the hourly job.
+   */
+  const askAboutKeys = async (c: C, userId: string) => {
+    const db = needControlDb(c);
+    const { keys, live } = await withUser(db, { userId }, async (tx) => ({
+      keys: await savedKeys(tx),
+      live: (await tx.select().from(autopayLive))[0],
+    }));
+    const registry = c.get('integrationRegistry' as never) as
+      IntegrationRouteVariables['integrationRegistry'] | undefined;
+    const snapshot = c.get('integrationsSnapshot' as never) as
+      IntegrationRouteVariables['integrationsSnapshot'] | undefined;
+    const version = snapshot?.configs.find((x) => x.kind === 'payments')?.version;
+    if (!registry || !snapshot || !keys || version !== keys.version) return;
+    if (keysStateOf(live, keys) === 'ok') return;
+    const key = deps.getEncryptionKey(c);
+    const state = await registry.checkAutopayKeys(
+      key ? { CLINIC_DB_ENCRYPTION_KEY: key } : {},
+      snapshot,
+    );
+    if (state) await db.execute(sql`SELECT app.autopay_save_keys_state(${version}, ${state})`);
+  };
+
   // The connection, and the clinics whose autopay needs a person.
   r.get('/api/admin/autopay', async (c) => {
     try {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
       const { state } = await connection(c);
+      await askAboutKeys(c, userId);
       const data = await withUser(needControlDb(c), { userId }, async (tx) => {
         const [live] = await tx.select().from(autopayLive);
+        const keys = await savedKeys(tx);
+        const doneFor = (env: 'test' | 'live' | null | undefined) =>
+          keys !== null && env === keys.environment;
+        const [tried] = await tx
+          .select({ id: clinicAutopayCharges.id })
+          .from(clinicAutopayCharges)
+          .innerJoin(clinicAutopays, eq(clinicAutopays.id, clinicAutopayCharges.autopay_id))
+          .where(
+            and(
+              eq(clinicAutopayCharges.status, 'paid'),
+              eq(clinicAutopays.provider, 'cashfree'),
+              eq(clinicAutopays.live, false),
+            ),
+          )
+          .limit(1);
         const differences = await tx
           .select({
             clinic_id: clinicAutopayDifferences.clinic_id,
@@ -147,9 +240,83 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
           .innerJoin(clinics, eq(clinics.id, clinicAutopayDifferences.clinic_id))
           .groupBy(clinicAutopayDifferences.clinic_id, clinics.name)
           .orderBy(clinics.name);
-        return { last_check_on: live?.last_check_on ?? null, differences };
+        // Terms the clinic can't see any more, because their first charge is too near.
+        const late = await tx
+          .select({ clinic_id: clinicAutopays.clinic_id, clinic_name: clinics.name })
+          .from(clinicAutopays)
+          .innerJoin(clinics, eq(clinics.id, clinicAutopays.clinic_id))
+          .where(
+            and(
+              eq(clinicAutopays.status, 'awaiting_approval'),
+              lt(clinicAutopays.first_charge_on, addDays(istToday(), NOTICE_DAYS)),
+            ),
+          )
+          .orderBy(clinics.name);
+        return {
+          last_check_on: live?.last_check_on ?? null,
+          differences,
+          late,
+          keys_state: keysStateOf(live, keys),
+          setup: {
+            environment: keys?.environment ?? null,
+            webhook_url: webhookUrl(c),
+            webhook: doneFor(live?.webhook_set_for),
+            upi: doneFor(live?.upi_on_for),
+            upi_high: doneFor(live?.upi_high_on_for),
+            // Soma saw a test charge go through, or a Super Admin says that one did.
+            tried: tried ? 'seen' : live?.tried_at ? 'ticked' : null,
+          },
+        };
       });
       return c.json({ ok: true, connection: state, ...data });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // The steps at the payment company, which Soma can't check itself.
+  r.put('/api/admin/autopay/setup', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const { step, done } = SetupSchema.parse(await c.req.json().catch(() => ({})));
+      const saved = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const keys = await savedKeys(tx);
+        if (!keys && step !== 'tried') return false;
+        const [before] = await tx.select().from(autopayLive).for('update');
+        const doneFor = done ? (keys?.environment ?? null) : null;
+        const change = {
+          webhook: { webhook_set_for: doneFor },
+          upi: { upi_on_for: doneFor },
+          upi_high: { upi_high_on_for: doneFor },
+          tried: { tried_at: done ? sql`now()` : null },
+        }[step];
+        await tx
+          .update(autopayLive)
+          .set({ ...change, updated_by: userId, updated_at: sql`now()` })
+          .where(eq(autopayLive.id, 1));
+        const was = {
+          webhook: before?.webhook_set_for,
+          upi: before?.upi_on_for,
+          upi_high: before?.upi_high_on_for,
+        };
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'autopay.setup_changed',
+          target: 'system:autopay',
+          before: {
+            step,
+            done:
+              step === 'tried'
+                ? before?.tried_at != null
+                : keys !== null && was[step] === keys.environment,
+          },
+          after: { step, done },
+          details: { account: keys?.environment ?? null },
+        });
+        return true;
+      });
+      if (!saved) return fail(c, 409, 'NO_KEYS', 'Save the account keys first');
+      return c.json({ ok: true });
     } catch (err) {
       return handleError(c, err);
     }
@@ -201,18 +368,22 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
       const id = UuidSchema.safeParse(c.req.param('id'));
       if (!id.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
       const { state, provider } = await connection(c);
+      const account = accountOf(state, provider);
       const data = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const [live] = await tx.select().from(autopayLive);
         const rows = await tx
           .select()
           .from(clinicAutopays)
           .where(eq(clinicAutopays.clinic_id, id.data))
           .orderBy(desc(clinicAutopays.created_at));
         const deal = (await currentDeals(tx, [id.data])).get(id.data);
-        const account = (await clinicAccounts(tx)).find((a) => a.clinic_id === id.data);
+        const owes = (await clinicAccounts(tx)).find((a) => a.clinic_id === id.data);
         const today = istToday();
         const amount = deal ? dealPeriodPaise(deal, today) : 0;
         // The price once a running discount is over, so that it needs no second approval.
         const full = deal ? Math.max(amount, dealPeriodPaise(deal, '9999-12-31')) : 0;
+        const usesAccount = (a: Autopay) =>
+          account?.provider === a.provider && account.live === a.live;
         const view = (a: Autopay | undefined) =>
           a && {
             id: a.id,
@@ -222,13 +393,22 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
             approved_at: a.approved_at,
             live: a.live,
             // Made with another account: only that account can charge it or end it.
-            connected: provider !== null && isWith(provider, a),
+            connected: usesAccount(a),
           };
+        const waiting = rows.find(
+          (a) => a.status === 'awaiting_approval' || a.status === 'approving',
+        );
+        // What keeps the clinic from seeing waiting terms: the rules of the database (0028).
+        const offer = (a: Autopay) => {
+          if (!usesAccount(a)) return 'other_account';
+          const soonest = addDays(today, NOTICE_DAYS);
+          if (a.status === 'awaiting_approval' && a.first_charge_on < soonest) return 'late';
+          return a.live && state !== 'live' ? 'held' : 'offered';
+        };
         return {
           current: view(rows.find((a) => a.status === 'active' || a.status === 'paused')) ?? null,
-          waiting:
-            view(rows.find((a) => a.status === 'awaiting_approval' || a.status === 'approving')) ??
-            null,
+          waiting: waiting ? { ...view(waiting), offer: offer(waiting) } : null,
+          keys_state: keysStateOf(live, await savedKeys(tx)),
           last_end:
             rows
               .filter((a) => a.status === 'ended' && a.end_reason !== 'replaced')
@@ -239,7 +419,7 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
                 max_paise: full,
                 billing_period: deal.billing_period,
                 first_charge_on: max(
-                  account?.next_due_on ?? null,
+                  owes?.next_due_on ?? null,
                   addDays(today, LEAD_DAYS),
                   await chargedUntil(tx, id.data),
                 ),
@@ -283,14 +463,24 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
       const id = UuidSchema.safeParse(c.req.param('id'));
       if (!id.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
-      const terms = TermsSchema.parse(await c.req.json().catch(() => ({})));
+      const { first_only, ...terms } = TermsSchema.parse(await c.req.json().catch(() => ({})));
       const db = needControlDb(c);
-      const { provider } = await connection(c);
-      if (!provider) {
+      const { state, provider } = await connection(c);
+      const account = accountOf(state, provider);
+      if (!account) {
         return fail(c, 409, 'NOT_CONNECTED', 'Connect a payment company for autopay first');
       }
       const result = await withUser(db, { userId }, async (tx) => {
         if (!(await lockClinic(tx, id.data))) return { problem: 'not_found' as const };
+        if (first_only) {
+          const [open] = await tx
+            .select()
+            .from(clinicAutopays)
+            .where(and(eq(clinicAutopays.clinic_id, id.data), ne(clinicAutopays.status, 'ended')))
+            .orderBy(desc(clinicAutopays.created_at));
+          // The second of two clicks finds the terms of the first one.
+          if (open) return sameTerms(open, terms) ? { refs: [] } : { problem: 'has_one' as const };
+        }
         const earliest = max(addDays(istToday(), LEAD_DAYS), await chargedUntil(tx, id.data));
         if (terms.first_charge_on < earliest) return { problem: 'too_early' as const, earliest };
         const old = await tx
@@ -314,8 +504,7 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
           .values({
             ...terms,
             clinic_id: id.data,
-            provider: provider.id,
-            live: provider.live,
+            ...account,
             created_by: userId,
           })
           .returning();
@@ -331,6 +520,9 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
         return { refs: old.map((a) => a.mandate_ref) };
       });
       if (result.problem === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Clinic not found');
+      if (result.problem === 'has_one') {
+        return fail(c, 409, 'NOT_POSSIBLE', 'Autopay has changed. Load the page again.');
+      }
       if (result.problem === 'too_early') {
         return c.json(
           {

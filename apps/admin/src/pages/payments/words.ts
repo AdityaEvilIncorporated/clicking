@@ -2,6 +2,7 @@
 import type {
   AdminPayment,
   AutopayConnection,
+  AutopayKeysState,
   AutopayPeriod,
   PaymentMethod,
 } from '../../lib/admin-api';
@@ -32,8 +33,27 @@ export const CONNECTION_WORDS: Record<AutopayConnection, string> = {
   test: 'Test keys. No money moves.',
   live_off: 'Real money is off.',
   live: 'Real money is on.',
-  problem: 'The payment company’s keys don’t work. Check them under AI and connections.',
+  test_with_real:
+    'These keys are only for testing, and Soma holds real data. Save the live keys under AI and connections.',
+  problem: 'The saved keys can’t be read. Save them again under AI and connections.',
 };
+
+/** Nothing to say while the keys work, or before the company was asked. */
+export const KEYS_PROBLEM: Partial<
+  Record<NonNullable<AutopayKeysState>, { lead: string; next: string }>
+> = {
+  refused: {
+    lead: 'Cashfree refuses the saved keys.',
+    next: 'Nothing is charged. Save new ones under AI and connections.',
+  },
+  unreachable: {
+    lead: 'Cashfree can’t be reached.',
+    next: 'Soma tries again every hour. The keys may be fine.',
+  },
+};
+
+/** Above this a clinic approves every single charge in its UPI app (RBI, ₹15,000). */
+export const PIN_FREE_PAISE = 1_500_000;
 
 export function rupees(paise: number): string {
   const digits = paise % 100 === 0 ? 0 : 2;
@@ -66,3 +86,9 @@ export function toPaise(text: string): number | null {
   const paise = Math.round(Number(clean) * 100);
   return paise > 0 && paise <= 1_000_000_000 ? paise : null;
 }
+
+/** After terms were sent. */
+export const sentWords = (held: boolean) =>
+  held
+    ? 'The clinic sees these terms once real money is on.'
+    : 'The clinic can now approve these terms in its settings.';
