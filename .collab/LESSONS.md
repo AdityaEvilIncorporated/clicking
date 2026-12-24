@@ -457,3 +457,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-108 Data loaded once at start stays empty after signing in (T-129)
 → `/api/docks` answered 401 on `/login` and was never asked again, so the front desk looked empty until a refresh. Load it again after sign-in, and test sign-in without a reload.
+
+### L-109 `\b(mg)\b` does not match "500mg" (T-128)
+→ There is no word boundary between a digit and a letter. Match the unit after the number instead.

@@ -186,3 +186,5 @@
 2026-12-24 20:50 IST | CC | T-127 | abandoned recordings wiped at 3.5 minutes, late ones counted, faster users rule
 2026-12-24 21:00 IST | CC | T-113 | autopay per clinic with a stand-in payment company; money paths reviewed line by line and merged by HQ
 2026-12-24 21:00 IST | HQ | T-130 | task written; T-129 widened after the owner's receptionist test
+2026-12-24 21:05 IST | CC | T-128 | equal salts signed by a pharmacist, "not added up" note, patient 0026; safety code reviewed line by line by HQ
+2026-12-24 21:05 IST | HQ | T-131, T-132, T-133 | task files written
