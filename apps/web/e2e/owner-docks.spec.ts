@@ -179,10 +179,12 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
               starts_at: '2026-12-01T00:00:00.000Z',
               ends_at: '2027-01-19T00:00:00.000Z',
               plan: {
-                id: '00000000-0000-4000-8000-000000000001',
-                key: 'growth_clinic',
                 name: 'Growth Clinic',
+                billing_period: 'monthly',
+                period_price_paise: 249900,
                 monthly_price_paise: 249900,
+                gst: 'none',
+                renews_on: null,
               },
             },
             meters: [

@@ -80,10 +80,27 @@ const DETAIL: AdminClinicDetail = {
   },
   subscription: {
     id: 'sub-1',
-    plan_id: 'plan-1',
     status: 'active',
     starts_at: '2026-12-20T00:00:00Z',
     ends_at: null,
+  },
+  deal: {
+    id: 'deal-1',
+    version: 1,
+    effective_from: '2026-12-20T00:00:00Z',
+    template_plan_id: 'plan-1',
+    name: 'Alpha deal',
+    billing_period: 'quarterly',
+    amount_paise: 600000,
+    monthly_price_paise: 200000,
+    gst: 'none',
+    setup_fee_paise: 0,
+    discount_paise: 0,
+    discount_ends_on: null,
+    features: {},
+    trial_ends_on: null,
+    starts_on: '2026-12-20',
+    renews_on: null,
   },
   plans: OVERVIEW.plans,
   docks: [
@@ -182,6 +199,8 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
       />,
     );
     expect(detailHtml).toContain('Dock Switchboard');
+    expect(detailHtml).toContain('Alpha deal');
+    expect(detailHtml).toContain('₹2,000');
     expect(detailHtml).toContain('Ambient Scribe Live Gate (T-021)');
     expect(detailHtml).toContain('Gate Blocked');
     expect(detailHtml).toContain('Live Clinic Sidebar Preview');
@@ -196,6 +215,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('Approve Included');
     expect(html).toContain('Grant 14-Day Trial');
     expect(html).toContain('Decline');
+    expect(html).not.toContain('₹499');
   });
 
   it('renders B6 System & Integrations with write-only secret hints and Real Mode guard', () => {

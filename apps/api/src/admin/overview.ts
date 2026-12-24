@@ -1,11 +1,11 @@
 // Overview: headline numbers, open requests and quota alerts (Stitch B2).
 import { withUser } from '@clinic-os/db/client';
+import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
   clinics,
   clinicScribeSettings,
   clinicSubscriptions,
   dockRequests,
-  planDocks,
   plans,
   scribeEvalRuns,
   usageMeters,
@@ -22,7 +22,7 @@ export function registerOverviewRoutes(r: AdminRouter): void {
       const periodStart = currentPeriodStart();
 
       const data = await withUser(control, { userId }, async (tx) => {
-        const [clinicRows, subRows, planRows, reqRows, meterRows, scribeRows, evalRows] =
+        const [clinicRows, subRows, planRows, reqRows, meterRows, scribeRows, evalRows, deals] =
           await Promise.all([
             tx
               .select({
@@ -35,7 +35,6 @@ export function registerOverviewRoutes(r: AdminRouter): void {
             tx
               .select({
                 clinic_id: clinicSubscriptions.clinic_id,
-                plan_id: clinicSubscriptions.plan_id,
                 status: clinicSubscriptions.status,
               })
               .from(clinicSubscriptions),
@@ -59,14 +58,15 @@ export function registerOverviewRoutes(r: AdminRouter): void {
               .from(scribeEvalRuns)
               .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
               .limit(25),
+            currentDeals(tx),
           ]);
 
-        const planById = new Map(planRows.map((p) => [p.id, p]));
         const clinicById = new Map(clinicRows.map((cl) => [cl.id, cl]));
         const activeSubs = subRows.filter((s) => s.status === 'active' || s.status === 'trialing');
         const mrrPaise = activeSubs.reduce((sum, s) => {
           if (s.status !== 'active') return sum;
-          return sum + (planById.get(s.plan_id)?.monthly_price_paise ?? 0);
+          const deal = deals.get(s.clinic_id);
+          return sum + (deal ? dealMonthlyPaise(deal) : 0);
         }, 0);
 
         const openRequests = reqRows.filter((q) => q.status === 'open');
@@ -80,16 +80,9 @@ export function registerOverviewRoutes(r: AdminRouter): void {
         const monthlyCogsPaise = scribeConsults * 120 + waMessages * 40;
         const scribeLiveCount = scribeRows.filter((s) => s.live).length;
 
-        const subByClinic = new Map(subRows.map((s) => [s.clinic_id, s]));
-        const planDockRows = await tx.select().from(planDocks);
-        const limitsByPlanDock = new Map(
-          planDockRows.map((pd) => [`${pd.plan_id}:${pd.dock_id}`, pd.meter_limits]),
-        );
-
         const quotaAlerts = meterRows
           .map((m) => {
-            const sub = subByClinic.get(m.clinic_id);
-            const limits = sub ? limitsByPlanDock.get(`${sub.plan_id}:${m.dock_id}`) : undefined;
+            const limits = deals.get(m.clinic_id)?.features[m.dock_id]?.limits;
             const limit = limits?.[m.meter_key] ?? null;
             if (limit === null || limit <= 0) return null;
             const pct = Math.round((m.used / limit) * 100);

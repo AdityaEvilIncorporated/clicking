@@ -195,13 +195,55 @@ export const planDocks = pgTable(
 export const clinicSubscriptions = pgTable('clinic_subscriptions', {
   id: id(),
   clinic_id: clinicId(),
-  plan_id: uuid('plan_id')
-    .notNull()
-    .references(() => plans.id),
+  /** The plan at sign-up. Copied into the clinic's first deal and not read after that (T-094). */
+  plan_id: uuid('plan_id').references(() => plans.id),
   status: text('status', { enum: SUBSCRIPTION_STATUSES }).notNull(),
   starts_at: tz('starts_at').notNull().defaultNow(),
   ends_at: tz('ends_at'),
   created_at: createdAt(),
+});
+
+// ───────────── Each clinic's own deal (control 0016, T-094): one row per version, never changed ─────────────
+
+export const DEAL_BILLING_PERIODS = ['monthly', 'quarterly', 'yearly'] as const;
+/** 'none' until AnAtom has a GSTIN: then no clinic is told anything about GST. */
+export const DEAL_GST = ['none', 'included', 'extra'] as const;
+
+export interface DealFeature {
+  /** Per billing period, on top of the amount. null = part of the amount. */
+  addon_price_paise: number | null;
+  /** Monthly limit per meter. null = unlimited. */
+  limits: Record<string, number | null>;
+}
+
+export const clinicDeals = pgTable('clinic_deals', {
+  id: id(),
+  clinic_id: clinicId(),
+  version: integer('version').notNull(),
+  effective_from: tz('effective_from').notNull().defaultNow(),
+  template_plan_id: uuid('template_plan_id').references(() => plans.id),
+  name: text('name').notNull(),
+  billing_period: text('billing_period', { enum: DEAL_BILLING_PERIODS }).notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  gst: text('gst', { enum: DEAL_GST }).notNull(),
+  setup_fee_paise: integer('setup_fee_paise').notNull().default(0),
+  discount_paise: integer('discount_paise').notNull().default(0),
+  discount_ends_on: date('discount_ends_on', { mode: 'string' }),
+  /** Keyed by dock id. */
+  features: jsonb('features').$type<Record<string, DealFeature>>().notNull(),
+  trial_ends_on: date('trial_ends_on', { mode: 'string' }),
+  starts_on: date('starts_on', { mode: 'string' }).notNull(),
+  renews_on: date('renews_on', { mode: 'string' }),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+});
+
+/** Only a Super Admin can read or add these (row security). */
+export const clinicDealNotes = pgTable('clinic_deal_notes', {
+  deal_id: uuid('deal_id')
+    .primaryKey()
+    .references(() => clinicDeals.id),
+  notes: text('notes').notNull(),
 });
 
 export const clinicDockOverrides = pgTable(
@@ -391,6 +433,35 @@ export const adminInvites = pgTable('admin_invites', {
   accepted_at: tz('accepted_at'),
 });
 
+// ───────────── Content store (control 0015, T-071) ─────────────
+// What each key may hold is set in packages/station/src/content.
+
+export const contentDrafts = pgTable(
+  'content_drafts',
+  {
+    key: text('key').notNull(),
+    lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+    value: jsonb('value').$type<object>().notNull(),
+    revision: uuid('revision').notNull().defaultRandom(),
+    updated_by: uuid('updated_by').references(() => users.id),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.lang] })],
+);
+
+export const contentVersions = pgTable('content_versions', {
+  id: id(),
+  key: text('key').notNull(),
+  lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+  version: integer('version').notNull(),
+  value: jsonb('value').$type<object>().notNull(),
+  restored_from: integer('restored_from'),
+  published_by: uuid('published_by')
+    .notNull()
+    .references(() => users.id),
+  published_at: tz('published_at').notNull().defaultNow(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -405,6 +476,8 @@ export const controlTables = {
   plans,
   plan_docks: planDocks,
   clinic_subscriptions: clinicSubscriptions,
+  clinic_deals: clinicDeals,
+  clinic_deal_notes: clinicDealNotes,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,
   usage_meters: usageMeters,
@@ -418,4 +491,6 @@ export const controlTables = {
   platform_audit_events: platformAuditEvents,
   admin_staff: adminStaff,
   admin_invites: adminInvites,
+  content_drafts: contentDrafts,
+  content_versions: contentVersions,
 } as const;

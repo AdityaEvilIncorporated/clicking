@@ -106,11 +106,11 @@ afterAll(async () => {
 describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
   it('lists docks/plan/meters, creates dock requests with duplicate & role guards, and isolates clinics', async () => {
     const periodStart = currentIstPeriodStart();
-    // Seed a current-month meter + plan meter limit + 7d trial override for Clinic A.
+    // Seed a current-month meter + a limit in the deal + 7d trial override for Clinic A.
     await s.control`
-      INSERT INTO plan_docks (plan_id, dock_id, meter_limits)
-      VALUES (${w.planId}, 'ambient-scribe', ${s.control.json({ consults: 600 })})
-      ON CONFLICT (plan_id, dock_id) DO UPDATE SET meter_limits = EXCLUDED.meter_limits`;
+      UPDATE clinic_deals
+      SET features = jsonb_set(features, '{ambient-scribe,limits}', ${s.control.json({ consults: 600 })})
+      WHERE clinic_id = ${w.a.clinicId}`;
     await s.control`
       INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
       VALUES (${w.a.clinicId}, 'ambient-scribe', 'consults', ${periodStart}, 14)
@@ -143,7 +143,14 @@ describe('T-041: Owner Docks & Plan + Overview + RLS isolation', () => {
 
     const planRes = await ownerA.call('/api/owner/docks-plan');
     expect(planRes.status).toBe(200);
-    expect(planRes.body.subscription.plan.key).toBe('mvp_pilot');
+    expect(planRes.body.subscription.plan).toMatchObject({
+      billing_period: 'monthly',
+      amount_paise: 0,
+    });
+    // The price is the owner's: other staff get the features without it.
+    const nursePlan = await nurseA.call('/api/owner/docks-plan');
+    expect(nursePlan.body.subscription.plan).toBeNull();
+    expect(nursePlan.body.meters).toEqual(planRes.body.meters);
     expect(planRes.body.meters).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

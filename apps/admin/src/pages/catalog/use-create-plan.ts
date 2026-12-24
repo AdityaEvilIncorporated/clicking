@@ -19,7 +19,7 @@ export function useCreatePlan(
   const [planName, setPlanName] = useState('');
   const [planKey, setPlanKey] = useState('');
   const [keyEdited, setKeyEdited] = useState(false);
-  const [priceInr, setPriceInr] = useState('2499');
+  const [priceInr, setPriceInr] = useState('');
   const [planActive, setPlanActive] = useState(true);
   const [selectedDockIds, setSelectedDockIds] = useState<string[]>([]);
   const [createBusy, setCreateBusy] = useState(false);
@@ -38,7 +38,7 @@ export function useCreatePlan(
     setPlanName('');
     setPlanKey('');
     setKeyEdited(false);
-    setPriceInr('2499');
+    setPriceInr('');
     setPlanActive(true);
     setSelectedDockIds(docks?.filter((d) => d.tier === 'mvp').map((d) => d.id) ?? []);
     setCreateError(null);

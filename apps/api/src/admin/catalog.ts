@@ -1,18 +1,18 @@
-// Plans and dock catalog matrix (T-039, Stitch b5).
+// Plans and dock catalog matrix (T-039, Stitch b5). Plans are templates: changing one never changes
+// a clinic that already has a deal (T-094).
 import { withUser } from '@clinic-os/db/client';
+import { currentDeals } from '@clinic-os/db/deals';
 import { clinicSubscriptions, docks, planDocks, plans } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
-import { resolveClinicEnabledDocks } from './enabled-docks';
 import {
   DockIdSchema,
   fail,
   handleError,
   needControlDb,
   UuidSchema,
-  type AdminDeps,
   type AdminRouter,
 } from './shared';
 
@@ -36,20 +36,24 @@ const PlanDockToggleSchema = z.strictObject({
 
 const TIER_ORDER: Record<string, number> = { mvp: 0, v1: 1, v2: 2, shell: 3 };
 
-export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void {
+export function registerCatalogRoutes(r: AdminRouter): void {
   r.get('/api/admin/catalog', async (c) => {
     try {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
       const control = needControlDb(c);
 
       const catalog = await withUser(control, { userId }, async (tx) => {
-        const [planRows, dockRows, planDockRows, subRows] = await Promise.all([
+        const [planRows, dockRows, planDockRows, subRows, deals] = await Promise.all([
           tx.select().from(plans).orderBy(asc(plans.monthly_price_paise), asc(plans.created_at)),
           tx.select().from(docks).orderBy(asc(docks.id)),
           tx.select().from(planDocks),
           tx
-            .select({ plan_id: clinicSubscriptions.plan_id, status: clinicSubscriptions.status })
+            .select({
+              clinic_id: clinicSubscriptions.clinic_id,
+              status: clinicSubscriptions.status,
+            })
             .from(clinicSubscriptions),
+          currentDeals(tx),
         ]);
 
         const docksByPlan = new Map<string, string[]>();
@@ -64,7 +68,8 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
         const activeClinicsByPlan = new Map<string, number>();
         for (const s of subRows) {
           if (s.status === 'active' || s.status === 'trialing') {
-            activeClinicsByPlan.set(s.plan_id, (activeClinicsByPlan.get(s.plan_id) ?? 0) + 1);
+            const planId = deals.get(s.clinic_id)?.template_plan_id;
+            if (planId) activeClinicsByPlan.set(planId, (activeClinicsByPlan.get(planId) ?? 0) + 1);
           }
         }
 
@@ -241,39 +246,11 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
           details: { plan_key: plan.key, dock_id: dockId.data },
         });
 
-        const [remaining, subs] = await Promise.all([
-          tx
-            .select({ dock_id: planDocks.dock_id })
-            .from(planDocks)
-            .where(eq(planDocks.plan_id, planId.data)),
-          tx
-            .select({
-              clinic_id: clinicSubscriptions.clinic_id,
-              status: clinicSubscriptions.status,
-            })
-            .from(clinicSubscriptions)
-            .where(eq(clinicSubscriptions.plan_id, planId.data)),
-        ]);
-
-        const affectedClinicIds = [
-          ...new Set(
-            subs
-              .filter((s) => s.status === 'active' || s.status === 'trialing')
-              .map((s) => s.clinic_id),
-          ),
-        ];
-        const enabledByClinic: Array<{ clinicId: string; enabledDocks: string[] }> = [];
-        for (const cid of affectedClinicIds) {
-          enabledByClinic.push({
-            clinicId: cid,
-            enabledDocks: await resolveClinicEnabledDocks(tx, cid),
-          });
-        }
-
-        return {
-          dockIds: remaining.map((pd) => pd.dock_id).sort(),
-          enabledByClinic,
-        };
+        const remaining = await tx
+          .select({ dock_id: planDocks.dock_id })
+          .from(planDocks)
+          .where(eq(planDocks.plan_id, planId.data));
+        return { dockIds: remaining.map((pd) => pd.dock_id).sort() };
       });
 
       if ('error' in updated) {
@@ -283,18 +260,6 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
           'NOT_FOUND',
           updated.error === 'plan_not_found' ? 'Plan not found' : 'Dock not found',
         );
-      }
-
-      for (const entry of updated.enabledByClinic) {
-        await emit(c, entry.clinicId, {
-          type: 'docks.updated',
-          payload: {
-            clinic_id: entry.clinicId,
-            dock_id: dockId.data,
-            enabled: input.enabled,
-            enabled_docks: entry.enabledDocks,
-          },
-        });
       }
 
       return c.json({
