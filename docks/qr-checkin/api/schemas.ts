@@ -46,3 +46,6 @@ export const ConfirmSubmissionInputSchema = z.strictObject({
   consentWhatsapp: z.boolean(),
   consentAmbient: z.boolean(),
 });
+
+/** Name search for matching a visitor to a patient. Empty means same-phone matches only. */
+export const CandidateSearchSchema = z.strictObject({ q: z.string().max(200).default('') });

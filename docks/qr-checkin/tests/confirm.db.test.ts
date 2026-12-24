@@ -120,7 +120,7 @@ describe('reception confirms a QR check-in', () => {
       name: 'Different Typed Name',
     });
 
-    const found = await as(w.a).get(`/submissions/${id}/candidates`);
+    const found = await as(w.a).post(`/submissions/${id}/candidates`, {});
     expect(found.body.candidates).toContainEqual(
       expect.objectContaining({ id: w.a.patientId, samePhone: true }),
     );
@@ -177,7 +177,9 @@ describe('reception confirms a QR check-in', () => {
     const ids = (list.body.submissions as { id: string }[]).map((x) => x.id);
     expect(ids).toContain(idA);
     expect(ids).not.toContain(idB);
-    expect((await as(w.a).get(`/submissions/${idB}/candidates?q=te`)).body.candidates).toEqual([]);
+    expect(
+      (await as(w.a).post(`/submissions/${idB}/candidates`, { q: 'te' })).body.candidates,
+    ).toEqual([]);
     expect((await as(w.a).post(`/submissions/${idB}/confirm`, body)).status).toBe(404);
     expect((await as(w.a).post(`/submissions/${idB}/dismiss`)).status).toBe(409);
 
