@@ -26,8 +26,8 @@ event_outbox or `capability()`; tables `dk_ambient_scribe_*` with RLS via `app.e
    session and wipe its audio at once (audit reason `consent_withdrawn` / `scribe_off`). If the scribe gate can't be
    read, the answer is a retryable 503 `gate_unavailable` and nothing is stored or wiped.
 3. **Wipe layers**: immediate delete after extraction (any outcome) → **Workers Cron every minute**
-   (`apps/api/src/cron.ts` → `runSweep`) deletes anything 3 min past its Finish marker, or 4 min after the last
-   chunk/keepalive (so ≤ 5 min with a 1-minute cron), oldest first, and audits it through
+   (`apps/api/src/cron.ts` → `runSweep`) deletes anything 3 min past its Finish marker, or 3.5 min after the last
+   chunk/keepalive (so ≤ 4.5 min with a 1-minute cron), oldest first, logs how many recordings it found past the 5 minutes (`SWEEPER_AUDIO_LATE`), and audits it through
    `dk_ambient_scribe_record_sweep` as the `clinic_storage_sweeper` role (actor = system); the same cron sweeps both GCS and the Postgres storage fallback (`createPostgresAudioSweeper`, T-029) → GCS lifecycle rule
    (below) as a backstop only if the cron itself stops.
    Browser side: buffer cleared on upload, on Discard, ≤ 5 min after Finish even if never uploaded, and on every

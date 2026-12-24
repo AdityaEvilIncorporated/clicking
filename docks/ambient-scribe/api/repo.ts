@@ -423,8 +423,8 @@ export function createSqlSweepAudit(getClinicDb: (clinicId: string) => Promise<D
 
 // ───────────────────────────── memory ─────────────────────────────
 
-/** Mirrors dk_ambient_scribe_record_sweep's due rule (0001_init.sql). */
-const SQL_IDLE_MS = 210_000;
+/** Mirrors dk_ambient_scribe_record_sweep's due rule (0003_idle_check.sql). */
+const SQL_IDLE_MS = 180_000;
 const SQL_MAX_OPEN_MS = 90 * 60_000;
 
 export interface MemoryAuditRow {
