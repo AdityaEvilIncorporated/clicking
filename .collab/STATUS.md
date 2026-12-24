@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; model per task; screen tasks written)
+updated: 2026-12-24 21:00 IST by HQ (T-057, T-113, T-123, T-127 merged; T-129 widened; T-130 written)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -139,4 +139,7 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `archive/msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
 - Consent (T-093): seen, asked again and withdrawn on the patient's record; every answer is a new row. After a withdrawal a new recording is refused at once. A running one stops and loses its audio at its next contact: about 10 seconds, or up to 60 when paused; if the browser is gone, the audio sweeper deletes it. The rule that an older notice does not count covers recording, dictation, the front desk and QR check-in, not yet the consult page, reminders, lab messages and automatic WhatsApp. **Fix those four, the database default for QR check-in and the load script's version before `CONSENT_NOTICE_VERSION` changes (part of T-095).** Deploy the API and web together.
 - A call sends about 22 messages to the database instead of 54, and a clinic day about 45,000 (T-117, local copy, 12 made-up clinics). Both screens open in under 1 second at twice the average load on a quarter of a processor. Several statements now travel in one message: on Cloudflare this is not proven through Hyperdrive, so check sign-in first if the API ever runs on a Worker there.
-- A recording whose browser vanished was deleted after 301 seconds in the load test, over the 5-minute limit. T-127 shortens the wait. Finish, Discard and withdrawn consent delete at once and are not affected.
+- Abandoned recordings are wiped 3.5 minutes after the last contact (T-127). The load script passes, its 300-second check included. Still to prove on the real server (T-084).
+- Autopay (T-113) works from end to end with a stand-in payment company. It has never talked to Cashfree, and no money can move without live keys and a Super Admin's yes. The stand-in forgets everything when the server restarts, and its practice payments count as paid in the ledger: reverse them before a clinic goes live.
+- The medicine list importer works on samples (T-057). The real file and its column names are not checked, and no pharmacist has signed schedules, allergy groups or dose limits.
+- The test site still runs the version from before T-123. After a fresh sign-in the front desk looks empty until a refresh, and a receptionist sees Consultation: both are fixed in T-129.
