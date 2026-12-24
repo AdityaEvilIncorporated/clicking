@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
-export const InvoiceStatusSchema = z.enum(['due', 'paid', 'partially_refunded', 'refunded']);
+export const MAX_PG_INT32 = 2_147_483_647;
+
+export const InvoiceStatusSchema = z.enum([
+  'due',
+  'part_paid',
+  'paid',
+  'partially_refunded',
+  'refunded',
+]);
 export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 
 export const PaymentMethodSchema = z.enum(['cash', 'upi', 'card', 'other']);
@@ -36,24 +44,59 @@ export const LineItemInputSchema = z.strictObject({
 });
 export type LineItemInput = z.infer<typeof LineItemInputSchema>;
 
+/** One part of what the patient pays. A bill can have several, e.g. ₹300 cash and ₹200 UPI. */
+export const PaymentInputSchema = z
+  .strictObject({
+    method: PaymentMethodSchema,
+    /** What goes towards the bill, never the cash handed over. */
+    amount_paise: z.number().int().positive().max(MAX_PG_INT32),
+    /** Cash only: the notes handed over. The change to give back is this minus amount_paise. */
+    cash_tendered_paise: z.number().int().positive().max(MAX_PG_INT32).nullable().optional(),
+    reference: z.string().trim().min(1).max(80).nullable().optional(),
+  })
+  .refine((p) => p.cash_tendered_paise == null || p.method === 'cash', {
+    message: 'cash_tendered_paise is for cash only',
+  })
+  .refine((p) => p.cash_tendered_paise == null || p.cash_tendered_paise >= p.amount_paise, {
+    message: 'cash received is less than the cash amount',
+  });
+export type PaymentInput = z.infer<typeof PaymentInputSchema>;
+
 export const CreateInvoiceInputSchema = z.strictObject({
   patient_id: z.uuid(),
+  /** Left out: the patient's visit that day, if there is one. null: a bill for something else. */
   encounter_id: z.uuid().nullable().optional(),
   line_items: z.array(LineItemInputSchema).min(1).max(50),
   clinic_gstin: GstinSchema.nullable().optional(),
-  payment_method: PaymentMethodSchema.nullable().optional(),
-  upi_reference: z.string().trim().min(1).max(80).nullable().optional(),
   note: z.string().trim().max(240).nullable().optional(),
   invoice_date: DateParamSchema.optional(),
-  settle_immediately: z.boolean().optional(),
+  /** Paid at once. Empty leaves the bill due; less than the total leaves it part paid. */
+  payments: z.array(PaymentInputSchema).max(8).default([]),
 });
-export type CreateInvoiceInput = z.infer<typeof CreateInvoiceInputSchema>;
+export type CreateInvoiceInput = z.input<typeof CreateInvoiceInputSchema>;
 
-export const SettleInvoiceInputSchema = z.strictObject({
-  payment_method: PaymentMethodSchema,
-  upi_reference: z.string().trim().min(1).max(80).nullable().optional(),
+export const AddPaymentsInputSchema = z.strictObject({
+  payments: z.array(PaymentInputSchema).min(1).max(8),
+  /** The amount due that staff saw. If someone else took money meanwhile, nothing is recorded. */
+  expected_due_paise: z.number().int().positive().max(MAX_PG_INT32),
 });
-export type SettleInvoiceInput = z.infer<typeof SettleInvoiceInputSchema>;
+export type AddPaymentsInput = z.infer<typeof AddPaymentsInputSchema>;
+
+export const DayCloseInputSchema = z.strictObject({
+  date: DateParamSchema,
+  opening_cash_paise: z.number().int().min(0).max(MAX_PG_INT32),
+  counted_cash_paise: z.number().int().min(0).max(MAX_PG_INT32),
+  /** Cash received minus cash refunded that staff saw. If it has changed, the day is not closed. */
+  seen_net_cash_paise: z.number().int(),
+  note: z.string().trim().max(240).nullable().optional(),
+});
+export type DayCloseInput = z.infer<typeof DayCloseInputSchema>;
+
+export const DayReopenInputSchema = z.strictObject({
+  date: DateParamSchema,
+  reason: z.string().trim().min(1).max(240),
+});
+export type DayReopenInput = z.infer<typeof DayReopenInputSchema>;
 
 export const RefundInvoiceInputSchema = z.strictObject({
   amount_paise: z.number().int().positive().max(50_000_000),
@@ -83,8 +126,6 @@ export interface CalculatedInvoiceTotals {
   sgst_paise: number;
   total_paise: number;
 }
-
-export const MAX_PG_INT32 = 2_147_483_647;
 
 /**
  * Deterministic integer-paise GST calculation for one line item.
@@ -157,6 +198,46 @@ export function calculateInvoiceTotals(items: readonly LineItemInput[]): Calcula
     sgst_paise: sgstPaise,
     total_paise: totalPaise,
   };
+}
+
+export interface MethodTotals {
+  received_paise: number;
+  refunded_paise: number;
+  net_paise: number;
+}
+export type DayTotals = Record<PaymentMethod | 'all', MethodTotals>;
+
+/** Adds up a day's payments and refunds, each on the method it was paid in or paid out by. */
+export function calculateDayTotals(
+  payments: readonly { method: PaymentMethod; amount_paise: number }[],
+  refunds: readonly { method: PaymentMethod; amount_paise: number }[],
+): DayTotals {
+  const zero = (): MethodTotals => ({ received_paise: 0, refunded_paise: 0, net_paise: 0 });
+  const totals: DayTotals = {
+    cash: zero(),
+    upi: zero(),
+    card: zero(),
+    other: zero(),
+    all: zero(),
+  };
+  const add = (method: PaymentMethod, key: 'received_paise' | 'refunded_paise', paise: number) => {
+    for (const t of [totals[method], totals.all]) {
+      t[key] += paise;
+      t.net_paise = t.received_paise - t.refunded_paise;
+    }
+  };
+  for (const p of payments) add(p.method, 'received_paise', p.amount_paise);
+  for (const r of refunds) add(r.method, 'refunded_paise', r.amount_paise);
+  return totals;
+}
+
+/** What is still to collect on a bill. A fully refunded bill is finished. */
+export function amountDuePaise(bill: {
+  status: InvoiceStatus;
+  total_paise: number;
+  paid_paise: number;
+}): number {
+  return bill.status === 'refunded' ? 0 : Math.max(0, bill.total_paise - bill.paid_paise);
 }
 
 /** Current YYYY-MM-DD in IST (Asia/Kolkata). */

@@ -23,6 +23,7 @@ import {
   CheckInInputSchema,
   isRecordingConsentGranted,
   normalizePatientPhone,
+  PatientSearchTextSchema,
   ReorderQueueInputSchema,
   UpdateFeeInputSchema,
 } from './schemas';
@@ -250,13 +251,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       return c.json({ ok: true, ...state });
     });
 
-    r.get('/patients/search', async (c) => {
-      const q = (c.req.query('q') ?? '').trim();
+    // Same database search as the patient directory (patient migration 0018), plus consent.
+    const searchPatients = async (c: Context<DockEnv>, text: unknown) => {
+      const parsed = PatientSearchTextSchema.safeParse(text);
+      if (!parsed.success) return c.json({ error: 'invalid_body', field: 'q' }, 400);
+      const q = parsed.data;
       if (!q) return c.json({ patients: [] });
-      const normalized = normalizePatientPhone(q);
-      const digitSuffix = q.replace(/\D/g, '');
-      const namePattern = `%${q}%`;
-      const phonePattern = digitSuffix.length >= 4 ? `%${digitSuffix}` : `%${q}%`;
 
       const patients = await clinicTx(c, (tx) =>
         tx.execute<PatientSearchRow>(sql`
@@ -275,17 +275,21 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  (SELECT c3.language FROM consents c3
                    WHERE c3.patient_id = p.id AND c3.purpose = 'ambient_recording'
                    ORDER BY c3.recorded_at DESC LIMIT 1) AS consent_language
-            FROM patients p
-           WHERE (${normalized}::text IS NOT NULL AND p.phone = ${normalized})
-              OR p.phone LIKE ${phonePattern}
-              OR p.full_name ILIKE ${namePattern}
-           ORDER BY p.created_at ASC
-           LIMIT 15
+            FROM app.search_patients(${q}) hit
+            JOIN patients p ON p.id = hit.patient_id
+           ORDER BY hit.rank
         `),
       );
-
       return c.json({ patients });
+    };
+
+    // The text travels in the body: addresses end up in logs and browser history (T-080).
+    r.post('/patients/search', async (c) => {
+      const body = (await c.req.json().catch(() => null)) as { q?: unknown } | null;
+      return searchPatients(c, body?.q);
     });
+    // Kept only until the front desk screen uses the POST route above (T-100).
+    r.get('/patients/search', (c) => searchPatients(c, c.req.query('q') ?? ''));
 
     r.get('/consent-status/:patientId', async (c) => {
       const patientId = c.req.param('patientId');

@@ -1,4 +1,4 @@
-import type { InvoiceStatus, LineItemCategory, PaymentMethod } from '../api/schemas';
+import type { DayTotals, InvoiceStatus, LineItemCategory, PaymentMethod } from '../api/schemas';
 
 export interface BillingConfigDto {
   clinic_gstin: string;
@@ -32,6 +32,39 @@ export interface BillingRefundDto {
   reason: string;
   reference: string | null;
   refunded_at: string;
+  refunded_on: string;
+}
+
+export interface BillingPaymentDto {
+  id: string;
+  invoice_id: string;
+  method: PaymentMethod;
+  amount_paise: number;
+  cash_tendered_paise: number | null;
+  reference: string | null;
+  received_by: string;
+  received_at: string;
+  received_on: string;
+}
+
+/** The bill a payment or refund belongs to. */
+interface BillRefDto {
+  invoice_number: string;
+  invoice_date: string;
+  patient_name: string;
+}
+
+export interface BillingDayCloseDto {
+  id: string;
+  business_date: string;
+  opening_cash_paise: number;
+  cash_received_paise: number;
+  cash_refunded_paise: number;
+  expected_cash_paise: number;
+  counted_cash_paise: number;
+  difference_paise: number;
+  note: string | null;
+  closed_at: string;
 }
 
 export interface BillingInvoiceDto {
@@ -46,8 +79,6 @@ export interface BillingInvoiceDto {
   invoice_date: string;
   seq_number: number;
   status: InvoiceStatus;
-  payment_method: PaymentMethod | null;
-  upi_reference: string | null;
   clinic_gstin: string | null;
   subtotal_paise: number;
   cgst_paise: number;
@@ -55,27 +86,15 @@ export interface BillingInvoiceDto {
   total_paise: number;
   paid_paise: number;
   refunded_paise: number;
+  due_paise: number;
   remaining_paid_paise: number;
   note: string | null;
   issued_at: string;
   paid_at: string | null;
   upi_uri?: string | null;
   line_items: BillingLineItemDto[];
+  payments: BillingPaymentDto[];
   refunds: BillingRefundDto[];
-}
-
-export interface BillingTotalsDto {
-  total_paise: number;
-  net_paise: number;
-  cash_paise: number;
-  upi_paise: number;
-  card_paise: number;
-  other_paise: number;
-  pending_paise: number;
-  refunded_paise: number;
-  paid_count: number;
-  due_count: number;
-  invoice_count: number;
 }
 
 export interface BillingSummaryDto {
@@ -83,7 +102,14 @@ export interface BillingSummaryDto {
   date: string;
   clinic_name: string;
   config: BillingConfigDto;
-  totals: BillingTotalsDto;
+  /** By the day the money moved. */
+  totals: DayTotals;
+  /** Still due on this day's bills. */
+  outstanding_paise: number;
+  day_payments: (BillingPaymentDto & BillRefDto)[];
+  day_refunds: (BillingRefundDto & BillRefDto)[];
+  day_close: BillingDayCloseDto | null;
+  can_reopen_day: boolean;
   invoices: BillingInvoiceDto[];
 }
 
@@ -101,5 +127,6 @@ export interface BillingReceiptDto {
   upi_uri: string | null;
   invoice: BillingInvoiceDto;
   line_items: BillingLineItemDto[];
+  payments: BillingPaymentDto[];
   refunds: BillingRefundDto[];
 }

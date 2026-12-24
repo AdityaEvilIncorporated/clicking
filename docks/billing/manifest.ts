@@ -17,8 +17,14 @@ export const manifest = defineManifest({
   sidebar: [{ label: 'Billing and Invoices', path: '/billing', icon: 'receipt' }],
   slots: [],
   capabilities: { provides: [], requires: [] },
-  events: { emits: ['invoice.paid'], consumes: ['encounter.created'] },
-  tables: ['dk_billing_invoices', 'dk_billing_line_items', 'dk_billing_refunds'],
+  events: { emits: ['invoice.paid'], consumes: ['encounter.created', 'invoice.paid'] },
+  tables: [
+    'dk_billing_invoices',
+    'dk_billing_line_items',
+    'dk_billing_payments',
+    'dk_billing_refunds',
+    'dk_billing_day_closes',
+  ],
   meters: [{ key: 'invoices_issued', label: 'Invoices issued', unit: 'invoices' }],
 });
 
