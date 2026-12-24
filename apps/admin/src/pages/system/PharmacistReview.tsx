@@ -95,8 +95,9 @@ export function PharmacistReview({ onSaved }: { onSaved: () => void }) {
         </Heading>
         <p className="text-soma-muted">
           The list has no legal schedule, allergy group or highest daily dose. A registered
-          pharmacist fills these in, with a source, for the substances in the 500 most used brands.
-          Until a row is signed, the doctor sees “Not checked for ...”.
+          pharmacist fills these in, with a source, for the substances in the 500 most used brands,
+          and says which names are the same medicine. Until a row is signed, the doctor sees “Not
+          checked for ...”.
         </p>
         <Saved text={message} onClose={() => setMessage(null)} />
         <Field

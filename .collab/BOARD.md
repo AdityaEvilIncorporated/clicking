@@ -16,6 +16,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Waiting for a free place, in this order
 - T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
 - T-132, then T-133: Autopay and automatic WhatsApp one click away (owner; after T-124, in the autopay thread)
+- T-137: Only real switches in the admin (T-124's thread, after it)
 - T-116: What T-135 leaves: wording and small points
 - T-136: No readable trace of a deleted recording (before the first real recording)
 

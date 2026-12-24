@@ -156,6 +156,10 @@ export const salts = pgTable('salts', {
   schedule: text('schedule', { enum: SIGNED_SCHEDULES }),
   allergy_reviewed: boolean('allergy_reviewed').notNull().default(false),
   dose_reviewed: boolean('dose_reviewed').notNull().default(false),
+  /** The main substance this one is the same medicine as, signed (T-128). */
+  same_as: text('same_as'),
+  /** Signed: a mg of this substance counts as a mg of `same_as`. */
+  same_strength: boolean('same_strength'),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -223,6 +227,9 @@ export const saltReviews = pgTable('salt_reviews', {
   dose_reviewed: boolean('dose_reviewed').notNull(),
   max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
   dose_source: text('dose_source'),
+  same_as: text('same_as').references(() => salts.name),
+  same_as_source: text('same_as_source'),
+  same_strength: boolean('same_strength'),
   pharmacist_name: text('pharmacist_name').notNull(),
   pharmacist_reg_no: text('pharmacist_reg_no').notNull(),
   signed_on: date('signed_on').notNull(),

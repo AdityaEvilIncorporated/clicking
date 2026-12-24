@@ -21,13 +21,13 @@ import {
   type LetterheadSettings,
 } from '@clinic-os/db/schema';
 import {
-  adminsPerDay,
   needsOverrideReason,
   runSafetyChecks,
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
   uncheckedWhenTyped,
+  withDosing,
 } from '@clinic-os/safety';
 import {
   AllergySchema,
@@ -155,44 +155,15 @@ function parseAllergies(raw: unknown): Allergy[] {
   return out;
 }
 
+/** The dose readers live with the other safety rules (T-128). */
+export { parseUnitsPerAdmin, resolveDosing as resolveDosingForSafety } from '@clinic-os/safety';
+
 /** Stable deterministic key for a SafetyAlert so frontend & API agree on override mapping. */
 export function safetyAlertKey(alert: SafetyAlert): string {
   const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
   const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
   const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
   return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
-}
-
-/**
- * Extracts numeric units per administration from a dose string (e.g. "1 tablet" -> 1, "0.5 tab" -> 0.5).
- * Returns null for mass/concentration strength strings (e.g. "500 mg", "1 g") so strength numbers are
- * never multiplied as tablet counts in MAX_DAILY_DOSE checks (AGENTS A1.3).
- */
-export function parseUnitsPerAdmin(dose: string | null): number | null {
-  if (!dose) return null;
-  const s = dose.trim().toLowerCase();
-  if (/\b(mg|mcg|ug|g|gm|iu|%)\b/i.test(s)) return null;
-  if (s === 'half' || s.startsWith('half ')) return 0.5;
-  const m = /^(\d+(?:\.\d+)?)/.exec(s);
-  if (!m?.[1]) return null;
-  const n = Number(m[1]);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-/**
- * Resolves `(units_per_admin, admins_per_day)` for deterministic MAX_DAILY_DOSE checks.
- * For `n-n-n` patterns (e.g. `2-0-2`, `0.5-0-0.5`), `adminsPerDay` already sums the daily units,
- * so `units_per_admin` MUST be `1` (matching `packages/safety/src/frequency.ts` and `packages/scribe`).
- */
-export function resolveDosingForSafety(
-  dose: string | null,
-  frequency: RxDraft['medications'][number]['frequency'],
-): { units_per_admin: number | null; admins_per_day: number | null } {
-  const isPatternFreq = Boolean(frequency && /-/.test(frequency));
-  return {
-    units_per_admin: isPatternFreq ? 1 : parseUnitsPerAdmin(dose),
-    admins_per_day: frequency ? adminsPerDay(frequency) : null,
-  };
 }
 
 /** Parses fallback salt strings like "Paracetamol 650 mg + Ibuprofen 400 mg" when not in master. */
@@ -240,22 +211,22 @@ export async function evaluateRxSafety(
       ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 })
       : [];
     const top = hits[0];
-    const dosing = resolveDosingForSafety(med.dose, med.frequency);
+    const notYet = { units_per_admin: null, admins_per_day: null };
+    const addMed = (m: SafetyMed) => meds.push(withDosing(m, med.dose, med.frequency, rules));
 
     if (top && top.score >= 0.65) {
       matchedDrugIds.push(top.drug.id);
-      meds.push(toSafetyMed(top.drug, dosing));
+      addMed(toSafetyMed(top.drug, notYet));
     } else {
       matchedDrugIds.push(null);
       const salts = med.generic_salt ? parseFallbackSalts(med.generic_salt) : [];
-      meds.push({
+      addMed({
         brand: med.brand ?? med.generic_salt ?? 'Unknown medicine',
         salts,
         schedule: 'OTC',
         drug_classes: [],
         form: med.route ?? null,
-        units_per_admin: dosing.units_per_admin,
-        admins_per_day: dosing.admins_per_day,
+        ...notYet,
         unchecked: uncheckedWhenTyped(salts, rules),
       });
     }
