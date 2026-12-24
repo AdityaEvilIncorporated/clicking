@@ -39,6 +39,11 @@ export interface ClinicRealtimeHubOptions {
   heartbeatMs?: number;
   /** SSE retry directive in ms. Default 1_000. */
   retryMs?: number;
+  /**
+   * Number events from here on, for a store that starts empty after a restart (local-hub.ts). A
+   * browser that comes back with an older number is told to load everything again. Default 0.
+   */
+  firstSeq?: number;
 }
 
 interface StoredRow extends Record<string, SqlValue> {
@@ -67,6 +72,7 @@ export class ClinicRealtimeHubCore {
   private readonly maxBuffer: number;
   private readonly heartbeatMs: number;
   private readonly retryMs: number;
+  private readonly firstSeq: number;
   private readonly clients = new Map<
     number,
     {
@@ -82,6 +88,7 @@ export class ClinicRealtimeHubCore {
     this.maxBuffer = options.maxBuffer ?? 200;
     this.heartbeatMs = options.heartbeatMs ?? 15_000;
     this.retryMs = options.retryMs ?? 1_000;
+    this.firstSeq = options.firstSeq ?? 0;
   }
 
   private ensureSchema(): void {
@@ -96,6 +103,12 @@ export class ClinicRealtimeHubCore {
         occurred_at TEXT NOT NULL
       )`,
     );
+    if (this.firstSeq > 0) {
+      this.sql.exec(
+        `INSERT INTO sqlite_sequence (name, seq) VALUES ('rt_events', ?)`,
+        this.firstSeq - 1,
+      );
+    }
     this.initialized = true;
   }
 
@@ -188,6 +201,7 @@ export class ClinicRealtimeHubCore {
         if (minRow && typeof minRow.min_seq === 'number' && minRow.min_seq > lastSeq + 1) {
           gapDetected = true;
         }
+        if (lastSeq < this.firstSeq) gapDetected = true;
         const rows = this.sql.exec<StoredRow>(
           `SELECT seq, event_id, clinic_id, type, payload, occurred_at
              FROM rt_events

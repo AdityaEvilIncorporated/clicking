@@ -72,6 +72,34 @@ It asks for `CLINIC_DB_ENCRYPTION_KEY` (hidden, the same value as the GitHub sec
 
 Backups run at 00:17, 06:17, 12:17 and 18:17 UTC. The server installs security updates by itself and restarts at 03:00 India time when one needs it. To restore a backup, see [docs/BACKUPS.md](../../docs/BACKUPS.md).
 
+## The API on this server (tested, not decided)
+
+This runs the API next to the database, so that Cloudflare's $5 plan is not needed. HQ and the owner decide whether to use it: see [docs/HOSTING.md](../../docs/HOSTING.md#without-the-5-plan-the-api-on-the-same-server-t-118-2026-12-24). It replaces the Hyperdrive steps above.
+
+**Once:**
+
+1. `infra/server/start.sh --with-api --backup-key ~/soma-backup-public.asc`. It asks for the tunnel token, but no Cloudflare API token. The server remembers the choice.
+2. `infra/server/migrate.sh`, as above.
+3. Make a key that only the sites and the server know: `openssl rand -hex 32`. Enter the settings on the server. It asks for each missing one at a hidden prompt, `API_PROXY_KEY` first:
+
+   ```bash
+   gcloud compute ssh soma-db --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- -t sudo soma-api-settings
+   ```
+
+   Add others, such as the files key, with `sudo soma-api-settings NAME`. The names are those of `.env.example`. It refuses database addresses: the API needs no database password.
+4. In the Cloudflare tunnel `soma-db`, add the public hostname `api.<our domain>` with the service `http://127.0.0.1:8787`. The API refuses every call without the key, so only our sites can use it.
+5. Give the three Pages projects the same `API_PROXY_KEY` as a secret, and build the sites with `https://api.<our domain>` as the API in `infra/deploy/pages-site.mjs`. The deploy workflows do not do this yet.
+
+**Every new version** (from a clean clone after `pnpm install`):
+
+```bash
+infra/server/deploy-api.sh               # --rollback goes back to the version before
+```
+
+The server runs the new version next to the old one, checks that both databases answer and that no migration is missing, and only then switches. If the new one fails, the old one comes back by itself. `.nvmrc` sets the Node version, so a Node update is a new version too.
+
+`soma-check` then also checks the API: its health, its key, its sandbox and that it cannot sign in to the database around the pool. Its log: `sudo journalctl -u soma-api`.
+
 ## Load and isolation test
 
 `load/run.ts` makes 12 made-up clinics work through whole visits at once. It measures how long each screen waits, searches every reply for other clinics' data, and has each clinic try to open its neighbour's visits. One foreign row fails it.
@@ -80,7 +108,8 @@ Backups run at 00:17, 06:17, 12:17 and 18:17 UTC. The server installs security u
 
 ```bash
 infra/server/test/container_test.py     # once: builds the image, tests the setup scripts
-infra/server/load/local.py
+infra/server/load/local.py                # the API on Cloudflare's local copy
+infra/server/load/local.py --on-server    # the API on the server, with crash and update (15 minutes)
 ```
 
 **On the real server**, after the setup above and a preview deploy:
@@ -124,5 +153,7 @@ Change `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` at the same time. HQ 
 | `start.sh`, `migrate.sh` | Run on the owner's computer |
 | `setup.sh` | Everything on the server: updates, swap, Postgres, certificate, roles, backup timer, tunnel |
 | `cloudflare.sh` | Certificate, private route and four Hyperdrive configurations, at Cloudflare |
+| `api.sh`, `api-release.sh`, `api-settings.sh`, `api-watch.sh` | The API on the server: its users, pool and sandbox, versions, settings, and the restart after a hang |
+| `deploy-api.sh`, `build-api.mjs` | Run on the owner's computer: build a version and send it |
 | `backup.sh`, `check.sh`, `migration-login.sh` | Installed on the server as the backup job, `soma-check` and `soma-migration-login` |
 | `test/`, `load/` | Tests. Neither touches Google or Cloudflare |

@@ -6,7 +6,7 @@
 #
 # It checks Google's side, blocks project-wide SSH keys on the server, copies the scripts there
 # and starts setup.sh, which asks for the secrets at hidden prompts. Safe to run again.
-# Extra options go to setup.sh: --new-tunnel-token, --rotate-passwords, --no-cloudflare.
+# Extra options go to setup.sh: --new-tunnel-token, --rotate-passwords, --no-cloudflare, --with-api.
 # Works with the old bash 3.2 that macOS ships.
 set -euo pipefail
 { set +x; } 2>/dev/null
@@ -20,7 +20,7 @@ key='' pass_on=''
 while [ $# -gt 0 ]; do
   case "$1" in
     --backup-key) key="${2:-}"; shift 2 || die '--backup-key needs a file' ;;
-    --new-tunnel-token | --rotate-passwords | --no-cloudflare) pass_on="$pass_on $1"; shift ;;
+    --new-tunnel-token | --rotate-passwords | --no-cloudflare | --with-api) pass_on="$pass_on $1"; shift ;;
     *) die "unknown option: $1" ;;
   esac
 done
@@ -50,7 +50,7 @@ echo '3. Copying the setup scripts (the first sign-in can take a minute and may 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/soma-setup"
-for f in setup common check cloudflare backup migration-login; do cp "$here/$f.sh" "$work/soma-setup/"; done
+for f in setup common check cloudflare backup migration-login api api-release api-settings api-watch; do cp "$here/$f.sh" "$work/soma-setup/"; done
 cp "$here/../backup/lib.sh" "$here/../backup/verify-backup.sh" "$work/soma-setup/"
 [ -z "$key" ] || cp "$key" "$work/soma-setup/backup-public-key.asc"
 COPYFILE_DISABLE=1 tar -C "$work" -czf "$work/setup.tgz" soma-setup

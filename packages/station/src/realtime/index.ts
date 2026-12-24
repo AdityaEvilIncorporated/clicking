@@ -27,6 +27,7 @@ export {
   parseSseStream,
   SSE_HEADERS,
 } from './sse';
+export { createLocalHubNamespace } from './local-hub';
 export { createMemoryRealtime, type MemoryRealtimeOptions } from './broker-memory';
 export { createUpstashRealtime, type UpstashRealtimeOptions } from './broker-upstash';
 export {

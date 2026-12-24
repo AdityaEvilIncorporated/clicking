@@ -11,7 +11,7 @@ import {
   withBindings,
 } from './api-config.mjs';
 import { bucketProblems, checkFilesBucket } from './check-files-bucket.mjs';
-import { pagesConfig, PROXY } from './pages-site.mjs';
+import { pagesConfig, PROXY, SERVER_PROXY } from './pages-site.mjs';
 
 const ids = Object.fromEntries(HYPERDRIVES.map((h) => [h.id, `id-${h.binding}`]));
 const good = (h) => ({ caching: { disabled: true }, origin: { user: h.user, database: h.db } });
@@ -129,5 +129,46 @@ describe('sites', () => {
     assert.equal(seen[0], request);
     await onRequest({ request: new Request('https://site.test/api/health'), env });
     assert.equal(seen[1].url, 'https://site.test/health');
+  });
+  it('sends /api to our own server with the key, the site and the visitor', async (t) => {
+    const c = pagesConfig('clinic-os-web', 'https://api.example.test/');
+    assert.deepEqual([c.vars.API_ORIGIN, c.services], ['https://api.example.test', undefined]);
+    const { onRequest } = await import(`data:text/javascript,${encodeURIComponent(SERVER_PROXY)}`);
+    const seen = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      seen.push(new Request(url, { ...init, duplex: 'half' }));
+      return new Response('{}');
+    });
+    const env = { API_ORIGIN: c.vars.API_ORIGIN, API_PROXY_KEY: 'secret' };
+    await onRequest({
+      env,
+      request: new Request('https://site.test/api/auth/x?y=1', {
+        method: 'POST',
+        body: 'hello',
+        headers: {
+          cookie: 'a=b',
+          'cf-connecting-ip': '192.0.2.7',
+          // A visitor can't choose what the server is told.
+          'x-soma-visitor-ip': '10.0.0.1',
+          'x-soma-site': 'https://evil.test',
+        },
+      }),
+    });
+    const [r] = seen;
+    assert.equal(r.url, 'https://api.example.test/api/auth/x?y=1');
+    assert.equal(await r.text(), 'hello');
+    assert.deepEqual(
+      ['cookie', 'x-soma-proxy-key', 'x-soma-site', 'x-soma-visitor-ip'].map((h) =>
+        r.headers.get(h),
+      ),
+      ['a=b', 'secret', 'https://site.test', '192.0.2.7'],
+    );
+    await onRequest({ env, request: new Request('https://site.test/api/health') });
+    assert.equal(seen[1].url, 'https://api.example.test/health');
+    t.mock.method(globalThis, 'fetch', async () => {
+      throw new Error('down');
+    });
+    const down = await onRequest({ env, request: new Request('https://site.test/api/x') });
+    assert.equal(down.status, 502);
   });
 });

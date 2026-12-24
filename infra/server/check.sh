@@ -77,10 +77,40 @@ say 'Cloudflare'
 connections=$(tunnel_connections)
 check "the tunnel is connected ($connections connections)" 'see: sudo journalctl -u soma-tunnel -n 30 --no-pager' test "$connections" -gt 0
 check 'only root can read the tunnel token' '' test "$(stat -c '%a %U' "$SOMA_ETC/tunnel-token" 2>/dev/null)" = '600 root'
-if [ "$(grep -c '=.' "$SOMA_ETC/hyperdrive-ids" 2>/dev/null)" = 4 ]; then
+if [ -e "$SOMA_ETC/with-api" ]; then
+  :
+elif [ "$(grep -c '=.' "$SOMA_ETC/hyperdrive-ids" 2>/dev/null)" = 4 ]; then
   pass 'four Hyperdrive configurations made, caching off'
 else
   wait_for 'Hyperdrive configurations: run setup again with a Cloudflare API token'
+fi
+
+if [ -e "$SOMA_ETC/with-api" ]; then
+  say 'API'
+  if [ ! -e "$API_DIR/current" ]; then
+    wait_for 'no version of the API yet: run deploy-api.sh'
+  else
+    health=$(curl -sS --max-time 15 "http://127.0.0.1:$API_PORT/health" 2>&1)
+    check 'the API answers, reaches both databases and cleans up on time' "$health" grep -q '^{"ok":true}$' <<< "$health"
+    check 'it refuses callers without the sites'\'' key' '' \
+      test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "http://127.0.0.1:$API_PORT/api/docks")" = 403
+    check 'it is watched' '' systemctl is-active soma-api-watch.timer
+  fi
+  check 'only root can read its settings' '' test "$(stat -c '%a %U' "$SOMA_ETC/api-settings.json" 2>/dev/null)" = '600 root'
+  # Tried from inside the API's sandbox, with its user and its limits.
+  api_can() { systemd-run --quiet --wait --collect --pipe -p "User=soma-api" -p "InaccessiblePaths=$API_HIDDEN" "$@"; }
+  check 'it can use the connection pool' 'see: sudo journalctl -u soma-pool -n 30 --no-pager' api_can psql -X -h /run/soma-pool -p 6432 -c 'SELECT 1' patient
+  blocked=''
+  for f in "$SOMA_ETC/api-settings.json" "$SOMA_ETC/tunnel-token" "$SOMA_ETC/backup-public-key.asc" "$PG_ETC/pg_hba.conf" \
+    /var/lib/postgresql/16/main/PG_VERSION /var/lib/soma-backup; do
+    if [ -e "$f" ] && api_can ls "$f" >/dev/null 2>&1; then blocked="$blocked $f"; fi
+  done
+  check 'it cannot see the database files, the backup folder or other secrets' "$blocked" test -z "$blocked"
+  direct=''
+  for role in postgres "$OWNER_ROLE" backup_reader clinic_app; do
+    if runuser -u soma-api -- psql -X -h /run/postgresql -U "$role" -c 'SELECT 1' "$PATIENT_DB" >/dev/null 2>&1; then direct="$direct $role"; fi
+  done
+  check 'it cannot sign in to the database around the pool' "$direct" test -z "$direct"
 fi
 
 say 'Backup'
