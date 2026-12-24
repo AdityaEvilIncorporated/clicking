@@ -3,7 +3,7 @@ import { FilledButton, MessageLine, Table, WordAction } from '@clinic-os/ui';
 import { Loaded, SomaPage } from '../../components/SomaPage';
 import { getClinicPayments, type AdminPayment } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
-import { NextDue, Overdue } from './PaymentsPage';
+import { NextDue, Overdue, UnpaidBefore } from './PaymentsPage';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
 import { ReversePaymentDialog } from './ReversePaymentDialog';
 import { dayWords, METHOD_WORDS, rupees } from './words';
@@ -42,6 +42,7 @@ export function ClinicPaymentsPage({ clinicId, onBack }: { clinicId: string; onB
                 <dt className="text-soma-sm text-soma-muted">Overdue</dt>
                 <dd>
                   <Overdue account={account} />
+                  <UnpaidBefore account={account} />
                 </dd>
               </div>
               <div>

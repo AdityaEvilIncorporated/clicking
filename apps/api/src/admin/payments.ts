@@ -27,6 +27,10 @@ export interface Account {
   overdue_since: string | null;
   /** Paid beyond everything that has fallen due up to the next due day. */
   credit_paise: number;
+  /** The start date in use, if an earlier one was replaced by it. */
+  schedule_from: string | null;
+  /** Left unpaid under an earlier start date. Not part of the dues. */
+  unpaid_before_paise: number;
 }
 
 interface Subscription {
@@ -47,77 +51,126 @@ export function addMonths(day: string, months: number): string {
   return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
 }
 
+type Paid = Pick<Payment, 'paid_on' | 'amount_paise'>;
+
+/**
+ * The schedules a clinic has had, oldest first. Saving a different start date begins a new one.
+ * `versions` = the versions that have been in force, oldest first.
+ */
+function schedules(versions: readonly ClinicDeal[]): ClinicDeal[][] {
+  const out: ClinicDeal[][] = [];
+  for (const v of versions) {
+    const last = out.at(-1);
+    if (last && last[0]?.starts_on === v.starts_on) last.push(v);
+    else out.push([v]);
+  }
+  return out;
+}
+
 /**
  * Each billing period is paid in advance: the first on the day the deal starts (or the day after
  * the trial), then once a period. A day is charged by the newest deal version that had started by
- * then, so a later change never alters what was already due. Only versions with today's start date
- * count: saving a different start date restarts the schedule from it. The setup fee goes with the
- * first charge. Payments cover the oldest charge first.
+ * then, so a later change never alters what was already due. The setup fee is charged once.
+ * Payments cover the oldest charge first.
+ *
+ * A new start date begins a new schedule. The earlier one is charged only for days before the new
+ * date, and only money paid before that date goes to it; what is left over is carried forward.
+ * What stayed unpaid there is not added to the new dues (the old date may have been wrong) and is
+ * reported on its own. Until the new date arrives, the earlier charges are due as usual.
  *
  * `versions` = every version of one clinic's deal, newest first.
  */
 export function accountFor(
   versions: readonly ClinicDeal[],
   subscription: Subscription | undefined,
-  paidPaise: number,
+  payments: readonly Paid[],
   today: string = istToday(),
 ): Account {
+  const total = payments.reduce((sum, p) => sum + p.amount_paise, 0);
   const account: Account = {
     next_due_on: null,
     next_due_paise: 0,
     overdue_paise: 0,
     overdue_since: null,
-    credit_paise: paidPaise,
+    credit_paise: total,
+    schedule_from: null,
+    unpaid_before_paise: 0,
   };
-  const inForce = (list: readonly ClinicDeal[], day: string) =>
-    list.find((v) => istToday(new Date(v.effective_from)) <= day) ?? list.at(-1);
-  const current = inForce(versions, today);
+  const day = (v: ClinicDeal) => istToday(new Date(v.effective_from));
+  const inForce = (list: readonly ClinicDeal[], on: string) =>
+    [...list].reverse().find((v) => day(v) <= on) ?? list[0];
+  // Oldest first, without versions that are still waiting or were replaced before they started.
+  const lived = [...versions]
+    .reverse()
+    .filter(
+      (v, i, all) =>
+        day(v) <= today &&
+        !all.slice(i + 1).some((later) => later.effective_from <= v.effective_from),
+    );
+  const all = schedules(lived);
+  const current = lived.at(-1);
   if (!current || !subscription) return account;
   const { status, ends_at } = subscription;
   if (status === 'trialing' && !current.trial_ends_on) return account;
   // A clinic that has stopped is charged up to its last day, and not at all if none is recorded.
   if (status === 'cancelled' && !ends_at) return account;
   const lastDay = ends_at ? istToday(new Date(ends_at)) : null;
+  if (all.length > 1) account.schedule_from = current.starts_on;
 
-  const anchor =
-    current.trial_ends_on && current.trial_ends_on >= current.starts_on
-      ? addDays(current.trial_ends_on, 1)
-      : current.starts_on;
+  let used = 0;
+  let setupCharged = false;
+  for (const [index, schedule] of all.entries()) {
+    const terms = schedule.at(-1) ?? current;
+    // Where a later schedule takes over; none for the one in use.
+    const cutoff = all
+      .slice(index + 1)
+      .map((later) => later[0]?.starts_on ?? current.starts_on)
+      .sort()[0];
+    const money = payments
+      .filter((p) => !cutoff || p.paid_on < cutoff)
+      .reduce((sum, p) => sum + p.amount_paise, 0);
+    const anchor =
+      terms.trial_ends_on && terms.trial_ends_on >= terms.starts_on
+        ? addDays(terms.trial_ends_on, 1)
+        : terms.starts_on;
 
-  const sameStart = versions.filter((v) => v.starts_on === current.starts_on);
-  let left = paidPaise;
-  let months = 0;
-  // The cap only matters for a deal that costs nothing, which never has an unpaid day.
-  for (let i = 0; i < 600; i += 1) {
-    const due = addMonths(anchor, months);
-    if (lastDay && due >= lastDay) break;
-    const deal = inForce(sameStart, due) ?? current;
-    const amount = dealPeriodPaise(deal, due) + (i === 0 ? current.setup_fee_paise : 0);
-    const covered = Math.min(left, amount);
-    left -= covered;
-    const open = amount - covered;
-    if (open > 0 && due < today) {
-      account.overdue_paise += open;
-      account.overdue_since ??= due;
-    } else if (open > 0) {
-      account.next_due_on = due;
-      account.next_due_paise = open;
-      break;
+    let months = 0;
+    // The cap only matters for a deal that costs nothing, which never has an unpaid day.
+    for (let i = 0; i < 600; i += 1) {
+      const due = addMonths(anchor, months);
+      if ((lastDay && due >= lastDay) || (cutoff && due >= cutoff)) break;
+      const deal = inForce(schedule, due) ?? terms;
+      let amount = dealPeriodPaise(deal, due);
+      if (i === 0 && !setupCharged) {
+        amount += terms.setup_fee_paise;
+        setupCharged = true;
+      }
+      const covered = Math.min(money - used, amount);
+      used += covered;
+      const open = amount - covered;
+      if (open > 0 && cutoff && cutoff <= today) {
+        account.unpaid_before_paise += open;
+      } else if (open > 0 && due < today) {
+        account.overdue_paise += open;
+        account.overdue_since ??= due;
+      } else if (open > 0) {
+        account.next_due_on ??= due;
+        if (account.next_due_on === due) account.next_due_paise = open;
+        if (!cutoff) break;
+      }
+      months += MONTHS_IN_PERIOD[deal.billing_period];
     }
-    months += MONTHS_IN_PERIOD[deal.billing_period];
   }
-  account.credit_paise = left;
+  account.credit_paise = total - used;
   return account;
 }
 
 export type Payment = typeof clinicPayments.$inferSelect;
 
-/** Money that counts: neither reversed nor a reversal. */
-export function paidTotal(rows: readonly Payment[]): number {
+/** The payments that count: neither reversed nor a reversal. */
+export function countedPayments(rows: readonly Payment[]): Payment[] {
   const reversed = new Set(rows.map((p) => p.reverses_id));
-  return rows
-    .filter((p) => p.reverses_id === null && !reversed.has(p.id))
-    .reduce((sum, p) => sum + p.amount_paise, 0);
+  return rows.filter((p) => p.reverses_id === null && !reversed.has(p.id));
 }
 
 function groupByClinic<T extends { clinic_id: string }>(rows: readonly T[]): Map<string, T[]> {
@@ -154,7 +207,7 @@ export async function clinicAccounts(tx: Tx, today: string = istToday()) {
     const account = accountFor(
       deals,
       subs.get(clinic.id),
-      paidTotal(payments.get(clinic.id) ?? []),
+      countedPayments(payments.get(clinic.id) ?? []),
       today,
     );
     return {

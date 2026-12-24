@@ -16,6 +16,8 @@ export interface AdminClinicAccount {
   overdue_paise: number;
   overdue_since: string | null;
   credit_paise: number;
+  schedule_from: string | null;
+  unpaid_before_paise: number;
 }
 
 export interface AdminPayment {

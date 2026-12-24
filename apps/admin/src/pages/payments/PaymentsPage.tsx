@@ -13,6 +13,17 @@ export function Overdue({ account }: { account: AdminClinicAccount }) {
   );
 }
 
+/** Money an earlier start date left unpaid. It is not in the dues, so it is said in words. */
+export function UnpaidBefore({ account }: { account: AdminClinicAccount }) {
+  if (account.unpaid_before_paise === 0 || !account.schedule_from) return null;
+  return (
+    <span className="block text-soma-amber">
+      {rupees(account.unpaid_before_paise)} was left unpaid before the new start on{' '}
+      {dayWords(account.schedule_from)}. It is not in the dues.
+    </span>
+  );
+}
+
 export function NextDue({ account }: { account: AdminClinicAccount }) {
   if (!account.next_due_on) return <>Nothing coming up</>;
   return (
@@ -50,7 +61,16 @@ export function PaymentsPage({ onOpen }: { onOpen: (clinicId: string) => void })
                     </>
                   ),
                 },
-                { id: 'overdue', header: 'Overdue', cell: (a) => <Overdue account={a} /> },
+                {
+                  id: 'overdue',
+                  header: 'Overdue',
+                  cell: (a) => (
+                    <>
+                      <Overdue account={a} />
+                      <UnpaidBefore account={a} />
+                    </>
+                  ),
+                },
                 { id: 'next', header: 'Next due', cell: (a) => <NextDue account={a} /> },
                 {
                   id: 'open',
