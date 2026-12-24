@@ -2,7 +2,9 @@
 # Turns a fresh Ubuntu 24.04 server into Soma's database server (T-063, docs/HOSTING.md).
 # Runs ON the server, as root. The owner starts it from their own computer with start.sh.
 #
-#   sudo bash setup.sh [--new-tunnel-token] [--rotate-passwords] [--no-cloudflare]
+#   sudo bash setup.sh [--new-tunnel-token] [--rotate-passwords] [--no-cloudflare] [--with-api]
+#
+# --with-api: also run the API here (T-118). Then the database needs no Hyperdrive. Remembered.
 #
 # Safe to run again: each step looks first and changes only what is missing or different.
 # Secrets are typed at a hidden prompt. They are never printed, put on a command line or logged.
@@ -14,12 +16,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=common.sh
 . "$here/common.sh"
 
-new_token='' rotate='' cloudflare=yes
+new_token='' rotate='' cloudflare=yes with_api=''
 for arg in "$@"; do
   case "$arg" in
     --new-tunnel-token) new_token=yes ;;
     --rotate-passwords) rotate=--rotate-passwords ;;
     --no-cloudflare) cloudflare='' ;;
+    --with-api) with_api=yes ;;
     *) die "unknown option: $arg" ;;
   esac
 done
@@ -50,6 +53,8 @@ put() { # put <mode> <owner:group> <path>
 # shellcheck source=/dev/null
 [ "$(. /etc/os-release && echo "$ID $VERSION_ID")" = 'ubuntu 24.04' ] || die 'this server is not Ubuntu 24.04'
 install -d -m 755 "$SOMA_ETC" "$SOMA_LIB"
+if [ -n "$with_api" ]; then touch "$SOMA_ETC/with-api"; fi
+if [ -e "$SOMA_ETC/with-api" ]; then with_api=yes cloudflare=''; fi
 
 begin 'Checking outgoing internet access'
 if [ -z "$TEST_CONTAINER" ]; then
@@ -190,16 +195,27 @@ log_parameter_max_length = 0
 log_parameter_max_length_on_error = 0
 EOF
 # Each role may sign in only to the database it needs. Anything not listed is refused.
+pool_hba='' pool_ident=''
+if [ -n "$with_api" ]; then
+  # The API's connection pool, from its own system user, without a password (api.sh).
+  pool_hba="local   $CONTROL_DB               clinic_app,clinic_auth                          peer map=soma
+local   $PATIENT_DB               clinic_app,clinic_storage_sweeper               peer map=soma"
+  pool_ident='soma  soma-pool    clinic_app
+soma  soma-pool    clinic_auth
+soma  soma-pool    clinic_storage_sweeper'
+fi
 put 640 postgres:postgres "$PG_ETC/pg_hba.conf" <<EOF && restart=yes
 # Written by infra/server/setup.sh. Changes made here are overwritten.
 local   all                        postgres                                        peer
 local   $CONTROL_DB,$PATIENT_DB  backup_reader                                   peer map=soma
 hostssl $CONTROL_DB               clinic_app,clinic_auth,$OWNER_ROLE   127.0.0.1/32  scram-sha-256
 hostssl $PATIENT_DB               clinic_app,clinic_storage_sweeper,$OWNER_ROLE  127.0.0.1/32  scram-sha-256
+$pool_hba
 EOF
-put 640 postgres:postgres "$PG_ETC/pg_ident.conf" <<'EOF' && restart=yes
+put 640 postgres:postgres "$PG_ETC/pg_ident.conf" <<EOF && restart=yes
 # The backup job's system user signs in as the read-only backup role, without a password.
 soma  soma-backup  backup_reader
+$pool_ident
 EOF
 systemctl enable -q postgresql
 if [ -n "$restart" ] || ! systemctl is-active -q postgresql@16-main; then
@@ -245,7 +261,7 @@ EOF
 
 begin 'Backup every 6 hours'
 id soma-backup >/dev/null 2>&1 || useradd --system --home-dir /var/lib/soma-backup --shell /usr/sbin/nologin soma-backup
-for f in common.sh check.sh cloudflare.sh backup.sh migration-login.sh lib.sh verify-backup.sh; do
+for f in common.sh check.sh cloudflare.sh backup.sh migration-login.sh api-release.sh api-settings.sh api-watch.sh lib.sh verify-backup.sh; do
   src="$here/$f"
   [ -f "$src" ] || src="$here/../backup/$f" # running from a clone of the repo
   put 755 root:root "$SOMA_LIB/$f" < "$src" || true
@@ -297,6 +313,12 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 EOF
+
+if [ -n "$with_api" ]; then
+  begin 'The API on this server'
+  # shellcheck source=api.sh
+  . "$here/api.sh"
+fi
 
 begin 'Cloudflare tunnel'
 token_file="$SOMA_ETC/tunnel-token"

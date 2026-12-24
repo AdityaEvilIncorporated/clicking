@@ -11,6 +11,12 @@ CONTROL_DB=soma_control
 PATIENT_DB=soma_patient
 OWNER_ROLE=soma_owner
 METRICS_ADDR=127.0.0.1:20241
+API_DIR=/opt/soma-api
+API_PORT=8787      # the tunnel sends the API's own address here
+API_TRIAL_PORT=8799 # a new version is tried here before it takes over
+NODE_DIST=https://nodejs.org/dist
+# What the API must not even see. "-": skip a path that does not exist yet.
+API_HIDDEN="-$SOMA_ETC -/etc/postgresql -/etc/ssl/private -/var/lib/postgresql -/var/lib/soma-backup -/var/log -/run/postgresql -/home -/root"
 
 CF_API=https://api.cloudflare.com/client/v4
 GCS_API=https://storage.googleapis.com

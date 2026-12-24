@@ -121,6 +121,75 @@ Screen delay, 95% of the time, without the distance to Mumbai:
 
 **To measure again on the real server:** everything in this section, plus the CPU time and query count that Cloudflare shows. The steps are in [infra/server/README.md](../infra/server/README.md#load-and-isolation-test).
 
+## Without the $5 plan: the API on the same server (T-118, 2026-12-24)
+
+**Status: measured on a local copy, not decided and not in use.** HQ decides with the owner. The shape above stays until then.
+
+```mermaid
+flowchart LR
+  browser[Browser] --> pages[Cloudflare Pages<br/>three sites, small /api function]
+  pages --> tunnel[Cloudflare Tunnel<br/>api address]
+  subgraph mumbai[soma-db]
+    tunnel --> cfd[cloudflared]
+    cfd --> api[API, Node<br/>127.0.0.1:8787]
+    api --> pool[PgBouncer]
+    pool --> pg[(Postgres 16)]
+  end
+  api --> fb[(Files bucket)]
+```
+
+No Hyperdrive, Workers VPC, Durable Object or Cloudflare cron. The same API code still builds for Workers, so going back is a deploy, not a rewrite.
+
+### Measured
+
+`infra/server/load/local.py --on-server`: Postgres, the API, the pool, `cloudflared` and backups in one container with 1 GB. 12 clinics with 40 visits in 8 hours make 0.87 calls a second: that is "the average".
+
+| Measure | Result |
+|---|---|
+| Memory in use, the most seen | 345 MB of 1,024, no swap. The API itself: 131 MB at most |
+| Processing per call, all programs together | 57 to 93 ms, of which the API is 24 to 42 ms |
+| The average load | About 6% of one processor. An `e2-micro` [may use 25% all day](https://docs.cloud.google.com/docs/compute-area/vcpus) |
+| Clinic A reading clinic B | Every attempt refused. No reply held another clinic's data |
+
+Google limits an `e2-micro` to a quarter of a processor on average and lets it use up to two for a while. The test does not imitate that. It shows both ends. Delay is for 95% of the screens, without the trip to Mumbai:
+
+| Load | Processors | Calls a second | Reception | Consultation | Failed calls |
+|---|---|---|---|---|---|
+| 5 times the average, backups one after another | 2 | 5.3 | 241 ms | 241 ms | 0 |
+| 10 times the average | 2 | 14.0 | 193 ms | 284 ms | 0 |
+| Twice the average | 0.25 | 2.1 | 2,963 ms | 3,341 ms | 0 |
+| A busy hour | 0.25 | 3.1 | 3,859 ms | 5,546 ms | 0 |
+| As fast as it goes | 0.25 | 4.1 | 7,360 ms | 9,212 ms | 0 |
+
+So the server can carry 12 clinics on average, and short peaks. **A long peak is the weak spot:** about five times the average uses everything the server may use all day, and screens then take seconds. How long a real `e2-micro` may run faster is not in the pages of Google's documentation we could read, so the real server must show it. The next size, `e2-small`, may use twice as much.
+
+| Event | Result |
+|---|---|
+| API crashes | Answers again after 3 to 5 seconds. In one of two runs, two calls failed |
+| API hangs | Restarted by its watch after 52 to 79 seconds |
+| Update | No failed call. A new version is tried next to the old one first |
+| Faulty new version | Refused, or the old version comes back by itself |
+| Recordings left behind by a crash | All deleted within 247 seconds (limit 300) |
+
+### Free limits that remain
+
+- [100,000 calls a day](https://developers.cloudflare.com/pages/functions/pricing/) through the small `/api` function, for all sites together. 12 clinics make about 25,000, plus open screens. After that Cloudflare answers with errors until 05:30 India time.
+- 10 ms of processing per call in that function. It only passes the call on. Waiting does not count.
+- The site files themselves are free without a limit.
+
+### Compared
+
+| | API on Cloudflare | API on the server |
+|---|---|---|
+| Extra cost | $5 a month once a clinic works (query limit, 10 ms) | None |
+| Trips to Mumbai per call | About 54 | 1 |
+| Server or API restarts | Cloudflare part stays up, but nothing works without the database | Everything on `/api` is down for the restart. The site pages still open |
+| A long peak | Only the database competes for the processor | The API, the database and backups share a quarter of a processor |
+| If someone breaks into the API | They are not on the database server | They are, in a sandbox: no database files, backup rights or owner sign-in |
+| Updates | GitHub does it | The owner runs one command. GitHub has no way in |
+| Keeping it healthy | Cloudflare | We do: Node updates, the watch, disk space |
+| Who notices when it is down | Nobody today | Nobody today, and it matters more. A free outside check of `/api/health` that emails the owner is needed before the first clinic |
+
 ## Limits
 
 | Limit | Why it matters |

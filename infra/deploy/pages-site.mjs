@@ -2,10 +2,13 @@
  * Puts a built site and a small proxy together for Cloudflare Pages (T-063), so that the browser
  * reaches the API at /api on the site's own address and sign-in cookies stay on that address.
  *
- *   node infra/deploy/pages-site.mjs <web|admin|public> <pages project> <API Worker> <folder>
+ *   node infra/deploy/pages-site.mjs <web|admin|public> <pages project> <API> <folder>
  *
  * The folder then holds dist/, functions/api/[[path]].js and wrangler.json. Deploy from inside it.
- * The proxy calls the Worker through a service binding: no second address, no extra network trip.
+ * <API> is a Worker's name, or the https:// address of the API on our own server (T-118):
+ *   - Worker: the proxy calls it through a service binding, with no second address.
+ *   - Server: the proxy calls its address on the Cloudflare tunnel. The Pages project needs the
+ *     secret API_PROXY_KEY, the same value as on the server, which refuses everyone else.
  */
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,7 +26,40 @@ export const PROXY = `export function onRequest({ request, env }) {
 }
 `;
 
+/** The same for the API on our own server (apps/api/src/node-http.ts reads the three headers). */
+export const SERVER_PROXY = `export async function onRequest({ request, env }) {
+  const url = new URL(request.url);
+  const target = new URL(env.API_ORIGIN);
+  // The API's own check lives at /health. Everything else keeps its address.
+  target.pathname = url.pathname === '/api/health' ? '/health' : url.pathname;
+  target.search = url.search;
+  const headers = new Headers(request.headers);
+  headers.set('x-soma-proxy-key', env.API_PROXY_KEY);
+  headers.set('x-soma-site', url.origin);
+  headers.set('x-soma-visitor-ip', request.headers.get('cf-connecting-ip') ?? '');
+  // The abort signal ends a live-update connection on the server when the browser leaves.
+  const init = { method: request.method, headers, redirect: 'manual', signal: request.signal };
+  if (request.method !== 'GET' && request.method !== 'HEAD') init.body = request.body;
+  try {
+    return await fetch(target, init);
+  } catch {
+    return Response.json({ ok: false, code: 'API_UNREACHABLE' }, { status: 502 });
+  }
+}
+`;
+
+const onServer = (api) => api.startsWith('https://') || api.startsWith('http://127.0.0.1:');
+
 export function pagesConfig(project, apiWorker) {
+  if (onServer(apiWorker)) {
+    return {
+      name: project,
+      pages_build_output_dir: './dist',
+      compatibility_date: '2026-12-01',
+      compatibility_flags: ['enable_request_signal'],
+      vars: { API_ORIGIN: new URL(apiWorker).origin },
+    };
+  }
   const services = [{ binding: 'API', service: apiWorker }];
   return {
     name: project,
@@ -40,7 +76,10 @@ export function writePagesSite(app, project, apiWorker, folder) {
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, 'functions/api'), { recursive: true });
   cpSync(dist, join(folder, 'dist'), { recursive: true });
-  writeFileSync(join(folder, 'functions/api/[[path]].js'), PROXY);
+  writeFileSync(
+    join(folder, 'functions/api/[[path]].js'),
+    onServer(apiWorker) ? SERVER_PROXY : PROXY,
+  );
   writeFileSync(
     join(folder, 'wrangler.json'),
     JSON.stringify(pagesConfig(project, apiWorker), null, 2),
@@ -51,7 +90,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [app, project, apiWorker, folder] = process.argv.slice(2);
   if (!['web', 'admin', 'public'].includes(app) || !project || !apiWorker || !folder) {
     process.stderr.write(
-      'usage: pages-site.mjs <web|admin|public> <pages project> <API Worker> <folder>\n',
+      'usage: pages-site.mjs <web|admin|public> <pages project> <API> <folder>\n',
     );
     process.exit(2);
   }

@@ -13,7 +13,7 @@ RUN if [ -n "$APT_PROXY" ]; then \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
       systemd systemd-sysv systemd-resolved dbus sudo procps ca-certificates >/dev/null \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --download-only \
-      curl gnupg jq openssl iproute2 unattended-upgrades postgresql-16 >/dev/null \
+      curl gnupg jq openssl iproute2 unattended-upgrades postgresql-16 pgbouncer xz-utils >/dev/null \
  && rm -f /etc/apt/apt.conf.d/99proxy /etc/apt/apt.conf.d/docker-clean
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/bin/cloudflared
 CMD ["/sbin/init"]

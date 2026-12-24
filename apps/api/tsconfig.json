@@ -1,11 +1,11 @@
 {
   "extends": "@clinic-os/config/tsconfig.base.json",
   // Worker code: workers types only, so Node-only APIs fail typecheck. Tests and e2e run on
-  // Node and use tsconfig.node.json.
+  // Node and use tsconfig.node.json, and so does the start file for our own server (T-118).
   "compilerOptions": {
     "lib": ["ES2022"],
     "types": ["@cloudflare/workers-types"]
   },
   "include": ["src", "test/probe"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/node*.ts"]
 }
