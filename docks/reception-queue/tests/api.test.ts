@@ -11,9 +11,22 @@ import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { api, createReceptionApi, createReceptionSubscriptions } from '../api';
-import { formatTokenLabel, isRecordingConsentGranted, normalizePatientPhone } from '../api/schemas';
+import { keepAllergyDetails } from '../api/allergies';
+import {
+  CheckInInputSchema,
+  formatTokenLabel,
+  isRecordingConsentGranted,
+  normalizePatientPhone,
+} from '../api/schemas';
 import { manifest } from '../manifest';
-import { formatAgeSex, parseAgeSex, parseVitalsDraft, resolvePaymentCapability } from '../ui/types';
+import {
+  allergyNames,
+  formatAgeSex,
+  parseAgeSex,
+  parseAllergies,
+  parseVitalsDraft,
+  resolvePaymentCapability,
+} from '../ui/types';
 
 const ctx = {
   userId: '00000000-0000-4000-8000-00000000f001',
@@ -96,7 +109,7 @@ describe('reception-queue helpers & consent gate', () => {
       tables: [],
       meters: [],
     });
-    const spy = { record: async () => ({ error: null }), saved: async () => [] };
+    const spy = { takesSplit: false, record: async () => ({ error: null }), saved: async () => [] };
     expect(
       resolvePaymentCapability([manifest, feeManifest], new Set(['reception-queue']), spy),
     ).toBeNull();
@@ -112,6 +125,59 @@ describe('reception-queue helpers & consent gate', () => {
     expect(defineSettings(z.object({ a: z.boolean().default(true) })).parse({})).toEqual({
       a: true,
     });
+  });
+});
+
+describe('allergies of a returning patient', () => {
+  const penicillin = { substance: 'Penicillin', reaction: 'Rash', severity: 'severe' } as const;
+  const sulfa = { substance: 'Sulfa, oral', reaction: 'Swelling', severity: null } as const;
+  const bare = (substance: string) => ({ substance, reaction: null, severity: null });
+
+  it('keeps the details of each one still listed, adds new ones and drops removed ones', () => {
+    expect(keepAllergyDetails([penicillin, sulfa], [bare(' penicillin '), bare('Dust')])).toEqual([
+      penicillin,
+      bare('Dust'),
+    ]);
+    expect(keepAllergyDetails([penicillin], [])).toEqual([]);
+    expect(keepAllergyDetails([penicillin], [{ ...bare('Penicillin'), severity: 'mild' }])).toEqual(
+      [{ ...penicillin, severity: 'mild' }],
+    );
+    // Two entries for one substance: neither is lost. A name typed twice is saved once.
+    const again = { ...penicillin, reaction: 'Breathless' };
+    expect(
+      keepAllergyDetails([penicillin, again], [bare('Penicillin'), bare('Dust'), bare('dust')]),
+    ).toEqual([penicillin, again, bare('dust')]);
+  });
+
+  it('reads the field back as names, with a known name that has a comma kept whole', () => {
+    expect(allergyNames([penicillin, sulfa])).toBe('Penicillin, Sulfa, oral');
+    expect(parseAllergies('Penicillin, Sulfa, oral, Dust,', [penicillin, sulfa])).toEqual([
+      bare('Penicillin'),
+      bare('Sulfa, oral'),
+      bare('Dust'),
+    ]);
+    expect(parseAllergies(' ', [penicillin])).toEqual([]);
+  });
+});
+
+describe('a split fee', () => {
+  const parse = (fee_status: string, fee_split?: object) =>
+    CheckInInputSchema.safeParse({
+      patient_id: ctx.userId,
+      consent: { ambient_recording: false },
+      fee_status,
+      fee_amount_paise: 50_000,
+      ...(fee_split ? { fee_split } : {}),
+    }).success;
+
+  it('needs both amounts, whole and adding up to the fee', () => {
+    expect(parse('split', { cash_paise: 30_000, upi_paise: 20_000 })).toBe(true);
+    expect(parse('split', { cash_paise: 30_000, upi_paise: 19_999 })).toBe(false);
+    expect(parse('split', { cash_paise: 50_000, upi_paise: 0 })).toBe(false);
+    expect(parse('split', { cash_paise: 29_999.5, upi_paise: 20_000.5 })).toBe(false);
+    expect(parse('split', { cash_paise: 50_000 })).toBe(false);
+    expect(parse('split')).toBe(false);
+    expect(parse('cash', { cash_paise: 30_000, upi_paise: 20_000 })).toBe(false);
   });
 });
 

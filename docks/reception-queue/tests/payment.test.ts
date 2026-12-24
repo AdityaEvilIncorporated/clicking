@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cashCheck, checkInNotice, feeLabel, parseRupees } from '../ui/payment';
+import { cashCheck, checkInNotice, feeLabel, parseRupees, splitCheck } from '../ui/payment';
 
 const reply = { encounter_id: 'e', patient_id: 'p', token_number: 16 };
 
@@ -11,6 +11,28 @@ describe('front desk payment words', () => {
     expect(cashCheck(500, '1000')).toEqual({ back: 500, short: 0 });
     expect(cashCheck(500, '300')).toEqual({ back: 0, short: 200 });
     expect(cashCheck(500, 'abc')).toBeNull();
+  });
+
+  it('says what is missing from a split, and accepts only both parts of the whole fee', () => {
+    expect(splitCheck(500, '300', '200')).toEqual({ cash: 300, upi: 200, problem: '' });
+    expect(splitCheck(500, '', '').problem).toBe('₹500 missing');
+    expect(splitCheck(500, '300', '').problem).toBe('₹200 missing');
+    expect(splitCheck(500, '300', '250').problem).toBe('₹50 more than the fee');
+    expect(splitCheck(500, '500', '0').problem).toBe('Enter an amount for both cash and UPI');
+    expect(splitCheck(500, '300', '199.5').problem).toBe('Enter both amounts in whole rupees');
+  });
+
+  it('says a refused split was not saved, and where to look when it was paid another way', () => {
+    const chosen = { method: 'split', fee: 500, back: 0 } as const;
+    const refused = { ...reply, payment_saved: false };
+    expect(
+      checkInNotice({ ...refused, fee_status: 'due', payment_error: 'day_closed' }, 'A-16', chosen)
+        .text,
+    ).toBe('The ₹500 cash and UPI payment was not saved: the day is closed. The fee is still due.');
+    expect(
+      checkInNotice({ ...refused, fee_status: null, payment_error: 'already_paid' }, 'A-16', chosen)
+        .text,
+    ).toContain('Check the payment in Billing.');
   });
 
   it('never words a refused payment as paid', () => {

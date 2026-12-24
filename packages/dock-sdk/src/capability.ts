@@ -16,11 +16,37 @@ import type { DockManifest } from '@clinic-os/schemas';
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface CapabilityMap {}
 
+/** What came in by one method. Whole paise. */
+export interface VisitPaymentPart {
+  method: 'cash' | 'upi' | 'card' | 'other';
+  amountPaise: number;
+}
+
 /** Money taken for a visit's fee. */
 export interface VisitPayment {
   encounterId: string;
-  method: 'cash' | 'upi' | 'card' | 'other';
+  /** What the clinic has kept, after refunds. */
   amountPaise: number;
+  /** What came in, one entry per method. */
+  payments: VisitPaymentPart[];
+}
+
+/**
+ * Is the fee already paid the way it is being asked for? One method matches by method alone: its
+ * amount is corrected in the money dock. A split must match in both amounts.
+ */
+export function samePayments(
+  saved: readonly VisitPaymentPart[],
+  asked: readonly VisitPaymentPart[],
+): boolean {
+  return (
+    saved.length === asked.length &&
+    asked.every((a) =>
+      saved.some(
+        (s) => s.method === a.method && (asked.length === 1 || s.amountPaise === a.amountPaise),
+      ),
+    )
+  );
 }
 
 /**
@@ -29,9 +55,12 @@ export interface VisitPayment {
  * caller's transaction.
  */
 export interface VisitPayments {
+  /** Can one fee be paid by several methods together? If not, `record` refuses it. */
+  takesSplit: boolean;
   /**
-   * Saves the fee as paid, or as due again. Asking twice saves it once. A refusal undoes only its
-   * own writes and returns a code, so the caller's transaction can go on.
+   * Saves the fee as paid, or as due again. Asking twice saves it once. All the payments are saved
+   * or none is. A refusal undoes only its own writes and returns a code, so the caller's
+   * transaction can go on.
    */
   record(
     tx: Tx,
@@ -40,8 +69,10 @@ export interface VisitPayments {
       encounterId: string;
       patientId: string;
       userId: string;
-      method: 'cash' | 'upi' | 'due';
+      /** The whole fee. */
       amountPaise: number;
+      /** How it was paid, one entry per method, adding up to the fee. Empty: it is due. */
+      payments: readonly { method: 'cash' | 'upi'; amountPaise: number }[];
     },
   ): Promise<{
     error: string | null;

@@ -17,6 +17,11 @@ export interface EntitlementSource {
   get(ctx: ClinicContext, manifest: DockManifest): Promise<Entitlement>;
   /** Adds `amount` to this month's usage of one meter. */
   recordUsage(ctx: ClinicContext, dockId: string, meterKey: string, amount: number): Promise<void>;
+  /**
+   * The clinic's name, as read by the last `get` for it (requireDock calls that on every request,
+   * so this costs no query). null when this source doesn't know it.
+   */
+  clinicName?(ctx: ClinicContext): string | null;
 }
 
 export interface MeterStatus {

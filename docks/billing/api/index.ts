@@ -7,8 +7,10 @@ import {
   requireRole,
   sql,
   type DockApi,
+  type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import type { Context } from 'hono';
 import { manifest, settings, type BillingSettings } from '../manifest';
 import { issueBill, lockBillNumbers, readBillMoney, type LineItemRow } from './bills';
 import { cashOutsOfDay, cashPaidOutPaise, registerCashOutRoutes } from './cash-out';
@@ -155,7 +157,12 @@ export function createBillingApi(options: BillingApiOptions = {}) {
     };
     return { ...cfg, upi_payee_name: cfg.upi_payee_name || cfg.upi_vpa };
   };
-  const defaultClinicName = options.clinicName ?? 'Clinic OS';
+  /** The clinic's own name, for its receipts. */
+  const clinicNameOf = (c: Context<DockEnv>): string => {
+    const clinic = c.get('clinic');
+    const name = clinic && c.get('entitlements')?.clinicName?.(clinic);
+    return options.clinicName ?? (name || 'Clinic');
+  };
 
   /** A UPI link for what is still due. None once nothing is due, so nobody pays twice. */
   const upiUriFor = (
@@ -383,7 +390,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       return c.json({
         ok: true,
         date: targetDate,
-        clinic_name: defaultClinicName,
+        clinic_name: clinicNameOf(c),
         config: data.cfg,
         // Money by the day it moved, not by the day the bill was made.
         totals: calculateDayTotals(dayPayments, dayRefunds),
@@ -832,7 +839,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       return c.json({
         ok: true,
         receipt: {
-          clinic_name: defaultClinicName,
+          clinic_name: clinicNameOf(c),
           clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
           upi_vpa: cfg.upi_vpa || null,
           upi_payee_name: cfg.upi_payee_name,
