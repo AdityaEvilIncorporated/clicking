@@ -4,11 +4,11 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 
 ## In progress
 - T-063: Mumbai server
-- T-097: Cash and UPI payments
 
 ## Ready (everything they need is merged, no shared files), in this order
 - T-070: Admin access levels and audit
-- T-099: Patient search
+- T-115: Cash paid out, payment at check-in, full collections
+- T-102: New look, patients and lab
 - T-107: Desk QR
 - T-104: New look, sign in, home, overview
 - T-106: New look, public and patient pages
@@ -21,10 +21,10 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - (none)
 
 ## Blocked (not opened until what they need is merged)
-- T-102: T-099. T-103: T-097. T-100: T-097, T-107. T-105, T-074, T-094: T-070
+- T-103: T-115. T-100: T-115, T-107. T-105 with T-074, and T-094: T-070
 - T-058: runs alone after the screen tasks
 - T-064, T-084, T-059: T-063
-- T-114: T-111. T-072, T-073: T-094. T-113 autopay: T-073
+- T-072 with T-114: T-094, T-111. T-073: T-094. T-113 autopay: T-073
 - T-062: T-071 and the lawyer
 - T-098: T-063 and the new screens
 
@@ -40,6 +40,8 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-067: Current Google AI models (PR 75). The live comparison needs the owner's key
 - T-069: Admin split into one file per section (PR 76)
 - T-075: New look, foundation (PR 81)
+- T-097: Cash and UPI payments (PR 84)
+- T-099: Patient search (PR 83)
 - T-110: One rule for queue tokens (PR 78)
 - T-112: Recording with Postgres files (PR 79)
 - T-088: Prescription records that stay correct (PR 82)
