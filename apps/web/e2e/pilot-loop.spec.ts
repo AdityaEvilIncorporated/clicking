@@ -486,7 +486,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     expect(captured.approvedRx?.medications?.[0]?.dose).toBe('1 tablet');
     await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
+    await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
     await expect(page.getByTestId('rx-share-ready')).toBeVisible({ timeout: 15_000 });
 
     expect(uploadedPdfBytes).not.toBeNull();
