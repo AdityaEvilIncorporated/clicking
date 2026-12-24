@@ -11,10 +11,10 @@ import { idbCounts } from './scribe-harness';
  *   docker compose -f docker-compose.dev.yml up -d --wait
  *   pnpm --filter @clinic-os/db run migrate && pnpm --filter @clinic-os/db run seed
  *   pnpm --filter @clinic-os/db run dev-roles && pnpm --filter @clinic-os/drug-import run import
- *   E2E_LIVE_DB=1 pnpm exec playwright test apps/web/e2e/scribe-live.spec.ts --project=web
+ *   E2E_SCRIBE_LIVE=1 pnpm exec playwright test apps/web/e2e/scribe-live.spec.ts --project=web
  */
 const WAV = process.env.SCRIBE_LIVE_WAV;
-test.skip(process.env.E2E_LIVE_DB !== '1', 'needs the local databases (E2E_LIVE_DB=1)');
+test.skip(process.env.E2E_SCRIBE_LIVE !== '1', 'needs the local databases (E2E_SCRIBE_LIVE=1)');
 test.describe.configure({ mode: 'serial' });
 test.use({
   permissions: ['microphone'],
