@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { cn } from '../utils/cn';
 import { Logo } from './Logo';
 import { controlHeight, focusRing } from './shared';
@@ -15,11 +15,23 @@ export interface FrameProps {
   clinicName?: string;
   /** Signed-in person, shown under the menu on a computer. */
   who?: string;
+  /** Opens a page without loading the app again: from the menu, and from any link in a page. */
   onNavigate?: (href: string) => void;
   /** Name of the menu for screen readers. */
   menuLabel?: string;
   children: ReactNode;
   className?: string;
+}
+
+/** The page address behind a click on a link of this app, or null when the browser should act. */
+function pageOf(event: MouseEvent<HTMLElement>): string | null {
+  // Leave "open in a new tab" clicks to the browser.
+  if (event.defaultPrevented || event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+  if (!link || link.hasAttribute('download') || link.hasAttribute('target')) return null;
+  const href = link.getAttribute('href') ?? '';
+  return /^\/(?!\/|api\/)/.test(href) ? href : null;
 }
 
 /** Page frame: the menu is at the side on a computer and a row on a phone. */
@@ -33,14 +45,21 @@ export function Frame({
   children,
   className,
 }: FrameProps) {
-  const go = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
-    // Leave "open in a new tab" clicks to the browser.
-    if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const chosen = useRef<HTMLAnchorElement>(null);
+  // On a phone the menu is a row that can be longer than the screen. Entries can arrive later.
+  useEffect(() => {
+    chosen.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [current, items.length]);
+  const go = (event: MouseEvent<HTMLElement>) => {
+    const href = onNavigate ? pageOf(event) : null;
+    if (href === null) return;
     event.preventDefault();
-    onNavigate(href);
+    onNavigate?.(href);
   };
   return (
+    // Not a control itself: it only catches the clicks of the links inside, which stay links.
     <div
+      onClick={go}
       className={cn(
         'flex min-h-screen flex-col bg-white font-soma text-soma-md text-soma-ink md:flex-row',
         className,
@@ -59,7 +78,7 @@ export function Frame({
                 key={item.id}
                 href={item.href}
                 aria-current={on ? 'page' : undefined}
-                onClick={(e) => go(e, item.href)}
+                ref={on ? chosen : undefined}
                 className={cn(
                   'flex shrink-0 items-center whitespace-nowrap px-2',
                   on ? 'font-bold text-soma-pen' : 'text-soma-ink',

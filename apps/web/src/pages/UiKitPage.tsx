@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
 import {
   AdminKpiSkeleton,
   AppBootLoader,
@@ -20,6 +19,7 @@ import {
   Dialog,
   Field,
   FilledButton,
+  Frame,
   LongList,
   MessageLine,
   OfflineMessage,
@@ -38,6 +38,7 @@ import {
   type ConsultExtractedData,
   type ScribeRecordingState,
 } from '@clinic-os/ui';
+import { clinicMenu } from '../lib/clinic-menu';
 
 const INITIAL_EXTRACTED_DATA: ConsultExtractedData = {
   complaints: 'Fever, dry cough x 3d',
@@ -248,15 +249,16 @@ function SomaKit() {
         </div>
         <h3 className="text-soma-h2">Page frame</h3>
       </Area>
-      <ClinicChrome
-        look="soma"
-        active="reception"
+      <Frame
+        items={clinicMenu({ role: 'owner', docks: ['reception-queue'] })}
+        current="reception"
         clinicName="Test Clinic"
-        frameClassName="!min-h-[260px]"
+        menuLabel="Primary clinic navigation"
+        className="!min-h-[260px]"
         onNavigate={() => undefined}
       >
         <Area tone="work">The work area of a page.</Area>
-      </ClinicChrome>
+      </Frame>
 
       <Dialog
         open={asking}

@@ -18,7 +18,7 @@ export function ReceiptDialog({
   return (
     <Dialog
       open
-      title={receipt.clinic_name}
+      title={receipt.clinic_name || 'Receipt'}
       onClose={onClose}
       className="!w-[min(40rem,calc(100vw-2rem))] print:!static print:!max-h-none print:!w-full print:!overflow-visible print:!p-0 print:backdrop:!bg-transparent"
       actions={
