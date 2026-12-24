@@ -64,6 +64,6 @@ test(`no audio is lost in ${SECONDS} s on a computer slowed 4 times`, async ({ p
     type: 'audio',
     description: `Recorded ${recorded} s, decoded ${decoded.toFixed(2)} s from ${pieces.length} pieces`,
   });
-  // The timer shows whole seconds; each join may cost at most 50 ms.
-  expect(decoded).toBeGreaterThan(recorded - 0.3 - pieces.length * 0.05);
+  // Pieces overlap a little, so together they are at least as long as the recording.
+  expect(decoded).toBeGreaterThan(recorded - 0.05);
 });
