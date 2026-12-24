@@ -1,5 +1,6 @@
 // Clinics list and onboarding (Stitch B3a).
 import { withUser } from '@clinic-os/db/client';
+import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
   clinicDockOverrides,
   clinicMemberships,
@@ -7,7 +8,6 @@ import {
   clinicScribeSettings,
   clinicSubscriptions,
   docks,
-  planDocks,
   plans,
   scribeEvalRuns,
   usageMeters,
@@ -58,8 +58,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
         const [
           clinicRows,
           subRows,
-          planRows,
-          planDockRows,
+          deals,
           overrideRows,
           memberRows,
           meterRows,
@@ -79,8 +78,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             .from(clinics)
             .orderBy(desc(clinics.created_at)),
           tx.select().from(clinicSubscriptions).orderBy(desc(clinicSubscriptions.created_at)),
-          tx.select().from(plans),
-          tx.select().from(planDocks),
+          currentDeals(tx),
           tx.select().from(clinicDockOverrides),
           tx
             .select({
@@ -97,7 +95,6 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id)),
         ]);
 
-        const planById = new Map(planRows.map((p) => [p.id, p]));
         const subByClinic = new Map<string, (typeof subRows)[number]>();
         for (const s of subRows) {
           if (!subByClinic.has(s.clinic_id)) subByClinic.set(s.clinic_id, s);
@@ -113,14 +110,12 @@ export function registerClinicsRoutes(r: AdminRouter): void {
         const now = new Date();
         return clinicRows.map((cl) => {
           const sub = subByClinic.get(cl.id);
-          const plan = sub ? planById.get(sub.plan_id) : undefined;
+          const deal = deals.get(cl.id);
           const activeMembers = memberRows.filter((m) => m.clinic_id === cl.id && m.active);
           const doctorCount = activeMembers.filter((m) => m.role === 'doctor').length;
           const baseDocks =
             sub && (sub.status === 'active' || sub.status === 'trialing')
-              ? new Set(
-                  planDockRows.filter((pd) => pd.plan_id === sub.plan_id).map((pd) => pd.dock_id),
-                )
+              ? new Set(Object.keys(deal?.features ?? {}))
               : new Set<string>();
           for (const ov of overrideRows.filter((o) => o.clinic_id === cl.id)) {
             if (ov.expires_at && new Date(ov.expires_at) <= now) continue;
@@ -134,9 +129,9 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           return {
             ...cl,
             subscription_status: sub?.status ?? 'none',
-            plan_id: plan?.id ?? null,
-            plan_name: plan?.name ?? 'No plan',
-            monthly_price_paise: plan?.monthly_price_paise ?? 0,
+            plan_id: deal?.template_plan_id ?? null,
+            plan_name: deal?.name ?? 'No plan',
+            monthly_price_paise: deal ? dealMonthlyPaise(deal) : 0,
             active_docks_count: baseDocks.size,
             doctor_count: doctorCount,
             staff_count: activeMembers.length,

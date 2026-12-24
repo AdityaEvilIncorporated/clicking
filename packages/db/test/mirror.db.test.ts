@@ -51,7 +51,7 @@ const countPatients = (userId: string, clinicId: string) =>
   );
 
 describe('control plane: version bumps in the same transaction as the change', () => {
-  it('membership, override, subscription and plan_docks changes each bump the clinic', async () => {
+  it('membership, override, subscription and deal changes each bump the clinic; a template does not', async () => {
     let v = await version(w.a.clinicId);
     const bumped = async () => {
       const now = await version(w.a.clinicId);
@@ -65,6 +65,8 @@ describe('control plane: version bumps in the same transaction as the change', (
     await s.control`UPDATE clinic_subscriptions SET status = status WHERE clinic_id = ${w.a.clinicId}`;
     await bumped();
     await s.control`UPDATE plan_docks SET meter_limits = meter_limits WHERE plan_id = ${w.planId} AND dock_id = 'reception-queue'`;
+    expect(await version(w.a.clinicId)).toBe(v);
+    await s.control`UPDATE clinic_deals SET name = name WHERE clinic_id = ${w.a.clinicId}`;
     await bumped();
     // A rolled-back change bumps nothing.
     await s.control

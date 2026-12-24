@@ -35,6 +35,62 @@ export interface AdminSwitchboardDock {
   meter_limit: number | null;
 }
 
+/** One version of a clinic's own deal. Money is paise per billing period. */
+export interface AdminDeal {
+  id: string;
+  version: number;
+  effective_from: string;
+  template_plan_id: string | null;
+  name: string;
+  billing_period: 'monthly' | 'quarterly' | 'yearly';
+  amount_paise: number;
+  /** After add-ons and a running discount, as an amount per month. */
+  monthly_price_paise: number;
+  gst: 'none' | 'included' | 'extra';
+  setup_fee_paise: number;
+  discount_paise: number;
+  discount_ends_on: string | null;
+  features: Record<string, AdminDealFeature>;
+  trial_ends_on: string | null;
+  starts_on: string;
+  renews_on: string | null;
+}
+
+export interface AdminDealFeature {
+  /** null = part of the amount. */
+  addon_price_paise: number | null;
+  /** null = no limit. */
+  limits: Record<string, number | null>;
+}
+
+export interface AdminDealVersion extends AdminDeal {
+  notes: string | null;
+  state: 'current' | 'planned' | 'past' | 'replaced';
+}
+
+export interface AdminDealsResponse {
+  ok: true;
+  /** Newest first. */
+  versions: AdminDealVersion[];
+  features: Array<{ id: string; name: string; meters: Array<{ key: string; label: string }> }>;
+  templates: Array<{
+    id: string;
+    name: string;
+    monthly_price_paise: number;
+    features: Record<string, AdminDealFeature>;
+  }>;
+}
+
+export interface AdminDealInput extends Omit<
+  AdminDeal,
+  'id' | 'version' | 'effective_from' | 'monthly_price_paise'
+> {
+  based_on_version: number;
+  /** The day it starts, YYYY-MM-DD in India. null = now. */
+  effective_on: string | null;
+  notes: string | null;
+}
+
 export interface AdminClinicDetail {
   ok: true;
   clinic: {
@@ -49,11 +105,11 @@ export interface AdminClinicDetail {
   };
   subscription: {
     id: string;
-    plan_id: string;
     status: 'trialing' | 'active' | 'past_due' | 'cancelled';
     starts_at: string;
     ends_at: string | null;
   } | null;
+  deal: AdminDeal | null;
   plans: AdminPlan[];
   docks: AdminSwitchboardDock[];
   members: Array<{
@@ -133,10 +189,24 @@ export function setClinicScribeLive(
 
 export function updateClinicSubscription(
   clinicId: string,
-  body: { plan_id: string; status: 'trialing' | 'active' | 'past_due' | 'cancelled' },
+  body: { status: 'trialing' | 'active' | 'past_due' | 'cancelled' },
 ): Promise<{ ok: true; enabled_docks: string[] }> {
   return requestJson(`/api/admin/clinics/${encodeURIComponent(clinicId)}/subscription`, {
     method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export function listClinicDeals(clinicId: string): Promise<AdminDealsResponse> {
+  return requestJson(`/api/admin/clinics/${encodeURIComponent(clinicId)}/deals`, { method: 'GET' });
+}
+
+export function saveClinicDeal(
+  clinicId: string,
+  body: AdminDealInput,
+): Promise<{ ok: true; version: number; enabled_docks: string[] }> {
+  return requestJson(`/api/admin/clinics/${encodeURIComponent(clinicId)}/deals`, {
+    method: 'POST',
     body: JSON.stringify(body),
   });
 }

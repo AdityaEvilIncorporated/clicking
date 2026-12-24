@@ -86,9 +86,11 @@ describe('createDbEntitlements', () => {
     expect(e.expires_at).not.toBeNull();
   });
 
-  it('meter limits come from plan_docks.meter_limits; usage from this IST month', async () => {
-    await ctl`UPDATE plan_docks SET meter_limits = ${ctl.json({ consults: 5 })}
-                WHERE plan_id = ${w.planId} AND dock_id = 'ambient-scribe'`;
+  it('meter limits come from the clinic’s deal; usage from this IST month', async () => {
+    const setLimits = (limits: Record<string, number>) => ctl`
+      UPDATE clinic_deals SET features = jsonb_set(features, '{ambient-scribe,limits}', ${ctl.json(limits)})
+       WHERE clinic_id = ${w.a.clinicId}`;
+    await setLimits({ consults: 5 });
     try {
       await ctl`INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
                   VALUES (${w.a.clinicId}, 'ambient-scribe', 'consults', ${meterPeriodStart()}, 2)
@@ -103,8 +105,7 @@ describe('createDbEntitlements', () => {
                                 AND meter_key = 'consults' AND period_start = ${meterPeriodStart()}`;
       expect((await src().get(asB(), plan('ambient-scribe'))).meters[0]?.used).toBe(b?.n);
     } finally {
-      await ctl`UPDATE plan_docks SET meter_limits = '{}'::jsonb
-                  WHERE plan_id = ${w.planId} AND dock_id = 'ambient-scribe'`;
+      await setLimits({});
     }
   });
 

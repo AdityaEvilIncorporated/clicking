@@ -2,6 +2,13 @@
 // Every query runs inside withClinic (control plane) or clinicDb.withClinic (patient DB) so
 // Postgres RLS enforces strict clinic isolation. Zero PII is ever written to logs or audit metadata.
 import { withClinic } from '@clinic-os/db/client';
+import {
+  currentDeals,
+  dealMonthlyPaise,
+  dealPeriodPaise,
+  liveDealFeatures,
+  type ClinicDeal,
+} from '@clinic-os/db/deals';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -11,8 +18,6 @@ import {
   clinicSubscriptions,
   dockRequests,
   docks,
-  planDocks,
-  plans,
   platformAuditEvents,
   usageMeters,
 } from '@clinic-os/db/schema';
@@ -84,6 +89,25 @@ function currentPeriodStart(): string {
   return `${ist.getUTCFullYear()}-${String(ist.getUTCMonth() + 1).padStart(2, '0')}-01`;
 }
 
+/** What a clinic owner sees of their own deal. Private notes live in a table they cannot read. */
+function ownDeal(deal: ClinicDeal) {
+  return {
+    name: deal.name,
+    billing_period: deal.billing_period,
+    amount_paise: deal.amount_paise,
+    period_price_paise: dealPeriodPaise(deal),
+    monthly_price_paise: dealMonthlyPaise(deal),
+    gst: deal.gst,
+    setup_fee_paise: deal.setup_fee_paise,
+    discount_paise: deal.discount_paise,
+    discount_ends_on: deal.discount_ends_on,
+    features: deal.features,
+    trial_ends_on: deal.trial_ends_on,
+    starts_on: deal.starts_on,
+    renews_on: deal.renews_on,
+  };
+}
+
 export interface DiagnosisItemRaw {
   text?: unknown;
 }
@@ -101,85 +125,68 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
       const now = new Date();
 
       const data = await withClinic(dbs.control.db, ctx, async (tx) => {
-        const [[clinic], [sub], dockRows, overrideRows, meterRows, requestRows] = await Promise.all(
-          [
-            tx
-              .select({
-                id: clinics.id,
-                name: clinics.name,
-                city: clinics.city,
-                state: clinics.state,
-              })
-              .from(clinics)
-              .where(eq(clinics.id, ctx.clinicId)),
-            tx
-              .select({
-                id: clinicSubscriptions.id,
-                plan_id: clinicSubscriptions.plan_id,
-                status: clinicSubscriptions.status,
-                starts_at: clinicSubscriptions.starts_at,
-                ends_at: clinicSubscriptions.ends_at,
-              })
-              .from(clinicSubscriptions)
-              .where(eq(clinicSubscriptions.clinic_id, ctx.clinicId))
-              .orderBy(desc(clinicSubscriptions.created_at))
-              .limit(1),
-            tx.select().from(docks).orderBy(asc(docks.name)),
-            tx
-              .select()
-              .from(clinicDockOverrides)
-              .where(eq(clinicDockOverrides.clinic_id, ctx.clinicId)),
-            tx
-              .select()
-              .from(usageMeters)
-              .where(
-                and(
-                  eq(usageMeters.clinic_id, ctx.clinicId),
-                  eq(usageMeters.period_start, periodStart),
-                ),
+        const [
+          [clinic],
+          [sub],
+          dockRows,
+          overrideRows,
+          meterRows,
+          requestRows,
+          deals,
+          planDockMap,
+        ] = await Promise.all([
+          tx
+            .select({
+              id: clinics.id,
+              name: clinics.name,
+              city: clinics.city,
+              state: clinics.state,
+            })
+            .from(clinics)
+            .where(eq(clinics.id, ctx.clinicId)),
+          tx
+            .select({
+              id: clinicSubscriptions.id,
+              status: clinicSubscriptions.status,
+              starts_at: clinicSubscriptions.starts_at,
+              ends_at: clinicSubscriptions.ends_at,
+            })
+            .from(clinicSubscriptions)
+            .where(eq(clinicSubscriptions.clinic_id, ctx.clinicId))
+            .orderBy(desc(clinicSubscriptions.created_at))
+            .limit(1),
+          tx.select().from(docks).orderBy(asc(docks.name)),
+          tx
+            .select()
+            .from(clinicDockOverrides)
+            .where(eq(clinicDockOverrides.clinic_id, ctx.clinicId)),
+          tx
+            .select()
+            .from(usageMeters)
+            .where(
+              and(
+                eq(usageMeters.clinic_id, ctx.clinicId),
+                eq(usageMeters.period_start, periodStart),
               ),
-            tx
-              .select({
-                id: dockRequests.id,
-                dock_id: dockRequests.dock_id,
-                note: dockRequests.note,
-                status: dockRequests.status,
-                created_at: dockRequests.created_at,
-                resolved_at: dockRequests.resolved_at,
-              })
-              .from(dockRequests)
-              .where(eq(dockRequests.clinic_id, ctx.clinicId))
-              .orderBy(desc(dockRequests.created_at)),
-          ],
-        );
+            ),
+          tx
+            .select({
+              id: dockRequests.id,
+              dock_id: dockRequests.dock_id,
+              note: dockRequests.note,
+              status: dockRequests.status,
+              created_at: dockRequests.created_at,
+              resolved_at: dockRequests.resolved_at,
+            })
+            .from(dockRequests)
+            .where(eq(dockRequests.clinic_id, ctx.clinicId))
+            .orderBy(desc(dockRequests.created_at)),
+          // The database shows the deal to the clinic's owner only; features to every member.
+          currentDeals(tx, [ctx.clinicId]),
+          liveDealFeatures(tx, ctx.clinicId),
+        ]);
 
-        const [plan] = sub
-          ? await tx
-              .select({
-                id: plans.id,
-                key: plans.key,
-                name: plans.name,
-                monthly_price_paise: plans.monthly_price_paise,
-              })
-              .from(plans)
-              .where(eq(plans.id, sub.plan_id))
-          : [undefined];
-
-        const subLive =
-          Boolean(sub) &&
-          (sub?.status === 'active' || sub?.status === 'trialing') &&
-          new Date(sub.starts_at) <= now &&
-          (!sub.ends_at || new Date(sub.ends_at) > now);
-
-        const planDockRows =
-          sub && subLive
-            ? await tx
-                .select({ dock_id: planDocks.dock_id, meter_limits: planDocks.meter_limits })
-                .from(planDocks)
-                .where(eq(planDocks.plan_id, sub.plan_id))
-            : [];
-
-        const planDockMap = new Map(planDockRows.map((pd) => [pd.dock_id, pd.meter_limits]));
+        const deal = deals.get(ctx.clinicId);
         const overrideByDock = new Map(overrideRows.map((ov) => [ov.dock_id, ov]));
         const openRequestDockIds = new Set(
           requestRows.filter((req) => req.status === 'open').map((req) => req.dock_id),
@@ -236,7 +243,7 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
           };
         });
 
-        // Merge usage meters with plan_docks.meter_limits (no hard-coded plan checks).
+        // Merge usage meters with the deal's limits (no hard-coded plan checks).
         const usedByKey = new Map(meterRows.map((m) => [`${m.dock_id}:${m.meter_key}`, m.used]));
         const meterKeys = new Set<string>(usedByKey.keys());
         for (const [dockId, limits] of planDockMap.entries()) {
@@ -278,7 +285,7 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
                 status: sub.status,
                 starts_at: sub.starts_at,
                 ends_at: sub.ends_at,
-                plan: plan ?? null,
+                plan: deal ? ownDeal(deal) : null,
               }
             : null,
           meters,

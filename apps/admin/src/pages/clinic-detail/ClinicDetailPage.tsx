@@ -32,7 +32,6 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
   const [busyScribe, setBusyScribe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [planId, setPlanId] = useState(initialDetail?.subscription?.plan_id ?? '');
   const [subStatus, setSubStatus] = useState<SubscriptionStatus>(
     initialDetail?.subscription?.status ?? 'active',
   );
@@ -43,7 +42,6 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
     try {
       const res = await getAdminClinic(clinicId);
       setDetail(res);
-      setPlanId(res.subscription?.plan_id ?? res.plans[0]?.id ?? '');
       setSubStatus(res.subscription?.status ?? 'active');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load clinic');
@@ -116,12 +114,11 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
   }
 
   async function saveSubscription() {
-    if (!planId) return;
     setError(null);
     try {
-      await updateClinicSubscription(clinicId, { plan_id: planId, status: subStatus });
+      await updateClinicSubscription(clinicId, { status: subStatus });
       await refresh();
-      setToast('Subscription updated');
+      setToast('Status saved');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update subscription');
     }
@@ -144,8 +141,6 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
       </div>
     );
   }
-
-  const currentPlan = detail.plans.find((p) => p.id === detail.subscription?.plan_id);
 
   return (
     <div className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-lg">
@@ -175,8 +170,8 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
             </span>
           </div>
           <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-            {detail.clinic.city ?? 'India'} · {currentPlan?.name ?? 'Custom'} (
-            {formatInrPaise(currentPlan?.monthly_price_paise ?? 0)}/mo) · {detail.members.length}{' '}
+            {detail.clinic.city ?? 'India'} · {detail.deal?.name ?? 'No deal'} (
+            {formatInrPaise(detail.deal?.monthly_price_paise ?? 0)}/mo) · {detail.members.length}{' '}
             staff · {detail.clinic.data_region}
           </p>
         </div>
@@ -199,7 +194,7 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
         {(
           [
             { key: 'switchboard', label: 'Dock Switchboard' },
-            { key: 'billing', label: 'Personalized Plan & Billing' },
+            { key: 'billing', label: 'Deal & Billing' },
             { key: 'team', label: 'Team & Usage' },
             { key: 'safety', label: 'Requests & Safety' },
           ] as const
@@ -238,11 +233,14 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
         {tab === 'billing' && (
           <BillingTab
             detail={detail}
-            planId={planId}
-            setPlanId={setPlanId}
+            canChange={canChange}
             subStatus={subStatus}
             setSubStatus={setSubStatus}
             saveSubscription={saveSubscription}
+            onDealSaved={async (message) => {
+              await refresh();
+              setToast(message);
+            }}
           />
         )}
         {tab === 'team' && <TeamTab detail={detail} />}
