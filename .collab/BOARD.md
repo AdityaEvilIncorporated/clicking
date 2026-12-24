@@ -8,11 +8,10 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - T-122: The AI scribe works from end to end
 - T-053: WhatsApp for clinics
 - T-056, then T-074 and T-105: Feature switches for each clinic; clinics and their owners; new look, admin
-- T-120: Cash and UPI together at check-in, allergies kept whole
+- T-117: Less work per call
 
 ## Waiting for a free place, in this order
-- T-117: Less work per call (work pushed, paused)
-- T-093: Consent and withdrawal screens (after T-120)
+- T-093: Consent and withdrawal screens
 - T-113: Autopay for each clinic (after T-105)
 
 ## Review
@@ -21,8 +20,8 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Blocked (not opened until what they need is there)
 - T-063: the owner's steps in its report, then the run on the real server. T-121, T-064 with T-084, and T-059 follow it
 - T-095 (real recordings with Google): T-122, T-093, the lawyer
-- T-123 (old records when a feature is off): T-056, T-120, T-122, T-053
-- T-116: T-105, T-120, T-093. T-058: runs alone after T-116
+- T-123 (old records when a feature is off): T-056, T-122, T-053
+- T-116: T-105, T-093. T-058: runs alone after T-116
 - T-098: T-063 and the new screens
 - Publishing the legal pages: the lawyer
 
