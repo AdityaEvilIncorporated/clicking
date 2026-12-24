@@ -14,6 +14,7 @@ import { manifest, settings } from '../manifest';
 import {
   DateParamSchema,
   DayCloseInputSchema,
+  DayReopenInputSchema,
   makeReceiptNumber,
   RecordFeeInputSchema,
   todayIstDate,
@@ -45,8 +46,71 @@ export interface RecordedFeeEntry {
   receipt_number: string | null;
   note: string | null;
   recorded_at: string;
-  closed_at: string | null;
 }
+
+const REFUSALS: Record<string, string> = {
+  dk_fee_tally_day_open: 'day_closed',
+  dk_fee_tally_day_closes_active_idx: 'day_closed',
+  dk_fee_tally_billing_is_off: 'payments_taken_in_billing',
+  dk_fee_tally_visit_not_billed: 'visit_paid_in_billing',
+};
+
+/** The API error code for a refusal by one of the database's rules (0002), or null. */
+export function refusalCode(err: unknown): string | null {
+  for (let e = err; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
+    const name = (e as { constraint_name?: unknown }).constraint_name;
+    if (typeof name === 'string' && REFUSALS[name]) return REFUSALS[name];
+  }
+  return null;
+}
+
+/** Runs a money write and returns the refusal code instead of throwing it. Nothing is written then. */
+async function orRefusal<T extends { error: string | null }>(
+  run: Promise<T>,
+): Promise<T | { error: string }> {
+  try {
+    return await run;
+  } catch (err) {
+    const error = refusalCode(err);
+    if (error) return { error };
+    throw err;
+  }
+}
+
+/** Same key as dk_fee_tally_assert_day_open() in 0002, exclusive. */
+async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fee-tally-day:${clinicId}:${date}`}, 0))`,
+  );
+}
+
+interface DayCloseRow {
+  [key: string]: unknown;
+  id: string;
+  business_date: string;
+  carried_over: boolean;
+  opening_cash_paise: number | null;
+  cash_received_paise: string;
+  expected_cash_paise: string | null;
+  counted_cash_paise: number | null;
+  difference_paise: string | null;
+  note: string | null;
+  closed_at: string;
+}
+
+const DAY_CLOSE_COLUMNS = sql`
+  id, business_date::text AS business_date, carried_over, opening_cash_paise, cash_received_paise,
+  expected_cash_paise, counted_cash_paise, difference_paise, note, closed_at::text AS closed_at`;
+
+const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
+
+/** bigint columns arrive as strings. */
+const dayCloseDto = (row: DayCloseRow) => ({
+  ...row,
+  cash_received_paise: Number(row.cash_received_paise),
+  expected_cash_paise: toNumber(row.expected_cash_paise),
+  difference_paise: toNumber(row.difference_paise),
+});
 
 /**
  * Inserts or updates a visit fee tally entry inside an open clinic transaction, emits `invoice.paid`
@@ -62,41 +126,36 @@ export async function upsertFeeTallyEntry(
   const upiRef = params.feeStatus === 'upi' ? (params.upiReference ?? null) : null;
   const note = params.note ?? null;
 
-  const [entry] = await tx.execute<RecordedFeeEntry>(sql`
+  // A due row first (it holds no money), so the update below sees the visit's real old status.
+  await tx.execute(sql`
     INSERT INTO dk_fee_tally_entries (
-      clinic_id,
-      encounter_id,
-      patient_id,
-      fee_status,
-      amount_paise,
-      upi_reference,
-      receipt_number,
-      note,
-      recorded_by,
-      recorded_at
+      clinic_id, encounter_id, patient_id, fee_status, amount_paise, recorded_by
     )
     VALUES (
-      ${params.clinicId}::uuid,
-      ${params.encounterId}::uuid,
-      ${params.patientId}::uuid,
-      ${params.feeStatus},
+      ${params.clinicId}::uuid, ${params.encounterId}::uuid, ${params.patientId}::uuid, 'due',
       ${params.amountPaise},
-      ${upiRef},
-      ${receiptNumber},
-      ${note},
-      coalesce(${params.actorUserId}::uuid, app.current_user_id(), ${params.clinicId}::uuid),
-      now()
+      coalesce(${params.actorUserId}::uuid, app.current_user_id(), ${params.clinicId}::uuid)
     )
-    ON CONFLICT (clinic_id, encounter_id) DO UPDATE
-      SET fee_status = EXCLUDED.fee_status,
-          amount_paise = EXCLUDED.amount_paise,
-          upi_reference = EXCLUDED.upi_reference,
-          receipt_number = coalesce(dk_fee_tally_entries.receipt_number, EXCLUDED.receipt_number),
-          note = coalesce(EXCLUDED.note, dk_fee_tally_entries.note),
-          recorded_by = EXCLUDED.recorded_by,
-          recorded_at = now()
+    ON CONFLICT (clinic_id, encounter_id) DO NOTHING
+  `);
+
+  // Correcting a payment (cash to UPI, the amount) keeps it on the day the money came in.
+  const [entry] = await tx.execute<RecordedFeeEntry>(sql`
+    UPDATE dk_fee_tally_entries
+       SET fee_status = ${params.feeStatus},
+           amount_paise = ${params.amountPaise},
+           upi_reference = ${upiRef},
+           receipt_number = coalesce(receipt_number, ${receiptNumber}),
+           note = coalesce(${note}, note),
+           recorded_by = coalesce(${params.actorUserId}::uuid, app.current_user_id(), ${params.clinicId}::uuid),
+           recorded_at = CASE
+             WHEN fee_status <> 'due' AND ${params.feeStatus} <> 'due' THEN recorded_at
+             ELSE now()
+           END
+     WHERE clinic_id = ${params.clinicId}::uuid
+       AND encounter_id = ${params.encounterId}::uuid
     RETURNING id, clinic_id, encounter_id, patient_id, fee_status, amount_paise,
-              upi_reference, receipt_number, note, recorded_at::text, closed_at::text
+              upi_reference, receipt_number, note, recorded_at::text
   `);
 
   if (!entry) {
@@ -147,16 +206,22 @@ export function createPaymentsRecordCapability(
   runClinicTx: ClinicTxForClinic,
 ): CapabilityMap['payments.record'] {
   return async (input) => {
-    const entry = await runClinicTx(input.clinicId, (tx) =>
-      upsertFeeTallyEntry(tx, {
-        clinicId: input.clinicId,
-        encounterId: input.encounterId,
-        patientId: input.patientId,
-        actorUserId: null,
-        feeStatus: input.method,
-        amountPaise: Math.max(0, Math.round(input.amountPaise)),
-      }),
+    const outcome = await orRefusal(
+      runClinicTx(input.clinicId, async (tx) => ({
+        error: null,
+        entry: await upsertFeeTallyEntry(tx, {
+          clinicId: input.clinicId,
+          encounterId: input.encounterId,
+          patientId: input.patientId,
+          actorUserId: null,
+          feeStatus: input.method,
+          amountPaise: Math.max(0, Math.round(input.amountPaise)),
+        }),
+      })),
     );
+    // Refused: the day is closed, or the clinic takes payments in billing. The caller must say so.
+    if (!('entry' in outcome)) return { recorded: false };
+    const { entry } = outcome;
     return {
       recorded: true,
       ...(entry.receipt_number ? { receiptId: entry.receipt_number } : {}),
@@ -193,7 +258,12 @@ interface DaySummaryEntryRow {
   receipt_number: string | null;
   note: string | null;
   recorded_at: string | null;
-  closed_at: string | null;
+  /** The money came in on the day asked for. */
+  paid_this_day: boolean;
+  /** The visit was made on the day asked for. */
+  visit_this_day: boolean;
+  /** Billing has taken money for this visit, so it is not counted or collected here. */
+  billed: boolean;
   encounter_created_at: string;
 }
 
@@ -215,8 +285,18 @@ export function createFeeTallyApi() {
       }
       const targetDate = dateStr ? dateStr.data : todayIstDate();
 
-      const rows = await clinicTx(c, (tx) =>
-        tx.execute<DaySummaryEntryRow>(sql`
+      const { rows, close, billingActive } = await clinicTx(c, async (tx) => {
+        const [flags] = await tx.execute<{ billing: boolean }>(
+          sql`SELECT app.has_dock(${ctx.clinicId}::uuid, 'billing') AS billing`,
+        );
+        const [closeRow] = await tx.execute<DayCloseRow>(sql`
+            SELECT ${DAY_CLOSE_COLUMNS}
+              FROM dk_fee_tally_day_closes
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND business_date = ${targetDate}::date
+               AND reopened_at IS NULL
+          `);
+        const visits = await tx.execute<DaySummaryEntryRow>(sql`
             SELECT f.id AS entry_id,
                    e.id AS encounter_id,
                    e.patient_id,
@@ -230,7 +310,19 @@ export function createFeeTallyApi() {
                    f.receipt_number,
                    f.note,
                    f.recorded_at::text AS recorded_at,
-                   f.closed_at::text AS closed_at,
+                   coalesce(
+                     f.fee_status <> 'due'
+                       AND (f.recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date,
+                     false
+                   ) AS paid_this_day,
+                   (e.created_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date AS visit_this_day,
+                   EXISTS (
+                     SELECT 1 FROM event_outbox o
+                      WHERE o.clinic_id = e.clinic_id
+                        AND o.type = 'invoice.paid'
+                        AND o.idempotency_key LIKE 'billing:%'
+                        AND o.payload ->> 'encounter_id' = e.id::text
+                   ) AS billed,
                    e.created_at::text AS encounter_created_at
               FROM encounters e
               JOIN patients p
@@ -240,14 +332,16 @@ export function createFeeTallyApi() {
                 ON f.clinic_id = e.clinic_id
                AND f.encounter_id = e.id
              WHERE e.clinic_id = ${ctx.clinicId}::uuid
-               AND e.status <> 'cancelled'
+               -- A cancelled visit owes nothing, but money taken for it is still in the drawer.
+               AND (e.status <> 'cancelled' OR f.fee_status IN ('cash', 'upi'))
                AND (
                  (e.created_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date
                  OR (f.recorded_at IS NOT NULL AND (f.recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date)
                )
              ORDER BY e.token_number ASC, e.created_at ASC
-          `),
-      );
+          `);
+        return { rows: visits, close: closeRow, billingActive: Boolean(flags?.billing) };
+      });
 
       let cashPaise = 0;
       let upiPaise = 0;
@@ -255,7 +349,7 @@ export function createFeeTallyApi() {
       let cashCount = 0;
       let upiCount = 0;
       let unpaidCount = 0;
-      let closedAt: string | null = null;
+      const closedAt = close?.closed_at ?? null;
 
       const entries: Array<{
         entry_id: string;
@@ -286,9 +380,9 @@ export function createFeeTallyApi() {
       }> = [];
 
       for (const row of rows) {
-        if (row.closed_at && (!closedAt || row.closed_at > closedAt)) {
-          closedAt = row.closed_at;
-        }
+        const paid = row.fee_status === 'cash' || row.fee_status === 'upi';
+        // Paid on another day: it belongs to that day's totals, not this one's.
+        if (paid && !row.paid_this_day) continue;
         if (row.fee_status === 'cash') {
           const amt = row.amount_paise ?? 0;
           cashPaise += amt;
@@ -306,7 +400,7 @@ export function createFeeTallyApi() {
             receipt_number: row.receipt_number,
             note: row.note,
             recorded_at: row.recorded_at ?? row.encounter_created_at,
-            closed_at: row.closed_at,
+            closed_at: closedAt,
           });
         } else if (row.fee_status === 'upi') {
           const amt = row.amount_paise ?? 0;
@@ -325,9 +419,9 @@ export function createFeeTallyApi() {
             receipt_number: row.receipt_number,
             note: row.note,
             recorded_at: row.recorded_at ?? row.encounter_created_at,
-            closed_at: row.closed_at,
+            closed_at: closedAt,
           });
-        } else {
+        } else if (row.visit_this_day && !row.billed && !billingActive) {
           const expected = row.amount_paise ?? defaultFeePaise;
           pendingPaise += expected;
           unpaidCount += 1;
@@ -363,8 +457,11 @@ export function createFeeTallyApi() {
         },
         entries,
         unpaid,
-        day_closed: entries.length > 0 && entries.every((e) => e.closed_at !== null),
+        day_closed: closedAt !== null,
         closed_at: closedAt,
+        day_close: close ? dayCloseDto(close) : null,
+        can_reopen_day: c.get('role') === 'owner',
+        billing_active: billingActive,
       });
     });
 
@@ -379,7 +476,7 @@ export function createFeeTallyApi() {
         const body = RecordFeeInputSchema.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const result = await clinicTx(c, async (tx) => {
+        const run = clinicTx(c, async (tx) => {
           const [enc] = await tx.execute<EncounterLookupRow>(sql`
             SELECT id, patient_id
               FROM encounters
@@ -387,9 +484,25 @@ export function createFeeTallyApi() {
                AND id = ${body.data.encounter_id}::uuid
              LIMIT 1
           `);
-          if (!enc) return null;
+          if (!enc) return { error: 'encounter_not_found' };
 
-          return upsertFeeTallyEntry(tx, {
+          // One change to a visit's fee at a time, so the status compared below stays true.
+          await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fee-tally-visit:${enc.id}`}, 0))`,
+          );
+          if (body.data.seen_status) {
+            const [now] = await tx.execute<{ fee_status: FeeStatus }>(sql`
+              SELECT fee_status
+                FROM dk_fee_tally_entries
+               WHERE clinic_id = ${ctx.clinicId}::uuid
+                 AND encounter_id = ${enc.id}::uuid
+            `);
+            if ((now?.fee_status ?? 'due') !== body.data.seen_status) {
+              return { error: 'fee_changed' };
+            }
+          }
+
+          const entry = await upsertFeeTallyEntry(tx, {
             clinicId: ctx.clinicId,
             encounterId: enc.id,
             patientId: enc.patient_id,
@@ -399,10 +512,15 @@ export function createFeeTallyApi() {
             upiReference: body.data.upi_reference ?? null,
             note: body.data.note ?? null,
           });
+          return { error: null, entry };
         });
 
-        if (!result) return c.json({ error: 'encounter_not_found' }, 404);
-        return c.json({ ok: true, entry: result }, 201);
+        const outcome = await orRefusal(run);
+        if ('entry' in outcome) return c.json({ ok: true, entry: outcome.entry }, 201);
+        return c.json(
+          { error: outcome.error },
+          outcome.error === 'encounter_not_found' ? 404 : 409,
+        );
       },
     );
 
@@ -410,71 +528,97 @@ export function createFeeTallyApi() {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-      const raw: unknown = await c.req.json().catch(() => ({}));
-      const body = DayCloseInputSchema.safeParse(raw);
+      const body = DayCloseInputSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: 'invalid_body' }, 400);
-      const targetDate = body.data.date ?? todayIstDate();
+      const { date, opening_cash_paise: opening, counted_cash_paise: counted } = body.data;
+      if (date > todayIstDate()) return c.json({ error: 'day_not_started' }, 400);
 
-      const summary = await clinicTx(c, async (tx) => {
-        await tx.execute(sql`
-          UPDATE dk_fee_tally_entries
-             SET closed_at = now(),
-                 closed_by = ${ctx.userId}::uuid
-           WHERE clinic_id = ${ctx.clinicId}::uuid
-             AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date
-             AND closed_at IS NULL
-        `);
-
-        const [agg] = await tx.execute<{
-          cash_paise: number;
-          upi_paise: number;
-          pending_paise: number;
-          closed_at: string | null;
-        }>(sql`
-          SELECT coalesce(sum(CASE WHEN fee_status = 'cash' THEN amount_paise ELSE 0 END), 0)::int AS cash_paise,
-                 coalesce(sum(CASE WHEN fee_status = 'upi' THEN amount_paise ELSE 0 END), 0)::int AS upi_paise,
-                 coalesce(sum(CASE WHEN fee_status = 'due' THEN amount_paise ELSE 0 END), 0)::int AS pending_paise,
-                 max(closed_at)::text AS closed_at
+      const run = clinicTx(c, async (tx) => {
+        // Waits for payments in flight on this day; new ones wait for this (0002, assert_day_open).
+        await lockDay(tx, ctx.clinicId, date);
+        const [cash] = await tx.execute<{ received: string }>(sql`
+          SELECT coalesce(sum(amount_paise), 0) AS received
             FROM dk_fee_tally_entries
            WHERE clinic_id = ${ctx.clinicId}::uuid
-             AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${targetDate}::date
+             AND fee_status = 'cash'
+             AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${date}::date
         `);
+        const received = Number(cash?.received ?? 0);
+        if (received !== body.data.seen_cash_paise) return { error: 'day_changed' };
+        const expected = opening + received;
+        const difference = counted - expected;
+        const note = body.data.note || null;
+        if (difference !== 0 && !note) {
+          return { error: 'note_required', difference_paise: difference };
+        }
 
-        const cashPaise = agg?.cash_paise ?? 0;
-        const upiPaise = agg?.upi_paise ?? 0;
-        const pendingPaise = agg?.pending_paise ?? 0;
+        const [close] = await tx.execute<DayCloseRow>(sql`
+          INSERT INTO dk_fee_tally_day_closes (
+            clinic_id, business_date, opening_cash_paise, cash_received_paise, expected_cash_paise,
+            counted_cash_paise, difference_paise, note, closed_by
+          )
+          VALUES (
+            ${ctx.clinicId}::uuid, ${date}::date, ${opening}, ${received}, ${expected},
+            ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
+          )
+          RETURNING ${DAY_CLOSE_COLUMNS}
+        `);
+        if (!close) throw new Error('failed_to_close_day');
 
+        // The note is free text, so it stays out of the audit log (ids and numbers only).
         await tx.execute(sql`
           INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
           VALUES (
-            ${ctx.clinicId}::uuid,
-            ${ctx.userId}::uuid,
-            'day_close.completed',
-            'clinic',
-            ${ctx.clinicId}::uuid,
+            ${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'day_close.completed', 'fee_tally_day_close',
+            ${close.id}::uuid,
             ${JSON.stringify({
-              date: targetDate,
-              total_paise: cashPaise + upiPaise,
-              cash_paise: cashPaise,
-              upi_paise: upiPaise,
-              pending_paise: pendingPaise,
+              date,
+              opening_cash_paise: opening,
+              cash_received_paise: received,
+              expected_cash_paise: expected,
+              counted_cash_paise: counted,
+              difference_paise: difference,
             })}::text::jsonb
           )
         `);
-
-        return {
-          date: targetDate,
-          closed_at: agg?.closed_at ?? new Date().toISOString(),
-          totals: {
-            total_paise: cashPaise + upiPaise,
-            cash_paise: cashPaise,
-            upi_paise: upiPaise,
-            pending_paise: pendingPaise,
-          },
-        };
+        return { error: null, close: dayCloseDto(close) };
       });
 
-      return c.json({ ok: true, ...summary });
+      const outcome = await orRefusal(run);
+      if ('close' in outcome) return c.json({ ok: true, day_close: outcome.close }, 201);
+      return c.json(outcome, outcome.error === 'note_required' ? 400 : 409);
+    });
+
+    r.post('/day-close/reopen', requireRole('owner'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+      const body = DayReopenInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+      const reopened = await clinicTx(c, async (tx) => {
+        await lockDay(tx, ctx.clinicId, body.data.date);
+        const [row] = await tx.execute<{ id: string }>(sql`
+          UPDATE dk_fee_tally_day_closes
+             SET reopened_by = ${ctx.userId}::uuid, reopened_at = now(),
+                 reopen_reason = ${body.data.reason}
+           WHERE clinic_id = ${ctx.clinicId}::uuid
+             AND business_date = ${body.data.date}::date
+             AND reopened_at IS NULL
+          RETURNING id
+        `);
+        if (!row) return false;
+        await tx.execute(sql`
+          INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+          VALUES (
+            ${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'day_close.reopened', 'fee_tally_day_close',
+            ${row.id}::uuid, ${JSON.stringify({ date: body.data.date })}::text::jsonb
+          )
+        `);
+        return true;
+      });
+      if (!reopened) return c.json({ error: 'day_not_closed' }, 409);
+      return c.json({ ok: true, date: body.data.date });
     });
   });
 }
@@ -486,5 +630,9 @@ export const subscriptions: DockSubscriptions = {
   'encounter.created': async () => {
     // `/summary` reads `encounters` + `dk_fee_tally_entries` live in the clinic's patient DB,
     // so new walk-in check-ins appear immediately in the Unpaid list without duplicating PHI.
+  },
+  'invoice.paid': async () => {
+    // Read live from event_outbox instead: `/summary` and dk_fee_tally_check_entry() (0002) leave
+    // out a visit that billing has published a payment for.
   },
 };

@@ -24,9 +24,14 @@ afterAll(async () => {
   await s.end();
 });
 
-function appFor(clinicId: string, userId: string, role: 'owner' | 'receptionist' = 'receptionist') {
+function appFor(
+  clinicId: string,
+  userId: string,
+  role: 'owner' | 'receptionist' = 'receptionist',
+  stack = s,
+) {
   const app = new Hono<DockEnv>();
-  const db = s.orm('patientApp');
+  const db = stack.orm('patientApp');
   const controlDb = s.orm('controlApp');
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId, userId });
@@ -111,15 +116,20 @@ describe('fee-tally DB end-to-end', () => {
     const closeRes = await clinicApp.request('/api/d/fee-tally/day-close', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ date }),
+      body: JSON.stringify({
+        date,
+        opening_cash_paise: 100_000,
+        counted_cash_paise: 170_000,
+        seen_cash_paise: 70_000,
+      }),
     });
-    expect(closeRes.status).toBe(200);
-    const closeBody = (await closeRes.json()) as {
-      totals: { total_paise: number; cash_paise: number; upi_paise: number };
-    };
-    expect(closeBody.totals.cash_paise).toBe(70_000);
-    expect(closeBody.totals.upi_paise).toBe(50_000);
-    expect(closeBody.totals.total_paise).toBe(120_000);
+    expect(closeRes.status).toBe(201);
+    const closeBody = (await closeRes.json()) as { day_close: Record<string, unknown> };
+    expect(closeBody.day_close).toMatchObject({
+      cash_received_paise: 70_000,
+      expected_cash_paise: 170_000,
+      difference_paise: 0,
+    });
 
     const sum2 = await clinicApp.request(`/api/d/fee-tally/summary?date=${date}`);
     expect(sum2.status).toBe(200);
