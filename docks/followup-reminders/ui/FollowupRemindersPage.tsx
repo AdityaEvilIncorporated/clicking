@@ -1,15 +1,15 @@
-import { ClinicalToast, loadDevanagariFont, OfflineHairlineBar } from '@clinic-os/ui';
 import {
-  CalendarClock,
-  Check,
-  ExternalLink,
-  MessageCircle,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  ShieldOff,
-  X,
-} from 'lucide-react';
+  Choice,
+  Field,
+  FilledButton,
+  MessageLine,
+  OfflineMessage,
+  SelectField,
+  SkeletonRows,
+  Table,
+  Tabs,
+  WordAction,
+} from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   addDaysToIsoDate,
@@ -42,6 +42,9 @@ export interface FollowupRemindersPageProps {
   skipInitialFetch?: boolean;
   fetcher?: typeof fetch;
 }
+
+const linkWord =
+  'inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]';
 
 const EMPTY_COUNTS: QueueCounts = { due: 0, upcoming: 0, sent: 0, skipped: 0, all: 0 };
 const TAB_KEYS: readonly Exclude<QueueFilter, 'all'>[] = ['due', 'upcoming', 'sent', 'skipped'];
@@ -82,12 +85,6 @@ export default function FollowupRemindersPage({
   );
 
   const copy = getReminderCopy(language);
-
-  useEffect(() => {
-    if (language === 'hi' && typeof window !== 'undefined') {
-      void loadDevanagariFont().catch(() => undefined);
-    }
-  }, [language]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -248,344 +245,221 @@ export default function FollowupRemindersPage({
     }
   };
 
+  const table = loading ? (
+    <SkeletonRows rows={4} label={copy.loading} />
+  ) : items.length === 0 ? (
+    errorMsg ? null : (
+      <p className="py-3 text-soma-muted">{copy.empty}</p>
+    )
+  ) : (
+    <Table<ReminderQueueItem>
+      caption={copy.heading}
+      minWidth={320}
+      rows={items}
+      rowKey={(item) => item.id}
+      columns={[
+        {
+          id: 'patient',
+          header: language === 'hi' ? 'रोगी' : 'Patient',
+          cell: (item) => {
+            const overdue = item.status === 'pending' && item.due_date < today;
+            return (
+              <div data-reminder-row={item.id}>
+                <strong className="block text-soma-lg font-semibold">{item.patient_name}</strong>
+                <span className="block text-soma-sm text-soma-muted">
+                  {item.patient_phone_masked}
+                </span>
+                <span className={`block ${overdue ? 'font-semibold text-soma-red' : ''}`}>
+                  {formatShortDueDate(item.due_date, language)}
+                  {overdue ? ` · ${copy.overdue}` : ''}
+                </span>
+                <span
+                  className={`block text-soma-sm ${item.consent_granted ? 'text-soma-muted' : 'text-soma-amber'}`}
+                >
+                  {item.consent_granted ? copy.consentGranted : copy.consentMissing}
+                </span>
+              </div>
+            );
+          },
+        },
+        {
+          id: 'message',
+          header: copy.previewLabel,
+          cell: (item) => {
+            const isBusy = busyId === item.id;
+            const isPending = item.status === 'pending';
+            const draftDate = rescheduleDrafts[item.id] ?? item.due_date;
+            const savedWaUrl = lastWaUrlById[item.id];
+            return (
+              <div className="flex flex-col gap-1">
+                {/* Single-language, non-clinical preview */}
+                <p data-reminder-preview={item.id}>
+                  {buildReminderMessage({ language, dueDate: item.due_date, clinicName })}
+                </p>
+                {!item.consent_granted && isPending && (
+                  <p className="text-soma-sm text-soma-amber">{copy.noConsentNote}</p>
+                )}
+                <div className="flex flex-wrap items-end gap-x-5 gap-y-1">
+                  {isPending && (
+                    <>
+                      <WordAction
+                        disabled={isBusy}
+                        onClick={() =>
+                          void handleDispatch(item, item.consent_granted ? 'auto' : 'wa_me')
+                        }
+                      >
+                        {item.consent_granted ? copy.sendWhatsApp : copy.generateWaMe}
+                      </WordAction>
+                      <WordAction
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(item, 'completed')}
+                      >
+                        {copy.markDone}
+                      </WordAction>
+                      <WordAction
+                        disabled={isBusy}
+                        onClick={() => void handleStatusChange(item, 'dismissed')}
+                      >
+                        {copy.dismiss}
+                      </WordAction>
+                      <Field
+                        label={copy.reschedule}
+                        aria-label={`${copy.reschedule} ${item.patient_name}`}
+                        type="date"
+                        value={draftDate}
+                        onChange={(e) =>
+                          setRescheduleDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
+                        }
+                      />
+                      {draftDate !== item.due_date && (
+                        <WordAction disabled={isBusy} onClick={() => void handleReschedule(item)}>
+                          {copy.reschedule}
+                        </WordAction>
+                      )}
+                    </>
+                  )}
+                  {savedWaUrl && (
+                    <a
+                      href={savedWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={linkWord}
+                    >
+                      {copy.generateWaMe}
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          },
+        },
+      ]}
+    />
+  );
+
   return (
     <section
       data-dock-page="followup-reminders"
       lang={language}
-      className="min-h-full bg-light-background flex flex-col"
+      className="flex min-h-full flex-col gap-4 bg-white p-3 font-soma text-soma-md text-soma-ink sm:p-5"
     >
-      <OfflineHairlineBar offline={isOffline} />
+      <OfflineMessage offline={isOffline} />
 
-      <div className="p-gutter-lg lg:p-gutter-xl max-w-6xl w-full mx-auto flex flex-col gap-gutter-lg">
-        {/* Header */}
-        <header className="flex flex-wrap items-start justify-between gap-gutter-md">
-          <div className="flex items-start gap-gutter-sm">
-            <div className="w-10 h-10 rounded-lg bg-clinical-teal/10 text-clinical-teal flex items-center justify-center shrink-0">
-              <CalendarClock className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h1 className="font-headline text-headline-lg text-light-on-surface">
-                {copy.heading}
-              </h1>
-              <p className="font-body text-body-md text-light-on-surface-variant">
-                {copy.subtitle}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            {/* Strictly single-language switcher */}
-            <div
-              role="group"
-              aria-label="Message language"
-              className="inline-flex rounded-lg border border-light-outline-variant bg-light-surface p-0.5"
-            >
-              <button
-                type="button"
-                onClick={() => setLanguage('en')}
-                aria-pressed={language === 'en'}
-                className={`min-h-[32px] px-gutter-sm rounded-md font-label text-label-sm transition-colors duration-state-change ease-state-change ${
-                  language === 'en'
-                    ? 'bg-clinical-teal text-white'
-                    : 'text-light-on-surface-variant hover:text-light-on-surface'
-                }`}
-              >
-                English
-              </button>
-              <button
-                type="button"
-                onClick={() => setLanguage('hi')}
-                aria-pressed={language === 'hi'}
-                className={`min-h-[32px] px-gutter-sm rounded-md font-label text-label-sm transition-colors duration-state-change ease-state-change ${
-                  language === 'hi'
-                    ? 'bg-clinical-teal text-white'
-                    : 'text-light-on-surface-variant hover:text-light-on-surface'
-                }`}
-              >
-                हिन्दी
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void loadQueue(filter)}
-              disabled={skipInitialFetch || loading}
-              aria-label="Refresh queue"
-              className="min-h-[36px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface hover:bg-light-surface-container text-light-on-surface-variant transition-colors duration-state-change ease-state-change inline-flex items-center gap-1.5"
-            >
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScheduleOpen((v) => !v)}
-              className="min-h-[36px] px-gutter-md rounded-lg bg-clinical-teal text-white font-label text-label-md hover:opacity-95 transition-opacity duration-state-change ease-state-change inline-flex items-center gap-1.5"
-            >
-              {scheduleOpen ? (
-                <X className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <Plus className="w-4 h-4" aria-hidden="true" />
-              )}
-              {copy.newButton}
-            </button>
-          </div>
-        </header>
-
-        {/* Manual schedule form */}
-        {scheduleOpen && (
-          <form
-            onSubmit={(e) => void handleCreateManual(e)}
-            className="rounded-xl border border-light-outline-variant bg-light-surface p-gutter-md grid grid-cols-1 sm:grid-cols-4 gap-gutter-sm items-end anim-surface-enter"
-          >
-            <label className="sm:col-span-2 flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                {language === 'hi' ? 'रोगी' : 'Patient'}
-              </span>
-              {patients.length > 0 ? (
-                <select
-                  required
-                  value={newPatientId}
-                  onChange={(e) => setNewPatientId(e.target.value)}
-                  className="min-h-[38px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-sm"
-                >
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.full_name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  type="text"
-                  required
-                  placeholder={language === 'hi' ? 'रोगी ID' : 'Patient UUID'}
-                  value={newPatientId}
-                  onChange={(e) => setNewPatientId(e.target.value)}
-                  className="min-h-[38px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-mono text-body-sm"
-                />
-              )}
-            </label>
-
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                {language === 'hi' ? 'देय तिथि' : 'Due Date'}
-              </span>
-              <input
-                type="date"
-                required
-                value={newDueDate}
-                onChange={(e) => setNewDueDate(e.target.value)}
-                className="min-h-[38px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-mono text-body-sm tabular-nums"
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={creating || !newPatientId}
-              className="min-h-[38px] px-gutter-md rounded-lg bg-clinical-teal text-white font-label text-label-md disabled:opacity-50"
-            >
-              {creating ? copy.loading : copy.newButton}
-            </button>
-          </form>
-        )}
-
-        {/* Queue tabs */}
-        <nav
-          role="tablist"
-          aria-label={copy.heading}
-          className="flex flex-wrap items-center gap-gutter-xs border-b border-light-outline-variant pb-gutter-xs"
-        >
-          {TAB_KEYS.map((key) => {
-            const active = filter === key;
-            const count = counts[key];
-            return (
-              <button
-                key={key}
-                role="tab"
-                type="button"
-                aria-selected={active}
-                onClick={() => setFilter(key)}
-                className={`min-h-[36px] px-gutter-md rounded-lg font-label text-label-md inline-flex items-center gap-2 transition-colors duration-state-change ease-state-change ${
-                  active
-                    ? 'bg-clinical-teal/10 text-clinical-teal'
-                    : 'text-light-on-surface-variant hover:bg-light-surface-container hover:text-light-on-surface'
-                }`}
-              >
-                <span>{copy.tabs[key]}</span>
-                <span className="font-mono text-mono-sm tabular-nums px-1.5 py-0.5 rounded bg-light-surface border border-light-outline-variant">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {errorMsg && (
-          <div
-            role="alert"
-            className="rounded-lg border border-safety-red/30 bg-safety-red-bg px-gutter-md py-gutter-sm font-body text-body-sm text-safety-red"
-          >
-            {errorMsg}
-          </div>
-        )}
-
-        {/* Queue list */}
-        <div className="rounded-xl border border-light-outline-variant bg-light-surface overflow-hidden">
-          {loading ? (
-            <div className="p-gutter-xl text-center font-body text-body-md text-light-on-surface-variant">
-              {copy.loading}
-            </div>
-          ) : items.length === 0 ? (
-            <div className="p-gutter-xl flex flex-col items-center justify-center gap-gutter-sm text-center">
-              <CalendarClock className="w-8 h-8 text-light-outline" aria-hidden="true" />
-              <p className="font-body text-body-md text-light-on-surface-variant">{copy.empty}</p>
-            </div>
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <h1 className="font-soma-head text-soma-title">{copy.heading}</h1>
+          <p className="text-soma-muted">{copy.subtitle}</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+          {/* Strictly single-language switcher */}
+          <Choice<ReminderLanguage>
+            label={language === 'hi' ? 'संदेश की भाषा' : 'Message language'}
+            value={language}
+            onChange={setLanguage}
+            options={[
+              { value: 'en', label: 'English' },
+              { value: 'hi', label: 'हिन्दी' },
+            ]}
+          />
+          <WordAction onClick={() => void loadQueue(filter)} disabled={skipInitialFetch || loading}>
+            {language === 'hi' ? 'ताज़ा करें' : 'Refresh'}
+          </WordAction>
+          {scheduleOpen ? (
+            <WordAction onClick={() => setScheduleOpen(false)}>
+              {language === 'hi' ? 'बंद करें' : 'Close'}
+            </WordAction>
           ) : (
-            <ul className="divide-y divide-light-outline-variant">
-              {items.map((item) => {
-                const isBusy = busyId === item.id;
-                const preview = buildReminderMessage({
-                  language,
-                  dueDate: item.due_date,
-                  clinicName,
-                });
-                const isPending = item.status === 'pending';
-                const draftDate = rescheduleDrafts[item.id] ?? item.due_date;
-                const savedWaUrl = lastWaUrlById[item.id];
-                const overdue = isPending && item.due_date < today;
-
-                return (
-                  <li
-                    key={item.id}
-                    data-reminder-row={item.id}
-                    className="p-gutter-md flex flex-col gap-gutter-sm"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                      <div className="flex flex-wrap items-center gap-gutter-sm min-w-0">
-                        <span className="font-title text-title-md text-light-on-surface truncate">
-                          {item.patient_name}
-                        </span>
-                        <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                          {item.patient_phone_masked}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded font-mono text-mono-sm tabular-nums ${
-                            overdue
-                              ? 'bg-safety-red-bg text-safety-red'
-                              : 'bg-light-surface-container text-light-on-surface-variant'
-                          }`}
-                        >
-                          {formatShortDueDate(item.due_date, language)}
-                          {overdue ? ` · ${copy.overdue}` : ''}
-                        </span>
-                        {item.consent_granted ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-clinical-teal/10 text-clinical-teal font-label text-label-sm">
-                            <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                            {copy.consentGranted}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">
-                            <ShieldOff className="w-3.5 h-3.5" aria-hidden="true" />
-                            {copy.consentMissing}
-                          </span>
-                        )}
-                      </div>
-
-                      {isPending && (
-                        <div className="flex flex-wrap items-center gap-gutter-xs">
-                          <input
-                            type="date"
-                            aria-label={`${copy.reschedule} ${item.patient_name}`}
-                            value={draftDate}
-                            onChange={(e) =>
-                              setRescheduleDrafts((prev) => ({
-                                ...prev,
-                                [item.id]: e.target.value,
-                              }))
-                            }
-                            className="min-h-[32px] px-2 rounded border border-light-outline-variant bg-light-surface font-mono text-mono-sm tabular-nums"
-                          />
-                          {draftDate !== item.due_date && (
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => void handleReschedule(item)}
-                              className="min-h-[32px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface"
-                            >
-                              {copy.reschedule}
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleDispatch(item, item.consent_granted ? 'auto' : 'wa_me')
-                            }
-                            className="min-h-[32px] px-gutter-sm rounded bg-clinical-teal text-white font-label text-label-sm inline-flex items-center gap-1.5 disabled:opacity-50"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                            {item.consent_granted ? copy.sendWhatsApp : copy.generateWaMe}
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleStatusChange(item, 'completed')}
-                            className="min-h-[32px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface inline-flex items-center gap-1"
-                          >
-                            <Check className="w-3.5 h-3.5 text-clinical-teal" aria-hidden="true" />
-                            {copy.markDone}
-                          </button>
-
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => void handleStatusChange(item, 'dismissed')}
-                            className="min-h-[32px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface-variant"
-                          >
-                            {copy.dismiss}
-                          </button>
-                        </div>
-                      )}
-
-                      {savedWaUrl && (
-                        <a
-                          href={savedWaUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="min-h-[32px] px-gutter-sm rounded border border-clinical-teal/30 text-clinical-teal font-label text-label-sm inline-flex items-center gap-1"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                          {copy.generateWaMe}
-                        </a>
-                      )}
-                    </div>
-
-                    {/* Single-language, non-clinical preview */}
-                    <p
-                      data-reminder-preview={item.id}
-                      className="rounded-lg bg-light-surface-container-low px-gutter-sm py-2 font-body text-body-sm text-light-on-surface-variant"
-                    >
-                      {preview}
-                    </p>
-                    {!item.consent_granted && isPending && (
-                      <p className="font-body text-body-sm text-on-safety-amber-bg">
-                        {copy.noConsentNote}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <FilledButton onClick={() => setScheduleOpen(true)}>{copy.newButton}</FilledButton>
           )}
         </div>
-      </div>
+      </header>
 
-      <ClinicalToast
-        visible={toastMsg !== null}
-        message={toastMsg ?? ''}
-        onDismiss={() => setToastMsg(null)}
+      {scheduleOpen && (
+        <form
+          onSubmit={(e) => void handleCreateManual(e)}
+          className="soma-in flex flex-wrap items-end gap-4 bg-soma-wash p-4"
+        >
+          {patients.length > 0 ? (
+            <SelectField
+              label={language === 'hi' ? 'रोगी' : 'Patient'}
+              required
+              value={newPatientId}
+              onChange={(e) => setNewPatientId(e.target.value)}
+              className="flex-[1_1_16rem]"
+            >
+              {patients.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.full_name}
+                </option>
+              ))}
+            </SelectField>
+          ) : (
+            <Field
+              label={language === 'hi' ? 'रोगी ID' : 'Patient ID'}
+              required
+              value={newPatientId}
+              onChange={(e) => setNewPatientId(e.target.value)}
+              className="flex-[1_1_16rem]"
+            />
+          )}
+          <Field
+            label={language === 'hi' ? 'देय तिथि' : 'Due Date'}
+            type="date"
+            required
+            value={newDueDate}
+            onChange={(e) => setNewDueDate(e.target.value)}
+          />
+          <FilledButton
+            type="submit"
+            busy={creating}
+            busyLabel={copy.loading}
+            disabled={!newPatientId}
+          >
+            {copy.newButton}
+          </FilledButton>
+        </form>
+      )}
+
+      {errorMsg && (
+        <MessageLine tone="danger" lead={errorMsg}>
+          {!skipInitialFetch && (
+            <WordAction onClick={() => void loadQueue(filter)}>
+              {language === 'hi' ? 'फिर कोशिश करें' : 'Try again'}
+            </WordAction>
+          )}
+        </MessageLine>
+      )}
+      {toastMsg && <MessageLine lead={toastMsg} />}
+
+      <Tabs<QueueFilter>
+        label={copy.heading}
+        value={filter}
+        onChange={setFilter}
+        tabs={TAB_KEYS.map((key) => ({
+          id: key,
+          label: `${copy.tabs[key]} (${counts[key]})`,
+          content: table,
+        }))}
       />
     </section>
   );
