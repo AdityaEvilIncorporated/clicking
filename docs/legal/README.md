@@ -91,6 +91,10 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 - [ ] Pilot dates, fee and liability amount
 - [ ] Effective date and consent notice version
 
+## Starting before a lawyer's review
+
+On 24 December 2026 the owner chose to start with one clinic without legal advice, using typed records only. **None of these drafts has been reviewed.** Recording, automatic WhatsApp and autopay stay off. Annex A of the Pilot Agreement lists the checks for that clinic.
+
 ## Questions for the lawyer
 
 1. Do the safety alerts make this a medical device?

@@ -8,7 +8,7 @@
 
 1. **Purpose.** The Clinic will try Soma in real outpatient visits and give feedback. It is early software and may have faults.
 2. **Doctor in control.** The doctor checks every prescription before approving it. The Clinic keeps a paper or existing system ready and may stop using Soma at any time.
-3. **Voice recording** starts only after the checks in Annex A are complete. Each patient must agree first. No consent means no recording. **AI processing may take place outside India**, but only if the Clinic has ticked that box in the Data Processing Agreement and the patient has agreed to it. This exception is limited to [one or two] pilot clinics. Without it, the Clinic uses typing and templates.
+3. **Voice recording** starts only after both sets of checks in Annex A are complete. Each patient must agree first. No consent means no recording. **AI processing may take place outside India**, but only if the Clinic has ticked that box in the Data Processing Agreement and the patient has agreed to it. This exception is limited to [one or two] pilot clinics. Without it, the Clinic uses typing and templates.
 4. **Data.** The [Data Processing Agreement](03-data-processing-agreement.md) applies from the first real patient. The Clinic controls the pilot data. AnAtom does not own it.
 5. **Safety reports.** The Clinic tells AnAtom the same day about a wrong medicine, dose or patient match, a missed warning, or a recording made without consent. AnAtom may switch off a feature at once while it investigates.
 6. **Feedback.** AnAtom may use feedback and counts that identify no one, such as minutes saved or corrections per prescription. It will not use the Clinic's name or a testimonial without written permission.
@@ -21,16 +21,31 @@
 
 ## Annex A: before the first real patient
 
-- [ ] Agreement and Data Processing Agreement signed
-- [ ] Clinic has ticked the box for AI processing outside India, or AI voice features are off
+**No lawyer has reviewed this agreement or Soma's other documents.** The Clinic has been told this and may ask its own adviser to read them before signing. Clinic initials: ______
+
+The first pilot uses typed records only. Recording, dictation, automatic WhatsApp messages and autopay stay off.
+
+### For typed records
+
+- [ ] Agreement and Data Processing Agreement signed, with every blank filled
+- [ ] Data storage in India confirmed, and one backup restored on the live system
+- [ ] Full medicine list loaded, and the allergy, duplicate and dose alerts tested with it
+- [ ] Clinic gives each patient the privacy notice and gets agreement before entering health details, from a parent or guardian for a child
+- [ ] Prescriptions printed by default, and sent by WhatsApp only if the patient says yes
+- [ ] Clinic keeps its paper or existing system running alongside Soma
+- [ ] Staff trained on consent, withdrawal and what to do offline
+- [ ] Contact names for safety and privacy problems exchanged
+
+### Extra checks before any recording or dictation
+
+- [ ] A lawyer has checked the consent wording and the processing outside India
+
+- [ ] Clinic has ticked the box for AI processing outside India
 - [ ] Google data settings checked: paid service, no training, caching and misuse logs confirmed
 - [ ] A recording is refused when the patient's consent is missing, tested on the live system
 - [ ] AI tested and passed the accuracy gate (no invented doses, at least 92% drug accuracy score)
 - [ ] Audio deletion checked on the live system
 - [ ] Consent notice shown in the patient's language, boxes start empty
-- [ ] Staff trained on consent, withdrawal and what to do offline
-- [ ] Backup stored in India, and one restore tested
-- [ ] Contact names for safety and privacy problems exchanged
 
 Signed for the Clinic: ____________ Date: ____________
 
