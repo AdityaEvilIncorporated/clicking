@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
   type ScribeDraft,
 } from './schema';
+import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, numbersInValue, wordNumbersInValue } from './tokens';
 import { parseTranscript, type TranscriptLine } from './transcript';
@@ -140,7 +141,20 @@ async function processRow(
     candidates = await matcher.match(support.med.brand ?? '', MATCH_LIMIT);
   }
   const best = candidates[0];
-  const match = grounding.grounded && best?.band === 'GREEN' ? best : null;
+  let match = grounding.grounded && best?.band === 'GREEN' ? best : null;
+  if (match !== null) {
+    const spoken = grounding.line === null ? [] : (lines[grounding.line]?.tokens ?? []);
+    const name = await heardName(match.drug.brand, spoken, matcher);
+    if (name.verdict !== 'heard') {
+      // The doctor picks. A product that was not named is not even shown as the medicine.
+      match = null;
+      if (name.verdict === 'not_said' && name.words !== null) {
+        support.med.brand = name.words;
+        candidates = await matcher.match(name.words, MATCH_LIMIT);
+      }
+      candidates = candidates.map((c) => (c.band === 'GREEN' ? { ...c, band: 'AMBER' } : c));
+    }
+  }
   return {
     med: { ...support.med, generic_salt: match?.drug.genericSalt ?? null },
     grounding,

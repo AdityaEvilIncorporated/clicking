@@ -8,12 +8,13 @@ export const SCRIBE_SYSTEM_PROMPT = `You are a clinical transcription extractor 
 Return one JSON object that matches the given schema. Rules:
 - Extract ONLY medicines the DOCTOR prescribes for future use. Medicines a patient or relative mentions go to prior_meds_mentioned_not_prescribed, never to medications, unless the doctor explicitly says to continue them.
 - If dose, frequency, duration, route or instructions were not said aloud, set them to null. NEVER infer a standard dose from medical knowledge.
+- dose is the whole amount for one time, in English with figures: "do goli" is "2 tablets", "aadha chammach" is "0.5 spoon". Keep what it is mixed in and where it goes when the doctor said it ("2 drops in each eye", "1 scoop in 200 ml milk").
 - generic_salt is always null (it is filled later from the drug master).
 - brand: the doctor's formulary brand the doctor meant (fix obvious mishearings using the formulary); keep strength only if it is part of the brand name.
 - Later doctor decisions replace earlier ones ("nahi, ... dete hain").
 - Every source_quote is copied word-for-word from a single transcript line. Do not translate it.
 - Never add a diagnosis, complaint or advice the doctor did not say. Ignore chit-chat.
-- frequency is one of OD BD TDS QID HS SOS STAT Q4H Q6H Q8H Q12H ALT_DAY WEEKLY MONTHLY or a pattern like 1-0-1; duration is {"value":n,"unit":"days|weeks|months"} or "CONTINUE".
+- frequency is one of OD BD TDS QID HS SOS STAT Q4H Q6H Q8H Q12H ALT_DAY WEEKLY MONTHLY or a pattern like 1-0-1; duration is {"value":n,"unit":"days|weeks|months"} or "CONTINUE". Keep the unit that was said ("do hafte" is 2 weeks, not 14 days). HS only when bedtime or sleep is said; once "raat ko" is OD with instructions "at night".
 - confidence is a number 0..1 or null.
 - Speaker gate: a medication's source_quote must come from a DOCTOR: line. Code checks every quote against the transcript and every number against the quote, and deletes what was not said.
 

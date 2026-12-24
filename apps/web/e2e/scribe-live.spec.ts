@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { idbCounts } from './scribe-harness';
 
@@ -57,8 +58,34 @@ const cleanUpAfter = (minutes: number) =>
 const heard = async () =>
   (await (await fetch(`${API}/__test/heard`)).json()) as { audio: string; questions: number };
 
+/**
+ * With SCRIBE_LIVE_GOOGLE=1: forwards the questions to Google and notes how long each took. Node
+ * does this because the local Worker can not use a proxy (NODE_USE_ENV_PROXY=1).
+ */
+const LIVE = process.env.SCRIBE_LIVE_GOOGLE === '1';
+const timings: { status: number; ms: number }[] = [];
+const relay = createServer((req, res) => {
+  void (async () => {
+    const body: Buffer[] = [];
+    for await (const part of req) body.push(part as Buffer);
+    const started = Date.now();
+    const answer = await fetch(`https://generativelanguage.googleapis.com${req.url ?? ''}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': String(req.headers['x-goog-api-key'] ?? ''),
+      },
+      body: Buffer.concat(body),
+    });
+    const text = await answer.text();
+    timings.push({ status: answer.status, ms: Date.now() - started });
+    res.writeHead(answer.status, { 'content-type': 'application/json' }).end(text);
+  })().catch(() => res.writeHead(502).end());
+});
+
 test.beforeAll(async () => {
   test.setTimeout(120_000);
+  if (LIVE) await new Promise<void>((r) => relay.listen(8799, '127.0.0.1', r));
   const vars = {
     CONTROL_DATABASE_URL: DB('clinic_app', ...CONTROL),
     DEFAULT_PATIENT_DATABASE_URL: DB('clinic_app', ...PATIENT),
@@ -74,7 +101,8 @@ test.beforeAll(async () => {
     AI_MODE: 'dev_synthetic',
     VERTEX_MODEL_ID: process.env.VERTEX_MODEL_ID ?? 'gemini-3.5-flash-lite',
     GEMINI_DEV_SYNTHETIC_API_KEY: process.env.GEMINI_DEV_SYNTHETIC_API_KEY ?? 'stand-in',
-    SCRIBE_LIVE_GOOGLE: process.env.SCRIBE_LIVE_GOOGLE ?? '',
+    SCRIBE_LIVE_GOOGLE: LIVE ? '1' : '',
+    SCRIBE_LIVE_RELAY: 'http://127.0.0.1:8799',
   };
   worker = spawn(
     'pnpm',
@@ -119,6 +147,7 @@ test.afterEach(async ({ page }) => {
   if (!page.isClosed()) await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 test.afterAll(() => {
+  relay.close();
   if (worker?.pid) process.kill(-worker.pid, 'SIGTERM');
 });
 
@@ -236,12 +265,15 @@ test('record, draft, a dose nobody said, approve, print', async ({ page }) => {
   await expect(page.getByText(/Draft ready/)).toBeVisible({ timeout: 90_000 });
   await expectWiped(page, visit, 'extracted');
 
-  if (process.env.SCRIBE_LIVE_GOOGLE === '1') return; // what it wrote is read from the database
+  if (LIVE) {
+    // SCRIBE_LIVE_WAV must be a visit where the doctor gives Dolo 650 without saying how much.
+    console.log('Google answered:', timings.map((t) => `${t.status} in ${t.ms} ms`).join(', '));
+  } else {
+    // Google got the whole visit: decoded here by the browser, not only the first pieces.
+    expect(await secondsHeard(page)).toBeGreaterThan(seconds - 0.2);
+  }
 
-  // Google got the whole visit: decoded here by the browser, not only the first pieces.
-  expect(await secondsHeard(page)).toBeGreaterThan(seconds - 0.2);
-
-  // The model made up "1 tablet". It is not on the screen, and Approve waits for the doctor.
+  // The stand-in made up "1 tablet". It is not on the screen, and Approve waits for the doctor.
   await expect(page.locator('[data-med-row="0"]')).toContainText('Dolo 650');
   await expect(approve(page)).toBeDisabled();
   await expect(page.getByText('1 missing dose')).toBeVisible();

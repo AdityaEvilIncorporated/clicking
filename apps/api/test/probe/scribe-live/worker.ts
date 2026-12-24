@@ -13,6 +13,8 @@ interface TestEnv extends Env {
   CONTROL_OWNER_URL: string;
   PATIENT_OWNER_URL: string;
   SCRIBE_LIVE_GOOGLE?: string;
+  /** Local address of the test's own forwarder to Google, which times each question. */
+  SCRIBE_LIVE_RELAY?: string;
 }
 
 /** What the stand-in does with the next questions. */
@@ -80,7 +82,13 @@ async function standIn(_input: string | URL | Request, init?: RequestInit): Prom
 }
 
 const withStandIn = createApp({ integrationFetch: standIn });
-const withGoogle = createApp();
+let relay = '';
+const withGoogle = createApp({
+  integrationFetch: (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    return fetch(relay + pathname, init);
+  },
+});
 
 async function rows(url: string, query: string): Promise<Record<string, unknown>[]> {
   const handle = createDb(url, { max: 1 });
@@ -117,6 +125,7 @@ export default {
   fetch(request: Request, env: TestEnv, ctx: ExecutionContext): Response | Promise<Response> {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/__test')) return testRoute(pathname.slice(7), request, env);
+    relay = env.SCRIBE_LIVE_RELAY ?? '';
     return (env.SCRIBE_LIVE_GOOGLE === '1' ? withGoogle : withStandIn).fetch(request, env, ctx);
   },
 };
