@@ -255,8 +255,8 @@ async function resolveStorage(
   }
 }
 
-const scribeIsLive = async (tx: Tx, clinicId: string): Promise<boolean> =>
-  (await getScribeMode(tx, clinicId)).mode === 'ambient';
+const scribeIsLive = async (tx: Tx, clinicId: string, appEnv?: string): Promise<boolean> =>
+  (await getScribeMode(tx, clinicId, { appEnv })).mode === 'ambient';
 
 const DOCK_PATH = /^\/api\/d\/([a-z0-9-]+)(?:\/|$)/;
 
@@ -422,6 +422,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const manifests = opts.entitlements ? [] : wanted.map((d) => d.manifest);
     const callDb = OPENS_PATIENT_DB.test(path) ? c.get('callDb') : undefined;
     if (manifests.length === 0 && !callDb) return undefined;
+    const appEnv = buildIntegrationEnv(opts, c.env).APP_ENV;
     // The recording dock asks for its gate on every call that carries voice.
     const wantsGate = manifests.length > 0 && dockId === 'ambient-scribe';
     // The front desk shows each doctor's name.
@@ -430,7 +431,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     let gate: Awaited<ReturnType<typeof planRead<boolean>>> | undefined;
     return {
       async queries({ clinicId }) {
-        if (wantsGate) gate = await planRead((tx) => scribeIsLive(tx, clinicId));
+        if (wantsGate) gate = await planRead((tx) => scribeIsLive(tx, clinicId, appEnv));
         if (wantsPeople) people = await planRead((tx) => ownersAndDoctors(tx, clinicId));
         return [
           ...(callDb ? [clinicRouteQuery(clinicId)] : []),
@@ -527,7 +528,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
 
   // 3. Auth, workspace, onboarding, consult, patients, rx share/public C2, settings, and admin routes.
   registerAuthRoutes(app);
-  registerConsultRoutes(app, { publishClinicEvent });
+  registerConsultRoutes(app, {
+    publishClinicEvent,
+    getAppEnv: (c) => buildIntegrationEnv(opts, c.env as Env).APP_ENV,
+  });
   registerPatientRoutes(app);
   registerRxShareRoutes(app, {
     getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
@@ -745,7 +749,9 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const scribeLive = clinic
       ? async () =>
           known?.scribeLive ??
-          (await withClinic(dbs.control.db, clinic, (tx) => scribeIsLive(tx, clinic.clinicId)))
+          (await withClinic(dbs.control.db, clinic, (tx) =>
+            scribeIsLive(tx, clinic.clinicId, integrationEnv.APP_ENV),
+          ))
       : undefined;
     const clinicPeople = clinic
       ? async () =>

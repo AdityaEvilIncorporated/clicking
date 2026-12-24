@@ -105,6 +105,8 @@ export interface ConsultWorkspaceDto {
   missing: MissingRxField[];
   ambient_consent_granted: boolean;
   scribe_mode: 'ambient' | 'dictation_or_manual';
+  /** The recorder is open on a test system, for made-up speech only. */
+  scribe_test_only?: boolean;
   history: ConsultHistoryItemDto[];
 }
 

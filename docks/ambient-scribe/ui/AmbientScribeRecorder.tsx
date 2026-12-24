@@ -8,6 +8,7 @@ import {
   type FallbackReason,
 } from './capture/controller';
 import { createLevelMeter, type LevelMeter } from './capture/level';
+import { isRecordingSupported } from './capture/recorder';
 import { createFetchTransport, type ScribeTransport } from './capture/transport';
 import { loadBrowserDetector, startSpeechMonitor } from './capture/vad';
 import { RecordingBand } from './RecordingBand';
@@ -127,6 +128,7 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
   const getLevel = useMicLevel(controller, phase === 'recording');
   const root = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
+  const [canRecord] = useState(isRecordingSupported);
 
   useEffect(() => {
     if (!controller) return;
@@ -178,7 +180,8 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
       data-scribe-pending={state.pending}
       data-scribe-trimmed={state.trimmed}
     >
-      {(phase === 'idle' || phase === 'requesting') && (
+      {phase === 'idle' && !canRecord && <p className="py-2">{FALLBACK_TEXT.unsupported}</p>}
+      {((phase === 'idle' && canRecord) || phase === 'requesting') && (
         <FilledButton
           busy={phase === 'requesting'}
           busyLabel="Opening the microphone"
