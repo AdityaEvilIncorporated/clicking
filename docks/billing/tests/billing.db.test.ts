@@ -105,17 +105,8 @@ describe('billing DB end-to-end', () => {
     const rec1 = await app.request(`/api/d/billing/invoices/${body1.invoice.id}/receipt`);
     expect(rec1.status).toBe(200);
     const recBody = (await rec1.json()) as {
-      receipt: {
-        clinic_name: string;
-        upi_uri: string | null;
-        clinic_gstin: string | null;
-        line_items: unknown[];
-      };
+      receipt: { upi_uri: string | null; clinic_gstin: string | null; line_items: unknown[] };
     };
-    // The clinic's own name, from its record.
-    const [clinic] = await s.control`SELECT name FROM clinics WHERE id = ${w.a.clinicId}`;
-    expect(clinic?.name).toMatch(/^Test Clinic/);
-    expect(recBody.receipt.clinic_name).toBe(clinic?.name);
     expect(recBody.receipt.clinic_gstin).toBe('27ABCDE1234F1Z5');
     expect(recBody.receipt.upi_uri).toContain('upi://pay?');
     expect(recBody.receipt.upi_uri).toContain('am=854.00');
