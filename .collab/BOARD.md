@@ -4,7 +4,6 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 
 ## In progress
 - T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
-- T-102: New look, patients and lab
 - T-103: New look, billing
 - T-100: New look, front desk. It also sends `request_id` with a check-in, shows why a payment was refused (`payment_error`, not only "Fee due"), and shows card and split payments as paid (T-115 report)
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
@@ -41,6 +40,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-075: New look, foundation (PR 81)
 - T-070: Admin access levels and history (PR 89)
 - T-101: New look, consultation (PR 98)
+- T-102: New look, patients and lab (PR 99)
 - T-094: Each clinic's own price and features (PR 96)
 - T-071: Content store (PR 97)
 - T-115: Cash paid out, payment at check-in, full collections (PR 94)

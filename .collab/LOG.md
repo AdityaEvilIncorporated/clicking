@@ -155,3 +155,4 @@
 2026-12-24 11:00 IST | HQ | T-062 | task written: website and legal pages in the admin
 2026-12-24 11:10 IST | CC | T-101 | consultation in the new look, page split into small files, real microphone level, audio pieces overlap; reviewed and merged by HQ
 2026-12-24 11:10 IST | HQ | T-119 | task written: the reason for a duplicate medicine is required and saved by the server (D-044)
+2026-12-24 11:15 IST | CC | T-102 | patients and lab in the new look, search over all patients; reviewed and merged by HQ
