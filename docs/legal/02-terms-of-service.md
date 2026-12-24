@@ -13,7 +13,9 @@ Soma is administrative and documentation software for outpatient clinics: recept
 - It does not provide medical advice, diagnosis or treatment. The treating doctor makes every clinical decision.
 - It is not an emergency service.
 - The voice feature drafts text from what is said. It can mishear or miss things. **The doctor must read the whole prescription before approving it.**
-- Allergy, duplicate-medicine, drug-schedule and maximum-dose checks are fixed rules that depend on the information entered and on a drug list that may be incomplete. **No warning does not mean a prescription is safe.** A doctor who overrides a blocking alert must record a reason.
+- Medicine warnings are fixed rules. They depend on the information entered and on a medicine list that may be incomplete. Soma warns when a recorded allergy is written as the same substance or brand as a medicine, and when the same substance is prescribed twice under one name.
+- **Some checks work only for medicines whose details a registered pharmacist has signed:** allergy by group (for example, a penicillin allergy with Augmentin), the highest daily dose, the legal schedule, and the same medicine under two salt names. Until then Soma does not do them. It shows "Not checked" for the first three, and no note for the fourth. Your order says whether any details are signed.
+- **No warning does not mean a prescription is safe.** The doctor checks and decides on every medicine. A doctor who overrides a blocking alert must record a reason.
 
 ## 3. Your responsibilities
 

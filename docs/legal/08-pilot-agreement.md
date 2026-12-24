@@ -29,7 +29,8 @@ The first pilot uses typed records only. Recording, dictation, automatic WhatsAp
 
 - [ ] Agreement and Data Processing Agreement signed, with every blank filled
 - [ ] Data storage in India confirmed, and one backup restored on the live system
-- [ ] Full medicine list loaded, and the allergy, duplicate and dose alerts tested with it
+- [ ] Full medicine list loaded. Tested with it: the same-substance allergy warning, the duplicate warning and the "Not checked" note
+- [ ] The doctor has been shown which medicine checks are not on, as section 2 of the Terms says
 - [ ] Clinic gives each patient the privacy notice and gets agreement before entering health details, from a parent or guardian for a child
 - [ ] Prescriptions printed by default, and sent by WhatsApp only if the patient says yes
 - [ ] Clinic keeps its paper or existing system running alongside Soma
