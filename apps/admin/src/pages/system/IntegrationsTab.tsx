@@ -12,10 +12,10 @@ export interface IntegrationsTabProps {
 
 export function IntegrationsTab({ data, drafts, integrations }: IntegrationsTabProps) {
   return (
-    <section className="flex flex-col gap-gutter-xl">
+    <section className="flex flex-col gap-6">
       <DataModeCard data={data} integrations={integrations} />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         {KIND_ORDER.map((kind) => (
           <IntegrationCard
             key={kind}

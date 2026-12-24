@@ -87,6 +87,7 @@ export interface SettingsResponseDto {
     slug: string;
     city: string | null;
     state: string | null;
+    address?: string | null;
     data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
   } | null;
   settings: {
@@ -266,7 +267,7 @@ export async function fetchSettings(): Promise<SettingsResponseDto> {
 }
 
 export async function saveSettings(payload: {
-  clinic?: { name: string; city: string | null; state: string | null };
+  clinic?: { name: string; city: string | null; state: string | null; address?: string | null };
   practice_type?: 'solo' | 'polyclinic' | 'specialty';
   phone?: string | null;
   letterhead?: LetterheadConfig;

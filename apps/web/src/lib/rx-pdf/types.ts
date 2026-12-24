@@ -6,6 +6,8 @@ export interface RxPdfClinicInfo {
   state?: string | null;
   phone?: string | null;
   address?: string | null;
+  /** PNG data URL of the clinic's logo. Printed on blank paper only. */
+  logoDataUrl?: string | null;
 }
 
 export interface RxPdfDoctorInfo {

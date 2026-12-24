@@ -11,7 +11,7 @@ const MARGINS = [
 ] as const;
 
 export function LetterheadSection({ settings }: { settings: Settings }) {
-  const { form, set } = settings;
+  const { form, set, canEdit, uploadingLogo, changeLogo } = settings;
   const signature = resolveSignatureImgSrc(form.signatureUrl);
   return (
     <section id="set-letterhead" className="flex flex-col gap-5">
@@ -56,6 +56,29 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
               />
             </label>
           ))}
+          <div>
+            <p className="text-soma-sm text-soma-muted">Logo (printed on blank paper only)</p>
+            <div className="flex flex-wrap items-center gap-6">
+              <label className="inline-flex min-h-[44px] cursor-pointer items-center font-semibold text-soma-pen underline-offset-4 hover:underline focus-within:outline focus-within:outline-2 focus-within:outline-soma-pen md:min-h-[40px]">
+                {uploadingLogo ? 'Uploading' : form.logoUrl ? 'Replace logo' : 'Upload logo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  aria-label="Upload clinic logo"
+                  disabled={!canEdit || uploadingLogo}
+                  onChange={(e) => {
+                    const input = e.target;
+                    const file = input.files?.[0];
+                    if (file) void changeLogo(file).finally(() => (input.value = ''));
+                  }}
+                  className="sr-only"
+                />
+              </label>
+              {form.logoUrl && canEdit ? (
+                <WordAction onClick={() => void changeLogo(null)}>Remove logo</WordAction>
+              ) : null}
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-6">
             <SaveButton settings={settings} />
             <WordAction onClick={() => window.print()}>Test print</WordAction>
@@ -80,11 +103,25 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
             >
               <div>
                 {form.paperMode === 'blank' ? (
-                  <div className="mb-2 border-b border-soma-row pb-2">
-                    <p className="font-bold">{form.clinicName}</p>
-                    <p className="text-soma-sm tabular-nums text-soma-muted">
-                      {[form.city, form.stateName, form.phone].filter(Boolean).join(', ')}
-                    </p>
+                  <div className="mb-2 flex items-start gap-2 border-b border-soma-row pb-2">
+                    {form.logoUrl ? (
+                      <img
+                        src={form.logoUrl}
+                        alt="Clinic logo preview"
+                        className="h-10 max-w-[80px] object-contain"
+                      />
+                    ) : null}
+                    <div className="min-w-0">
+                      <p className="font-bold">{form.clinicName}</p>
+                      <p className="text-soma-sm tabular-nums text-soma-muted">
+                        {[form.address, form.city, form.stateName, form.phone]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                      {form.openingHours ? (
+                        <p className="text-soma-sm text-soma-muted">{form.openingHours}</p>
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
                 <p className="font-semibold">Test Patient, 48 M</p>

@@ -3,6 +3,7 @@ import { withUser } from '@clinic-os/db/client';
 import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
   clinicDockOverrides,
+  clinicInvites,
   clinicMemberships,
   clinics,
   clinicScribeSettings,
@@ -33,6 +34,8 @@ const OnboardClinicSchema = z.strictObject({
   state: z.string().trim().min(1).max(80).nullable().optional(),
   data_region: z.enum(['ap-mumbai-1', 'ap-hyderabad-1']).default('ap-mumbai-1'),
   owner_email: z.email().transform((s) => s.trim().toLowerCase()),
+  /** Used on the invitation when the owner has no account yet. */
+  owner_name: z.string().trim().min(1).max(120).optional(),
   plan_id: z.uuid().optional(),
   starting_docks: z.array(DockIdSchema).max(30).default([]),
 });
@@ -197,6 +200,15 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             user_id: owner.id,
             role: 'owner',
             active: true,
+          });
+        } else {
+          // Accepted by app.accept_clinic_invites() when they first sign in with this address.
+          await tx.insert(clinicInvites).values({
+            clinic_id: clinic.id,
+            email: input.owner_email,
+            full_name: input.owner_name ?? input.owner_email.replace(/@.*$/, ''),
+            role: 'owner',
+            invited_by: userId,
           });
         }
 

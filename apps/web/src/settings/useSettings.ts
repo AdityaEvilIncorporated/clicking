@@ -10,11 +10,15 @@ import {
   type SettingsResponseDto,
 } from '../lib/clinic-api';
 import { profileFrom } from './doctorDetails';
+import { removeLogoFile, uploadLogoFile } from './logo';
 
 export interface SettingsForm {
   clinicName: string;
   city: string;
   stateName: string;
+  address: string;
+  openingHours: string;
+  logoUrl: string | null;
   practiceType: 'solo' | 'polyclinic' | 'specialty';
   phone: string;
   paperMode: 'blank' | 'preprinted';
@@ -37,6 +41,9 @@ function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm)
     clinicName: res?.clinic?.name ?? previous?.clinicName ?? '',
     city: res?.clinic?.city ?? '',
     stateName: res?.clinic?.state ?? '',
+    address: res?.clinic?.address ?? '',
+    openingHours: s?.letterhead.opening_hours ?? '',
+    logoUrl: s?.letterhead.logo_url ?? null,
     practiceType: s?.practice_type ?? 'solo',
     phone: s?.phone ?? '',
     paperMode: s?.letterhead.mode ?? 'preprinted',
@@ -73,6 +80,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -148,6 +156,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
           name: form.clinicName.trim() || 'Clinic',
           city: form.city.trim() || null,
           state: form.stateName.trim() || null,
+          address: form.address.trim() || null,
         },
         practice_type: form.practiceType,
         phone: form.phone.trim() || null,
@@ -157,6 +166,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
           top_margin_mm: form.topMarginMm,
           bottom_margin_mm: form.bottomMarginMm,
           left_margin_mm: form.leftMarginMm,
+          opening_hours: form.openingHours.trim(),
         },
         ...(filled === 3
           ? { owner_doctor_profile: { ...details, signature_url: form.signatureUrl } }
@@ -186,7 +196,27 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     }
   };
 
+  /** The logo is saved as soon as it is chosen, like the signature. */
+  const changeLogo = async (file: File | null) => {
+    setError(null);
+    setUploadingLogo(true);
+    try {
+      if (file) set('logoUrl', await uploadLogoFile(file));
+      else {
+        await removeLogoFile();
+        set('logoUrl', null);
+      }
+      notify(file ? 'Logo uploaded' : 'Logo removed');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The logo was not changed');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   return {
+    uploadingLogo,
+    changeLogo,
     form,
     set,
     role,
