@@ -460,3 +460,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-109 `\b(mg)\b` does not match "500mg" (T-128)
 → There is no word boundary between a digit and a letter. Match the unit after the number instead.
+
+### L-110 Green tests with a mocked server hid three broken hand-overs (T-134)
+→ Vitals, the stored PDF and the patient link each worked on their own side. A flow that crosses two people needs one browser test with two accounts on the real API.

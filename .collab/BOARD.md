@@ -5,6 +5,8 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
+- T-134: Vitals reach the doctor, the prescription reaches the patient (owner's test, first)
+- T-135: One clean front desk and one menu (owner's test, first)
 - T-129, then T-126: Doctors call patients in, the front desk does the rest; then the invitation email. The owner's receptionist test is part of it
 - T-131: "500mg" without a space (T-128's thread)
 - T-124: WhatsApp switch and message state on screen
@@ -14,7 +16,9 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Waiting for a free place, in this order
 - T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
 - T-132, then T-133: Autopay and automatic WhatsApp one click away (owner; after T-124, in the autopay thread)
-- T-116: One menu on every screen (after T-129)
+- T-137: Only real switches in the admin (T-124's thread, after it)
+- T-116: What T-135 leaves: wording and small points
+- T-136: No readable trace of a deleted recording (before the first real recording)
 
 ## Review
 - (none)

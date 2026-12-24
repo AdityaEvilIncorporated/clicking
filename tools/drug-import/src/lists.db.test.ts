@@ -147,6 +147,8 @@ describe('who may change the list', () => {
     ).rejects.toMatchObject(refused);
     await expect(app`SELECT app.run_drug_command('{}'::jsonb)`).rejects.toMatchObject(refused);
     await expect(app`SELECT app.apply_salt_facts(NULL)`).rejects.toMatchObject(refused);
+    await expect(app`SELECT app.sign_salts('{}'::jsonb)`).rejects.toMatchObject(refused);
+    await expect(app`SELECT app.run_drug_list_command('{}'::jsonb)`).rejects.toMatchObject(refused);
     for (const table of ['drug_lists', 'drug_list_rows', 'salt_reviews']) {
       await expect(app.unsafe(`DELETE FROM ${table}`)).rejects.toMatchObject(refused);
     }
@@ -288,6 +290,9 @@ describe('what a pharmacist signed', () => {
         dose_reviewed: false,
         max_daily_mg: null,
         dose_source: 'Test book',
+        same_as: null,
+        same_as_source: null,
+        same_strength: null,
         ...r,
       })),
     });
@@ -368,6 +373,91 @@ describe('what a pharmacist signed', () => {
       names: ['nosuchsalt'],
     });
     expect(await owner`SELECT 1 FROM salt_reviews WHERE salt = 'madeupamol'`).toHaveLength(1);
+  });
+
+  it('two names signed as one medicine share allergy, duplicate and dose checks (T-128)', async () => {
+    const hydrate = 'samplicillin trihydrate';
+    await activate(
+      await upload('Made-up equal', [
+        ...FIRST,
+        brand('20', 'Hydrocil 500', [[hydrate, 500]]),
+        brand('21', 'Plainocil 500', [['samplicillin', 500]]),
+      ]),
+    );
+    const checkBoth = async (allergies: string[] = []) =>
+      runSafetyChecks({
+        patient: { age_years: 40, weight_kg: 60, allergies },
+        medications: [await med('Hydrocil 500'), await med('Plainocil 500')],
+        rules: await asDoctor(loadSafetyRules),
+      });
+    const signed: Partial<SaltSignature> = {
+      schedule: 'H',
+      allergy_groups: ['testicillins'],
+      allergy_words: ['testicillin'],
+      dose_reviewed: true,
+      max_daily_mg: 4000,
+    };
+    await sign([{ salt: 'samplicillin', ...signed }]);
+    // Nothing is guessed from the names.
+    expect((await checkBoth(['testicillin'])).map((a) => [a.code, a.indexes])).toEqual([
+      ['ALLERGY', [1]],
+      ['NOT_CHECKED', [0]],
+    ]);
+
+    const equal = { salt: hydrate, same_as: 'samplicillin', same_as_source: 'Test book' };
+    await sign([{ ...equal, same_strength: false }]);
+    const apart = await checkBoth(['testicillin']);
+    expect(apart.map((a) => [a.code, a.indexes, a.not_checked])).toEqual([
+      ['ALLERGY', [0, 1], undefined],
+      ['DUPLICATE_SALT', [0, 1], undefined],
+      ['NOT_CHECKED', [0], ['dose', 'schedule']],
+      ['NOT_CHECKED', [1], ['dose']],
+    ]);
+
+    await sign([{ ...equal, same_strength: true }]);
+    const together = await checkBoth();
+    expect(together).toMatchObject([
+      { code: 'MAX_DAILY_DOSE', indexes: [0, 1], total_mg: 6000, limit_mg: 4000 },
+      { code: 'DUPLICATE_SALT', salt: 'samplicillin' },
+      { code: 'NOT_CHECKED', indexes: [0], not_checked: ['schedule'] },
+    ]);
+    const sheet = await asAdmin((tx) => drugReviewSheet(tx, 500));
+    expect(sheet.find((r) => r.salt === hydrate)).toMatchObject({
+      same_as: 'samplicillin',
+      same_as_source: 'Test book',
+      same_strength: true,
+    });
+  });
+
+  it('refuses an unknown or a chained main name, an unsigned one, and saves nothing (T-128)', async () => {
+    const same = (salt: string, same_as: string) => ({
+      salt,
+      same_as,
+      same_as_source: 'Test book',
+      same_strength: true,
+    });
+    const count = async () => (await owner`SELECT count(*)::int AS n FROM salt_reviews`)[0]?.n;
+    const before = await count();
+    expect(await sign([same('madeupamol', 'nosuchsalt')])).toMatchObject({
+      code: 'UNKNOWN_SUBSTANCE',
+      names: ['nosuchsalt'],
+    });
+    const chained = { code: 'NOT_A_MAIN_SUBSTANCE' };
+    // To a name that points on, from a name others point to, and in a circle within one sheet.
+    for (const rows of [
+      [same('madeupamol', 'samplicillin trihydrate')],
+      [same('samplicillin', 'madeupamol')],
+      [same('madeupamol', 'testoprazole'), same('testoprazole', 'madeupamol')],
+    ]) {
+      expect(await sign(rows)).toMatchObject(chained);
+    }
+    expect(await count()).toBe(before);
+    await expect(
+      owner`UPDATE salts SET same_as = 'samplicillin', same_strength = true WHERE name = 'testoprazole'`,
+    ).rejects.toMatchObject({ code: '23514' });
+    // A later signature that leaves it open ends it, like every other fact.
+    await sign([{ salt: 'samplicillin trihydrate' }]);
+    expect((await asDoctor(loadSafetyRules)).same_medicine).toEqual({});
   });
 
   it('signatures survive a new list; the sheet starts with what doctors use', async () => {
