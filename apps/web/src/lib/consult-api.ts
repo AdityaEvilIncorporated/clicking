@@ -191,7 +191,7 @@ export function safetyAlertKey(alert: SafetyAlert): string {
 }
 
 /**
- * Finds indexes of RED UNGROUNDED medications from `aiDraft` that are still present in `rx`
+ * Finds indexes of RED UNGROUNDED or QUOTE_UNCHECKED medications from `aiDraft` still in `rx`
  * without explicit doctor confirmation. Matches `apps/api/src/consult-routes.ts`.
  */
 export function findUnconfirmedUngrounded(
@@ -204,7 +204,10 @@ export function findUnconfirmedUngrounded(
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
   aiDraft.review.forEach((rev, idx) => {
-    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+    if (
+      (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
+      rev.flags.includes('QUOTE_UNCHECKED')
+    ) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());

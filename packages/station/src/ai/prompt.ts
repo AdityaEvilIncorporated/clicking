@@ -44,5 +44,11 @@ export function buildExtractUserPrompt(transcript: Transcript, options?: Extract
   return `${formularyLine(options)}\n\nTranscript:\n${transcript.text}`;
 }
 
-export const AUDIO_EXTRACT_PROMPT =
-  'Listen to the attached OPD consultation audio and return the RxDraft JSON following the system rules.';
+/** One step, audio in and draft out: there is no transcript, so the quote carries all the evidence. */
+export const AUDIO_EXTRACT_PROMPT = `Listen to the attached OPD consultation audio and return the RxDraft JSON following the system rules.
+There is no transcript here, so these rules replace the ones about transcript lines:
+- Decide from the meaning who is speaking. Only the doctor's orders go in medications.
+- source_quote is the doctor's exact words from the audio, in Roman letters ("din mein teen baar", never Devanagari). Write it before the other fields. It holds the medicine's name as it was spoken and every word said about its amount, how often and how many days. When those were said in different sentences, join them with " ... ".
+- Fill dose, frequency, duration and instructions only from the words in that source_quote. What is not in it is null. Never put a word or number in source_quote that you did not hear.
+- brand is the name that was spoken, not a similar product. When you are not sure of the name, write it as it sounded.
+- Listen to the end and list every medicine the doctor orders, also creams, gels, drops, sprays, ORS and medicines to take only when needed. "zarurat ho toh" is SOS.`;

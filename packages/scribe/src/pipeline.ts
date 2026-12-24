@@ -26,7 +26,7 @@ import {
 import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, numbersInValue, wordNumbersInValue } from './tokens';
-import { parseTranscript, type TranscriptLine } from './transcript';
+import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
 
 /** How many master candidates to fetch (the single-strength check needs more than the top 3). */
 const MATCH_LIMIT = 10;
@@ -43,6 +43,11 @@ export interface ExtractEncounterInput {
   provider: ScribeProvider;
   source: ScribeSource;
   matcher: DrugMatcher;
+  /**
+   * Audio only: have the provider listen and fill the draft in one step, when it can. Cheaper and
+   * faster, but it leaves no transcript to check the quotes against.
+   */
+  oneStep?: boolean;
   /** The doctor's formulary brand names, passed to the model to resolve mishearings. */
   formulary?: readonly string[];
   patient?: SafetyPatient;
@@ -52,8 +57,11 @@ export interface ExtractEncounterInput {
 
 export interface PostProcessInput {
   draft: RxDraft;
-  /** Speaker-labelled transcript text (DOCTOR: …). */
-  transcript: string;
+  /**
+   * Speaker-labelled transcript text (DOCTOR: …). Null when the model listened and filled the draft
+   * in one step: each row is then checked only against its own source_quote, and never GREEN.
+   */
+  transcript: string | null;
   matcher: DrugMatcher;
   patient?: SafetyPatient;
   rules?: SafetyRules;
@@ -66,20 +74,22 @@ export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | '
 /**
  * The model half of the pipeline: seconds to minutes of waiting on the network, no database. The
  * docks run it before they open a transaction, because the server ends one that sits idle for 60 s
- * (T-122). Always two-stage (transcribe, then extract from text) so every source_quote can be
- * checked against the transcript.
+ * (T-122). Two-stage (transcribe, then extract from text) unless `oneStep` is asked for.
  */
 export async function readEncounter(
-  input: Pick<ExtractEncounterInput, 'provider' | 'source' | 'formulary'>,
+  input: Pick<ExtractEncounterInput, 'provider' | 'source' | 'formulary' | 'oneStep'>,
 ): Promise<EncounterReading> {
+  const options = input.formulary ? { formulary: input.formulary } : {};
+  if (input.oneStep && input.source.kind === 'audio' && input.provider.extractFromAudio) {
+    const { bytes, mimeType } = input.source;
+    const draft = await input.provider.extractFromAudio(bytes, mimeType, options);
+    return { draft, transcript: null, providerId: input.provider.id };
+  }
   const transcript =
     input.source.kind === 'audio'
       ? await input.provider.transcribe(input.source.bytes, input.source.mimeType)
       : input.source.transcript;
-  const draft = await input.provider.extract(
-    transcript,
-    input.formulary ? { formulary: input.formulary } : {},
-  );
+  const draft = await input.provider.extract(transcript, options);
   return { draft, transcript: transcript.text, providerId: input.provider.id };
 }
 
@@ -120,12 +130,13 @@ function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]
 
 async function processRow(
   raw: RxDraftDrug,
-  lines: readonly TranscriptLine[],
+  transcript: readonly TranscriptLine[] | null,
   matcher: DrugMatcher,
 ): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
   // generic_salt never comes from the model (D-007): keep its text only as a name to match on.
   const name = raw.brand ?? raw.generic_salt ?? '';
   const med: RxDraftDrug = { ...raw, brand: name, generic_salt: null };
+  const lines = transcript ?? (raw.source_quote === null ? [] : [quoteLine(raw.source_quote)]);
   const grounding = groundQuote(raw.source_quote, lines);
 
   // Speaker gate (docs/04 §4): a grounded order said by anyone but the doctor is not prescribed.
@@ -196,7 +207,12 @@ const REQUIRED: readonly ('dose' | 'frequency' | 'duration')[] = ['dose', 'frequ
 
 /** Deterministic post-processing of a model draft. Exported for unit tests and evals. */
 export async function postProcess(input: PostProcessInput): Promise<ScribeDraft> {
-  const lines = parseTranscript(input.transcript);
+  const lines = input.transcript === null ? null : parseTranscript(input.transcript);
+  /** Who said these words, or null when nobody did. */
+  const speakerOf = (quote: string | null): Speaker | null => {
+    const g = groundQuote(quote, lines ?? (quote === null ? [] : [quoteLine(quote)]));
+    return g.grounded ? g.speaker : null;
+  };
   const rows: Row[] = [];
   const prior = [...input.draft.prior_meds_mentioned_not_prescribed];
   const priorKeys = new Set(prior.map((p) => baseKey(p.name)));
@@ -237,18 +253,12 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
   }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
 
   const chiefComplaints = input.draft.chief_complaints.filter(
-    (c) => groundQuote(c.source_quote, lines).grounded,
+    (c) => speakerOf(c.source_quote) !== null,
   );
-  const diagnosis = input.draft.diagnosis.filter((d) => {
-    const g = groundQuote(d.source_quote, lines);
-    return g.grounded && g.speaker === 'doctor';
-  });
-  const advice = input.draft.advice.filter((a) => {
-    const g = groundQuote(a.source_quote, lines);
-    return g.grounded && g.speaker === 'doctor';
-  });
+  const diagnosis = input.draft.diagnosis.filter((d) => speakerOf(d.source_quote) === 'doctor');
+  const advice = input.draft.advice.filter((a) => speakerOf(a.source_quote) === 'doctor');
 
-  const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts));
+  const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts, lines === null));
   const rx: RxDraft = {
     ...input.draft,
     chief_complaints: chiefComplaints,
@@ -265,7 +275,7 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     moved_to_prior_meds: moved,
     approvable_as_is:
       ApprovableRxSchema.safeParse(rx).success &&
-      review.every((r) => r.status !== 'RED') &&
+      review.every((r) => r.status !== 'RED' && !r.flags.includes('QUOTE_UNCHECKED')) &&
       !hasBlockingAlert(alerts),
     provider: input.providerId,
   };
@@ -275,6 +285,7 @@ function reviewRow(
   row: Row,
   index: number,
   alerts: readonly { severity: string; indexes: readonly number[] }[],
+  quoteUnchecked: boolean,
 ): MedReview {
   const best = row.candidates[0];
   const needs: NeedsInputField[] = [];
@@ -285,6 +296,7 @@ function reviewRow(
   const mine = alerts.filter((a) => a.indexes.includes(index));
   const flags: ReviewFlag[] = [];
   if (!row.grounding.grounded) flags.push('UNGROUNDED');
+  if (quoteUnchecked) flags.push('QUOTE_UNCHECKED');
   if (!best) flags.push('NOT_IN_MASTER');
   else if (best.band !== 'GREEN') flags.push('LOW_MATCH');
   if (row.removed.length > 0) flags.push('VALUE_REMOVED');
@@ -301,7 +313,11 @@ function reviewRow(
     best?.band === 'RED'
   ) {
     status = 'RED';
-  } else if (flags.includes('LOW_MATCH') || flags.includes('SAFETY_WARN')) {
+  } else if (
+    flags.includes('LOW_MATCH') ||
+    flags.includes('SAFETY_WARN') ||
+    flags.includes('QUOTE_UNCHECKED')
+  ) {
     status = 'AMBER';
   }
 

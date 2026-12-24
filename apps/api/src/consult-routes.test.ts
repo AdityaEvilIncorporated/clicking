@@ -284,6 +284,18 @@ describe('consult pure helpers (T-022)', () => {
     ]);
     expect(findUnconfirmedUngrounded(aiDraft, reordered, [])).toEqual([0]);
     expect(findUnconfirmedUngrounded(aiDraft, reordered, [0])).toEqual([]);
+
+    // A one-step reading has no transcript behind it, so every row waits for the doctor.
+    const oneStep: ScribeDraft = {
+      ...aiDraft,
+      review: aiDraft.review.map((r) => ({
+        ...r,
+        status: 'AMBER',
+        flags: ['QUOTE_UNCHECKED'],
+      })),
+    };
+    expect(findUnconfirmedUngrounded(oneStep, oneStep.rx, [])).toEqual([0, 1, 2]);
+    expect(findUnconfirmedUngrounded(oneStep, oneStep.rx, [0, 2])).toEqual([1]);
   });
 });
 

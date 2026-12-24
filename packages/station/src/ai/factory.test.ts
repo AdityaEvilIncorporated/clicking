@@ -93,8 +93,16 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
     );
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       contents: { parts: { inlineData?: { mimeType: string } }[] }[];
+      generationConfig: {
+        responseJsonSchema: {
+          properties: { medications: { items: { properties: Record<string, unknown> } } };
+        };
+      };
     };
     expect(body.contents[0]?.parts[0]?.inlineData?.mimeType).toBe('audio/webm');
+    // The quote comes before the values, so the model writes down what it heard first.
+    const schema = body.generationConfig.responseJsonSchema.properties.medications.items;
+    expect(Object.keys(schema.properties)[0]).toBe('source_quote');
     expect(f.calls[0]?.init?.redirect).toBe('manual');
   });
 

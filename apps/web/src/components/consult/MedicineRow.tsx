@@ -27,9 +27,10 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
   const root = useRef<HTMLLIElement>(null);
 
   const name = medicineName(med);
+  const heardOnly = review !== null && review.flags.includes('QUOTE_UNCHECKED');
   const unsureMatch =
     review !== null &&
-    (review.status === 'AMBER' || review.flags.includes('LOW_MATCH')) &&
+    ((review.status === 'AMBER' && !heardOnly) || review.flags.includes('LOW_MATCH')) &&
     settledName !== name.toLowerCase();
   const candidates = (review?.candidates ?? []).slice(0, 3);
 
@@ -159,14 +160,18 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
 
       {draft.ungrounded.includes(index) && (
         <div data-ungrounded-row={index} className={row}>
-          <span className="font-semibold text-soma-red">Not heard in the recording.</span>
+          {heardOnly && !review.flags.includes('UNGROUNDED') && med.source_quote ? (
+            <span className="min-w-0 text-soma-amber">{`Heard: “${med.source_quote}”`}</span>
+          ) : (
+            <span className="font-semibold text-soma-red">Not heard in the recording.</span>
+          )}
           <WordAction
             onClick={() => {
               draft.keepMedicine(index);
               root.current?.focus();
             }}
           >
-            Keep
+            {heardOnly ? 'Confirm' : 'Keep'}
           </WordAction>
           <WordAction onClick={() => onRemove(index)}>Remove</WordAction>
         </div>
