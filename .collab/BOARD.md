@@ -6,7 +6,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 
 ## In progress
 - T-134: Vitals reach the doctor, the prescription reaches the patient (owner's test, first)
-- T-135: One clean front desk and one menu (owner's test, first)
+- T-116: The last old screens and wording
 - T-126: The invitation email, "Your name" for everyone
 - T-132, then T-133: Autopay and automatic WhatsApp one click away (owner)
 - T-064 with T-084: code merged (PR 129). Left: the owner runs its commands on the real server, together with the one server update after T-134 and T-135 and a repeated two-account test
@@ -14,7 +14,6 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 
 ## Waiting for a free place, in this order
 - T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
-- T-116: What T-135 leaves: wording and small points
 - T-136: No readable trace of a deleted recording (before the first real recording)
 
 ## Review
@@ -31,6 +30,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-135: One clean front desk and one menu on every screen (PR 139)
 - T-137: Only real switches in the admin (PR 138)
 - T-131: "500mg" without a space is a strength (PR 136)
 - T-129: Separate accounts for doctors and the front desk; the invitation is the only way in (PRs 135, 137)

@@ -195,3 +195,4 @@
 2026-12-24 21:45 IST | CC | T-131 | strengths without a space, whole capsules, written mg counted; reviewed line by line by HQ
 2026-12-24 21:45 IST | CC | T-137 | only real feature switches in admin; control 0030, which goes in before the API
 2026-12-24 21:45 IST | HQ | #137 | /consult opens the doctor's own patient
+2026-12-24 21:50 IST | CC | T-135 | one frame and menu for every clinic page, clean front desk, vitals in the queue row; pictures compared with the approved design by HQ
