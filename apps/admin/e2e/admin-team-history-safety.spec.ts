@@ -212,3 +212,17 @@ test('a new clinic says when its owner’s email was not sent, and sends it agai
     `/api/admin/clinics/${CLINIC}/invites/i2/send`,
   ]);
 });
+
+test('a page that fails says so, and the menu still works', async ({ page }) => {
+  await stand(page);
+  // An API older than the page: it does not send the invitations yet (seen on 25 December 2026).
+  const older = { ...DETAIL, invites: undefined };
+  await page.route(`**/api/admin/clinics/${CLINIC}`, (route) => route.fulfill({ json: older }));
+  await page.goto(`/clinics/${CLINIC}`);
+  await page.getByRole('tab', { name: 'Team' }).click();
+  await expect(page.getByRole('alert')).toContainText('This page could not be shown.');
+  await expect(page.getByRole('button', { name: 'Load again' })).toBeVisible();
+  await page.getByRole('link', { name: 'History' }).click();
+  await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});

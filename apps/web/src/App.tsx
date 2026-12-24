@@ -7,6 +7,7 @@ import {
   MessageLine,
   OfflineMessage,
   OpeningSoma,
+  PageGuard,
   SkeletonRows,
 } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
@@ -364,7 +365,7 @@ function Pages({
         onNavigate={navigate}
         {...names}
       >
-        {page}
+        <PageGuard page={pathname}>{page}</PageGuard>
       </Frame>
     </DockProvider>
   );

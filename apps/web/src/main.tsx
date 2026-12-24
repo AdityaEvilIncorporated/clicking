@@ -1,5 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { PageGuard } from '@clinic-os/ui';
 import './index.css';
 import { App } from './App';
 
@@ -10,6 +11,8 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <PageGuard>
+      <App />
+    </PageGuard>
   </StrictMode>,
 );
