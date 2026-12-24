@@ -13,9 +13,10 @@
 #   output is checked with verify-backup.sh (recipient = that key, sha256 sidecar).
 # - D-030: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
 #   LOGIN role backup_reader (pg_read_all_data, BYPASSRLS, no writes, NOSUPERUSER, no other
-#   memberships) is used only by db-backup.yml. Its URL lives only in GitHub secrets, never in
-#   Worker/app env. Dumps are GPG-encrypted to the owner's offline key.
-#   Create it with infra/backup/create-backup-role.sql.
+#   memberships) is used only for backups. On the server, setup.sh makes it without a password.
+#   Create it elsewhere with infra/backup/create-backup-role.sql.
+# - Since T-064 only CI's round trip runs this script. The server's own infra/server/backup.sh
+#   makes the same file without Docker.
 # Secrets come from the environment only. Prints sizes and counts, never data.
 set -euo pipefail
 

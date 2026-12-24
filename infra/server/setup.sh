@@ -93,7 +93,12 @@ if [ -z "$TEST_CONTAINER" ]; then
     swapon /swapfile
   fi
   grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  echo 'vm.swappiness = 10' | put 644 root:root /etc/sysctl.d/60-soma.conf && sysctl -q -p /etc/sysctl.d/60-soma.conf
+  # A crashed program must leave no copy of its memory on the disk: it could hold a recording.
+  # Ubuntu's crash reporter would set its own pattern again.
+  systemctl mask -q --now apport.service 2>/dev/null || true
+  printf 'vm.swappiness = 10\nkernel.core_pattern = |/bin/false\nfs.suid_dumpable = 0\n' |
+    put 644 root:root /etc/sysctl.d/60-soma.conf || true
+  sysctl -q -p /etc/sysctl.d/60-soma.conf
 fi
 
 begin 'Installing Postgres 16, the tunnel program and security updates'
@@ -254,20 +259,21 @@ END
 ALTER ROLE backup_reader SET default_transaction_read_only = on;
 GRANT pg_read_all_data TO backup_reader;
 
-REVOKE ALL ON DATABASE postgres, template1, $CONTROL_DB, $PATIENT_DB FROM PUBLIC;
-GRANT CONNECT ON DATABASE $CONTROL_DB TO clinic_app, clinic_auth, backup_reader;
-GRANT CONNECT ON DATABASE $PATIENT_DB TO clinic_app, clinic_storage_sweeper, backup_reader;
+REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC;
+$(grant_connect "$CONTROL_DB" "$CONTROL_DB")
+$(grant_connect "$PATIENT_DB" "$PATIENT_DB")
 EOF
 
 begin 'Backup every 6 hours'
 id soma-backup >/dev/null 2>&1 || useradd --system --home-dir /var/lib/soma-backup --shell /usr/sbin/nologin soma-backup
-for f in common.sh check.sh cloudflare.sh backup.sh migration-login.sh api-release.sh api-settings.sh api-watch.sh lib.sh verify-backup.sh; do
+for f in common.sh check.sh cloudflare.sh backup.sh restore-db.sh migration-login.sh api-release.sh api-settings.sh api-watch.sh lib.sh verify-backup.sh; do
   src="$here/$f"
   [ -f "$src" ] || src="$here/../backup/$f" # running from a clone of the repo
   put 755 root:root "$SOMA_LIB/$f" < "$src" || true
 done
 ln -sf "$SOMA_LIB/check.sh" /usr/local/sbin/soma-check
 ln -sf "$SOMA_LIB/migration-login.sh" /usr/local/sbin/soma-migration-login
+ln -sf "$SOMA_LIB/restore-db.sh" /usr/local/sbin/soma-restore-db
 if [ -f "$here/backup-public-key.asc" ]; then
   # Accept it only if it is exactly one public key and holds no private key (D-025).
   (
@@ -358,6 +364,9 @@ DynamicUser=yes
 Restart=always
 RestartSec=5
 MemoryMax=200M
+# Recordings pass through this program: its memory must never be written to the disk.
+MemorySwapMax=0
+LimitCORE=0
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
