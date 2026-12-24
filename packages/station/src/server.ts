@@ -29,6 +29,8 @@ export interface DockApiOptions {
   storage?: DockObjectStorage | null;
   /** Lazy resolver for the active AI scribe provider (IntegrationRegistry / env, T-033). */
   resolveAiProvider?: () => Promise<DockAiProvider>;
+  /** The clinic's scribe gate, read on the request's control-plane connection (T-112). */
+  scribeLive?: () => Promise<boolean>;
 }
 
 export function createDockApi({
@@ -38,6 +40,7 @@ export function createDockApi({
   db,
   storage,
   resolveAiProvider,
+  scribeLive,
 }: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
   for (const d of docks) {
@@ -54,6 +57,7 @@ export function createDockApi({
     if (db) c.set('db', db);
     if (storage !== undefined) c.set('storage', storage);
     if (resolveAiProvider) c.set('resolveAiProvider', resolveAiProvider);
+    if (scribeLive) c.set('scribeLive', scribeLive);
     await next();
   });
 

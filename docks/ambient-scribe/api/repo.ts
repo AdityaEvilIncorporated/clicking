@@ -13,11 +13,15 @@ import {
 import { createDbDrugMatcher, saveAiDraft, ScribeDbError } from '@clinic-os/scribe/db';
 import type { Context } from 'hono';
 import { readVoiceConsent, type VoiceConsent } from './consent';
+import { BusyError, DB_WAIT_MS, isDbTimeout, withLimit, type Limit } from './limits';
 
 /*
  * Session bookkeeping for capture (ids, counts, times; never audio or PHI). Two implementations:
  * SQL (patient DB through clinicTx, under RLS: dk_ambient_scribe_* need has_dock) and memory
  * (unit tests and the e2e fake server). Both serialise work on one session (SQL: FOR UPDATE).
+ *
+ * Every method is one transaction on the request's only patient DB connection: never call storage
+ * inside withSession (T-112, see limits.ts).
  */
 
 export type WipeReason =
@@ -37,6 +41,7 @@ export interface SessionRow {
   clinicId: string;
   encounterId: string;
   startedAt: Date;
+  /** Time in the newest bundle key handed out (reserveUpload); only ever grows. */
   lastChunkAt: Date;
   /** Last chunk or keepalive. */
   lastSeenAt: Date;
@@ -67,6 +72,11 @@ export interface SessionTx {
   /** Consent re-read inside the lock, for the session's own encounter (T-065). */
   voiceConsent(): Promise<VoiceConsent | null>;
   chunkSeqs(): Promise<number[]>;
+  /**
+   * Reserves the time for a new bundle's key: `now`, or later if that was already handed out. Two
+   * uploads can therefore never write the same object.
+   */
+  reserveUpload(now: number): Promise<number>;
   /** Upserts the chunk row and points the session at its new bundle. */
   saveChunk(input: {
     seq: number;
@@ -98,7 +108,7 @@ export interface ScribeRepo {
   /** Runs fn with the session row locked; `create` inserts it first when missing. */
   withSession<T>(
     sessionId: string,
-    opts: { create?: { encounterId: string } },
+    opts: { create?: { encounterId: string; now: number } },
     fn: (s: SessionTx) => Promise<T>,
   ): Promise<T>;
   /** Marks the session wiped and writes the audit_logs row (actor = current user, ids only). */
@@ -185,16 +195,43 @@ function toSession(r: Row): SessionRow {
   };
 }
 
+/** Strictly later than every time handed out before, so bundle keys are unique per session. */
+const nextUploadTime = (row: SessionRow | null, now: number): number =>
+  row ? Math.max(now, row.lastChunkAt.getTime() + 1) : now;
+
 const SESSION_COLS = sql.raw(
   'id, clinic_id, encounter_id, started_at, last_chunk_at, last_seen_at, chunk_count, audio_bytes, object_key, finished_at, discarded_at, wiped_at',
 );
+
+/** Below DB_WAIT_MS, so Postgres ends the wait and frees the connection before the timer does. */
+const LOCK_WAIT = `${DB_WAIT_MS - 1_000}ms`;
 
 /** SQL repo for one request (clinic + user from c.var.clinic; RLS does the scoping). */
 export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
   const ctx = c.get('clinic');
   if (!ctx) throw new Error('ambient-scribe: no clinic context');
   const { clinicId, userId } = ctx;
-  const run = <T>(fn: (tx: Tx) => Promise<T>) => clinicTx(c, fn);
+  /**
+   * One transaction, limited: the server gives up on locks and statements first, and the timer
+   * covers the wait for a connection. A transaction that outlives the limit rolls back.
+   */
+  const run = async <T>(fn: (tx: Tx, limit: Limit) => Promise<T>): Promise<T> => {
+    try {
+      return await withLimit(DB_WAIT_MS, (limit) =>
+        clinicTx(c, async (tx) => {
+          limit.check();
+          await tx.execute(
+            sql`SELECT set_config('lock_timeout', ${LOCK_WAIT}, true), set_config('statement_timeout', ${LOCK_WAIT}, true)`,
+          );
+          const out = await fn(tx, limit);
+          limit.check();
+          return out;
+        }),
+      );
+    } catch (err) {
+      throw isDbTimeout(err) ? new BusyError() : err;
+    }
+  };
 
   return {
     voiceConsent: (encounterId) => run((tx) => readVoiceConsent(tx, encounterId)),
@@ -244,9 +281,11 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
     },
 
     async withExtractionDeps(doctorId, fn) {
-      return run(async (tx) => {
+      return run(async (tx, limit) => {
         const matcher = createDbDrugMatcher(tx, { doctorId });
         const rules = await loadSafetyRules(tx);
+        // The AI call runs inside fn and takes longer; each query keeps its statement_timeout.
+        limit.stop();
         return fn({ matcher, rules });
       });
     },
@@ -275,8 +314,9 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
       return run(async (tx) => {
         if (opts.create) {
           await tx.execute(sql`
-            INSERT INTO dk_ambient_scribe_sessions (id, clinic_id, encounter_id, created_by)
-            VALUES (${sessionId}::uuid, ${clinicId}::uuid, ${opts.create.encounterId}::uuid, ${userId}::uuid)
+            INSERT INTO dk_ambient_scribe_sessions (id, clinic_id, encounter_id, created_by, last_chunk_at)
+            VALUES (${sessionId}::uuid, ${clinicId}::uuid, ${opts.create.encounterId}::uuid, ${userId}::uuid,
+                    ${new Date(opts.create.now).toISOString()}::timestamptz)
             ON CONFLICT (id) DO NOTHING`);
         }
         const [found] = await tx.execute<Row>(
@@ -292,6 +332,13 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
             );
             return rows.map((r) => r.seq);
           },
+          async reserveUpload(now) {
+            const at = nextUploadTime(row, now);
+            await tx.execute(sql`
+              UPDATE dk_ambient_scribe_sessions SET last_chunk_at = ${new Date(at).toISOString()}::timestamptz
+               WHERE id = ${sessionId}::uuid`);
+            return at;
+          },
           async saveChunk({ seq, bytes, objectKey, totalBytes }) {
             await tx.execute(sql`
               INSERT INTO dk_ambient_scribe_chunks (clinic_id, session_id, seq, bytes)
@@ -299,7 +346,7 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
               ON CONFLICT (session_id, seq) DO UPDATE SET bytes = EXCLUDED.bytes, uploaded_at = now()`);
             await tx.execute(sql`
               UPDATE dk_ambient_scribe_sessions
-                 SET object_key = ${objectKey}, last_chunk_at = now(), last_seen_at = now(), audio_bytes = ${totalBytes},
+                 SET object_key = ${objectKey}, last_seen_at = now(), audio_bytes = ${totalBytes},
                      chunk_count = (SELECT count(*) FROM dk_ambient_scribe_chunks WHERE session_id = ${sessionId}::uuid)
                WHERE id = ${sessionId}::uuid`);
           },
@@ -344,11 +391,17 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
 export function createSqlSweepAudit(getClinicDb: (clinicId: string) => Promise<Db>): SweepAudit {
   return {
     async recordSweep({ clinicId, sessionId, reason, objects }) {
-      const db = await getClinicDb(clinicId);
-      const [row] = await db.execute<{ ok: boolean }>(
-        sql`SELECT dk_ambient_scribe_record_sweep(${clinicId}::uuid, ${sessionId}::uuid, ${reason}, ${objects}) AS ok`,
-      );
-      return row?.ok === true;
+      // Limited too: a wait that runs out is an audit error, so the marker stays for the next run.
+      return withLimit(DB_WAIT_MS, async () => {
+        const db = await getClinicDb(clinicId);
+        return db.transaction(async (tx) => {
+          await tx.execute(sql`SELECT set_config('lock_timeout', ${LOCK_WAIT}, true)`);
+          const [row] = await tx.execute<{ ok: boolean }>(
+            sql`SELECT dk_ambient_scribe_record_sweep(${clinicId}::uuid, ${sessionId}::uuid, ${reason}, ${objects}) AS ok`,
+          );
+          return row?.ok === true;
+        });
+      });
     },
   };
 }
@@ -459,7 +512,7 @@ export function createMemoryScribeStore(
                 clinicId: ctx.clinicId,
                 encounterId: o.create.encounterId,
                 startedAt: at,
-                lastChunkAt: at,
+                lastChunkAt: new Date(o.create.now),
                 lastSeenAt: at,
                 chunkCount: 0,
                 audioBytes: 0,
@@ -479,6 +532,12 @@ export function createMemoryScribeStore(
                 Promise.resolve(
                   [...(store.chunks.get(sessionId)?.keys() ?? [])].sort((a, b) => a - b),
                 ),
+              reserveUpload(now) {
+                const s = visible(sessionId);
+                const at = nextUploadTime(s ?? null, now);
+                if (s) s.lastChunkAt = new Date(at);
+                return Promise.resolve(at);
+              },
               saveChunk({ seq, bytes, objectKey, totalBytes }) {
                 const s = visible(sessionId);
                 if (!s) return Promise.reject(new Error('no session'));
@@ -487,7 +546,6 @@ export function createMemoryScribeStore(
                 store.chunks.set(sessionId, m);
                 Object.assign(s, {
                   objectKey,
-                  lastChunkAt: new Date(store.now()),
                   lastSeenAt: new Date(store.now()),
                   chunkCount: m.size,
                   audioBytes: totalBytes,
