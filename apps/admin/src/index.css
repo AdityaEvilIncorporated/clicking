@@ -1,5 +1,6 @@
 @import '@clinic-os/ui/styles/fonts.css';
 @import '@clinic-os/ui/styles/motion.css';
+@import '@clinic-os/ui/styles/soma.css';
 
 @tailwind base;
 @tailwind components;
