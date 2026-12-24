@@ -94,6 +94,9 @@ User=soma-api
 TimeoutStopSec=20
 MemoryHigh=300M
 MemoryMax=380M
+# Recordings are unencrypted in this program's memory, which must never be written to the disk.
+MemorySwapMax=0
+LimitCORE=0
 TasksMax=64
 UMask=0077
 NoNewPrivileges=yes

@@ -50,7 +50,7 @@ echo '3. Copying the setup scripts (the first sign-in can take a minute and may 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/soma-setup"
-for f in setup common check cloudflare backup migration-login api api-release api-settings api-watch; do cp "$here/$f.sh" "$work/soma-setup/"; done
+for f in setup common check cloudflare backup restore-db migration-login api api-release api-settings api-watch; do cp "$here/$f.sh" "$work/soma-setup/"; done
 cp "$here/../backup/lib.sh" "$here/../backup/verify-backup.sh" "$work/soma-setup/"
 [ -z "$key" ] || cp "$key" "$work/soma-setup/backup-public-key.asc"
 COPYFILE_DISABLE=1 tar -C "$work" -czf "$work/setup.tgz" soma-setup

@@ -40,6 +40,35 @@ die() {
 # command line, where other processes could read it.
 sql() { (cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -qtA -d "${1:-postgres}"); }
 
+# Who may open a database. Used by setup.sh, and by restore-db.sh for a database it made itself.
+grant_connect() { # grant_connect <database> <$CONTROL_DB|$PATIENT_DB: which of the two it is>
+  local app=clinic_auth
+  if [ "$2" = "$PATIENT_DB" ]; then app=clinic_storage_sweeper; fi
+  printf 'REVOKE ALL ON DATABASE %s FROM PUBLIC;\nGRANT CONNECT ON DATABASE %s TO clinic_app, %s, backup_reader;\n' "$1" "$1" "$app"
+}
+
+# One line per table: name, tab, number of rows. One statement, so all counts are of one moment.
+# The same form as infra/backup/count-rows.sh. The raw-audio table is never in a backup (lib.sh).
+ROWS_SQL="SELECT n.nspname || '.' || c.relname || chr(9) || CASE
+    WHEN n.nspname || '.' || c.relname = 'public.storage_transient' THEN 'excluded'
+    ELSE (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', n.nspname, c.relname), false, true, '')))[1]::text END
+  FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname IN ('public', 'app') AND c.relkind IN ('r', 'p')
+  ORDER BY (n.nspname || '.' || c.relname) COLLATE \"C\";"
+
+# Does CLINIC_DB_ENCRYPTION_KEY (stdin) belong to this patient database? The app stores a value
+# derived from it (packages/db/src/crypto.ts, app.mirror_key). Shows and keeps nothing.
+key_fits() { # key_fits <database>
+  local want got
+  want=$(sql "$1" <<< "SELECT encode(key, 'hex') FROM app.mirror_key WHERE id = 1" 2>/dev/null) || return 1
+  got=$(python3 -c '
+import base64, hashlib, hmac, sys
+key = base64.b64decode(sys.stdin.read().strip(), validate=True)
+first = hmac.new(bytes(32), key, hashlib.sha256).digest()
+print(hmac.new(first, b"clinic-os/mirror-hmac/v1\x01", hashlib.sha256).hexdigest())' 2>/dev/null) || return 1
+  [ -n "$want" ] && [ "$want" = "$got" ]
+}
+
 metadata() { curl -fsS --max-time 5 -H 'Metadata-Flavor: Google' "$METADATA/$1" 2>/dev/null; }
 
 # Number of live tunnel connections (cloudflared's own readiness page).
