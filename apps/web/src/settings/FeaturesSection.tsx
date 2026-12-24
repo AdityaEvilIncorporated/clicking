@@ -38,7 +38,7 @@ function Meter({ meter }: { meter: OwnerUsageMeterDto }) {
 function statusWords(dock: OwnerDockCatalogItemDto): string {
   if (dock.status === 'active') return 'On';
   if (dock.status === 'trial') return `Trial, ${dock.trial_days_left ?? 7} days left`;
-  return 'Off';
+  return dock.tier === 'shell' ? 'Not built yet' : 'Off';
 }
 
 const REQUEST_WORDS: Record<OwnerDockRequestDto['status'], string> = {

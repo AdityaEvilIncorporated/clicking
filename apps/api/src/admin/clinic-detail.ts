@@ -15,6 +15,7 @@ import {
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
+import { isBuiltInFeature } from '@clinic-os/schemas';
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -166,33 +167,35 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
         }
 
         const now = new Date();
-        const switchboard = allDocks.map((d) => {
-          const ov = overrideByDock.get(d.id);
-          const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
-          const feature = deal?.features[d.id];
-          const inPlan = Boolean(
-            sub && (sub.status === 'active' || sub.status === 'trialing') && feature,
-          );
-          const enabled = ovActive ? ov.enabled : inPlan;
-          const source = ovActive ? ov.source : inPlan ? 'plan' : 'off';
-          const limits = feature?.limits ?? {};
-          const usedList = metersByDock.get(d.id) ?? [];
-          const primaryUsage = usedList[0] ?? null;
-          const primaryLimit = primaryUsage ? (limits[primaryUsage.meter_key] ?? null) : null;
+        const switchboard = allDocks
+          .filter((d) => !isBuiltInFeature(d.id))
+          .map((d) => {
+            const ov = overrideByDock.get(d.id);
+            const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
+            const feature = deal?.features[d.id];
+            const inPlan = Boolean(
+              sub && (sub.status === 'active' || sub.status === 'trialing') && feature,
+            );
+            const enabled = ovActive ? ov.enabled : inPlan;
+            const source = ovActive ? ov.source : inPlan ? 'plan' : 'off';
+            const limits = feature?.limits ?? {};
+            const usedList = metersByDock.get(d.id) ?? [];
+            const primaryUsage = usedList[0] ?? null;
+            const primaryLimit = primaryUsage ? (limits[primaryUsage.meter_key] ?? null) : null;
 
-          return {
-            id: d.id,
-            name: d.name,
-            tier: d.tier,
-            description: d.description,
-            enabled,
-            source,
-            expires_at: ovActive ? ov.expires_at : null,
-            reason: ovActive ? ov.reason : null,
-            meter_used: primaryUsage?.used ?? 0,
-            meter_limit: primaryLimit,
-          };
-        });
+            return {
+              id: d.id,
+              name: d.name,
+              tier: d.tier,
+              description: d.description,
+              enabled,
+              source,
+              expires_at: ovActive ? ov.expires_at : null,
+              reason: ovActive ? ov.reason : null,
+              meter_used: primaryUsage?.used ?? 0,
+              meter_limit: primaryLimit,
+            };
+          });
 
         const recentEvals = evalRows.map(evalRunSummary);
         const scribeSetting = scribeRows[0] ?? null;
