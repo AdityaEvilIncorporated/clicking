@@ -17,7 +17,23 @@ import type { ExtractOptions, FetchLike, ModelUsage, ScribeProvider, Transcript 
  * Same request body on both, so dev runs match production behaviour.
  */
 
-const responseJsonSchema = z.toJSONSchema(RxDraftSchema, { io: 'output', unrepresentable: 'any' });
+type JsonSchema = z.core.JSONSchema.JSONSchema;
+const responseJsonSchema: JsonSchema = z.toJSONSchema(RxDraftSchema, {
+  io: 'output',
+  unrepresentable: 'any',
+});
+
+/** The model writes keys in schema order: from audio it states what it heard, then fills the row. */
+function quoteFirst(schema: JsonSchema): JsonSchema {
+  const out = structuredClone(schema);
+  const rows = out.properties?.medications as JsonSchema | undefined;
+  const row = rows?.items as JsonSchema | undefined;
+  const { source_quote, ...rest } = row?.properties ?? {};
+  if (!row || source_quote === undefined) throw new Error('RxDraft schema has no source_quote');
+  row.properties = { source_quote, ...rest };
+  return out;
+}
+const audioJsonSchema = quoteFirst(responseJsonSchema);
 
 const GenerateContentResponseSchema = z.object({
   candidates: z
@@ -90,16 +106,20 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     }
   }
 
-  private async generate(parts: Part[], json: boolean, signal: AbortSignal): Promise<string> {
+  private async generate(
+    parts: Part[],
+    schema: JsonSchema | null,
+    signal: AbortSignal,
+  ): Promise<string> {
     const { url, headers } = await this.endpoint();
     const body: Record<string, unknown> = {
       contents: [{ role: 'user', parts }],
       // No temperature: Gemini 3.x ignores it and Google says later models will refuse it (T-067).
-      generationConfig: json
-        ? { responseMimeType: 'application/json', responseJsonSchema }
+      generationConfig: schema
+        ? { responseMimeType: 'application/json', responseJsonSchema: schema }
         : { responseMimeType: 'text/plain' },
     };
-    if (json) body.systemInstruction = { parts: [{ text: SCRIBE_SYSTEM_PROMPT }] };
+    if (schema) body.systemInstruction = { parts: [{ text: SCRIBE_SYSTEM_PROMPT }] };
     const res = await this.send(
       url,
       {
@@ -135,13 +155,13 @@ export abstract class GenerateContentProvider implements ScribeProvider {
   }
 
   /** A draft, asked for once more when the answer does not fit the schema. */
-  private async draft(parts: Part[]): Promise<RxDraft> {
+  private async draft(parts: Part[], schema = responseJsonSchema): Promise<RxDraft> {
     const signal = AbortSignal.timeout(CALL_LIMIT_MS);
     try {
-      return parseDraftText(await this.generate(parts, true, signal), this.id);
+      return parseDraftText(await this.generate(parts, schema, signal), this.id);
     } catch (err) {
       if (!(err instanceof DraftFormatError) || signal.aborted) throw err;
-      return parseDraftText(await this.generate(parts, true, signal), this.id);
+      return parseDraftText(await this.generate(parts, schema, signal), this.id);
     }
   }
 
@@ -149,7 +169,7 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     const mime = checkAudio(audio, mimeType);
     const text = await this.generate(
       [{ inlineData: { mimeType: mime, data: toBase64(audio) } }, { text: TRANSCRIBE_PROMPT }],
-      false,
+      null,
       AbortSignal.timeout(CALL_LIMIT_MS),
     );
     return { text: text.trim() };
@@ -166,9 +186,12 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     options?: ExtractOptions,
   ): Promise<RxDraft> {
     const mime = checkAudio(audio, mimeType);
-    return this.draft([
-      { inlineData: { mimeType: mime, data: toBase64(audio) } },
-      { text: `${AUDIO_EXTRACT_PROMPT}\n${formularyLine(options)}` },
-    ]);
+    return this.draft(
+      [
+        { inlineData: { mimeType: mime, data: toBase64(audio) } },
+        { text: `${AUDIO_EXTRACT_PROMPT}\n${formularyLine(options)}` },
+      ],
+      audioJsonSchema,
+    );
   }
 }

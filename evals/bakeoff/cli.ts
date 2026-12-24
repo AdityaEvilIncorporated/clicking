@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createListMatcher, type EvalDataset } from '@clinic-os/scribe';
 import { DEFAULT_GEMINI_MODEL_ID } from '@clinic-os/station/ai';
+import { retryingFetch } from '../src/compare';
 import { loadCases, loadFormulary } from '../src/load';
 import { inrPerUsdFromEnv } from '../src/pricing';
 import { MockBakeoffAdapter } from './adapters/mock';
@@ -185,7 +186,8 @@ async function main(): Promise<void> {
     if (isCi) {
       throw new Error(`bakeoff: live network candidate "${id}" is refused when CI is set`);
     }
-    return liveCandidate(id, masterDrugs);
+    // Waits when Google is busy or the key's limit is reached: that is not a wrong answer.
+    return liveCandidate(id, masterDrugs, process.env, { fetch: retryingFetch() });
   });
 
   const reports: BakeoffCandidateReport[] = [];

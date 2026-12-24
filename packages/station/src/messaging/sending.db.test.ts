@@ -12,6 +12,7 @@ import {
   refreshMirror,
   type World,
 } from '@clinic-os/db/testing';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FetchLike } from '../integrations/email-adapters';
 import { addMessage, finishMessage, latestDeliveries, runWhatsAppJob } from './index';
@@ -73,9 +74,9 @@ async function connect(provider: 'meta_cloud' | 'fake' | null) {
 const setSwitch = (enabled: boolean, limit = 100) => s.control`
   INSERT INTO clinic_whatsapp (clinic_id, enabled, monthly_limit) VALUES (${w.a.clinicId}, ${enabled}, ${limit})
   ON CONFLICT (clinic_id) DO UPDATE SET enabled = ${enabled}, monthly_limit = ${limit}`;
-const consent = (granted: boolean, language = 'hi') => owner`
+const consent = (granted: boolean, language = 'hi', version = CONSENT_NOTICE_VERSION) => owner`
   INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-  VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', ${granted}, 'v1', ${language}, ${w.a.ownerId})`;
+  VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', ${granted}, ${version}, ${language}, ${w.a.ownerId})`;
 const reply = (phone: string | null, stop: boolean, at: string, user: string | null = null) =>
   s.patientApp`SELECT app.whatsapp_reply(${phone}, ${user}, ${stop}, ${at}::timestamptz) AS done`;
 const asClinic = { userId: '', clinicId: '' };
@@ -162,6 +163,16 @@ describe('who may get a message', () => {
     const m = await add();
     expect(m.outcome).toBe('ok');
     await consent(false);
+    expect(await run()).toBe(0);
+    expect(sent).toEqual([]);
+    expect(await row(m.messageId)).toMatchObject({ status: 'failed', reason: 'no_consent' });
+  });
+
+  it('does not count an agreement to an older notice, asked for or already waiting (T-138)', async () => {
+    const m = await add();
+    expect(m.outcome).toBe('ok');
+    await consent(true, 'hi', '2026-12-v1');
+    expect((await add()).outcome).toBe('no_consent');
     expect(await run()).toBe(0);
     expect(sent).toEqual([]);
     expect(await row(m.messageId)).toMatchObject({ status: 'failed', reason: 'no_consent' });

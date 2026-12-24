@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-24 21:00 IST by HQ (T-057, T-113, T-123, T-127 merged; T-129 widened; T-130 written)
+updated: 2026-12-25 02:00 IST by HQ (T-126, T-132, T-134, T-135, T-137 merged; the production release still points at the old databases: T-139)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -109,6 +109,8 @@ updated: 2026-12-24 21:00 IST by HQ (T-057, T-113, T-123, T-127 merged; T-129 wi
 | AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
+- **The production release** (`deploy-production.yml`) still goes to the old Supabase databases and the Worker. Do not run it before T-139.
+- No real invitation email and no real Cashfree call has been made yet. Prescriptions approved before T-134 have no stored PDF: the doctor opens the visit and presses "Save the PDF".
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - Production was never deployed, and its sites have no `/api` proxy yet. The preview uses the Mumbai server since 2026-12-24 (`dev` at 43af623, made-up data only): tunnel, API, tables and the deploy's own checks pass. Not tried on it yet: a whole visit, the load, a backup with a restore (T-064, T-121).
 - One busy clinic goes over Cloudflare's free query limit. The API on the Mumbai server avoids that at no cost (T-118). There a long rush at about five times the average load makes screens slow (T-117). To be measured on the real server: T-121.

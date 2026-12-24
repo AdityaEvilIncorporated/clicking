@@ -27,25 +27,40 @@ export type Consent = z.infer<typeof ConsentSchema>;
 
 /**
  * The version of the notice below. Change it whenever a word of the notice changes: agreements to
- * an older version then stop counting, and every patient is asked again (T-093). The wording is a
- * draft until a lawyer has checked it.
+ * an older version then stop counting, and every patient is asked again (T-093). The database holds
+ * the same version for its own checks: replace app.consent_notice_version() in a new patient
+ * migration at the same time (0027; a test compares the two). v2 was never shown to anyone, but
+ * made-up load test data carries it, so it is skipped.
  */
-export const CONSENT_NOTICE_VERSION = '2026-12-v1';
+export const CONSENT_NOTICE_VERSION = '2026-12-v3';
 
-/** What the patient is shown when staff ask, in one language at a time. */
+/** Saved when a page did not say which notice it showed. It never counts as an agreement. */
+export const NOTICE_NOT_REPORTED = 'not reported';
+
+/**
+ * What the patient is shown, in one language at a time: at the front desk, on their record and on
+ * the self check-in page.
+ *
+ * DRAFT (T-138): no lawyer has read these words, and the Hindi needs a Hindi speaker's check. They
+ * say what Soma does. They deliberately promise nothing about copies that Google or WhatsApp keep.
+ */
 export const CONSENT_NOTICES: Record<
   Language,
   { ambient_recording: string; whatsapp_rx: string; without_recording: string }
 > = {
   en: {
-    ambient_recording: 'Voice scribe consent (DPDP · audio deleted within 5 minutes)',
-    whatsapp_rx: 'Send approved prescription on WhatsApp',
-    without_recording: 'Consult recording stays disabled unless consent is granted.',
+    ambient_recording:
+      'Your consultation is recorded to write your prescription. Google’s computers write the draft, and may handle the sound outside India. Soma deletes its own copy of the sound within 5 minutes after the consultation. The doctor checks every line. If you say no, your care stays the same. You can take your yes back at any time.',
+    whatsapp_rx:
+      'We send you a link to your prescription, visit reminders, and a message when a lab report is ready, on WhatsApp. WhatsApp may handle a message outside India for a short time. If you say no, your care stays the same. You can take your yes back at any time.',
+    without_recording: 'Without a yes, the consultation is not recorded.',
   },
   hi: {
-    ambient_recording: 'आवाज़ रिकॉर्डिंग सहमति (DPDP · ऑडियो 5 मिनट में हटा दिया जाएगा)',
-    whatsapp_rx: 'स्वीकृत पर्चा WhatsApp पर भेजें',
-    without_recording: 'सहमति के बिना परामर्श ऑडियो रिकॉर्डिंग बंद रहेगी।',
+    ambient_recording:
+      'आपका पर्चा लिखने के लिए परामर्श की आवाज़ रिकॉर्ड की जाती है। पर्चे का मसौदा Google के कंप्यूटर लिखते हैं, और वे आवाज़ को भारत के बाहर भी प्रोसेस कर सकते हैं। Soma अपने पास रखी आवाज़ को परामर्श के बाद 5 मिनट के भीतर मिटा देता है। डॉक्टर हर लाइन जाँचते हैं। मना करने पर भी आपका इलाज वैसा ही रहेगा। आप अपनी सहमति कभी भी वापस ले सकते हैं।',
+    whatsapp_rx:
+      'हम आपको WhatsApp पर पर्चे का लिंक, अगली विज़िट की याद और लैब रिपोर्ट तैयार होने का संदेश भेजते हैं। WhatsApp संदेश को थोड़े समय के लिए भारत के बाहर प्रोसेस कर सकता है। मना करने पर भी आपका इलाज वैसा ही रहेगा। आप अपनी सहमति कभी भी वापस ले सकते हैं।',
+    without_recording: 'सहमति के बिना परामर्श रिकॉर्ड नहीं किया जाएगा।',
   },
 };
 
@@ -65,7 +80,8 @@ export type ConsentAnswer = Pick<
 export type ConsentStanding = 'agreed' | 'declined' | 'outdated' | 'unanswered';
 
 /**
- * Where a patient stands after their latest answer. Only `agreed` allows anything: no answer is not
+ * Where a patient stands after their latest answer: the only place in TypeScript that decides it
+ * (app.latest_consent() is the one in SQL). Only `agreed` allows anything: no answer is not
  * an agreement, and neither is one given to an older notice.
  */
 export function consentStanding(

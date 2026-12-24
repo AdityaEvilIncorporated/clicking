@@ -1,16 +1,30 @@
-import { FilledButton, MessageLine, OfflineMessage, SkeletonRows, Table } from '@clinic-os/ui';
+import {
+  FilledButton,
+  MessageLine,
+  OfflineMessage,
+  SkeletonRows,
+  Table,
+  WordAction,
+} from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
-import { fetchOwnerOverview, formatInrFromPaise, type OwnerOverviewDto } from '../lib/owner-api';
+import {
+  fetchOwnerAutopay,
+  fetchOwnerOverview,
+  formatInrFromPaise,
+  type OwnerOverviewDto,
+} from '../lib/owner-api';
 
 export interface OwnerOverviewPageProps {
+  onNavigate?: (path: string) => void;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialState?: OwnerOverviewDto;
 }
 
-export function OwnerOverviewPage({ initialState }: OwnerOverviewPageProps) {
+export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPageProps) {
   const [data, setData] = useState<OwnerOverviewDto | null>(initialState ?? null);
   const [loading, setLoading] = useState(!initialState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [autopayWaits, setAutopayWaits] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
@@ -48,6 +62,22 @@ export function OwnerOverviewPage({ initialState }: OwnerOverviewPageProps) {
       cancelled = true;
     };
   }, [initialState, attempt]);
+
+  // One line while autopay terms wait for the owner (T-132). Nobody else is asked, or told.
+  const isOwner = data?.role === 'owner';
+  useEffect(() => {
+    if (!isOwner) return;
+    let cancelled = false;
+    fetchOwnerAutopay().then(
+      ({ waiting }) => {
+        if (!cancelled) setAutopayWaits(waiting !== null);
+      },
+      () => undefined, // Features and plan says so when autopay does not load.
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner]);
 
   const dailyVolume = data?.daily_volume ?? [];
   const maxDailyCount = Math.max(1, ...dailyVolume.map((d) => d.count));
@@ -93,6 +123,12 @@ export function OwnerOverviewPage({ initialState }: OwnerOverviewPageProps) {
       <OfflineMessage offline={isOffline} />
       <main className="flex min-w-0 flex-col gap-8 p-6">
         <h1 className="font-soma-head text-[28px] font-bold leading-tight">Last 7 days</h1>
+
+        {autopayWaits && (
+          <MessageLine lead="Autopay is waiting for your approval.">
+            <WordAction onClick={() => onNavigate?.('/docks')}>See the terms</WordAction>
+          </MessageLine>
+        )}
 
         {errorMsg && (
           <div>

@@ -1,5 +1,4 @@
 import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
-import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Dialog,
@@ -46,7 +45,6 @@ const EMPTY_STATE: ReceptionStateDto = {
   settings: {
     default_fee_inr: 500,
     token_prefix: 'A',
-    consent_notice_version: CONSENT_NOTICE_VERSION,
     require_ambient_consent: true,
   },
   doctors: [],
@@ -292,7 +290,6 @@ export function ReceptionQueueDesk({
               doctors={state.doctors}
               defaultFeeInr={state.settings.default_fee_inr}
               takesSplit={state.takes_split ?? false}
-              noticeVersion={state.settings.consent_notice_version}
               searchQuery={searchQuery}
               familyMatches={familyMatches}
               selectedPatient={selectedPatient}

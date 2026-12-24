@@ -322,7 +322,7 @@ function Pages({
           />
         );
       }
-      return <OwnerOverviewPage />;
+      return <OwnerOverviewPage onNavigate={navigate} />;
     }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
 

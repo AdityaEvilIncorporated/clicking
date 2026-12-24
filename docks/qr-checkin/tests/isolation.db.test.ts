@@ -25,9 +25,9 @@ beforeAll(async () => {
   for (const c of [w.a, w.b]) {
     await owner.unsafe(
       `INSERT INTO public.${TABLE} (
-         clinic_id, phone, full_name, symptom_chip, consent_whatsapp, consent_ambient, language, token_number
+         clinic_id, phone, full_name, symptom_chip, consent_whatsapp, consent_ambient, language, notice_version, token_number
        )
-       VALUES ($1, '+919000000111', 'Test Walk-in', 'Fever', true, true, 'en', 1)`,
+       VALUES ($1, '+919000000111', 'Test Walk-in', 'Fever', true, true, 'en', 'v1', 1)`,
       [c.clinicId],
     );
   }
@@ -60,8 +60,8 @@ describe(`${TABLE} isolation`, () => {
     const ins = await asRole(app, asA(), (q) =>
       attempt(
         q,
-        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, token_number)
-         VALUES ($1, '+919000000112', 'Test Walk-in', 2)`,
+        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, notice_version, token_number)
+         VALUES ($1, '+919000000112', 'Test Walk-in', 'v1', 2)`,
         [w.a.clinicId],
       ),
     );
@@ -88,8 +88,8 @@ describe(`${TABLE} isolation`, () => {
       rows: await q.unsafe(`SELECT clinic_id FROM public.${TABLE}`),
       insB: await attempt(
         q,
-        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, token_number)
-         VALUES ($1, '+919000000222', 'Test Walk-in', 9)`,
+        `INSERT INTO public.${TABLE} (clinic_id, phone, full_name, notice_version, token_number)
+         VALUES ($1, '+919000000222', 'Test Walk-in', 'v1', 9)`,
         [w.b.clinicId],
       ),
       fnB: await attempt(

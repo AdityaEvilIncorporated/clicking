@@ -2,8 +2,26 @@
 import { requestJson } from './client';
 
 export type AutopayPeriod = 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
-/** live_off: live keys are saved, but nobody has turned on real money. */
-export type AutopayConnection = 'none' | 'practice' | 'test' | 'live_off' | 'live' | 'problem';
+/**
+ * live_off: live keys are saved, but nobody has turned on real money. test_with_real: practice or
+ * test keys next to real data. problem: the saved keys can't be read.
+ */
+export type AutopayConnection =
+  'none' | 'practice' | 'test' | 'live_off' | 'live' | 'test_with_real' | 'problem';
+/** What the payment company last said about the saved keys. null = not asked yet. */
+export type AutopayKeysState = 'ok' | 'refused' | 'unreachable' | null;
+export type AutopaySetupStep = 'webhook' | 'upi' | 'upi_high' | 'tried';
+
+export interface AutopaySetup {
+  /** The account the saved keys are for. */
+  environment: 'test' | 'live' | null;
+  webhook_url: string;
+  webhook: boolean;
+  upi: boolean;
+  upi_high: boolean;
+  /** seen: Soma saw a test charge go through. ticked: a Super Admin says so. */
+  tried: 'seen' | 'ticked' | null;
+}
 
 export interface AutopayTerms {
   amount_paise: number;
@@ -22,6 +40,11 @@ export interface AdminAutopay extends AutopayTerms {
   live: boolean;
   /** false: made with another payment account, which is not the one connected now. */
   connected: boolean;
+  /**
+   * For waiting terms: whether the clinic can see them. held: once real money is on. late: the
+   * first charge date is too near for the notice.
+   */
+  offer?: 'offered' | 'held' | 'late' | 'other_account';
 }
 
 export interface AutopayCharge {
@@ -46,6 +69,8 @@ export interface AutopayDifference {
 export interface AdminClinicAutopay {
   ok: true;
   connection: AutopayConnection;
+  /** Missing from an API older than T-132, like `offer` above. */
+  keys_state?: AutopayKeysState;
   current: AdminAutopay | null;
   waiting: AdminAutopay | null;
   last_end: { reason: 'admin' | 'clinic' | 'finished'; at: string } | null;
@@ -60,6 +85,11 @@ export interface AdminAutopayOverview {
   connection: AutopayConnection;
   last_check_on: string | null;
   differences: { clinic_id: string; clinic_name: string; count: number }[];
+  // Missing from an API older than T-132.
+  keys_state?: AutopayKeysState;
+  /** Clinics whose waiting terms need a new first charge date. */
+  late?: { clinic_id: string; clinic_name: string }[];
+  setup?: AutopaySetup;
 }
 
 const ofClinic = (clinicId: string) => `/api/admin/clinics/${encodeURIComponent(clinicId)}/autopay`;
@@ -75,12 +105,27 @@ export function setAutopayLive(live: boolean): Promise<{ ok: true }> {
   });
 }
 
+export function tickAutopaySetup(step: AutopaySetupStep, done: boolean): Promise<{ ok: true }> {
+  return requestJson('/api/admin/autopay/setup', {
+    method: 'PUT',
+    body: JSON.stringify({ step, done }),
+  });
+}
+
 export function getClinicAutopay(clinicId: string): Promise<AdminClinicAutopay> {
   return requestJson(ofClinic(clinicId), { method: 'GET' });
 }
 
 export function proposeAutopay(clinicId: string, terms: AutopayTerms): Promise<{ ok: true }> {
   return requestJson(ofClinic(clinicId), { method: 'POST', body: JSON.stringify(terms) });
+}
+
+/** The same, but only if the clinic has no autopay yet. A second click changes nothing. */
+export function proposeFirstAutopay(clinicId: string, terms: AutopayTerms): Promise<{ ok: true }> {
+  return requestJson(ofClinic(clinicId), {
+    method: 'POST',
+    body: JSON.stringify({ ...terms, first_only: true }),
+  });
 }
 
 export function changeAutopayAmount(

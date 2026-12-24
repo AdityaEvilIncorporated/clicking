@@ -118,6 +118,15 @@ describe('Cashfree adapter', () => {
     expect(await provider.getMandate(REF)).toBe(ours);
   });
 
+  it('tells refused keys from a company that gives no answer', async () => {
+    const said = async (answer: { status?: number } | Error) =>
+      company(answer).provider.checkKeys();
+    for (const status of [200, 400, 404]) expect(await said({ status })).toBe('ok');
+    for (const status of [401, 403]) expect(await said({ status })).toBe('refused');
+    for (const status of [429, 500, 503]) expect(await said({ status })).toBe('unreachable');
+    expect(await said(new Error('no network'))).toBe('unreachable');
+  });
+
   it('takes nothing unclear for a yes or a no', async () => {
     await expect(
       company({ body: { subscription_status: 'NEW_WORD' } }).provider.getMandate(REF),

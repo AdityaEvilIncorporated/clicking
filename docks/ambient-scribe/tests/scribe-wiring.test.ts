@@ -204,7 +204,9 @@ describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () =
     expect(store.prescriptions.get(`${CLINIC_A}/${ENC_A}`)).toEqual(body.draft);
     expect(await storage?.list(AUDIO_ROOT)).toEqual([]);
     expect(store.audit.at(-1)?.metadata.reason).toBe('extracted');
-    expect(vertexFetch).toHaveBeenCalledTimes(2);
+    // One question from sound to prescription, and every row waits for the doctor.
+    expect(vertexFetch).toHaveBeenCalledTimes(1);
+    expect(body.draft.review.every((r) => r.flags.includes('QUOTE_UNCHECKED'))).toBe(true);
   });
 
   it('sends a long visit to the model as one recording, with no database step open', async () => {

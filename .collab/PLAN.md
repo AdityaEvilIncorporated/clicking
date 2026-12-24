@@ -20,7 +20,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 
 ## Order from 2026-12-24 (owner: large work first, then small)
 1. **Now, before anything new:** the ten faults of the two-account test: T-129 (separate accounts, real doctors to choose), T-134 (vitals, PDF, patient link), T-135 (one menu, clean front desk). Then T-131 ("500mg"), T-124, T-064 with T-084 (backups before any real data), T-122's last part (the scribe in one step). T-057, T-113, T-123, T-127, T-128, T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
-2. **The scribe, for the first launch (D-052):** T-122's last part, T-125, T-138, T-136, T-095. Beside it, what the first two clinics need: T-126, T-116, T-121, T-059, then T-077.
+2. **The scribe, for the first launch (D-052):** T-122's last part, T-125, T-138, T-136, T-095. Beside it, what the first two clinics need: T-116, T-139 with T-121, T-059, then T-077 and the release.
 3. **Then:** T-133, T-087 with T-066, T-054, T-085, T-130.
 4. **Small, last:** T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 
@@ -46,7 +46,8 @@ At most four build threads at once.
 | T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
 | T-084 | Opus 5.6 | Audio cleanup proven when deployed | T-063 |
-| T-059 | Opus 5.6 | Web protection: headers, limits, bot checks | T-063 |
+| T-059 | Opus 5.6 | Web protection: headers, limits, origin check | T-063 |
+| T-139 | Opus 5.6 | The production release runs on the Mumbai server, with T-121's code | T-064, T-118 |
 | T-070 | Opus 5.6 | Admin access levels and audit | T-069 |
 | T-071 | Opus 5.6 | Content store for editable text | T-069 |
 | T-094 | Opus 5.6 | Each clinic's own price and features | T-070 |

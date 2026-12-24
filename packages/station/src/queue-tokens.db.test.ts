@@ -12,6 +12,7 @@ import {
   createStaticEntitlements,
   type DockVariables,
 } from '@clinic-os/dock-sdk/server';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { api as appointments } from '../../../docks/appointments/api';
@@ -76,7 +77,7 @@ const NO_CONSENT = {
   ambient_recording: false,
   whatsapp_rx: false,
   language: 'en',
-  notice_version: '2026-12-v1',
+  notice_version: CONSENT_NOTICE_VERSION,
 };
 
 function walkIn(c: TestClinic) {

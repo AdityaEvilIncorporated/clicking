@@ -32,7 +32,7 @@ import {
   latestDeliveries,
   type Delivery,
 } from '@clinic-os/station/messaging';
-import type { ObjectStorage } from '@clinic-os/station/storage';
+import { readSharedRxPdf, type ObjectStorage } from '@clinic-os/station/storage';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -1101,11 +1101,6 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         return fail(c, 401, 'PIN_REQUIRED', 'Valid 4-digit X-Rx-Pin header is required');
       }
 
-      const storage = c.get('storage');
-      if (!storage) {
-        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
-      }
-
       const resolved = await resolvePublicPatientDb(c, token);
       if (!resolved) {
         return fail(c, 404, 'TOKEN_NOT_FOUND', 'Prescription link not found');
@@ -1146,12 +1141,19 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         });
       }
 
-      const obj = await storage.get(row.pdf_storage_key);
-      if (!obj) {
+      // In the files bucket, or in the clinic's database, which nobody is signed in to here.
+      const stored = await c.get('storage')?.get(row.pdf_storage_key);
+      const encryptionKey = opts.getEnv?.(c)?.CLINIC_DB_ENCRYPTION_KEY;
+      const pdf =
+        stored?.body ??
+        (encryptionKey
+          ? await readSharedRxPdf(resolved.db, resolved.tokenHash, encryptionKey)
+          : null);
+      if (!pdf) {
         return fail(c, 404, 'PDF_NOT_FOUND', 'Stored prescription PDF not found');
       }
 
-      return new Response(new Uint8Array(obj.body), {
+      return new Response(new Uint8Array(pdf), {
         status: 200,
         headers: {
           'content-type': 'application/pdf',
