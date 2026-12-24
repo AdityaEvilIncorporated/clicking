@@ -19,7 +19,7 @@ export class StorageCryptoError extends Error {
   override readonly name = 'StorageCryptoError';
 }
 
-/** A derived, non-extractable AES-256-GCM key for object bodies. */
+/** A non-extractable AES-256-GCM key for object bodies. */
 export interface StorageKey {
   readonly kind: 'clinic-os/storage/v1';
   readonly aes: CryptoKey;
@@ -71,6 +71,18 @@ export async function deriveStorageKey(base64Key: string | undefined): Promise<S
     false,
     ['encrypt', 'decrypt'],
   );
+  return { kind: 'clinic-os/storage/v1', aes };
+}
+
+/**
+ * A random key for one recording (T-136). It is derived from nothing and can't be exported, so it
+ * exists only in this process's memory: when the process drops it, what it locked stays locked.
+ */
+export async function generateStorageKey(): Promise<StorageKey> {
+  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+    'encrypt',
+    'decrypt',
+  ]);
   return { kind: 'clinic-os/storage/v1', aes };
 }
 

@@ -12,7 +12,7 @@ import {
   createStaticEntitlements,
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
-import { createPostgresStorage } from '@clinic-os/station/storage';
+import { createPostgresStorage, decryptObject, deriveStorageKey } from '@clinic-os/station/storage';
 import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
@@ -156,6 +156,24 @@ describe('recording with files in Postgres and one connection', () => {
     expect(seen).toEqual([[0, 1]]);
     expect(await files(sid)).toEqual([]);
     expect(await session(sid)).toMatchObject({ finished: true, wipe_reason: 'extracted' });
+  });
+
+  it('T-136: what a disk keeps of a deleted recording does not open with the key on the server', async () => {
+    const sid = randomUUID();
+    await chunk(sid, 0);
+    // The bytes that Postgres also writes to its log and table file, where a DELETE leaves them.
+    const [left] = await s.patient`
+      SELECT key, content_type, ciphertext FROM storage_transient WHERE split_part(key, '/', 3) = ${sid}`;
+    expect((await discard(sid)).status).toBe(200);
+    const { key, content_type, ciphertext } = left as Record<string, never>;
+    const serverKey = await deriveStorageKey(DEV_CLINIC_DB_ENCRYPTION_KEY);
+    const inner = await decryptObject(serverKey, key, content_type, new Uint8Array(ciphertext));
+    // It opens the outer lock only. Inside is no bundle ("CSB1") and no WebM sound.
+    expect(Buffer.from(inner).includes('CSB1')).toBe(false);
+    expect(Buffer.from(inner).includes(Buffer.from(realPiece(0)).subarray(0, 16))).toBe(false);
+    await expect(decryptObject(serverKey, key, content_type, inner)).rejects.toThrow(
+      'failed authentication',
+    );
   });
 
   it('keepalive: leaves one alive marker', async () => {
