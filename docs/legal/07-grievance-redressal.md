@@ -2,7 +2,7 @@
 
 **DRAFT, not in force.** Publish this page only when a named person has agreed to the role.
 
-Soma is a brand of AnAtom (a sole proprietorship of [OWNER'S FULL LEGAL NAME]). AnAtom handles all complaints about it.
+Soma is a brand of AnAtom Labs ("AnAtom", a sole proprietorship of [OWNER'S FULL LEGAL NAME]). AnAtom handles all complaints about it.
 
 **Grievance Officer:** [NAME]
 **Email:** [EMAIL] · **Phone:** [PHONE], [HOURS] IST

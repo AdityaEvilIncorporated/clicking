@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before any paid contract.** Effective date: [EFFECTIVE DATE]
 
-Soma by AnAtom is a product. Soma is a brand, not a separate company. These terms are between AnAtom (a sole proprietorship of [OWNER'S FULL LEGAL NAME], [BUSINESS ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic. AnAtom signs contracts, sends bills and receives payments for Soma. A sole proprietorship is not legally separate from its owner, so the owner is the person legally bound by these terms. If AnAtom becomes a company or LLP, section 15 applies.
+Soma by AnAtom is a product. Soma is a brand, not a separate company. These terms are between AnAtom Labs (a sole proprietorship of [OWNER'S FULL LEGAL NAME], [BUSINESS ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("AnAtom" or "we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic. AnAtom signs contracts, sends bills and receives payments for Soma. A sole proprietorship is not legally separate from its owner, so the owner is the person legally bound by these terms. If AnAtom becomes a company or LLP, section 15 applies.
 
 ## 1. What Soma is
 

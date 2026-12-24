@@ -3,7 +3,7 @@
 **DRAFT, not in force. Lawyer review needed before signing with a real clinic.**
 
 **Clinic:** [CLINIC NAME, ADDRESS] · **Lead doctor:** [NAME, REGISTRATION NUMBER, COUNCIL]
-**Provider:** AnAtom, a sole proprietorship of [OWNER'S FULL LEGAL NAME], [ADDRESS], which provides Soma. Soma is a brand, not a separate company.
+**Provider:** AnAtom Labs ("AnAtom"), a sole proprietorship of [OWNER'S FULL LEGAL NAME], [ADDRESS], which provides Soma. Soma is a brand, not a separate company.
 **Pilot period:** [START DATE] to [END DATE] · **Fee:** [FREE OR AMOUNT]
 
 1. **Purpose.** The Clinic will try Soma in real outpatient visits and give feedback. It is early software and may have faults.

@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before any paid contract.** One form for each clinic. The price is private under section 14 of the Terms.
 
-**Provider:** AnAtom, a sole proprietorship of [OWNER'S FULL LEGAL NAME], [ADDRESS, GSTIN IF REGISTERED], for Soma
+**Provider:** AnAtom Labs ("AnAtom"), a sole proprietorship of [OWNER'S FULL LEGAL NAME], [ADDRESS, GSTIN IF REGISTERED], for Soma
 **Clinic:** [LEGAL NAME, ADDRESS, GSTIN IF ANY] · **Billing contact:** [NAME, EMAIL, PHONE]
 **Order number:** [NUMBER] · **Start date:** [DATE]
 

@@ -77,7 +77,7 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 
 ## Facts needed from the owner
 
-- [ ] The owner's full legal name, the enterprise name exactly as on the Udyam certificate, and the business address to print
+- [ ] Owner's full legal name and business address. The owner has given both, and they go only in the filled copies, not in this repository. The registered enterprise name is AnAtom Labs
 - [ ] GSTIN, if registered
 - [ ] Grievance officer: name, email, phone
 - [ ] Mailboxes on `anatomlabs.in`: support, privacy, billing, legal, security. The drafts suggest these addresses, but none exists yet

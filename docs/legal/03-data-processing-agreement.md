@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before real patients.**
 
-Between the clinic ("Clinic", the Data Fiduciary) and AnAtom, a sole proprietorship of [OWNER'S FULL LEGAL NAME], which provides Soma ("AnAtom", the Data Processor). It is part of the Terms of Service or the Pilot Agreement. It is the contract that section 8(2) of the Digital Personal Data Protection Act, 2023 requires. Until 13 May 2027 it also supports the Information Technology (Reasonable Security Practices) Rules, 2011.
+Between the clinic ("Clinic", the Data Fiduciary) and AnAtom Labs, a sole proprietorship of [OWNER'S FULL LEGAL NAME], which provides Soma ("AnAtom", the Data Processor). It is part of the Terms of Service or the Pilot Agreement. It is the contract that section 8(2) of the Digital Personal Data Protection Act, 2023 requires. Until 13 May 2027 it also supports the Information Technology (Reasonable Security Practices) Rules, 2011.
 
 ## 1. What is processed
 
