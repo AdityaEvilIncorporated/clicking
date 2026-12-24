@@ -1,7 +1,14 @@
 import { FilledButton, OnOff, Table, WordAction, type TableColumn } from '@clinic-os/ui';
 import { useState } from 'react';
-import { revokeClinicInvite, saveDoctorsFrontDesk, type ClinicMemberDto } from '../lib/clinic-api';
+import {
+  revokeClinicInvite,
+  saveDoctorsFrontDesk,
+  sendClinicInvite,
+  type ClinicInviteDto,
+  type ClinicMemberDto,
+} from '../lib/clinic-api';
 import { InviteForm, ROLE_OPTIONS } from './InviteForm';
+import { notSent } from './mailWords';
 import { SectionTitle } from './SectionTitle';
 import { StaffDialog, type StaffAction } from './StaffDialog';
 import type { Settings } from './useSettings';
@@ -13,8 +20,14 @@ interface Person {
   role: string;
   status: 'Active' | 'Inactive' | 'Invited';
   member?: ClinicMemberDto;
-  inviteId?: string;
+  invite?: ClinicInviteDto;
 }
+
+const day = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  day: 'numeric',
+  month: 'short',
+});
 
 const roleLabel = (role: string) => ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
 
@@ -29,6 +42,7 @@ export function TeamSection({
   const [inviting, setInviting] = useState(false);
   const [action, setAction] = useState<StaffAction | null>(null);
   const [opened, setOpened] = useState(0);
+  const [sending, setSending] = useState(false);
   const [savingDesk, setSavingDesk] = useState(false);
 
   const activeOwners = members.filter((m) => m.active && m.role === 'owner').length;
@@ -48,6 +62,21 @@ export function TeamSection({
       notify('Invitation revoked');
     } catch (err) {
       settings.setError(err instanceof Error ? err.message : 'Could not revoke invitation');
+    }
+  };
+
+  const sendAgain = async ({ id, email }: ClinicInviteDto) => {
+    settings.setError(null);
+    setSending(true);
+    try {
+      const problem = notSent(await sendClinicInvite(id), email);
+      if (problem) settings.setError(problem);
+      else notify(`An email was sent to ${email}.`);
+      await settings.reload();
+    } catch (err) {
+      settings.setError(err instanceof Error ? err.message : 'The email was not sent. Try again.');
+    } finally {
+      setSending(false);
     }
   };
 
@@ -82,7 +111,7 @@ export function TeamSection({
       email: i.email,
       role: i.role,
       status: 'Invited',
-      inviteId: i.id,
+      invite: i,
     })),
   ];
 
@@ -98,22 +127,39 @@ export function TeamSection({
       id: 'status',
       header: 'Status',
       cell: (p) =>
-        p.status === 'Invited' ? <span className="text-soma-amber">Invited</span> : p.status,
+        p.invite ? (
+          <span className="text-soma-amber">
+            {p.invite.emailed_at
+              ? `Invited, emailed ${day.format(new Date(p.invite.emailed_at))}`
+              : 'Invited, email not sent'}
+          </span>
+        ) : (
+          p.status
+        ),
     },
     {
       id: 'actions',
       header: 'Actions',
       numeric: true,
-      cell: ({ member, inviteId, name }) => {
+      cell: ({ member, invite, name }) => {
         if (!canEdit) return null;
-        if (inviteId) {
+        if (invite) {
           return (
-            <WordAction
-              aria-label={`Revoke invite for ${name}`}
-              onClick={() => void revoke(inviteId)}
-            >
-              Revoke
-            </WordAction>
+            <span className="inline-flex flex-wrap justify-end gap-x-5">
+              <WordAction
+                aria-label={`Send the invitation to ${name} again`}
+                disabled={sending}
+                onClick={() => void sendAgain(invite)}
+              >
+                Send again
+              </WordAction>
+              <WordAction
+                aria-label={`Revoke invite for ${name}`}
+                onClick={() => void revoke(invite.id)}
+              >
+                Revoke
+              </WordAction>
+            </span>
           );
         }
         if (!member || !member.active || isLastOwner(member)) return null;

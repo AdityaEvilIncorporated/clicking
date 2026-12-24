@@ -357,6 +357,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         (await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
       if (kept && storage?.kind === 'gcs') kept.storage = storage;
       c.set('storage', storage);
+      const emailProvider = async (): Promise<EmailOtpProvider> =>
+        (
+          await registry.resolveEmailOtpProvider(integrationEnv, snapshot, {
+            ...(inbox ? { testInbox: inbox } : {}),
+            ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+          })
+        ).provider;
+      c.set('emailProvider', emailProvider);
       const authUrl = authUrlOf(opts, c.env).AUTH_DATABASE_URL;
       if (!cfg || !authUrl) return next();
       if (kept?.auth) {
@@ -376,11 +384,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           opts.rateLimit?.enabled === undefined ? cfg.appEnv === 'test' : !opts.rateLimit.enabled;
         let emailOtpProvider: EmailOtpProvider;
         try {
-          const resolvedEmail = await registry.resolveEmailOtpProvider(integrationEnv, snapshot, {
-            ...(inbox ? { testInbox: inbox } : {}),
-            ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
-          });
-          emailOtpProvider = resolvedEmail.provider;
+          emailOtpProvider = await emailProvider();
         } catch {
           emailOtpProvider = inbox
             ? new TestEmailOtpProvider(inbox)

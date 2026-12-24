@@ -15,7 +15,13 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
-import { AskedConsentSchema, type Allergy } from '@clinic-os/schemas';
+import {
+  AskedConsentSchema,
+  mergeVitals,
+  readVitals,
+  type Allergy,
+  type Vitals,
+} from '@clinic-os/schemas';
 import {
   createSseResponse,
   notifyClinic,
@@ -71,7 +77,7 @@ interface QueueRow {
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
-  vitals: Record<string, unknown>;
+  vitals: Vitals;
   created_at: string;
   patient_name: string;
   patient_age_years: number | null;
@@ -161,6 +167,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                     e.created_at ASC
            LIMIT 100
         `);
+        for (const row of queueRows) row.vitals = readVitals(row.vitals).vitals;
         const docks = await moneyDocks(c, tx);
         if (docks.length > 0) {
           const ids = queueRows.map((row) => row.encounter_id);
@@ -221,12 +228,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
         // The screen saves the version of the words it shows, never one that the server names: a page
         // left open over an update would otherwise report the new version for the old words (T-138).
-        const { consent_notice_version: _, ...shownSettings } = await clinicSettings(
-          tx,
-          ctx.clinicId,
-          manifest.id,
-          settings,
-        );
+        const shownSettings = {
+          ...(await clinicSettings(tx, ctx.clinicId, manifest.id, settings)),
+          consent_notice_version: undefined,
+        };
 
         return {
           // false: a doctor who only calls patients in. The screen then offers nothing else.
@@ -429,7 +434,14 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             `);
           }
 
-          const vitals = input.vitals ?? {};
+          const vitals = mergeVitals({}, input.vitals ?? {});
+          // The dose checks use the patient's weight, so it must be the one measured now (T-134).
+          if (input.vitals?.weight_kg != null) {
+            await tx.execute(sql`
+              UPDATE patients SET weight_kg = ${input.vitals.weight_kg}
+               WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+            `);
+          }
           const doctorId = input.doctor_id ?? null;
 
           // The database gives the token and the place in the queue (patient migration 0019).

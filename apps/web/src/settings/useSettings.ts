@@ -184,6 +184,13 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     }
   };
 
+  /** After the signed-in person changed their own name. */
+  const renamedMe = (name: string) => {
+    setMe((m) => (m ? { ...m, name } : m));
+    set('doctorName', name);
+    setMembers((all) => all.map((m) => (m.user_id === me?.id ? { ...m, full_name: name } : m)));
+  };
+
   const uploadSignature = async (file: File) => {
     setError(null);
     setUploading(true);
@@ -231,6 +238,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     doctorsFrontDesk,
     setDoctorsFrontDesk,
     me,
+    renamedMe,
     loading,
     loadError,
     retry: () => void load(),

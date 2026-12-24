@@ -96,6 +96,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/reception-queue/print-tray/:prescriptionId/printed': EVERYONE,
   'POST /api/d/reception-queue/print-tray/:prescriptionId/whatsapp': EVERYONE,
   'POST /api/rx/:prescriptionId/share': EVERYONE,
+  'POST /api/rx/:prescriptionId/pdf': PRESCRIBER,
   // Reading and clinical facts
   'POST /api/patients/search': EVERYONE,
   'POST /api/d/reception-queue/patients/search': EVERYONE,
@@ -156,7 +157,9 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/settings/logo': OWNER,
   'DELETE /api/settings/logo': OWNER,
   'POST /api/settings/signature': PRESCRIBER,
+  'PUT /api/settings/my-name': EVERYONE,
   'POST /api/settings/staff/invite': OWNER,
+  'POST /api/settings/staff/invites/:id/send': OWNER,
   'DELETE /api/settings/staff/invites/:id': OWNER,
   'PATCH /api/settings/staff/members/:id': OWNER,
   'PUT /api/settings/staff/members/:id/doctor': OWNER,
@@ -205,15 +208,19 @@ async function signIn(email: string): Promise<string> {
 }
 
 async function call(cookie: string, method: string, path: string, body?: unknown) {
-  const res = await app.request(path, {
-    method,
-    headers: {
-      origin: ORIGIN,
-      cookie,
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+  const res = await app.request(
+    path,
+    {
+      method,
+      headers: {
+        origin: ORIGIN,
+        cookie,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+    { PUBLIC_ORIGIN: 'https://public.clinicos.test' },
+  );
   const text = await res.text();
   const json = res.headers.get('content-type')?.includes('json') && text;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
@@ -413,6 +420,12 @@ describe('a doctor with the switch off', () => {
     await s.patient`DELETE FROM dk_reception_queue_print_tray WHERE prescription_id = ${rx}`;
     expect([await tray(other), await tray(cookies.doctor)]).toEqual([[], [rx]]);
     expect([await maySend(other), await maySend(cookies.doctor)]).toEqual([false, true]);
+    // Saving the PDF follows the same rule, and the front desk can't save one (T-134).
+    const store = `/api/rx/${rx}/pdf`;
+    const refusedPdf = await call(other, 'POST', store, pdf);
+    expect([refusedPdf.status, refusedPdf.body.code]).toEqual([403, 'front_desk_only']);
+    expect((await as('receptionist', 'POST', store, pdf)).status).toBe(403);
+    expect((await as('doctor', 'POST', store, pdf)).status).toBeLessThan(300);
     for (const [path, body] of routes) {
       const refused = await call(other, 'POST', path, body);
       expect(refused.status).toBe(403);

@@ -1,4 +1,4 @@
-import type { Duration, Frequency, Language, RxDraft, Sex } from '@clinic-os/schemas';
+import type { Duration, Frequency, Language, RxDraft, Sex, Vitals } from '@clinic-os/schemas';
 import type { ResolvedPdfMargins, RxPdfInput, RxPdfLetterhead } from './types';
 
 export const MM_TO_PT = 72 / 25.4;
@@ -208,6 +208,23 @@ export function formatFollowUp(followUp: RxDraft['follow_up'], language: Languag
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+/** "BP 130/85 · 100.2°F · 72 kg": only what was measured, or an empty text. */
+export function formatVitals(v: Vitals | undefined, language: Language): string {
+  if (!v) return '';
+  const hi = language === 'hi';
+  const parts: string[] = [];
+  if (v.bp_systolic != null && v.bp_diastolic != null) {
+    parts.push(`${hi ? 'बीपी' : 'BP'} ${v.bp_systolic}/${v.bp_diastolic}`);
+  }
+  if (v.temperature_f != null) parts.push(`${v.temperature_f}°F`);
+  if (v.weight_kg != null) parts.push(`${v.weight_kg} ${hi ? 'किलो' : 'kg'}`);
+  if (v.height_cm != null) parts.push(`${v.height_cm} ${hi ? 'सेमी' : 'cm'}`);
+  if (v.pulse_bpm != null) parts.push(`${hi ? 'नाड़ी' : 'Pulse'} ${v.pulse_bpm}`);
+  if (v.spo2_pct != null) parts.push(`SpO2 ${v.spo2_pct}%`);
+  if (v.rbs_mg_dl != null) parts.push(`${hi ? 'शुगर' : 'Sugar'} ${v.rbs_mg_dl} mg/dL`);
+  return parts.join(' · ');
+}
+
 export interface RxPdfLabels {
   patient: string;
   date: string;
@@ -292,6 +309,9 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
 
   const dateText = formatRxDate(input.issuedAt, input.language);
   if (dateText) lines.push(`${labels.date}: ${dateText}`);
+
+  const vitalsText = formatVitals(input.patient.vitals, input.language);
+  if (vitalsText) lines.push(vitalsText);
 
   if (input.rx.chief_complaints.length > 0) {
     lines.push(`${labels.complaints}: ${input.rx.chief_complaints.map((c) => c.text).join(', ')}`);

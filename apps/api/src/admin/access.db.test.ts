@@ -449,6 +449,14 @@ const ROUTES: Record<string, RouteCase> = {
       },
     }),
   },
+  'POST /api/admin/clinics/:id/invites/:inviteId/send': {
+    levels: SUPER,
+    change: async () => {
+      const invite = await clinicInvite();
+      await s.control`DELETE FROM clinic_invite_emails WHERE clinic_id = ${w.a.clinicId}`;
+      return { path: `/api/admin/clinics/${w.a.clinicId}/invites/${invite}/send` };
+    },
+  },
   'DELETE /api/admin/clinics/:id/invites/:inviteId': {
     levels: SUPER,
     change: async () => {
@@ -1308,6 +1316,51 @@ describe('clinic setup from the admin', () => {
     const removed = await boss.browser.call('DELETE', path);
     expect([removed.status, removed.body.code]).toEqual([409, 'LAST_OWNER']);
     expect((await boss.browser.call('PATCH', path, { role: 'nurse' })).status).toBe(409);
+  });
+
+  it('emails the owner of a new clinic, and someone who has an account', async () => {
+    inbox.mails.length = 0;
+    const email = `t126-owner-${randomUUID()}@example.test`;
+    await makeClinic(email);
+    expect(inbox.mails).toHaveLength(1);
+    expect(inbox.mails[0]).toMatchObject({
+      to: email,
+      subject: 'You are invited to Test Setup Clinic on Soma by AnAtom',
+    });
+    expect(inbox.mails[0]?.text).toContain('Test Person from AnAtom invited you');
+
+    // They signed in before anyone named them: the admin's name is used, once.
+    const person = await makePerson(null);
+    await s.control`UPDATE users SET full_name = 'New user' WHERE id = ${person.id}`;
+    const add = (full_name: string) =>
+      boss.browser.call('POST', `/api/admin/clinics/${w.a.clinicId}/staff`, {
+        email: person.browser.email,
+        full_name,
+        role: 'nurse',
+      });
+    expect((await add('Test Named')).body).toMatchObject({ outcome: 'member', mail: 'sent' });
+    expect(inbox.mails[1]?.text).toContain('Hello Test Named,');
+    expect((await add('Test Other Name')).body).toMatchObject({ mail: 'wait' });
+    const [user] = await s.control`SELECT full_name FROM users WHERE id = ${person.id}`;
+    expect(user?.full_name).toBe('Test Named');
+  });
+
+  it('removing someone signs them out, unless they work at another clinic', async () => {
+    const remove = async (person: Person) => {
+      const [m] = await s.control<{ id: string }[]>`SELECT id FROM clinic_memberships
+        WHERE clinic_id = ${w.a.clinicId} AND user_id = ${person.id}`;
+      const path = `/api/admin/clinics/${w.a.clinicId}/staff/${(m as { id: string }).id}`;
+      expect((await boss.browser.call('DELETE', path)).status).toBe(200);
+    };
+    const [one, two] = [await signedIn(null), await signedIn(null)];
+    await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role) VALUES
+      (${w.a.clinicId}, ${one.id}, 'nurse'), (${w.a.clinicId}, ${two.id}, 'nurse'),
+      (${w.b.clinicId}, ${two.id}, 'nurse')`;
+    await remove(one);
+    await remove(two);
+    expect(await sessionsOf(one.id)).toBe(0);
+    expect((await one.browser.call('GET', '/api/me')).status).toBe(401);
+    expect(await sessionsOf(two.id)).toBeGreaterThan(0);
   });
 
   it('keeps the address for the clinic and lets only the logo upload set the logo', async () => {

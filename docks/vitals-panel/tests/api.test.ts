@@ -137,13 +137,12 @@ describe('vitals-panel schemas and helpers', () => {
       ),
     ).toEqual({
       note_legacy: 'ok',
-      bp: '120/80',
-      bp_sys: 120,
-      bp_dia: 80,
-      temp_f: 98.6,
+      bp_systolic: 120,
+      bp_diastolic: 80,
+      temperature_f: 98.6,
       weight_kg: 18.5,
-      pulse: 92,
-      spo2: 99,
+      pulse_bpm: 92,
+      spo2_pct: 99,
       height_cm: 108,
     });
 

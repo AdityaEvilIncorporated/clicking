@@ -96,7 +96,7 @@ function makeWorkspace(opts: { structuredRx: typeof MANUAL_WORKING_RX | typeof E
       id: ENCOUNTER_ID,
       token_number: 7,
       status: 'in_consult',
-      vitals: { bp: '132/84', temp_f: 99.1, weight_kg: 68 },
+      vitals: { bp_systolic: 132, bp_diastolic: 84, temperature_f: 99.1, weight_kg: 68 },
       created_at: '2026-12-20T09:00:00.000Z',
     },
     patient: {

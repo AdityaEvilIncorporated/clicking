@@ -93,6 +93,9 @@ export interface AdminDealInput extends Omit<
 
 export type ClinicRole = 'owner' | 'doctor' | 'receptionist' | 'nurse';
 
+/** What happened to the invitation email. Only `sent` means that it was sent. */
+export type InviteMail = 'sent' | 'failed' | 'not_set_up' | 'wait' | 'limit';
+
 export interface ClinicInvite {
   id: string;
   email: string;
@@ -100,6 +103,8 @@ export interface ClinicInvite {
   role: ClinicRole;
   status: 'pending' | 'accepted' | 'revoked';
   created_at: string;
+  /** null = the invitation email was never sent. */
+  emailed_at: string | null;
 }
 
 export interface DoctorDetails {
@@ -171,7 +176,14 @@ export function onboardAdminClinic(input: {
   owner_name?: string;
   plan_id?: string;
   starting_docks?: string[];
-}): Promise<{ ok: true; clinic: { id: string; name: string }; enabled_docks: string[] }> {
+}): Promise<{
+  ok: true;
+  clinic: { id: string; name: string };
+  enabled_docks: string[];
+  /** null = the owner had an account and is in the clinic already. */
+  invite_id: string | null;
+  mail: InviteMail;
+}> {
   return requestJson('/api/admin/clinics', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -250,10 +262,20 @@ export function inviteClinicStaff(
     role: ClinicRole;
     doctor_profile: DoctorDetails | null;
   },
-): Promise<{ ok: true; outcome: 'member' | 'invited' }> {
+): Promise<{ ok: true; outcome: 'member' | 'invited'; mail: InviteMail }> {
   return requestJson(clinicPath(clinicId, '/staff'), {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+/** Sends the invitation email again. */
+export function sendClinicInvite(
+  clinicId: string,
+  inviteId: string,
+): Promise<{ ok: true; mail: InviteMail }> {
+  return requestJson(clinicPath(clinicId, `/invites/${encodeURIComponent(inviteId)}/send`), {
+    method: 'POST',
   });
 }
 

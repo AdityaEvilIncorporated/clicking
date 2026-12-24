@@ -1,10 +1,11 @@
 // Rx PDF share-token & public C2 PIN-gate API routes (T-024).
 // - Authenticated clinic endpoints store the client-generated A4/A5 PDF under a non-PII storage
-//   key (`clinics/<clinicId>/rx/<prescriptionId>/v<version>.pdf`), create an opaque share token
+//   key (`clinics/<clinicId>/rx/<prescriptionId>/v<version>.pdf`): the owner or a doctor, once per
+//   version, never replaced (T-134). Sharing uses that PDF and creates an opaque share token
 //   (only SHA-256 hash stored in DB), and return a strictly neutral `wa.me` share link (zero PHI).
 // - Public C2 endpoints (`/api/public/rx/:token/*`) require zero clinic session, expose zero PHI
 //   before PIN verification, enforce 30-day token expiry and 5-attempt / 15-min brute-force lock.
-import { withClinic, type Db } from '@clinic-os/db/client';
+import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -31,7 +32,8 @@ import {
   latestDeliveries,
   type Delivery,
 } from '@clinic-os/station/messaging';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import type { ObjectStorage } from '@clinic-os/station/storage';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { IntegrationRouteVariables } from './admin/integrations-shared';
@@ -42,6 +44,8 @@ type Variables = SettingsRouteVariables & IntegrationRouteVariables;
 type C = Context<{ Variables: Variables }>;
 
 const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+/** Who may approve, and so who may store the PDF of what was approved. */
+const PRESCRIBE_ROLES = ['owner', 'doctor'] as const;
 
 export const MAX_PDF_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_PIN_ATTEMPTS = 5;
@@ -52,17 +56,12 @@ const PBKDF2_ITERATIONS = 60_000;
 const PBKDF2_PREFIX = 'pbkdf2_sha256';
 
 const PinSchema = z.string().regex(/^\d{4}$/, 'PIN must be exactly 4 digits');
-const HttpUrlSchema = z.url().refine((u) => {
-  const protocol = new URL(u).protocol;
-  return protocol === 'http:' || protocol === 'https:';
-}, 'Origin must use http or https');
-
 const ShareJsonSchema = z.strictObject({
-  pdfBase64: z.string().min(8, 'PDF data is required'),
+  /** Needed only from the owner or a doctor, and only when the PDF is not stored yet. */
+  pdfBase64: z.string().min(8, 'PDF data is required').optional(),
   language: LanguageSchema.optional().default('en'),
   pin: PinSchema.optional(),
   expiresInDays: z.number().int().min(1).max(90).optional().default(DEFAULT_SHARE_EXPIRY_DAYS),
-  publicOrigin: HttpUrlSchema.optional(),
   /** Also send the link by itself, when the clinic has that on (T-053). */
   send: z.boolean().optional().default(false),
 });
@@ -73,6 +72,10 @@ const VerifyPinSchema = z.strictObject({
 
 const TOKEN_CLINIC_RE = /^([0-9a-f]{32})\.[A-Za-z0-9_-]{24,80}$/i;
 const RAW_TOKEN_RE = /^[A-Za-z0-9._-]{24,128}$/;
+
+const StorePdfSchema = z.strictObject({
+  pdfBase64: z.string().min(8, 'PDF data is required'),
+});
 
 class DbNotConfiguredError extends Error {}
 
@@ -367,6 +370,106 @@ async function tryPin(
   };
 }
 
+/**
+ * The public site's origin, where patients open their link. It is another address than the staff
+ * app's, so the Worker is told it. Plain http only on this machine.
+ */
+export function publicSiteOrigin(raw: string | undefined): string | null {
+  const url = URL.parse(raw?.trim() ?? '');
+  if (!url) return null;
+  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  return url.protocol === 'https:' || (local && url.protocol === 'http:') ? url.origin : null;
+}
+
+/** Non-PII object key (AGENTS A1.3). Every version is its own prescription row. */
+const pdfKeyOf = (clinicId: string, rx: { id: string; version: number }) =>
+  `clinics/${clinicId}/rx/${rx.id}/v${rx.version}.pdf`;
+
+const PDF_BUSY = 'The PDF is being saved. Try again in a minute.';
+
+function pdfProblem(
+  bytes: Uint8Array | null,
+): { status: 400 | 413; code: string; error: string } | null {
+  if (!bytes || bytes.byteLength === 0) {
+    return { status: 400, code: 'INVALID_PDF', error: 'PDF payload is empty or invalid base64' };
+  }
+  if (bytes.byteLength > MAX_PDF_BYTES) {
+    const error = 'Prescription PDF must be 2 MB or smaller';
+    return { status: 413, code: 'FILE_TOO_LARGE', error };
+  }
+  if (!isPdfBytes(bytes)) {
+    const error = 'Uploaded bytes are not a valid PDF document';
+    return { status: 400, code: 'INVALID_PDF', error };
+  }
+  return null;
+}
+
+/**
+ * Stores the PDF of an approved version unless it has one: what is stored is never replaced.
+ *
+ * Storage has no "only if missing", and the API has one database connection per request, so it can't
+ * hold a lock while it writes the file. The audit log keeps the turn instead: whoever writes
+ * `rx.pdf_saving` first writes the file, and anyone else is told to wait. A turn ends with
+ * `rx.pdf_saved` or `rx.pdf_failed`, or after a minute if the request died.
+ */
+async function storePdf(
+  dbs: ReturnType<typeof needDbs>,
+  storage: ObjectStorage,
+  ctx: { userId: string; clinicId: string },
+  rx: { id: string; version: number },
+  bytes: Uint8Array | null,
+): Promise<'saved' | 'already' | 'busy' | 'missing'> {
+  const key = pdfKeyOf(ctx.clinicId, rx);
+  if (await storage.head(key)) return 'already';
+  if (!bytes) return 'missing';
+
+  const note = (tx: Tx, action: string) =>
+    tx.insert(auditLogs).values({
+      clinic_id: ctx.clinicId,
+      actor_user_id: ctx.userId,
+      action,
+      entity_type: 'prescription',
+      entity_id: rx.id,
+      metadata: { version: rx.version },
+      // Not now(): that is when the transaction began, before it waited for its turn.
+      occurred_at: sql`clock_timestamp()`,
+    });
+  const inClinic = <T>(fn: (tx: Tx) => Promise<T>) => dbs.clinicDb.withClinic(ctx, fn);
+
+  const myTurn = await inClinic(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`rx-pdf:${rx.id}`}, 0))`);
+    const [last] = await tx
+      .select({
+        action: auditLogs.action,
+        fresh: sql<boolean>`${auditLogs.occurred_at} > clock_timestamp() - interval '1 minute'`,
+      })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.clinic_id, ctx.clinicId),
+          eq(auditLogs.entity_id, rx.id),
+          inArray(auditLogs.action, ['rx.pdf_saving', 'rx.pdf_saved', 'rx.pdf_failed']),
+        ),
+      )
+      .orderBy(desc(auditLogs.occurred_at))
+      .limit(1);
+    if (last?.action === 'rx.pdf_saving' && last.fresh) return false;
+    await note(tx, 'rx.pdf_saving');
+    return true;
+  });
+  if (!myTurn) return 'busy';
+  try {
+    // Someone may have finished between the first look and this turn.
+    const there = await storage.head(key);
+    if (!there) await storage.put(key, bytes, { contentType: 'application/pdf' });
+    await inClinic((tx) => note(tx, 'rx.pdf_saved'));
+    return there ? 'already' : 'saved';
+  } catch (err) {
+    await inClinic((tx) => note(tx, 'rx.pdf_failed')).catch(() => undefined);
+    throw err;
+  }
+}
+
 /** The details saved at approval; for older prescriptions, the approver's own current details. */
 async function approverOf(
   dbs: ReturnType<typeof needDbs>,
@@ -482,6 +585,17 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
       if (!(await maySendPrescription(ctx, prescriptionId, inClinic))) {
         return fail(c, 403, FRONT_DESK_ONLY, 'You can send your own patients’ prescriptions only');
       }
+      const publicSite = publicSiteOrigin(
+        (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
+      );
+      if (!publicSite) {
+        return fail(
+          c,
+          503,
+          'PUBLIC_SITE_NOT_SET',
+          'Links can’t be sent yet, because the patient website’s address is not set up.',
+        );
+      }
 
       // Web addresses end up in logs and browser history, so a PIN never travels in one.
       if (c.req.query('pin') !== undefined) {
@@ -495,20 +609,20 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
 
       const contentType = (c.req.header('content-type') ?? '').toLowerCase();
       let pdfBytes: Uint8Array<ArrayBuffer> | null = null;
+      let sentPdf = true;
       let language: 'en' | 'hi' = 'en';
       let explicitPin: string | undefined;
       let expiresInDays = DEFAULT_SHARE_EXPIRY_DAYS;
-      let publicOrigin: string | undefined;
       let sendNow = false;
 
       if (contentType.includes('application/json')) {
         const raw: unknown = await c.req.json().catch(() => ({}));
         const parsed = ShareJsonSchema.parse(raw);
-        pdfBytes = decodeBase64Bytes(parsed.pdfBase64);
+        pdfBytes = parsed.pdfBase64 === undefined ? null : decodeBase64Bytes(parsed.pdfBase64);
+        sentPdf = parsed.pdfBase64 !== undefined;
         language = parsed.language;
         explicitPin = parsed.pin;
         expiresInDays = parsed.expiresInDays;
-        publicOrigin = parsed.publicOrigin;
         sendNow = parsed.send;
       } else if (contentType.includes('multipart/form-data')) {
         const body = await c.req.parseBody();
@@ -525,9 +639,6 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         }
         if (typeof body['expiresInDays'] === 'string' && body['expiresInDays'].length > 0) {
           expiresInDays = z.coerce.number().int().min(1).max(90).parse(body['expiresInDays']);
-        }
-        if (typeof body['publicOrigin'] === 'string' && body['publicOrigin'].length > 0) {
-          publicOrigin = HttpUrlSchema.parse(body['publicOrigin']);
         }
       } else if (contentType.includes('application/pdf')) {
         pdfBytes = toOwnedBytes(new Uint8Array(await c.req.arrayBuffer()));
@@ -546,14 +657,9 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         );
       }
 
-      if (!pdfBytes || pdfBytes.byteLength === 0) {
-        return fail(c, 400, 'INVALID_PDF', 'PDF payload is empty or invalid base64');
-      }
-      if (pdfBytes.byteLength > MAX_PDF_BYTES) {
-        return fail(c, 413, 'FILE_TOO_LARGE', 'Prescription PDF must be 2 MB or smaller');
-      }
-      if (!isPdfBytes(pdfBytes)) {
-        return fail(c, 400, 'INVALID_PDF', 'Uploaded bytes are not a valid PDF document');
+      if (sentPdf) {
+        const problem = pdfProblem(pdfBytes);
+        if (problem) return fail(c, problem.status, problem.code, problem.error);
       }
 
       // Fetch prescription + patient under clinic RLS.
@@ -621,9 +727,20 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         ? '4-digit PIN issued by clinic'
         : 'Last 4 digits of registered phone';
 
-      // Non-PII object key (AGENTS A1.3).
-      const pdfStorageKey = `clinics/${ctx.clinicId}/rx/${rx.id}/v${rx.version}.pdf`;
-      await storage.put(pdfStorageKey, pdfBytes, { contentType: 'application/pdf' });
+      // The patient gets the PDF that was stored for this version. One sent now counts only when
+      // nothing is stored yet, and only from someone who may approve.
+      const mayStore = (PRESCRIBE_ROLES as readonly string[]).includes(ctx.role);
+      const stored = await storePdf(dbs, storage, ctx, rx, mayStore && sentPdf ? pdfBytes : null);
+      if (stored === 'busy') return fail(c, 409, 'PDF_BUSY', PDF_BUSY);
+      if (stored === 'missing') {
+        return fail(
+          c,
+          409,
+          'PDF_NOT_FOUND',
+          'This prescription has no saved PDF yet. The doctor can save it in the consultation.',
+        );
+      }
+      const pdfStorageKey = pdfKeyOf(ctx.clinicId, rx);
 
       const token = generateShareToken(ctx.clinicId);
       const tokenHash = await hashShareToken(token);
@@ -661,8 +778,7 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
       });
 
       const sharePath = `/p/rx/${token}`;
-      const baseOrigin = publicOrigin ?? new URL(c.req.url).origin;
-      const shareUrl = `${baseOrigin.replace(/\/+$/, '')}${sharePath}`;
+      const shareUrl = `${publicSite}${sharePath}`;
       const whatsappUrl = buildWhatsAppShareUrl(rx.patient_phone, shareUrl, controlMeta.clinicName);
       // A failure here must not take the link away: staff can still send it by hand.
       const delivery = sendNow
@@ -686,6 +802,63 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
           ...(sendNow ? { delivery } : {}),
         },
         201,
+      );
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 1a. The owner or a doctor stores the approved version's PDF. No link is made (T-134). ──
+  r.post('/api/rx/:prescriptionId/pdf', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...PRESCRIBE_ROLES]);
+      const id = z.uuid().safeParse(c.req.param('prescriptionId'));
+      if (!id.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid prescription id');
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'File storage is not set up');
+      }
+      const dbs = needDbs(c);
+      const inClinic: ClinicRead = (fn) => dbs.clinicDb.withClinic(ctx, fn);
+      if (!(await maySendPrescription(ctx, id.data, inClinic))) {
+        return fail(
+          c,
+          403,
+          FRONT_DESK_ONLY,
+          'You can save the PDF of your own patients’ prescriptions only',
+        );
+      }
+      const bytes = decodeBase64Bytes(
+        StorePdfSchema.parse(await c.req.json().catch(() => ({}))).pdfBase64,
+      );
+      const problem = pdfProblem(bytes);
+      if (problem) return fail(c, problem.status, problem.code, problem.error);
+
+      const [rx] = await dbs.clinicDb.withClinic(ctx, (tx) =>
+        tx
+          .select({
+            id: prescriptions.id,
+            version: prescriptions.version,
+            status: prescriptions.status,
+          })
+          .from(prescriptions)
+          .where(and(eq(prescriptions.id, id.data), eq(prescriptions.clinic_id, ctx.clinicId)))
+          .limit(1),
+      );
+      if (!rx) return fail(c, 404, 'NOT_FOUND', 'Prescription not found');
+      if (rx.status !== 'approved') {
+        return fail(
+          c,
+          400,
+          'PRESCRIPTION_NOT_APPROVED',
+          'Only an approved prescription’s PDF can be saved',
+        );
+      }
+      const stored = await storePdf(dbs, storage, ctx, rx, bytes);
+      if (stored === 'busy') return fail(c, 409, 'PDF_BUSY', PDF_BUSY);
+      return c.json(
+        { ok: true, already_stored: stored === 'already' },
+        stored === 'saved' ? 201 : 200,
       );
     } catch (err) {
       return handleError(c, err);
@@ -743,9 +916,7 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
           .limit(1);
         return {
           version: rx.version,
-          key:
-            latestShare?.pdf_storage_key ??
-            `clinics/${ctx.clinicId}/rx/${rx.id}/v${rx.version}.pdf`,
+          key: latestShare?.pdf_storage_key ?? pdfKeyOf(ctx.clinicId, rx),
         };
       });
 

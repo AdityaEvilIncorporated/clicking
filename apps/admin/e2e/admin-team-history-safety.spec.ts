@@ -43,6 +43,7 @@ const DETAIL = {
       role: 'receptionist',
       status: 'pending',
       created_at: '2026-12-21T00:00:00Z',
+      emailed_at: null,
     },
   ],
   requests: [],
@@ -106,7 +107,15 @@ async function stand(page: Page) {
     if (request.method() !== 'GET') {
       const raw = request.postData();
       sent.push({ method: request.method(), path, body: raw ? JSON.parse(raw) : null });
-      return route.fulfill({ status: 200, json: { ok: true, outcome: 'invited' } });
+      const reply = {
+        ok: true,
+        outcome: 'invited',
+        mail: path.endsWith('/send') ? 'sent' : 'failed',
+        clinic: { id: CLINIC, name: 'Test Clinic Alpha' },
+        enabled_docks: [],
+        invite_id: 'i2',
+      };
+      return route.fulfill({ status: 200, json: reply });
     }
     const reply = REPLIES[path];
     if (reply) return route.fulfill({ status: 200, json: reply });
@@ -153,17 +162,18 @@ test('a clinic’s details and staff can be changed by clicking', async ({ page 
   await expect(page.getByText('Clinic details saved')).toBeVisible();
 
   await page.getByRole('tab', { name: 'Team' }).click();
-  await expect(page.getByRole('link', { name: 'Send again to desk@example.test' })).toHaveAttribute(
-    'href',
-    /^mailto:desk@example\.test\?subject=/,
-  );
+  await expect(page.getByText('Not accepted yet, email not sent')).toBeVisible();
+  await page.getByRole('button', { name: 'Send again to desk@example.test' }).click();
+  await expect(page.getByText('An email was sent to desk@example.test.')).toBeVisible();
   await page.getByRole('button', { name: 'Invite someone' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Their name').fill('Test Nurse');
   await dialog.getByLabel('Their email').fill('nurse@example.test');
   await dialog.getByLabel('Role').selectOption('nurse');
   await dialog.getByRole('button', { name: 'Invite' }).click();
-  await expect(page.getByText(/nurse@example\.test is invited/)).toBeVisible();
+  await expect(
+    page.getByText('nurse@example.test is invited. The email to nurse@example.test was not sent.'),
+  ).toBeVisible();
 
   await page.getByRole('button', { name: 'Remove Test Owner' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
@@ -171,6 +181,7 @@ test('a clinic’s details and staff can be changed by clicking', async ({ page 
 
   expect(sent.map((s) => `${s.method} ${s.path}`)).toEqual([
     `PATCH /api/admin/clinics/${CLINIC}`,
+    `POST /api/admin/clinics/${CLINIC}/invites/i1/send`,
     `POST /api/admin/clinics/${CLINIC}/staff`,
     `DELETE /api/admin/clinics/${CLINIC}/staff/m1`,
   ]);
@@ -179,4 +190,25 @@ test('a clinic’s details and staff can be changed by clicking', async ({ page 
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await fits(page), 'the clinic page scrolls sideways').toBe(true);
   await page.screenshot({ path: test.info().outputPath('phone-clinic-team.png'), fullPage: true });
+});
+
+test('a new clinic says when its owner’s email was not sent, and sends it again', async ({
+  page,
+}) => {
+  const sent = await stand(page);
+  await page.goto('/clinics');
+  await page.getByRole('button', { name: 'Add clinic' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Clinic Name').fill('Test Clinic Alpha');
+  await dialog.getByLabel('Owner email (they sign in with it)').fill('owner@example.test');
+  await dialog.getByRole('button', { name: 'Create Clinic' }).click();
+  await expect(dialog.getByRole('heading', { name: 'The clinic is added' })).toBeVisible();
+  await expect(dialog.getByText('The email to owner@example.test was not sent.')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('t126-new-clinic.png') });
+  await dialog.getByRole('button', { name: 'Send again' }).click();
+  await expect(page).toHaveURL(new RegExp(`/clinics/${CLINIC}$`));
+  expect(sent.map((s) => s.path)).toEqual([
+    '/api/admin/clinics',
+    `/api/admin/clinics/${CLINIC}/invites/i2/send`,
+  ]);
 });

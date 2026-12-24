@@ -240,6 +240,8 @@ export async function makeClinic(
   await o`INSERT INTO clinic_scribe_settings (clinic_id, live) VALUES (${c.clinicId}, false)`;
   await o`INSERT INTO clinic_invites (clinic_id, email, full_name, role, invited_by, status)
           VALUES (${c.clinicId}, ${`invite-${c.clinicId.slice(0, 8)}@example.test`}, 'Test Invite', 'nurse', ${c.ownerId}, 'pending')`;
+  await o`INSERT INTO clinic_invite_emails (clinic_id, email)
+          VALUES (${c.clinicId}, ${`invite-${c.clinicId.slice(0, 8)}@example.test`})`;
 
   await refreshMirror(s, c.clinicId, target);
 

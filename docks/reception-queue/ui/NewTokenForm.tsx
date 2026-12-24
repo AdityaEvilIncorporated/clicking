@@ -4,6 +4,7 @@ import {
   CONSENT_NOTICE_VERSION,
   consentStanding,
   describeConsent,
+  parseVitalsText,
 } from '@clinic-os/schemas';
 import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
 import type { CheckInReply, CheckInRequest } from './api-client';
@@ -14,7 +15,6 @@ import {
   formatAgeSex,
   parseAgeSex,
   parseAllergies,
-  parseVitalsDraft,
   type CheckInPayment,
   type DoctorOptionDto,
   type PatientMatchDto,
@@ -160,12 +160,16 @@ export function NewTokenForm({
         return;
       }
     }
+    const { vitals, problems } = parseVitalsText(vitalsDraft);
+    if (problems.length > 0) {
+      setFormError(problems.join(' '));
+      return;
+    }
     if (fee === null || feeError || cash === null || payError) return;
 
     const onRecord = selectedPatient?.allergies ?? [];
     const allergies = parseAllergies(allergyText, onRecord);
     const allergiesChanged = allergyText.trim() !== allergyNames(onRecord).trim();
-    const vitals = parseVitalsDraft(vitalsDraft);
     const parsedAgeSex = parseAgeSex(ageSexRaw);
 
     const who = selectedPatient ? selectedPatient.id : `${searchQuery.trim()}|${fullName.trim()}`;
@@ -187,7 +191,7 @@ export function NewTokenForm({
       ...(selectedPatient && allergiesChanged
         ? { allergies, allergies_shown: onRecord.map((a) => a.substance) }
         : {}),
-      ...(vitals ? { vitals } : {}),
+      ...(Object.values(vitals).some((v) => v !== null) ? { vitals } : {}),
       doctor_id: chosenDoctor || null,
       fee_status: method,
       fee_amount_paise: fee * 100,

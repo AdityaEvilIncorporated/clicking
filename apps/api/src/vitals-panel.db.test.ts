@@ -116,7 +116,7 @@ describe('vitals-panel API', () => {
     expect(read.body.patient_weight_kg).toBe(18.5);
 
     const [enc] = await s.patient`SELECT vitals FROM encounters WHERE id = ${w.a.encounterId}`;
-    expect(enc?.vitals).toMatchObject({ bp: '118/76', weight_kg: 18.5 });
+    expect(enc?.vitals).toEqual({ bp_systolic: 118, bp_diastolic: 76, weight_kg: 18.5 });
 
     const [audit] = await s.patient`
       SELECT metadata FROM audit_logs WHERE entity_id = ${saved.body.entry.id as string}`;
@@ -127,6 +127,35 @@ describe('vitals-panel API', () => {
       synced_patient_weight: true,
       synced_encounter_vitals: true,
     });
+  });
+
+  it('puts an entry saved without a visit on the open visit, and refuses half a BP (T-134)', async () => {
+    const [before] = await s.patient`
+      SELECT vitals, status FROM encounters WHERE id = ${w.a.encounterId}`;
+    await s.patient`UPDATE encounters SET status = 'waiting',
+      vitals = ${s.patient.json({ chief_complaint: 'cough', bp: '130/85', pulse: 70 })}
+      WHERE id = ${w.a.encounterId}`;
+    try {
+      const half = await doctorA.call(`${BASE}/entries`, {
+        body: { patient_id: w.a.patientId, bp_sys: 120 },
+      });
+      expect(half.status).toBe(400);
+      const saved = await doctorA.call(`${BASE}/entries`, {
+        body: { patient_id: w.a.patientId, pulse: 88 },
+      });
+      expect(saved.status).toBe(201);
+      expect(saved.body.entry.encounter_id).toBe(w.a.encounterId);
+      const [enc] = await s.patient`SELECT vitals FROM encounters WHERE id = ${w.a.encounterId}`;
+      expect(enc?.vitals).toEqual({
+        chief_complaint: 'cough',
+        bp_systolic: 130,
+        bp_diastolic: 85,
+        pulse_bpm: 88,
+      });
+    } finally {
+      await s.patient`UPDATE encounters SET status = ${before?.status as string},
+        vitals = ${s.patient.json(before?.vitals as never)} WHERE id = ${w.a.encounterId}`;
+    }
   });
 
   it('answers 400, not 500, for a weight that would round to zero', async () => {

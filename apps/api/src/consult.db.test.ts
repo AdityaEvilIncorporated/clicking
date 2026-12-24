@@ -286,7 +286,7 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
       (
         await doctorA.call(`/api/consult/${w.b.encounterId}/vitals`, {
           method: 'PATCH',
-          body: { bp: '130/84', pulse: 78 },
+          body: { bp_systolic: 130, bp_diastolic: 84, pulse_bpm: 78 },
         })
       ).status,
     ).toBe(404);

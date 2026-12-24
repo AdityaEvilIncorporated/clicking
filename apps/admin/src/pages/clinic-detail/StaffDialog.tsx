@@ -7,6 +7,7 @@ import {
   type ClinicRole,
   type DoctorDetails,
 } from '../../lib/admin-api';
+import { mailWords } from '../../lib/invite-mail';
 
 export const ROLE_WORDS: Record<ClinicRole, string> = {
   owner: 'Owner',
@@ -65,7 +66,7 @@ export function StaffDialog({ clinicId, subject, onClose, onDone }: StaffDialogP
         await onDone(`${member.full_name || member.email} is now ${ROLE_WORDS[role]}.`);
       } else {
         const address = email.trim().toLowerCase();
-        const { outcome } = await inviteClinicStaff(clinicId, {
+        const { outcome, mail } = await inviteClinicStaff(clinicId, {
           email: address,
           full_name: fullName.trim(),
           role,
@@ -73,8 +74,8 @@ export function StaffDialog({ clinicId, subject, onClose, onDone }: StaffDialogP
         });
         await onDone(
           outcome === 'member'
-            ? `${address} already had an account and has been added.`
-            : `${address} is invited. No email is sent: use Send again to write to them.`,
+            ? `${address} already had an account and has been added. ${mailWords(mail, address)}`
+            : `${address} is invited. ${mailWords(mail, address)}`,
         );
       }
     } catch (err) {

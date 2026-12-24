@@ -13,7 +13,9 @@ import {
   callNextEncounter,
   cancelEncounter,
   checkInPatient,
+  createRxLink,
   fetchReceptionState,
+  fetchRxPdf,
   markPrescriptionPrinted,
   reorderQueue,
   searchPatients,
@@ -24,6 +26,7 @@ import {
 } from './api-client';
 import { NewTokenForm, type ChosenPayment } from './NewTokenForm';
 import { checkInNotice, type CheckInNotice } from './payment';
+import { printPdf } from './print-pdf';
 import { PrintList } from './PrintList';
 import { QueueList } from './QueueList';
 import {
@@ -227,105 +230,21 @@ export function ReceptionQueueDesk({
   };
   const handleReorder = (orderedIds: string[]) => attempt(() => reorderQueue(orderedIds));
 
-  const printBlobViaIframe = (blob: Blob): void => {
-    const url = URL.createObjectURL(blob);
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    iframe.src = url;
-    iframe.addEventListener('load', () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        window.setTimeout(() => {
-          iframe.remove();
-          URL.revokeObjectURL(url);
-        }, 60_000);
-      }
-    });
-    document.body.appendChild(iframe);
-  };
+  /** Opens the print window with the stored PDF. Whether it printed is for the person to say. */
+  const handlePrint = async (prescriptionId: string) => printPdf(await fetchRxPdf(prescriptionId));
 
-  const blobToBase64 = async (blob: Blob): Promise<string> => {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.byteLength; i += chunkSize) {
-      const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
-      binary += String.fromCharCode(...slice);
-    }
-    return btoa(binary);
-  };
-
-  const handlePrint = async (prescriptionId: string) => {
-    let printedStoredPdf = false;
-    if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      try {
-        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
-          credentials: 'include',
-        });
-        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
-          const blob = await pdfRes.blob();
-          printBlobViaIframe(blob);
-          printedStoredPdf = true;
-        }
-      } catch {
-        // Fall back to browser print when no stored PDF exists yet.
-      }
-    }
+  const handlePrinted = async (prescriptionId: string) => {
     await markPrescriptionPrinted(prescriptionId);
-    if (!printedStoredPdf && typeof window !== 'undefined' && typeof window.print === 'function') {
-      try {
-        window.print();
-      } catch {
-        // Headless test environments may stub or omit print.
-      }
-    }
     await refreshState();
-    say(printedStoredPdf ? 'Official PDF sent to printer.' : 'Prescription sent to printer.');
+    say('Marked as printed.');
   };
 
   const handleWhatsApp = async (prescriptionId: string) => {
-    let targetUrl: string | null = null;
-    if (typeof fetch === 'function') {
-      try {
-        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
-          credentials: 'include',
-        });
-        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
-          const pdfBase64 = await blobToBase64(await pdfRes.blob());
-          const shareRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/share`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ pdfBase64, language: 'en' }),
-          });
-          if (shareRes.ok) {
-            const shareJson = (await shareRes.json().catch(() => null)) as {
-              ok?: boolean;
-              whatsappUrl?: string;
-            } | null;
-            if (shareJson?.ok && shareJson.whatsappUrl) {
-              targetUrl = shareJson.whatsappUrl;
-            }
-          }
-        }
-      } catch {
-        // Fall back to reception-queue wa.me link when no PDF was uploaded yet.
-      }
-    }
-
-    const res = await sendPrescriptionWhatsApp(prescriptionId);
-    const finalUrl = targetUrl ?? res.wa_me_url;
-    if (typeof window !== 'undefined') {
-      window.open(finalUrl, '_blank', 'noopener,noreferrer');
-    }
+    const { whatsappUrl } = await createRxLink(prescriptionId);
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    await sendPrescriptionWhatsApp(prescriptionId);
     await refreshState();
-    say('WhatsApp link opened.');
+    say('WhatsApp opened with the patient’s link.');
   };
 
   const frontDesk = state.front_desk !== false;
@@ -445,8 +364,9 @@ export function ReceptionQueueDesk({
                   content: (
                     <PrintList
                       items={state.print_tray}
-                      onPrint={(id) => handlePrint(id).catch(actFailed)}
-                      onWhatsApp={(id) => handleWhatsApp(id).catch(actFailed)}
+                      onPrint={handlePrint}
+                      onPrinted={(id) => handlePrinted(id).catch(actFailed)}
+                      onWhatsApp={handleWhatsApp}
                     />
                   ),
                 },

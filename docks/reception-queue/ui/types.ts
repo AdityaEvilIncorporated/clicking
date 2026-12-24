@@ -144,33 +144,6 @@ export function parseAllergies(text: string, known: readonly Allergy[]): Allergy
   return found;
 }
 
-export function parseVitalsDraft(draft: {
-  bp: string;
-  temp: string;
-  pulse: string;
-  weight: string;
-}): Vitals | undefined {
-  const out: Vitals = {};
-  const bpMatch = /^(\d{2,3})\s*\/\s*(\d{2,3})$/.exec(draft.bp.trim());
-  if (bpMatch) {
-    const sys = Number(bpMatch[1]);
-    const dia = Number(bpMatch[2]);
-    if (sys >= 40 && sys <= 300 && dia >= 20 && dia <= 200 && dia < sys) {
-      out.bp_systolic = sys;
-      out.bp_diastolic = dia;
-    }
-  }
-  const tempNum = Number(draft.temp.replace(/[^\d.]/g, ''));
-  if (draft.temp.trim() && tempNum >= 85 && tempNum <= 115) out.temperature_f = tempNum;
-  const pulseNum = Number(draft.pulse.trim());
-  if (draft.pulse.trim() && Number.isInteger(pulseNum) && pulseNum >= 20 && pulseNum <= 250) {
-    out.pulse_bpm = pulseNum;
-  }
-  const weightNum = Number(draft.weight.trim());
-  if (draft.weight.trim() && weightNum > 0 && weightNum <= 400) out.weight_kg = weightNum;
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
 export function formatWaitMinutes(createdAtIso: string, nowMs: number = Date.now()): number {
   const createdMs = Date.parse(createdAtIso);
   if (Number.isNaN(createdMs)) return 0;
