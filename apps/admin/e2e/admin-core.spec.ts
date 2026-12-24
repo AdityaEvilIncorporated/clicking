@@ -367,7 +367,10 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await expect(pharmSwitch).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toBeVisible();
 
+  // Switching off says what is hidden before it happens.
   await pharmSwitch.click();
+  await expect(page.getByText('Nothing is deleted')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch off' }).click();
   await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toHaveCount(0);
   expect(togglePayloads).toEqual([

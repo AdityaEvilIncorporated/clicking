@@ -1,7 +1,7 @@
 import { assertVertexLocation, assertVertexModel } from '../region';
 import { AiError } from '../errors';
 import type { FetchLike, ModelUsage } from '../types';
-import { GenerateContentProvider } from './gemini-common';
+import { GenerateContentProvider, type Sleep } from './gemini-common';
 
 export interface VertexConfig {
   projectId: string;
@@ -13,6 +13,7 @@ export interface VertexConfig {
   getAccessToken: () => Promise<string>;
   fetch: FetchLike;
   onUsage?: ((usage: ModelUsage) => void) | undefined;
+  sleep?: Sleep | undefined;
 }
 
 /** Vertex AI generateContent in Mumbai with inline audio (D-027). Never the Live endpoint. */
@@ -24,7 +25,7 @@ export class VertexProvider extends GenerateContentProvider {
   private readonly getAccessToken: () => Promise<string>;
 
   constructor(cfg: VertexConfig) {
-    super();
+    super(cfg.sleep);
     const location = assertVertexLocation(cfg.location);
     const model = assertVertexModel(cfg.model);
     if (!/^[a-z][a-z0-9-]{4,61}[a-z0-9]$/.test(cfg.projectId)) {

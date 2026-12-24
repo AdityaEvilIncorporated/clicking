@@ -44,11 +44,17 @@ beforeAll(async () => {
     await next();
   });
   const router = app as AdminRouter;
-  registerClinicSubscriptionRoutes(router, { emit: async () => undefined });
+  registerClinicSubscriptionRoutes(router, {
+    emit: async () => undefined,
+    getEncryptionKey: () => undefined,
+  });
   registerCatalogRoutes(router);
   registerOverviewRoutes(router);
   registerPaymentsRoutes(router);
-  registerRequestsRoutes(router, { emit: async () => undefined });
+  registerRequestsRoutes(router, {
+    emit: async () => undefined,
+    getEncryptionKey: () => undefined,
+  });
 });
 afterAll(async () => {
   await s.end();

@@ -271,6 +271,9 @@ export async function makeClinic(
       [c.clinicId, `clinics/${c.clinicId}/${dir}/test.bin`],
     );
   }
+  await p`INSERT INTO whatsapp_clinics (clinic_id, clinic_name, monthly_limit) VALUES (${c.clinicId}, 'Test Clinic', 100)`;
+  await p`INSERT INTO whatsapp_messages (clinic_id, patient_id, kind, entity_id, language, idempotency_key, status, sent_at)
+          VALUES (${c.clinicId}, ${c.patientId}, 'lab_ready', ${randomUUID()}, 'en', ${`test-${c.clinicId}`}, 'sent', now())`;
   // T-024 rx_share_tokens: one share token row per clinic pointing at its approved Rx.
   const seedTokenHash = `${c.clinicId.replaceAll('-', '')}${c.approvedPrescriptionId.replaceAll('-', '')}`;
   await p`INSERT INTO rx_share_tokens (clinic_id, prescription_id, patient_id, token_hash, pin_hash, pdf_storage_key, language, clinic_name, created_by)

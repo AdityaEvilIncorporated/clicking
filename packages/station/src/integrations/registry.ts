@@ -26,8 +26,10 @@ import type { ObjectStorage } from '../storage/types';
 import { findProviderDefinition, type DataMode, type IntegrationKind } from './catalog';
 import { BrevoEmailOtpProvider, ZeptoMailEmailOtpProvider, type FetchLike } from './email-adapters';
 import {
+  createFakeWhatsAppProvider,
   createMetaCloudWhatsAppProvider,
   createWaMeProvider,
+  DEFAULT_GRAPH_VERSION,
   type WhatsAppProvider,
 } from './whatsapp';
 
@@ -507,10 +509,13 @@ export class IntegrationRegistry {
   ): Promise<{ provider: WhatsAppProvider; meta: ResolvedProviderMeta }> {
     const dataMode = snapshot.data_mode;
     if (val(env.WA_PHONE_NUMBER_ID) && val(env.WA_ACCESS_TOKEN)) {
+      assertAllowedInMode('whatsapp', 'meta_cloud', dataMode);
       return {
         provider: createMetaCloudWhatsAppProvider({
           phoneNumberId: val(env.WA_PHONE_NUMBER_ID),
           accessToken: val(env.WA_ACCESS_TOKEN),
+          // The saved connection is where test numbers are listed; from here there are none.
+          allowedNumbers: dataMode === 'real' ? null : [],
           ...(options.fetch ? { fetch: options.fetch } : {}),
         }),
         meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'env', dataMode },
@@ -525,11 +530,23 @@ export class IntegrationRegistry {
         return {
           provider: createMetaCloudWhatsAppProvider({
             phoneNumberId: val(cfg.settings.phoneNumberId),
-            apiVersion: val(cfg.settings.apiVersion) || 'v21.0',
+            apiVersion: val(cfg.settings.apiVersion),
             accessToken: secrets.accessToken ?? '',
+            allowedNumbers:
+              dataMode === 'real'
+                ? null
+                : val(secrets.testNumbers)
+                    .split(/[,;\n]/)
+                    .filter((n) => n.trim() !== ''),
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
           meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'config', dataMode },
+        };
+      }
+      if (cfg.provider_id === 'fake') {
+        return {
+          provider: createFakeWhatsAppProvider(),
+          meta: { kind: 'whatsapp', providerId: 'fake', source: 'config', dataMode },
         };
       }
       if (cfg.provider_id === 'wa_me') {
@@ -545,6 +562,22 @@ export class IntegrationRegistry {
       provider: createWaMeProvider('91'),
       meta: { kind: 'whatsapp', providerId: 'wa_me', source: 'default', dataMode },
     };
+  }
+
+  /** What Meta's callback is checked with, or null while that part is not set up. */
+  async resolveWhatsAppWebhook(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+  ): Promise<{ phoneNumberId: string; appSecret: string; verifyToken: string } | null> {
+    const cfg = this.activeConfig(snapshot, 'whatsapp');
+    if (cfg?.provider_id !== 'meta_cloud') return null;
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    const phoneNumberId = val(cfg.settings.phoneNumberId);
+    const appSecret = val(secrets.appSecret);
+    const verifyToken = val(secrets.webhookVerifyToken);
+    return phoneNumberId && appSecret && verifyToken
+      ? { phoneNumberId, appSecret, verifyToken }
+      : null;
   }
 
   async resolveEmailOtpProvider(
@@ -845,7 +878,7 @@ export async function testProviderConnection(
 
     case 'whatsapp': {
       if (providerId === 'meta_cloud') {
-        const version = val(settings.apiVersion) || 'v21.0';
+        const version = val(settings.apiVersion) || DEFAULT_GRAPH_VERSION;
         const phoneId = val(settings.phoneNumberId);
         const res = await doFetch(
           `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneId)}?fields=id,verified_name`,
@@ -864,6 +897,15 @@ export async function testProviderConnection(
           provider_id: providerId,
           latency_ms: Date.now() - started,
           detail: 'Meta WhatsApp Cloud API phone number verified',
+        };
+      }
+      if (providerId === 'fake') {
+        return {
+          ok: true,
+          kind,
+          provider_id: providerId,
+          latency_ms: Date.now() - started,
+          detail: 'Practice sending is ready. Nothing leaves Soma.',
         };
       }
       const wa = createWaMeProvider(val(settings.defaultCountryCode) || '91');

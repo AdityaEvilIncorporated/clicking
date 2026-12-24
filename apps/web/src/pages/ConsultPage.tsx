@@ -117,6 +117,7 @@ export function ConsultPage({
           initial={workspace}
           nextPatient={waiting.find((q) => q.encounter_id !== activeId) ?? null}
           canRepeatFromDock={docks.includes('quick-dictate')}
+          hasTemplates={docks.includes('templates-formulary')}
           hasMore={webDocks.some(
             (d) => docks.includes(d.manifest.id) && d.slots['consult.actions'] !== undefined,
           )}

@@ -1,3 +1,4 @@
+import type { Delivery } from '@clinic-os/station/messaging/delivery';
 import { z } from 'zod';
 
 /* Shared by the API and the UI: no server imports here. */
@@ -88,6 +89,9 @@ export function sniffReportType(bytes: Uint8Array): ReportFileType | null {
   }
   return null;
 }
+
+/** `by_hand`: staff want the wa.me link even when Soma could send the message itself. */
+export const ShareInputSchema = z.strictObject({ by_hand: z.boolean().optional().default(false) });
 
 /** Says only that a report is ready. Never a name, test or value (AGENTS A1.3). */
 export const SHARE_MESSAGE =
@@ -182,6 +186,8 @@ export interface LabOrderDetail extends LabOrderSummary {
   shared_at: string | null;
   cancel_reason: string | null;
   whatsapp_consent: boolean;
+  /** The automatic message, if the patient was told that way. */
+  delivery?: Delivery | null;
   items: LabOrderItem[];
   /** Newest first. Empty for someone who may not see results. */
   results: LabResultVersion[];

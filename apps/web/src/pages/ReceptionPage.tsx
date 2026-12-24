@@ -14,6 +14,8 @@ export interface ReceptionPageProps {
   onNavigate?: (path: string) => void;
   /** Optional preloaded state for isolated tests. */
   initialState?: ClinicBootstrapDto;
+  /** The clinic's switched-on features. */
+  enabledDocks?: readonly string[];
 }
 
 const MENU = [
@@ -24,7 +26,10 @@ const MENU = [
   { id: 'settings', label: 'Settings', href: '/settings' },
 ];
 
-export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) {
+export function ReceptionPage({ onNavigate, initialState, enabledDocks }: ReceptionPageProps) {
+  // Nothing of a feature is offered until the clinic is known to have it.
+  const has = (dockId: string) => enabledDocks?.includes(dockId) ?? false;
+  const menu = MENU.filter((item) => item.id !== 'appointments' || has('appointments'));
   const [data, setData] = useState<ClinicBootstrapDto | null>(initialState ?? null);
   const [loading, setLoading] = useState<boolean>(!initialState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -121,7 +126,7 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
 
   return (
     <Frame
-      items={MENU}
+      items={menu}
       current="reception"
       menuLabel="Primary clinic navigation"
       {...(data?.clinic?.name ? { clinicName: data.clinic.name } : {})}
@@ -210,9 +215,11 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
             <p className="text-soma-lg">
               {waiting === 0 ? 'No patients waiting' : `${waiting} in the queue`}
             </p>
-            <FilledButton onClick={() => navigate('/reception-queue')}>
-              Open the front desk
-            </FilledButton>
+            {has('reception-queue') && (
+              <FilledButton onClick={() => navigate('/reception-queue')}>
+                Open the front desk
+              </FilledButton>
+            )}
           </div>
         )}
       </main>
