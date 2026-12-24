@@ -121,6 +121,8 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).
+- The scribe's whole path, microphone to print, passes in a browser on the real API and both databases (T-122), with a stand-in for Google. Google's real answers and accuracy are not proven: the owner's key is not saved yet. No clinic can record until its gate passes, the test site included (T-125).
+- The medicine list is a small made-up sample. Most real brands show as "not recognised", and the checks have nothing for them (T-057).
 - Automatic WhatsApp messages (T-053) are built and off for every clinic. Only listed test numbers can get one, and Meta is refused in real mode, because Meta may handle a message outside India for up to an hour. The screens to turn it on come with T-124. Never tried with a real Meta account.
 - The follow-up list now fills itself from approved prescriptions. It looks through a year of them each time the list opens, which may get slow at a busy clinic (check in T-121 on the real server).
 - Nothing delivers `event_outbox` events in production, so a dock's `subscriptions` never run there. Nothing needed today depends on one: the API tells open screens directly.

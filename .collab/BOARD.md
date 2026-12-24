@@ -5,21 +5,22 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-122: The AI scribe works from end to end
 - T-093: Consent and withdrawal screens
 - T-074, then T-105: Clinics and their owners; new look, admin
 - T-117: Less work per call
 
 ## Waiting for a free place, in this order
+- T-057: A real Indian medicine list (the importer now; the owner's download and a pharmacist for the rest)
 - T-113: Autopay for each clinic (after T-105)
+- T-123: Old records stay readable when a feature is off
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is there)
 - T-063: the owner's steps in its report, then the run on the real server. T-121, T-064 with T-084, and T-059 follow it
-- T-095 (real recordings with Google): T-122, T-093, the lawyer
-- T-123 (old records when a feature is off): T-122
+- T-122, last part (live Google run and score) and T-125 (scribe on the test site): the owner's AI Studio key
+- T-095 (real recordings with Google): the live score, T-093, the lawyer
 - T-116: T-105, T-093. T-058: runs alone after T-116
 - T-124 (WhatsApp switch and message state on screen): T-053, T-105
 - T-098: T-063 and the new screens

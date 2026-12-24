@@ -418,3 +418,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-095 A dock's `subscriptions` never run in production (T-053)
 → Nothing delivers `event_outbox` there, so the follow-up list stayed empty while its tests passed. Read the source tables, or build the delivery first.
+
+### L-096 Recorder pieces are whole files (T-122)
+→ WebM files put one behind the other lose sound without an error. Join them with `joinWebm`.
+
+### L-097 Don't ask the AI inside a database transaction (T-122)
+→ The server ends a transaction that sits idle for 60 seconds. Ask first (`readEncounter`), then open it (`postProcess`).
