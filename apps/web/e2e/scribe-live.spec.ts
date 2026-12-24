@@ -1,3 +1,4 @@
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -166,7 +167,7 @@ async function openVisit(page: Page, consent = true): Promise<string> {
   });
   await page.goto('/login');
   const visit = await page.evaluate(
-    async ({ email, reception, clinic, phone, consent }) => {
+    async ({ email, reception, clinic, phone, consent, notice }) => {
       const call = async (path: string, body?: unknown) => {
         const res = await fetch(path, {
           method: body ? 'POST' : 'GET',
@@ -187,7 +188,7 @@ async function openVisit(page: Page, consent = true): Promise<string> {
       await signIn(reception);
       const seen = await call('/api/d/reception-queue/check-in', {
         new_patient: { phone, full_name: 'Test Voice Patient', age_years: 41, sex: 'female' },
-        consent: { ambient_recording: consent },
+        consent: { ambient_recording: consent, notice_version: notice },
       });
       await call('/api/auth/sign-out', {});
       await signIn(email);
@@ -205,6 +206,7 @@ async function openVisit(page: Page, consent = true): Promise<string> {
       clinic: CLINIC,
       phone: `9${String(Date.now()).slice(-9)}`,
       consent,
+      notice: CONSENT_NOTICE_VERSION,
     },
   );
   await page.goto(`/consult/${visit}${WAV ? '' : '?scribe_vad=off'}`);
