@@ -344,7 +344,7 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
           },
         ];
       }
-      if (text.includes('FROM consents')) {
+      if (text.includes('FROM app.latest_consent')) {
         return [{ granted: true, language: 'hi' }];
       }
       if (text.includes('INSERT INTO dk_followup_reminders_items')) {

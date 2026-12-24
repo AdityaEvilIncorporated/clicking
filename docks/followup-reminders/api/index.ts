@@ -120,19 +120,15 @@ function toQueueItem(
   };
 }
 
+/** No decision means no, and so does an agreement to an older notice (patient migration 0027). */
 async function fetchLatestWhatsappConsent(
   tx: Tx,
   clinicId: string,
   patientId: string,
 ): Promise<{ granted: boolean; language: ReminderLanguage }> {
   const [row] = await tx.execute<ConsentLookupRow>(sql`
-    SELECT granted, language
-      FROM consents
-     WHERE clinic_id = ${clinicId}::uuid
-       AND patient_id = ${patientId}::uuid
-       AND purpose = 'whatsapp_rx'
-     ORDER BY recorded_at DESC, id DESC
-     LIMIT 1
+    SELECT agreed AS granted, language
+      FROM app.latest_consent(${clinicId}::uuid, ${patientId}::uuid, 'whatsapp_rx')
   `);
   return {
     granted: row?.granted === true,
@@ -158,16 +154,8 @@ async function fetchReminderRow(
            i.status,
            i.channel,
            COALESCE(
-             (
-               SELECT c.granted
-                 FROM consents c
-                WHERE c.clinic_id = i.clinic_id
-                  AND c.patient_id = i.patient_id
-                  AND c.purpose = 'whatsapp_rx'
-                ORDER BY c.recorded_at DESC, c.id DESC
-                LIMIT 1
-             ),
-             i.consent_granted
+             (SELECT c.agreed FROM app.latest_consent(i.clinic_id, i.patient_id, 'whatsapp_rx') c),
+             false
            ) AS consent_granted,
            i.sent_at::text AS sent_at,
            i.sent_by,
@@ -376,17 +364,9 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                    i.status,
                    i.channel,
                    COALESCE(
-                     (
-                       SELECT c.granted
-                         FROM consents c
-                        WHERE c.clinic_id = i.clinic_id
-                          AND c.patient_id = i.patient_id
-                          AND c.purpose = 'whatsapp_rx'
-                        ORDER BY c.recorded_at DESC, c.id DESC
-                        LIMIT 1
-                     ),
-                     i.consent_granted
-                   ) AS consent_granted,
+             (SELECT c.agreed FROM app.latest_consent(i.clinic_id, i.patient_id, 'whatsapp_rx') c),
+             false
+           ) AS consent_granted,
                    i.sent_at::text AS sent_at,
                    i.sent_by,
                    i.created_at::text AS created_at

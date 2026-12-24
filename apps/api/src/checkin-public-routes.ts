@@ -44,6 +44,8 @@ export interface PublicSubmitInput {
   consentWhatsapp: boolean;
   consentAmbient: boolean;
   language: 'en' | 'hi';
+  /** The notice the phone showed. Under any other than the one in use, a tick doesn't count. */
+  noticeVersion: string | null;
 }
 
 export interface PublicCheckinRouteOptions {
@@ -78,6 +80,7 @@ const SubmitBodySchema = z.strictObject({
   consentWhatsapp: z.boolean().optional().default(false),
   consentAmbient: z.boolean().optional().default(false),
   language: z.enum(['en', 'hi']).optional().default('en'),
+  noticeVersion: z.string().trim().max(40).nullable().optional(),
 });
 
 class DbNotConfiguredError extends Error {}
@@ -198,7 +201,8 @@ async function storeUnverifiedCheckin(
             ${input.symptomChip},
             ${input.consentWhatsapp}::boolean,
             ${input.consentAmbient}::boolean,
-            ${input.language}
+            ${input.language},
+            ${input.noticeVersion}
           )`,
   );
   if (!row) throw new Error('QR check-in submission did not return a token');
@@ -346,6 +350,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
         consentWhatsapp: parsed.consentWhatsapp,
         consentAmbient: parsed.consentAmbient,
         language: parsed.language,
+        noticeVersion: parsed.noticeVersion || null,
       };
       const outcome = await (opts.submitCheckin?.(input) ?? storeUnverifiedCheckin(c, input));
 

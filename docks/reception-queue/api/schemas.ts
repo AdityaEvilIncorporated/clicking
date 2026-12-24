@@ -1,6 +1,6 @@
 import {
   AllergySchema,
-  CONSENT_NOTICE_VERSION,
+  NOTICE_NOT_REPORTED,
   consentStanding,
   LanguageSchema,
   PhoneSchema,
@@ -33,7 +33,8 @@ export const ConsentInputSchema = z.strictObject({
   ambient_recording: z.boolean().nullable().default(null),
   whatsapp_rx: z.boolean().nullable().default(null),
   language: LanguageSchema.default('en'),
-  notice_version: z.string().trim().min(1).max(40).default(CONSENT_NOTICE_VERSION),
+  /** The notice on the screen. Left out, the answer is saved but never counts as an agreement. */
+  notice_version: z.string().trim().min(1).max(40).default(NOTICE_NOT_REPORTED),
 });
 
 export const NewPatientInputSchema = z.strictObject({

@@ -1,4 +1,4 @@
-import type { Language } from '@clinic-os/schemas';
+import { CONSENT_NOTICES, CONSENT_NOTICE_VERSION, type Language } from '@clinic-os/schemas';
 import { Field, FilledButton, MessageLine, SelectField, WordAction } from '@clinic-os/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import { ClinicBand, LanguageWords, Offline, PAGE, TITLE, Word } from '../shared/ui';
@@ -112,6 +112,7 @@ export function QrCheckInPage({
           consentWhatsapp,
           consentAmbient,
           language,
+          noticeVersion: CONSENT_NOTICE_VERSION,
         }),
       });
       if (!res.ok) {
@@ -249,7 +250,10 @@ export function QrCheckInPage({
                 onChange={(e) => setConsentWhatsapp(e.target.checked)}
                 className="h-[22px] w-[22px] flex-none accent-soma-pen"
               />
-              <span>{copy.consentWhatsapp}</span>
+              <span>
+                <span className="font-semibold">{copy.agreeWhatsapp}</span>{' '}
+                {CONSENT_NOTICES[language].whatsapp_rx}
+              </span>
             </label>
             <label className="flex cursor-pointer items-start gap-3">
               <input
@@ -258,7 +262,10 @@ export function QrCheckInPage({
                 onChange={(e) => setConsentAmbient(e.target.checked)}
                 className="h-[22px] w-[22px] flex-none accent-soma-pen"
               />
-              <span>{copy.consentAmbient}</span>
+              <span>
+                <span className="font-semibold">{copy.agreeRecording}</span>{' '}
+                {CONSENT_NOTICES[language].ambient_recording}
+              </span>
             </label>
 
             {error && <MessageLine tone="danger" lead={error} />}

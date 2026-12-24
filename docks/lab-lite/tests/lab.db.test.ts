@@ -12,6 +12,7 @@ import {
   type DockEnv,
   type DockObjectStorage,
 } from '@clinic-os/dock-sdk/server';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLabLiteApi } from '../api';
@@ -106,9 +107,9 @@ const collected = async (names?: string[]) => {
 };
 const valueFor = (o: LabOrderDetail, value: string, base_version = 0, abnormal = false) =>
   results({ base_version, values: o.items.map((i) => ({ item_id: i.id, value, abnormal })) });
-const consent = (granted: boolean) => owner`
+const consent = (granted: boolean, version = CONSENT_NOTICE_VERSION) => owner`
   INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by, recorded_at)
-  VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', ${granted}, '2026-12-v1', 'en',
+  VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', ${granted}, ${version}, 'en',
           ${w.a.ownerId}, clock_timestamp())`;
 
 describe('lab order from start to finish', () => {
@@ -181,6 +182,14 @@ describe('lab order from start to finish', () => {
     await consent(true);
     await consent(false);
     expect((await call('receptionist', 'POST', `/orders/${o.id}/share`)).status).toBe(409);
+    // So is a yes to an older notice (T-138).
+    await consent(true, '2026-12-v1');
+    expect((await call('receptionist', 'POST', `/orders/${o.id}/share`)).error).toBe(
+      'whatsapp_consent_required',
+    );
+    expect((await call('receptionist', 'GET', `/orders/${o.id}`)).order.whatsapp_consent).toBe(
+      false,
+    );
     await consent(true);
     const shared = await call('receptionist', 'POST', `/orders/${o.id}/share`);
     expect(shared.order).toMatchObject({ status: 'shared', shared_version: 2, results: [] });
