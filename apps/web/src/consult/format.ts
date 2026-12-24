@@ -1,7 +1,4 @@
-import type { RxDraft, Sex } from '@clinic-os/schemas';
-import type { VitalsPatchPayload } from '../lib/consult-api';
-
-export type Vitals = Record<string, string | number | undefined>;
+import { parseVitalsText, type RxDraft, type Sex, type Vitals } from '@clinic-os/schemas';
 
 export function formatAgeSex(age: number | null, sex: Sex | null): string {
   const s = sex === 'male' ? 'M' : sex === 'female' ? 'F' : sex === 'other' ? 'O' : '';
@@ -19,14 +16,18 @@ export function nameWithAge(p: {
   return ageSex ? `${p.full_name} · ${ageSex}` : p.full_name;
 }
 
-export function formatVitalsLine(vitals: Vitals): string {
+export function formatVitalsLine(vitals: Vitals, unread: readonly string[] = []): string {
   const parts: string[] = [];
-  if (typeof vitals.bp === 'string' && vitals.bp.trim()) parts.push(`BP ${vitals.bp.trim()}`);
-  if (typeof vitals.temp_f === 'number') parts.push(`${vitals.temp_f}°F`);
-  if (typeof vitals.weight_kg === 'number') parts.push(`${vitals.weight_kg}kg`);
-  if (typeof vitals.pulse === 'number') parts.push(`${vitals.pulse} bpm`);
-  if (typeof vitals.spo2 === 'number') parts.push(`SpO2 ${vitals.spo2}%`);
-  return parts.join(' · ');
+  if (vitals.bp_systolic != null && vitals.bp_diastolic != null) {
+    parts.push(`BP ${vitals.bp_systolic}/${vitals.bp_diastolic}`);
+  }
+  if (vitals.temperature_f != null) parts.push(`${vitals.temperature_f}°F`);
+  if (vitals.weight_kg != null) parts.push(`${vitals.weight_kg}kg`);
+  if (vitals.height_cm != null) parts.push(`${vitals.height_cm}cm`);
+  if (vitals.pulse_bpm != null) parts.push(`${vitals.pulse_bpm} bpm`);
+  if (vitals.spo2_pct != null) parts.push(`SpO2 ${vitals.spo2_pct}%`);
+  if (vitals.rbs_mg_dl != null) parts.push(`Sugar ${vitals.rbs_mg_dl} mg/dL`);
+  return [...parts, ...unread.map((text) => `${text} (check)`)].join(' · ');
 }
 
 /** What the doctor typed, as strings: an empty field means "not measured". */
@@ -34,38 +35,41 @@ export interface VitalsForm {
   bp: string;
   temp: string;
   weight: string;
+  height: string;
   pulse: string;
   spo2: string;
 }
 
-const numberText = (v: string | number | undefined | null): string =>
-  typeof v === 'number' ? String(v) : '';
+const numberText = (v: number | undefined | null): string => (v == null ? '' : String(v));
 
 export function vitalsToForm(vitals: Vitals, patientWeightKg: number | null): VitalsForm {
   return {
-    bp: typeof vitals.bp === 'string' ? vitals.bp : '',
-    temp: numberText(vitals.temp_f),
+    bp:
+      vitals.bp_systolic != null && vitals.bp_diastolic != null
+        ? `${vitals.bp_systolic}/${vitals.bp_diastolic}`
+        : '',
+    temp: numberText(vitals.temperature_f),
     weight: numberText(vitals.weight_kg) || numberText(patientWeightKg),
-    pulse: numberText(vitals.pulse),
-    spo2: numberText(vitals.spo2),
+    height: numberText(vitals.height_cm),
+    pulse: numberText(vitals.pulse_bpm),
+    spo2: numberText(vitals.spo2_pct),
   };
 }
 
-function toNumber(raw: string, whole = false): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const n = whole ? Number.parseInt(trimmed, 10) : Number(trimmed);
-  return Number.isFinite(n) ? n : null;
-}
-
-export function formToVitals(form: VitalsForm): Required<VitalsPatchPayload> {
-  return {
-    bp: form.bp.trim(),
-    temp_f: toNumber(form.temp),
-    weight_kg: toNumber(form.weight),
-    pulse: toNumber(form.pulse, true),
-    spo2: toNumber(form.spo2, true),
-  };
+/**
+ * Reads only the fields that were changed. The front desk may have saved others since this form was
+ * opened, and an old weight shown as a help is not a weight measured today.
+ */
+export function readVitalsForm(
+  form: VitalsForm,
+  shown: VitalsForm,
+): { vitals: Vitals; problems: string[] } {
+  const keys = Object.keys(form) as (keyof VitalsForm)[];
+  return parseVitalsText(
+    Object.fromEntries(
+      keys.filter((k) => form[k].trim() !== shown[k].trim()).map((k) => [k, form[k]]),
+    ),
+  );
 }
 
 export function formatFollowUpInput(followUp: RxDraft['follow_up']): string {

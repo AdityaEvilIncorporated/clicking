@@ -25,6 +25,7 @@ const s = openStack();
 const inbox = new TestOtpInbox();
 const storage = createMemoryStorage();
 const ORIGIN = 'http://localhost:5173';
+const ENV = { PUBLIC_ORIGIN: 'https://public.clinicos.test' };
 const app = createApp({
   databases: {
     controlUrl: CONTROL_APP_URL,
@@ -58,11 +59,15 @@ class Browser {
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     if (cookie) headers.cookie = cookie;
-    const res = await app.request(path, {
-      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-      headers,
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-    });
+    const res = await app.request(
+      path,
+      {
+        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+        headers,
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      },
+      ENV,
+    );
     for (const sc of res.headers.getSetCookie()) {
       const [pair] = sc.split(';');
       const eq = pair?.indexOf('=') ?? -1;
@@ -79,11 +84,11 @@ class Browser {
 
   async sendPdf(path: string, extra: Record<string, string>) {
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
-    const res = await app.request(path, {
-      method: 'POST',
-      headers: { origin: ORIGIN, cookie, ...extra },
-      body: SAMPLE_PDF_BYTES,
-    });
+    const res = await app.request(
+      path,
+      { method: 'POST', headers: { origin: ORIGIN, cookie, ...extra }, body: SAMPLE_PDF_BYTES },
+      ENV,
+    );
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   }
 

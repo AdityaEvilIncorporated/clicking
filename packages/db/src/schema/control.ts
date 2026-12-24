@@ -477,6 +477,16 @@ export const clinicInvites = pgTable('clinic_invites', {
   status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
   created_at: createdAt(),
   accepted_at: tz('accepted_at'),
+  /** When the email provider last accepted the invitation email. null = never (control 0025). */
+  emailed_at: tz('emailed_at'),
+});
+
+/** Counts invitation emails. Only app.start_invite_email() reads or writes it (control 0025). */
+export const clinicInviteEmails = pgTable('clinic_invite_emails', {
+  id: id(),
+  clinic_id: clinicId(),
+  email: text('email').notNull(),
+  started_at: tz('started_at').notNull().defaultNow(),
 });
 
 // ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
@@ -609,6 +619,7 @@ export const controlTables = {
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
   clinic_invites: clinicInvites,
+  clinic_invite_emails: clinicInviteEmails,
   provider_configs: providerConfigs,
   system_settings: systemSettings,
   platform_audit_events: platformAuditEvents,

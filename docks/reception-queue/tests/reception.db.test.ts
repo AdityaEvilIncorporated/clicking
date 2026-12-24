@@ -50,7 +50,7 @@ describe('reception-queue DB API end-to-end', () => {
           sex: 'male',
           allergies: [{ substance: 'Penicillin', reaction: 'Rash', severity: 'moderate' }],
         },
-        vitals: { bp_systolic: 142, bp_diastolic: 88, pulse_bpm: 84 },
+        vitals: { bp_systolic: 142, bp_diastolic: 88, pulse_bpm: 84, weight_kg: 71.5 },
         fee_status: 'upi',
         fee_amount_paise: 50000,
         consent: {
@@ -67,6 +67,18 @@ describe('reception-queue DB API end-to-end', () => {
       patient_id: string;
       token_number: number;
     };
+
+    // The desk's vitals are saved in the one shape, and the dose checks read the weight.
+    const [saved] = await s.patient`
+      SELECT e.vitals, p.weight_kg FROM encounters e JOIN patients p ON p.id = e.patient_id
+       WHERE e.id = ${body1.encounter_id}`;
+    expect(saved?.vitals).toEqual({
+      bp_systolic: 142,
+      bp_diastolic: 88,
+      pulse_bpm: 84,
+      weight_kg: 71.5,
+    });
+    expect(Number(saved?.weight_kg)).toBe(71.5);
 
     const gate1 = await clinicApp.request(
       `/api/d/reception-queue/consent-status/${body1.patient_id}`,

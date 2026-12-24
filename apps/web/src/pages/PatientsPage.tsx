@@ -1,5 +1,5 @@
 import { DockProvider, DockSlot, hasPastRecords, PastRecords } from '@clinic-os/dock-sdk/react';
-import type { Duration, RxApprover, Sex } from '@clinic-os/schemas';
+import type { Duration, RxApprover, Sex, Vitals } from '@clinic-os/schemas';
 import {
   Area,
   FilledButton,
@@ -81,15 +81,8 @@ function formatDuration(d: Duration | null): string {
   return `${d.value} ${d.unit}`;
 }
 
-function extractNumericSeries(encounters: PatientDetailDto['encounters'], key: string): number[] {
-  const vals: number[] = [];
-  for (const e of [...encounters].reverse()) {
-    const raw = e.vitals?.[key];
-    const n =
-      typeof raw === 'number' ? raw : typeof raw === 'string' ? Number.parseFloat(raw) : NaN;
-    if (Number.isFinite(n)) vals.push(n);
-  }
-  return vals;
+function vitalSeries(encounters: PatientDetailDto['encounters'], key: keyof Vitals): number[] {
+  return [...encounters].reverse().flatMap((e) => e.vitals[key] ?? []);
 }
 
 function VitalsSparkline({
@@ -652,9 +645,10 @@ export function PatientsPage({
     }
   };
 
-  const bpSeries = detail ? extractNumericSeries(detail.encounters, 'bp_sys') : [];
-  const pulseSeries = detail ? extractNumericSeries(detail.encounters, 'pulse') : [];
-  const weightSeries = detail ? extractNumericSeries(detail.encounters, 'weight_kg') : [];
+  const bpSeries = detail ? vitalSeries(detail.encounters, 'bp_systolic') : [];
+  const vitalsAsWritten = detail?.encounters.flatMap((e) => e.vitals_unread ?? []) ?? [];
+  const pulseSeries = detail ? vitalSeries(detail.encounters, 'pulse_bpm') : [];
+  const weightSeries = detail ? vitalSeries(detail.encounters, 'weight_kg') : [];
   const reprintRx = detail?.prescriptions.find((rx) => rx.id === reprintRxId) ?? null;
 
   return (
@@ -863,13 +857,22 @@ export function PatientsPage({
                       id: 'vitals',
                       label: 'Vitals',
                       content:
-                        bpSeries.length + pulseSeries.length + weightSeries.length === 0 ? (
+                        bpSeries.length +
+                          pulseSeries.length +
+                          weightSeries.length +
+                          vitalsAsWritten.length ===
+                        0 ? (
                           <p className="text-soma-muted">No vitals recorded yet.</p>
                         ) : (
                           <>
                             <VitalsSparkline label="Upper BP" values={bpSeries} unit="mmHg" />
                             <VitalsSparkline label="Pulse" values={pulseSeries} unit="bpm" />
                             <VitalsSparkline label="Weight" values={weightSeries} unit="kg" />
+                            {vitalsAsWritten.length > 0 && (
+                              <p className="py-2 text-soma-muted">
+                                {`Saved, but not as a full reading: ${vitalsAsWritten.join(', ')}`}
+                              </p>
+                            )}
                           </>
                         ),
                     },

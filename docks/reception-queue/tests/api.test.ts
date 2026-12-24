@@ -25,7 +25,6 @@ import {
   formatAgeSex,
   parseAgeSex,
   parseAllergies,
-  parseVitalsDraft,
   resolvePaymentCapability,
 } from '../ui/types';
 
@@ -93,18 +92,11 @@ describe('reception-queue helpers & consent gate', () => {
     });
   });
 
-  it('formats tokens, age/sex, and vitals cleanly', () => {
+  it('formats tokens and age/sex cleanly', () => {
     expect(formatTokenLabel(4)).toBe('A-04');
     expect(parseAgeSex('62M')).toEqual({ age_years: 62, sex: 'male' });
     expect(parseAgeSex('58f')).toEqual({ age_years: 58, sex: 'female' });
     expect(formatAgeSex(62, 'male')).toBe('62M');
-    expect(parseVitalsDraft({ bp: '142/88', temp: '99.4°F', pulse: '86', weight: '72' })).toEqual({
-      bp_systolic: 142,
-      bp_diastolic: 88,
-      temperature_f: 99.4,
-      pulse_bpm: 86,
-      weight_kg: 72,
-    });
   });
 
   it('resolves payments.record capability when enabled and degrades to null when off', async () => {

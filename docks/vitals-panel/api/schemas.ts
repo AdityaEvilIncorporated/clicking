@@ -1,4 +1,4 @@
-import { UuidSchema } from '@clinic-os/schemas';
+import { mergeVitals, UuidSchema } from '@clinic-os/schemas';
 import { z } from 'zod';
 
 export const UuidParamSchema = UuidSchema;
@@ -29,8 +29,12 @@ export const RecordVitalsInputSchema = z
       path: ['bp_sys'],
     },
   )
+  .refine((v) => (v.bp_sys == null) === (v.bp_dia == null), {
+    message: 'Type both BP numbers, like 120 and 80.',
+    path: ['bp_dia'],
+  })
   .refine((v) => v.bp_sys == null || v.bp_dia == null || v.bp_dia < v.bp_sys, {
-    message: 'diastolic BP must be below systolic BP',
+    message: 'The second BP number must be below the first.',
     path: ['bp_dia'],
   });
 
@@ -79,9 +83,8 @@ export function buildVitalsSparklines(entries: readonly VitalsEntryRecord[]): Vi
 }
 
 /**
- * Merges newly recorded vitals into an encounter's `vitals` JSONB payload while keeping both
- * ConsultPage keys (`bp`, `temp_f`, `weight_kg`, `pulse`, `spo2`) and PatientsPage sparkline keys
- * (`bp_sys`, `bp_dia`, `height_cm`) synchronized.
+ * Adds a new entry to a visit's saved vitals. This feature's own table keeps short column names;
+ * the visit is saved only in the shared shape (`VitalsSchema`).
  */
 export function mergeEncounterVitals(
   existing: Record<string, unknown> | null | undefined,
@@ -89,26 +92,17 @@ export function mergeEncounterVitals(
     VitalsEntryRecord,
     'bp_sys' | 'bp_dia' | 'temp_f' | 'weight_kg' | 'pulse' | 'spo2' | 'height_cm'
   >,
-): Record<string, string | number> {
-  const next: Record<string, string | number> = {};
-  if (existing && typeof existing === 'object') {
-    for (const [k, v] of Object.entries(existing)) {
-      if (typeof v === 'string' || typeof v === 'number') {
-        next[k] = v;
-      }
-    }
-  }
-  if (entry.bp_sys !== null) next.bp_sys = entry.bp_sys;
-  if (entry.bp_dia !== null) next.bp_dia = entry.bp_dia;
-  if (entry.bp_sys !== null && entry.bp_dia !== null) {
-    next.bp = `${entry.bp_sys}/${entry.bp_dia}`;
-  }
-  if (entry.temp_f !== null) next.temp_f = entry.temp_f;
-  if (entry.weight_kg !== null) next.weight_kg = entry.weight_kg;
-  if (entry.pulse !== null) next.pulse = entry.pulse;
-  if (entry.spo2 !== null) next.spo2 = entry.spo2;
-  if (entry.height_cm !== null) next.height_cm = entry.height_cm;
-  return next;
+): Record<string, unknown> {
+  const hasBp = entry.bp_sys !== null && entry.bp_dia !== null;
+  return mergeVitals(existing, {
+    // Not measured now: what the visit already has stays.
+    ...(hasBp ? { bp_systolic: entry.bp_sys, bp_diastolic: entry.bp_dia } : {}),
+    ...(entry.temp_f !== null ? { temperature_f: entry.temp_f } : {}),
+    ...(entry.weight_kg !== null ? { weight_kg: entry.weight_kg } : {}),
+    ...(entry.pulse !== null ? { pulse_bpm: entry.pulse } : {}),
+    ...(entry.spo2 !== null ? { spo2_pct: entry.spo2 } : {}),
+    ...(entry.height_cm !== null ? { height_cm: entry.height_cm } : {}),
+  });
 }
 
 export function listRecordedVitalFields(input: RecordVitalsInput): string[] {

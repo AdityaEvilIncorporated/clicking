@@ -126,14 +126,40 @@ export async function markPrescriptionPrinted(prescriptionId: string): Promise<v
   await readJson(res);
 }
 
-export async function sendPrescriptionWhatsApp(
-  prescriptionId: string,
-): Promise<{ wa_me_url: string }> {
+/** The PDF stored when the doctor approved. Rejects with a sentence when there is none. */
+export async function fetchRxPdf(prescriptionId: string): Promise<Blob> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+    credentials: 'include',
+  });
+  if (res.status === 404) {
+    throw new Error(
+      'Nothing was printed: this prescription has no saved PDF yet, and the doctor can save it in the consultation.',
+    );
+  }
+  if (!res.ok || !(res.headers.get('content-type') ?? '').includes('application/pdf')) {
+    throw new Error('Nothing was printed: the PDF did not load.');
+  }
+  return res.blob();
+}
+
+/** Makes the patient's link to the stored PDF. The server chooses the address. */
+export async function createRxLink(prescriptionId: string): Promise<{ whatsappUrl: string }> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/share`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ language: 'en' }),
+  });
+  return readJson(res);
+}
+
+/** Notes that the WhatsApp message was opened for this prescription. */
+export async function sendPrescriptionWhatsApp(prescriptionId: string): Promise<void> {
   const res = await fetch(`${BASE}/print-tray/${encodeURIComponent(prescriptionId)}/whatsapp`, {
     method: 'POST',
     credentials: 'include',
   });
-  return readJson(res);
+  await readJson(res);
 }
 
 export function subscribeQueueStream(onUpdate: () => void): () => void {

@@ -25,6 +25,7 @@ export {
   type CapturedOtp,
   type EmailOtpPayload,
   type EmailOtpProvider,
+  type PlainEmail,
   type EmailOtpPurpose,
   type WhatsAppOtpPayload,
   type WhatsAppOtpProvider,

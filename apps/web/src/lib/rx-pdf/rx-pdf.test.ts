@@ -132,6 +132,19 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     expect(lines.join('\n')).not.toContain('After food');
   });
 
+  it('prints the visit’s vitals under the patient, in one language, and nothing when none (T-134)', () => {
+    const vitals = { bp_systolic: 142, bp_diastolic: 88, pulse_bpm: 86, weight_kg: 72 };
+    const patient = { ...BASE_INPUT.patient, vitals };
+    const line = (language: 'en' | 'hi') =>
+      extractRxPdfTextLines({ ...BASE_INPUT, patient, language }).filter((l) =>
+        l.includes('142/88'),
+      );
+    expect(line('en')).toHaveLength(1);
+    expect(line('en')[0]).not.toMatch(/[\u0900-\u097F]/);
+    expect(line('hi')).toHaveLength(1);
+    expect(extractRxPdfTextLines(BASE_INPUT).join()).not.toContain('142/88');
+  });
+
   it('computes exact mm-to-pt margins and omits clinic header in pre-printed letterhead mode', () => {
     const preprintedMargins = computePageMarginsPt({
       mode: 'preprinted',

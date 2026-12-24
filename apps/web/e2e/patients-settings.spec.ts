@@ -39,6 +39,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       role: string;
       status: string;
       created_at: string;
+      emailed_at: string | null;
     }[] = [];
 
     const members = [
@@ -203,7 +204,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
                 doctor_id: null,
                 token_number: 1,
                 status: 'completed',
-                vitals: { bp_sys: 138, pulse: 82, weight_kg: 72 },
+                vitals: { bp_systolic: 138, bp_diastolic: 88, pulse_bpm: 82, weight_kg: 72 },
                 created_at: '2026-12-19T09:00:00.000Z',
               },
             ],
@@ -394,12 +395,25 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
           role: body.role,
           status: 'pending',
           created_at: '2026-12-20T08:31:00.000Z',
+          emailed_at: null,
         });
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, outcome: 'invited' }),
+          body: JSON.stringify({ ok: true, outcome: 'invited', mail: 'failed' }),
         });
+        return;
+      }
+
+      const again = invites.find((i) => path === `/api/settings/staff/invites/${i.id}/send`);
+      if (again && method === 'POST') {
+        again.emailed_at = '2026-12-20T08:33:00.000Z';
+        await route.fulfill({ status: 200, json: { ok: true, mail: 'sent' } });
+        return;
+      }
+
+      if (path === '/api/settings/my-name' && method === 'PUT') {
+        await route.fulfill({ status: 200, json: { ok: true, full_name: 'Test' } });
         return;
       }
 
@@ -498,11 +512,25 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.getByRole('button', { name: 'Invite someone' }).click();
     await page.getByPlaceholder('Priya Nair').fill('Test Nurse');
     await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
-    await page.getByRole('button', { name: 'Save invitation' }).click();
-    await expect(
-      page.getByText('Invitation saved. Tell them to sign in with this address.'),
-    ).toBeVisible();
-    await expect(page.getByRole('cell', { name: 'Invited', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    // The email failed: the page says so and keeps the invitation (T-126).
+    await expect(page.getByRole('alert')).toContainText(
+      'Invitation saved. The email to nurse.test@example.test was not sent.',
+    );
+    await expect(page.getByRole('cell', { name: 'Invited, email not sent' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('t126-email-not-sent.png') });
+    await page.getByRole('button', { name: 'Send the invitation to Test Nurse again' }).click();
+    await expect(page.getByText('An email was sent to nurse.test@example.test.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Invited, emailed 20 Dec' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('t126-email-sent.png') });
+
+    await page.getByRole('button', { name: 'Your name' }).click();
+    await page.getByLabel('Full name').fill('Dr. Test Owner');
+    await page.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByText('Your name is saved')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('t126-your-name.png') });
+    await page.getByRole('button', { name: 'Team' }).click();
 
     // The only owner has no staff actions on their own row (T-082)
     await expect(

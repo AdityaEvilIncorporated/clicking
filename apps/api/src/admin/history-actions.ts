@@ -42,6 +42,14 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
   'clinic.updated': { label: 'Changed a clinic’s details', groups: ['clinics'] },
   'clinic.staff_invited': { label: 'Invited clinic staff', groups: ['people', 'clinics'] },
+  'clinic.staff_invite_emailed': {
+    label: 'Sent a clinic invitation again',
+    groups: ['people', 'clinics'],
+  },
+  'clinic.staff_invite_email_failed': {
+    label: 'An invitation email was not sent',
+    groups: ['people', 'clinics'],
+  },
   'clinic.staff_invite_revoked': {
     label: 'Cancelled a clinic invitation',
     groups: ['people', 'clinics'],

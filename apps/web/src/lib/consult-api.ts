@@ -10,6 +10,7 @@ import type {
   RxDraft,
   RxSafetyOverride,
   Sex,
+  Vitals,
 } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
 
@@ -66,7 +67,9 @@ export interface ConsultWorkspaceDto {
     id: string;
     token_number: number;
     status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
-    vitals: Record<string, string | number | undefined>;
+    vitals: Vitals;
+    /** Saved long ago in words that can't be read as a measurement, such as "BP 120". */
+    vitals_unread?: string[];
     created_at: string;
   };
   patient: {
@@ -103,14 +106,6 @@ export interface ConsultWorkspaceDto {
   ambient_consent_granted: boolean;
   scribe_mode: 'ambient' | 'dictation_or_manual';
   history: ConsultHistoryItemDto[];
-}
-
-export interface VitalsPatchPayload {
-  bp?: string;
-  temp_f?: number | null;
-  weight_kg?: number | null;
-  pulse?: number | null;
-  spo2?: number | null;
 }
 
 export interface ConsultSafetyCheckResponseDto {
@@ -318,8 +313,8 @@ export async function fetchConsultWorkspace(
 
 export async function patchConsultVitals(
   encounterId: string,
-  vitals: VitalsPatchPayload,
-): Promise<Record<string, string | number>> {
+  vitals: Vitals,
+): Promise<{ vitals: Vitals; unread: string[] }> {
   const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/vitals`, {
     method: 'PATCH',
     credentials: 'include',
@@ -330,10 +325,11 @@ export async function patchConsultVitals(
     ok?: boolean;
     code?: string;
     error?: string;
-    vitals?: Record<string, string | number>;
+    vitals?: Vitals;
+    vitals_unread?: string[];
   }>(res);
   assertOk(res, body, 'Could not update vitals');
-  return body.vitals ?? {};
+  return { vitals: body.vitals ?? {}, unread: body.vitals_unread ?? [] };
 }
 
 export async function searchDrugs(query: string): Promise<DrugSearchMatchDto[]> {
@@ -423,4 +419,29 @@ export async function approveConsultRx(
     safety_alerts: body.safety_alerts ?? [],
     handoff: body.handoff,
   };
+}
+
+/** Stores an approved version's PDF, so the front desk can print it. Stored once, never replaced. */
+export async function storeRxPdf(prescriptionId: string, pdfBase64: string): Promise<void> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pdfBase64 }),
+  });
+  const body = await readJson<{ ok?: boolean; code?: string; error?: string }>(res);
+  assertOk(res, body, 'The PDF was not saved');
+}
+
+/** True only when the server says there is no PDF. Not knowing is not a reason to worry anyone. */
+export async function rxPdfIsMissing(prescriptionId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+      method: 'HEAD',
+      credentials: 'include',
+    });
+    return res.status === 404;
+  } catch {
+    return false;
+  }
 }

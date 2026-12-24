@@ -1,16 +1,19 @@
 import { z } from 'zod';
 import { TimestampSchema, UuidSchema } from './common';
 
-/** Every vital is optional and nullable: reception records what it measured. */
+/**
+ * Every vital is optional and nullable: reception records what it measured. This is the only shape
+ * vitals are saved and sent in; `readVitals` in ./vitals also understands older visits.
+ */
 export const VitalsSchema = z
   .strictObject({
     bp_systolic: z.number().int().min(40).max(300).nullable(),
     bp_diastolic: z.number().int().min(20).max(200).nullable(),
-    pulse_bpm: z.number().int().min(20).max(250).nullable(),
+    pulse_bpm: z.number().int().min(20).max(260).nullable(),
     temperature_f: z.number().min(85).max(115).nullable(),
-    spo2_pct: z.number().int().min(50).max(100).nullable(),
-    weight_kg: z.number().positive().max(400).nullable(),
-    height_cm: z.number().positive().max(250).nullable(),
+    spo2_pct: z.number().int().min(40).max(100).nullable(),
+    weight_kg: z.number().min(0.1).max(400).nullable(),
+    height_cm: z.number().min(0.1).max(250).nullable(),
     rbs_mg_dl: z.number().int().min(10).max(1000).nullable(),
   })
   .partial()

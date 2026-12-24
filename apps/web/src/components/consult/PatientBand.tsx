@@ -56,7 +56,7 @@ export function PatientBand({
         onClick={onToggleVitals}
         className="!whitespace-normal text-left tabular-nums"
       >
-        {formatVitalsLine(encounter.vitals) || 'Add vitals'}
+        {formatVitalsLine(encounter.vitals, encounter.vitals_unread) || 'Add vitals'}
       </WordAction>
     </Band>
   );
@@ -70,6 +70,7 @@ const FIELDS: readonly {
   { key: 'bp', label: 'BP' },
   { key: 'temp', label: 'Temp (°F)', step: '0.1' },
   { key: 'weight', label: 'Weight (kg)', step: '0.1' },
+  { key: 'height', label: 'Height (cm)', step: '0.1' },
   { key: 'pulse', label: 'Pulse (bpm)', step: '1' },
   { key: 'spo2', label: 'SpO2 (%)', step: '1' },
 ];
@@ -77,20 +78,21 @@ const FIELDS: readonly {
 export interface VitalsPanelProps {
   workspace: ConsultWorkspaceDto;
   /** Resolves true once saved. */
-  onSave: (form: VitalsForm) => Promise<boolean>;
+  onSave: (form: VitalsForm, shown: VitalsForm) => Promise<boolean>;
   onClose: () => void;
 }
 
 /** Starts from the vitals on screen each time it opens, so it can't write an old weight back. */
 export function VitalsPanel({ workspace, onSave, onClose }: VitalsPanelProps) {
-  const [form, setForm] = useState(() =>
+  const [shown] = useState(() =>
     vitalsToForm(workspace.encounter.vitals, workspace.patient.weight_kg),
   );
+  const [form, setForm] = useState(shown);
   const [saving, setSaving] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    const saved = await onSave(form);
+    const saved = await onSave(form, shown);
     setSaving(false);
     if (saved) onClose();
   };
