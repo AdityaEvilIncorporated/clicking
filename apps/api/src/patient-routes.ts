@@ -13,7 +13,7 @@ import {
   prescriptions,
   users,
 } from '@clinic-os/db/schema';
-import { FRONT_DESK_ONLY, worksFrontDesk } from '@clinic-os/dock-sdk/server';
+import { clinicDoctorIds, FRONT_DESK_ONLY, worksFrontDesk } from '@clinic-os/dock-sdk/server';
 import {
   AbhaNumberSchema,
   AllergySchema,
@@ -508,6 +508,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           .from(patients)
           .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
         if (!patient) return null;
+        if (input.doctor_id && !(await clinicDoctorIds(tx)).has(input.doctor_id)) {
+          return 'unknown_doctor' as const;
+        }
 
         const [encounter] = await tx
           .insert(encounters)
@@ -546,6 +549,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (!result) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      if (result === 'unknown_doctor') {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Choose one of the clinic’s doctors');
+      }
       await notifyClinic(c.env as RealtimeSelectionEnv | undefined, ctx.clinicId, {
         type: 'queue.updated',
         payload: {},

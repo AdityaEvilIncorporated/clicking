@@ -3,6 +3,7 @@
 export * from '../index';
 export { collectCapabilities, enabledProviders, type EnabledProvider } from './capabilities';
 export { createDbEntitlements } from './db-entitlements';
+export { clinicDoctorIds, type ClinicPerson } from './doctors';
 export { clinicSettings } from './settings';
 export {
   DOCTORS_FRONT_DESK,

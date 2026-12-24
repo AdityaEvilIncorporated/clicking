@@ -19,7 +19,8 @@ import { createApp } from './index';
 
 /*
  * T-129: who may do front desk work, through the real sign-in and both databases.
- * CHANGES names every clinic route that is not a GET, and the consultation's own reads. A new one fails the first test until someone
+ * CHANGES names every clinic route that is not a GET, the consultation's own reads and
+ * the owner's figures. A new one fails the first test until someone
  * decides here who may use it. Admin routes have the same kind of table in admin/access.db.test.ts;
  * here every clinic role is refused on all of them.
  */
@@ -106,6 +107,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PATCH /api/d/followup-reminders/items/:id': EVERYONE,
   'POST /api/d/followup-reminders/items/:id/dispatch': EVERYONE,
   // Consultation: never reception
+  'GET /api/owner/overview': OWNER,
   'GET /api/consult/queue': NURSING,
   'GET /api/consult/active': NURSING,
   'GET /api/consult/:encounterId': NURSING,
@@ -276,7 +278,7 @@ describe('every route that changes something', () => {
     .filter(
       (r) =>
         !['GET', 'ALL', 'HEAD'].includes(r.method) ||
-        (r.method === 'GET' && r.path.startsWith('/api/consult/')),
+        (r.method === 'GET' && /^\/api\/(consult\/|owner\/overview$)/.test(r.path)),
     )
     .map((r) => `${r.method} ${r.path}`);
   const admin = [...new Set(registered)].filter((r) => r.includes(' /api/admin/'));
@@ -429,6 +431,42 @@ describe('a doctor with the switch off', () => {
       expect((await call(other, 'POST', path, body)).status).toBeLessThan(300);
     }
     await setSwitch(false);
+  });
+});
+
+describe('a visit’s doctor', () => {
+  it('is chosen by name from the clinic’s doctors, and is never the person at the desk', async () => {
+    const people = await s.control<{ id: string; name: string }[]>`
+      SELECT u.id, u.full_name AS name FROM users u JOIN clinic_memberships m ON m.user_id = u.id
+       WHERE m.clinic_id = ${w.a.clinicId} AND m.active AND m.role = 'doctor'
+       ORDER BY u.full_name, u.id`;
+    const state = await as('receptionist', 'GET', '/api/d/reception-queue/state');
+    // The owner has no registration of their own here, so they see no patients.
+    expect(state.body.doctors).toEqual([...people]);
+    expect(people.map((p) => p.id)).toContain(w.a.doctorId);
+
+    const me = (await as('receptionist', 'GET', '/api/me')).body.user.id as string;
+    const queue = `/api/patients/${w.a.patientId}/queue`;
+    for (const doctor_id of [me, w.a.ownerId, w.b.doctorId]) {
+      expect((await as('receptionist', 'POST', queue, { doctor_id })).status).toBe(400);
+      const checkIn = await as('receptionist', 'POST', '/api/d/reception-queue/check-in', {
+        patient_id: w.a.patientId,
+        doctor_id,
+        consent: { ambient_recording: null, whatsapp_rx: null },
+      });
+      expect([checkIn.status, checkIn.body.error]).toEqual([400, 'unknown_doctor']);
+    }
+
+    const added = await as('receptionist', 'POST', queue, {});
+    const call = `/api/d/reception-queue/queue/${added.body.encounter.id}/call-next`;
+    const refused = await as('receptionist', 'POST', call, { doctor_id: me });
+    expect([refused.status, refused.body.error]).toEqual([400, 'unknown_doctor']);
+    // Two doctors work here, so the desk has to say which one.
+    expect(people.length).toBeGreaterThan(1);
+    const open = await as('receptionist', 'POST', call, {});
+    expect([open.status, open.body.error]).toEqual([409, 'choose_doctor']);
+    const called = await as('receptionist', 'POST', call, { doctor_id: w.a.doctorId });
+    expect([called.status, called.body.doctor_id]).toEqual([200, w.a.doctorId]);
   });
 });
 

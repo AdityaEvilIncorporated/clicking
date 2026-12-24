@@ -1,6 +1,6 @@
 import { DockSlot } from '@clinic-os/dock-sdk/react';
 import { useCallback, useState } from 'react';
-import { FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
+import { Dialog, FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
 import { feeLabel } from './payment';
 import {
   formatAgeSex,
@@ -50,6 +50,8 @@ export function QueueList({
   onReorder,
 }: QueueListProps) {
   const [openId, setOpenId] = useState<string | null>(null);
+  /** The token that was asked to be cancelled and waits for a yes. */
+  const [asking, setAsking] = useState<QueueItemDto | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
 
@@ -81,7 +83,7 @@ export function QueueList({
     await onReorder(ids);
   };
 
-  const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'Duty Doctor';
+  const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'the doctor';
 
   const renderRow = (item: QueueItemDto) => {
     const id = item.encounter_id;
@@ -145,7 +147,7 @@ export function QueueList({
                 </WordAction>
                 <WordAction onClick={() => void onSkip(item)}>Skip</WordAction>
                 <WordAction
-                  onClick={() => void onCancel(item)}
+                  onClick={() => setAsking(item)}
                   className="text-soma-red hover:text-soma-red"
                 >
                   Cancel token
@@ -206,6 +208,26 @@ export function QueueList({
           />
         </div>
       )}
+      <Dialog
+        open={asking !== null}
+        title={asking ? `Cancel token ${formatToken(asking.token_number, tokenPrefix)}?` : ''}
+        onClose={() => setAsking(null)}
+        actions={
+          <>
+            <WordAction onClick={() => setAsking(null)}>Keep it</WordAction>
+            <FilledButton
+              onClick={() => {
+                if (asking) void onCancel(asking);
+                setAsking(null);
+              }}
+            >
+              Cancel token
+            </FilledButton>
+          </>
+        }
+      >
+        {asking?.patient_name} leaves the queue.
+      </Dialog>
     </div>
   );
 }

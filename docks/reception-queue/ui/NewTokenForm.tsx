@@ -110,6 +110,7 @@ export function NewTokenForm({
     onAddNewMember();
   };
 
+  const chosenDoctor = doctorId || (doctors.length === 1 ? (doctors[0]?.id ?? '') : '');
   const said = selectedPatient?.consents;
   const mayRecord = ambient ?? consentStanding(said?.ambient_recording) === 'agreed';
   const feeValue = feeText ?? String(defaultFeeInr);
@@ -182,7 +183,7 @@ export function NewTokenForm({
         ? { allergies, allergies_shown: onRecord.map((a) => a.substance) }
         : {}),
       ...(vitals ? { vitals } : {}),
-      doctor_id: doctorId || doctors[0]?.id || null,
+      doctor_id: chosenDoctor || null,
       fee_status: method,
       fee_amount_paise: fee * 100,
       ...(split ? { fee_split: { cash_paise: split.cash * 100, upi_paise: split.upi * 100 } } : {}),
@@ -286,19 +287,16 @@ export function NewTokenForm({
           />
           <SelectField
             label="Doctor"
-            value={doctorId || (doctors[0]?.id ?? '')}
+            value={chosenDoctor}
             onChange={(e) => setDoctorId(e.target.value)}
             className="flex-1"
           >
-            {doctors.length === 0 ? (
-              <option value="">Duty Doctor</option>
-            ) : (
-              doctors.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))
-            )}
+            {doctors.length !== 1 && <option value="">Any doctor</option>}
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
           </SelectField>
         </div>
 

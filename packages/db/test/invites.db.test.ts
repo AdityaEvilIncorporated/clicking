@@ -62,6 +62,29 @@ it.each(['receptionist', 'nurse', 'owner'])('gives exactly the invited role: %s'
   expect(await accept(guest)).toBe(0);
 });
 
+it('names a new account as the invitation does, and never renames anyone else', async () => {
+  const nameOf = async (id: string) =>
+    (await s.control`SELECT full_name FROM users WHERE id = ${id}`)[0]?.full_name as string;
+  const newUser = async () => {
+    const id = await signUp(email);
+    await s.control`UPDATE users SET full_name = 'New user' WHERE id = ${id}`;
+    return id;
+  };
+  await invite('receptionist');
+  const invitedFirst = await newUser();
+  await accept(invitedFirst);
+  expect(await nameOf(invitedFirst)).toBe('Test Guest');
+
+  email = `guest-${randomUUID()}@example.test`;
+  const signedInFirst = await newUser();
+  await invite('receptionist');
+  expect(await nameOf(signedInFirst)).toBe('Test Guest');
+
+  await s.control`UPDATE users SET full_name = 'Test Own Name' WHERE id = ${signedInFirst}`;
+  await invite('nurse');
+  expect(await nameOf(signedInFirst)).toBe('Test Own Name');
+});
+
 it('works for the invited address only', async () => {
   await invite('receptionist');
   for (const address of [`x${email}`, email.replace('@', '+desk@'), `${email}.in`]) {

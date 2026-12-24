@@ -4,6 +4,7 @@ import { RoleSchema, type Role } from '@clinic-os/schemas';
 import { StationShell } from '@clinic-os/station/web';
 import { FilledButton, Frame, MessageLine, OfflineMessage, OpeningSoma } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
+import { NotYourPage } from './components/NotYourPage';
 import { devEnabledDocks } from './dev-docks';
 import { ClinicRoleContext, clinicMenu, hiddenDocks, useClinicRole } from './lib/clinic-menu';
 import { fetchMe, selectWorkspace } from './lib/auth-client';
@@ -243,7 +244,18 @@ function Pages({
     );
   }
   if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
-  if (is('/overview')) return <OwnerOverviewPage onNavigate={navigate} />;
+  if (is('/overview')) {
+    if (clinicRole && clinicRole !== 'owner') {
+      return (
+        <NotYourPage
+          words="This page is for the clinic's owner."
+          back={clinicRole === 'doctor' ? 'Back to the consultation' : 'Back to the front desk'}
+          onBack={() => navigate(landingPath(clinicRole))}
+        />
+      );
+    }
+    return <OwnerOverviewPage onNavigate={navigate} />;
+  }
   if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
 
   const clinicDocks =

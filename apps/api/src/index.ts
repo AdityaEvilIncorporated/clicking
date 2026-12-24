@@ -1,4 +1,6 @@
 import { ClinicDbError, clinicRouteQuery, type CallDbRouter } from '@clinic-os/db/router';
+import { ownersAndDoctors } from './clinic-people';
+import type { ClinicPerson } from '@clinic-os/dock-sdk/server';
 import {
   collectCapabilities,
   createStaticEntitlements,
@@ -100,6 +102,7 @@ interface ReadAhead {
   clinicId: string;
   entitlements: ReturnType<typeof toEntitlements>;
   scribeLive?: boolean;
+  clinicPeople?: readonly ClinicPerson[];
 }
 
 /**
@@ -417,10 +420,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     if (manifests.length === 0 && !callDb) return undefined;
     // The recording dock asks for its gate on every call that carries voice.
     const wantsGate = manifests.length > 0 && dockId === 'ambient-scribe';
+    // The front desk shows each doctor's name.
+    const wantsPeople = path === '/api/d/reception-queue/state' && manifests.length > 0;
+    let people: Awaited<ReturnType<typeof planRead<ClinicPerson[]>>> | undefined;
     let gate: Awaited<ReturnType<typeof planRead<boolean>>> | undefined;
     return {
       async queries({ clinicId }) {
         if (wantsGate) gate = await planRead((tx) => scribeIsLive(tx, clinicId));
+        if (wantsPeople) people = await planRead((tx) => ownersAndDoctors(tx, clinicId));
         return [
           ...(callDb ? [clinicRouteQuery(clinicId)] : []),
           ...(manifests.length > 0
@@ -432,6 +439,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
               ]
             : []),
           ...(gate?.queries ?? []),
+          ...(people?.queries ?? []),
         ];
       },
       async use(ctx, rows) {
@@ -442,6 +450,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           ...ctx,
           entitlements: toEntitlements(ctx.clinicId, manifests, left.shift() ?? []),
           ...(gate ? { scribeLive: await gate.finish(left) } : {}),
+          ...(people ? { clinicPeople: await people.finish(left) } : {}),
         });
       },
     };
@@ -657,6 +666,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     resolveAiProvider: DockVariables['resolveAiProvider'],
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
     scribeLive?: DockVariables['scribeLive'],
+    clinicPeople?: DockVariables['clinicPeople'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
     // `sub.fetch` runs on its own, so it needs its own error boundary (T-080).
@@ -677,6 +687,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ...(resolveAiProvider ? { resolveAiProvider } : {}),
         ...(clinicDb ? { clinicDb } : {}),
         ...(scribeLive ? { scribeLive } : {}),
+        ...(clinicPeople ? { clinicPeople } : {}),
       }),
     );
     return sub;
@@ -732,6 +743,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           known?.scribeLive ??
           (await withClinic(dbs.control.db, clinic, (tx) => scribeIsLive(tx, clinic.clinicId)))
       : undefined;
+    const clinicPeople = clinic
+      ? async () =>
+          known?.clinicPeople ??
+          (await withClinic(dbs.control.db, clinic, (tx) => ownersAndDoctors(tx, clinic.clinicId)))
+      : undefined;
     return forward(
       dockApp(
         path,
@@ -742,6 +758,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         resolveAiProvider,
         dbs.clinicDb,
         scribeLive,
+        clinicPeople,
       ),
     );
   });

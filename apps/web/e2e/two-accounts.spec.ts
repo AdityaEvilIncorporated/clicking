@@ -60,6 +60,7 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await owner.getByLabel('Role', { exact: true }).selectOption('receptionist');
   await owner.getByRole('button', { name: 'Save invitation' }).click();
   await expect(owner.getByRole('cell', { name: email })).toBeVisible();
+  await expect(owner.getByRole('row', { name: email })).toContainText('Test Desk');
   await shot(owner, '2-owner-team');
 
   // Reception gets in, without a reload, and has the whole front desk and no consultation.
@@ -75,6 +76,7 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await desk.getByLabel('Age, sex').fill('41F');
   await desk.getByRole('radio', { name: 'Cash' }).click();
   await desk.getByRole('radio', { name: 'Agrees', exact: true }).first().click();
+  await expect(desk.getByLabel('Doctor', { exact: true })).toContainText('Test Doctor A');
   await shot(desk, '3-reception-front-desk');
   await desk.getByRole('button', { name: 'Give token' }).click();
   await expect(desk.getByTestId('waiting-queue-list')).toContainText(patient);
@@ -82,6 +84,8 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await desk.goto('/consult');
   await expect(desk.getByText('This page is for the doctor.')).toBeVisible();
   await shot(desk, '5-reception-consult');
+  await desk.goto('/overview');
+  await expect(desk.getByText("This page is for the clinic's owner.")).toBeVisible();
 
   // The doctor calls them in, and cannot add anyone.
   const doctor = await signIn(browser, 'doctor.a@example.test');
