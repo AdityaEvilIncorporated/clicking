@@ -36,6 +36,9 @@ const PHI_TABLES = [
   'doctor_formulary',
   'salts',
   'allergy_groups',
+  'salt_reviews',
+  'drug_lists',
+  'drug_list_rows',
 ];
 
 describe('no PHI in the control plane', () => {

@@ -37,6 +37,8 @@ describe('admin routes unit tests (T-010)', () => {
       ['POST', '/api/admin/plans'],
       ['PUT', '/api/admin/plans/00000000-0000-4000-8000-000000000001/docks/hello-dock'],
       ['GET', '/api/admin/system/drugs'],
+      ['POST', '/api/admin/system/drugs/lists'],
+      ['POST', '/api/admin/system/drugs/reviews'],
       ['GET', '/api/admin/system/ai-ops'],
     ] as const) {
       const res = await anonApp.request(path, { method });

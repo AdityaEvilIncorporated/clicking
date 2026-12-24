@@ -60,6 +60,7 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
       manufacturer: 'Synthetic Pharma',
       schedule: null,
       source: 'brand_csv',
+      schedule_confirmed: true,
       aliases: ['dolo', 'dolo saadhe che sau'],
     },
     {
@@ -71,6 +72,7 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
       manufacturer: 'Synthetic Pharma',
       schedule: 'H1',
       source: 'brand_csv',
+      schedule_confirmed: true,
       aliases: ['azee', 'azithro'],
     },
   ];
@@ -309,6 +311,10 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
           total_pages: 1,
         }),
       });
+    }
+
+    if (path === '/api/admin/system/drugs/lists' && method === 'GET') {
+      return route.fulfill({ status: 200, json: { ok: true, lists: [] } });
     }
 
     return route.fulfill({ status: 404, body: '{}' });

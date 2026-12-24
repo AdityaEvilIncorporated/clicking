@@ -150,10 +150,8 @@ describe('parseBrands', () => {
 });
 
 describe('committed sample files', () => {
-  it('parse cleanly and are labelled as samples', async () => {
+  it('parse cleanly', async () => {
     const data = await readDrugMaster();
-    expect(data.saltSource).toBe('sample');
-    expect(data.allergySource).toBe('sample');
     expect(data.salts.length).toBeGreaterThanOrEqual(10);
     expect(data.brands.map((b) => b.brand_name)).toContain('Augmentin 625 Duo');
   });

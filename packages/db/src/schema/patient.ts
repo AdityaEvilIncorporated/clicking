@@ -17,6 +17,7 @@ import {
   bigint,
   boolean,
   customType,
+  date,
   integer,
   jsonb,
   numeric,
@@ -28,10 +29,13 @@ import {
 import {
   ALLERGY_GROUP_SOURCES,
   createdAt,
+  DRUG_LIST_KINDS,
+  DRUG_LIST_STATUSES,
   DRUG_SCHEDULES,
   DRUG_SOURCES,
   id,
   SALT_SOURCES,
+  SIGNED_SCHEDULES,
   tz,
   updatedAt,
   values,
@@ -147,6 +151,11 @@ export const salts = pgTable('salts', {
     .default(sql`'{}'`),
   max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
   source: text('source', { enum: SALT_SOURCES }).notNull(),
+  /** The signature behind the facts above and below (T-057). Without one they stay empty. */
+  review_id: uuid('review_id'),
+  schedule: text('schedule', { enum: SIGNED_SCHEDULES }),
+  allergy_reviewed: boolean('allergy_reviewed').notNull().default(false),
+  dose_reviewed: boolean('dose_reviewed').notNull().default(false),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -176,11 +185,91 @@ export const drugsMaster = pgTable('drugs_master', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  /** The medicine list's own code for the brand (T-057). */
+  cdci_code: text('cdci_code').unique(),
+  /** The name on the pack, when brand_name also carries a strength or form. */
+  product_name: text('product_name'),
+  /** false = in an earlier medicine list, not in the live one. */
+  listed: boolean('listed').notNull().default(true),
   brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
-  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
+  base_key: text('base_key').generatedAlwaysAs(
+    sql`regexp_replace(app.drug_key(coalesce(product_name, brand_name)), '[0-9]+', '', 'g')`,
+  ),
+  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(
+    sql`app.drug_phonetic(coalesce(product_name, brand_name))`,
+  ),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
+
+// ───────────── Medicine lists and pharmacist signatures (T-057) ─────────────
+
+/** What a registered pharmacist signed for one substance. Rows are only ever added. */
+export const saltReviews = pgTable('salt_reviews', {
+  id: id(),
+  salt: text('salt')
+    .notNull()
+    .references(() => salts.name),
+  /** NULL = left open. */
+  schedule: text('schedule', { enum: SIGNED_SCHEDULES }),
+  schedule_source: text('schedule_source'),
+  /** NULL = left open; empty = signed as no allergy group. */
+  allergy_groups: text('allergy_groups').array(),
+  allergy_words: text('allergy_words')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  allergy_source: text('allergy_source'),
+  dose_reviewed: boolean('dose_reviewed').notNull(),
+  max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
+  dose_source: text('dose_source'),
+  pharmacist_name: text('pharmacist_name').notNull(),
+  pharmacist_reg_no: text('pharmacist_reg_no').notNull(),
+  signed_on: date('signed_on').notNull(),
+  recorded_by: uuid('recorded_by').notNull(),
+  created_at: createdAt(),
+});
+
+export const drugLists = pgTable('drug_lists', {
+  id: uuid('id').primaryKey(),
+  /** `before` = a copy of what was live before the first upload. */
+  kind: text('kind', { enum: DRUG_LIST_KINDS }).notNull(),
+  release: text('release').notNull(),
+  status: text('status', { enum: DRUG_LIST_STATUSES }).notNull(),
+  brand_count: integer('brand_count').notNull(),
+  left_out_count: integer('left_out_count').notNull().default(0),
+  uploaded_by: uuid('uploaded_by'),
+  uploaded_at: tz('uploaded_at').notNull().defaultNow(),
+  activated_by: uuid('activated_by'),
+  activated_at: tz('activated_at'),
+});
+
+export const drugListRows = pgTable(
+  'drug_list_rows',
+  {
+    list_id: uuid('list_id')
+      .notNull()
+      .references(() => drugLists.id, { onDelete: 'cascade' }),
+    brand_name: text('brand_name').notNull(),
+    brand_key: text('brand_key')
+      .notNull()
+      .generatedAlwaysAs(sql`app.drug_key(brand_name)`),
+    product_name: text('product_name'),
+    cdci_code: text('cdci_code'),
+    generic_salt: text('generic_salt').notNull(),
+    strength: text('strength'),
+    dosage_form: text('dosage_form'),
+    manufacturer: text('manufacturer'),
+    ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull(),
+    source: text('source', { enum: DRUG_SOURCES }).notNull().default('cdci'),
+    schedule: text('schedule', { enum: DRUG_SCHEDULES }),
+    drug_classes: text('drug_classes')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+  },
+  (t) => [primaryKey({ columns: [t.list_id, t.brand_key] })],
+);
 
 export const aliasPhonetics = pgTable('alias_phonetics', {
   id: id(),
@@ -404,6 +493,9 @@ export const patientTables = {
   prescriptions,
   salts,
   allergy_groups: allergyGroups,
+  salt_reviews: saltReviews,
+  drug_lists: drugLists,
+  drug_list_rows: drugListRows,
   drugs_master: drugsMaster,
   alias_phonetics: aliasPhonetics,
   doctor_formulary: doctorFormulary,

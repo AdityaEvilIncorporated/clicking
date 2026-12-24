@@ -259,6 +259,94 @@ describe('Add custom brand to my clinic', () => {
   });
 });
 
+/*
+ * T-057 changed how the two rules on drugs_master are worked out (once per query), not what they
+ * say. Every kind of session is checked against rows of every kind.
+ */
+describe('who sees and changes which medicines', () => {
+  const nobodysClinic = { userId: null, clinicId: null };
+  const seen = (who: { userId: string | null; clinicId: string | null }) =>
+    asRole(app, who, async (q) => {
+      const rows = await q<{ id: string }[]>`SELECT id FROM drugs_master
+        WHERE id IN ${q([globalDrugId, w.a.drugId, w.b.drugId])}`;
+      const has = (id: string) => rows.some((r) => r.id === id);
+      return { shared: has(globalDrugId), a: has(w.a.drugId), b: has(w.b.drugId) };
+    });
+
+  it('a clinic sees the shared medicines and its own, never those of another clinic', async () => {
+    expect(await seen(ctxA())).toEqual({ shared: true, a: true, b: false });
+    const ctxB = { userId: w.b.doctorId, clinicId: w.b.clinicId };
+    expect(await seen(ctxB)).toEqual({ shared: true, a: false, b: true });
+  });
+
+  it('without a user nothing is seen, not even with a clinic named', async () => {
+    const nothing = { shared: false, a: false, b: false };
+    expect(await seen(nobodysClinic)).toEqual(nothing);
+    expect(await seen({ userId: null, clinicId: w.a.clinicId })).toEqual(nothing);
+  });
+
+  it('a user with no clinic, or in a clinic they do not belong to, sees only shared ones', async () => {
+    const sharedOnly = { shared: true, a: false, b: false };
+    expect(await seen({ userId: w.a.doctorId, clinicId: null })).toEqual(sharedOnly);
+    expect(await seen({ userId: w.a.doctorId, clinicId: w.b.clinicId })).toEqual(sharedOnly);
+  });
+
+  it('a removed member no longer sees the medicines of the clinic', async () => {
+    const id = randomUUID();
+    await s.control`INSERT INTO users (id, email, full_name)
+      VALUES (${id}, ${`gone-${id}@example.test`}, 'Test Leaver')`;
+    await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role)
+      VALUES (${w.a.clinicId}, ${id}, 'receptionist')`;
+    await refreshMirror(s, w.a.clinicId);
+    const who = { userId: id, clinicId: w.a.clinicId };
+    expect(await seen(who)).toEqual({ shared: true, a: true, b: false });
+    await s.control`UPDATE clinic_memberships SET active = false WHERE user_id = ${id}`;
+    await refreshMirror(s, w.a.clinicId);
+    expect(await seen(who)).toEqual({ shared: true, a: false, b: false });
+  });
+
+  it('a clinic changes only its own medicines, and only as its own', async () => {
+    const insert = `INSERT INTO drugs_master (clinic_id, brand_name, generic_salt, source)
+      VALUES ($1, $2, 'x', $3)`;
+    const res = await asRole(app, ctxA(), async (q) => ({
+      own: await attempt(q, insert, [w.a.clinicId, `Tmine ${tag}`, 'custom']),
+      editOwn: await attempt(q, `UPDATE drugs_master SET strength = '1 mg' WHERE id = $1`, [
+        w.a.drugId,
+      ]),
+      refused: [
+        await attempt(q, insert, [null, `Tshared ${tag}`, 'custom']),
+        await attempt(q, insert, [w.b.clinicId, `Ttheirs ${tag}`, 'custom']),
+        await attempt(q, insert, [w.a.clinicId, `Tcdci ${tag}`, 'cdci']),
+        await attempt(q, `UPDATE drugs_master SET source = 'cdci' WHERE id = $1`, [w.a.drugId]),
+        await attempt(q, `UPDATE drugs_master SET clinic_id = NULL WHERE id = $1`, [w.a.drugId]),
+        await attempt(q, `UPDATE drugs_master SET clinic_id = $2 WHERE id = $1`, [
+          w.a.drugId,
+          w.b.clinicId,
+        ]),
+        await attempt(q, `UPDATE drugs_master SET strength = '1 mg' WHERE id = $1`, [globalDrugId]),
+        await attempt(q, `UPDATE drugs_master SET strength = '1 mg' WHERE id = $1`, [w.b.drugId]),
+        await attempt(q, `DELETE FROM drugs_master WHERE id = $1`, [globalDrugId]),
+        await attempt(q, `DELETE FROM drugs_master WHERE id = $1`, [w.b.drugId]),
+      ],
+    }));
+    expect(res.own).toMatchObject({ ok: true, count: 1 });
+    expect(res.editOwn).toMatchObject({ ok: true, count: 1 });
+    expect(res.refused.map(deniedOrNoop)).toEqual(res.refused.map(() => true));
+    const [left] = await owner`SELECT count(*)::int AS n FROM drugs_master
+      WHERE id IN ${owner([globalDrugId, w.b.drugId])}`;
+    expect(left?.n).toBe(2);
+  });
+
+  it('the two rules still have the names, roles and commands they had', async () => {
+    const rows = await owner`SELECT policyname, cmd, roles::text AS roles, permissive
+      FROM pg_policies WHERE tablename = 'drugs_master' AND policyname LIKE 'app\\_%' ORDER BY 1`;
+    expect(rows).toEqual([
+      { policyname: 'app_read', cmd: 'SELECT', roles: '{clinic_app}', permissive: 'PERMISSIVE' },
+      { policyname: 'app_write', cmd: 'ALL', roles: '{clinic_app}', permissive: 'PERMISSIVE' },
+    ]);
+  });
+});
+
 describe('recordFormularyUse', () => {
   it('adds, then counts uses', async () => {
     const run = (by?: number) =>

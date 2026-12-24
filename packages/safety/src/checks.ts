@@ -8,6 +8,7 @@ import type {
   SafetyPatient,
   SafetyRules,
   SafetySeverity,
+  UncheckedFact,
 } from './types';
 
 export const SEVERITY: Readonly<Record<SafetyCode, SafetySeverity>> = {
@@ -15,6 +16,7 @@ export const SEVERITY: Readonly<Record<SafetyCode, SafetySeverity>> = {
   MAX_DAILY_DOSE: 'block',
   DUPLICATE_SALT: 'warn',
   PEDIATRIC_WEIGHT_MISSING: 'warn',
+  NOT_CHECKED: 'warn',
   SCHEDULE_X: 'info',
   SCHEDULE_H1: 'info',
 };
@@ -25,6 +27,7 @@ const CODE_ORDER: readonly SafetyCode[] = [
   'MAX_DAILY_DOSE',
   'DUPLICATE_SALT',
   'PEDIATRIC_WEIGHT_MISSING',
+  'NOT_CHECKED',
   'SCHEDULE_X',
   'SCHEDULE_H1',
 ];
@@ -242,6 +245,31 @@ export function checkSchedules(meds: readonly SafetyMed[]): SafetyAlert[] {
   return alerts;
 }
 
+// ───────────── Not checked (warn) ─────────────
+
+const UNCHECKED_ORDER: readonly UncheckedFact[] = ['allergy', 'dose', 'schedule'];
+
+/** One alert per medicine with an unconfirmed fact, so silence always means checked. */
+export function checkUnchecked(meds: readonly SafetyMed[]): SafetyAlert[] {
+  return meds.flatMap((med, i) => {
+    const facts = UNCHECKED_ORDER.filter((f) => med.unchecked?.includes(f));
+    return facts.length > 0 ? [makeAlert('NOT_CHECKED', [i], { not_checked: facts })] : [];
+  });
+}
+
+/**
+ * What stays unchecked for a medicine that is not in the medicine list and was typed by hand. Its
+ * name and salts are still compared with the patient's allergies, but its allergy group and legal
+ * schedule are unknown. The daily dose is checked only if every salt has a strength and a limit.
+ */
+export function uncheckedWhenTyped(salts: SafetyMed['salts'], rules: SafetyRules): UncheckedFact[] {
+  const limits = positiveLimitMap(rules.max_daily_mg);
+  const doseChecked =
+    salts.length > 0 &&
+    salts.every((s) => isPositive(s.strength_mg) && limits.has(normalizeTerm(s.salt)));
+  return doseChecked ? ['allergy', 'schedule'] : ['allergy', 'dose', 'schedule'];
+}
+
 // ───────────── Entry point ─────────────
 
 const SEVERITY_RANK: Readonly<Record<SafetySeverity, number>> = { block: 0, warn: 1, info: 2 };
@@ -269,6 +297,7 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
     ...checkMaxDailyDose(meds, rules),
     ...checkDuplicateSalts(meds),
     ...checkPediatricWeight(patient, meds),
+    ...checkUnchecked(meds),
     ...checkSchedules(meds),
   ].sort(compareAlerts);
 }
