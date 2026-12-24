@@ -1,6 +1,7 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
 import { OfflineMessage, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
+import { NotYourPage } from '../components/NotYourPage';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
 import { ConsultWorkspace } from '../components/consult/ConsultWorkspace';
 import { QueueButton, QueuePanel } from '../components/consult/QueuePanel';
@@ -27,12 +28,11 @@ export interface ConsultPageProps {
 export function ConsultPage(props: ConsultPageProps) {
   if (useClinicRole() !== 'receptionist') return <Consultation {...props} />;
   return (
-    <main className="flex flex-1 flex-col items-start bg-white p-5 font-soma text-soma-md text-soma-ink">
-      <p className="text-soma-lg">This page is for the doctor.</p>
-      <WordAction onClick={() => props.onNavigate?.('/reception')}>
-        Back to the front desk
-      </WordAction>
-    </main>
+    <NotYourPage
+      words="This page is for the doctor."
+      back="Back to the front desk"
+      onBack={() => props.onNavigate?.('/reception')}
+    />
   );
 }
 

@@ -10,6 +10,7 @@ import {
   SkeletonRows,
 } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
+import { NotYourPage } from './components/NotYourPage';
 import { devEnabledDocks } from './dev-docks';
 import { fetchSettings } from './lib/clinic-api';
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
@@ -319,7 +320,18 @@ function Pages({
       );
     }
     if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
-    if (is('/overview')) return <OwnerOverviewPage />;
+    if (is('/overview')) {
+      if (clinicRole && clinicRole !== 'owner') {
+        return (
+          <NotYourPage
+            words="This page is for the clinic's owner."
+            back={clinicRole === 'doctor' ? 'Back to the consultation' : 'Back to the front desk'}
+            onBack={() => navigate(landingPath(clinicRole))}
+          />
+        );
+      }
+      return <OwnerOverviewPage />;
+    }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
 
     const dockPath = is('/templates') ? '/templates-formulary' : pathname;
@@ -343,7 +355,11 @@ function Pages({
   return (
     <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
       <Frame
-        items={clinicMenu({ role: clinicRole, docks: resolvedDocks, doctorsFrontDesk })}
+        items={clinicMenu({
+          role: clinicRole,
+          docks: givenDocks ?? liveDocks ?? (docksAsked ? [] : null),
+          doctorsFrontDesk,
+        })}
         current={menuEntry(pathname)}
         onNavigate={navigate}
         {...names}

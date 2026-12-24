@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
  * (apps/api/src/front-desk.db.test.ts).
  */
 const CLINIC = '00000000-0000-4000-8000-0000000000a1';
+const DOCTOR = '00000000-0000-4000-8000-00000000d001';
 const waiting = {
   encounter_id: '00000000-0000-4000-8000-000000000e01',
   patient_id: '00000000-0000-4000-9000-000000000e01',
@@ -74,13 +75,22 @@ async function mockApi(page: Page, role: 'receptionist' | 'doctor', signedIn = f
             front_desk: role !== 'doctor',
             consultation: role !== 'receptionist',
             settings: { default_fee_inr: 500, token_prefix: 'A', require_ambient_consent: true },
-            doctors: [],
+            doctors: [
+              { id: DOCTOR, name: 'Dr. Test Asha' },
+              { id: '00000000-0000-4000-8000-00000000d002', name: 'Dr. Test Ravi' },
+            ],
             in_cabin: [],
             waiting: [waiting],
             print_tray: [],
             stats: { total_waiting: 1, in_cabin_count: 0, avg_wait_minutes: 0 },
           },
         });
+      if (path.endsWith('/call-next')) {
+        const { doctor_id } = route.request().postDataJSON() as { doctor_id?: string };
+        return doctor_id
+          ? route.fulfill({ json: { ok: true } })
+          : route.fulfill({ status: 409, json: { error: 'choose_doctor' } });
+      }
       if (path === '/api/patients')
         return route.fulfill({ json: { ok: true, patients: [], front_desk: role !== 'doctor' } });
       if (/^\/api\/(d\/(billing|appointments|qr-checkin|fee-tally)|consult)\//.test(path))
@@ -115,11 +125,30 @@ test('reception signs in and has the whole front desk at once, and no consultati
   await expect(page.getByRole('navigation')).toHaveCount(1);
   await expect(page.getByRole('link', { name: /scribe|dictation|templates/i })).toHaveCount(0);
 
+  // Several doctors and none chosen for this patient: calling them in asks which one.
+  await page.getByRole('button', { name: 'Call next' }).click();
+  const called = page.waitForRequest((r) => r.url().endsWith('/call-next'));
+  await page
+    .getByRole('dialog', { name: 'Which doctor sees them?' })
+    .getByRole('button', { name: 'Dr. Test Asha' })
+    .click();
+  expect((await called).postDataJSON()).toEqual({ doctor_id: DOCTOR });
+
+  // Cancelling asks first, naming the token and the patient.
+  await page.getByRole('button', { name: 'More: Test Patient' }).click();
+  await page.getByRole('button', { name: 'Cancel token' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel token A-07?' });
+  await expect(dialog).toContainText('Test Patient leaves the queue.');
+  await dialog.getByRole('button', { name: 'Keep it' }).click();
+  await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Patient');
+
   await page.goto('/patients');
   await expect(page.getByRole('button', { name: 'New patient' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Settings' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Consultation' })).toHaveCount(0);
 
+  await page.goto('/overview');
+  await expect(page.getByText("This page is for the clinic's owner.")).toBeVisible();
   await page.goto('/consult');
   await expect(page.getByText('This page is for the doctor.')).toBeVisible();
   await page.getByRole('button', { name: 'Back to the front desk' }).click();

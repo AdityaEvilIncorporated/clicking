@@ -103,6 +103,15 @@ if [ -e "$SOMA_ETC/with-api" ]; then
       test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "http://127.0.0.1:$API_PORT/api/docks")" = 403
     check 'it is watched' '' systemctl is-active soma-api-watch.timer
   fi
+  if [ -n "$(jq -r '.CLINIC_DB_ENCRYPTION_KEY // empty' "$SOMA_ETC/api-settings.json" 2>/dev/null)" ] &&
+    [ "$(sql "$PATIENT_DB" <<< "SELECT to_regclass('app.mirror_key') IS NOT NULL" 2>/dev/null)" = t ]; then
+    if jq -j .CLINIC_DB_ENCRYPTION_KEY "$SOMA_ETC/api-settings.json" | key_fits "$PATIENT_DB"; then
+      pass 'its CLINIC_DB_ENCRYPTION_KEY belongs to this database'
+    else
+      fail 'its CLINIC_DB_ENCRYPTION_KEY does not belong to this database: stored files cannot be opened' \
+        'enter the key that was in use when the data was saved: sudo soma-api-settings CLINIC_DB_ENCRYPTION_KEY, then sudo systemctl restart soma-api'
+    fi
+  fi
   check 'only root can read its settings' '' test "$(stat -c '%a %U' "$SOMA_ETC/api-settings.json" 2>/dev/null)" = '600 root'
   # Tried from inside the API's sandbox, with its user and its limits.
   api_can() { systemd-run --quiet --wait --collect --pipe -p "User=soma-api" -p "InaccessiblePaths=$API_HIDDEN" "$@"; }
@@ -120,6 +129,63 @@ if [ -e "$SOMA_ETC/with-api" ]; then
   check 'it cannot sign in to the database around the pool' "$direct" test -z "$direct"
 fi
 
+say 'Recordings'
+# Reads "seconds since 1970, tab, key" for every stored piece and marker. Prints how many pieces are
+# older than 5 minutes since the last sound or sign of life of their recording. Shows no key.
+# Keys: docks/ambient-scribe/api/keys.ts. A marker is not audio, and "swept" is no sign of life.
+late_pieces() {
+  awk -F '\t' -v now="$(date +%s)" '
+    { split($2, k, "/"); id = k[1] == "scribe-audio" && k[4] != "" ? k[2] "/" k[3] : $2
+      swept = $2 ~ /\/m-swept-[0-9]+$/; marker = $2 ~ /\/m-(finished|swept|alive)-[0-9]+$/
+      if (!swept && $1 > last[id]) last[id] = $1
+      if (!marker) pieces[id]++ }
+    END { for (id in pieces) if (now - last[id] > 300) late += pieces[id]; print late + 0 }'
+}
+late_check() { # late_check <where> <number, or nothing when it could not be counted>
+  check "recordings in $1: ${2:-?} pieces older than 5 minutes" \
+    'they must be gone within 5 minutes. See: sudo journalctl -u soma-api -n 50 --no-pager' test "${2:-x}" = 0
+}
+if [ "$(sql "$PATIENT_DB" <<< "SELECT to_regclass('public.storage_transient') IS NOT NULL" 2>/dev/null)" = t ]; then
+  late=$(sql "$PATIENT_DB" <<< "SELECT extract(epoch FROM greatest(created_at, updated_at))::bigint || chr(9) || key FROM storage_transient" | late_pieces) || late=''
+  late_check 'the database' "$late"
+fi
+setting() { jq -r --arg n "$1" '.[$n] // empty' "$SOMA_ETC/api-settings.json" 2>/dev/null; }
+# With a files bucket, recordings go there. Asked with the API's own key, which stays off the command line.
+bucket_list() {
+  local account head claim signed token page='' reply
+  b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+  account=$(setting GCP_SA_KEY_JSON)
+  head=$(printf '{"alg":"RS256","typ":"JWT"}' | b64)
+  claim=$(jq -c '{iss: .client_email, aud: (.token_uri // "https://oauth2.googleapis.com/token"),
+    scope: "https://www.googleapis.com/auth/devstorage.read_only", iat: (now | floor), exp: (now + 300 | floor)}' <<< "$account" | b64)
+  signed=$(printf '%s.%s' "$head" "$claim" | openssl dgst -sha256 -sign <(jq -r .private_key <<< "$account") | b64)
+  token=$(curl -fsS --max-time 20 --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer \
+    --data-urlencode assertion@<(printf '%s.%s.%s' "$head" "$claim" "$signed") \
+    "$(jq -r '.token_uri // "https://oauth2.googleapis.com/token"' <<< "$account")" | jq -er .access_token) || return 1
+  while :; do
+    reply=$(curl -fsS --max-time 20 -H @<(printf 'Authorization: Bearer %s\n' "$token") \
+      "$GCS_API/storage/v1/b/$(setting GCS_BUCKET)/o?prefix=scribe-audio/&fields=items(name,timeCreated),nextPageToken&pageToken=$page") || return 1
+    jq -r '.items[]? | "\(.timeCreated | sub("\\.[0-9]+"; "") | fromdate)\t\(.name)"' <<< "$reply" || return 1
+    page=$(jq -r '.nextPageToken // empty | @uri' <<< "$reply")
+    [ -n "$page" ] || return 0
+  done
+}
+if [ -n "$(setting GCS_BUCKET)" ]; then
+  late=$(set -o pipefail; bucket_list 2>/dev/null | late_pieces) || late=''
+  late_check 'the files bucket' "$late"
+fi
+# The programs that handle recordings: nothing of their memory or temporary files may stay on the disk.
+for unit in soma-api soma-tunnel; do
+  systemctl cat "$unit" >/dev/null 2>&1 || continue
+  check "$unit keeps its memory off the disk (no swap, no crash file)" 'run setup again' \
+    test "$(systemctl show -p MemorySwapMax -p LimitCORE --value "$unit" | tr '\n' ' ')" = '0 0 '
+  left=$(find /tmp /var/tmp -path "*/systemd-private-*-$unit.service-*/tmp/*" 2>/dev/null | wc -l)
+  check "$unit has left no temporary file" "$left found" test "$left" = 0
+done
+if [ -z "$TEST_CONTAINER" ]; then
+  check 'crashed programs leave no copy of their memory' 'run setup again' test "$(cat /proc/sys/kernel/core_pattern)" = '|/bin/false'
+fi
+
 say 'Backup'
 check 'the 6-hour timer is on' '' systemctl is-active soma-backup.timer
 if [ -s "$SOMA_ETC/backup-public-key.asc" ]; then pass 'the owner'\''s public key is here'; else fail 'the owner'\''s public key is here' 'run start.sh again with --backup-key'; fi
@@ -132,6 +198,17 @@ for db in "$CONTROL_DB" "$PATIENT_DB"; do
   else
     age=$((($(date +%s) - $(stat -c %Y "/var/lib/soma-backup/last-$short")) / 3600))
     check "$short database was backed up in the last 7 hours ($age h ago)" 'see: sudo journalctl -u soma-backup -n 30 --no-pager' test "$age" -le 7
+    # What the backup job read back from the newest backup itself, while making it.
+    contents="/var/lib/soma-backup/contents-$short"
+    if [ "$db" != "$PATIENT_DB" ]; then
+      :
+    elif [ ! -s "$contents" ]; then
+      wait_for 'no list of what the newest backup holds yet. Make a new one: sudo systemctl start soma-backup'
+    elif grep -q ' TABLE public storage_transient ' "$contents" && ! grep -q ' TABLE DATA public storage_transient ' "$contents"; then
+      pass 'the newest patient backup holds no recordings'
+    else
+      fail 'the newest patient backup may hold recordings' "see: sudo grep storage_transient $contents"
+    fi
   fi
 done
 

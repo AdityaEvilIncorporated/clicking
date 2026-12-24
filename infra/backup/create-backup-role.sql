@@ -1,12 +1,9 @@
 -- D-030: Backup role exception to D-014. pg_dump under FORCE RLS needs BYPASSRLS. A dedicated
 -- LOGIN role backup_reader (pg_read_all_data, BYPASSRLS, no writes, NOSUPERUSER, no other
--- memberships) is used only by db-backup.yml. Its URL lives only in GitHub secrets, never in
--- Worker/app env. Dumps are GPG-encrypted to the owner's offline key.
+-- memberships) is used only for backups. Dumps are GPG-encrypted to the owner's offline key.
 --
--- OWNER runs this once in EACH backed-up database (control plane and shared patient DB), as the
--- admin user (Supabase: SQL editor or psql as `postgres`). No password in this file: set it
--- afterwards in psql with   \password backup_reader   and put the resulting URL only into the
--- GitHub secret BACKUP_CONTROL_DATABASE_URL / BACKUP_PATIENT_DATABASE_URL (?sslmode=require).
+-- On the Mumbai server infra/server/setup.sh makes this role, and it has no password there. This
+-- file is for any other Postgres: CI's round trip runs it. No password in this file.
 -- Idempotent: safe to run again.
 
 DO $$

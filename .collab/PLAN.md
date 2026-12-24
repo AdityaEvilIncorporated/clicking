@@ -87,6 +87,7 @@ At most four build threads at once.
 | T-057 | Opus 5.6 | A real Indian medicine list | T-070 |
 | T-134 | Opus 5.6 | Vitals reach the doctor, the prescription reaches the patient | T-128 |
 | T-135 | Opus 5.6 | One clean front desk and one menu | T-129's branch |
+| T-137 | Sonnet 5.6 | Only real switches in the admin | T-124's thread |
 | T-136 | Opus 5.6 | No readable trace of a deleted recording | T-064, T-122 |
 | T-131 | Opus 5.6 | "500mg" without a space is a strength | T-128 |
 | T-132, T-133 | Opus 5.6 | Autopay, then automatic WhatsApp, one click away | T-113, T-124 |

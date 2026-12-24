@@ -231,11 +231,11 @@ test('T-057: only rows the pharmacist signed are saved, and an open schedule is 
       buffer: Buffer.from(sheet.replace(/^tfakesalt,.*$/m, row)),
     });
 
-  await upload('tfakesalt,Tfakebrand 1,H,,none,,Test source,,,yes,');
+  await upload('tfakesalt,Tfakebrand 1,H,,none,,Test source,,,,,,yes,');
   await expect(review.getByRole('alert')).toContainText('schedule has no source');
   await expect(review.getByRole('button', { name: 'Save the signed rows' })).toBeHidden();
 
-  await upload('tfakesalt,Tfakebrand 1,H,Test source,none,,Test source,10,Test source,yes,');
+  await upload('tfakesalt,Tfakebrand 1,H,Test source,none,,Test source,10,Test source,,,,yes,');
   await expect(review).toContainText('Signed rows: 1. Not signed, so not used: 1.');
   await review.getByLabel('Pharmacist’s name').fill('Test Pharmacist');
   await review.getByLabel('Registration number').fill('TEST-0001');

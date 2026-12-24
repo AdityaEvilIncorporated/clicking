@@ -45,12 +45,20 @@ export const SaltSignatureSchema = z
     /** null with dose_reviewed = signed as "no daily limit". */
     max_daily_mg: z.number().positive().nullable(),
     dose_source: source,
+    /** The main substance this one is the same medicine as. null = none named. */
+    same_as: saltName.nullable(),
+    same_as_source: source,
+    /** Their strengths count the same way. Answered whenever same_as is. */
+    same_strength: z.boolean().nullable(),
   })
   .refine((r) => r.schedule === null || r.schedule_source !== null, 'schedule needs a source')
   .refine((r) => r.allergy_groups === null || r.allergy_source !== null, 'allergy needs a source')
   .refine((r) => !r.dose_reviewed || r.dose_source !== null, 'dose needs a source')
   .refine((r) => r.dose_reviewed || r.max_daily_mg === null, 'a limit must be reviewed')
-  .refine((r) => r.allergy_words.length === 0 || (r.allergy_groups ?? []).length > 0, 'no group');
+  .refine((r) => r.allergy_words.length === 0 || (r.allergy_groups ?? []).length > 0, 'no group')
+  .refine((r) => r.same_as === null || r.same_as_source !== null, 'same medicine needs a source')
+  .refine((r) => (r.same_as === null) === (r.same_strength === null), 'strengths not answered')
+  .refine((r) => r.same_as !== r.salt, 'the same substance');
 export type SaltSignature = z.infer<typeof SaltSignatureSchema>;
 
 export type DrugCommand =
@@ -80,6 +88,7 @@ export interface DrugCommandResult {
     | 'INCOMPLETE'
     | 'CHANGED_MEANWHILE'
     | 'UNKNOWN_SUBSTANCE'
+    | 'NOT_A_MAIN_SUBSTANCE'
     | undefined;
   names?: string[];
   signed?: number;
@@ -179,6 +188,9 @@ export interface ReviewSheetRow {
   dose_reviewed: boolean | null;
   max_daily_mg: number | null;
   dose_source: string | null;
+  same_as: string | null;
+  same_as_source: string | null;
+  same_strength: boolean | null;
   pharmacist_name: string | null;
   signed_on: string | null;
 }
@@ -188,6 +200,6 @@ export async function drugReviewSheet(tx: Tx, brands = 500): Promise<ReviewSheet
   return (await tx.execute<Row>(sql`
     SELECT salt, brands::int AS brands, examples, schedule, schedule_source, allergy_groups,
            allergy_words, allergy_source, dose_reviewed, max_daily_mg::float8 AS max_daily_mg,
-           dose_source, pharmacist_name, signed_on::text AS signed_on
+           dose_source, same_as, same_as_source, same_strength, pharmacist_name, signed_on::text AS signed_on
       FROM app.drug_review_sheet(${brands}::integer)`)) as unknown as ReviewSheetRow[];
 }

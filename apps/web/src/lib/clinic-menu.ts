@@ -9,8 +9,8 @@ export const useClinicRole = (): Role | null => useContext(ClinicRoleContext);
 export interface MenuFor {
   /** null: not known yet. Only what everyone has is shown. */
   role: Role | null;
-  /** The clinic's switched-on features. */
-  docks: readonly string[];
+  /** The clinic's switched-on features. null: not known yet. */
+  docks: readonly string[] | null;
   /** The owner lets doctors work at the front desk too. */
   doctorsFrontDesk?: boolean;
 }
@@ -21,7 +21,7 @@ export interface MenuFor {
  * offered: the server decides access.
  */
 export function clinicMenu({ role, docks, doctorsFrontDesk = false }: MenuFor): FrameItem[] {
-  const has = (dock: string) => docks.includes(dock);
+  const has = (dock: string) => docks?.includes(dock) === true;
   const frontDesk = role !== null && (role !== 'doctor' || doctorsFrontDesk);
   const consults = role !== null && role !== 'receptionist';
   const money = has('billing') ? '/billing' : '/fee-tally';
@@ -29,7 +29,7 @@ export function clinicMenu({ role, docks, doctorsFrontDesk = false }: MenuFor): 
     {
       id: 'reception',
       label: 'Front desk',
-      href: has('reception-queue') ? '/reception-queue' : '/reception',
+      href: docks === null || has('reception-queue') ? '/reception-queue' : '/reception',
       show: true,
     },
     { id: 'patients', label: 'Patients', href: '/patients', show: true },
