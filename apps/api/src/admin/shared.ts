@@ -12,7 +12,17 @@ export type C = Context<{ Variables: AuthRouteVariables }>;
 
 export type AdminRouter = Hono<{ Variables: AuthRouteVariables }>;
 
+/** The clinic's database did not take the change, so the change must not be saved. */
+export class SwitchNotSentError extends Error {
+  constructor() {
+    super("The clinic's database could not be reached, so nothing was changed. Try again.");
+    this.name = 'SwitchNotSentError';
+  }
+}
+
 export interface AdminDeps {
+  /** The key that signs what is sent to a clinic's patient database. */
+  getEncryptionKey: (c: C) => string | undefined;
   /** Tells a clinic's open screens about a change. A failed send never undoes the saved change. */
   emit: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
 }
@@ -35,6 +45,9 @@ export function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 503, code: stri
 export function handleError(c: C, err: unknown): Response {
   if (err instanceof DbNotConfiguredError) {
     return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
+  }
+  if (err instanceof SwitchNotSentError) {
+    return fail(c, 503, 'CLINIC_DB_UNREACHABLE', err.message);
   }
   if (err instanceof AuthError) return fail(c, err.status, err.code, err.message);
   if (err instanceof z.ZodError) {

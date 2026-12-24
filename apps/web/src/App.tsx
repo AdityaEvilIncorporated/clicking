@@ -123,6 +123,12 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
       }
     };
 
+    // A trial can end by the clock, and a phone that slept misses messages: ask again on return.
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void refreshDocks();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+
     void refreshDocks().then((authenticated) => {
       if (!authenticated || closed || typeof EventSource === 'undefined') return;
       es = new EventSource('/api/realtime/stream');
@@ -147,6 +153,7 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
 
     return () => {
       closed = true;
+      document.removeEventListener('visibilitychange', onReturn);
       es?.close();
     };
   }, [enabledDocks]);
@@ -174,7 +181,11 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   // a1 (T-009, AGY's screens): sign-in, 3-minute setup, then the reception home.
   if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
   if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
-  if (is('/reception')) return <ReceptionPage onNavigate={navigate} />;
+  const devDocks = devEnabledDocks();
+  const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
+  if (is('/reception')) {
+    return <ReceptionPage onNavigate={navigate} enabledDocks={resolvedDocks} />;
+  }
   if (is('/consult')) {
     const seg = pathname.startsWith('/consult/')
       ? pathname.slice('/consult/'.length).split('/')[0] || null
@@ -202,6 +213,7 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
         selectedPatientId={patientId}
         onNavigate={navigate}
         {...(enabledDocks ? { enabledDocks } : {})}
+        liveDocks={liveDocks}
       />
     );
   }
@@ -209,8 +221,6 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
   if (is('/overview')) return <OwnerOverviewPage onNavigate={navigate} />;
   if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
 
-  const devDocks = devEnabledDocks();
-  const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
   const clinicDocks =
     (devMode ?? import.meta.env.DEV)
       ? webDocks

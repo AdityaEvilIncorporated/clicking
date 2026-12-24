@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { serverDocks } from '../docks.gen';
 import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
+import { switchSender } from './push-switches';
 import {
   DockIdSchema,
   fail,
@@ -93,7 +94,8 @@ async function dealVersions(tx: Tx, clinicId: string) {
   return rows;
 }
 
-export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: AdminDeps): void {
+export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps): void {
+  const { emit } = deps;
   r.get('/api/admin/clinics/:id/deals', async (c) => {
     try {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
@@ -168,6 +170,8 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = SaveDealSchema.parse(raw);
 
+      const send = await switchSender(c, deps, clinicId.data);
+
       const saved = await withUser(control, { userId }, async (tx) => {
         // The lock makes two saves for one clinic wait for each other.
         const [clinic] = await tx
@@ -235,6 +239,7 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
           after: auditValues(deal, notes),
           details: { deal_id: deal.id },
         });
+        await send(tx);
         return { deal, enabledDocks: await resolveClinicEnabledDocks(tx, clinicId.data) };
       });
 
@@ -273,6 +278,8 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = UpdateSubscriptionSchema.parse(raw);
 
+      const send = await switchSender(c, deps, clinicId.data);
+
       const result = await withUser(control, { userId }, async (tx) => {
         const [existing] = await tx
           .select({
@@ -302,6 +309,7 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
           before: existing ? { status: existing.status, ends_at: existing.ends_at } : null,
           after,
         });
+        await send(tx);
         return resolveClinicEnabledDocks(tx, clinicId.data);
       });
 

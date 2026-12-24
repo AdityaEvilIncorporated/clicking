@@ -17,6 +17,7 @@ import { registerDrugsRoutes } from './drugs';
 import { registerHistoryRoutes } from './history';
 import { registerIntegrationsRoutes } from './integrations';
 import type {
+  IntegrationContext,
   IntegrationRouteOptions,
   IntegrationRouter,
   IntegrationRouteVariables,
@@ -59,6 +60,7 @@ export function registerAdminRoutes<
   E extends { Bindings: Env; Variables: IntegrationRouteVariables },
 >(app: Hono<E>, opts: AdminRouteOptions): void {
   const deps: AdminDeps = {
+    getEncryptionKey: (c) => opts.integrations.getEncryptionKey(c as unknown as IntegrationContext),
     emit: async (c, clinicId, event) => {
       if (!opts.publishClinicEvent) return;
       try {

@@ -6,6 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
+import { switchSender } from './push-switches';
 import {
   DockIdSchema,
   fail,
@@ -23,7 +24,8 @@ const DockOverrideSchema = z.strictObject({
   reason: z.string().trim().max(240).nullable().optional(),
 });
 
-export function registerClinicDocksRoutes(r: AdminRouter, { emit }: AdminDeps): void {
+export function registerClinicDocksRoutes(r: AdminRouter, deps: AdminDeps): void {
+  const { emit } = deps;
   r.put('/api/admin/clinics/:id/docks/:dockId', async (c) => {
     try {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
@@ -35,6 +37,8 @@ export function registerClinicDocksRoutes(r: AdminRouter, { emit }: AdminDeps): 
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = DockOverrideSchema.parse(raw);
+
+      const send = await switchSender(c, deps, clinicId.data);
 
       const enabledDocks = await withUser(control, { userId }, async (tx) => {
         const ofDock = and(
@@ -91,6 +95,7 @@ export function registerClinicDocksRoutes(r: AdminRouter, { emit }: AdminDeps): 
                 },
           details: { dock_id: dockId.data },
         });
+        await send(tx);
         return resolveClinicEnabledDocks(tx, clinicId.data);
       });
 
