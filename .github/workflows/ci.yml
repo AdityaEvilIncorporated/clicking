@@ -48,6 +48,9 @@ jobs:
       - name: Unit tests
         run: pnpm test
 
+      - name: Preview deploy scripts
+        run: node --test infra/deploy/*.test.mjs
+
       # Every dock combination (all on, all off, each alone) against the real API + web registries.
       - name: Dock matrix
         run: pnpm dock:matrix
@@ -122,6 +125,12 @@ jobs:
           docker run --rm -v "$PWD/infra/backup:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning lib.sh pg-backup.sh verify-backup.sh pg-restore-check.sh count-rows.sh
           ci-roundtrip.sh owner-restore.sh
+
+      - name: Shellcheck server scripts
+        run: >
+          docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
+          -x -S warning common.sh setup.sh start.sh migrate.sh migration-login.sh backup.sh
+          check.sh cloudflare.sh
 
       # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
       # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
