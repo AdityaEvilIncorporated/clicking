@@ -22,6 +22,7 @@ import {
 } from '@clinic-os/station/integrations';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import {
   failIntegration,
   handleIntegrationError,
@@ -53,6 +54,14 @@ const TestIntegrationSchema = z.strictObject({
   settings: z.record(z.string(), z.unknown()).default({}),
   secrets: z.record(z.string(), z.unknown()).default({}),
 });
+
+function connectionValues(row: {
+  provider_id: string;
+  enabled: boolean;
+  settings: Record<string, unknown>;
+}) {
+  return { provider: row.provider_id, enabled: row.enabled, settings: row.settings };
+}
 
 export function registerIntegrationsRoutes(
   r: IntegrationRouter,
@@ -243,15 +252,24 @@ export function registerIntegrationsRoutes(
           })
           .returning();
 
-        await tx.insert(platformAuditEvents).values({
-          actor_user_id: userId,
+        const newSecrets = Object.keys(validated.secretHints).filter((name) => input.secrets[name]);
+        await writeAudit(tx, {
+          actorId: userId,
           action: 'integration.saved',
           target: `${kind}:${input.provider_id}`,
-          metadata: {
-            enabled: true,
-            secret_fields: Object.keys(validated.secretHints),
-            version: row?.version ?? 1,
+          before: existing ? connectionValues(existing) : null,
+          after: {
+            ...connectionValues({
+              provider_id: input.provider_id,
+              enabled: true,
+              settings: validated.settings,
+            }),
+            // Which keys were typed in, never their value or their hint.
+            ...(newSecrets.length > 0
+              ? { keys: Object.fromEntries(newSecrets.map((name) => [name, 'changed'])) }
+              : {}),
           },
+          details: { version: row?.version ?? 1 },
         });
 
         return row;
@@ -353,11 +371,13 @@ export function registerIntegrationsRoutes(
         );
       } catch (probeErr) {
         await withUser(control, { userId }, (tx) =>
-          tx.insert(platformAuditEvents).values({
-            actor_user_id: userId,
+          writeAudit(tx, {
+            actorId: userId,
             action: 'integration.tested',
             target: `${kind}:${input.provider_id}`,
-            metadata: { ok: false },
+            before: null,
+            after: null,
+            details: { ok: false },
           }),
         );
         const safeMsg =
@@ -368,11 +388,13 @@ export function registerIntegrationsRoutes(
       }
 
       await withUser(control, { userId }, (tx) =>
-        tx.insert(platformAuditEvents).values({
-          actor_user_id: userId,
+        writeAudit(tx, {
+          actorId: userId,
           action: 'integration.tested',
           target: `${kind}:${input.provider_id}`,
-          metadata: { ok: true, latency_ms: probeResult.latency_ms },
+          before: null,
+          after: null,
+          details: { ok: true, latency_ms: probeResult.latency_ms },
         }),
       );
 
@@ -420,11 +442,13 @@ export function registerIntegrationsRoutes(
           .returning();
 
         if (row) {
-          await tx.insert(platformAuditEvents).values({
-            actor_user_id: userId,
+          await writeAudit(tx, {
+            actorId: userId,
             action: 'integration.disabled',
             target: `${kind}:${row.provider_id}`,
-            metadata: { enabled: false, version: row.version },
+            before: { enabled: existing.enabled },
+            after: { enabled: false },
+            details: { version: row.version },
           });
         }
         return row ?? null;
