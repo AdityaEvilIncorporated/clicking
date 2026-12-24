@@ -351,6 +351,48 @@ export const rxShareTokens = pgTable('rx_share_tokens', {
   last_accessed_at: tz('last_accessed_at'),
 });
 
+// ───────────── WhatsApp messages (patient 0023, T-053) ─────────────
+
+export const whatsappClinics = pgTable('whatsapp_clinics', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinicMirror.clinic_id),
+  clinic_name: text('clinic_name').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  monthly_limit: integer('monthly_limit').notNull(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+export const whatsappMessages = pgTable('whatsapp_messages', {
+  id: id(),
+  clinic_id: clinicId(),
+  patient_id: uuid('patient_id').notNull(),
+  kind: text('kind', {
+    enum: ['rx_ready', 'followup_reminder', 'appointment_reminder', 'lab_ready'],
+  }).notNull(),
+  entity_id: uuid('entity_id').notNull(),
+  language: text('language', { enum: values(LanguageSchema.options) }).notNull(),
+  details: jsonb('details').$type<{ date?: string; time?: string }>().notNull().default({}),
+  idempotency_key: text('idempotency_key').notNull(),
+  status: text('status', {
+    enum: ['waiting', 'sending', 'sent', 'delivered', 'read', 'failed'],
+  }).notNull(),
+  reason: text('reason'),
+  attempts: integer('attempts').notNull().default(0),
+  next_attempt_at: tz('next_attempt_at').notNull().defaultNow(),
+  provider_message_id: text('provider_message_id').unique(),
+  provider_user_id: text('provider_user_id'),
+  created_by: uuid('created_by'),
+  created_at: createdAt(),
+  sent_at: tz('sent_at'),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+export const whatsappOptOuts = pgTable('whatsapp_opt_outs', {
+  phone: text('phone').primaryKey(),
+  opted_out_at: tz('opted_out_at').notNull().defaultNow(),
+});
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -373,4 +415,7 @@ export const patientTables = {
   storage_objects: storageObjects,
   storage_transient: storageTransient,
   rx_share_tokens: rxShareTokens,
+  whatsapp_clinics: whatsappClinics,
+  whatsapp_messages: whatsappMessages,
+  whatsapp_opt_outs: whatsappOptOuts,
 } as const;

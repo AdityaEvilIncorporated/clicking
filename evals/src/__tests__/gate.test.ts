@@ -117,6 +117,7 @@ describe('scribe pipeline adapter (T-021)', () => {
       },
       {
         getVertexAccessToken: () => Promise.resolve('not-a-real-token'),
+        sleep: () => Promise.resolve(),
         fetch: (input) => {
           calls.push(String(input instanceof Request ? input.url : input));
           return Promise.resolve(new Response('{"leak":"SYNTHETIC-MARKER"}', { status: 500 }));

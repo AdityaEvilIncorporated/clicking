@@ -1,10 +1,7 @@
 // Card titles and the editable draft behind each integration card.
 import type { AdminIntegrationKind, AdminIntegrationsResponse } from '../../lib/admin-api';
 
-export const KIND_META: Record<
-  AdminIntegrationKind,
-  { title: string; subtitle: string }
-> = {
+export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: string }> = {
   ai: {
     title: 'AI Scribe Pipeline',
     subtitle: 'Transcription & extraction model (Vertex Mumbai, Azure/Bedrock India, or AI Studio)',

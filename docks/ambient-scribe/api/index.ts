@@ -289,8 +289,31 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       return c.json({ ok: true, seq }, 201);
     });
 
+    /**
+     * The connection can drop while the model is thinking, and the browser then asks again. The
+     * work was done once and the audio is gone, so give the same answer (T-122). Before the meter:
+     * asking again is not another visit.
+     */
+    const answered = createMiddleware<DockEnv>(async (c, next) => {
+      const encounterId = c.req.param('id') ?? '';
+      const sessionId = await finishSessionId(c);
+      if (!isUuid(encounterId) || !isUuid(sessionId)) return fail(c, 400, 'invalid_request');
+      const repo = deps.repo(c);
+      const row = await repo.withSession(sessionId, {}, (s) => Promise.resolve(s.row));
+      if (row?.encounterId !== encounterId || !row.finishedAt) return next();
+      if (row.extraction === 'running' && !row.wipedAt) throw new BusyError();
+      const wiped = row.wipedAt !== null;
+      if (row.extraction === 'done') {
+        const draft = await repo.savedDraft(encounterId, row.finishedAt);
+        return draft ? c.json({ draft, wiped }, 200) : fail(c, 409, 'session_closed');
+      }
+      return row.extraction === 'unavailable'
+        ? fail(c, 503, 'extraction_unavailable', { wiped })
+        : fail(c, 502, 'extraction_failed', { wiped });
+    });
+
     const consultMeter = checkMeter(manifest, 'consults');
-    r.post('/encounters/:id/finish', voiceRole, finishGate, consultMeter, async (c) => {
+    r.post('/encounters/:id/finish', voiceRole, finishGate, answered, consultMeter, async (c) => {
       const encounterId = c.req.param('id');
       const body = FinishBody.safeParse(await c.req.json().catch(() => null));
       if (!isUuid(encounterId) || !body.success) return fail(c, 400, 'invalid_request');

@@ -59,11 +59,18 @@ export interface PostProcessInput {
   providerId: string;
 }
 
+/** What the model answered, before any of it is checked. Hand it to `postProcess`. */
+export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | 'providerId'>;
+
 /**
- * The one entry point T-020 (ambient-scribe dock) and the evals call. Always two-stage
- * (transcribe, then extract from text) so every source_quote can be checked against the transcript.
+ * The model half of the pipeline: seconds to minutes of waiting on the network, no database. The
+ * docks run it before they open a transaction, because the server ends one that sits idle for 60 s
+ * (T-122). Always two-stage (transcribe, then extract from text) so every source_quote can be
+ * checked against the transcript.
  */
-export async function extractEncounter(input: ExtractEncounterInput): Promise<ScribeDraft> {
+export async function readEncounter(
+  input: Pick<ExtractEncounterInput, 'provider' | 'source' | 'formulary'>,
+): Promise<EncounterReading> {
   const transcript =
     input.source.kind === 'audio'
       ? await input.provider.transcribe(input.source.bytes, input.source.mimeType)
@@ -72,13 +79,16 @@ export async function extractEncounter(input: ExtractEncounterInput): Promise<Sc
     transcript,
     input.formulary ? { formulary: input.formulary } : {},
   );
+  return { draft, transcript: transcript.text, providerId: input.provider.id };
+}
+
+/** Both halves in one call, for the evals and anything else without a database to hold open. */
+export async function extractEncounter(input: ExtractEncounterInput): Promise<ScribeDraft> {
   return postProcess({
-    draft,
-    transcript: transcript.text,
+    ...(await readEncounter(input)),
     matcher: input.matcher,
     ...(input.patient ? { patient: input.patient } : {}),
     ...(input.rules ? { rules: input.rules } : {}),
-    providerId: input.provider.id,
   });
 }
 

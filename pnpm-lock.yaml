@@ -670,6 +670,9 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
       '@clinic-os/ui':
         specifier: workspace:*
         version: link:../../packages/ui

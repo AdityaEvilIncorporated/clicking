@@ -302,6 +302,14 @@ const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/overview': { levels: SUPER },
   'GET /api/admin/clinics': { levels: WITH_SUPPORT },
   'GET /api/admin/clinics/:id': { levels: WITH_SUPPORT },
+  'GET /api/admin/clinics/:id/whatsapp': { levels: SUPER },
+  'PUT /api/admin/clinics/:id/whatsapp': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/clinics/${w.a.clinicId}/whatsapp`,
+      body: { enabled: true, monthly_limit: 500 },
+    }),
+  },
   'POST /api/admin/clinics': {
     levels: SUPER,
     change: async () => ({

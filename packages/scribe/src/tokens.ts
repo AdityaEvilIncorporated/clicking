@@ -1,18 +1,21 @@
 // Text helpers for the deterministic post-processor (T-021). Pure: no LLM, no clock, no I/O.
 
-/** Lower-case word tokens (letters, digits, decimals). "Dolo-650, ek goli." → ["dolo", "650", "ek", "goli"]. */
+import { asciiDigits, romanWord } from './devanagari';
+
+/** Lower-case word tokens (letters, digits, decimals); Hindi count and cue words come out Roman. "Dolo-650, ek goli." → ["dolo", "650", "ek", "goli"]. */
 export function tokenize(text: string): string[] {
   return (
-    text
+    asciiDigits(text)
       .toLowerCase()
       .normalize('NFKC')
       .replace(/(\d)\/(\d)/g, '$1slash$2')
       // Split letters from digits: "GP2" → "gp 2", "500mg" → "500 mg", "q8h" → "q 8 h".
       .replace(/(\p{L})(\d)/gu, '$1 $2')
       .replace(/(\d)(\p{L})/gu, '$1 $2')
-      .split(/[^\p{L}\p{N}.]+/u)
+      .split(/[^\p{L}\p{M}\p{N}.]+/u)
       .map((t) => t.replace(/^\.+|\.+$/g, '').replace('slash', '/'))
       .filter((t) => t !== '')
+      .map(romanWord)
   );
 }
 

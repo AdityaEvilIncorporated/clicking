@@ -5,6 +5,7 @@ import {
   type SweepResult,
 } from '@clinic-os/dock-ambient-scribe/api';
 import type { Tx } from '@clinic-os/db/client';
+import { runWhatsAppJob } from '@clinic-os/station/messaging';
 import { safeLog } from '@clinic-os/station/observability';
 import {
   createGcsStorageFromEnv,
@@ -15,8 +16,8 @@ import { withRequestDb, type WaitUntil } from './db';
 import type { Env } from './env';
 
 /*
- * Workers Cron entry (wrangler.jsonc: "* * * * *"). Today it runs one job: the ambient-scribe
- * audio sweeper (T-020, AGENTS A1.3), which deletes consultation audio 3 min after Finish or
+ * Workers Cron entry (wrangler.jsonc: "* * * * *"). It starts the WhatsApp sender (T-053,
+ * @clinic-os/station/messaging) beside its main job, the ambient-scribe audio sweeper (T-020, AGENTS A1.3), which deletes consultation audio 3 min after Finish or
  * 4 min after the browser's last contact, and audits each wipe in the patient DB.
  *
  * It sweeps every audio store that is configured:
@@ -64,6 +65,7 @@ export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: S
     return null;
   }
   const now = deps.now ?? Date.now;
+  ctx?.waitUntil(runWhatsAppJob(env, now()));
 
   try {
     const result = url
