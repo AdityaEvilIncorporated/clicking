@@ -4,6 +4,7 @@ import { clinicDockOverrides } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import {
   DockIdSchema,
@@ -36,15 +37,22 @@ export function registerClinicDocksRoutes(r: AdminRouter, { emit }: AdminDeps): 
       const input = DockOverrideSchema.parse(raw);
 
       const enabledDocks = await withUser(control, { userId }, async (tx) => {
+        const ofDock = and(
+          eq(clinicDockOverrides.clinic_id, clinicId.data),
+          eq(clinicDockOverrides.dock_id, dockId.data),
+        );
+        const [before] = await tx
+          .select({
+            enabled: clinicDockOverrides.enabled,
+            source: clinicDockOverrides.source,
+            expires_at: clinicDockOverrides.expires_at,
+          })
+          .from(clinicDockOverrides)
+          .where(ofDock)
+          .for('update');
+
         if (input.enabled === null) {
-          await tx
-            .delete(clinicDockOverrides)
-            .where(
-              and(
-                eq(clinicDockOverrides.clinic_id, clinicId.data),
-                eq(clinicDockOverrides.dock_id, dockId.data),
-              ),
-            );
+          await tx.delete(clinicDockOverrides).where(ofDock);
         } else {
           await tx
             .insert(clinicDockOverrides)
@@ -68,6 +76,21 @@ export function registerClinicDocksRoutes(r: AdminRouter, { emit }: AdminDeps): 
               },
             });
         }
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.dock_updated',
+          target: `clinic:${clinicId.data}`,
+          before: before ?? null,
+          after:
+            input.enabled === null
+              ? null
+              : {
+                  enabled: input.enabled,
+                  source: input.source,
+                  expires_at: input.expires_at ?? null,
+                },
+          details: { dock_id: dockId.data },
+        });
         return resolveClinicEnabledDocks(tx, clinicId.data);
       });
 

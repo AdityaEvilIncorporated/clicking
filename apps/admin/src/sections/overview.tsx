@@ -7,6 +7,7 @@ export const overviewSection: AdminSection = {
   label: 'Overview',
   path: '/',
   icon: LayoutDashboard,
+  levels: ['super_admin'],
   render: ({ initial, navigate, setOnboardOpen }) => (
     <AdminOverviewPage
       {...(initial.initialOverview ? { initialData: initial.initialOverview } : {})}

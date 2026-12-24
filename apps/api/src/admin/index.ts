@@ -3,6 +3,7 @@
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import type { Hono } from 'hono';
 import type { Env } from '../env';
+import { registerAccessRoutes } from './access';
 import { registerAiOpsRoutes } from './ai-ops';
 import { registerCatalogRoutes } from './catalog';
 import { registerClinicDetailRoutes } from './clinic-detail';
@@ -12,6 +13,7 @@ import { registerClinicSubscriptionRoutes } from './clinic-subscription';
 import { registerClinicsRoutes } from './clinics';
 import { registerDataModeRoutes } from './data-mode';
 import { registerDrugsRoutes } from './drugs';
+import { registerHistoryRoutes } from './history';
 import { registerIntegrationsRoutes } from './integrations';
 import type {
   IntegrationRouteOptions,
@@ -19,7 +21,9 @@ import type {
   IntegrationRouteVariables,
 } from './integrations-shared';
 import { registerOverviewRoutes } from './overview';
+import { registerPeopleRoutes } from './people';
 import { registerRequestsRoutes } from './requests';
+import { registerSafetyRoutes } from './safety';
 import type { AdminDeps, AdminRouter, C } from './shared';
 
 export type { IntegrationRouteVariables } from './integrations-shared';
@@ -41,6 +45,10 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerCatalogRoutes,
   registerDrugsRoutes,
   registerAiOpsRoutes,
+  registerAccessRoutes,
+  registerPeopleRoutes,
+  registerHistoryRoutes,
+  registerSafetyRoutes,
 ];
 
 export function registerAdminRoutes<

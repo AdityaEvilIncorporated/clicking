@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
 import { CheckCircle2 } from 'lucide-react';
+import { useAdminLevel } from '../lib/admin-level';
 import {
   formatInrPaise,
   listAdminRequests,
@@ -16,6 +17,7 @@ export interface RequestsInboxPageProps {
 type StatusTab = 'open' | 'approved' | 'declined' | 'all';
 
 export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInboxPageProps) {
+  const canApprove = useAdminLevel() === 'super_admin';
   const [requests, setRequests] = useState<AdminDockRequestItem[]>(initialRequests ?? []);
   const [statusTab, setStatusTab] = useState<StatusTab>('open');
   const [selectedId, setSelectedId] = useState<string | null>(initialRequests?.[0]?.id ?? null);
@@ -208,30 +210,34 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
 
             {selected.status === 'open' && (
               <div className="flex flex-wrap items-center gap-gutter-sm pt-gutter-sm">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decide(selected.id, 'approve_included')}
-                  className="min-h-[44px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg disabled:opacity-60"
-                >
-                  Approve Included
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decide(selected.id, 'grant_trial')}
-                  className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
-                >
-                  Grant 14-Day Trial
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decide(selected.id, 'approve_paid')}
-                  className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
-                >
-                  Approve +₹499/mo
-                </button>
+                {canApprove && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide(selected.id, 'approve_included')}
+                      className="min-h-[44px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg disabled:opacity-60"
+                    >
+                      Approve Included
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide(selected.id, 'grant_trial')}
+                      className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
+                    >
+                      Grant 14-Day Trial
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void decide(selected.id, 'approve_paid')}
+                      className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
+                    >
+                      Approve +₹499/mo
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   disabled={busy}

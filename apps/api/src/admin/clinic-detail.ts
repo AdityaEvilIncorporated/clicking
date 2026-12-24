@@ -14,7 +14,7 @@ import {
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
-import { assertSuperAdmin } from '@clinic-os/station/auth';
+import { assertAdmin } from '@clinic-os/station/auth';
 import { and, desc, eq } from 'drizzle-orm';
 import { evalRunSummary } from './eval-summary';
 import {
@@ -29,7 +29,7 @@ import {
 export function registerClinicDetailRoutes(r: AdminRouter): void {
   r.get('/api/admin/clinics/:id', async (c) => {
     try {
-      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const { userId } = assertAdmin(c.get('session') ?? null, 'clinics.view');
       const clinicId = UuidSchema.safeParse(c.req.param('id'));
       if (!clinicId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
       const control = needControlDb(c);
