@@ -21,6 +21,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Blocked (not opened until what they need is there)
 - T-063: the owner's steps in its report, then the run on the real server. T-121, T-064 with T-084, and T-059 follow it
 - T-095 (real recordings with Google): T-122, T-093, the lawyer
+- T-123 (old records when a feature is off): T-056, T-120, T-122, T-053
 - T-116: T-105, T-120, T-093. T-058: runs alone after T-116
 - T-098: T-063 and the new screens
 - Publishing the legal pages: the lawyer
