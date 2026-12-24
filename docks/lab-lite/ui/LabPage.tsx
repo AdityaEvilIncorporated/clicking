@@ -1,4 +1,14 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
+import {
+  Area,
+  Field,
+  FilledButton,
+  OfflineMessage,
+  SkeletonRows,
+  Table,
+  Tabs,
+  WordAction,
+} from '@clinic-os/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   UuidParamSchema,
@@ -10,15 +20,7 @@ import {
 import { errorText, fetchOrder, fetchOrders, fetchTests, type TestList } from './api-client';
 import { NewOrder } from './NewOrder';
 import { OrderPanel } from './OrderPanel';
-import {
-  ErrorNote,
-  FIELD,
-  formatWhen,
-  LINK_BUTTON,
-  patientLabel,
-  PRIMARY_BUTTON,
-  STATUS_LABEL,
-} from './shared';
+import { ErrorNote, formatWhen, patientLabel, STATUS_LABEL } from './shared';
 import { TestListPanel } from './TestListPanel';
 
 const TABS: { id: string; label: string; statuses: OrderStatus[] | null }[] = [
@@ -26,8 +28,6 @@ const TABS: { id: string; label: string; statuses: OrderStatus[] | null }[] = [
   { id: 'collect', label: 'To collect', statuses: ['ordered'] },
   { id: 'results', label: 'Results', statuses: ['collected', 'resulted'] },
 ];
-/** Rows drawn at first, and per "Show 20 more": long tables made the design freeze. */
-const PAGE = 20;
 
 function nextStep(status: OrderStatus, can: LabPermissions): string {
   if (status === 'ordered' && can.record) return 'Collect sample';
@@ -47,7 +47,9 @@ function orderFromUrl(): string | null {
 export default function LabPage(_props: DockSlotProps = {}) {
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(PAGE);
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
   const [orders, setOrders] = useState<LabOrderSummary[] | null>(null);
   const [can, setCan] = useState<LabPermissions | null>(null);
   /** An order id, `new` for the order form, or null for no panel. */
@@ -89,6 +91,15 @@ export default function LabPage(_props: DockSlotProps = {}) {
     void loadOrders();
   }, [loadOrders]);
   useEffect(() => {
+    const change = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', change);
+    window.addEventListener('offline', change);
+    return () => {
+      window.removeEventListener('online', change);
+      window.removeEventListener('offline', change);
+    };
+  }, []);
+  useEffect(() => {
     if (open && open !== 'new') void loadOrder(open);
   }, [loadOrder, open]);
 
@@ -120,15 +131,15 @@ export default function LabPage(_props: DockSlotProps = {}) {
 
   if (testList) {
     return (
-      <main data-dock-page="lab-lite" className="flex flex-col gap-gutter-xl font-body">
-        <header className="flex flex-wrap items-center gap-gutter-xl">
-          <h1 className="mr-auto font-headline text-headline-lg text-light-on-surface">
-            Test list
-          </h1>
-          <button type="button" className={LINK_BUTTON} onClick={() => setTestList(null)}>
-            Back to orders
-          </button>
+      <main
+        data-dock-page="lab-lite"
+        className="flex flex-col gap-6 font-soma text-soma-md text-soma-ink"
+      >
+        <header className="flex flex-wrap items-center gap-6">
+          <h1 className="mr-auto font-soma-head text-soma-title">Test list</h1>
+          <WordAction onClick={() => setTestList(null)}>Back to orders</WordAction>
         </header>
+        <OfflineMessage offline={offline} />
         <ErrorNote text={error} />
         <TestListPanel
           tests={testList.tests}
@@ -139,126 +150,103 @@ export default function LabPage(_props: DockSlotProps = {}) {
     );
   }
 
+  const table = !orders ? (
+    error ? (
+      <WordAction onClick={() => void loadOrders()}>Try again</WordAction>
+    ) : (
+      <SkeletonRows rows={5} label="Loading lab orders" />
+    )
+  ) : found.length === 0 ? (
+    <p role="status" className="text-soma-muted">
+      {words ? 'No order matches this search.' : 'No orders here.'}
+    </p>
+  ) : (
+    <Table
+      caption="Lab orders"
+      minWidth={620}
+      rows={found}
+      rowKey={(o) => o.id}
+      columns={[
+        { id: 'order', header: 'Order', cell: (o) => o.order_number },
+        {
+          id: 'patient',
+          header: 'Patient',
+          cell: (o) => <strong className="text-soma-lg font-semibold">{patientLabel(o)}</strong>,
+        },
+        { id: 'tests', header: 'Tests', cell: (o) => o.test_names.join(', ') },
+        {
+          id: 'stage',
+          header: 'Stage',
+          cell: (o) => (
+            <div>
+              {STATUS_LABEL[o.status]}
+              <span className="block text-soma-sm text-soma-muted">{formatWhen(o.ordered_at)}</span>
+            </div>
+          ),
+        },
+        {
+          id: 'next',
+          header: 'Next step',
+          numeric: true,
+          cell: (o) => (
+            <WordAction
+              aria-label={`${can ? nextStep(o.status, can) : 'View'}, order ${o.order_number}`}
+              aria-current={o.id === open ? 'true' : undefined}
+              className={o.id === open ? 'underline' : ''}
+              onClick={() => setOpen(o.id)}
+            >
+              {can ? nextStep(o.status, can) : 'View'}
+            </WordAction>
+          ),
+        },
+      ]}
+    />
+  );
+
   return (
-    <main data-dock-page="lab-lite" className="flex flex-col gap-gutter-lg font-body">
-      <header className="flex flex-wrap items-center gap-x-gutter-xl gap-y-gutter-sm">
-        <h1 className="mr-auto font-headline text-headline-lg text-light-on-surface">Lab</h1>
-        <input
+    <main
+      data-dock-page="lab-lite"
+      className="flex flex-col gap-4 font-soma text-soma-md text-soma-ink"
+    >
+      <header className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <h1 className="mr-auto font-soma-head text-soma-title">Lab</h1>
+        <Field
           type="search"
-          aria-label="Search lab orders"
+          label="Search lab orders"
           placeholder="Patient or order number"
           autoComplete="off"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className={`${FIELD} max-w-[220px]`}
+          className="w-full sm:w-64"
         />
-        {can?.edit_tests && (
-          <button type="button" className={LINK_BUTTON} onClick={() => void openTestList()}>
-            Test list
-          </button>
-        )}
-        {can?.order && (
-          <button type="button" className={PRIMARY_BUTTON} onClick={() => setOpen('new')}>
-            New order
-          </button>
-        )}
+        {can?.edit_tests && <WordAction onClick={() => void openTestList()}>Test list</WordAction>}
+        {can?.order && <FilledButton onClick={() => setOpen('new')}>New order</FilledButton>}
       </header>
+      <OfflineMessage offline={offline} />
       <ErrorNote text={error} />
 
-      <div className="flex flex-col lg:flex-row gap-gutter-xl items-stretch lg:items-start">
-        <div className="flex-1 min-w-0 flex flex-col gap-gutter-lg">
-          <div className="flex gap-gutter-xl">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                aria-pressed={t.id === tab}
-                onClick={() => {
-                  setTab(t.id);
-                  setLimit(PAGE);
-                }}
-                className={`min-h-[38px] border-b-2 font-label text-title-md whitespace-nowrap ${
-                  t.id === tab
-                    ? 'border-clinical-teal text-light-on-surface'
-                    : 'border-transparent text-light-on-surface-variant'
-                }`}
-              >
-                {orders ? `${t.label}, ${inTab(t.id).length}` : t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-title-md font-normal tabular-nums">
-              <thead className="bg-light-surface-container text-body-md text-light-on-surface-variant">
-                <tr>
-                  {['Order', 'Patient', 'Tests', 'Stage'].map((h) => (
-                    <th key={h} scope="col" className="font-normal p-gutter-md">
-                      {h}
-                    </th>
-                  ))}
-                  <th scope="col" className="font-normal p-gutter-md text-right">
-                    Next step
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant font-normal text-light-on-surface">
-                {found.slice(0, limit).map((o) => (
-                  <tr key={o.id} className={o.id === open ? 'bg-light-primary-container' : ''}>
-                    <td className="px-gutter-md">{o.order_number}</td>
-                    <th scope="row" className="px-gutter-md font-semibold">
-                      {patientLabel(o)}
-                    </th>
-                    <td className="px-gutter-md">{o.test_names.join(', ')}</td>
-                    <td className="px-gutter-md">
-                      {STATUS_LABEL[o.status]}
-                      <span className="block text-body-sm text-light-on-surface-variant">
-                        {formatWhen(o.ordered_at)}
-                      </span>
-                    </td>
-                    <td className="px-gutter-md text-right">
-                      <button
-                        type="button"
-                        aria-label={`${can ? nextStep(o.status, can) : 'View'}, order ${o.order_number}`}
-                        className={LINK_BUTTON}
-                        onClick={() => setOpen(o.id)}
-                      >
-                        {can ? nextStep(o.status, can) : 'View'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {orders && found.length === 0 && (
-            <p className="text-body-md text-light-on-surface-variant">
-              {words ? 'No order matches this search.' : 'No orders here.'}
-            </p>
-          )}
-          {found.length > limit && (
-            <button
-              type="button"
-              className={`${LINK_BUTTON} self-start`}
-              onClick={() => setLimit((n) => n + PAGE)}
-            >
-              {`Show ${PAGE} more`}
-            </button>
-          )}
-        </div>
+      <div className="flex flex-col items-stretch gap-6 lg:flex-row lg:items-start">
+        <Tabs
+          label="Lab orders by stage"
+          className="flex-1"
+          value={tab}
+          onChange={setTab}
+          tabs={TABS.map((t) => ({
+            id: t.id,
+            label: orders ? `${t.label}, ${inTab(t.id).length}` : t.label,
+            content: table,
+          }))}
+        />
 
         {open && (
-          <aside
+          <Area
             key={open}
-            className="lg:w-[380px] shrink-0 order-first lg:order-none bg-light-surface-container p-gutter-xl flex flex-col gap-gutter-sm anim-surface-enter"
+            aria-label="Order details"
+            className="soma-in order-first flex shrink-0 flex-col gap-2 lg:order-none lg:w-[380px]"
           >
-            <button
-              type="button"
-              className={`${LINK_BUTTON} self-end -mt-gutter-md`}
-              onClick={() => setOpen(null)}
-            >
+            <WordAction className="self-end" onClick={() => setOpen(null)}>
               Close
-            </button>
+            </WordAction>
             {open === 'new' ? (
               <NewOrder onOrdered={showSaved} />
             ) : shown && can ? (
@@ -272,9 +260,9 @@ export default function LabPage(_props: DockSlotProps = {}) {
                 }}
               />
             ) : (
-              <p className="text-body-md text-light-on-surface-variant">Opening…</p>
+              <SkeletonRows rows={3} label="Opening the order" />
             )}
-          </aside>
+          </Area>
         )}
       </div>
     </main>
