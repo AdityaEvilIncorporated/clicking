@@ -1,4 +1,5 @@
 // A clinic's own deal: price, features and limits. Every save is a new version (T-094).
+import { isUnbuiltFeature } from '@clinic-os/schemas';
 import { Field, FilledButton, SelectField, SkeletonRows, Table, WordAction } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import { Check, Heading, Problem, TextArea } from '../../components/bits';
@@ -196,7 +197,9 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
               >
                 <div>
                   <Check
-                    label={f.name}
+                    label={isUnbuiltFeature(f.id) ? `${f.name} (not built yet)` : f.name}
+                    // One that an earlier deal has can be taken out, never added.
+                    disabled={isUnbuiltFeature(f.id) && !value.on}
                     checked={value.on}
                     onChange={(on) => setFeature(f.id, { on })}
                   />
