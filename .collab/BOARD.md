@@ -13,6 +13,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Waiting for a free place, in this order
 - T-064 with T-084: Backups and audio cleanup proven on the real server
 - T-121: The API on the Mumbai server: load, sign-in, outside check
+- T-128: Same medicine under two names, and doses that can't be added up
 - T-126: Email the invitation
 - T-124: WhatsApp switch and message state on screen
 - T-116: One menu on every screen
