@@ -181,3 +181,8 @@
 2026-12-24 16:30 IST | HQ | T-127 | task written: abandoned recordings, load script, slow row rule; control 0026
 2026-12-24 20:30 IST | Owner | server | Mumbai server live with made-up data: tunnel, tables, API, preview sites, Brevo emails
 2026-12-24 20:30 IST | HQ | T-064, T-121 | task files: backups and audio cleanup proven first, then load and sign-in on the real server; first-admin.sh added
+2026-12-24 20:50 IST | CC | T-057 | medicine list upload, pharmacist's sheet, "Not checked for ..."; reviewed and merged by HQ
+2026-12-24 20:50 IST | CC | T-123 | old records readable with a feature off
+2026-12-24 20:50 IST | CC | T-127 | abandoned recordings wiped at 3.5 minutes, late ones counted, faster users rule
+2026-12-24 21:00 IST | CC | T-113 | autopay per clinic with a stand-in payment company; money paths reviewed line by line and merged by HQ
+2026-12-24 21:00 IST | HQ | T-130 | task written; T-129 widened after the owner's receptionist test
