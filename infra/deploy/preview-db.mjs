@@ -74,8 +74,16 @@ export function buildPreviewWorkerSecrets(env) {
     CLINIC_DB_ENCRYPTION_KEY: env.CLINIC_DB_ENCRYPTION_KEY,
     GEMINI_DEV_SYNTHETIC_API_KEY: env.GEMINI_DEV_SYNTHETIC_API_KEY,
     AI_MODE: env.GEMINI_DEV_SYNTHETIC_API_KEY ? 'dev_synthetic' : 'mock',
+    // Both or neither: check-files-bucket.mjs has accepted this bucket earlier in the deploy.
+    ...(env.PREVIEW_FILES_BUCKET && env.PREVIEW_FILES_SA_KEY_JSON
+      ? { GCS_BUCKET: env.PREVIEW_FILES_BUCKET, GCP_SA_KEY_JSON: env.PREVIEW_FILES_SA_KEY_JSON }
+      : {}),
   };
   for (const key of OPTIONAL_SHARED_SECRETS) base[key] = env[key];
+  // The sites reach the API on their own address (pages-site.mjs), so sign-in belongs to them.
+  const site = (app) => `https://dev.${env.PAGES_PROJECT_PREFIX || 'clinic-os'}-${app}.pages.dev`;
+  base.BETTER_AUTH_URL ||= site('web');
+  base.WEB_ORIGIN ||= `${site('web')},${site('admin')}`;
   return collectNonEmptySecrets(base);
 }
 
