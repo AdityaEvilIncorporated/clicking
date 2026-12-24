@@ -28,10 +28,10 @@ export function maskPhoneLast4(phone: string): string {
   return `••••••${digits.slice(-4)}`;
 }
 
-/** Formats a queue token integer with clinic prefix (`A-18`). */
+/** Formats a queue token as the front desk's list does: clinic prefix, two digits (`A-04`). */
 export function formatQueueToken(prefix: string, tokenNumber: number): string {
   const cleanPrefix = prefix.trim().toUpperCase() || 'A';
-  return `${cleanPrefix}-${tokenNumber}`;
+  return `${cleanPrefix}-${String(tokenNumber).padStart(2, '0')}`;
 }
 
 /** Check-in numbers shown to visitors (`Q-7`) are a separate series from queue tokens (`A-18`). */
