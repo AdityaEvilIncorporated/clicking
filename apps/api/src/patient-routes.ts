@@ -18,6 +18,7 @@ import {
   type Sex,
 } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole, normalizeIndianPhone } from '@clinic-os/station/auth';
+import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -408,26 +409,15 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
         if (!patient) return null;
 
-        const [maxRows] = await tx
-          .select({
-            maxToken: sql<number>`coalesce(max(${encounters.token_number}), 0)::int`,
-            maxPos: sql<number>`coalesce(max(${encounters.queue_position}) filter (where ${encounters.status} = 'waiting'), -1)::int`,
-          })
-          .from(encounters)
-          .where(eq(encounters.clinic_id, ctx.clinicId));
-
-        const nextToken = (maxRows?.maxToken ?? 0) + 1;
-        const nextPos = (maxRows?.maxPos ?? -1) + 1;
-
         const [encounter] = await tx
           .insert(encounters)
           .values({
             clinic_id: ctx.clinicId,
             patient_id: patient.id,
             doctor_id: input.doctor_id ?? null,
-            token_number: nextToken,
+            // The database gives the token and the place in the queue (patient migration 0019).
+            token_number: sql`DEFAULT`,
             status: 'waiting',
-            queue_position: nextPos,
             vitals: input.vitals ?? {},
           })
           .returning();
@@ -437,7 +427,12 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           clinic_id: ctx.clinicId,
           type: 'encounter.created',
           idempotency_key: `encounter-created-${encounter.id}`,
-          payload: { encounter_id: encounter.id, patient_id: patient.id, token_number: nextToken },
+          payload: {
+            encounter_id: encounter.id,
+            patient_id: patient.id,
+            doctor_id: encounter.doctor_id,
+            token_number: encounter.token_number,
+          },
         });
         await tx.insert(auditLogs).values({
           clinic_id: ctx.clinicId,
@@ -445,12 +440,16 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           action: 'encounter.queued',
           entity_type: 'encounter',
           entity_id: encounter.id,
-          metadata: { token_number: nextToken, source: 'patients_directory' },
+          metadata: { token_number: encounter.token_number, source: 'patients_directory' },
         });
         return encounter;
       });
 
       if (!result) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      await notifyClinic(c.env as RealtimeSelectionEnv | undefined, ctx.clinicId, {
+        type: 'queue.updated',
+        payload: {},
+      });
       return c.json({ ok: true, encounter: result }, 201);
     } catch (err) {
       return handleError(c, err);

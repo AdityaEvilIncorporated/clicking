@@ -6,6 +6,9 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
+import { api as receptionApi } from '@clinic-os/dock-reception-queue/api';
+import { createDbEntitlements, createDockRouter, type DockEnv } from '@clinic-os/dock-sdk/server';
+import { realtimeFromEnv } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthRouteVariables } from './auth-routes';
@@ -50,6 +53,15 @@ function client(clinic: { clinicId: string; ownerId: string }) {
       expect(res.status).toBe(200);
       return ((await res.json()) as { patients: Listed[] }).patients;
     },
+    async addToQueue(patientId: string, body: unknown = {}) {
+      const res = await app.request(`/api/patients/${patientId}/queue`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { encounter: { id: string; token_number: number } }).encounter;
+    },
     async page(query = '') {
       const res = await app.request(`/api/patients${query}`);
       const body = (await res.json()) as { patients: Listed[]; next_cursor: string | null };
@@ -58,7 +70,35 @@ function client(clinic: { clinicId: string; ownerId: string }) {
   };
 }
 
+/** The front desk dock's own search, as the same signed-in owner. */
+async function frontDesk(
+  clinic: { clinicId: string; ownerId: string },
+  q: unknown,
+  method: 'POST' | 'GET' = 'POST',
+) {
+  const app = new Hono<DockEnv>();
+  app.use('*', async (c, next) => {
+    c.set('clinic', { clinicId: clinic.clinicId, userId: clinic.ownerId });
+    c.set('role', 'owner');
+    c.set('db', s.orm('patientApp'));
+    await next();
+  });
+  app.route('/d', createDockRouter(receptionApi, createDbEntitlements(s.orm('controlApp'))));
+  const res =
+    method === 'GET'
+      ? await app.request(`/d/patients/search?q=${encodeURIComponent(String(q))}`)
+      : await app.request('/d/patients/search', {
+          method,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ q }),
+        });
+  const body = (await res.json()) as { patients?: Listed[] };
+  return { status: res.status, patients: body.patients ?? [] };
+}
+
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+const median = (xs: number[]) =>
+  [...xs].sort((x, y) => x - y)[Math.floor(xs.length / 2)] ?? Infinity;
 const names = (rows: Listed[]) => rows.map((r) => r.full_name);
 
 /** Older than every bulk patient, so the old "newest 200" search never saw them. */
@@ -171,18 +211,37 @@ describe('patient search over the whole clinic (T-099)', () => {
     expect(await client(w.b).search('bulk person')).toEqual([]);
   });
 
+  it('gives the front desk the same patients in the same order', async () => {
+    await addOldPatient(w.a.clinicId, 'Frontdesk Same%_', '+919812300007', '99-1111-2222-3333');
+    const a = client(w.a);
+    for (const q of ['frontdesk', '%_', '9812300007', '99111122', 'person 77', 'bulk', 'zz-none']) {
+      const directory = ids(await a.search(q));
+      const desk = await frontDesk(w.a, q);
+      expect(desk.status).toBe(200);
+      expect(ids(desk.patients), q).toEqual(directory);
+      expect(ids((await frontDesk(w.a, q, 'GET')).patients), q).toEqual(directory);
+    }
+    expect((await frontDesk(w.b, 'frontdesk')).patients).toEqual([]);
+    expect((await frontDesk(w.a, 5)).status).toBe(400);
+    expect((await frontDesk(w.a, 'x'.repeat(121))).status).toBe(400);
+  });
+
   it('answers within 200 ms with 20,000 patients', async () => {
     const a = client(w.a);
     await a.search('warm up');
     for (const q of ['person 77', 'bulk person', '7000012', 'no such person']) {
       const times: number[] = [];
+      const deskTimes: number[] = [];
       for (let i = 0; i < 5; i += 1) {
         const start = performance.now();
         await a.search(q);
         times.push(performance.now() - start);
+        const deskStart = performance.now();
+        await frontDesk(w.a, q);
+        deskTimes.push(performance.now() - deskStart);
       }
-      const median = times.sort((x, y) => x - y)[2] ?? Infinity;
-      expect(median, q).toBeLessThan(200);
+      expect(median(times), q).toBeLessThan(200);
+      expect(median(deskTimes), `front desk: ${q}`).toBeLessThan(200);
     }
   });
 });
@@ -221,5 +280,32 @@ describe('patient list pages (T-099)', () => {
     for (const query of ['?limit=0', '?limit=201', '?limit=x', '?cursor=nope', '?cursor=2026~x']) {
       expect((await a.page(query)).status, query).toBe(400);
     }
+  });
+});
+
+describe('add to queue from the directory (T-099)', () => {
+  it("records the database's token everywhere and refreshes open screens", async () => {
+    // An old visit with a high number: the route used to count on from it.
+    await s.patient`
+      INSERT INTO encounters (clinic_id, patient_id, token_number, status, created_at)
+      VALUES (${w.b.clinicId}, ${w.b.patientId}, 900, 'cancelled', now() - interval '3 days')`;
+    const live = await realtimeFromEnv(undefined).subscribe(w.b.clinicId);
+    const updates = live[Symbol.asyncIterator]();
+    const encounter = await client(w.b).addToQueue(w.b.patientId, { doctor_id: w.b.doctorId });
+    expect(encounter.token_number).toBeLessThan(900);
+    expect((await updates.next()).value).toMatchObject({ type: 'queue.updated', payload: {} });
+    await updates.return?.();
+
+    const [event] = await s.patient`
+      SELECT payload FROM event_outbox WHERE idempotency_key = ${`encounter-created-${encounter.id}`}`;
+    expect(event?.payload).toEqual({
+      encounter_id: encounter.id,
+      patient_id: w.b.patientId,
+      doctor_id: w.b.doctorId,
+      token_number: encounter.token_number,
+    });
+    const [audit] = await s.patient`
+      SELECT metadata FROM audit_logs WHERE entity_id = ${encounter.id}`;
+    expect(audit?.metadata).toMatchObject({ token_number: encounter.token_number });
   });
 });
