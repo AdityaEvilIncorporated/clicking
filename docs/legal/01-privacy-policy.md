@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before real patients.** Effective date: [EFFECTIVE DATE]
 
-Soma by AnAtom is outpatient clinic software. Soma is a brand, not a separate company. The business behind it is AnAtom ([EXACT LEGAL NAME AND FORM], [REGISTERED ADDRESS]) ("we"). Our website is soma.anatomlabs.in (once live). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
+Soma by AnAtom is outpatient clinic software. Soma is a brand, not a separate company. The business behind it is AnAtom (a sole proprietorship of [OWNER'S FULL LEGAL NAME], [BUSINESS ADDRESS]) ("we"). Our website is soma.anatomlabs.in (once live). This policy explains what we do with personal data. It is available in English and will be available in Hindi.
 
 ## 1. Who is responsible for your data
 

@@ -2,7 +2,7 @@
 
 **DRAFT, not in force. Lawyer review needed before any paid contract.** Effective date: [EFFECTIVE DATE]
 
-Soma by AnAtom is a product. Soma is a brand, not a separate company. These terms are between AnAtom ([EXACT LEGAL NAME AND FORM], [REGISTERED ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic. AnAtom signs contracts, sends bills and receives payments for Soma. Your agreement is with AnAtom as a business, not with any individual who works for it.
+Soma by AnAtom is a product. Soma is a brand, not a separate company. These terms are between AnAtom (a sole proprietorship of [OWNER'S FULL LEGAL NAME], [BUSINESS ADDRESS], GSTIN [GSTIN IF REGISTERED]) ("we") and the clinic or doctor who opens an account ("you"). The person accepting confirms they may bind the clinic. AnAtom signs contracts, sends bills and receives payments for Soma. A sole proprietorship is not legally separate from its owner, so the owner is the person legally bound by these terms. If AnAtom becomes a company or LLP, section 15 applies.
 
 ## 1. What Soma is
 
@@ -34,7 +34,7 @@ Do not break the law, record people secretly, upload malicious code, test securi
 
 Your clinic's records stay under your control. **We do not own your patients' medical records.** You allow us to process it only to provide, secure and support the service. The [Data Processing Agreement](03-data-processing-agreement.md) is part of these terms and wins on personal data. You can export patient records while your account is active.
 
-AnAtom holds its own business records, such as contracts, bills, support messages and the accounts it uses to run Soma. They are held for the business, not by any individual.
+AnAtom holds its own business records, such as contracts, bills, support messages and the accounts it uses to run Soma. They are kept for the business and separate from the owner's personal affairs.
 
 ## 6. Fees
 

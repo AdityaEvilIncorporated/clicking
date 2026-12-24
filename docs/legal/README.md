@@ -66,18 +66,18 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 
 | Instruction | In the drafts |
 |---|---|
-| Soma is a brand of AnAtom, which signs and bills | Every document names AnAtom. The exact legal name is a placeholder |
+| Soma is a brand of AnAtom, which signs and bills | Every document names AnAtom. It is a sole proprietorship for now, and the owner's name is a placeholder |
 | All client data and tool accounts belong to AnAtom, not a person | AnAtom's own business records and tool accounts are held by the business. **For patient records, the drafts say the clinic controls them and AnAtom only holds them.** The DPDP Act treats the clinic as the party that decides how the data is used, so a claim of ownership would conflict with that role |
 | Soma can be moved or sold easily | Transfer clause with [30] days' notice. The buyer takes on the agreed price and privacy duties. A clinic that refuses can leave with its data and a refund |
 | Everything can change | A change section in every document. An agreed price stays fixed for its price period, and weaker protection of patient data needs the clinic's written agreement |
 | Clinics must not disclose their deal | Price and deal terms are private for both sides, for the order and [2] years after. The law, tax, advisers, honest reviews and safety reports are exceptions |
 | Autopay for each clinic | One mandate for each clinic, set out in its order form |
 
-**To keep Soma easy to sell:** as I understand it, a sole proprietorship is not legally separate from its owner. "Belongs to AnAtom, not to any person" would then not hold. An LLP or private limited company would fit better. Ask a lawyer or accountant before opening the live accounts.
+**AnAtom is now a sole proprietorship.** The owner reports that Udyam registration was completed on 24 December 2026. A sole proprietorship [is not legally separate from its owner](https://cleartax.in/s/sole-proprietorship), so accounts and contracts legally belong to the owner, who is personally liable. Forming a company or LLP later would change that, and section 15 of the Terms lets contracts move to it. The suggested time is before going past one or two clinics, or before a sale. Ask the lawyer whether it should be before the first real patient.
 
 ## Facts needed from the owner
 
-- [ ] AnAtom's exact legal name and form, address, and company number if any. Earlier notes say "AnAtom Technologies" and the new domain is `anatomlabs.in`, so the name must be settled
+- [ ] The owner's full legal name, the enterprise name exactly as on the Udyam certificate, and the business address to print
 - [ ] GSTIN, if registered
 - [ ] Grievance officer: name, email, phone
 - [ ] Mailboxes on `anatomlabs.in`: support, privacy, billing, legal, security. The drafts suggest these addresses, but none exists yet
@@ -107,5 +107,5 @@ The CDSCO and CERT-In rows rest on law-firm summaries, because the official page
 12. Is the price secrecy clause enforceable, and is 2 years reasonable? The drafts set no fixed penalty.
 13. When Soma moves to another business, can patient data move with notice and a right to leave, or must each clinic agree in writing first? Must patients be told or asked again?
 14. Do the autopay terms fit the RBI rules and the chosen provider's contract?
-15. Which legal form for AnAtom best supports holding accounts and selling Soma later?
+15. When should AnAtom become a company or LLP, and which one? Should it be before the first real patient?
 16. Should AnAtom register "Soma" as a trademark, and is the name free to use for medical software in India?
