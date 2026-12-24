@@ -270,7 +270,7 @@ describe('rx-share-routes helpers (T-024)', () => {
       c.set('session', {
         user: { id: '00000000-0000-4000-8000-0000000000d1' },
         activeClinicId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-        activeRole: 'doctor',
+        activeRole: 'receptionist',
       } as never);
       c.set('storage', { kind: 'memory' } as never);
       c.set('dbs', {

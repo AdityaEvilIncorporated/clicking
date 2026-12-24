@@ -105,7 +105,8 @@ afterAll(async () => {
 const LIMITS = {
   docks: 6,
   'consult queue': 10,
-  'reception queue': 17,
+  // T-129 added one: the doctors' names, sent together with the session's reads.
+  'reception queue': 18,
   consultation: 27,
   'audio piece': 32,
   keepalive: 25,

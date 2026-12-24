@@ -68,6 +68,8 @@ export function FeeTallyPage({
   /** The day the figures on screen belong to; null until there are any. */
   const [loadedDate, setLoadedDate] = useState<string | null>(initialSummary?.date ?? null);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savingDay, setSavingDay] = useState<boolean>(false);
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
@@ -94,6 +96,7 @@ export function FeeTallyPage({
       setLoadedDate(date);
       setErrorMsg(null);
     } catch (err) {
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setErrorMsg(errorText(err, 'The day could not be loaded. Try again.'));
       setLoadFailed(true);
     }
@@ -195,6 +198,23 @@ export function FeeTallyPage({
     ['upi-total', 'UPI', totals.upi_paise, `${totals.upi_count} UPI transfers`],
     ['pending-total', 'Pending', totals.pending_paise, `${totals.unpaid_count} unpaid visits`],
   ] as const;
+
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="fee-tally"
+        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk takes payments and closes the day.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
 
   return (
     <section

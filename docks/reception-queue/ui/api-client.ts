@@ -6,6 +6,9 @@ const BASE = '/api/d/reception-queue';
 async function readJson<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => null)) as { error?: string } | null;
   if (!res.ok) {
+    if (data?.error === 'unknown_doctor') {
+      throw new Error('That doctor no longer works here. Refresh the page and choose again.');
+    }
     throw new Error(data?.error ?? `Request failed (${res.status})`);
   }
   return data as T;

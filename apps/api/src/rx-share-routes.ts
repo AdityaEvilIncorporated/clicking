@@ -16,6 +16,7 @@ import {
   rxShareTokens,
   type RxShareDoctorMeta,
 } from '@clinic-os/db/schema';
+import { FRONT_DESK_ONLY, maySendPrescription, type ClinicRead } from '@clinic-os/dock-sdk/server';
 import { LanguageSchema, type RxApprover } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import {
@@ -580,6 +581,10 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
       }
       const dbs = needDbs(c);
+      const inClinic: ClinicRead = (fn) => dbs.clinicDb.withClinic(ctx, fn);
+      if (!(await maySendPrescription(ctx, prescriptionId, inClinic))) {
+        return fail(c, 403, FRONT_DESK_ONLY, 'You can send your own patients’ prescriptions only');
+      }
       const publicSite = publicSiteOrigin(
         (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
       );
@@ -814,6 +819,15 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'File storage is not set up');
       }
       const dbs = needDbs(c);
+      const inClinic: ClinicRead = (fn) => dbs.clinicDb.withClinic(ctx, fn);
+      if (!(await maySendPrescription(ctx, id.data, inClinic))) {
+        return fail(
+          c,
+          403,
+          FRONT_DESK_ONLY,
+          'You can save the PDF of your own patients’ prescriptions only',
+        );
+      }
       const bytes = decodeBase64Bytes(
         StorePdfSchema.parse(await c.req.json().catch(() => ({}))).pdfBase64,
       );

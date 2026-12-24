@@ -2,6 +2,7 @@ import {
   createDockRouter,
   enabledDockIds,
   type DockAiProvider,
+  type ClinicPerson,
   type DockEnv,
   type ClinicTxRunner,
   type DockObjectStorage,
@@ -33,6 +34,8 @@ export interface DockApiOptions {
   resolveAiProvider?: () => Promise<DockAiProvider>;
   /** The clinic's scribe gate, read on the request's control-plane connection (T-112). */
   scribeLive?: () => Promise<boolean>;
+  /** The clinic's owners and doctors by name (see DockVariables). */
+  clinicPeople?: () => Promise<readonly ClinicPerson[]>;
 }
 
 export function createDockApi({
@@ -43,6 +46,7 @@ export function createDockApi({
   storage,
   resolveAiProvider,
   scribeLive,
+  clinicPeople,
 }: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
   for (const d of docks) {
@@ -60,6 +64,7 @@ export function createDockApi({
     if (storage !== undefined) c.set('storage', storage);
     if (resolveAiProvider) c.set('resolveAiProvider', resolveAiProvider);
     if (scribeLive) c.set('scribeLive', scribeLive);
+    if (clinicPeople) c.set('clinicPeople', clinicPeople);
     await next();
   });
 
@@ -71,7 +76,8 @@ export function createDockApi({
       ctx,
       docks.map((d) => d.manifest),
     );
-    return c.json({ enabled });
+    // The role picks the menu. Every route still decides for itself.
+    return c.json({ enabled, role: c.get('role') ?? null });
   });
 
   for (const d of docks) {

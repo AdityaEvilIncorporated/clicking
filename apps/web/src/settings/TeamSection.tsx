@@ -1,6 +1,6 @@
-import { FilledButton, Table, WordAction, type TableColumn } from '@clinic-os/ui';
+import { FilledButton, OnOff, Table, WordAction, type TableColumn } from '@clinic-os/ui';
 import { useState } from 'react';
-import { revokeClinicInvite, type ClinicMemberDto } from '../lib/clinic-api';
+import { revokeClinicInvite, saveDoctorsFrontDesk, type ClinicMemberDto } from '../lib/clinic-api';
 import { InviteForm, ROLE_OPTIONS } from './InviteForm';
 import { SectionTitle } from './SectionTitle';
 import { StaffDialog, type StaffAction } from './StaffDialog';
@@ -29,6 +29,7 @@ export function TeamSection({
   const [inviting, setInviting] = useState(false);
   const [action, setAction] = useState<StaffAction | null>(null);
   const [opened, setOpened] = useState(0);
+  const [savingDesk, setSavingDesk] = useState(false);
 
   const activeOwners = members.filter((m) => m.active && m.role === 'owner').length;
   // The server refuses these too; hiding them saves the owner a dead end.
@@ -47,6 +48,22 @@ export function TeamSection({
       notify('Invitation revoked');
     } catch (err) {
       settings.setError(err instanceof Error ? err.message : 'Could not revoke invitation');
+    }
+  };
+
+  const changeFrontDesk = async (doctors: boolean) => {
+    settings.setError(null);
+    setSavingDesk(true);
+    try {
+      await saveDoctorsFrontDesk(doctors);
+      settings.setDoctorsFrontDesk(doctors);
+      notify(
+        doctors ? 'Doctors can work at the front desk' : 'Only reception works at the front desk',
+      );
+    } catch (err) {
+      settings.setError(err instanceof Error ? err.message : 'This was not saved. Try again.');
+    } finally {
+      setSavingDesk(false);
     }
   };
 
@@ -155,6 +172,20 @@ export function TeamSection({
           minWidth={640}
         />
       )}
+      {canEdit ? (
+        <div className="max-w-xl">
+          <OnOff
+            label="Doctors can also work at the front desk"
+            checked={settings.doctorsFrontDesk}
+            disabled={savingDesk}
+            onChange={(on) => void changeFrontDesk(on)}
+          />
+          <p className="text-soma-sm text-soma-muted">
+            Off: a doctor calls patients in and sees them. Reception adds patients, gives tokens and
+            takes payments. You can always do both.
+          </p>
+        </div>
+      ) : null}
       <StaffDialog
         key={opened}
         action={action}

@@ -4,7 +4,7 @@ import {
   clinicTx,
   defineDockApi,
   publish,
-  requireRole,
+  requireFrontDesk,
   sql,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -120,7 +120,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/schedule', requireRole(...STAFF_ROLES), async (c) => {
+    r.get('/schedule', requireFrontDesk(...STAFF_ROLES), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -301,7 +301,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
 
     r.post(
       '/bookings',
-      requireRole(...STAFF_ROLES),
+      requireFrontDesk(...STAFF_ROLES),
       checkMeter(manifest, 'appointments_booked'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -446,7 +446,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       },
     );
 
-    r.post('/bookings/:id/check-in', requireRole(...STAFF_ROLES), async (c) => {
+    r.post('/bookings/:id/check-in', requireFrontDesk(...STAFF_ROLES), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -633,7 +633,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       );
     });
 
-    r.patch('/bookings/:id', requireRole(...STAFF_ROLES), async (c) => {
+    r.patch('/bookings/:id', requireFrontDesk(...STAFF_ROLES), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 

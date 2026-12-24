@@ -1,6 +1,7 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
 import { useCallback, useEffect, useState } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
+import { NotYourPage } from '../components/NotYourPage';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
 import { ConsultWorkspace } from '../components/consult/ConsultWorkspace';
 import { QueueButton, QueuePanel } from '../components/consult/QueuePanel';
@@ -10,6 +11,7 @@ import {
   useConsultQueue,
   useOffline,
 } from '../consult/useConsultPage';
+import { useClinicRole } from '../lib/clinic-menu';
 import { webDocks } from '../docks.gen';
 import type { ConsultQueueItemDto, ConsultWorkspaceDto } from '../lib/consult-api';
 
@@ -22,7 +24,19 @@ export interface ConsultPageProps {
   initialQueue?: ConsultQueueItemDto[];
 }
 
-export function ConsultPage({
+/** Reception has no consultation; the server refuses it too. */
+export function ConsultPage(props: ConsultPageProps) {
+  if (useClinicRole() !== 'receptionist') return <Consultation {...props} />;
+  return (
+    <NotYourPage
+      words="This page is for the doctor."
+      back="Back to the front desk"
+      onBack={() => props.onNavigate?.('/reception')}
+    />
+  );
+}
+
+function Consultation({
   encounterId = null,
   onNavigate,
   enabledDocks,

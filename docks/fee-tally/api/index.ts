@@ -5,6 +5,7 @@ import {
   clinicTx,
   defineDockApi,
   publish,
+  requireFrontDesk,
   requireRole,
   sql,
   type DockApi,
@@ -274,7 +275,7 @@ export function createFeeTallyApi() {
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/summary', requireRole('owner', 'receptionist', 'doctor', 'nurse'), async (c) => {
+    r.get('/summary', requireFrontDesk('owner', 'receptionist', 'doctor', 'nurse'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -476,7 +477,7 @@ export function createFeeTallyApi() {
 
     r.post(
       '/entries',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       checkMeter(manifest, 'entries_recorded'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -532,7 +533,7 @@ export function createFeeTallyApi() {
 
     registerCashOutRoutes(r);
 
-    r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
+    r.post('/day-close', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 

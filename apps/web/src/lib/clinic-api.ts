@@ -52,6 +52,8 @@ export interface PatientPrescriptionItem {
   structured_rx: RxDraft;
   approved_at: string | null;
   approved_by: string | null;
+  /** false: another doctor's patient, so this doctor doesn't print or send it. */
+  may_send?: boolean;
   created_at: string;
 }
 
@@ -109,6 +111,7 @@ export interface SettingsResponseDto {
   };
   members: ClinicMemberDto[];
   invites: ClinicInviteDto[];
+  doctors_front_desk?: boolean;
 }
 
 export interface AuditLogEntryDto {
@@ -159,6 +162,8 @@ export interface PatientPage {
   patients: PatientSummary[];
   /** Pass to `fetchPatientPage` for the next page. Null on the last page. */
   next_cursor: string | null;
+  /** May this person add patients and give tokens? A doctor may not, unless the owner says so. */
+  front_desk: boolean;
 }
 
 /** One page of all the clinic's patients, newest first. */
@@ -172,7 +177,11 @@ export async function fetchPatientPage(
   const res = await fetch(`/api/patients${qs ? `?${qs}` : ''}`, { credentials: 'include' });
   const body = await readJson<{ ok: boolean; error?: string } & Partial<PatientPage>>(res);
   assertOk(res, body, 'Failed to load patients');
-  return { patients: body.patients ?? [], next_cursor: body.next_cursor ?? null };
+  return {
+    patients: body.patients ?? [],
+    next_cursor: body.next_cursor ?? null,
+    front_desk: body.front_desk !== false,
+  };
 }
 
 /** Searches all the clinic's patients (at most 50, best first). No text: the newest patients. */
@@ -210,6 +219,31 @@ export async function createPatient(payload: {
   assertOk(res, body, 'Could not create patient');
   if (!body.patient) throw new Error('Patient missing in response');
   return body.patient;
+}
+
+/** Adds one allergy. The server never changes or removes one here. Returns the whole list. */
+export async function addPatientAllergy(id: string, substance: string): Promise<Allergy[]> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}/allergies`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ substance }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; allergies?: Allergy[] }>(res);
+  assertOk(res, body, 'The allergy was not saved. Try again.');
+  return body.allergies ?? [];
+}
+
+/** Settings > Team: may doctors also work at the front desk? */
+export async function saveDoctorsFrontDesk(doctors: boolean): Promise<void> {
+  const res = await fetch('/api/settings/front-desk', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ doctors }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'This was not saved. Try again.');
 }
 
 export async function fetchPatientDetail(id: string): Promise<PatientDetailDto> {

@@ -65,6 +65,10 @@ export interface DoctorOptionDto {
 }
 
 export interface ReceptionStateDto {
+  /** false: this person only calls patients in (a doctor). The front desk does the rest. */
+  front_desk?: boolean;
+  /** false: this person has no consultation page (reception). */
+  consultation?: boolean;
   settings: {
     default_fee_inr: number;
     token_prefix: string;

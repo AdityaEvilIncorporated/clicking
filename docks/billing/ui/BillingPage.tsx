@@ -94,6 +94,8 @@ export function BillingPage({
   );
   const [patients, setPatients] = useState<BillingPatientOptionDto[]>(initialPatients);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
@@ -137,6 +139,7 @@ export function BillingPage({
       setErrorMsg(null);
     } catch (err) {
       if (seq !== loadSeq.current) return;
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setErrorMsg(errorText(err, 'The bills could not be loaded. Try again.'));
       setLoadFailed(true);
     }
@@ -313,6 +316,23 @@ export function BillingPage({
   };
 
   const current = loadedDate === selectedDate;
+
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="billing"
+        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk takes payments and makes the bills.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
 
   return (
     <section

@@ -13,6 +13,7 @@ import {
   prescriptions,
   users,
 } from '@clinic-os/db/schema';
+import { clinicDoctorIds, FRONT_DESK_ONLY, worksFrontDesk } from '@clinic-os/dock-sdk/server';
 import {
   AbhaNumberSchema,
   AllergySchema,
@@ -24,6 +25,7 @@ import {
   SexSchema,
   VitalsSchema,
   type Allergy,
+  type Role,
   type Sex,
 } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole, normalizeIndianPhone } from '@clinic-os/station/auth';
@@ -78,6 +80,17 @@ const ListPatientsSchema = z.object({
   cursor: CursorSchema.optional(),
 });
 
+const AddAllergySchema = z.strictObject({
+  substance: z.string().trim().min(1).max(120),
+  reaction: z.string().trim().min(1).max(200).nullable().default(null),
+  severity: AllergySchema.shape.severity.default(null),
+});
+
+const sameSubstance = (a: string, b: string) => {
+  const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  return plain(a) === plain(b);
+};
+
 const AddToQueueSchema = z.strictObject({
   doctor_id: z.uuid().nullable().optional(),
   vitals: VitalsSchema.optional(),
@@ -120,6 +133,15 @@ function needDbs(c: C) {
 }
 
 const needClinicDb = (c: C) => needDbs(c).clinicDb;
+
+type Ctx = { userId: string; clinicId: string; role: Role };
+
+/** The shared front desk rule (packages/dock-sdk/src/server/front-desk.ts) for this request. */
+const isFrontDesk = (c: C, ctx: Ctx) =>
+  worksFrontDesk(ctx, (fn) => needClinicDb(c).withClinic(ctx, fn));
+
+const frontDeskOnly = (c: C) =>
+  fail(c, 403, FRONT_DESK_ONLY, 'The front desk adds patients and gives tokens.');
 
 function parseUuidParam(raw: string | undefined): string | null {
   const parsed = UuidParamSchema.safeParse(raw);
@@ -272,7 +294,12 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
       const clinicDb = needClinicDb(c);
       const page = ListPatientsSchema.parse(c.req.query());
-      return c.json({ ok: true, ...(await listPatients(clinicDb, ctx, page)) });
+      return c.json({
+        ok: true,
+        // false: the screen offers neither "New patient" nor "Add to Queue".
+        front_desk: await isFrontDesk(c, ctx),
+        ...(await listPatients(clinicDb, ctx, page)),
+      });
     } catch (err) {
       return handleError(c, err);
     }
@@ -295,6 +322,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
       const clinicDb = needClinicDb(c);
+      if (!(await isFrontDesk(c, ctx))) return frontDeskOnly(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = CreatePatientSchema.parse(raw);
       const normalizedPhone = normalizeIndianPhone(input.phone);
@@ -346,6 +374,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       const patientId = parseUuidParam(c.req.param('id'));
       if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
       const clinicDb = needClinicDb(c);
+      const frontDesk = await isFrontDesk(c, ctx);
 
       const detail = await clinicDb.withClinic(ctx, async (tx) => {
         const [patient] = await tx
@@ -394,6 +423,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
                 )
                 .orderBy(desc(prescriptions.approved_at), desc(prescriptions.version));
 
+        const mine = new Set(
+          encounterRows.filter((e) => e.doctor_id === ctx.userId).map((e) => e.id),
+        );
         return {
           patient: {
             ...patient,
@@ -405,12 +437,62 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
             const { vitals, unread } = readVitals(e.vitals);
             return { ...e, vitals, vitals_unread: unread };
           }),
-          prescriptions: approvedRx,
+          // A doctor prints and sends their own patients' only, as the share route enforces.
+          prescriptions: approvedRx.map((rx) => ({
+            ...rx,
+            may_send: frontDesk || rx.approved_by === ctx.userId || mine.has(rx.encounter_id),
+          })),
         };
       });
 
       if (!detail) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
       return c.json({ ok: true, ...detail });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Adds one allergy to the record. It never changes or removes one: a doctor who can't check a
+  // patient in must still be able to save what the patient tells them (T-129).
+  r.post('/api/patients/:id/allergies', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const patientId = parseUuidParam(c.req.param('id'));
+      if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
+      const clinicDb = needClinicDb(c);
+      const input = AddAllergySchema.parse(await c.req.json().catch(() => null));
+
+      const saved = await clinicDb.withClinic(ctx, async (tx) => {
+        // Locked, so two people adding at once both end up in the list.
+        const [patient] = await tx
+          .select({ allergies: patients.allergies })
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)))
+          .for('update');
+        if (!patient) return null;
+        const onRecord = parseAllergies(patient.allergies);
+        if (onRecord.some((a) => sameSubstance(a.substance, input.substance))) {
+          return { allergies: onRecord, added: false };
+        }
+        // Appended in the database, so nothing already in the list is rewritten.
+        await tx
+          .update(patients)
+          .set({
+            allergies: sql`${patients.allergies} || ${JSON.stringify([input])}::text::jsonb`,
+          })
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'patient.allergy_added',
+          entity_type: 'patient',
+          entity_id: patientId,
+          metadata: {},
+        });
+        return { allergies: [...onRecord, input], added: true };
+      });
+      if (!saved) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      return c.json({ ok: true, ...saved }, saved.added ? 201 : 200);
     } catch (err) {
       return handleError(c, err);
     }
@@ -422,6 +504,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       const patientId = parseUuidParam(c.req.param('id'));
       if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
       const clinicDb = needClinicDb(c);
+      if (!(await isFrontDesk(c, ctx))) return frontDeskOnly(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = AddToQueueSchema.parse(raw);
 
@@ -431,6 +514,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           .from(patients)
           .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
         if (!patient) return null;
+        if (input.doctor_id && !(await clinicDoctorIds(tx)).has(input.doctor_id)) {
+          return 'unknown_doctor' as const;
+        }
 
         const [encounter] = await tx
           .insert(encounters)
@@ -476,6 +562,9 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (!result) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      if (result === 'unknown_doctor') {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Choose one of the clinic’s doctors');
+      }
       await notifyClinic(c.env as RealtimeSelectionEnv | undefined, ctx.clinicId, {
         type: 'queue.updated',
         payload: {},

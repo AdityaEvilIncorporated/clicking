@@ -498,7 +498,10 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.getByRole('button', { name: 'Invite someone' }).click();
     await page.getByPlaceholder('Priya Nair').fill('Test Nurse');
     await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
-    await page.getByRole('button', { name: 'Send invite' }).click();
+    await page.getByRole('button', { name: 'Save invitation' }).click();
+    await expect(
+      page.getByText('Invitation saved. Tell them to sign in with this address.'),
+    ).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Invited', exact: true })).toBeVisible();
 
     // The only owner has no staff actions on their own row (T-082)
