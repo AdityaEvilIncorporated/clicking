@@ -73,7 +73,9 @@ export function LandingPage() {
             <p className="mb-7 max-w-[36ch] text-[20px] leading-normal">
               Soma runs your front desk, records, prescriptions and bills.
             </p>
-            <FilledButton onClick={openDialog}>Book a demo</FilledButton>
+            <FilledButton className="min-h-[52px] px-6" onClick={openDialog}>
+              Book a demo
+            </FilledButton>
           </div>
 
           <div className="min-w-0 flex-[1_1_320px]">
