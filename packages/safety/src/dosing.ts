@@ -5,14 +5,22 @@ import { adminsPerDay } from './frequency';
 import type { SafetyMed, SafetyRules } from './types';
 
 /**
+ * A text that starts with a strength, with or without a space: "500 mg", "1.5g", "60000IU", "5%",
+ * "250-500mg". The groups are the first number, the unit and the rest of the text.
+ */
+const STRENGTH =
+  /^(\d[\d,]*(?:\.\d+)?)(?:\s*(?:-|–|to)\s*\d[\d,]*(?:\.\d+)?)?\s*(mg|mcg|[uµμ]g|gm?|iu|%)(?![a-z])(.*)$/i;
+
+/**
  * Units per administration from a dose text ("1 tablet" -> 1, "0.5 tab" -> 0.5). Returns null for
- * mass/concentration strings (e.g. "500 mg", "1 g") so strength numbers are never multiplied as
+ * mass/concentration strings (e.g. "500 mg", "1g") so strength numbers are never multiplied as
  * tablet counts in MAX_DAILY_DOSE checks (AGENTS A1.3).
  */
 export function parseUnitsPerAdmin(dose: string | null): number | null {
   if (!dose) return null;
   const s = dose.trim().toLowerCase();
   if (/\b(mg|mcg|ug|g|gm|iu|%)\b/i.test(s)) return null;
+  if (STRENGTH.test(s)) return null;
   if (s === 'half' || s.startsWith('half ')) return 0.5;
   const m = /^(\d+(?:\.\d+)?)/.exec(s);
   if (!m?.[1]) return null;
@@ -36,17 +44,48 @@ export function resolveDosing(
   };
 }
 
+/** "1,000" -> 1000. A comma that does not mark thousands ("1,5") is not guessed. */
+function plainNumber(text: string): number | null {
+  if (text.includes(',') && !/^\d{1,3}(,\d{2,3})*,\d{3}(\.\d+)?$/.test(text)) return null;
+  return Number(text.replaceAll(',', ''));
+}
+
 /**
- * "500 mg" of a 500 mg tablet -> 1. Only for a tablet with one salt of known strength, and only
- * when the amount is a whole or half number of tablets. Anything else -> null.
+ * A dose written as a strength, in units of the medicine: "500 mg" of a 500 mg tablet -> 1. The mg
+ * counted are never more than the mg written, so only a dose that is over the limit can block. A
+ * combination is counted as if the mg were those of all its salts together, the lowest reading.
+ * `certain` only for one salt, with mg that make whole or half tablets, or whole capsules.
+ * null = can't be counted: a strength is not known, or the unit says nothing about the salt.
  */
-function tabletsFromMg(dose: string, med: Pick<SafetyMed, 'salts' | 'form'>): number | null {
-  const mg = /^(\d+(?:\.\d+)?)\s*mg$/i.exec(dose.trim())?.[1];
-  const [salt, ...others] = med.salts;
-  if (mg === undefined || !salt?.strength_mg || others.length > 0) return null;
-  if (!/\btablets?\b/i.test(med.form ?? '')) return null;
-  const halves = Math.round((Number(mg) / salt.strength_mg) * 2e6) / 1e6;
-  return halves > 0 && Number.isInteger(halves) ? halves / 2 : null;
+function unitsFromStrength(
+  dose: string,
+  med: Pick<SafetyMed, 'salts' | 'form'>,
+): { units: number; certain: boolean } | null {
+  const [, number = '', unitText = '', rest = ''] = STRENGTH.exec(dose.trim()) ?? [];
+  const perUnit = med.salts.reduce((sum, s) => sum + (s.strength_mg ?? NaN), 0);
+  // "500mg/5ml" is a concentration, not an amount.
+  if (!(perUnit > 0) || /^\s*(\/|per\b)/i.test(rest)) return null;
+  const isTablet = /\btablets?\b/i.test(med.form ?? '');
+  const isCapsule = /\bcapsules?\b/i.test(med.form ?? '');
+  const unit = unitText.toLowerCase();
+  let mgPerUnit: number;
+  if (unit === 'mg') mgPerUnit = 1;
+  else if (/^(mc|[uµμ])g$/.test(unit)) mgPerUnit = 0.001;
+  // Grams of a gel or a powder weigh the product, not the salt.
+  else if (unit.startsWith('g') && (isTablet || isCapsule)) mgPerUnit = 1000;
+  else return null;
+  const amount = plainNumber(number);
+  if (!amount) return null;
+  const units = (amount * mgPerUnit) / perUnit;
+  const parts = Math.round(units * (isCapsule ? 1 : 2) * 1e6) / 1e6;
+  const isPlainMg = /^\d+(\.\d+)?\s*mg$/i.test(dose.trim());
+  const certain =
+    med.salts.length === 1 &&
+    isPlainMg &&
+    (isTablet || isCapsule) &&
+    parts > 0 &&
+    Number.isInteger(parts);
+  return { units, certain };
 }
 
 /** True when the text holds one amount: not "1-2 tablets" or "1 tablet (650)". */
@@ -77,12 +116,13 @@ export function withDosing(
   frequency: string | null,
   rules: SafetyRules,
 ): SafetyMed {
-  // mg first: parseUnitsPerAdmin takes "500mg", without a space, for 500 units.
-  const written = tabletsFromMg(dose ?? '', med) ?? parseUnitsPerAdmin(dose);
+  const strength = unitsFromStrength(dose ?? '', med);
+  const written = strength?.units ?? parseUnitsPerAdmin(dose);
   const limits = doseLimits(rules);
   // Without a limit there is nothing to add up to: the dose is already open, or signed as "none".
   const open =
-    isUnclear(dose, frequency, written) && med.salts.some((s) => limits.of(s.salt) !== undefined);
+    (strength?.certain === false || isUnclear(dose, frequency, written)) &&
+    med.salts.some((s) => limits.of(s.salt) !== undefined);
   return {
     ...med,
     ...resolveDosing(dose, frequency),

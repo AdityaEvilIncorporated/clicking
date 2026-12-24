@@ -12,6 +12,7 @@ import {
   planDocks,
   plans,
 } from '@clinic-os/db/schema';
+import { featureRefusal, isBuiltInFeature, isSwitchableFeature } from '@clinic-os/schemas';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { asc, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -138,18 +139,20 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
                     ? 'past'
                     : 'planned',
           })),
-          features: dockRows.map((d) => ({
-            id: d.id,
-            name: d.name,
-            meters: (metersOf.get(d.id) ?? []).map((m) => ({ key: m.key, label: m.label })),
-          })),
+          features: dockRows
+            .filter((d) => !isBuiltInFeature(d.id))
+            .map((d) => ({
+              id: d.id,
+              name: d.name,
+              meters: (metersOf.get(d.id) ?? []).map((m) => ({ key: m.key, label: m.label })),
+            })),
           templates: planRows.map((p) => ({
             id: p.id,
             name: p.name,
             monthly_price_paise: p.monthly_price_paise,
             features: Object.fromEntries(
               planDockRows
-                .filter((pd) => pd.plan_id === p.id)
+                .filter((pd) => pd.plan_id === p.id && isSwitchableFeature(pd.dock_id))
                 .map((pd) => [pd.dock_id, { addon_price_paise: null, limits: pd.meter_limits }]),
             ),
           })),
@@ -188,6 +191,19 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
         const known = new Set((await tx.select({ id: docks.id }).from(docks)).map((d) => d.id));
         if (Object.keys(input.features).some((id) => !known.has(id))) {
           return { error: 'unknown_feature' as const };
+        }
+
+        // A feature that is no longer offered may stay as the last deal had it, never be added or
+        // newly priced.
+        for (const [id, feature] of Object.entries(input.features)) {
+          const refused = featureRefusal(id);
+          if (!refused) continue;
+          const saved = versions[0]?.deal.features[id];
+          const sameTerms =
+            saved !== undefined &&
+            (feature.addon_price_paise === null ||
+              feature.addon_price_paise === saved.addon_price_paise);
+          if (!sameTerms) return { error: 'refused' as const, refused };
         }
 
         const notes = input.notes || null;
@@ -252,6 +268,9 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
             'DEAL_CHANGED',
             'Someone else changed this deal. Open the clinic again and repeat your change.',
           );
+        }
+        if (saved.error === 'refused') {
+          return fail(c, 409, saved.refused.code, saved.refused.message);
         }
         return fail(c, 400, 'VALIDATION_ERROR', 'Unknown feature in the deal');
       }
