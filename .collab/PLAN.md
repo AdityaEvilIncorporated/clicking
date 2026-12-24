@@ -18,6 +18,14 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 
 Every task passes the same tests and the same Opus review, whichever model wrote it. A task that fails its checks comes back to HQ, who splits it, writes it more clearly or gives it another model. Nothing switches model by itself. A Sonnet or Haiku task that turns out to need a change to safety, privacy, access, the database or money stops and reports it.
 
+## Order from 2026-12-24 (owner: large work first, then small)
+1. **Now:** T-122 AI scribe, T-053 WhatsApp, T-056 feature switches (with T-105 and T-074), T-120.
+2. **Next large:** T-117, T-093, T-113 autopay. As soon as the owner's server steps are done: T-063 on the real server, T-121, T-064 with T-084, T-059.
+3. **Then:** T-087 with T-066, T-057 medicine list, T-054, T-095 (after the lawyer), T-085.
+4. **Small, last:** T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
+
+At most four build threads at once.
+
 ## Step 1: safe foundations
 | Task | Model | What | Needs |
 |---|---|---|---|
@@ -69,6 +77,9 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |
 | T-072 | Opus 5.6 | Feature settings that are saved (GSTIN, UPI ID, fees) | T-094 |
 | T-073 | Sonnet 5.6 | Admin: templates and payments | T-094 |
+| T-122 | Opus 5.6 | The AI scribe works from end to end | T-065, T-067, T-101, T-112 |
+| T-053 | Opus 5.6 | WhatsApp for clinics, sent by itself | T-065, T-072 |
+| T-056 | with T-105 | Switch any feature on or off for a clinic | T-094, T-072 |
 | T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094, T-105 |
 | T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
 | T-057, T-060 | Opus 5.6 / Sonnet 5.6 | Medicine list upload, operations screen | T-070 |
@@ -83,4 +94,4 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 T-091 shared error codes on every screen, and patient search text out of the last addresses (Sonnet 5.6, runs alone), T-092 support desk (Sonnet 5.6), T-098 smooth under heavy use (Sonnet 5.6 measures, server fixes go to Opus 5.6), T-077 launch rehearsal (Opus 5.6), T-078 release v2.0.0 (HQ). The owner then deploys production (D-020).
 
 ## After launch
-T-050 pharmacy (owner: can wait), T-049 paper scan, T-052 analytics and branches, T-053 WhatsApp API, T-056 feature switches, T-079 message wording.
+T-050 pharmacy (owner: can wait), T-049 paper scan, T-052 analytics and branches, T-079 message wording.
