@@ -1,7 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog, Field, FilledButton, OnOff, SelectField, WordAction } from '@clinic-os/ui';
 import { Problem } from '../../components/bits';
-import { formatInrPaise, onboardAdminClinic, type AdminPlan } from '../../lib/admin-api';
+import {
+  formatInrPaise,
+  onboardAdminClinic,
+  sendClinicInvite,
+  type AdminPlan,
+} from '../../lib/admin-api';
+import { mailWords } from '../../lib/invite-mail';
 
 const STARTING_DOCK_OPTIONS = [
   { id: 'ambient-scribe', label: 'Voice prescription' },
@@ -34,6 +40,35 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /** The clinic is saved, but its owner's email did not go out: say so before leaving. */
+  const [unsent, setUnsent] = useState<{
+    clinicId: string;
+    inviteId: string | null;
+    email: string;
+    words: string;
+  } | null>(null);
+
+  function finish(clinicId: string) {
+    onClose();
+    setUnsent(null);
+    onNavigate(`/clinics/${clinicId}`);
+  }
+
+  async function sendAgain() {
+    if (!unsent?.inviteId) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { mail } = await sendClinicInvite(unsent.clinicId, unsent.inviteId);
+      if (mail === 'sent') finish(unsent.clinicId);
+      else setUnsent({ ...unsent, words: mailWords(mail, unsent.email) });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The email was not sent. Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleOnboard(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || !ownerEmail.trim()) {
@@ -55,12 +90,20 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
         ...(planId ? { plan_id: planId } : {}),
         starting_docks: startingDocks,
       });
-      onClose();
       setName('');
       setCity('');
       setOwnerEmail('');
       setOwnerName('');
-      onNavigate(`/clinics/${created.clinic.id}`);
+      if (created.mail === 'sent') finish(created.clinic.id);
+      else {
+        const email = ownerEmail.trim().toLowerCase();
+        setUnsent({
+          clinicId: created.clinic.id,
+          inviteId: created.invite_id,
+          email,
+          words: mailWords(created.mail, email),
+        });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to onboard clinic');
     } finally {
@@ -76,6 +119,29 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
     'Patients',
     'Settings',
   ].filter(Boolean);
+
+  if (unsent) {
+    return (
+      <Dialog
+        open={open}
+        title="The clinic is added"
+        onClose={() => finish(unsent.clinicId)}
+        actions={
+          <>
+            {unsent.inviteId && (
+              <WordAction disabled={submitting} onClick={() => void sendAgain()}>
+                Send again
+              </WordAction>
+            )}
+            <FilledButton onClick={() => finish(unsent.clinicId)}>Open the clinic</FilledButton>
+          </>
+        }
+      >
+        <Problem text={error} />
+        <p role="status">{unsent.words}</p>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

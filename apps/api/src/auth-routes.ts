@@ -18,6 +18,7 @@ import {
   normalizeIndianPhone,
   type AuthenticatedContext,
   type ClinicAuth,
+  type EmailOtpProvider,
   type TestOtpInbox,
 } from '@clinic-os/station/auth';
 import { withUser } from '@clinic-os/db/client';
@@ -36,6 +37,8 @@ export interface AuthRouteVariables {
   testInbox?: TestOtpInbox;
   /** Set by index.ts when the resolved email OTP provider (env or DB config) is ready. */
   emailOtpConfigured?: boolean;
+  /** The email provider chosen in the admin, for invitations (invite-email.ts). Rejects if refused. */
+  emailProvider?: () => Promise<EmailOtpProvider>;
 }
 
 type C = Context<{ Variables: AuthRouteVariables }>;

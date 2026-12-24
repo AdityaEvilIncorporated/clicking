@@ -10,11 +10,20 @@ export interface EmailOtpPayload {
   type: EmailOtpPurpose;
 }
 
-/** Sends a sign-in code by email. Production transport: a Mumbai-region mail API (not chosen yet). */
+/** A short plain-text email to a member of staff. Never a sign-in code or anything about a patient. */
+export interface PlainEmail {
+  to: string;
+  subject: string;
+  text: string;
+}
+
+/** Sends sign-in codes and staff invitations. Production transport: see integrations/email-adapters.ts. */
 export interface EmailOtpProvider {
   readonly name: string;
   isConfigured(): boolean;
   sendOtp(payload: EmailOtpPayload): Promise<void>;
+  /** Resolves only when the provider accepted the email. */
+  sendPlain(mail: PlainEmail): Promise<void>;
 }
 
 export interface WhatsAppOtpPayload {
@@ -51,6 +60,8 @@ export interface CapturedOtp {
  */
 export class TestOtpInbox {
   private readonly entries = new Map<string, CapturedOtp & { at: number }>();
+  /** Invitations "sent" by the test provider, oldest first. Only tests read them. */
+  readonly mails: PlainEmail[] = [];
 
   private static key(channel: CapturedOtp['channel'], recipient: string): string {
     return `${channel}:${recipient.trim().toLowerCase()}`;
@@ -69,8 +80,14 @@ export class TestOtpInbox {
     return { channel: e.channel, otp: e.otp, purpose: e.purpose };
   }
 
+  recordMail(mail: PlainEmail): void {
+    this.mails.push(mail);
+    if (this.mails.length > 50) this.mails.shift();
+  }
+
   clear(): void {
     this.entries.clear();
+    this.mails.length = 0;
   }
 }
 
@@ -82,6 +99,9 @@ export class TestEmailOtpProvider implements EmailOtpProvider {
   }
   async sendOtp(p: EmailOtpPayload): Promise<void> {
     this.inbox.record(p.email, { channel: 'email', otp: p.otp, purpose: p.type });
+  }
+  async sendPlain(mail: PlainEmail): Promise<void> {
+    this.inbox.recordMail(mail);
   }
 }
 
@@ -102,6 +122,9 @@ export class UnconfiguredEmailOtpProvider implements EmailOtpProvider {
     return false;
   }
   async sendOtp(): Promise<void> {
+    throw new OtpProviderNotConfiguredError('email');
+  }
+  async sendPlain(): Promise<void> {
     throw new OtpProviderNotConfiguredError('email');
   }
 }

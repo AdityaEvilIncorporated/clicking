@@ -18,8 +18,10 @@ import {
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { inviteMailer, startInviteEmail, type InviteEmail } from '../invite-email';
 import { ChangeRoleSchema, InviteStaffSchema, staffRefusal } from '../settings-routes';
 import { writeAudit } from './audit';
+import { deliverFromAdmin } from './invite-email';
 import { evalRunSummary } from './eval-summary';
 import {
   currentPeriodStart,
@@ -150,6 +152,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             role: clinicInvites.role,
             status: clinicInvites.status,
             created_at: clinicInvites.created_at,
+            emailed_at: clinicInvites.emailed_at,
           })
           .from(clinicInvites)
           .where(eq(clinicInvites.clinic_id, clinicId.data))
@@ -272,14 +275,19 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
       if (!clinicId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
       const input = InviteStaffSchema.parse(await c.req.json().catch(() => ({})));
 
-      const outcome = await withUser(needControlDb(c), { userId }, async (tx) => {
+      const control = needControlDb(c);
+      const mailer = await inviteMailer(c, 'admin');
+
+      const { outcome, to, email } = await withUser(control, { userId }, async (tx) => {
         const [user] = await tx
           .select({ id: users.id })
           .from(users)
           .where(eq(users.email, input.email))
           .limit(1);
         const profile = input.doctor_profile;
+        let inviteId: string | null = null;
         if (user) {
+          await tx.execute(sql`SELECT app.name_new_user(${user.id}::uuid, ${input.full_name})`);
           await tx
             .insert(clinicMemberships)
             .values({
@@ -310,28 +318,69 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             doctor_profile: profile,
             invited_by: userId,
           };
-          await tx
+          const [saved] = await tx
             .insert(clinicInvites)
             .values({ clinic_id: clinicId.data, email: input.email, ...invite })
             .onConflictDoUpdate({
               target: [clinicInvites.clinic_id, clinicInvites.email],
               targetWhere: sql`status = 'pending'`,
               set: invite,
-            });
+            })
+            .returning({ id: clinicInvites.id });
+          inviteId = saved?.id ?? null;
         }
+        const to = { invite_id: inviteId, member_user_id: user?.id ?? null };
+        const email = await startInviteEmail(tx, mailer, clinicId.data, to);
         const result = user ? 'member' : 'invited';
         await writeAudit(tx, {
           actorId: userId,
           action: 'clinic.staff_invited',
           target: `clinic:${clinicId.data}`,
           before: null,
-          after: { role: input.role, outcome: result },
+          after: { role: input.role, outcome: result, mail: email.state },
         });
-        return result;
+        return { outcome: result, to, email };
       });
-      return c.json({ ok: true, outcome }, 201);
+      const mail = await deliverFromAdmin(control, userId, clinicId.data, email, to.invite_id);
+      return c.json({ ok: true, outcome, mail }, 201);
     } catch (err) {
       return staffError(c, err);
+    }
+  });
+
+  r.post('/api/admin/clinics/:id/invites/:inviteId/send', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      const inviteId = UuidSchema.safeParse(c.req.param('inviteId'));
+      if (!clinicId.success || !inviteId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
+      }
+      const control = needControlDb(c);
+      const mailer = await inviteMailer(c, 'admin');
+      const email = await withUser(control, { userId }, async (tx): Promise<InviteEmail> => {
+        const started = await startInviteEmail(tx, mailer, clinicId.data, {
+          invite_id: inviteId.data,
+          member_user_id: null,
+        });
+        if (started.state === 'sending') {
+          await writeAudit(tx, {
+            actorId: userId,
+            action: 'clinic.staff_invite_emailed',
+            target: `clinic:${clinicId.data}`,
+            before: null,
+            after: { role: started.role },
+          });
+        }
+        return started;
+      });
+      if (email.state === 'not_found') {
+        return fail(c, 404, 'NOT_FOUND', 'This invitation is not waiting any more');
+      }
+      const mail = await deliverFromAdmin(control, userId, clinicId.data, email, inviteId.data);
+      return c.json({ ok: true, mail });
+    } catch (err) {
+      return handleError(c, err);
     }
   });
 
@@ -436,7 +485,7 @@ async function changeMember(
       eq(clinicMemberships.active, true),
     );
     const [member] = await tx
-      .select({ role: clinicMemberships.role })
+      .select({ role: clinicMemberships.role, user_id: clinicMemberships.user_id })
       .from(clinicMemberships)
       .where(mine)
       .for('update');
@@ -448,6 +497,7 @@ async function changeMember(
         change ? { role: change.role, doctor_profile: change.doctor_profile } : { active: false },
       )
       .where(mine);
+    if (!change) await tx.execute(sql`SELECT app.sign_out_without_clinic(${member.user_id}::uuid)`);
     await writeAudit(tx, {
       actorId: userId,
       action: change ? 'clinic.staff_role_changed' : 'clinic.staff_removed',

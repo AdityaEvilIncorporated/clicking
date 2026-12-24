@@ -58,7 +58,8 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await owner.getByLabel('Full name').fill('Test Desk');
   await owner.getByLabel('Email').fill(email);
   await owner.getByLabel('Role', { exact: true }).selectOption('receptionist');
-  await owner.getByRole('button', { name: 'Save invitation' }).click();
+  await owner.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(owner.getByText(`An email was sent to ${email}.`, { exact: false })).toBeVisible();
   await expect(owner.getByRole('cell', { name: email })).toBeVisible();
   await expect(owner.getByRole('row', { name: email })).toContainText('Test Desk');
   await shot(owner, '2-owner-team');

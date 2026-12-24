@@ -71,6 +71,9 @@ export interface ClinicMemberDto {
   email: string;
 }
 
+/** What happened to the invitation email. Only `sent` means that it was sent. */
+export type InviteMail = 'sent' | 'failed' | 'not_set_up' | 'wait' | 'limit';
+
 export interface ClinicInviteDto {
   id: string;
   email: string;
@@ -78,6 +81,8 @@ export interface ClinicInviteDto {
   role: Role;
   status: 'pending' | 'accepted' | 'revoked';
   created_at: string;
+  /** null = the invitation email was never sent. */
+  emailed_at: string | null;
 }
 
 export interface SettingsResponseDto {
@@ -349,16 +354,44 @@ export async function inviteClinicStaff(payload: {
   full_name: string;
   role: Role;
   doctor_profile: DoctorProfile | null;
-}): Promise<{ outcome: string }> {
+}): Promise<{ outcome: string; mail: InviteMail }> {
   const res = await fetch('/api/settings/staff/invite', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const body = await readJson<{ ok: boolean; error?: string; outcome?: string }>(res);
-  assertOk(res, body, 'Could not send staff invite');
-  return { outcome: body.outcome ?? 'invited' };
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    outcome?: string;
+    mail?: InviteMail;
+  }>(res);
+  assertOk(res, body, 'Could not save the invitation');
+  return { outcome: body.outcome ?? 'invited', mail: body.mail ?? 'failed' };
+}
+
+/** Sends the invitation email again. */
+export async function sendClinicInvite(id: string): Promise<InviteMail> {
+  const res = await fetch(`/api/settings/staff/invites/${encodeURIComponent(id)}/send`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; mail?: InviteMail }>(res);
+  assertOk(res, body, 'The email was not sent. Try again.');
+  return body.mail ?? 'failed';
+}
+
+/** The signed-in person's own name. */
+export async function saveMyName(fullName: string): Promise<void> {
+  const res = await fetch('/api/settings/my-name', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ full_name: fullName }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Your name was not saved. Try again.');
 }
 
 export async function revokeClinicInvite(id: string): Promise<void> {

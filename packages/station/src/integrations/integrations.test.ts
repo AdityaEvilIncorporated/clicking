@@ -549,6 +549,19 @@ describe('connection test probes and email/whatsapp adapters', () => {
     await brevo.sendOtp({ email: 'doc@example.test', otp: '112233', type: 'sign-in' });
     expect(okFetch.calls[0]?.url).toBe('https://api.brevo.com/v3/smtp/email');
 
+    // Invitations (T-126) go the same way, as plain text, through both providers.
+    const mail = { to: 'desk.pii@example.test', subject: 'Test subject', text: 'Line 1\nLine 2' };
+    const refused = await zepto.sendPlain(mail).catch((e: Error) => e);
+    expect(String(refused)).toBe('EmailDeliveryError: zeptomail email delivery failed (401)');
+    await brevo.sendPlain(mail);
+    const body = JSON.parse(String(okFetch.calls[1]?.body)) as Record<string, unknown>;
+    expect(body).toEqual({
+      sender: { email: 'noreply@example.test', name: 'Clinic OS' },
+      to: [{ email: mail.to }],
+      subject: mail.subject,
+      textContent: mail.text,
+    });
+
     const metaWa = createMetaCloudWhatsAppProvider({
       phoneNumberId: '1234567890',
       accessToken: 'wa-token',

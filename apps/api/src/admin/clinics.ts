@@ -17,9 +17,11 @@ import {
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { inviteMailer, startInviteEmail } from '../invite-email';
 import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import { evalRunSummary } from './eval-summary';
+import { deliverFromAdmin } from './invite-email';
 import {
   currentPeriodStart,
   DockIdSchema,
@@ -158,7 +160,9 @@ export function registerClinicsRoutes(r: AdminRouter): void {
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = OnboardClinicSchema.parse(raw);
 
-      const created = await withUser(control, { userId }, async (tx) => {
+      const mailer = await inviteMailer(c, 'admin');
+
+      const { email, ...created } = await withUser(control, { userId }, async (tx) => {
         // Explicit column list respects 0003_rls.sql column-level INSERT grants (excludes patient_db_*; see L-046).
         const clinicRows = (await tx.execute(sql`
           INSERT INTO public.clinics (name, slug, city, state, data_region)
@@ -194,7 +198,11 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           .where(eq(users.email, input.owner_email))
           .limit(1);
 
+        let inviteId: string | null = null;
         if (owner) {
+          if (input.owner_name) {
+            await tx.execute(sql`SELECT app.name_new_user(${owner.id}::uuid, ${input.owner_name})`);
+          }
           await tx.insert(clinicMemberships).values({
             clinic_id: clinic.id,
             user_id: owner.id,
@@ -203,14 +211,22 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           });
         } else {
           // Accepted by app.accept_clinic_invites() when they first sign in with this address.
-          await tx.insert(clinicInvites).values({
-            clinic_id: clinic.id,
-            email: input.owner_email,
-            full_name: input.owner_name ?? input.owner_email.replace(/@.*$/, ''),
-            role: 'owner',
-            invited_by: userId,
-          });
+          const [invite] = await tx
+            .insert(clinicInvites)
+            .values({
+              clinic_id: clinic.id,
+              email: input.owner_email,
+              full_name: input.owner_name ?? input.owner_email.replace(/@.*$/, ''),
+              role: 'owner',
+              invited_by: userId,
+            })
+            .returning({ id: clinicInvites.id });
+          inviteId = invite?.id ?? null;
         }
+        const email = await startInviteEmail(tx, mailer, clinic.id, {
+          invite_id: inviteId,
+          member_user_id: owner?.id ?? null,
+        });
 
         if (input.starting_docks.length > 0) {
           const validDocks = await tx
@@ -248,6 +264,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             plan: selectedPlan?.name ?? null,
             owner_linked: Boolean(owner),
             features: enabledDocks,
+            mail: email.state,
           },
         });
         return {
@@ -255,10 +272,14 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           plan: selectedPlan ?? null,
           owner_linked: Boolean(owner),
           enabled_docks: enabledDocks,
+          invite_id: inviteId,
+          email,
         };
       });
 
-      return c.json({ ok: true, ...created }, 201);
+      const { clinic, invite_id } = created;
+      const mail = await deliverFromAdmin(control, userId, clinic.id, email, invite_id);
+      return c.json({ ok: true, ...created, mail }, 201);
     } catch (err) {
       return handleError(c, err);
     }

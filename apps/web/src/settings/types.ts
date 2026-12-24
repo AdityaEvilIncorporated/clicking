@@ -8,6 +8,7 @@ export type SettingsTab =
   | 'consent'
   | 'audit'
   | 'privacy'
+  | 'you'
   | 'sign-in';
 
 export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
@@ -20,5 +21,6 @@ export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'consent', label: 'Consent card' },
   { id: 'audit', label: 'Activity log' },
   { id: 'privacy', label: 'Data and privacy' },
+  { id: 'you', label: 'Your name' },
   { id: 'sign-in', label: 'Two-step sign-in' },
 ];
