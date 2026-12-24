@@ -149,7 +149,11 @@ export function describeSafetyAlert(alert: SafetyAlert): string {
     case 'PEDIATRIC_WEIGHT_MISSING':
       return 'Child: enter the weight under Vitals to check the dose limit.';
     case 'NOT_CHECKED':
-      return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. Soma has no confirmed details for this medicine, so please check it yourself.`;
+      return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. ${
+        alert.not_checked?.includes('dose')
+          ? 'Soma has no confirmed details for this medicine, or could not add up its daily dose'
+          : 'Soma has no confirmed details for this medicine'
+      }, so please check it yourself.`;
     case 'SCHEDULE_H1':
       return 'Schedule H1 medicine: enter it in the dispensary register.';
     case 'SCHEDULE_X':
