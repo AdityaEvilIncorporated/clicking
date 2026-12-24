@@ -168,7 +168,7 @@ describe('@clinic-os/ui motion & states components', () => {
       />,
     );
     expect(lockedHtml).toContain('Mini Pharmacy is not active');
-    expect(lockedHtml).toContain('Request Feature');
+    expect(lockedHtml).toContain('Ask for this feature');
 
     const emptyHtml = renderToString(<EmptyQueueState />);
     expect(emptyHtml).toContain('No patients waiting');

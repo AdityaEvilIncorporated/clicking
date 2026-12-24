@@ -620,7 +620,8 @@ describe('web App', () => {
       />,
     );
     expect(overviewHtml).toContain('Last 7 days');
-    expect(overviewHtml).toContain('Nightly summary on WhatsApp at 9');
+    // Hidden until something sends the summary (T-116).
+    expect(overviewHtml).not.toContain('Nightly summary');
     expect(overviewHtml).toContain('Patients each day');
     expect(overviewHtml).toContain('312');
     expect(overviewHtml).toContain('₹1,84,200');
