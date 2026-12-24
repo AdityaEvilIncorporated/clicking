@@ -11,6 +11,17 @@ import { z } from 'zod';
 export const FeeStatusSchema = z.enum(['upi', 'cash', 'due']);
 export type FeeStatus = z.infer<typeof FeeStatusSchema>;
 
+/** How the fee is paid at check-in. `split` is part cash, part UPI (T-120). */
+export const CheckInPaymentSchema = z.enum(['upi', 'cash', 'split', 'due']);
+export type CheckInPayment = z.infer<typeof CheckInPaymentSchema>;
+
+/** Both parts of a split, in whole paise. Neither can be nothing. */
+export const FeeSplitSchema = z.strictObject({
+  cash_paise: z.number().int().min(1).max(5_000_000),
+  upi_paise: z.number().int().min(1).max(5_000_000),
+});
+export type FeeSplit = z.infer<typeof FeeSplitSchema>;
+
 export const ConsentInputSchema = z.strictObject({
   ambient_recording: z.boolean(),
   whatsapp_rx: z.boolean().default(false),
@@ -34,15 +45,25 @@ export const CheckInInputSchema = z
     new_patient: NewPatientInputSchema.optional(),
     doctor_id: UuidSchema.nullable().optional(),
     vitals: VitalsSchema.optional(),
+    /** A returning patient's whole list, sent only when it was changed. See keepAllergyDetails. */
     allergies: z.array(AllergySchema).optional(),
-    fee_status: FeeStatusSchema.default('due'),
+    fee_status: CheckInPaymentSchema.default('due'),
     fee_amount_paise: z.number().int().min(0).max(5_000_000).default(50_000),
+    fee_split: FeeSplitSchema.optional(),
     consent: ConsentInputSchema,
   })
   .refine((v) => Boolean(v.patient_id) !== Boolean(v.new_patient), {
     message: 'Provide either patient_id or new_patient',
     path: ['patient_id'],
-  });
+  })
+  .refine(
+    (v) =>
+      v.fee_status === 'split'
+        ? v.fee_split !== undefined &&
+          v.fee_split.cash_paise + v.fee_split.upi_paise === v.fee_amount_paise
+        : v.fee_split === undefined,
+    { message: 'A split needs both amounts, adding up to the fee', path: ['fee_split'] },
+  );
 
 export const ReorderQueueInputSchema = z.strictObject({
   ordered_encounter_ids: z.array(UuidSchema).min(1).max(200),

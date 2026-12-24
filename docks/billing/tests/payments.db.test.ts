@@ -106,6 +106,20 @@ async function paidDaysAgo(n: number, method: string, paise: number): Promise<st
   return id;
 }
 
+describe('receipts', () => {
+  it("show the clinic's own name, also after it is changed", async () => {
+    const bill = await makeBill(50_000);
+    const names = async () => [
+      (await caller()<{ receipt: { clinic_name: string } }>(`/invoices/${bill.id}/receipt`)).body
+        .receipt.clinic_name,
+      (await caller()<{ clinic_name: string }>('/summary')).body.clinic_name,
+    ];
+    expect(await names()).toEqual(['Test Clinic A', 'Test Clinic A']);
+    await s.control`UPDATE clinics SET name = 'Test Renamed Clinic' WHERE id = ${a.clinicId}`;
+    expect(await names()).toEqual(['Test Renamed Clinic', 'Test Renamed Clinic']);
+  });
+});
+
 describe('payments', () => {
   it('splits one bill between cash and UPI, and records the bill amount, not the cash handed over', async () => {
     const bill = await makeBill(50_000);
