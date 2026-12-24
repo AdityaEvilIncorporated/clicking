@@ -81,6 +81,8 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed between test and real data',
     groups: ['connections'],
   },
+  // Written by infra/server/first-admin.sh, not by the API.
+  'admin.first_super_admin': { label: 'Became the first Super Admin', groups: ['people'] },
   'admin.invited': { label: 'Invited someone to the admin', groups: ['people'] },
   'admin.invite_cancelled': { label: 'Cancelled an invitation', groups: ['people'] },
   'admin.invite_accepted': { label: 'Joined the admin', groups: ['people'] },
