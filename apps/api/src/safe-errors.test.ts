@@ -50,14 +50,14 @@ const failingClinic: MiddlewareHandler = async (c, next) => {
         clinic_name: 'Test Clinic',
         clinic_slug: 'test-clinic',
         city: null,
-        role: 'doctor',
+        role: 'receptionist',
       },
     ],
     activeClinicId: CLINIC,
-    activeRole: 'doctor',
+    activeRole: 'receptionist',
   });
   c.set('clinic', { userId: USER, clinicId: CLINIC });
-  c.set('role', 'doctor');
+  c.set('role', 'receptionist');
   const db = new Proxy({}, { get: () => failing });
   c.set('dbs', {
     control: { db },

@@ -393,7 +393,7 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
 
   r.get('/api/owner/overview', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
       const dbs = needDbs(c);
 
       const clinic = await withClinic(dbs.control.db, ctx, async (tx) => {

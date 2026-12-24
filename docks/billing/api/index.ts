@@ -4,6 +4,7 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  requireFrontDesk,
   requireRole,
   sql,
   type DockApi,
@@ -194,7 +195,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
   const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/patients', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+    r.get('/patients', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -223,7 +224,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       return c.json({ ok: true, patients });
     });
 
-    r.get('/summary', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+    r.get('/summary', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -441,7 +442,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
     r.post(
       '/invoices',
-      requireRole('owner', 'receptionist', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'doctor'),
       checkMeter(manifest, 'invoices_issued'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -547,41 +548,44 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       },
     );
 
-    r.post('/invoices/:id/payments', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
-      const ctx = c.get('clinic');
-      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.post(
+      '/invoices/:id/payments',
+      requireFrontDesk('owner', 'receptionist', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
-      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+        const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+        if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-      const body = AddPaymentsInputSchema.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+        const body = AddPaymentsInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-      const invoiceId = idCheck.data;
-      const run = clinicTx(c, async (tx) => {
-        const locked = await lockBill(tx, ctx.clinicId, invoiceId);
-        if (!locked) return { error: 'invoice_not_found' };
-        const duePaise = amountDuePaise(locked);
-        if (duePaise === 0) return { error: 'already_settled' };
-        // Someone else took money after this screen was loaded, or the button was pressed twice.
-        if (duePaise !== body.data.expected_due_paise) {
-          return { error: 'due_changed', due_paise: duePaise };
-        }
+        const invoiceId = idCheck.data;
+        const run = clinicTx(c, async (tx) => {
+          const locked = await lockBill(tx, ctx.clinicId, invoiceId);
+          if (!locked) return { error: 'invoice_not_found' };
+          const duePaise = amountDuePaise(locked);
+          if (duePaise === 0) return { error: 'already_settled' };
+          // Someone else took money after this screen was loaded, or the button was pressed twice.
+          if (duePaise !== body.data.expected_due_paise) {
+            return { error: 'due_changed', due_paise: duePaise };
+          }
 
-        const payments = await recordPayments(
-          tx,
-          {
-            id: locked.id,
-            clinicId: ctx.clinicId,
-            patientId: locked.patient_id,
-            encounterId: locked.encounter_id,
-          },
-          body.data.payments,
-          ctx.userId,
-        );
-        const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
+          const payments = await recordPayments(
+            tx,
+            {
+              id: locked.id,
+              clinicId: ctx.clinicId,
+              patientId: locked.patient_id,
+              encounterId: locked.encounter_id,
+            },
+            body.data.payments,
+            ctx.userId,
+          );
+          const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
 
-        await tx.execute(sql`
+          await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -598,21 +602,22 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             )
           `);
 
-        return {
-          error: null,
-          payments,
-          invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
-        };
-      });
+          return {
+            error: null,
+            payments,
+            invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
+          };
+        });
 
-      const outcome = await orRefusal(run);
-      if ('invoice' in outcome) {
-        return c.json({ ok: true, invoice: outcome.invoice, payments: outcome.payments }, 201);
-      }
-      return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
-    });
+        const outcome = await orRefusal(run);
+        if ('invoice' in outcome) {
+          return c.json({ ok: true, invoice: outcome.invoice, payments: outcome.payments }, 201);
+        }
+        return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
+      },
+    );
 
-    r.post('/invoices/:id/refund', requireRole('owner', 'receptionist'), async (c) => {
+    r.post('/invoices/:id/refund', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -687,7 +692,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
     registerCashOutRoutes(r);
 
-    r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
+    r.post('/day-close', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 

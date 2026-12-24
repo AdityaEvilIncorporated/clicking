@@ -16,12 +16,15 @@ export default function QrCheckinPage() {
   const [submissions, setSubmissions] = useState<QrSubmissionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
       setSubmissions(await fetchQrSubmissions());
       setLoadFailed(false);
-    } catch {
+    } catch (err) {
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setLoadFailed(true);
     } finally {
       setLoading(false);
@@ -41,10 +44,28 @@ export default function QrCheckinPage() {
   }, [loadLink]);
 
   useEffect(() => {
+    if (frontDeskOnly) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [refresh, frontDeskOnly]);
+
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="qr-checkin"
+        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk confirms patients who check in by QR.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
 
   return (
     <Frame

@@ -1,11 +1,17 @@
 import {
   checkMeter,
   clinicSettings,
+  clinicDoctorIds,
   clinicTx,
   defineDockApi,
+  FRONT_DESK_ONLY,
+  maySendPrescription,
+  ownPrescription,
   publish,
+  requireFrontDesk,
   requireRole,
   sql,
+  worksFrontDesk,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -97,11 +103,6 @@ interface PrintTrayRow {
   structured_rx: Record<string, unknown>;
 }
 
-interface DoctorOption {
-  id: string;
-  name: string;
-}
-
 /** Events the front desk screen listens for. They carry no ids or names: the screen refetches. */
 type FrontDeskEvent = 'queue.updated' | 'print_tray.updated';
 
@@ -128,7 +129,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/state', async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const people = (await c.get('clinicPeople')?.()) ?? [];
       const state = await clinicTx(c, async (tx) => {
+        const frontDesk = await worksFrontDesk({ ...ctx, role: c.get('role') }, (fn) => fn(tx));
         const queueRows = await tx.execute<QueueRow>(sql`
           SELECT e.id AS encounter_id,
                  e.patient_id,
@@ -191,15 +194,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ON pt.clinic_id = pr.clinic_id AND pt.prescription_id = pr.id
            WHERE pr.status = 'approved'
              AND (pt.status IS NULL OR pt.status = 'ready')
+             ${frontDesk ? sql`` : sql`AND ${ownPrescription(ctx.userId)}`}
            ORDER BY pr.approved_at DESC
            LIMIT 30
         `);
 
-        const [owner] = await tx.execute<{ prescribes: boolean }>(sql`
-          SELECT EXISTS (
-            SELECT 1 FROM owner_registrations WHERE clinic_id = ${ctx.clinicId}::uuid
-          ) AS prescribes
-        `);
+        const doctorIds = await clinicDoctorIds(tx);
 
         const [qr] = await tx.execute<{ waiting: number | null }>(sql`
           SELECT app.qr_checkins_waiting(${ctx.clinicId}::uuid) AS waiting
@@ -219,23 +219,13 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                 ) / waiting.length,
               );
 
-        const doctorMap = new Map<string, DoctorOption>();
-        doctorMap.set(ctx.userId, {
-          id: ctx.userId,
-          name: owner?.prescribes ? 'Clinic Doctor' : 'Duty Doctor',
-        });
-        for (const row of queueRows) {
-          if (row.doctor_id && !doctorMap.has(row.doctor_id)) {
-            doctorMap.set(row.doctor_id, {
-              id: row.doctor_id,
-              name: `Doctor ${doctorMap.size + 1}`,
-            });
-          }
-        }
-
         return {
+          // false: a doctor who only calls patients in. The screen then offers nothing else.
+          front_desk: frontDesk,
+          // Reception has no consultation page.
+          consultation: c.get('role') !== 'receptionist',
           settings: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
-          doctors: [...doctorMap.values()],
+          doctors: people.filter((p) => doctorIds.has(p.id)),
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
@@ -311,7 +301,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.post(
       '/check-in',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       checkMeter(manifest, 'tokens_issued'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -369,6 +359,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                 count: async () => {},
               };
             }
+          }
+
+          if (input.doctor_id && !(await clinicDoctorIds(tx)).has(input.doctor_id)) {
+            return 'unknown_doctor' as const;
           }
 
           let patientId = input.patient_id ?? null;
@@ -520,6 +514,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           };
         });
 
+        if (result === 'unknown_doctor') return c.json({ error: result }, 400);
         if (!result) return c.json({ error: 'patient_not_found' }, 404);
 
         await result.count();
@@ -530,7 +525,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.patch(
       '/queue/reorder',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -585,7 +580,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           `);
           if (!target) return null;
 
-          const doctorId = body.data.doctor_id ?? target.doctor_id ?? ctx.userId;
+          // A visit's doctor is always one of the clinic's doctors, never the person at the desk.
+          const doctors = await clinicDoctorIds(tx);
+          if (body.data.doctor_id && !doctors.has(body.data.doctor_id)) return 'unknown_doctor';
+          const only = doctors.size === 1 ? [...doctors][0] : undefined;
+          const doctorId =
+            body.data.doctor_id ??
+            [target.doctor_id, ctx.userId].find((id) => id && doctors.has(id)) ??
+            only;
+          if (!doctorId) return 'choose_doctor';
 
           await tx.execute(sql`
             UPDATE encounters
@@ -618,6 +621,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           return { encounter_id: encounterId, doctor_id: doctorId };
         });
 
+        if (updated === 'unknown_doctor') return c.json({ error: updated }, 400);
+        if (updated === 'choose_doctor') return c.json({ error: updated }, 409);
         if (!updated) return c.json({ error: 'encounter_not_waiting' }, 404);
         await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true, ...updated });
@@ -629,7 +634,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       const auditAction = action === 'skip' ? 'encounter.skipped' : 'encounter.cancelled';
       r.post(
         `/queue/:encounterId/${action}`,
-        requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+        requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
         async (c) => {
           const ctx = c.get('clinic');
           if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -667,7 +672,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.patch(
       '/queue/:encounterId/fee',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -729,6 +734,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const done = await clinicTx(c, async (tx) => {
           const [rx] = await tx.execute<{
@@ -785,6 +794,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const result = await clinicTx(c, async (tx) => {
           const [rx] = await tx.execute<{

@@ -1,6 +1,7 @@
 import type { Language } from '@clinic-os/schemas';
+import { deliveryWords, type Delivery } from '@clinic-os/station/messaging/delivery';
 import { WordAction } from '@clinic-os/ui';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
 import { blobToBase64, generateRxPdfBlob, printRxPdf } from '../../lib/rx-pdf/browser';
@@ -29,6 +30,23 @@ interface ShareResultState {
 const link =
   'inline-flex min-h-[44px] items-center break-all font-semibold text-soma-pen underline-offset-4 hover:underline md:min-h-[40px]';
 
+/** Null when nothing was ever queued, or the answer could not be had. */
+async function fetchDelivery(prescriptionId: string): Promise<Delivery | null> {
+  try {
+    const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/delivery`, {
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { delivery?: Delivery | null };
+    return data.delivery ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The server's answer when the clinic has automatic sending off: nothing was queued. */
+const isOff = (delivery: Delivery) => delivery.state === 'failed' && delivery.reason === 'off';
+
 async function fetchSignatureDataUrl(rawUrl: string | null | undefined): Promise<string | null> {
   const resolved = resolveSignatureImgSrc(rawUrl);
   if (!resolved || typeof fetch !== 'function') return null;
@@ -55,10 +73,36 @@ export function ConsultPrintShareBar({
   onNotify,
 }: ConsultPrintShareBarProps) {
   const [printing, setPrinting] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [sharing, setSharing] = useState<'auto' | 'hand' | null>(null);
+  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [checking, setChecking] = useState(false);
+  // An older answer about the message never replaces a newer one.
+  const latestDelivery = useRef(0);
   const [shareResult, setShareResult] = useState<ShareResultState | null>(null);
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function refreshDelivery() {
+    const mine = ++latestDelivery.current;
+    const found = await fetchDelivery(prescription.id);
+    if (found && mine === latestDelivery.current) setDelivery(found);
+  }
+
+  async function checkAgain() {
+    setChecking(true);
+    await refreshDelivery();
+    setChecking(false);
+  }
+
+  useEffect(() => {
+    setShareResult(null);
+    setDelivery(null);
+    setErrorMsg(null);
+    void refreshDelivery();
+    return () => {
+      latestDelivery.current += 1;
+    };
+  }, [prescription.id]);
 
   async function buildPdfInput(calibrationTest = false): Promise<RxPdfInput> {
     // Printed details come from the prescription itself, never from whoever is signed in. The
@@ -121,9 +165,18 @@ export function ConsultPrintShareBar({
     }
   }
 
-  async function handleWhatsAppShare() {
+  function openWhatsApp(url: string) {
+    try {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } catch {
+      // Popup blockers or headless environments can still use the rendered link.
+    }
+  }
+
+  /** `auto` asks Soma to send it; when the clinic has that off, the prepared chat opens. */
+  async function handleShare(mode: 'auto' | 'hand') {
     if (sharing) return;
-    setSharing(true);
+    setSharing(mode);
     setErrorMsg(null);
     try {
       const input = await buildPdfInput(false);
@@ -137,11 +190,14 @@ export function ConsultPrintShareBar({
         body: JSON.stringify({
           pdfBase64,
           language,
+          send: mode === 'auto',
           ...(publicOrigin ? { publicOrigin } : {}),
         }),
       });
       const data = (await res.json().catch(() => null)) as
-        ({ ok: true } & ShareResultState) | { ok: false; error?: string } | null;
+        | ({ ok: true; delivery?: Delivery | null } & ShareResultState)
+        | { ok: false; error?: string }
+        | null;
 
       if (!res.ok || !data || !data.ok) {
         throw new Error(
@@ -158,18 +214,19 @@ export function ConsultPrintShareBar({
         pinHint: data.pinHint,
       };
       setShareResult(next);
-      if (typeof window !== 'undefined') {
-        try {
-          window.open(next.whatsappUrl, '_blank', 'noopener,noreferrer');
-        } catch {
-          // Popup blockers or headless environments can still use the rendered link.
-        }
+      const sent = mode === 'auto' ? data.delivery : null;
+      if (sent && !isOff(sent)) {
+        latestDelivery.current += 1;
+        setDelivery(sent);
+        await refreshDelivery();
+      } else {
+        openWhatsApp(next.whatsappUrl);
+        onNotify?.('WhatsApp share link ready');
       }
-      onNotify?.('WhatsApp share link ready');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not create WhatsApp share link');
     } finally {
-      setSharing(false);
+      setSharing(null);
     }
   }
 
@@ -205,16 +262,14 @@ export function ConsultPrintShareBar({
           </WordAction>
         )}
         <WordAction
-          busy={sharing}
-          busyLabel="Creating link"
-          onClick={() => void handleWhatsAppShare()}
+          busy={sharing === 'auto'}
+          busyLabel="Sending"
+          disabled={sharing !== null}
+          onClick={() => void handleShare('auto')}
         >
-          Send via WhatsApp
+          Send on WhatsApp
         </WordAction>
-      </div>
-
-      {shareResult && (
-        <div data-testid="rx-share-ready" className="flex flex-wrap items-center gap-x-6">
+        {shareResult ? (
           <a
             href={shareResult.whatsappUrl}
             target="_blank"
@@ -222,8 +277,40 @@ export function ConsultPrintShareBar({
             data-testid="rx-whatsapp-link"
             className={link}
           >
-            Open WhatsApp
+            Send by hand
           </a>
+        ) : (
+          <WordAction
+            busy={sharing === 'hand'}
+            busyLabel="Creating link"
+            disabled={sharing !== null}
+            onClick={() => void handleShare('hand')}
+          >
+            Send by hand
+          </WordAction>
+        )}
+      </div>
+
+      {delivery && (
+        <div className="flex flex-wrap items-center gap-x-6">
+          <p
+            role="status"
+            data-testid="rx-delivery"
+            className={delivery.state === 'failed' ? 'font-semibold text-soma-red' : undefined}
+          >
+            {`WhatsApp message: ${deliveryWords(delivery)}.`}
+            {delivery.reason === 'unknown' && ' Ask the patient before you send it by hand.'}
+          </p>
+          {delivery.state !== 'read' && (
+            <WordAction busy={checking} busyLabel="Checking" onClick={() => void checkAgain()}>
+              Check again
+            </WordAction>
+          )}
+        </div>
+      )}
+
+      {shareResult && (
+        <div data-testid="rx-share-ready" className="flex flex-wrap items-center gap-x-6">
           <a
             href={shareResult.sharePath}
             target="_blank"

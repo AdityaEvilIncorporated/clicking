@@ -209,6 +209,14 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
     // Valid code enters step 1, by keyboard alone
     await codeField.fill(otpToEnter);
     await codeField.press('Enter');
+
+    // Nobody has invited this address: that comes first, and a new clinic is a separate choice
+    await expect(
+      page.getByText(`No clinic has invited ${ownerEmail} yet.`, { exact: false }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Check again' }).click();
+    await expect(page.getByRole('button', { name: 'Use another address' })).toBeVisible();
+    await page.getByRole('button', { name: 'I am setting up a new clinic' }).click();
     await expect(page.getByRole('heading', { name: 'Your clinic' })).toBeVisible();
 
     // Step 1: nothing is filled in for the person

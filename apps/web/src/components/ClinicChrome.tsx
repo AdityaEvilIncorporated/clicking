@@ -1,5 +1,6 @@
 import { ClipboardList, Settings, Stethoscope, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { clinicMenu, useClinicRole } from '../lib/clinic-menu';
 import { Frame, OfflineHairlineBar, OfflineMessage, cn } from '@clinic-os/ui';
 
 export type ClinicRailSection = 'reception' | 'patients' | 'consult' | 'settings';
@@ -18,13 +19,6 @@ export interface ClinicChromeProps {
   /** Extra classes for the Soma page frame. */
   frameClassName?: string;
 }
-
-const SOMA_LABELS: Record<ClinicRailSection, string> = {
-  reception: 'Front desk',
-  patients: 'Patients',
-  consult: 'Consultation',
-  settings: 'Settings',
-};
 
 const RAIL_ITEMS: readonly {
   id: ClinicRailSection;
@@ -51,6 +45,7 @@ export function ClinicChrome({
   look,
   frameClassName,
 }: ClinicChromeProps) {
+  const role = useClinicRole();
   const go = (path: string) => {
     if (onNavigate) {
       onNavigate(path);
@@ -65,7 +60,7 @@ export function ClinicChrome({
   if (look === 'soma') {
     return (
       <Frame
-        items={RAIL_ITEMS.map(({ id, path }) => ({ id, label: SOMA_LABELS[id], href: path }))}
+        items={clinicMenu(role)}
         current={active}
         {...(clinicName === 'Clinic OS' ? {} : { clinicName })}
         {...(subtitle ? { who: subtitle } : {})}

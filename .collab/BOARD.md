@@ -8,15 +8,14 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - T-134: Vitals reach the doctor, the prescription reaches the patient (owner's test, first)
 - T-135: One clean front desk and one menu (owner's test, first)
 - T-129, then T-126: Doctors call patients in, the front desk does the rest; then the invitation email. The owner's receptionist test is part of it
-- T-131: "500mg" without a space (T-128's thread)
-- T-124: WhatsApp switch and message state on screen
-- T-064 with T-084: Backups and audio cleanup proven on the real server
+- T-124: WhatsApp switch and message state on screen (PR 133, approved, merges when GitHub's tests pass); then T-137 in the same thread: only real switches in the admin
+- T-064 with T-084: code merged (PR 129). Left: the owner runs its commands on the real server, together with the one server update after T-129, T-134 and T-135
 - T-122, last part: the scribe in one step from sound (D-048), then the score on the owner's 40 made-up recordings
 
 ## Waiting for a free place, in this order
+- T-131: "500mg" without a space (T-128's thread, after T-134)
 - T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
 - T-132, then T-133: Autopay and automatic WhatsApp one click away (owner; after T-124, in the autopay thread)
-- T-137: Only real switches in the admin (T-124's thread, after it)
 - T-116: What T-135 leaves: wording and small points
 - T-136: No readable trace of a deleted recording (before the first real recording)
 

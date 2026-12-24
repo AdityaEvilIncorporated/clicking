@@ -74,6 +74,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [dataRegion, setDataRegion] = useState(initial?.clinic?.data_region ?? 'ap-mumbai-1');
   const [members, setMembers] = useState<ClinicMemberDto[]>(initial?.members ?? []);
   const [invites, setInvites] = useState<ClinicInviteDto[]>(initial?.invites ?? []);
+  const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(initial?.doctors_front_desk === true);
   const [me, setMe] = useState<{ id: string; name: string | null } | null>(null);
   const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     }));
     setMembers(res.members);
     setInvites(res.invites);
+    setDoctorsFrontDesk(res.doctors_front_desk === true);
     setLoadError(null);
   }, []);
 
@@ -226,6 +228,8 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     members,
     invites,
     setInvites,
+    doctorsFrontDesk,
+    setDoctorsFrontDesk,
     me,
     loading,
     loadError,

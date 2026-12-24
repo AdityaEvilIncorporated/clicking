@@ -2,6 +2,7 @@ import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Dialog,
   Frame,
   MessageLine,
   OfflineMessage,
@@ -72,6 +73,8 @@ export function ReceptionQueueDesk({
   const [notice, setNotice] = useState<CheckInNotice | null>(null);
   const [tab, setTab] = useState<'waiting' | 'print'>('waiting');
   const [doctorFilter, setDoctorFilter] = useState('all');
+  /** A patient called in with no doctor chosen, in a clinic with several. */
+  const [choosingFor, setChoosingFor] = useState<QueueItemDto | null>(null);
   const searchSeq = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const qrDock = useDock('qr-checkin').enabled;
@@ -183,11 +186,12 @@ export function ReceptionQueueDesk({
   };
 
   /** Runs a queue or print action. A failure is said in words, never dropped. */
-  const attempt = async (action: () => Promise<void>, done?: string) => {
+  /** `false` from the action: it is not done yet, because it asks for something first. */
+  const attempt = async (action: () => Promise<unknown>, done?: string) => {
     try {
-      await action();
+      const finished = (await action()) !== false;
       await refreshState();
-      if (done) say(done);
+      if (done && finished) say(done);
     } catch (err) {
       await refreshState();
       show({
@@ -198,9 +202,17 @@ export function ReceptionQueueDesk({
     }
   };
 
-  const handleCallNext = (item: QueueItemDto) =>
+  const handleCallNext = (item: QueueItemDto, doctorId?: string) =>
     attempt(
-      () => callNextEncounter(item.encounter_id),
+      async () => {
+        try {
+          await callNextEncounter(item.encounter_id, doctorId);
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== 'choose_doctor') throw err;
+          setChoosingFor(item);
+          return false;
+        }
+      },
       `Token ${tokenLabel(item.token_number)} called to the cabin.`,
     );
   const handleSkip = (item: QueueItemDto) =>
@@ -316,14 +328,17 @@ export function ReceptionQueueDesk({
     say('WhatsApp link opened.');
   };
 
+  const frontDesk = state.front_desk !== false;
   const menu = [
     { id: 'reception-queue', label: 'Front desk', href: '/reception-queue' },
-    { id: 'consult', label: 'Consultation', href: '/consult' },
+    ...(state.consultation !== false
+      ? [{ id: 'consult', label: 'Consultation', href: '/consult' }]
+      : []),
     { id: 'patients', label: 'Patients', href: '/patients' },
-    ...(appointmentsDock
+    ...(appointmentsDock && frontDesk
       ? [{ id: 'appointments', label: 'Appointments', href: '/appointments' }]
       : []),
-    { id: 'billing', label: 'Billing', href: '/billing' },
+    ...(frontDesk ? [{ id: 'billing', label: 'Billing', href: '/billing' }] : []),
     { id: 'settings', label: 'Settings', href: '/settings' },
   ];
   const mine = (x: QueueItemDto) => doctorFilter === 'all' || x.doctor_id === doctorFilter;
@@ -365,25 +380,27 @@ export function ReceptionQueueDesk({
           </main>
         ) : (
           <main className="flex flex-1 flex-col lg:flex-row">
-            <NewTokenForm
-              searchInputRef={searchInputRef}
-              doctors={state.doctors}
-              defaultFeeInr={state.settings.default_fee_inr}
-              takesSplit={state.takes_split ?? false}
-              noticeVersion={state.settings.consent_notice_version}
-              searchQuery={searchQuery}
-              familyMatches={familyMatches}
-              selectedPatient={selectedPatient}
-              busy={busy}
-              offline={isOffline}
-              onSearchChange={handleSearchChange}
-              onSelectFamilyMember={(p) => {
-                setSelectedPatient(p);
-                setSearchQuery(p.phone);
-              }}
-              onAddNewMember={() => setSelectedPatient(null)}
-              onSubmitCheckIn={handleCheckIn}
-            />
+            {frontDesk && (
+              <NewTokenForm
+                searchInputRef={searchInputRef}
+                doctors={state.doctors}
+                defaultFeeInr={state.settings.default_fee_inr}
+                takesSplit={state.takes_split ?? false}
+                noticeVersion={state.settings.consent_notice_version}
+                searchQuery={searchQuery}
+                familyMatches={familyMatches}
+                selectedPatient={selectedPatient}
+                busy={busy}
+                offline={isOffline}
+                onSearchChange={handleSearchChange}
+                onSelectFamilyMember={(p) => {
+                  setSelectedPatient(p);
+                  setSearchQuery(p.phone);
+                }}
+                onAddNewMember={() => setSelectedPatient(null)}
+                onSubmitCheckIn={handleCheckIn}
+              />
+            )}
 
             <section aria-label="Live queue" className="flex min-w-0 flex-1 flex-col gap-3 p-5">
               <div className="flex flex-wrap items-end justify-between gap-x-6">
@@ -416,11 +433,14 @@ export function ReceptionQueueDesk({
                               Average wait {state.stats.avg_wait_minutes} min
                             </span>
                           </div>
-                          <DockSlot
-                            name="reception.waiting"
-                            props={{ onQueued: () => void refreshState() }}
-                          />
+                          {frontDesk && (
+                            <DockSlot
+                              name="reception.waiting"
+                              props={{ onQueued: () => void refreshState() }}
+                            />
+                          )}
                           <QueueList
+                            frontDesk={frontDesk}
                             doctors={state.doctors}
                             doctorFilter={doctorFilter}
                             inCabin={state.in_cabin}
@@ -454,7 +474,7 @@ export function ReceptionQueueDesk({
 
               <div className="mt-auto flex flex-wrap gap-x-6 pt-6">
                 <DockSlot name="reception.toolbar" />
-                {qrDock && (
+                {qrDock && frontDesk && (
                   <a href="/qr-checkin" className={footerLink}>
                     Self check-in QR
                   </a>
@@ -468,6 +488,27 @@ export function ReceptionQueueDesk({
             </section>
           </main>
         )}
+        <Dialog
+          open={choosingFor !== null}
+          title="Which doctor sees them?"
+          onClose={() => setChoosingFor(null)}
+          actions={<WordAction onClick={() => setChoosingFor(null)}>Not now</WordAction>}
+        >
+          <p>{choosingFor?.patient_name}</p>
+          <div className="flex flex-col items-start">
+            {state.doctors.map((d) => (
+              <WordAction
+                key={d.id}
+                onClick={() => {
+                  if (choosingFor) void handleCallNext(choosingFor, d.id);
+                  setChoosingFor(null);
+                }}
+              >
+                {d.name}
+              </WordAction>
+            ))}
+          </div>
+        </Dialog>
       </div>
     </Frame>
   );
