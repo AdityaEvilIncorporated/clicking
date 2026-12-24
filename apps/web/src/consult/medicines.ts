@@ -128,10 +128,11 @@ export function findReviewForMed(
   return null;
 }
 
-const UNCHECKED_WORDS: Record<UncheckedFact, string> = {
+const UNCHECKED_WORDS: Record<UncheckedFact | 'same_medicine', string> = {
   allergy: 'allergy group',
   dose: 'highest daily dose',
   schedule: 'legal schedule',
+  same_medicine: 'the same medicine twice',
 };
 
 export function describeSafetyAlert(alert: SafetyAlert): string {
@@ -149,6 +150,9 @@ export function describeSafetyAlert(alert: SafetyAlert): string {
     case 'PEDIATRIC_WEIGHT_MISSING':
       return 'Child: enter the weight under Vitals to check the dose limit.';
     case 'NOT_CHECKED':
+      if (alert.names) {
+        return `Not checked: these may be the same medicine (${alert.names.join(', ')}). Please check it yourself.`;
+      }
       return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. ${
         alert.not_checked?.includes('dose')
           ? 'Soma has no confirmed details for this medicine, or could not add up its daily dose'

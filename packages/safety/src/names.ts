@@ -40,6 +40,36 @@ export const SAME_SUBSTANCE_NAMES: Readonly<Record<string, string>> = {
   torasemide: 'torsemide',
 };
 
+/**
+ * Words that name only the salt, hydrate or ester of a substance: "amlodipine besylate". They say
+ * nothing about which medicine it is, so two names that share only these are not alike. Used to find
+ * names worth a second look, never to say that two names are one medicine (T-128, T-140).
+ */
+export const SALT_WORDS: readonly string[] = (
+  'acetate acid anhydrous axetil benzoate besilate besylate bisulfate bitartrate bromide butylbromide ' +
+  'calcium carbonate chloride citrate decanoate diacetate dihydrate dihydrochloride dinitrate ' +
+  'dipropionate disodium edisylate fumarate furoate gluconate hemihydrate hydrate hydrobromide ' +
+  'hydrochloride hydroxide iodide isethionate lactate lactobionate magnesium malate maleate meglumine ' +
+  'mesilate mesylate monohydrate mononitrate napsylate nitrate oxalate oxide palmitate pamoate ' +
+  'phosphate pivalate pivoxil potassium proxetil propionate salicylate sodium succinate sulfate ' +
+  'sulphate tartrate tosylate trihydrate tromethamine valerate zinc'
+).split(' ');
+
+/** Shared by unrelated substances, wherever they stand in the name. */
+const COMMON_WORDS = new Set([...SALT_WORDS, 'alcohol', 'extract', 'human', 'vitamin']);
+
+/**
+ * Whether two different substance names share a word that says something: "amlodipine" and
+ * "amlodipine besylate" do, "metformin hydrochloride" and "cetirizine hydrochloride" don't. A salt
+ * word counts when both names start with it: "calcium carbonate" and "calcium citrate".
+ */
+export function shareAWord(a: string, b: string): boolean {
+  const words = (name: string): string[] => withOneName(name).match(/\p{L}{4,}/gu) ?? [];
+  const [mine, others] = [words(a), words(b)];
+  if (mine[0] !== undefined && mine[0] === others[0] && mine[0] !== 'vitamin') return true;
+  return mine.some((w) => !COMMON_WORDS.has(w) && others.includes(w));
+}
+
 const OTHER_NAME = new RegExp(
   `(?<![\\p{L}\\p{N}])(?:${Object.keys(SAME_SUBSTANCE_NAMES).join('|')})(?![\\p{L}\\p{N}])`,
   'giu',

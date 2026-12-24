@@ -398,10 +398,11 @@ describe('what a pharmacist signed', () => {
       max_daily_mg: 4000,
     };
     await sign([{ salt: 'samplicillin', ...signed }]);
-    // Nothing is guessed from the names.
+    // Nothing is guessed from the names: the doctor is only told that they look alike (T-140).
     expect((await checkBoth(['testicillin'])).map((a) => [a.code, a.indexes])).toEqual([
       ['ALLERGY', [1]],
       ['NOT_CHECKED', [0]],
+      ['NOT_CHECKED', [0, 1]],
     ]);
 
     const equal = { salt: hydrate, same_as: 'samplicillin', same_as_source: 'Test book' };
@@ -506,5 +507,125 @@ describe('a brand heard wrongly', () => {
     });
     expect((await match('madol'))[0]?.band).not.toBe('GREEN');
     expect((await match('madol 400')).some((m) => m.band === 'GREEN')).toBe(false);
+  });
+});
+
+describe('medicines the way doctors say them (T-140)', () => {
+  const two = (a: number, b: number): [string, number][] => [
+    ['samplicillin', a],
+    ['examplavulanic acid', b],
+  ];
+  const inTwo = (code: string, product_name: string, a: number, b: number) =>
+    brand(code, `${product_name} ${a} mg + ${b} mg`, two(a, b), { product_name });
+  const gram = (code: string, name: string, strength: string, form: string) =>
+    // An injection has no mg per ml in the list, so only the text says how much it is.
+    brand(code, `${name} ${strength}`, [['testoprazole sodium', null]], {
+      product_name: name,
+      strength,
+      dosage_form: form,
+    });
+  const LIST = [
+    inTwo('t1', 'Clavofake', 250, 125),
+    inTwo('t2', 'Clavofake', 500, 125),
+    inTwo('t3', 'Doublefit', 500, 125),
+    inTwo('t4', 'Doublefit', 425, 200),
+    inTwo('t5', 'Longfake', 250, 125),
+    inTwo('t6', 'Longfake DUO', 500, 125),
+    // Another medicine whose name starts the same and whose sum fits.
+    brand('t7', 'Longfake X', [
+      ['madeupamol', 600],
+      ['testoprazole', 25],
+    ]),
+    brand('t8', 'Halfknown', two(500, 125), {
+      strength: '500 mg + 125 IU',
+      ingredients: [
+        { salt: 'samplicillin', strength_mg: 500 },
+        { salt: 'examplavulanic acid', strength_mg: null },
+      ],
+    }),
+    gram('t9', 'Injecto', '1 g', 'injection'),
+    gram('t10', 'Injecto', '250 mg', 'injection'),
+    brand('t11', 'Tinydose', [['testoprazole', 1]], { product_name: 'Tinydose' }),
+    brand('t12', 'Alpha One', [['madeupamol hydrochloride', 500]]),
+    brand('t13', 'Beta Two', [['madeupamol', 500]]),
+    brand('t14', 'Gamma Three', [['madeupamol', 650]]),
+    brand('t15', 'Delta Four', [
+      ['madeupamol', 500],
+      ['testoprazole', 20],
+    ]),
+    brand('t17', 'Testoprazole 40', [['testoprazole', 40]]),
+    brand('t16', 'Epsilon Five', [['madeupamol relative', 500]]),
+  ];
+  beforeAll(async () => {
+    expect(await activate(await upload('2026-12-15', LIST))).toEqual({ ok: true });
+  });
+  const names = async (text: string) =>
+    (await match(text, 8)).map((m) => `${m.band} ${m.drug.brand_name}`);
+
+  it('the sum of a combination finds its one strength', async () => {
+    expect((await match('Clavofake 625'))[0]).toMatchObject({
+      band: 'GREEN',
+      drug: { strength: '500 mg + 125 mg' },
+    });
+    expect((await match('Clavofake 375'))[0]).toMatchObject({
+      band: 'GREEN',
+      drug: { strength: '250 mg + 125 mg' },
+    });
+    expect((await names('Clavofake 700')).join()).not.toMatch(/GREEN|AMBER/);
+  });
+
+  it('two strengths with the same sum are a choice', async () => {
+    expect((await names('Doublefit 625')).slice(0, 2)).toEqual([
+      'AMBER Doublefit 425 mg + 200 mg',
+      'AMBER Doublefit 500 mg + 125 mg',
+    ]);
+  });
+
+  it('a sum never counts when one substance has no amount in mg', async () => {
+    const [top] = await match('Halfknown 625');
+    expect(top).toMatchObject({ band: 'RED', drug: { brand_name: 'Halfknown' } });
+  });
+
+  it('a longer name with the said sum goes first, but the doctor picks', async () => {
+    const found = await names('Longfake 625');
+    expect(found.slice(0, 2)).toEqual([
+      'RED Longfake DUO 500 mg + 125 mg',
+      'RED Longfake 250 mg + 125 mg',
+    ]);
+    expect((await match('Longfake 625'))[0]?.drug.unchecked).toHaveLength(3);
+  });
+
+  it('1g, 1 g and 1000 are one strength, and 1 g is never 1 mg', async () => {
+    for (const text of ['Injecto 1g', 'Injecto 1 g', 'Injecto 1 gm', 'Injecto 1000']) {
+      expect((await names(text))[0]).toBe('GREEN Injecto 1 g');
+    }
+    expect((await names('Tinydose 1 g'))[0]).toBe('RED Tinydose');
+    expect((await names('Tinydose 1 mg'))[0]).toBe('GREEN Tinydose');
+  });
+
+  it('a substance with a strength offers brands of only that substance, never as certain', async () => {
+    const found = await match('Tab madeupamol 500', 8);
+    const offered = found.filter((m) => m.score >= 0.6);
+    expect(offered.map((m) => `${m.band} ${m.drug.brand_name}`)).toEqual([
+      'RED Alpha One',
+      'RED Beta Two',
+    ]);
+    // Under the score at which the consultation takes a match as the medicine that was meant.
+    expect(offered.every((m) => m.score < 0.65)).toBe(true);
+    // A brand that is called like its substance is a choice too.
+    expect((await names('Testoprazole 40'))[0]).toBe('AMBER Testoprazole 40');
+    // Nothing without a number, and nothing for a name that is not in the list.
+    expect(await match('madeupamol')).toEqual([]);
+    expect(await match('Nosuchmedicine 500')).toEqual([]);
+  });
+
+  it('says which release is in use, to someone who is not signed in, and nothing else', async () => {
+    const release = async () =>
+      (await handle.sql`SELECT app.medicine_list_release() AS r`)[0]?.r as string | null;
+    expect(await release()).toBe('2026-12-15');
+    expect(await handle.sql`SELECT * FROM drug_lists`).toHaveLength(0);
+    expect(
+      await handle.sql`SELECT * FROM app.drug_offers('madeupamol', 'madeupamol', '{}', '{500 mg}', NULL)`,
+    ).toHaveLength(0);
   });
 });

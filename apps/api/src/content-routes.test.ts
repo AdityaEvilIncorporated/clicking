@@ -83,4 +83,15 @@ describe('public content', () => {
     expect((await app.request('/api/public/content/brand.logo_light')).status).toBe(404);
     expect((await app.request('/api/public/content?lang=fr')).status).toBe(400);
   });
+
+  it('names the release of the medicine list in use, and never says "none" when it does not know', async () => {
+    const ask = (loadRelease: () => Promise<string | null>) =>
+      createApp({ publicContent: { loadRelease } }).request('/api/public/medicine-list');
+    const res = await ask(() => Promise.resolve('2026-12-15'));
+    expect(await res.json()).toEqual({ ok: true, release: '2026-12-15' });
+    expect(await (await ask(() => Promise.resolve(null))).json()).toMatchObject({ release: null });
+    const unknown = await ask(() => Promise.reject(new Error('down')));
+    expect(unknown.status).toBe(503);
+    expect(await unknown.json()).not.toHaveProperty('release');
+  });
 });

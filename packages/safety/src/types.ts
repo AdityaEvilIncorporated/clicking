@@ -105,5 +105,7 @@ export interface SafetyAlert {
   /** MAX_DAILY_DOSE: true when at least one contributing row is SOS/PRN. */
   includes_sos?: boolean;
   /** NOT_CHECKED: the checks that had nothing to work with, always in the same order. */
-  not_checked?: UncheckedFact[];
+  not_checked?: (UncheckedFact | 'same_medicine')[];
+  /** NOT_CHECKED for 'same_medicine': the substance names that look alike, by row. */
+  names?: string[];
 }
