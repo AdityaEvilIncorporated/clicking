@@ -10,7 +10,8 @@ export const manifest = defineManifest({
   tier: 'shell',
   description: 'Browser video consultation room with instant digital Rx sharing.',
   routes: [{ path: '/teleconsult', title: 'Video Teleconsult' }],
-  sidebar: [{ label: 'Video Teleconsult', path: '/teleconsult', icon: 'video' }],
+  // Not built yet, so no menu entry (T-104).
+  sidebar: [],
   slots: [],
   capabilities: { provides: [], requires: [] },
   events: { emits: [], consumes: [] },
