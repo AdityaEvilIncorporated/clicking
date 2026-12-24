@@ -1,5 +1,5 @@
 import type { Language } from '@clinic-os/schemas';
-import { Check, Copy, ExternalLink, MessageCircle, Printer } from 'lucide-react';
+import { WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
@@ -24,6 +24,9 @@ interface ShareResultState {
   expiresAt: string;
   pinHint: string;
 }
+
+const link =
+  'inline-flex min-h-[44px] items-center break-all font-semibold text-soma-pen underline-offset-4 hover:underline md:min-h-[40px]';
 
 async function fetchSignatureDataUrl(rawUrl: string | null | undefined): Promise<string | null> {
   const resolved = resolveSignatureImgSrc(rawUrl);
@@ -175,89 +178,66 @@ export function ConsultPrintShareBar({
         window.setTimeout(() => setCopied(false), 2000);
       }
     } catch {
-      onNotify?.('Copy unavailable — select link manually');
+      onNotify?.('Copying did not work. Select the link and copy it.');
     }
   }
 
   return (
-    <div className="flex flex-col items-end gap-gutter-xs" data-testid="consult-print-share-bar">
-      <div className="flex flex-wrap items-center gap-gutter-xs">
-        <button
-          type="button"
-          disabled={printing}
+    <div data-testid="consult-print-share-bar">
+      <div className="flex flex-wrap items-center gap-x-6">
+        <WordAction
+          busy={printing}
+          busyLabel="Preparing"
           onClick={() => void handlePrintPdf(false)}
-          className="min-h-[34px] px-gutter-md rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface inline-flex items-center gap-1.5 disabled:opacity-50"
         >
-          <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{printing ? 'Preparing PDF…' : 'Print PDF'}</span>
-        </button>
-
+          Print PDF
+        </WordAction>
         {clinic.letterhead.mode === 'preprinted' && (
-          <button
-            type="button"
-            disabled={printing}
-            onClick={() => void handlePrintPdf(true)}
-            className="min-h-[34px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface-variant disabled:opacity-50"
-          >
+          <WordAction disabled={printing} onClick={() => void handlePrintPdf(true)}>
             Test margin
-          </button>
+          </WordAction>
         )}
-
-        <button
-          type="button"
-          disabled={sharing}
+        <WordAction
+          busy={sharing}
+          busyLabel="Creating link"
           onClick={() => void handleWhatsAppShare()}
-          className="min-h-[34px] px-gutter-md rounded border border-clinical-teal/30 bg-light-surface hover:bg-light-primary-container font-label text-label-sm text-clinical-teal inline-flex items-center gap-1.5 disabled:opacity-50"
         >
-          <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>{sharing ? 'Creating link…' : 'Send via WhatsApp'}</span>
-        </button>
+          Send via WhatsApp
+        </WordAction>
       </div>
 
       {shareResult && (
-        <div
-          data-testid="rx-share-ready"
-          className="flex flex-wrap items-center justify-end gap-gutter-xs text-label-sm text-light-on-surface-variant"
-        >
+        <div data-testid="rx-share-ready" className="flex flex-wrap items-center gap-x-6">
           <a
             href={shareResult.whatsappUrl}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="rx-whatsapp-link"
-            className="inline-flex items-center gap-1 font-label text-clinical-teal hover:underline"
+            className={link}
           >
-            <span>Open WhatsApp</span>
-            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            Open WhatsApp
           </a>
-          <span aria-hidden="true">·</span>
           <a
             href={shareResult.sharePath}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="rx-share-link"
-            className="font-mono text-mono-sm text-light-on-surface hover:underline"
+            className={link}
           >
             {shareResult.sharePath}
           </a>
-          <button
-            type="button"
-            onClick={() => void handleCopyShareLink()}
+          <WordAction
             aria-label="Copy patient prescription link"
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container text-light-on-surface"
+            onClick={() => void handleCopyShareLink()}
           >
-            {copied ? (
-              <Check className="w-3 h-3 text-safety-green" aria-hidden="true" />
-            ) : (
-              <Copy className="w-3 h-3" aria-hidden="true" />
-            )}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
-          </button>
-          <span className="text-body-sm text-light-outline">{`(${shareResult.pinHint})`}</span>
+            {copied ? 'Copied' : 'Copy'}
+          </WordAction>
+          <span className="text-soma-muted">{`(${shareResult.pinHint})`}</span>
         </div>
       )}
 
       {errorMsg && (
-        <p role="alert" className="font-body text-body-sm text-safety-red">
+        <p role="alert" className="font-semibold text-soma-red">
           {errorMsg}
         </p>
       )}

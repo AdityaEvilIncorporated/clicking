@@ -1,6 +1,6 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
-import { AlertCircle, Check, Loader2, Mic, Square } from 'lucide-react';
+import { FilledButton, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createEmptyRxDraft, mergeDictatedDraft } from '../api/merge';
 
@@ -25,6 +25,8 @@ export interface QuickDictateButtonProps {
   onMergedDraft?: (result: QuickDictateMergedEvent) => void;
   /** Called with a machine-readable error code (never PII) on failure. */
   onError?: (code: string) => void;
+  /** Told when the microphone opens, when the clip is being read, and when both are over. */
+  onPhase?: (phase: 'idle' | 'recording' | 'writing') => void;
   /** Max clip duration in seconds (clamped to 1..60, default 60). */
   maxSeconds?: number;
   /** Disable interaction externally (e.g. while prescription is locked). */
@@ -66,6 +68,10 @@ export function errorMessageForCode(code: string): string {
       return 'Dictation extraction is temporarily unavailable.';
     case 'consent_required':
       return 'The patient has not agreed to voice recording, or has withdrawn. Type the prescription instead.';
+    case 'scribe_not_live':
+      return 'Dictation is not turned on for this clinic. Type the prescription instead.';
+    case 'network_error':
+      return 'No internet, so the dictation was not read. Try again or type manually.';
     case 'role_not_allowed':
       return 'Only a doctor or the clinic owner can dictate.';
     case 'empty_clip':
@@ -90,7 +96,7 @@ function classifyMicError(err: unknown): string {
 }
 
 /**
- * Compact push-to-talk / tap-to-record Quick Dictation pill button (T-023).
+ * Press to talk, press to stop (T-023).
  * Records up to 60 s Opus audio at 24 kbps, auto-stops at 60 s, uploads ephemerally to
  * POST /api/d/quick-dictate/encounters/:id/dictate, and merges into the current draft.
  */
@@ -99,6 +105,7 @@ export function QuickDictateButton({
   currentDraft,
   onMergedDraft,
   onError,
+  onPhase,
   maxSeconds = QUICK_DICTATE_MAX_SECONDS,
   disabled = false,
   fetcher,
@@ -116,6 +123,17 @@ export function QuickDictateButton({
   const mountedRef = useRef(true);
   const currentDraftRef = useRef<RxDraft | undefined>(currentDraft);
   currentDraftRef.current = currentDraft;
+
+  const onPhaseRef = useRef(onPhase);
+  useEffect(() => {
+    onPhaseRef.current = onPhase;
+  });
+  useEffect(() => {
+    onPhaseRef.current?.(
+      phase === 'recording' ? 'recording' : phase === 'processing' ? 'writing' : 'idle',
+    );
+  }, [phase]);
+  useEffect(() => () => onPhaseRef.current?.('idle'), []);
 
   const stopTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -297,67 +315,39 @@ export function QuickDictateButton({
     }
   };
 
-  const isDisabled = disabled || !encounterId || phase === 'processing';
-  const buttonStyle =
-    phase === 'recording'
-      ? 'bg-red-600 text-white hover:bg-red-700'
-      : phase === 'processing'
-        ? 'bg-ai-indigo text-white'
-        : 'bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover';
+  const shared = {
+    onClick: handleClick,
+    disabled: disabled || !encounterId,
+    'aria-pressed': phase === 'recording',
+    'aria-label':
+      phase === 'recording'
+        ? `Stop quick dictation (${remainingSec}s left)`
+        : 'Quick Dictate up to 60 seconds',
+  };
 
   return (
-    <div className="inline-flex flex-col items-start gap-1.5" data-quick-dictate-control="">
-      <button
-        type="button"
-        onClick={handleClick}
-        disabled={isDisabled}
-        aria-pressed={phase === 'recording'}
-        aria-label={
-          phase === 'recording'
-            ? `Stop quick dictation (${remainingSec}s left)`
-            : 'Quick Dictate up to 60 seconds'
-        }
-        className={`inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full font-label text-label-sm transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed ${buttonStyle}`}
-      >
-        {phase === 'recording' ? (
-          <>
-            <Square className="w-4 h-4 fill-current" aria-hidden="true" />
-            <span>Stop</span>
-            <span
-              className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded bg-black/20"
-              data-quick-dictate-timer=""
-            >
-              {`${remainingSec}s`}
-            </span>
-          </>
-        ) : phase === 'processing' ? (
-          <>
-            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            <span>Extracting…</span>
-          </>
-        ) : phase === 'done' ? (
-          <>
-            <Check className="w-4 h-4" aria-hidden="true" />
-            <span>Dictate Again</span>
-            <span className="font-mono tabular-nums text-xs opacity-80">{`${clampedMax}s`}</span>
-          </>
-        ) : (
-          <>
-            <Mic className="w-4 h-4" aria-hidden="true" />
-            <span>Quick Dictate</span>
-            <span className="font-mono tabular-nums text-xs opacity-80">{`${clampedMax}s`}</span>
-          </>
-        )}
-      </button>
+    <div className="flex min-w-0 flex-col items-start font-soma" data-quick-dictate-control="">
+      {phase === 'recording' ? (
+        <FilledButton {...shared}>
+          Stop
+          <span className="tabular-nums" data-quick-dictate-timer="">
+            {`${remainingSec}s`}
+          </span>
+        </FilledButton>
+      ) : (
+        <WordAction {...shared} busy={phase === 'processing'} busyLabel="Writing">
+          {phase === 'done' ? 'Dictate Again' : 'Quick Dictate'}
+          <span className="font-normal tabular-nums">{`${clampedMax}s`}</span>
+        </WordAction>
+      )}
 
       {errorCode && (
         <p
           role="alert"
           data-quick-dictate-error={errorCode}
-          className="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-2.5 py-1"
+          className="text-soma-md font-semibold text-soma-red"
         >
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-          <span>{errorMessageForCode(errorCode)}</span>
+          {errorMessageForCode(errorCode)}
         </p>
       )}
     </div>

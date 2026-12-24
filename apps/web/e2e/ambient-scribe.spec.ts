@@ -18,12 +18,12 @@ test.describe('fake microphone (beep), VAD off', () => {
     await expect(phase(page)).toHaveAttribute('data-scribe-phase', 'recording');
     await expect(page.getByText('Listening')).toBeVisible();
     await page.waitForTimeout(1_500);
-    await page.getByRole('button', { name: 'Pause recording' }).click(); // closes a segment
+    await page.getByRole('button', { name: 'Pause' }).click(); // closes a segment
     await expect(page.getByText('Paused')).toBeVisible();
     await expect.poll(async () => (await srv.storage.list('scribe-audio/')).length).toBe(1);
-    await page.getByRole('button', { name: 'Resume recording' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
     await page.waitForTimeout(1_000);
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
     await expect(
       page.getByText('Draft ready: 1 medicine. The audio has been deleted.'),
     ).toBeVisible();
@@ -41,7 +41,7 @@ test.describe('fake microphone (beep), VAD off', () => {
     await page.goto(url('&scribe_vad=off'));
     await page.getByRole('button', { name: 'Start Recording' }).click();
     await page.waitForTimeout(1_200);
-    await page.getByRole('button', { name: 'Pause recording' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
     await expect.poll(async () => (await idbCounts(page)).chunks).toBe(1);
     expect(await srv.storage.list('scribe-audio/')).toEqual([]);
 
@@ -52,7 +52,7 @@ test.describe('fake microphone (beep), VAD off', () => {
     await expect.poll(async () => (await idbCounts(page)).chunks, { timeout: 40_000 }).toBe(0);
     expect((await srv.storage.list('scribe-audio/')).length).toBe(1);
 
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
     await expect(page.getByText(/Draft ready/)).toBeVisible();
     expect(await srv.storage.list('scribe-audio/')).toEqual([]);
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
@@ -63,7 +63,7 @@ test.describe('fake microphone (beep), VAD off', () => {
     await page.goto(url('&scribe_vad=off'));
     await page.getByRole('button', { name: 'Start Recording' }).click();
     await page.waitForTimeout(1_000);
-    await page.getByRole('button', { name: 'Pause recording' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
     await expect.poll(async () => (await srv.storage.list('scribe-audio/')).length).toBe(1);
     await page.getByRole('button', { name: 'Discard' }).click();
     await expect(page.getByRole('button', { name: 'Start Recording' })).toBeVisible();
@@ -74,7 +74,7 @@ test.describe('fake microphone (beep), VAD off', () => {
 });
 
 test.describe('microphone blocked', () => {
-  test('shows the recovery card', async ({ page }) => {
+  test('says what to do and offers another try', async ({ page }) => {
     fakeServer(page);
     await page.addInitScript(() => {
       navigator.mediaDevices.getUserMedia = () =>
@@ -82,7 +82,8 @@ test.describe('microphone blocked', () => {
     });
     await page.goto(url());
     await page.getByRole('button', { name: 'Start Recording' }).click();
-    await expect(page.getByRole('heading', { name: 'Microphone access blocked' })).toBeVisible();
+    await expect(page.getByText('Microphone access is blocked.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
   });
 });

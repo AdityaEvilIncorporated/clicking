@@ -54,6 +54,7 @@ export type CapturePhase =
 export interface CaptureState {
   phase: CapturePhase;
   sessionId: string | null;
+  /** Recorded time at the last pause or stop. For a running clock use controller.elapsedMs(). */
   elapsedMs: number;
   /** Chunks waiting in the encrypted buffer. */
   pending: number;
@@ -123,6 +124,8 @@ export interface CaptureController {
   dismissHiddenNotice(): void;
   /** Stops the mic and timers (component unmount). Buffered chunks stay for the next load. */
   dispose(): Promise<void>;
+  /** Recorded time so far without pauses. The screen reads it; it never redraws the page. */
+  elapsedMs(): number;
   /** The live mic stream while recording (for the level meter). */
   readonly stream: MediaStream | null;
 }
@@ -165,7 +168,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   let monitor: SpeechMonitor | null = null;
   let segmentStartedAt = 0;
   let accumulatedMs = 0;
-  let tick: ReturnType<typeof setInterval> | null = null;
   let alive: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
   let draining: Promise<unknown> | null = null;
@@ -185,15 +187,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
   };
 
   const elapsed = () => accumulatedMs + (recorder?.active ? clock() - segmentStartedAt : 0);
-
-  const startTick = () => {
-    if (tick) return;
-    tick = setInterval(() => set({ elapsedMs: elapsed() }), 1_000);
-  };
-  const stopTick = () => {
-    if (tick) clearInterval(tick);
-    tick = null;
-  };
 
   /** Keepalive while the session is open; a 'closed' answer means the server already wiped it. */
   const startKeepalive = (sessionId: string) => {
@@ -250,7 +243,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     stopKeepalive();
     await recorder?.stop();
     recorder = null;
-    stopTick();
     await releaseMic();
     await deps.buffer.clearSession(sessionId);
     set({ phase: 'fallback', fallback, pending: 0 });
@@ -312,7 +304,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
     });
     segmentStartedAt = clock();
     recorder.start();
-    startTick();
   };
 
   const micError = (err: unknown): FallbackReason => {
@@ -399,6 +390,7 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       return stream;
     },
     getState: () => state,
+    elapsedMs: elapsed,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -450,7 +442,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       if (state.phase !== 'recording' || !recorder) return;
       accumulatedMs = elapsed();
       await recorder.pause();
-      stopTick();
       set({ phase: 'paused', elapsedMs: accumulatedMs });
     },
 
@@ -467,7 +458,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       } else {
         segmentStartedAt = clock();
         recorder.resume();
-        startTick();
       }
       set({ phase: 'recording' });
     },
@@ -478,7 +468,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       accumulatedMs = elapsed();
       await recorder?.stop();
       recorder = null;
-      stopTick();
       await writes;
       await releaseMic();
       const s = await deps.buffer.updateSession(sessionId, {
@@ -497,7 +486,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       stopKeepalive();
       await recorder?.stop();
       recorder = null;
-      stopTick();
       await writes;
       await releaseMic();
       const s = await deps.buffer.getSession(sessionId);
@@ -531,7 +519,6 @@ export function createCaptureController(deps: ControllerDeps): CaptureController
       stopKeepalive();
       await recorder?.stop();
       recorder = null;
-      stopTick();
       await writes;
       await releaseMic();
       wake?.();

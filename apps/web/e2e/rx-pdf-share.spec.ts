@@ -235,7 +235,7 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
       'Allergy warning (penicillin) overridden for Augmentin 625: Tolerated last year',
     ),
   ).toBeVisible();
-  await page.getByRole('tab', { name: 'Preview' }).click();
+  await page.getByRole('tab', { name: 'Prescription' }).click();
 
   await page.getByRole('button', { name: 'Approve, Print & Send' }).click();
   await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();

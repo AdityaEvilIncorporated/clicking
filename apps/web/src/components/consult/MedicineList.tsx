@@ -1,0 +1,66 @@
+import type { SafetyAlert } from '@clinic-os/safety';
+import { useRef, useState } from 'react';
+import { findReviewForMed } from '../../consult/medicines';
+import type { ConsultDraft } from '../../consult/useConsultDraft';
+import { safetyAlertKey } from '../../lib/consult-api';
+import { AddMedicine } from './AddMedicine';
+import { MedicineAlert } from './MedicineAlerts';
+import { MedicineRow } from './MedicineRow';
+
+/** The medicines of this visit, each with its own warnings, and the field that adds one more. */
+export function MedicineList({ draft }: { draft: ConsultDraft }) {
+  const meds = draft.rx.medications;
+  // Rows are numbered, so after a removal every row starts fresh: an open editor or an answered
+  // question must not move to the medicine that takes the number.
+  const [removals, setRemovals] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const remove = (index: number) => {
+    draft.removeMedicine(index);
+    setRemovals((n) => n + 1);
+    heading.current?.focus();
+  };
+
+  /** A warning about several medicines is shown once, at the first of them. */
+  const anchor = (a: SafetyAlert) => {
+    const first = a.indexes[0];
+    return first !== undefined && first >= 0 && first < meds.length ? first : null;
+  };
+  const general = draft.alerts.filter((a) => anchor(a) === null);
+
+  return (
+    <section aria-label="Medications" className="flex flex-col">
+      <h2 ref={heading} tabIndex={-1} className="font-soma-head text-soma-h2 focus:outline-none">
+        Medicines
+      </h2>
+      {meds.length > 0 && (
+        <ol>
+          {meds.map((med, i) => (
+            <MedicineRow
+              key={`${draft.draftSerial}-${removals}-${i}`}
+              med={med}
+              index={i}
+              review={findReviewForMed(draft.aiDraft, med, i)}
+              alerts={draft.alerts.filter((a) => anchor(a) === i)}
+              draft={draft}
+              onRemove={remove}
+            />
+          ))}
+        </ol>
+      )}
+      {general.map((alert) => (
+        <MedicineAlert
+          key={safetyAlertKey(alert)}
+          alert={alert}
+          medications={meds}
+          reason={draft.reasons[safetyAlertKey(alert)]}
+          onReason={draft.setReason}
+          onClear={draft.clearReason}
+          onRemove={remove}
+        />
+      ))}
+      <div className="pt-3">
+        <AddMedicine onAdd={(med) => draft.changeMedicines([...meds, med])} />
+      </div>
+    </section>
+  );
+}
