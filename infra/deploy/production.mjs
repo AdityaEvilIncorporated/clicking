@@ -7,7 +7,8 @@
  *   node infra/deploy/production.mjs sites <commit>    after the deploy: the same through each site's
  *                                                      own address, down to both databases
  *
- *   node infra/deploy/production.mjs preview           for deploy-preview.yml: this is not the live server
+ *   node infra/deploy/production.mjs preview <commit>  for deploy-preview.yml, before it publishes: the
+ *                                                      test server, on the sites' own version
  *
  * Nothing is changed here, and no key is ever printed. The server is updated by the owner only
  * (infra/server/deploy-api.sh), and it takes no version whose table changes are not in.
@@ -113,8 +114,11 @@ export async function serverProblem(env, commit, get = fetch) {
   return versionProblem(mine, commit, env);
 }
 
-/** Why the test site may not use this server, or null. */
-export async function previewProblem(env, get = fetch) {
+/**
+ * Why the test sites may not be put in front of this server, or null. New sites on an older API
+ * showed a blank page, so both must be the same version.
+ */
+export async function previewProblem(env, commit, get = fetch) {
   const api = env.PREVIEW_API_ORIGIN;
   const stop = 'Remove the variable PREVIEW_API_ORIGIN: the test site then uses its own Worker';
   if (api === env.PROD_API_ORIGIN) return `${api} is the live server. ${stop}`;
@@ -123,10 +127,15 @@ export async function previewProblem(env, get = fetch) {
   const { status, json } = await ask(`${api}/api/version`, { get, headers });
   if (status === 403)
     return `the server refuses the test site’s key, as the live one must. ${stop}`;
-  // 404: a test server with a version from before T-139, which could not hold real data.
-  if (status === 404 || (status === 200 && json?.data === 'synthetic')) return null;
   if (json?.data === 'real') return `the server holds real data. ${stop}`;
-  return `the server did not say what data it holds (${status})`;
+  const update = `Nothing was published. On your computer run: git fetch && git checkout ${commit} && pnpm install --frozen-lockfile && infra/server/migrate.sh && infra/server/deploy-api.sh. Then start this again`;
+  // 404: the API is from before it could tell its version.
+  if (status === 404) return `the API on the server is older than these sites. ${update}`;
+  if (status !== 200 || !json?.commit) return `the server did not say its version (${status})`;
+  if (json.commit !== commit) {
+    return `the API on the server is another version (${json.commit.slice(0, 10)}) than these sites (${commit.slice(0, 10)}). ${update}`;
+  }
+  return null;
 }
 
 /** The program files a page loads. Their names change with every change in them. */
@@ -180,8 +189,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     problems = settingsProblems(process.env);
   } else if (mode === 'server' && commit) {
     problems = [await serverProblem(process.env, commit)].filter(Boolean);
-  } else if (mode === 'preview') {
-    problems = [await previewProblem(process.env)].filter(Boolean);
+  } else if (mode === 'preview' && commit) {
+    problems = [await previewProblem(process.env, commit)].filter(Boolean);
   } else if (mode === 'sites' && commit) {
     const pages = Object.fromEntries(
       SITES.map(({ app }) => [
@@ -191,7 +200,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     );
     problems = await sitesProblems(pages, process.env, commit);
   } else {
-    process.stderr.write('usage: production.mjs settings|preview|server <commit>|sites <commit>\n');
+    process.stderr.write(
+      'usage: production.mjs settings|preview <commit>|server <commit>|sites <commit>\n',
+    );
     process.exit(2);
   }
   for (const p of problems) process.stdout.write(`::error::${p}\n`);

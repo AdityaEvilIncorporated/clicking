@@ -666,9 +666,9 @@ exec {shutil.which("git")} "$@"
     code, screen = typed([REAL], [], in_new)
     expect("it cannot be run a second time", code and "already holds real data" in screen and holds() == ("0", "0") and server_settings() == live, screen)
     box("touch /etc/soma/real-start", name=NEW)
-    r = run(REAL, env=in_new)
+    code, screen = typed([REAL], [], in_new)
     expect("if only the start of the API was missing, running it again changes no data or key",
-           "only the start of the API was missing" in r.stdout and server_settings() == live and box("test -e /etc/soma/real-start", ok=False, name=NEW).returncode, r.stdout)
+           code == 0 and "only the start of the API was missing" in screen and server_settings() == live and box("test -e /etc/soma/real-start", ok=False, name=NEW).returncode, screen)
     r = run(MIGRATE, "--seed", ok=False, env=new_env)
     expect("made-up clinics cannot go in any more", r.returncode and "holds real data" in r.stderr and holds() == ("0", "0"), r.stdout + r.stderr)
     for name, value in (("APP_ENV", "preview"), ("AI_MODE", "dev_synthetic"), ("AUTH_OTP_PROVIDER", "test"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "x")):

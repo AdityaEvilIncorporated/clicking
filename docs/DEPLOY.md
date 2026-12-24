@@ -57,4 +57,4 @@ The live API's own keys and accounts (email, files, Google AI) are on the server
 
 ## The test site
 
-**Actions → Deploy preview → Run workflow** on `dev`. It uses its own Worker (`clinic-os-api-preview`) and the database in `PREVIEW_DATABASE_URL`. It stops if it is pointed at the live server.
+**Actions → Deploy preview → Run workflow** on `dev`. It uses its own Worker (`clinic-os-api-preview`) and the database in `PREVIEW_DATABASE_URL`. While `PREVIEW_API_ORIGIN` is set, it uses the API on our server instead: update that API from the same commit first (`migrate.sh`, then `deploy-api.sh`). It publishes nothing if that API is another version, or if it is the live server.

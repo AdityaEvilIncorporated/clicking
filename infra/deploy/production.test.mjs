@@ -119,19 +119,45 @@ describe('checks before the release', () => {
     assert.match((await said({ bookStatus: 500 })).join(), /cannot use its database/);
   });
 
-  it('keeps the test site away from the live server', async () => {
+  it('keeps the test site away from the live server, and off an API of another version', async () => {
     const said = (change, origin = env.PROD_API_ORIGIN, live = 'https://api.other.in') =>
       previewProblem(
         { ...env, PREVIEW_API_ORIGIN: origin, PROD_API_ORIGIN: live },
-        world({ ...good(), key: env.PREVIEW_API_PROXY_KEY, ...change }, env),
+        COMMIT,
+        world({ ...good(), key: env.PREVIEW_API_PROXY_KEY, data: 'synthetic', ...change }, env),
       );
-    assert.equal(await said({ data: 'synthetic' }), null);
+    assert.equal(await said({}), null);
     assert.match(await said({ data: 'real' }), /real data/);
     assert.match(await said({ key: env.PROD_API_PROXY_KEY }), /refuses the test site’s key/);
     assert.match(await said({}, env.PROD_API_ORIGIN, env.PROD_API_ORIGIN), /is the live server/);
-    // A test server from before /api/version.
+    const other = await said({ commit: 'b'.repeat(40) });
+    assert.match(other, /another version \(b{10}\).*migrate\.sh && infra\/server\/deploy-api\.sh/);
+    const preview = { ...env, PREVIEW_API_ORIGIN: 'https://a.in' };
     const old = async () => new Response('{}', { status: 404 });
-    assert.equal(await previewProblem({ ...env, PREVIEW_API_ORIGIN: 'https://a.in' }, old), null);
+    assert.match(await previewProblem(preview, COMMIT, old), /older than these sites/);
+    const down = async () => new Response('', { status: 502 });
+    assert.match(await previewProblem(preview, COMMIT, down), /did not say its version/);
+  });
+
+  it('checks the test server before the first site is published', () => {
+    const file = readFileSync(join(here, '../../.github/workflows/deploy-preview.yml'), 'utf8');
+    const check = file.indexOf('production.mjs preview "$GITHUB_SHA"');
+    assert.ok(check > 0 && check < file.indexOf('pages deploy'));
+  });
+});
+
+describe('soma-check', () => {
+  it('knows every service that is only for tests', () => {
+    const read = (path) => readFileSync(join(here, '../..', path), 'utf8');
+    const found = [
+      ...read('packages/station/src/integrations/catalog.ts').matchAll(
+        /^ {4}kind: '(\w+)',\n {4}providerId: '(\w[\w-]*)',[\s\S]*?^ {4}allowedInRealMode: (true|false),/gm,
+      ),
+    ];
+    assert.ok(found.length > 10);
+    const onlyTests = found.filter((m) => m[3] === 'false').map((m) => `'${m[1]} ${m[2]}'`);
+    const list = read('infra/server/common.sh').match(/provider_id IN \(([^)]*)\)/)[1];
+    assert.deepEqual(list.match(/'[^']+'/g).sort(), onlyTests.sort());
   });
 });
 
