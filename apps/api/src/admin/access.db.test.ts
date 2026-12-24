@@ -286,6 +286,9 @@ const signature = (salt = 'tfakesalt') => ({
       dose_reviewed: true,
       max_daily_mg: 10,
       dose_source: 'Test source',
+      same_as: null,
+      same_as_source: null,
+      same_strength: null,
     },
   ],
 });

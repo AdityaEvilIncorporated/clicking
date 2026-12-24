@@ -46,6 +46,19 @@ export interface SafetyPatient {
   allergies: readonly string[];
 }
 
+/**
+ * A substance a pharmacist signed as the same medicine as another one, such as a salt and its
+ * hydrate (T-128). Never worked out from the names.
+ */
+export interface SameMedicine {
+  /** The one name the whole group goes by. The main substance has an entry with its own name. */
+  main: string;
+  /** Signed: a mg of this substance counts as a mg of `main` towards the daily limit. */
+  strengths_added: boolean;
+  /** Every allergy group signed for any substance of the group. */
+  drug_classes: readonly string[];
+}
+
 /** Curated, pharmacist-reviewed rule tables (D-015). Keys are matched case- and space-insensitively. */
 export interface SafetyRules {
   /** Adult maximum mg per day, by salt. Salts not listed get no max-dose check. */
@@ -54,6 +67,8 @@ export interface SafetyRules {
   allergy_map: Readonly<Record<string, readonly string[]>>;
   /** Optional curated worst-day SOS/PRN administration ceiling, by salt. */
   max_sos_admins_per_day?: Readonly<Record<string, number>>;
+  /** Substances signed as equal, by salt. A salt not listed is a medicine of its own. */
+  same_medicine?: Readonly<Record<string, SameMedicine>>;
 }
 
 export interface SafetyInput {

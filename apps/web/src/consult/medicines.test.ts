@@ -14,4 +14,9 @@ describe('the "Not checked for ..." note (T-057)', () => {
       /^Not checked for allergy group, highest daily dose or legal schedule\. /,
     );
   });
+
+  it('says when the daily dose may be the open part (T-128)', () => {
+    expect(say('dose')).toContain('could not add up its daily dose');
+    expect(say('allergy', 'schedule')).not.toContain('add up');
+  });
 });

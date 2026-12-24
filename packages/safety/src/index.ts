@@ -17,5 +17,6 @@ export {
   SEVERITY,
   uncheckedWhenTyped,
 } from './checks';
+export { parseUnitsPerAdmin, resolveDosing, withDosing } from './dosing';
 export { adminsPerDay, isSosFrequency, sosAdminsPerDay } from './frequency';
 export type * from './types';
