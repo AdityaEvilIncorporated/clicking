@@ -5,26 +5,29 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-134: Vitals reach the doctor, the prescription reaches the patient (owner's test, first)
-- T-116: The last old screens and wording
+- T-134: Vitals reach the doctor, the prescription reaches the patient (PR 141, approved)
+- T-132: Autopay one click away (PR 142, approved)
 - T-126: The invitation email, "Your name" for everyone
-- T-132, then T-133: Autopay and automatic WhatsApp one click away (owner)
-- T-064 with T-084: code merged (PR 129). Left: the owner runs its commands on the real server, together with the one server update after T-134 and T-135 and a repeated two-account test
-- T-122, last part: the scribe in one step from sound (D-048), then the score on the owner's 40 made-up recordings
+- T-122, last part: the scribe in one step from sound (D-048). The code goes in first, the score follows on 25 December; then T-125 in the same thread
+- T-064 with T-084: code merged (PR 129). Left: the owner runs its commands on the real server, together with the one server update after a repeated two-account test
 
-## Waiting for a free place, in this order
-- T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
-- T-136: No readable trace of a deleted recording (before the first real recording)
+## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
+- T-138: The consent notice names Google
+- T-136: No readable trace of a deleted recording (after T-122's last part)
+- T-116: The last old screens and wording
+- T-095: Google for one or two consenting clinics (after T-125 and T-138)
+- T-121: The API on the Mumbai server: load, sign-in, outside check, and the deletion check on the real server
+- T-059: Web protection
+- T-133: Automatic WhatsApp one click away (not needed by the first two clinics)
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is there)
-- T-059: after T-121
 - T-125 (scribe on the test site): the pull request of T-122's last part, same thread
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
 - The real medicine list: the owner's licence and download from NRCeS, and a registered pharmacist
-- T-095 (real recordings with Google): the live score, the lawyer
+- The first real recording: the score, the paid Google key, the owner's word that agreement and consent are in use
 - T-058: runs alone after T-116
 - T-098: T-121 and the new screens
 - Publishing the legal pages: the lawyer
