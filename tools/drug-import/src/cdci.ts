@@ -1,7 +1,8 @@
 // Reads the Common Drug Codes for India (CDCI) flat files: tab-separated text in, brands out
 // (T-057). Pure, so the admin page runs it in the browser: the files never leave the computer
 // whole. A line that can't be read safely is listed and left out, never guessed.
-import { CDCI_FILES, IGNORED_FILES, type CdciFile, type ColumnSpec } from './cdci-columns';
+import { withOneName } from '@clinic-os/safety';
+import { CDCI_FILES, IGNORED_FILES, type CdciFile } from './cdci-columns';
 
 export interface CdciBrand {
   brand_name: string;
@@ -24,8 +25,6 @@ export interface LeftOut {
 export interface CdciResult {
   brands: CdciBrand[];
   leftOut: LeftOut[];
-  /** Lines the list itself marks as no longer active. */
-  inactive: number;
 }
 
 /** The files as a whole can't be used: one is missing, or its headings are not the expected ones. */
@@ -51,30 +50,32 @@ function readTable(kind: CdciFile, text: string): Line[] {
   const { label, columns } = CDCI_FILES[kind];
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
   const headings = (lines[0] ?? '').split('\t').map((h) => h.trim());
+  while (headings.length > 0 && headings[headings.length - 1] === '') headings.pop();
   if (headings.length < 2) {
     throw new CdciFormatError(`${label}: this is not a tab-separated file with headings.`);
   }
   const keys = headings.map(headingKey);
   const at: [string, number][] = [];
-  for (const [field, spec] of Object.entries<ColumnSpec>(columns)) {
-    const index = spec.names.map((n) => keys.indexOf(headingKey(n))).find((i) => i >= 0);
-    if (index !== undefined) at.push([field, index]);
-    else if (spec.required) {
+  for (const [field, name] of Object.entries<string>(columns)) {
+    const index = keys.indexOf(headingKey(name));
+    if (index < 0) {
       throw new CdciFormatError(
-        `${label}: no column for "${spec.names[0] ?? field}". The headings are: ${headings.join(', ')}.`,
+        `${label}: no column "${name}". The headings are: ${headings.join(', ')}.`,
       );
     }
+    at.push([field, index]);
   }
   const out: Line[] = [];
   for (let i = 1; i < lines.length; i++) {
     const raw = lines[i] ?? '';
     if (raw.trim() === '') continue;
     const cells = raw.split('\t');
-    // A stray tab or line break would shift every later cell, so such a line has no cells to read.
+    // The real files end each line with one more, empty cell than the headings have. Any other extra
+    // or missing cell means a stray tab or line break, and such a line can't be read.
     out.push({
       line: i + 1,
       cells:
-        cells.length === headings.length
+        cells.length >= headings.length && cells.slice(headings.length).every((c) => c === '')
           ? Object.fromEntries(at.map(([field, index]) => [field, squash(cells[index] ?? '')]))
           : {},
     });
@@ -82,9 +83,6 @@ function readTable(kind: CdciFile, text: string): Line[] {
   if (out.length === 0) throw new CdciFormatError(`${label}: the file has no lines.`);
   return out;
 }
-
-const isInactive = (l: Line): boolean =>
-  /^(0|no|false|n|inactive|retired)$/i.test(l.cells.active ?? '');
 
 /** id → name. An id given twice with different names is unusable. */
 function names(lines: Line[]): Map<string, string | null> {
@@ -103,6 +101,8 @@ function names(lines: Line[]): Map<string, string | null> {
 const MG: Readonly<Record<string, number>> = {
   mg: 1,
   milligram: 1,
+  ng: 0.000001,
+  nanogram: 0.000001,
   mcg: 0.001,
   microgram: 0.001,
   ug: 0.001,
@@ -113,8 +113,8 @@ const MG: Readonly<Record<string, number>> = {
   gram: 1000,
 };
 const NUMBER = String.raw`\d+(?:,\d{2,3})*(?:\.\d+)?`;
-const UNIT = String.raw`milligrams?|micrograms?|grams?|millilitres?|milliliters?|million\s+(?:iu|units?)|international\s+units?|mg|mcg|µg|μg|ug|gm|g|ml|l|iu|units?|meq|mmol|%`;
-const PER = String.raw`\s*(?:\/|per\s)\s*(?:(${NUMBER})\s*)?(ml|millilitres?|milliliters?|mg|gm|g|grams?|h|hours?|l|litres?|tablets?|capsules?|each|unit dose|dose|actuations?|puffs?|sachets?|vials?|ampoules?|suppositor(?:y|ies)|patch(?:es)?)(?![a-z])`;
+const UNIT = String.raw`milligrams?|micrograms?|nanograms?|ng|grams?|millilitres?|milliliters?|million\s+(?:iu|units?)|miu|international\s+units?|microlit(?:er|re)s?|mg|mcg|µg|μg|ug|ul|µl|μl|gm|g|ml|l|iu|units?|meq|mmol|%`;
+const PER = String.raw`\s*(?:\/|per\s)\s*(?:(${NUMBER})\s*)?(ml|millilitres?|milliliters?|mg|gm|g|grams?|h|hours?|l|litres?|tablets?|capsules?|each|unit dose|dose|actuations?|puffs?|sachets?|vials?|ampoules?|ampules?|suppositor(?:y|ies)|patch(?:es)?)(?![a-z])`;
 const STRENGTH = new RegExp(
   String.raw`(${NUMBER})\s*(${UNIT})(?![a-z])(?:\s*w\/[wv]|\s*v\/v)?(?:${PER})?`,
   'gi',
@@ -149,8 +149,11 @@ function strengthsIn(text: string, liquid: boolean): Strength[] {
     return {
       start: m.index,
       end: m.index + m[0].length,
-      label: squash(m[0]),
-      mg: mg !== null && mg > 0 ? Math.round(mg * 1e6) / 1e6 : null,
+      // "5 mg/1 each" is 5 mg, "10 mg/1 g" is 10 mg/g.
+      label: squash(m[0])
+        .replace(/\/1 each$/i, '')
+        .replace(/\/1 (?=[a-z])/i, '/'),
+      mg: mg !== null && mg > 0 ? Math.round(mg * 1e9) / 1e9 : null,
     };
   });
 }
@@ -168,7 +171,8 @@ function readIngredients(
   liquid: boolean,
 ): { ingredients: CdciBrand['ingredients']; strength: string | null } | string {
   const text = genericName.toLowerCase();
-  const amounts = strengthsIn(text, liquid);
+  // Read from the name as written: "mIU" (million units here) must not turn into "miu".
+  const amounts = strengthsIn(genericName, liquid);
   // Longest first, so "amoxicillin" is not found inside "amoxicillin trihydrate".
   const taken: { salt: string; start: number; end: number }[] = [];
   for (const salt of [...substances].sort((a, b) => b.length - a.length)) {
@@ -180,6 +184,17 @@ function readIngredients(
     if (!hit) {
       if (amounts.length === 0 && substances.length === 1) break; // named differently, no amount
       return `the substance "${salt}" is not in the generic's name`;
+    }
+    // "Ceftazidime anhydrous (as ceftazidime) 1 g" names one substance once, with its form.
+    const [, again] = hits;
+    if (
+      hits.length === 2 &&
+      again &&
+      /^ (?:anhydrous|\w*hydrate) \(as $/.test(text.slice(hit.end, again.start)) &&
+      text[again.end] === ')'
+    ) {
+      taken.push({ ...hit, end: again.end + 1 });
+      continue;
     }
     if (hits.length > 1) return `the substance "${salt}" is named twice`;
     taken.push(hit);
@@ -232,10 +247,9 @@ function readGenerics(
     { name: string; form: string; subs: Set<string>; bad?: string }
   >();
   for (const l of lines) {
-    if (isInactive(l)) continue;
     const { id, name, substance, form = '' } = l.cells;
     if (!id || !name) continue;
-    const clean = plainTerm(name);
+    const clean = withOneName(plainTerm(name));
     const g = grouped.get(id) ?? { name: clean, form, subs: new Set<string>() };
     if (g.name !== clean || g.form !== form) g.bad = 'its generic is listed twice, differently';
     for (const s of (substance ?? '').split(/[^0-9a-z]+/i)) if (s !== '') g.subs.add(s);
@@ -243,11 +257,13 @@ function readGenerics(
   }
   const generics = new Map<string, Generic | string>();
   for (const [id, g] of grouped) {
-    const salts = [...g.subs].map((s) => substances.get(s)?.toLowerCase());
+    const salts = [...g.subs].map((s) => withOneName(substances.get(s)?.toLowerCase() ?? ''));
     if (g.bad) generics.set(id, g.bad);
     else if (salts.length === 0) generics.set(id, 'its generic has no substance');
     else if (salts.some((s) => !s)) {
       generics.set(id, 'its generic has a substance that is not in the Substance Master');
+    } else if (!forms.get(g.form)) {
+      generics.set(id, 'its form is not in the Drug Form Master');
     } else {
       const form = forms.get(g.form)?.toLowerCase().replace(FORM_NOISE, '') ?? null;
       const read = readIngredients(
@@ -272,12 +288,32 @@ function readGenerics(
 
 // ───────────── Brands ─────────────
 
-/** Text before the first bracket: "Xyz 500 (paracetamol 500 mg) tablet" → "Xyz 500". */
-const beforeBracket = (s: string): string => squash(s.split('(')[0] ?? '');
+type Draft = CdciBrand & {
+  line: number;
+  /** The strength in two units, for a brand whose name could be taken for another strength. */
+  clearStrength?: string;
+};
 
-type Draft = CdciBrand & { line: number };
+/**
+ * "Thyrofake 12.5 mcg" and "Thyrofake 125 mcg" are one name to the search, which reads letters and
+ * digits only. The one with the decimal point also gets its strength in the other unit.
+ */
+function markLookAlikes(drafts: readonly Draft[]): void {
+  const numbers = (d: Draft): string => (d.strength ?? '').match(/\d+(\.\d+)?/g)?.join(' ') ?? '';
+  for (const mine of groupBy(drafts, (d) => longerNames(d)[0] ?? d.brand_name)) {
+    if (new Set(mine.map(numbers)).size < 2) continue;
+    for (const d of mine) {
+      if (!d.strength?.includes('.') || d.ingredients.some((i) => i.strength_mg === null)) continue;
+      const micro = /mcg|microgram/i.test(d.strength);
+      const other = d.ingredients.map(({ strength_mg: mg }) =>
+        micro ? `${mg} mg` : `${Math.round((mg ?? 0) * 1e6) / 1e3} mcg`,
+      );
+      d.clearStrength = `${d.strength} (${other.join(' + ')})`;
+    }
+  }
+}
 
-/** Adds what tells brands of one name apart: strength, then form, then company. */
+/** Adds what tells brands of one name apart: strength, form, company, then substances. */
 function longerNames(b: Draft): string[] {
   const base = b.brand_name;
   const add = (name: string, extra: string | null, wrap = false): string =>
@@ -287,16 +323,37 @@ function longerNames(b: Draft): string[] {
   // "Dolo 650" already says its strength.
   const numbers = (t: string): string[] => t.match(/\d+(\.\d+)?/g) ?? [];
   const said = numbers(b.strength ?? '').every((n) => numbers(base).includes(n));
-  const strength = said ? base : add(base, b.strength);
+  const strength = said && !b.clearStrength ? base : add(base, b.clearStrength ?? b.strength);
   const form = add(strength, b.dosage_form, true);
-  return [strength, form, add(form, b.manufacturer, true)];
+  const company = add(form, b.manufacturer, true);
+  // One company may list a brand with two compositions. Both stay, and say what is in them.
+  return [strength, form, company, `${company} (${b.generic_salt})`];
+}
+
+/**
+ * The brand's full name repeats the strengths of its generic. Where both can be read, they must
+ * agree: one of the two is a mistake in the list, and nobody can say which.
+ */
+function sameStrengths(brandName: string, onPack: string, g: Generic): boolean {
+  if (!brandName.toLowerCase().startsWith(onPack.toLowerCase())) return true;
+  const said = strengthsIn(brandName.slice(onPack.length), LIQUID.test(g.form ?? '')).map(
+    (s) => s.mg,
+  );
+  const known = g.ingredients.map((i) => i.strength_mg);
+  if (said.length === 0 || said.includes(null) || known.includes(null)) return true;
+  const sorted = (list: (number | null)[]): string =>
+    list
+      .map((n) => Number((n ?? 0).toPrecision(6)))
+      .sort((a, b) => a - b)
+      .join();
+  return sorted(said) === sorted(known);
 }
 
 const sameMedicine = (a: Draft, b: Draft): boolean =>
   a.generic_salt === b.generic_salt &&
   a.strength === b.strength &&
   a.dosage_form === b.dosage_form &&
-  a.manufacturer === b.manufacturer;
+  brandKey(a.manufacturer ?? '') === brandKey(b.manufacturer ?? '');
 
 function groupBy(list: readonly Draft[], name: (d: Draft) => string): Draft[][] {
   const map = new Map<string, Draft[]>();
@@ -328,8 +385,9 @@ function nameApart(drafts: Draft[], leave: (d: Draft, reason: string) => void): 
   };
   const steps = [
     (d: Draft) => d.brand_name,
-    ...[0, 1, 2].map((i) => (d: Draft) => longerNames(d)[i] ?? d.brand_name),
+    ...[0, 1, 2, 3].map((i) => (d: Draft) => longerNames(d)[i] ?? d.brand_name),
   ];
+  markLookAlikes(drafts);
   let rest = drafts;
   for (const name of steps) {
     const next: Draft[] = [];
@@ -340,7 +398,7 @@ function nameApart(drafts: Draft[], leave: (d: Draft, reason: string) => void): 
     }
     rest = next;
   }
-  const full = steps[3] ?? ((d: Draft) => d.brand_name);
+  const full = steps[4] ?? ((d: Draft) => d.brand_name);
   for (const mine of groupBy(rest, full)) {
     mine.sort((a, b) => a.cdci_code.localeCompare(b.cdci_code, 'en', { numeric: true }));
     const [first] = mine;
@@ -391,26 +449,17 @@ export function readCdci(files: readonly CdciInput[]): CdciResult {
   }
   const table = (k: CdciFile): Line[] => tables.get(k) ?? [];
 
-  const generics = readGenerics(
-    table('generic'),
-    names(table('substance').filter((l) => !isInactive(l))),
-    names(table('form')),
-  );
+  const generics = readGenerics(table('generic'), names(table('substance')), names(table('form')));
   const products = names(table('product'));
   const suppliers = names(table('supplier'));
 
   const leftOut: LeftOut[] = [];
   const drafts: Draft[] = [];
   const codes = new Set<string>();
-  let inactive = 0;
   const leave = (line: number, name: string, reason: string): void => {
     leftOut.push({ file: CDCI_FILES.brand.label, line, name, reason });
   };
   for (const l of table('brand')) {
-    if (isInactive(l)) {
-      inactive += 1;
-      continue;
-    }
     const { id, name, generic, product, supplier } = l.cells;
     if (!id || !name) {
       leave(l.line, name ?? '', 'the line has missing or extra columns');
@@ -430,9 +479,13 @@ export function readCdci(files: readonly CdciInput[]): CdciResult {
       leave(l.line, name, g);
       continue;
     }
-    const onPack = product ? products.get(product) : beforeBracket(plainTerm(name));
+    const onPack = products.get(product ?? '');
     if (!onPack || brandKey(onPack) === '') {
       leave(l.line, name, 'its product name is missing or not in Latin letters');
+      continue;
+    }
+    if (!sameStrengths(name, onPack, g)) {
+      leave(l.line, name, 'its name and its generic give different strengths');
       continue;
     }
     const manufacturer = (supplier && suppliers.get(supplier)) || null;
@@ -454,5 +507,5 @@ export function readCdci(files: readonly CdciInput[]): CdciResult {
   }
   const brands = nameApart(drafts, (d, reason) => leave(d.line, d.brand_name, reason));
   leftOut.sort((a, b) => a.line - b.line);
-  return { brands, leftOut, inactive };
+  return { brands, leftOut };
 }

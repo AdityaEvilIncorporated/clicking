@@ -1,5 +1,6 @@
 // Deterministic clinical-safety checks (AGENTS A1.3, D-006, D-015). Pure functions: no LLM, no
 // network, no clock, no randomness, and the input is never mutated. Same input → same output.
+import { withOneName } from './names';
 import type {
   SafetyAlert,
   SafetyCode,
@@ -38,7 +39,7 @@ export const PEDIATRIC_AGE_YEARS = 12;
 
 /** Lower case, trimmed, inner whitespace collapsed. `"  Clavulanic   Acid "` → `"clavulanic acid"`. */
 export function normalizeTerm(s: string): string {
-  return s.trim().replace(/\s+/g, ' ').toLowerCase();
+  return withOneName(s.trim().replace(/\s+/g, ' ').toLowerCase());
 }
 
 const isPositive = (n: number | null | undefined): n is number =>
