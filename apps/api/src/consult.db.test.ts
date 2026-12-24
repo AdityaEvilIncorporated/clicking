@@ -554,6 +554,13 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     });
     expect(checked.body.alerts).toEqual([
       { code: 'DUPLICATE_SALT', severity: 'warn', indexes: [0, 1], salt: 'levocetirizine' },
+      // Typed by hand, not in the list: said so, but it blocks nothing (T-057).
+      ...[0, 1].map((i) => ({
+        code: 'NOT_CHECKED',
+        severity: 'warn',
+        indexes: [i],
+        not_checked: ['allergy', 'dose', 'schedule'],
+      })),
     ]);
     const duplicateKey = safetyAlertKey(checked.body.alerts[0]);
 
@@ -613,5 +620,72 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     });
     expect(single.status).toBe(200);
     expect((await versions())[2]?.safety_overrides).toEqual([]);
+  });
+
+  it('names what nobody confirmed, and blocks exactly what it blocked before (T-057)', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 9, 'waiting', 3)`;
+    // Made-up medicines: one with every fact known, one with none.
+    await s.patient`INSERT INTO salts (name, drug_classes, max_daily_mg, source) VALUES
+      ('tknownsalt', '{}', 1000, 'sample'), ('topensalt', '{}', NULL, 'cdci')`;
+    await s.patient`INSERT INTO drugs_master (brand_name, generic_salt, source, ingredients, schedule) VALUES
+      ('Qwxknown 500', 'tknownsalt', 'brand_csv', ${s.patient.json([{ salt: 'tknownsalt', strength_mg: 500 }])}, 'H'),
+      ('Zvjopened 500', 'topensalt', 'cdci', ${s.patient.json([{ salt: 'topensalt', strength_mg: 500 }])}, NULL)`;
+    const rxOf = (brand: string, generic_salt: string, dose = '1 tablet'): RxDraft => ({
+      ...makeSyntheticDraft({ dose: null }).rx,
+      medications: [
+        {
+          brand,
+          generic_salt,
+          dose,
+          frequency: 'OD',
+          duration: { value: 3, unit: 'days' },
+          route: 'oral',
+          instructions: null,
+          source_quote: null,
+          confidence: null,
+        },
+      ],
+    });
+    const alertsOf = async (rx: RxDraft) =>
+      (await doctorA.call(`/api/consult/${encounterId}/safety-check`, { body: { rx } })).body
+        .alerts;
+    const note = (...not_checked: string[]) => ({
+      code: 'NOT_CHECKED',
+      severity: 'warn',
+      indexes: [0],
+      not_checked,
+    });
+
+    const listed = rxOf('Qwxknown 500', 'tknownsalt');
+    const open = rxOf('Zvjopened 500', 'topensalt');
+    const typed = rxOf('Hjkhandtyped', 'tothersalt 5 mg');
+    expect(await alertsOf(listed)).toEqual([]);
+    expect(await alertsOf(open)).toEqual([note('allergy', 'dose', 'schedule')]);
+    expect(await alertsOf(typed)).toEqual([note('allergy', 'dose', 'schedule')]);
+
+    // A check that still works on a typed medicine still runs, and is not called skipped.
+    const tooMuch = await alertsOf(rxOf('Hjkhandtyped', 'tknownsalt 500 mg', '3 tablets'));
+    expect(tooMuch).toMatchObject([
+      { code: 'MAX_DAILY_DOSE', severity: 'block', total_mg: 1500, limit_mg: 1000 },
+      note('allergy', 'schedule'),
+    ]);
+    const allergic = rxOf('Hjkhandtyped', 'penicillin 5 mg');
+    expect(await alertsOf(allergic)).toMatchObject([
+      { code: 'ALLERGY', severity: 'block' },
+      note('allergy', 'dose', 'schedule'),
+    ]);
+
+    // Approve asks for a reason for the allergy, as before, and for nothing because of the note.
+    const approve = (rx: RxDraft) =>
+      doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx, overrides: {} } });
+    const refused = await approve(allergic);
+    expect([refused.status, refused.body.code]).toEqual([409, 'SAFETY_OVERRIDE_REQUIRED']);
+    expect(refused.body.missing_override_keys).toHaveLength(1);
+    for (const rx of [listed, open, typed]) expect((await approve(rx)).status).toBe(200);
   });
 });

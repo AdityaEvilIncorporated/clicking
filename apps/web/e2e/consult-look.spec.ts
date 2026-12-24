@@ -461,3 +461,68 @@ test('Templates are offered only while the clinic has them switched on (T-056)',
   await expect(approveButton(page)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Templates' })).toHaveCount(0);
 });
+
+test('a saved template is added to the prescription, and its open dose blocks Approve (T-123)', async ({
+  page,
+}) => {
+  await page.route('**/api/d/templates-formulary/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/templates')) {
+      return route.fulfill({
+        json: {
+          ok: true,
+          count: 1,
+          templates: [
+            {
+              id: 't1',
+              name: 'My fever set',
+              tag: 'General',
+              chief_complaints: [],
+              diagnosis: [],
+              advice: ['Drink plenty of water'],
+              medications: [],
+              follow_up: null,
+              use_count: 1,
+            },
+          ],
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        ok: true,
+        template_id: 't1',
+        template_name: 'My fever set',
+        use_count: 2,
+        draft: {
+          audio_quality: null,
+          chief_complaints: [],
+          diagnosis: [],
+          medications: [
+            {
+              brand: 'Testol 500',
+              generic_salt: null,
+              dose: null,
+              frequency: '1-0-1',
+              duration: { value: 3, unit: 'days' },
+              route: 'oral',
+              instructions: null,
+              source_quote: null,
+              confidence: null,
+            },
+          ],
+          investigations: [],
+          advice: [{ text: 'Drink plenty of water', source_quote: null }],
+          follow_up: null,
+          prior_meds_mentioned_not_prescribed: [],
+        },
+      },
+    });
+  });
+  await open(page, { docks: ['quick-dictate', 'templates-formulary'], empty: true });
+  await page.getByRole('button', { name: 'Templates' }).click();
+  await page.getByRole('button', { name: 'My fever set' }).click();
+  await expect(page.getByLabel('Advice')).toHaveValue(/Drink plenty of water/);
+  await expect(page.getByText('Testol 500').first()).toBeVisible();
+  await expect(approveButton(page)).toBeDisabled();
+});

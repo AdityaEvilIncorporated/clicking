@@ -27,6 +27,8 @@ const TABLES = [
   'dk_billing_day_closes',
   'dk_billing_cash_outs',
 ] as const;
+/** Readable, never writable, while the dock is off (T-123). Day closes and cash paid out are not. */
+const RECORDS: readonly string[] = TABLES.slice(0, 4);
 const s = openStack();
 const owner = s.patient;
 const app = s.patientApp;
@@ -101,40 +103,89 @@ afterAll(async () => {
 });
 
 const asA = () => ({ userId: w.a.ownerId, clinicId: w.a.clinicId });
-const countAs = (table: string, ctx: { userId: string; clinicId: string }) =>
-  asRole(
-    app,
-    ctx,
-    async (q) => (await q.unsafe(`SELECT count(*)::int AS n FROM public.${table}`))[0]?.n,
+const clinicsSeen = (table: string, ctx: { userId: string; clinicId: string }) =>
+  asRole(app, ctx, async (q) =>
+    (await q.unsafe(`SELECT clinic_id FROM public.${table}`)).map((r) => String(r.clinic_id)),
   );
 
+/** While the dock is off: the own clinic's bills can be read, and no row can be written. */
+async function expectReadOnly() {
+  for (const table of TABLES) {
+    expect([table, await clinicsSeen(table, asA())]).toEqual([
+      table,
+      RECORDS.includes(table) ? [w.a.clinicId] : [],
+    ]);
+  }
+  await asRole(app, asA(), async (q) => {
+    for (const [c, invoice] of [
+      [w.a, invoiceA],
+      [w.b, invoiceB],
+    ] as const) {
+      const inserts: [string, unknown[]][] = [
+        [
+          `INSERT INTO public.dk_billing_invoices (
+             clinic_id, patient_id, invoice_number, invoice_date, seq_number,
+             subtotal_paise, cgst_paise, sgst_paise, total_paise, issued_by
+           ) VALUES ($1, $2, 'INV-BLOCKED', '2026-12-21', 99, 10000, 0, 0, 10000, $3)`,
+          [c.clinicId, c.patientId, w.a.ownerId],
+        ],
+        [
+          `INSERT INTO public.dk_billing_line_items (
+             clinic_id, invoice_id, category, description, quantity, unit_price_paise,
+             gst_bps, taxable_paise, cgst_paise, sgst_paise, line_total_paise, sort_order
+           ) VALUES ($1, $2, 'other', 'Blocked', 1, 100, 0, 100, 0, 0, 100, 9)`,
+          [c.clinicId, invoice],
+        ],
+        [
+          `INSERT INTO public.dk_billing_payments (clinic_id, invoice_id, method, amount_paise, received_by)
+           VALUES ($1, $2, 'cash', 100, $3)`,
+          [c.clinicId, invoice, w.a.ownerId],
+        ],
+        [
+          `INSERT INTO public.dk_billing_refunds (clinic_id, invoice_id, amount_paise, method, reason, refunded_by)
+           VALUES ($1, $2, 100, 'cash', 'Blocked', $3)`,
+          [c.clinicId, invoice, w.a.ownerId],
+        ],
+      ];
+      for (const [text, params] of inserts) {
+        expect([text, (await attempt(q, text, params)).ok]).toEqual([text, false]);
+      }
+    }
+    for (const table of ['dk_billing_invoices', 'dk_billing_line_items']) {
+      const upd = await attempt(q, `UPDATE public.${table} SET clinic_id = clinic_id`);
+      expect([table, upd]).toEqual([table, { ok: true, count: 0 }]);
+      const del = await attempt(q, `DELETE FROM public.${table}`);
+      expect([table, del]).toEqual([table, { ok: true, count: 0 }]);
+    }
+    for (const table of ['dk_billing_payments', 'dk_billing_refunds']) {
+      for (const text of [
+        `UPDATE public.${table} SET amount_paise = 1`,
+        `DELETE FROM public.${table}`,
+      ]) {
+        expect([text, (await attempt(q, text)).code]).toEqual([text, '42501']);
+      }
+    }
+  });
+}
+
 describe('billing dock tables isolation', () => {
-  it('forces RLS and installs only dock_isolation + migration_owner on every table', async () => {
+  it('forces RLS and installs only dock_isolation, migration_owner and the old records policy', async () => {
     for (const table of TABLES) {
       const [t] =
         await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${table}`;
       expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
       const policies = await owner<{ policyname: string }[]>`
         SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
-      expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+      expect(policies.map((p) => p.policyname)).toEqual([
+        'dock_isolation',
+        'migration_owner',
+        ...(RECORDS.includes(table) ? ['old_records_read'] : []),
+      ]);
     }
   });
 
-  it('denies every table while the clinic lacks the billing dock', async () => {
-    for (const table of TABLES) {
-      expect(await countAs(table, asA())).toBe(0);
-    }
-    const ins = await asRole(app, asA(), (q) =>
-      attempt(
-        q,
-        `INSERT INTO public.dk_billing_invoices (
-          clinic_id, patient_id, invoice_number, invoice_date, seq_number,
-          subtotal_paise, cgst_paise, sgst_paise, total_paise, issued_by
-        ) VALUES ($1, $2, 'INV-BLOCKED', '2026-12-21', 99, 10000, 0, 0, 10000, $3)`,
-        [w.a.clinicId, w.a.patientId, w.a.ownerId],
-      ),
-    );
-    expect(ins.code).toBe('42501');
+  it('shows old bills, and takes nothing new, while the clinic lacks the billing dock', async () => {
+    await expectReadOnly();
   });
 
   it('isolates Clinic A from Clinic B rows once enabled across every table', async () => {
@@ -266,11 +317,9 @@ describe('billing dock tables isolation', () => {
     expect(res.del.code).toBe('42501');
   });
 
-  it('closes every table again when the billing dock is switched off', async () => {
+  it('closes for writing again when the billing dock is switched off', async () => {
     await s.control`UPDATE clinic_dock_overrides SET enabled = false WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);
-    for (const table of TABLES) {
-      expect(await countAs(table, asA())).toBe(0);
-    }
+    await expectReadOnly();
   });
 });

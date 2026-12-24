@@ -89,6 +89,27 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'admin.level_changed': { label: 'Changed what someone can do', groups: ['people'] },
   'admin.authenticator_reset': { label: 'Reset an authenticator', groups: ['people'] },
   'admin.removed': { label: 'Removed someone from the admin', groups: ['people'] },
+  'medicines.upload_started': {
+    label: 'Started uploading a medicine list',
+    groups: ['connections'],
+  },
+  'medicines.part_uploaded': {
+    label: 'Uploaded part of a medicine list',
+    groups: ['connections'],
+  },
+  'medicines.uploaded': { label: 'Uploaded a medicine list', groups: ['connections'] },
+  'medicines.upload_discarded': {
+    label: 'Discarded an uploaded medicine list',
+    groups: ['connections'],
+  },
+  'medicines.list_activated': {
+    label: 'Changed which medicine list is live',
+    groups: ['connections'],
+  },
+  'medicines.review_saved': {
+    label: 'Saved a pharmacist’s signed sheet',
+    groups: ['connections'],
+  },
   'content.draft_saved': { label: 'Saved a draft text', groups: ['website'] },
   'content.published': { label: 'Published a text', groups: ['website'] },
   'content.restored': { label: 'Brought back an earlier text', groups: ['website'] },

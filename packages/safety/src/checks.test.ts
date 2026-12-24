@@ -8,6 +8,7 @@ import {
   checkMaxDailyDose,
   checkPediatricWeight,
   checkSchedules,
+  checkUnchecked,
   hasBlockingAlert,
   isPediatricLiquid,
   isSosFrequency,
@@ -20,6 +21,7 @@ import {
   type SafetyMed,
   type SafetyPatient,
   type SafetyRules,
+  uncheckedWhenTyped,
 } from './index';
 
 const RULES: SafetyRules = {
@@ -702,6 +704,53 @@ describe('SOS / PRN frequency and max-dose ceiling rules (T-042)', () => {
         includes_sos: true,
       },
     ]);
+  });
+});
+
+describe('checkUnchecked (T-057)', () => {
+  it('says nothing for a medicine with every fact confirmed', () => {
+    expect(checkUnchecked([med(), med({ unchecked: [] })])).toEqual([]);
+  });
+
+  it('names the open facts per medicine, always in the same order', () => {
+    expect(checkUnchecked([med(), med({ unchecked: ['schedule', 'allergy'] })])).toEqual([
+      {
+        code: 'NOT_CHECKED',
+        severity: 'warn',
+        indexes: [1],
+        not_checked: ['allergy', 'schedule'],
+      },
+    ]);
+  });
+
+  it('adds the note and changes no other alert', () => {
+    const patient: SafetyPatient = { ...ADULT, allergies: ['testamol'] };
+    const meds = [para(1000, { units_per_admin: 5 }), med(), med({ schedule: 'X' })];
+    const open = meds.map((m) => ({ ...m, unchecked: ['allergy', 'dose', 'schedule'] as const }));
+    const run = (medications: SafetyMed[]) =>
+      runSafetyChecks({ patient, medications, rules: RULES });
+    const withNotes = run(open);
+    expect(withNotes.filter((a) => a.code !== 'NOT_CHECKED')).toEqual(run(meds));
+    expect(withNotes.filter((a) => a.code === 'NOT_CHECKED')).toHaveLength(3);
+    expect(new Set(run(meds).map((a) => a.code))).toEqual(
+      new Set(['ALLERGY', 'MAX_DAILY_DOSE', 'DUPLICATE_SALT', 'SCHEDULE_X']),
+    );
+  });
+});
+
+describe('uncheckedWhenTyped (T-057)', () => {
+  const typed = (...salts: SafetyMed['salts']) => uncheckedWhenTyped(salts, RULES);
+  it('counts the dose as checked only when every salt has a strength and a limit', () => {
+    const known = { salt: 'Paracetamol', strength_mg: 500 };
+    expect(typed(known)).toEqual(['allergy', 'schedule']);
+    for (const salts of [
+      [],
+      [{ salt: 'paracetamol', strength_mg: null }],
+      [{ salt: 'testamol', strength_mg: 5 }],
+      [known, { salt: 'testamol', strength_mg: 5 }],
+    ]) {
+      expect(typed(...salts)).toEqual(['allergy', 'dose', 'schedule']);
+    }
   });
 });
 

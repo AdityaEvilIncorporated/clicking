@@ -220,3 +220,43 @@ describe('app.enable_dock_rls() guards', () => {
     await owner.unsafe('DROP TABLE public.dk_test_notes_noclinic');
   });
 });
+
+describe('app.keep_dock_records_readable() (T-123)', () => {
+  it('takes only a table that enable_dock_rls() has locked down, from the migration owner', async () => {
+    await owner.unsafe(
+      'CREATE TABLE IF NOT EXISTS public.dk_test_notes_open (clinic_id uuid NOT NULL)',
+    );
+    for (const table of ['patients', 'dk_test_notes_open']) {
+      await expect(
+        owner`SELECT app.keep_dock_records_readable(${`public.${table}`}::regclass)`,
+      ).rejects.toThrow(/needs app\.enable_dock_rls\(\) first/);
+    }
+    await owner.unsafe('DROP TABLE public.dk_test_notes_open');
+    const ctx = { userId: w.a.ownerId, clinicId: w.a.clinicId };
+    const asApp = await asRole(app, ctx, (q) =>
+      attempt(q, `SELECT app.keep_dock_records_readable('public.${TABLE}')`),
+    );
+    expect(asApp.code).toBe('42501');
+  });
+
+  it('adds one SELECT policy for clinic_app and leaves dock_isolation as it was', async () => {
+    const policies = await owner`
+      SELECT tablename, cmd, permissive, roles::text[] AS roles, with_check
+        FROM pg_policies WHERE policyname = 'old_records_read'`;
+    expect(policies.length).toBeGreaterThan(0);
+    for (const p of policies) {
+      expect(p).toMatchObject({
+        cmd: 'SELECT',
+        permissive: 'PERMISSIVE',
+        roles: ['clinic_app'],
+        with_check: null,
+      });
+    }
+    const guarded = await owner<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_policies
+       WHERE policyname = 'dock_isolation' AND cmd = 'ALL'
+         AND tablename IN (SELECT tablename FROM pg_policies WHERE policyname = 'old_records_read')
+         AND qual LIKE '%has_dock%' AND with_check LIKE '%has_dock%'`;
+    expect(guarded[0]?.n).toBe(policies.length);
+  });
+});

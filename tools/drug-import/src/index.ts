@@ -1,5 +1,5 @@
-// @clinic-os/drug-import: loads an NRCeS/CDCI-style salt file, an allergy map and a brand CSV
-// into the global drug master (T-008). Sample files are synthetic; no scraping (AGENTS A1.4).
+// @clinic-os/drug-import: reads a CDCI package and loads it as a medicine list (T-057), and loads
+// the made-up sample for tests and local development (T-008). No scraping (AGENTS A1.4).
 export { parseCsv, type CsvRecord } from './csv';
 export {
   ImportError,
@@ -14,4 +14,6 @@ export {
   type SaltRecord,
 } from './parse';
 export { importDrugMaster, type DrugMasterData, type ImportCounts } from './load';
-export { readDrugMaster, SAMPLE_FILES, type DrugMasterFiles } from './files';
+export { readDrugMaster, SAMPLE_FILES } from './files';
+export { CdciFormatError, readCdci, type CdciBrand, type CdciResult, type LeftOut } from './cdci';
+export { activateList, readCdciFolder, uploadList } from './upload';

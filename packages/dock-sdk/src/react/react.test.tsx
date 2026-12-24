@@ -6,6 +6,8 @@ import {
   DockProvider,
   DockRoute,
   DockSlot,
+  hasPastRecords,
+  PastRecords,
   sidebarItems,
   type DockLoader,
 } from './index';
@@ -139,5 +141,29 @@ describe('dock UI (port 2)', () => {
         slots: { 'other.slot': ui.routes['/demo-dock'] as DockLoader },
       }),
     ).toThrow(/slot/);
+  });
+});
+
+describe('past records of a switched-off dock (T-123)', () => {
+  const load = vi.fn<DockLoader>(async () => ({
+    default: ({ patientId }) => <p>{`past of ${String(patientId)}`}</p>,
+  }));
+  const { ui: plain } = makeUi();
+  const ui = { ...plain, pastRecords: load };
+  const show = (docks: (typeof plain)[], enabled: string[]) =>
+    html(
+      <DockProvider docks={docks} enabled={enabled}>
+        <PastRecords patientId="p1" />
+      </DockProvider>,
+    );
+
+  it('shows them only while the dock is off, and only for a dock that has them', async () => {
+    expect(await show([ui], ['demo-dock'])).toBe('');
+    expect(await show([plain], [])).toBe('');
+    expect(load).not.toHaveBeenCalled();
+    expect(await show([ui], [])).toContain('past of p1');
+    expect(hasPastRecords([ui], [])).toBe(true);
+    expect(hasPastRecords([ui], ['demo-dock'])).toBe(false);
+    expect(hasPastRecords([plain], [])).toBe(false);
   });
 });

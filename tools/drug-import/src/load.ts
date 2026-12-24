@@ -1,5 +1,6 @@
-// Loads parsed drug master records into Postgres as GLOBAL rows (clinic_id NULL). Runs as the
-// migration owner role, never as clinic_app. Idempotent: re-running updates rows in place.
+// Loads the made-up SAMPLE master into Postgres as GLOBAL rows (clinic_id NULL), for tests and
+// local development. Runs as the migration owner role, never as clinic_app. Idempotent. A real
+// list goes through upload.ts instead: its facts need a pharmacist's signature (T-057).
 import type { Sql } from 'postgres';
 import type { AllergyGroupRecord, BrandRecord, SaltRecord } from './parse';
 
@@ -7,9 +8,6 @@ export interface DrugMasterData {
   salts: SaltRecord[];
   allergyGroups: AllergyGroupRecord[];
   brands: BrandRecord[];
-  /** Salt source label: 'sample' for the committed synthetic files, 'cdci' for the real export. */
-  saltSource: 'cdci' | 'snomed_ct_india' | 'sample';
-  allergySource: 'curated' | 'sample';
 }
 
 export interface ImportCounts {
@@ -27,10 +25,12 @@ export interface ImportCounts {
  */
 export async function importDrugMaster(sql: Sql, data: DrugMasterData): Promise<ImportCounts> {
   return (await sql.begin(async (q) => {
+    const [real] = await q`SELECT 1 FROM drug_lists WHERE status = 'active'`;
+    if (real) throw new Error('a medicine list is live here: the made-up sample would mix with it');
     for (const s of data.salts) {
       await q`
         INSERT INTO salts (name, cdci_code, drug_classes, max_daily_mg, source)
-        VALUES (${s.name}, ${s.cdci_code}, ${s.drug_classes}::text[], ${s.max_daily_mg}, ${data.saltSource})
+        VALUES (${s.name}, ${s.cdci_code}, ${s.drug_classes}::text[], ${s.max_daily_mg}, 'sample')
         ON CONFLICT (name) DO UPDATE
           SET cdci_code = excluded.cdci_code, drug_classes = excluded.drug_classes,
               max_daily_mg = excluded.max_daily_mg, source = excluded.source, updated_at = now()`;
@@ -38,7 +38,7 @@ export async function importDrugMaster(sql: Sql, data: DrugMasterData): Promise<
     for (const g of data.allergyGroups) {
       await q`
         INSERT INTO allergy_groups (allergen, covers, source)
-        VALUES (${g.allergen}, ${g.covers}::text[], ${data.allergySource})
+        VALUES (${g.allergen}, ${g.covers}::text[], 'sample')
         ON CONFLICT (allergen) DO UPDATE
           SET covers = excluded.covers, source = excluded.source, updated_at = now()`;
     }
