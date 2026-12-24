@@ -481,3 +481,18 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-116 "The first patient in a cabin" is somebody else's patient in a clinic with two doctors (T-129)
 → Any default choice of a visit filters by the signed-in doctor. Test with two doctors.
+
+### L-117 One database connection per request: never call file storage inside a `withClinic` transaction (T-134)
+→ It waits for itself. Take a turn in one short transaction, write the file, then record the result.
+
+### L-118 Playwright's default headless browser downloads PDFs instead of showing them (T-134)
+→ A test that prints one needs `test.use({ channel: 'chromium' })`.
+
+### L-119 `db migrate` and `pnpm test:db` at the same time collide (T-134)
+→ Both create the same roles. Run one after the other.
+
+### L-120 An outside company's webhook uses the clinic site's address, not the API's (T-132)
+→ The Mumbai API answers only calls that come through our sites.
+
+### L-121 A new control table with a `clinic_id` fails `pnpm test:db` until it is listed (T-126)
+→ Add it to `packages/db/test/isolation.db.test.ts`.
