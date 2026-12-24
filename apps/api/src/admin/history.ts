@@ -111,9 +111,8 @@ async function readHistory(tx: Tx, f: Filter, limit: number, offset: number) {
   );
 
   return rows.map((row): HistoryItem => {
-    const { dock_id: dockId, plan_key: planKey } = row.metadata;
-    const place =
-      names.get(row.target) ?? (typeof planKey === 'string' ? `plan:${planKey}` : row.target);
+    const { dock_id: dockId, plan_key: key } = row.metadata;
+    const place = names.get(row.target) ?? (typeof key === 'string' ? `plan:${key}` : row.target);
     const feature = typeof dockId === 'string' ? (dockNames.get(dockId) ?? dockId) : null;
     return {
       id: row.id,
