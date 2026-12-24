@@ -16,6 +16,8 @@ export interface ActionRowProps {
   onDictating: (phase: VoicePhase) => void;
   /** An enabled dock adds actions of its own. */
   hasMore: boolean;
+  /** The clinic has Templates and formulary switched on. */
+  hasTemplates: boolean;
 }
 
 /** Ways to fill the prescription without typing it. */
@@ -26,6 +28,7 @@ export function ActionRow({
   onRecording,
   onDictating,
   hasMore,
+  hasTemplates,
 }: ActionRowProps) {
   const [open, setOpen] = useState<'templates' | 'more' | null>(null);
   const [dictateFailed, setDictateFailed] = useState(false);
@@ -69,13 +72,15 @@ export function ActionRow({
         </div>
         {/* Hidden, not disabled, while the microphone is on: only stopping matters then. */}
         <div className={cn('flex flex-wrap gap-x-6', busy && 'hidden')}>
-          <WordAction
-            aria-expanded={open === 'templates'}
-            aria-controls={open === 'templates' ? 'consult-templates' : undefined}
-            onClick={() => toggle('templates')}
-          >
-            Templates
-          </WordAction>
+          {hasTemplates && (
+            <WordAction
+              aria-expanded={open === 'templates'}
+              aria-controls={open === 'templates' ? 'consult-templates' : undefined}
+              onClick={() => toggle('templates')}
+            >
+              Templates
+            </WordAction>
+          )}
           <WordAction
             disabled={workspace.history.length === 0}
             onClick={() => void draft.repeatLast()}
@@ -100,7 +105,7 @@ export function ActionRow({
         </p>
       )}
 
-      {open === 'templates' && !busy && (
+      {hasTemplates && open === 'templates' && !busy && (
         <Panel id="consult-templates" label="Templates" onClose={() => setOpen(null)}>
           <div className="flex flex-wrap gap-x-8">
             {CONSULT_TEMPLATES.map((tpl) => (

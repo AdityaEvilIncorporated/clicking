@@ -53,6 +53,8 @@ export interface CreateScribeProviderOptions {
   allowHosts?: readonly string[];
   /** Called with the token counts of each Google call (the evals use it to work out cost). */
   onUsage?: (usage: ModelUsage) => void;
+  /** Waits between retries of a busy model (tests make it instant). */
+  sleep?: (ms: number) => Promise<void>;
   /** Mock provider output. */
   mock?: { transcript?: Transcript; draft?: RxDraft };
 }
@@ -123,6 +125,7 @@ export function createScribeProvider(
         model: required(env, 'VERTEX_MODEL_ID'),
         fetch: egressFetch,
         onUsage: options.onUsage,
+        sleep: options.sleep,
       });
 
     case 'vertex': {
@@ -134,6 +137,7 @@ export function createScribeProvider(
         getAccessToken,
         fetch: egressFetch,
         onUsage: options.onUsage,
+        sleep: options.sleep,
       });
     }
 

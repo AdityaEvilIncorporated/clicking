@@ -15,6 +15,7 @@ export interface ConsultWorkspaceProps {
   nextPatient: ConsultQueueItemDto | null;
   canRepeatFromDock: boolean;
   hasMore: boolean;
+  hasTemplates: boolean;
   onApproved: () => void;
   onNavigate: (path: string) => void;
   queueButton: ReactNode;
@@ -27,6 +28,7 @@ export function ConsultWorkspace({
   nextPatient,
   canRepeatFromDock,
   hasMore,
+  hasTemplates,
   onApproved,
   onNavigate,
   queueButton,
@@ -95,6 +97,7 @@ export function ConsultWorkspace({
             onRecording={setRecording}
             onDictating={setDictating}
             hasMore={hasMore}
+            hasTemplates={hasTemplates}
           />
           <ProblemFields {...notes} />
           {rx.prior_meds_mentioned_not_prescribed.length > 0 && (

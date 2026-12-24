@@ -9,6 +9,7 @@ import {
   Tabs,
   WordAction,
 } from '@clinic-os/ui';
+import { deliveryWords } from '@clinic-os/station/messaging/delivery';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   checkInBooking,
@@ -83,6 +84,7 @@ function statusWord(booking: AppointmentBooking): string {
 function bookingNote(booking: AppointmentBooking): string {
   const note =
     booking.reason || (booking.source === 'public_web' ? 'Online booking' : booking.maskedPhone);
+  if (booking.reminder) return `${note}. Reminder: ${deliveryWords(booking.reminder)}`;
   return booking.reminderSentAt ? `${note}. Reminder sent` : note;
 }
 

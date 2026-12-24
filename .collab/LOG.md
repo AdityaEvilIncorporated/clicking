@@ -166,3 +166,11 @@
 2026-12-24 11:44 IST | CC | T-100 | front desk and QR check-in in the new look, speed measured on the built app; reviewed and merged by HQ
 2026-12-24 11:44 IST | CC | T-073 | templates, paid add-on price, payments ledger and dues, control 0017; reviewed and merged by HQ
 2026-12-24 15:14 IST | HQ | T-122, T-053, T-056 | owner's new order: scribe, WhatsApp, feature switches first; task files and migration numbers written; GitHub checks work again
+2026-12-24 15:30 IST | CC | T-120 | cash and UPI together at check-in, allergies kept whole; reviewed and merged by HQ
+2026-12-24 15:30 IST | HQ | T-123 | task written: old records stay readable when a feature is off
+2026-12-24 15:35 IST | HQ | T-121 (part) | the preview deploy can use the API on the Mumbai server: variable PREVIEW_API_ORIGIN, secret PREVIEW_API_PROXY_KEY; not yet run against the real server
+2026-12-24 15:50 IST | CC | T-056 | feature switches take effect on screens, API and public pages, control 0021; reviewed and merged by HQ
+2026-12-24 15:55 IST | CC | T-053 | automatic WhatsApp messages, off by default, test numbers only, patient and control 0023; reviewed and merged by HQ
+2026-12-24 15:55 IST | HQ | T-124 | task written: WhatsApp switch and message state on screen
+2026-12-24 16:00 IST | CC | T-122 | the recording path works from microphone to print on the real API, with a stand-in for Google; reviewed and merged by HQ; live run open
+2026-12-24 16:00 IST | HQ | T-057, T-125 | tasks written: real medicine list from CDCI; scribe on the test site and in CI

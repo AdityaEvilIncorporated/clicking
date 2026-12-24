@@ -6,7 +6,7 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
-import { extractEncounter, type ScribeDraft } from '@clinic-os/scribe';
+import { postProcess, readEncounter, type ScribeDraft } from '@clinic-os/scribe';
 import {
   AiError,
   createScribeProvider,
@@ -44,7 +44,7 @@ import {
  *
  *   GET  /                           dock liveness (dock-matrix-test)
  *   POST /encounters/:id/dictate     push-to-talk short audio clip (≤ 60 s, ≤ 512 KB)
- *                                    → @clinic-os/scribe extractEncounter + safety checks
+ *                                    → @clinic-os/scribe readEncounter + postProcess, safety checks
  *                                    → immediate in-memory buffer zeroing + wipe audit
  *   POST /encounters/:id/repeat-last copies the patient's latest approved Rx into a new draft
  *                                    with source_quote=null & needs_confirm indexes (never auto-approves)
@@ -183,15 +183,14 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
 
       try {
         const provider = await deps.provider(c);
+        // The model first, with no transaction open while it thinks (T-122).
+        const reading = await readEncounter({
+          provider,
+          source: { kind: 'audio', bytes: audioBytes, mimeType },
+          ...(encounter.formulary.length > 0 ? { formulary: encounter.formulary } : {}),
+        });
         draft = await repo.withExtractionDeps(encounter.doctorId, ({ matcher, rules }) =>
-          extractEncounter({
-            provider,
-            source: { kind: 'audio', bytes: audioBytes, mimeType },
-            matcher,
-            ...(encounter.formulary.length > 0 ? { formulary: encounter.formulary } : {}),
-            patient: encounter.patient,
-            rules,
-          }),
+          postProcess({ ...reading, matcher, patient: encounter.patient, rules }),
         );
       } catch (err) {
         // Never log or echo provider/parse errors: they can quote transcript or PII (L-039, AGENTS A1.3).

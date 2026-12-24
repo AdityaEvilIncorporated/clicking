@@ -750,3 +750,31 @@ describe('web App', () => {
     expect(templatesRoute).toContain('Templates and formulary is not active');
   });
 });
+
+describe('switched-off features on the front desk (T-056)', () => {
+  const state = {
+    ok: true,
+    role: 'owner',
+    clinic: {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      name: 'Test Clinic Alpha',
+      slug: 'test-clinic-alpha',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      data_region: 'ap-mumbai-1',
+    },
+    settings: null,
+    queueCount: 0,
+  } as const;
+  const render = (enabledDocks: string[]) =>
+    renderToString(<ReceptionPage initialState={{ ...state }} enabledDocks={enabledDocks} />);
+
+  it('offers the queue and appointments only when they are on', () => {
+    const on = render(['reception-queue', 'appointments']);
+    expect(on).toContain('Open the front desk');
+    expect(on).toContain('href="/appointments"');
+    const off = render([]);
+    expect(off).not.toContain('Open the front desk');
+    expect(off).not.toContain('href="/appointments"');
+  });
+});

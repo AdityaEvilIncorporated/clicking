@@ -15,6 +15,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
+import { switchSender } from './push-switches';
 import {
   fail,
   handleError,
@@ -96,7 +97,8 @@ const DEAL_PROBLEMS = {
   deal_changed: ['DEAL_CHANGED', 'This deal changed. Reload the page and check the price.'],
 } as const;
 
-export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): void {
+export function registerRequestsRoutes(r: AdminRouter, deps: AdminDeps): void {
+  const { emit } = deps;
   r.get('/api/admin/requests', async (c) => {
     try {
       const { userId } = assertAdmin(c.get('session') ?? null, 'requests.view');
@@ -158,6 +160,19 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
       if (paid && (paid.price === undefined || paid.period === undefined)) {
         return fail(c, 400, 'VALIDATION_ERROR', 'Enter the agreed add-on price');
       }
+
+      // Declining switches nothing on, so there is nothing to send.
+      const asked =
+        input.decision === 'decline'
+          ? undefined
+          : await withUser(control, { userId }, async (tx) => {
+              const [row] = await tx
+                .select({ clinic_id: dockRequests.clinic_id })
+                .from(dockRequests)
+                .where(eq(dockRequests.id, reqId.data));
+              return row;
+            });
+      const send = asked ? await switchSender(c, deps, asked.clinic_id) : undefined;
 
       const resolved = await withUser(control, { userId }, async (tx) => {
         const ofRequest = eq(dockRequests.id, reqId.data);
@@ -233,6 +248,7 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
           details: { request_id: reqRow.id, dock_id: reqRow.dock_id },
         });
 
+        await send?.(tx);
         const enabledDocks = await resolveClinicEnabledDocks(tx, reqRow.clinic_id);
         return {
           request: updated,

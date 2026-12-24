@@ -5,7 +5,6 @@ import {
   type ClinicTxRunner,
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
-import type { WhatsAppProvider } from '@clinic-os/station/integrations';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -76,7 +75,6 @@ function makeApp(options: {
   signedIn?: boolean;
   role?: 'owner' | 'doctor' | 'receptionist' | 'nurse';
   clinicDb?: ClinicTxRunner;
-  provider?: WhatsAppProvider;
 }) {
   const entitlements = createStaticEntitlements({
     enabled: options.enabled ?? ['followup-reminders'],
@@ -84,9 +82,6 @@ function makeApp(options: {
   const dockApi = createFollowupRemindersApi({
     now: () => new Date('2026-12-21T06:00:00Z'),
     clinicDisplayName: 'Asha Clinic',
-    ...(options.provider
-      ? { resolveWhatsAppProvider: async () => options.provider as WhatsAppProvider }
-      : {}),
   });
 
   const app = new Hono<DockEnv>();
@@ -254,16 +249,8 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       }
       return [];
     });
-    const sendText = vi.fn(async () => ({ messageId: 'wamid.test' }));
-    const provider: WhatsAppProvider = {
-      id: 'meta_cloud',
-      kind: 'meta_cloud',
-      createShareLink: (phone, msg) =>
-        `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`,
-      sendText,
-    };
 
-    const { app } = makeApp({ clinicDb: runner, provider });
+    const { app } = makeApp({ clinicDb: runner });
 
     // auto blocked when consent missing
     const autoRes = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}/dispatch`, {
@@ -273,7 +260,7 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
     });
     expect(autoRes.status).toBe(403);
     expect(await autoRes.json()).toEqual({ error: 'whatsapp_consent_required' });
-    expect(sendText).not.toHaveBeenCalled();
+    expect(queries.some((q) => q.text.includes('app.whatsapp_add'))).toBe(false);
 
     // meta_cloud blocked when consent missing
     const metaRes = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}/dispatch`, {
@@ -282,7 +269,7 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       body: JSON.stringify({ mode: 'meta_cloud' }),
     });
     expect(metaRes.status).toBe(403);
-    expect(sendText).not.toHaveBeenCalled();
+    expect(queries.some((q) => q.text.includes('app.whatsapp_add'))).toBe(false);
 
     // Explicit manual wa_me link allowed and writes zero-PII audit log
     const waRes = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}/dispatch`, {
@@ -303,7 +290,7 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
     expect(body.language).toBe('hi');
     expect(LATIN_RE.test(body.message_preview)).toBe(false);
     expect(body.wa_me_url.startsWith('https://wa.me/919876543210?text=')).toBe(true);
-    expect(sendText).not.toHaveBeenCalled();
+    expect(queries.some((q) => q.text.includes('app.whatsapp_add'))).toBe(false);
 
     const auditQuery = queries.find((q) => q.text.includes('INSERT INTO audit_logs'));
     expect(auditQuery).toBeDefined();
@@ -315,17 +302,16 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
     consoleSpy.mockRestore();
   });
 
-  it('dispatches via Meta Cloud when consent is granted and handles rx.approved ingestion', async () => {
-    const sendText = vi.fn(async () => ({ messageId: 'wamid.synth123' }));
-    const provider: WhatsAppProvider = {
-      id: 'meta_cloud',
-      kind: 'meta_cloud',
-      createShareLink: () => 'https://wa.me/',
-      sendText,
-    };
-    const { runner } = makeFakeClinicDb((text) => {
-      if (text.includes('UPDATE dk_followup_reminders_items')) {
-        return [{ id: REMINDER_ID }];
+  it('hands the message to the sender when consent is granted and handles rx.approved ingestion', async () => {
+    const { runner, queries } = makeFakeClinicDb((text) => {
+      if (text.includes('app.whatsapp_add')) {
+        return [{ outcome: 'ok', message_id: REMINDER_ID, clinic_name: 'Asha Clinic' }];
+      }
+      if (text.includes('FROM whatsapp_messages')) {
+        const due = String(makeReminderRow().due_date);
+        return [
+          { entity_id: REMINDER_ID, status: 'waiting', reason: null, details: { date: due } },
+        ];
       }
       if (text.includes('FROM dk_followup_reminders_items i')) {
         return [makeReminderRow({ consent_granted: true })];
@@ -333,17 +319,17 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       return [];
     });
 
-    const { app } = makeApp({ clinicDb: runner, provider });
+    const { app } = makeApp({ clinicDb: runner });
     const res = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}/dispatch`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ mode: 'auto', language: 'en' }),
     });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { channel: string; provider_message_id: string };
+    const body = (await res.json()) as { channel: string; item: { delivery: unknown } };
     expect(body.channel).toBe('meta_cloud');
-    expect(body.provider_message_id).toBe('wamid.synth123');
-    expect(sendText).toHaveBeenCalledTimes(1);
+    expect(body.item.delivery).toEqual({ state: 'waiting', reason: null });
+    expect(queries.filter((q) => q.text.includes('app.whatsapp_add'))).toHaveLength(1);
 
     // Verify subscription factory invokes clinic tx runner with clinic_id & approved_by
     const { runner: subDb } = makeFakeClinicDb((text) => {

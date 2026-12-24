@@ -74,3 +74,5 @@ D-042 — 2026-12-24 — **Soma by AnAtom, anatomlabs.in, autopay** (owner, 2026
 D-043 — 2026-12-24 — **Soma is not sold as medical software** (owner, 2026-12-24 05:25 IST). Describe it everywhere as clinic management and record-keeping software, with no claim about diagnosis, treatment or clinical decisions. Only the wording changes: every allergy, duplicate and dose check stays on. A regulator can also look at what software does, so nothing may say that Soma is exempt, and the question about the alerts stays with the lawyer.
 
 D-044 — 2026-12-24 — **A duplicate medicine needs a typed reason, on the server too** (HQ, from the design approved in D-041). It adds to D-015: the duplicate warning keeps severity `warn`, but Approve is refused until the medicine is removed or a reason is typed, and the reason is saved with the prescription (T-119).
+
+D-045 — 2026-12-24 — **WhatsApp messages are sent by hand for now** (owner, 2026-12-24 15:27 IST). Staff send them from the prepared chat. Automatic sending through Meta is built and tested in T-053 but stays off, until the owner has the WhatsApp Business account and the lawyer has checked the consent wording.

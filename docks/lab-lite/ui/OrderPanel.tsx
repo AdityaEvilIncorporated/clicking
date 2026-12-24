@@ -1,4 +1,5 @@
 import { Field, FilledButton, WordAction } from '@clinic-os/ui';
+import { deliveryWords } from '@clinic-os/station/messaging/delivery';
 import { useState, type FormEvent } from 'react';
 import type { LabOrderDetail, LabPermissions, LabResultVersion } from '../api/schemas';
 import {
@@ -44,11 +45,11 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
     }
   };
 
-  const share = () =>
+  const share = (byHand: boolean) =>
     run(async () => {
-      const res = await shareOrder(order.id);
+      const res = await shareOrder(order.id, byHand);
       setWaUrl(res.wa_me_url);
-      window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
+      if (res.wa_me_url) window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
       return res;
     }, 'Could not open the WhatsApp message.');
 
@@ -57,6 +58,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
   const hasResult = order.status === 'resulted' || order.status === 'shared';
   const newerThanShared =
     order.shared_version !== null && order.shared_version < order.result_version;
+  const delivery = newerThanShared ? null : order.delivery;
   const Share = order.status === 'resulted' || newerThanShared ? FilledButton : WordAction;
 
   return (
@@ -109,9 +111,14 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
             </FilledButton>
           )}
           {hasResult && can.share && (
-            <Share disabled={busy || !order.whatsapp_consent} onClick={() => void share()}>
+            <Share disabled={busy || !order.whatsapp_consent} onClick={() => void share(false)}>
               {order.status === 'shared' ? 'Tell patient again' : 'Tell patient on WhatsApp'}
             </Share>
+          )}
+          {hasResult && can.share && (delivery ?? error) && (
+            <WordAction disabled={busy || !order.whatsapp_consent} onClick={() => void share(true)}>
+              Send by hand
+            </WordAction>
           )}
           {hasResult && can.record && (
             <WordAction onClick={() => setCorrecting(true)}>Correct result</WordAction>
@@ -124,7 +131,9 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
             ? 'The patient has not agreed to WhatsApp messages.'
             : newerThanShared
               ? 'The result was corrected after the patient was told.'
-              : 'The message only says that a report is ready at the clinic.'}
+              : delivery
+                ? `WhatsApp: ${deliveryWords(delivery)}`
+                : 'The message only says that a report is ready at the clinic.'}
           {waUrl && (
             <>
               {' '}

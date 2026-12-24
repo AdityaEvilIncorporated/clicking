@@ -1,5 +1,14 @@
-import { cn, DockToggleSwitch, LiveSidebarPreview, type SidebarPreviewItem } from '@clinic-os/ui';
+import {
+  cn,
+  Dialog,
+  DockToggleSwitch,
+  FilledButton,
+  LiveSidebarPreview,
+  WordAction,
+  type SidebarPreviewItem,
+} from '@clinic-os/ui';
 import { Sparkles } from 'lucide-react';
+import { useState } from 'react';
 import type { AdminClinicDetail } from '../../lib/admin-api';
 
 const SIDEBAR_LABELS: Record<string, string> = {
@@ -13,6 +22,12 @@ const SIDEBAR_LABELS: Record<string, string> = {
   'lab-lite': 'Lab Lite',
   analytics: 'Overview',
   'hello-dock': 'Hello dock',
+};
+
+/** What the doctor stops seeing inside the consultation, said before the switch goes off. */
+const GONE_FROM_CONSULT: Record<string, string> = {
+  'vitals-panel': 'The doctor will not see vitals in the consultation.',
+  'lab-lite': 'The doctor will not see lab orders or results in the consultation.',
 };
 
 export interface SwitchboardTabProps {
@@ -33,6 +48,9 @@ export function SwitchboardTab({
   const latestEval = detail.scribe.latest_eval;
   const gatePassed = Boolean(latestEval?.passes_gate);
   const canTurnOnScribe = gatePassed || detail.scribe.live;
+  const [askOff, setAskOff] = useState<AdminClinicDetail['docks'][number] | null>(null);
+  // The sample feature that proves the framework is not for a clinic.
+  const shown = detail.docks.filter((d) => d.id !== 'hello-dock' || d.enabled);
 
   const previewItems: SidebarPreviewItem[] = [
     ...detail.docks
@@ -95,9 +113,15 @@ export function SwitchboardTab({
           />
         </div>
 
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          Safety checks, consent, the doctor&apos;s approval, History and access rules are always
+          on. No switch here turns them off.
+        </p>
+
         {/* Dock Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md tabular-nums">
-          {detail.docks.map((d) => {
+          {shown.map((d) => {
+            const unbuilt = d.tier === 'shell';
             const pct =
               d.meter_limit && d.meter_limit > 0
                 ? Math.min(100, Math.round((d.meter_used / d.meter_limit) * 100))
@@ -114,11 +138,15 @@ export function SwitchboardTab({
                 <DockToggleSwitch
                   id={`dock-switch-${d.id}`}
                   label={d.name}
-                  description={`${d.source === 'off' ? 'OFF' : d.source} · ${d.tier}`}
+                  description={
+                    unbuilt
+                      ? 'Not built yet'
+                      : `${d.source === 'off' ? 'OFF' : d.source} · ${d.tier}`
+                  }
                   checked={d.enabled}
                   tone={d.source === 'trial' ? 'trial' : 'active'}
-                  disabled={busyDock === d.id}
-                  onChange={(next) => void toggleDock(d.id, next)}
+                  disabled={busyDock === d.id || (unbuilt && !d.enabled)}
+                  onChange={(next) => (next ? void toggleDock(d.id, true) : setAskOff(d))}
                 />
                 <div className="flex items-center justify-between text-light-on-surface-variant font-mono text-mono-sm">
                   <span>
@@ -141,6 +169,33 @@ export function SwitchboardTab({
           })}
         </div>
       </div>
+
+      <Dialog
+        open={askOff !== null}
+        title={`Switch off ${askOff?.name ?? ''}?`}
+        onClose={() => setAskOff(null)}
+        actions={
+          <>
+            <WordAction onClick={() => setAskOff(null)}>Keep it on</WordAction>
+            <FilledButton
+              onClick={() => {
+                if (askOff) void toggleDock(askOff.id, false);
+                setAskOff(null);
+              }}
+            >
+              Switch off
+            </FilledButton>
+          </>
+        }
+      >
+        <p>
+          The clinic will not see this feature or the records made with it. Nothing is deleted, and
+          they come back when it is switched on again.
+        </p>
+        {askOff && GONE_FROM_CONSULT[askOff.id] && (
+          <p className="mt-2 font-semibold">{GONE_FROM_CONSULT[askOff.id]}</p>
+        )}
+      </Dialog>
 
       <div className="lg:col-span-4 sticky top-6">
         <LiveSidebarPreview items={previewItems} />

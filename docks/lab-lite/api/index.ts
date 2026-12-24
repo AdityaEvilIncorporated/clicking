@@ -9,6 +9,7 @@ import {
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { addMessage, latestDeliveries } from '@clinic-os/station/messaging';
 import type { Context } from 'hono';
 import { manifest, settings, type LabLiteSettings } from '../manifest';
 import {
@@ -19,6 +20,7 @@ import {
   MAX_FILE_BYTES,
   SaveResultsInputSchema,
   SaveTestInputSchema,
+  ShareInputSchema,
   sniffReportType,
   UuidParamSchema,
   type LabOrderDetail,
@@ -140,13 +142,17 @@ async function lockOrder(tx: Tx, clinicId: string, id: string): Promise<LockedOr
 }
 
 /** The latest decision wins; no decision means no. */
-async function hasWhatsappConsent(tx: Tx, clinicId: string, patientId: string): Promise<boolean> {
-  const [row] = await tx.execute<{ granted: boolean }>(sql`
-    SELECT granted FROM consents
+async function whatsappConsent(
+  tx: Tx,
+  clinicId: string,
+  patientId: string,
+): Promise<{ granted: boolean; language: 'en' | 'hi' }> {
+  const [row] = await tx.execute<{ granted: boolean; language: 'en' | 'hi' }>(sql`
+    SELECT granted, language FROM consents
      WHERE clinic_id = ${clinicId}::uuid AND patient_id = ${patientId}::uuid
        AND purpose = 'whatsapp_rx'
-     ORDER BY recorded_at DESC LIMIT 1`);
-  return row?.granted === true;
+     ORDER BY recorded_at DESC, id DESC LIMIT 1`);
+  return row ?? { granted: false, language: 'en' };
 }
 
 async function loadDetail(
@@ -199,9 +205,11 @@ async function loadDetail(
       }
     }
   }
+  const message = (await latestDeliveries(tx, 'lab_ready', [id])).get(id);
   return {
     ...order,
-    whatsapp_consent: await hasWhatsappConsent(tx, clinicId, order.patient_id),
+    whatsapp_consent: (await whatsappConsent(tx, clinicId, order.patient_id)).granted,
+    delivery: message ? { state: message.state, reason: message.reason } : null,
     items: [...items],
     results,
   };
@@ -651,17 +659,31 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
     // ───────────── Tell the patient ─────────────
 
     r.post('/orders/:id/share', requireRole(...ALL), async (c) => {
-      let url = '';
+      const input = ShareInputSchema.safeParse((await jsonBody(c)) ?? {});
+      if (!input.success) return c.json({ error: 'invalid_body' }, 400);
+      let url: string | null = null;
       const res = await step(c, ['resulted', 'shared'], async (tx, order) => {
         const ctx = clinicOf(c);
-        if (!(await hasWhatsappConsent(tx, ctx.clinicId, order.patient_id))) {
-          return { error: 'whatsapp_consent_required' };
+        const consent = await whatsappConsent(tx, ctx.clinicId, order.patient_id);
+        if (!consent.granted) return { error: 'whatsapp_consent_required' };
+        let sending = false;
+        if (!input.data.by_hand) {
+          const { outcome } = await addMessage(tx, {
+            kind: 'lab_ready',
+            entityId: order.id,
+            patientId: order.patient_id,
+            language: consent.language,
+            key: `lab_ready:${order.id}:v${order.result_version}`,
+          });
+          if (outcome === 'opted_out') return { error: 'whatsapp_opted_out' };
+          // Anything else (off, limit reached, already told about this result): by hand.
+          sending = outcome === 'ok';
         }
         const [patient] = await tx.execute<{ phone: string }>(sql`
           SELECT phone FROM patients
            WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${order.patient_id}::uuid`);
         if (!patient) return { error: 'patient_not_found' };
-        url = buildShareUrl(patient.phone);
+        if (!sending) url = buildShareUrl(patient.phone);
         await tx.execute(sql`
           UPDATE dk_lab_lite_orders
              SET status = 'shared', shared_version = result_version,

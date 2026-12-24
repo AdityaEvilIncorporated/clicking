@@ -30,7 +30,8 @@ DOCTOR: Azithral likh deta hoon... nahi, pehle Augmentin le chuke hain, Taxim-O 
 → "medications":[{"brand":"Taxim-O 200","generic_salt":null,"dose":null,"frequency":"BD","duration":{"value":5,"unit":"days"},"route":null,"instructions":null,"source_quote":"Taxim-O 200 dete hain, din mein do baar, paanch din","confidence":null}]`;
 
 export const TRANSCRIBE_PROMPT = `Transcribe this OPD consultation audio verbatim (English, Hindi or Hinglish).
-Do not translate, summarise or correct anything. Put each speaker turn on its own line,
+Write every word in Roman letters, Hindi too ("din mein teen baar", never Devanagari), and medicine
+names as they are spelled on the pack. Do not translate, summarise or correct anything. Put each speaker turn on its own line,
 prefixed with DOCTOR:, PATIENT:, RELATIVE: or ASSISTANT:. Output plain text only.`;
 
 export function formularyLine(options?: ExtractOptions): string {

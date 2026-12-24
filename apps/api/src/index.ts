@@ -73,6 +73,7 @@ import {
   resolveTvBoardWithDbs,
   type PublicTvRouteOptions,
 } from './tv-public-routes';
+import { registerWhatsAppRoutes } from './whatsapp-webhook-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
@@ -514,7 +515,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerAuthRoutes(app);
   registerConsultRoutes(app, { publishClinicEvent });
   registerPatientRoutes(app);
-  registerRxShareRoutes(app);
+  registerRxShareRoutes(app, {
+    getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
+    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  });
+  registerWhatsAppRoutes(app, { getEnv: (c) => buildIntegrationEnv(opts, c.env as Env) });
   registerPublicCheckinRoutes(app, {
     publishClinicEvent,
     ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),

@@ -211,6 +211,44 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
     expect(auditCount?.n).toBe(1);
   });
 
+  it('fills the list from approved prescriptions for the signed-in clinic only (T-053)', async () => {
+    const [visit] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status)
+      VALUES (${w.a.clinicId}, ${patientA}, ${w.a.ownerId}, 2, 'completed')
+      RETURNING id`;
+    const approve = async (version: number, days: number) => {
+      const [rx] = await owner<{ id: string }[]>`
+        INSERT INTO public.prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
+        VALUES (${w.a.clinicId}, ${visit?.id ?? ''}, ${version}, 'approved',
+                ${JSON.stringify({ medications: [], follow_up: { after_days: days } })}::text::jsonb,
+                now(), ${w.a.ownerId})
+        RETURNING id`;
+      return rx?.id ?? '';
+    };
+    const ingest = (clinicId: string) =>
+      asRole(
+        app,
+        asA(),
+        async (q) =>
+          (await q`SELECT public.dk_followup_reminders_ingest(${clinicId}::uuid) AS n`)[0]
+            ?.n as number,
+      );
+    const listed = (rx: string) => owner<{ status: string }[]>`
+      SELECT status FROM public.dk_followup_reminders_items WHERE prescription_id = ${rx}`;
+
+    const v1 = await approve(1, 10);
+    expect(await ingest(w.a.clinicId)).toBe(1);
+    expect(await ingest(w.a.clinicId)).toBe(0);
+    expect(await ingest(w.b.clinicId)).toBe(0);
+    // A corrected prescription replaces the earlier reminder.
+    const v2 = await approve(2, 12);
+    expect(await ingest(w.a.clinicId)).toBe(1);
+    expect([(await listed(v1))[0]?.status, (await listed(v2))[0]?.status]).toEqual([
+      'dismissed',
+      'pending',
+    ]);
+  });
+
   it('closes again when the dock is switched off', async () => {
     await s.control`UPDATE clinic_dock_overrides SET enabled = false WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);

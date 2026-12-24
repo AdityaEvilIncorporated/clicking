@@ -10,6 +10,7 @@ import {
   Tabs,
   WordAction,
 } from '@clinic-os/ui';
+import { deliveryWords } from '@clinic-os/station/messaging/delivery';
 import { useCallback, useEffect, useState } from 'react';
 import {
   addDaysToIsoDate,
@@ -154,18 +155,20 @@ export default function FollowupRemindersPage({
         }
       }
       showToast(
-        language === 'hi'
-          ? res.channel === 'meta_cloud'
-            ? 'रिमाइंडर व्हाट्सऐप पर भेज दिया गया।'
-            : 'व्हाट्सऐप लिंक तैयार है।'
-          : res.channel === 'meta_cloud'
-            ? 'Reminder sent via WhatsApp.'
+        res.channel === 'meta_cloud'
+          ? copy.queued
+          : language === 'hi'
+            ? 'व्हाट्सऐप लिंक तैयार है।'
             : 'WhatsApp link ready.',
       );
       if (!skipInitialFetch) await loadQueue(filter);
     } catch (err) {
       if (err instanceof FollowupApiError && err.code === 'whatsapp_consent_required') {
         setErrorMsg(copy.noConsentNote);
+      } else if (err instanceof FollowupApiError && err.code === 'whatsapp_opted_out') {
+        setErrorMsg(copy.optedOut);
+      } else if (err instanceof FollowupApiError && err.code === 'may_have_arrived') {
+        setErrorMsg(copy.mayHaveArrived);
       } else if (err instanceof FollowupApiError && err.code === 'meter_exhausted') {
         setErrorMsg(
           language === 'hi'
@@ -296,6 +299,13 @@ export default function FollowupRemindersPage({
                 <p data-reminder-preview={item.id}>
                   {buildReminderMessage({ language, dueDate: item.due_date, clinicName })}
                 </p>
+                {item.delivery && (
+                  <p
+                    className={`text-soma-sm ${item.delivery.state === 'failed' ? 'text-soma-amber' : 'text-soma-muted'}`}
+                  >
+                    {`WhatsApp: ${deliveryWords(item.delivery, language)}`}
+                  </p>
+                )}
                 {!item.consent_granted && isPending && (
                   <p className="text-soma-sm text-soma-amber">{copy.noConsentNote}</p>
                 )}
@@ -303,13 +313,21 @@ export default function FollowupRemindersPage({
                   {isPending && (
                     <>
                       <WordAction
-                        disabled={isBusy}
+                        disabled={isBusy || item.delivery?.state === 'waiting'}
                         onClick={() =>
                           void handleDispatch(item, item.consent_granted ? 'auto' : 'wa_me')
                         }
                       >
                         {item.consent_granted ? copy.sendWhatsApp : copy.generateWaMe}
                       </WordAction>
+                      {(item.delivery ?? errorMsg) && item.consent_granted && (
+                        <WordAction
+                          disabled={isBusy}
+                          onClick={() => void handleDispatch(item, 'wa_me')}
+                        >
+                          {copy.sendByHand}
+                        </WordAction>
+                      )}
                       <WordAction
                         disabled={isBusy}
                         onClick={() => void handleStatusChange(item, 'completed')}
