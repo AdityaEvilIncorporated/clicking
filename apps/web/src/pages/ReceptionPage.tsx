@@ -1,13 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  FilledButton,
-  Frame,
-  MessageLine,
-  OfflineMessage,
-  SkeletonRows,
-  WordAction,
-} from '@clinic-os/ui';
-import { clinicMenu } from '../lib/clinic-menu';
+import { FilledButton, MessageLine, OfflineMessage, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { authClient, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
 
 export interface ReceptionPageProps {
@@ -35,14 +27,6 @@ export function ReceptionPage({
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
   const role = data?.role ?? null;
-  const base = clinicMenu(role);
-  const menu = has('appointments')
-    ? [
-        ...base.slice(0, -1),
-        { id: 'appointments', label: 'Appointments', href: '/appointments' },
-        ...base.slice(-1),
-      ]
-    : base;
   // The front desk works on the queue page, so this address opens it.
   const opensQueue = role !== null && role !== 'doctor' && has('reception-queue');
   const waiting = data?.queueCount ?? 0;
@@ -92,13 +76,7 @@ export function ReceptionPage({
   }, [initialState]);
 
   return (
-    <Frame
-      items={menu}
-      current="reception"
-      menuLabel="Primary clinic navigation"
-      {...(data?.clinic?.name ? { clinicName: data.clinic.name } : {})}
-      onNavigate={navigate}
-    >
+    <>
       <OfflineMessage offline={isOffline} />
       {errorMsg && (
         <MessageLine tone="danger" lead="That did not work.">
@@ -140,6 +118,6 @@ export function ReceptionPage({
           </div>
         )}
       </main>
-    </Frame>
+    </>
   );
 }

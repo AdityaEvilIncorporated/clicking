@@ -162,19 +162,21 @@ async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
 }
 
 export function createBillingApi(options: BillingApiOptions = {}) {
-  const configOf = async (tx: Tx, clinicId: string): Promise<BillingSettings> => {
-    const cfg = {
-      ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
-      ...options.settings,
-    };
-    return { ...cfg, upi_payee_name: cfg.upi_payee_name || cfg.upi_vpa };
-  };
-  /** The clinic's own name, for its receipts. */
+  const configOf = async (tx: Tx, clinicId: string): Promise<BillingSettings> => ({
+    ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
+    ...options.settings,
+  });
+  /** The clinic's own name, for its receipts and payment requests. Empty when it isn't known. */
   const clinicNameOf = (c: Context<DockEnv>): string => {
     const clinic = c.get('clinic');
     const name = clinic && c.get('entitlements')?.clinicName?.(clinic);
-    return options.clinicName ?? (name || 'Clinic');
+    return options.clinicName ?? (name || '');
   };
+  /** Who a patient pays: the name the clinic chose for UPI, else the clinic's own name. */
+  const withPayee = (c: Context<DockEnv>, cfg: BillingSettings): BillingSettings => ({
+    ...cfg,
+    upi_payee_name: cfg.upi_payee_name || clinicNameOf(c),
+  });
 
   /** A UPI link for what is still due. None once nothing is due, so nobody pays twice. */
   const upiUriFor = (
@@ -383,16 +385,17 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const dayPayments = data.paymentRows.filter((pm) => pm.received_on === targetDate);
       const dayRefunds = data.refundRows.filter((rf) => rf.refunded_on === targetDate);
 
+      const cfg = withPayee(c, data.cfg);
       let outstandingPaise = 0;
       const invoices = data.invoiceRows.map((inv) => {
         const duePaise = amountDuePaise(inv);
         outstandingPaise += duePaise;
         return {
           ...inv,
-          token_prefix: data.cfg.token_prefix,
+          token_prefix: cfg.token_prefix,
           due_paise: duePaise,
           remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
-          upi_uri: upiUriFor(data.cfg, inv.invoice_number, duePaise),
+          upi_uri: upiUriFor(cfg, inv.invoice_number, duePaise),
           line_items: linesByInvoice.get(inv.id) ?? [],
           payments: paymentsByInvoice.get(inv.id) ?? [],
           refunds: refundsByInvoice.get(inv.id) ?? [],
@@ -403,7 +406,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         ok: true,
         date: targetDate,
         clinic_name: clinicNameOf(c),
-        config: data.cfg,
+        config: cfg,
         // Money by the day it moved, not by the day the bill was made.
         totals: calculateDayTotals(dayPayments, dayRefunds),
         outstanding_paise: outstandingPaise,
@@ -872,7 +875,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       if (!data) return c.json({ error: 'invoice_not_found' }, 404);
 
-      const { cfg } = data;
+      const cfg = withPayee(c, data.cfg);
       const duePaise = amountDuePaise(data.invoice);
       // An old bill of a switched-off dock can be read and printed, but takes no payment.
       const upiVpa = c.get('entitlement')?.enabled ? cfg.upi_vpa : '';

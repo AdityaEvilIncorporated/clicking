@@ -1,6 +1,5 @@
-import { MessageLine, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
+import { MessageLine, OfflineMessage, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
 import { authClient } from '../lib/auth-client';
 import type { AuditLogEntryDto, SettingsResponseDto } from '../lib/clinic-api';
 import type { OwnerDocksPlanDto } from '../lib/owner-api';
@@ -60,8 +59,6 @@ export function SettingsPage({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const clinicName = form.clinicName || initialPlan?.clinic?.name;
-
   const section = () => {
     // Features and plan loads by itself, so it does not wait for the settings form.
     if (tab === 'features') {
@@ -102,14 +99,8 @@ export function SettingsPage({
   };
 
   return (
-    <ClinicChrome
-      look="soma"
-      active="settings"
-      {...(clinicName ? { clinicName } : {})}
-      {...(settings.me?.name ? { subtitle: settings.me.name } : {})}
-      offline={offline}
-      {...(onNavigate ? { onNavigate } : {})}
-    >
+    <>
+      <OfflineMessage offline={offline} />
       <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
         <nav
           aria-label="Settings sections"
@@ -158,6 +149,6 @@ export function SettingsPage({
           className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 bg-soma-band print:hidden"
         />
       ) : null}
-    </ClinicChrome>
+    </>
   );
 }

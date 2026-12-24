@@ -379,7 +379,7 @@ export default function FollowupRemindersPage({
     <section
       data-dock-page="followup-reminders"
       lang={language}
-      className="flex min-h-full flex-col gap-4 bg-white p-3 font-soma text-soma-md text-soma-ink sm:p-5"
+      className="flex flex-1 flex-col gap-4 bg-white p-3 font-soma text-soma-md text-soma-ink sm:p-5"
     >
       <OfflineMessage offline={isOffline} />
 

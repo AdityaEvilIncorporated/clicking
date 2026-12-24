@@ -154,6 +154,17 @@ describe('billing ui', () => {
     expect(out).not.toContain('data-dock-page');
   });
 
+  it('links to the fees taken before Billing only when Fee tally is on', async () => {
+    const page = (enabled: string[]) =>
+      html(
+        <DockProvider docks={[ui]} enabled={enabled}>
+          <BillingPage initialSummary={SAMPLE_SUMMARY} skipInitialFetch />
+        </DockProvider>,
+      );
+    expect(await page(['billing', 'fee-tally'])).toContain('href="/fee-tally"');
+    expect(await page(['billing'])).not.toContain('href="/fee-tally"');
+  });
+
   it('lazy-loads the page when the dock is enabled', async () => {
     const out = await html(
       <DockProvider docks={[ui]} enabled={['billing']}>
@@ -164,7 +175,11 @@ describe('billing ui', () => {
   });
 
   it('renders Stitch a6 4-KPI strip, itemized ledger rows, GST line, and zero external CDN refs', async () => {
-    const out = await html(<BillingPage initialSummary={SAMPLE_SUMMARY} skipInitialFetch />);
+    const out = await html(
+      <DockProvider docks={[ui]} enabled={['billing']}>
+        <BillingPage initialSummary={SAMPLE_SUMMARY} skipInitialFetch />
+      </DockProvider>,
+    );
     expect(out).toContain('data-dock-page="billing"');
     expect(out).toContain('Received');
     expect(out).toContain('Cash + UPI');
@@ -261,7 +276,9 @@ describe('cash paid out', () => {
 
   it('lists entries, keeps cancelled ones, and shows the sum at the cash count', async () => {
     const out = await html(
-      <BillingPage initialSummary={{ ...SAMPLE_SUMMARY, ...CASH_OUTS }} skipInitialFetch />,
+      <DockProvider docks={[ui]} enabled={['billing']}>
+        <BillingPage initialSummary={{ ...SAMPLE_SUMMARY, ...CASH_OUTS }} skipInitialFetch />
+      </DockProvider>,
     );
     expect(out).toContain('Printer paper');
     expect(out).toContain(' (cancelled: Typed twice)');

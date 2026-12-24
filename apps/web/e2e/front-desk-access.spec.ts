@@ -122,6 +122,9 @@ test('reception signs in and has the whole front desk at once, and no consultati
     'Settings',
   ]);
 
+  await expect(page.getByRole('navigation')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /scribe|dictation|templates/i })).toHaveCount(0);
+
   // Several doctors and none chosen for this patient: calling them in asks which one.
   await page.getByRole('button', { name: 'Call next' }).click();
   const called = page.waitForRequest((r) => r.url().endsWith('/call-next'));
@@ -138,10 +141,6 @@ test('reception signs in and has the whole front desk at once, and no consultati
   await expect(dialog).toContainText('Test Patient leaves the queue.');
   await dialog.getByRole('button', { name: 'Keep it' }).click();
   await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Patient');
-
-  const features = page.getByRole('navigation', { name: 'Docks' });
-  await expect(features.getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
-  await expect(features.getByRole('link', { name: /scribe|dictation|templates/i })).toHaveCount(0);
 
   await page.goto('/patients');
   await expect(page.getByRole('button', { name: 'New patient' })).toBeVisible();

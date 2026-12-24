@@ -3,6 +3,7 @@
 import { withUser } from '@clinic-os/db/client';
 import { currentDeals } from '@clinic-os/db/deals';
 import { clinicSubscriptions, docks, planDocks, plans } from '@clinic-os/db/schema';
+import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -68,7 +69,8 @@ export function registerCatalogRoutes(r: AdminRouter): void {
 
         const docksByPlan = new Map<string, string[]>();
         const plansByDock = new Map<string, number>();
-        for (const pd of planDockRows) {
+        const offered = planDockRows.filter((pd) => !isBuiltInFeature(pd.dock_id));
+        for (const pd of offered) {
           const list = docksByPlan.get(pd.plan_id) ?? [];
           list.push(pd.dock_id);
           docksByPlan.set(pd.plan_id, list);
@@ -83,10 +85,12 @@ export function registerCatalogRoutes(r: AdminRouter): void {
           }
         }
 
-        const sortedDocks = [...dockRows].sort((a, b) => {
-          const tDiff = (TIER_ORDER[a.tier] ?? 9) - (TIER_ORDER[b.tier] ?? 9);
-          return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
-        });
+        const sortedDocks = dockRows
+          .filter((d) => !isBuiltInFeature(d.id))
+          .sort((a, b) => {
+            const tDiff = (TIER_ORDER[a.tier] ?? 9) - (TIER_ORDER[b.tier] ?? 9);
+            return tDiff !== 0 ? tDiff : a.id.localeCompare(b.id);
+          });
 
         return {
           plans: planRows.map((p) => ({
@@ -106,7 +110,7 @@ export function registerCatalogRoutes(r: AdminRouter): void {
             description: d.description,
             plan_count: plansByDock.get(d.id) ?? 0,
           })),
-          plan_docks: planDockRows.map((pd) => ({
+          plan_docks: offered.map((pd) => ({
             plan_id: pd.plan_id,
             dock_id: pd.dock_id,
             meter_limits: pd.meter_limits,
@@ -126,6 +130,8 @@ export function registerCatalogRoutes(r: AdminRouter): void {
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = CreatePlanSchema.parse(raw);
+      const refused = input.dock_ids.map(featureRefusal).find((r) => r !== null);
+      if (refused) return fail(c, 409, refused.code, refused.message);
 
       const created = await withUser(control, { userId }, async (tx) => {
         const [plan] = await tx
@@ -244,7 +250,10 @@ export function registerCatalogRoutes(r: AdminRouter): void {
           .values({ ...input, monthly_price_paise: source.monthly_price_paise, active: true })
           .returning();
         if (!plan) throw new Error('plan insert returned no row');
-        const features = await tx.select().from(planDocks).where(eq(planDocks.plan_id, source.id));
+        // A template saved earlier may hold features that are no longer offered.
+        const features = (
+          await tx.select().from(planDocks).where(eq(planDocks.plan_id, source.id))
+        ).filter((f) => !featureRefusal(f.dock_id));
         if (features.length > 0) {
           await tx.insert(planDocks).values(features.map((f) => ({ ...f, plan_id: plan.id })));
         }
@@ -282,6 +291,8 @@ export function registerCatalogRoutes(r: AdminRouter): void {
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = PlanDockToggleSchema.parse(raw);
+      const refused = input.enabled ? featureRefusal(dockId.data) : null;
+      if (refused) return fail(c, 409, refused.code, refused.message);
 
       const updated = await withUser(control, { userId }, async (tx) => {
         const [plan] = await tx
@@ -349,7 +360,12 @@ export function registerCatalogRoutes(r: AdminRouter): void {
           .select({ dock_id: planDocks.dock_id })
           .from(planDocks)
           .where(eq(planDocks.plan_id, planId.data));
-        return { dockIds: remaining.map((pd) => pd.dock_id).sort() };
+        return {
+          dockIds: remaining
+            .map((pd) => pd.dock_id)
+            .filter((id) => !isBuiltInFeature(id))
+            .sort(),
+        };
       });
 
       if ('error' in updated) {

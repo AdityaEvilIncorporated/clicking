@@ -334,7 +334,8 @@ export function buildUpiUri(params: {
 
   const query = new URLSearchParams({
     pa: vpa,
-    pn: params.payeeName.trim().slice(0, 60) || 'Clinic OS',
+    // Without a name the payer's app shows the UPI ID and the bank's own name for it.
+    ...(params.payeeName.trim() ? { pn: params.payeeName.trim().slice(0, 60) } : {}),
     am: paiseToDecimalRupees(amount),
     cu: 'INR',
     tn: params.transactionNote.trim().slice(0, 60),

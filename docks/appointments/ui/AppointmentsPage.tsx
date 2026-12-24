@@ -475,7 +475,7 @@ export default function AppointmentsPage() {
     return (
       <section
         data-dock-page="appointments"
-        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+        className="flex-1 bg-white p-5 font-soma text-soma-md text-soma-ink"
       >
         <p className="text-soma-lg">The front desk books and changes appointments.</p>
         <a
@@ -491,7 +491,7 @@ export default function AppointmentsPage() {
   return (
     <section
       data-dock-page="appointments"
-      className="flex min-h-full flex-wrap items-stretch bg-white font-soma text-soma-md text-soma-ink"
+      className="flex flex-1 flex-wrap items-stretch bg-white font-soma text-soma-md text-soma-ink"
     >
       <div className="min-w-0 flex-[999_1_34rem] p-3 sm:p-5">
         <OfflineMessage offline={offline} className="mb-4" />

@@ -92,7 +92,6 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   const doctor = await signIn(browser, 'doctor.a@example.test');
   await expect(doctor).toHaveURL(/\/consult$/);
   await doctor.getByRole('link', { name: 'Front desk' }).click();
-  await doctor.getByRole('button', { name: 'Open the queue' }).click();
   await expect(doctor.getByTestId('waiting-queue-list')).toContainText(patient);
   await expect(doctor.getByRole('heading', { name: 'New token' })).toHaveCount(0);
   await shot(doctor, '6-doctor-queue');

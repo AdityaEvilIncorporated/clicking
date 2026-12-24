@@ -472,6 +472,37 @@ describe('a visit’s doctor', () => {
   });
 });
 
+describe('opening the consultation without naming a visit', () => {
+  it('gives a doctor their own patient, never the one in another doctor’s cabin', async () => {
+    const other = await signIn(await addStaff('doctor'));
+    const otherId = (await call(other, 'GET', '/api/me')).body.user.id as string;
+    // Everyone else is out of the way, so only these two visits can be opened.
+    await s.patient`UPDATE encounters SET status = 'cancelled' WHERE clinic_id = ${w.a.clinicId}`;
+    const visit = async (doctorId: string) => {
+      const added = await as('receptionist', 'POST', `/api/patients/${w.a.patientId}/queue`, {
+        doctor_id: doctorId,
+      });
+      return added.body.encounter.id as string;
+    };
+    const opened = async (cookie: string) =>
+      (await call(cookie, 'GET', '/api/consult/active')).body.workspace?.encounter.id ?? null;
+
+    const theirs = await visit(w.a.doctorId);
+    const called = await as(
+      'receptionist',
+      'POST',
+      `/api/d/reception-queue/queue/${theirs}/call-next`,
+      {},
+    );
+    expect(called.status).toBe(200);
+    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, null]);
+
+    // Still waiting, but their own.
+    const own = await visit(otherId);
+    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, own]);
+  });
+});
+
 describe('the owner’s switch', () => {
   it('is off for a clinic that never touched it, and changes one clinic only', async () => {
     const ownerB = await signIn(`owner-${w.b.ownerId}@example.test`);

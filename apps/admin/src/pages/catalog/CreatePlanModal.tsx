@@ -1,4 +1,5 @@
 import { Dialog, Field, FilledButton, WordAction } from '@clinic-os/ui';
+import { isUnbuiltFeature } from '@clinic-os/schemas';
 import { Check, Problem } from '../../components/bits';
 import type { AdminCatalogResponse } from '../../lib/admin-api';
 import { derivePlanKey, type CreatePlanState } from './use-create-plan';
@@ -103,7 +104,8 @@ export function CreatePlanModal({ data, form }: CreatePlanModalProps) {
               {data.docks.map((dock) => (
                 <Check
                   key={dock.id}
-                  label={dock.name}
+                  label={isUnbuiltFeature(dock.id) ? `${dock.name} (not built yet)` : dock.name}
+                  disabled={isUnbuiltFeature(dock.id)}
                   checked={selectedDockIds.includes(dock.id)}
                   onChange={(on) =>
                     setSelectedDockIds((prev) =>

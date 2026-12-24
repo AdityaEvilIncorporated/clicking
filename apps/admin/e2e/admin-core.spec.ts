@@ -26,7 +26,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   page,
 }) => {
   let authed = false;
-  let miniPharmacyOn = false;
+  let appointmentsOn = false;
   let reqStatus: 'open' | 'approved' | 'declined' = 'open';
   const dealPayloads: unknown[] = [];
   const togglePayloads: Array<{ enabled: boolean | null }> = [];
@@ -145,7 +145,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               plan_id: PLAN_ID,
               plan_name: 'Growth',
               monthly_price_paise: 249900,
-              active_docks_count: miniPharmacyOn ? 3 : 2,
+              active_docks_count: appointmentsOn ? 3 : 2,
               doctor_count: 2,
               staff_count: 3,
               month_consults: 240,
@@ -215,12 +215,12 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               meter_limit: null,
             },
             {
-              id: 'mini-pharmacy',
-              name: 'Mini Pharmacy',
+              id: 'appointments',
+              name: 'Appointments',
               tier: 'v2',
-              description: 'FEFO pharmacy',
-              enabled: miniPharmacyOn,
-              source: miniPharmacyOn ? 'admin' : 'off',
+              description: 'Booked visits',
+              enabled: appointmentsOn,
+              source: appointmentsOn ? 'admin' : 'off',
               expires_at: null,
               reason: null,
               meter_used: 0,
@@ -291,17 +291,17 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
       });
     }
 
-    if (path === `/api/admin/clinics/${CLINIC_ID}/docks/mini-pharmacy` && method === 'PUT') {
+    if (path === `/api/admin/clinics/${CLINIC_ID}/docks/appointments` && method === 'PUT') {
       const body = JSON.parse(route.request().postData() ?? '{}') as { enabled: boolean | null };
       togglePayloads.push(body);
-      miniPharmacyOn = Boolean(body.enabled);
+      appointmentsOn = Boolean(body.enabled);
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
-          dock_id: 'mini-pharmacy',
-          enabled_docks: miniPharmacyOn ? ['ambient-scribe', 'mini-pharmacy'] : ['ambient-scribe'],
+          dock_id: 'appointments',
+          enabled_docks: appointmentsOn ? ['ambient-scribe', 'appointments'] : ['ambient-scribe'],
         }),
       });
     }
@@ -379,18 +379,18 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await expect(page.getByText('will not see this feature or the records')).toHaveCount(0);
   await page.getByRole('button', { name: 'Keep it on' }).click();
 
-  const pharmSwitch = page.getByRole('switch', { name: 'Mini Pharmacy' });
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
-  await pharmSwitch.click();
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toBeVisible();
+  const apptSwitch = page.getByRole('switch', { name: 'Appointments' });
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'false');
+  await apptSwitch.click();
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-dock-item="appointments"]')).toBeVisible();
 
   // Switching off says what is hidden before it happens.
-  await pharmSwitch.click();
+  await apptSwitch.click();
   await expect(page.getByText('Nothing is deleted')).toBeVisible();
   await page.getByRole('button', { name: 'Switch off' }).click();
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toHaveCount(0);
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-dock-item="appointments"]')).toHaveCount(0);
   expect(togglePayloads).toEqual([
     { enabled: true, source: 'override' },
     { enabled: false, source: 'override' },

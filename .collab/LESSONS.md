@@ -475,3 +475,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-114 `getByText('Payment company')` also matches longer sentences (T-113)
 → It ignores case and matches parts, so the test failed when the page was slow. Use `{ exact: true }`.
+
+### L-115 A new clinic route fails the database tests until its roles are decided (T-129)
+→ Add it to the table in `apps/api/src/front-desk.db.test.ts`.
+
+### L-116 "The first patient in a cabin" is somebody else's patient in a clinic with two doctors (T-129)
+→ Any default choice of a visit filters by the signed-in doctor. Test with two doctors.

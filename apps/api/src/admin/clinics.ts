@@ -14,6 +14,7 @@ import {
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
+import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -25,6 +26,7 @@ import { deliverFromAdmin } from './invite-email';
 import {
   currentPeriodStart,
   DockIdSchema,
+  fail,
   handleError,
   needControlDb,
   type AdminRouter,
@@ -137,7 +139,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             plan_id: deal?.template_plan_id ?? null,
             plan_name: deal?.name ?? 'No plan',
             monthly_price_paise: deal ? dealMonthlyPaise(deal) : 0,
-            active_docks_count: baseDocks.size,
+            active_docks_count: [...baseDocks].filter((id) => !isBuiltInFeature(id)).length,
             doctor_count: doctorCount,
             staff_count: activeMembers.length,
             month_consults: monthConsults,
@@ -159,6 +161,8 @@ export function registerClinicsRoutes(r: AdminRouter): void {
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = OnboardClinicSchema.parse(raw);
+      const refused = input.starting_docks.map(featureRefusal).find((r) => r !== null);
+      if (refused) return fail(c, 409, refused.code, refused.message);
 
       const mailer = await inviteMailer(c, 'admin');
 

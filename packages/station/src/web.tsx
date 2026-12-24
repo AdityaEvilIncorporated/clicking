@@ -12,15 +12,10 @@ export interface StationShellProps {
   /** Rendered when no dock owns `path` (station home pages). */
   children?: ReactNode;
   renderLink?: (item: SidebarItem) => ReactNode;
-  /** Docks this person has no use for: their links are left out. The server decides access. */
-  hiddenDocks?: readonly string[];
 }
 
-export function StationSidebar({
-  renderLink,
-  hiddenDocks = [],
-}: Pick<StationShellProps, 'renderLink' | 'hiddenDocks'>) {
-  const items = useDockSidebar().filter((item) => !hiddenDocks.includes(item.dockId));
+export function StationSidebar({ renderLink }: Pick<StationShellProps, 'renderLink'>) {
+  const items = useDockSidebar();
   return (
     <nav aria-label="Docks">
       <ul>
@@ -34,13 +29,10 @@ export function StationSidebar({
   );
 }
 
-export function StationShell({ path, children, renderLink, hiddenDocks }: StationShellProps) {
+export function StationShell({ path, children, renderLink }: StationShellProps) {
   return (
     <div data-station-shell="">
-      <StationSidebar
-        {...(renderLink ? { renderLink } : {})}
-        {...(hiddenDocks ? { hiddenDocks } : {})}
-      />
+      <StationSidebar {...(renderLink ? { renderLink } : {})} />
       <main>
         <DockRoute path={path} notFound={children ?? null} />
       </main>

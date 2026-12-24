@@ -10,6 +10,7 @@ import {
   dockRequests,
   docks,
 } from '@clinic-os/db/schema';
+import { featureRefusal } from '@clinic-os/schemas';
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -184,6 +185,8 @@ export function registerRequestsRoutes(r: AdminRouter, deps: AdminDeps): void {
         // The database lets Support lock and change open requests only.
         const [reqRow] = await tx.select().from(dockRequests).where(ofRequest).for('update');
         if (!reqRow) return { error: 'already_answered' as const };
+        const refused = input.decision === 'decline' ? null : featureRefusal(reqRow.dock_id);
+        if (refused) return { error: 'refused' as const, refused };
         // A price is written once: an answered request cannot be approved as paid again.
         if (paid && reqRow.status !== 'open') return { error: 'already_answered' as const };
         const priced =
@@ -262,6 +265,9 @@ export function registerRequestsRoutes(r: AdminRouter, deps: AdminDeps): void {
       if (resolved.error !== undefined) {
         if (resolved.error === 'already_answered') {
           return fail(c, 409, 'ALREADY_ANSWERED', 'This request was already answered');
+        }
+        if (resolved.error === 'refused') {
+          return fail(c, 409, resolved.refused.code, resolved.refused.message);
         }
         const [code, message] = DEAL_PROBLEMS[resolved.error];
         return fail(c, 409, code, message);

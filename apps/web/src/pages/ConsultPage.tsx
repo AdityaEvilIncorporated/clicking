@@ -1,6 +1,6 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
+import { OfflineMessage } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
 import { NotYourPage } from '../components/NotYourPage';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
 import { ConsultWorkspace } from '../components/consult/ConsultWorkspace';
@@ -97,15 +97,8 @@ function Consultation({
   ) : null;
 
   const content = (
-    <ClinicChrome
-      look="soma"
-      active="consult"
-      offline={offline}
-      onNavigate={navigate}
-      {...(workspace
-        ? { clinicName: workspace.clinic.name, subtitle: workspace.clinic.doctor_name }
-        : {})}
-    >
+    <>
+      <OfflineMessage offline={offline} />
       {load.state === 'loading' && (
         <ConsultLoading queueButton={queueButton} queuePanel={queuePanel} />
       )}
@@ -141,7 +134,7 @@ function Consultation({
           queuePanel={queuePanel}
         />
       )}
-    </ClinicChrome>
+    </>
   );
 
   if (enabledDocks !== undefined || !preloaded) {

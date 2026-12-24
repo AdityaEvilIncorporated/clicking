@@ -53,13 +53,13 @@ describe('vitals-panel ui', () => {
       </DockProvider>,
     );
     expect(out).toContain('data-dock-page="vitals-panel"');
-    expect(out).toContain('Vitals Panel');
+    expect(out).toContain('>Vitals</h1>');
     expect(out).not.toContain('slot:');
     expect(out).not.toContain('fonts.googleapis.com');
     expect(out).not.toContain('material-symbols-outlined');
   });
 
-  it('renders longitudinal vitals table and inline SVG sparklines on the page', async () => {
+  it('lists the readings on the page, with a line once there are two to compare', async () => {
     const out = await renderNode(
       <VitalsPanelPage
         initialPatients={[
@@ -71,11 +71,23 @@ describe('vitals-panel ui', () => {
         skipInitialFetch
       />,
     );
-    expect(out).toContain('Longitudinal Vitals (1)');
+    expect(out).toContain('Readings (1)');
     expect(out).toContain('120/80');
     expect(out).toContain('18.5 kg');
     expect(out).toContain('BMI 15.9');
-    expect(out).toContain('<polyline');
+    expect(out).not.toContain('<polyline');
+
+    const twice = await renderNode(
+      <PatientProfileTabSlot
+        patientId={PATIENT}
+        initialEntries={sampleEntries.flatMap((e) => [
+          e,
+          { ...e, id: '00000000-0000-4000-8000-00000000e002', weight_kg: 17.9 },
+        ])}
+        skipInitialFetch
+      />,
+    );
+    expect(twice).toContain('<polyline');
   });
 
   it('fills patient.profile.tab, reception.side-panel, and consult.actions slots when enabled and renders nothing when disabled', async () => {
@@ -88,8 +100,7 @@ describe('vitals-panel ui', () => {
       </DockProvider>,
     );
     expect(enabledTab).toContain('data-vitals-patient-tab-slot');
-    expect(enabledTab).toContain('Longitudinal Vitals');
-    expect(enabledTab).toContain('<polyline');
+    expect(enabledTab).toContain('Vitals over time');
     expect(enabledTab).not.toContain('slot:');
 
     const enabledReception = await renderNode(
@@ -101,7 +112,8 @@ describe('vitals-panel ui', () => {
       </DockProvider>,
     );
     expect(enabledReception).toContain('data-vitals-reception-slot');
-    expect(enabledReception).toContain('Front-Desk Vitals Triage');
+    expect(enabledReception).toContain('Save vitals');
+    expect(enabledReception).not.toContain('Triage');
     expect(enabledReception).not.toContain('slot:');
 
     const enabledConsult = await renderNode(
@@ -161,9 +173,13 @@ describe('vitals-panel ui', () => {
     );
     expect(tabHtml).toContain('120/80');
 
-    const recHtml = await renderNode(
-      <ReceptionSidePanelSlot patientId={PATIENT} skipInitialFetch />,
+    // Only for one waiting person's row: without a visit there is nothing to fill in.
+    const row = await renderNode(
+      <ReceptionSidePanelSlot patientId={PATIENT} encounterId={ENCOUNTER} skipInitialFetch />,
     );
-    expect(recHtml).toContain('Save Triage Vitals');
+    expect(row).toContain('Save vitals');
+    expect(await renderNode(<ReceptionSidePanelSlot patientId={PATIENT} skipInitialFetch />)).toBe(
+      '',
+    );
   });
 });
