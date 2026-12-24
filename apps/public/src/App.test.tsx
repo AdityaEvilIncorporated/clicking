@@ -1,3 +1,4 @@
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
@@ -184,7 +185,8 @@ describe('public App C4 QR self check-in (T-043)', () => {
     );
     expect(html).toContain('Arogya Care · Check-In');
     expect(html).toContain('Quick Self Check-In');
-    expect(html).toContain('I consent to digital prescription');
+    expect(html).toContain(CONSENT_NOTICES.en.whatsapp_rx);
+    expect(html).toContain(CONSENT_NOTICES.en.ambient_recording);
     expect(html).not.toContain('त्वरित सेल्फ चेक-इन');
   });
 

@@ -9,7 +9,12 @@ import {
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
-import { AskedConsentSchema, type AskedConsent, type ConsentAnswer } from '@clinic-os/schemas';
+import {
+  AskedConsentSchema,
+  CONSENT_NOTICE_VERSION,
+  type AskedConsent,
+  type ConsentAnswer,
+} from '@clinic-os/schemas';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
@@ -37,6 +42,7 @@ interface SubmissionRow {
   consent_whatsapp: boolean;
   consent_ambient: boolean;
   language: 'en' | 'hi';
+  notice_version: string;
   token_number: number;
   queue_token_number: number | null;
   patient_id: string | null;
@@ -81,6 +87,10 @@ const latestAnswer = (purpose: AskedConsent) => sql`(
    WHERE k.clinic_id = p.clinic_id AND k.patient_id = p.id AND k.purpose = ${purpose}
    ORDER BY k.recorded_at DESC, k.granted ASC
    LIMIT 1)`;
+
+/** A box ticked next to an older notice is not an answer to the one in use (T-138). */
+const isCurrentNotice = (row: { notice_version: string }) =>
+  row.notice_version === CONSENT_NOTICE_VERSION;
 
 /** Escapes LIKE wildcards so a search for "%" doesn't list every patient. */
 function likePattern(q: string): string {
@@ -133,6 +143,7 @@ export const api = defineDockApi(manifest, (r) => {
                s.consent_whatsapp,
                s.consent_ambient,
                s.language,
+               s.notice_version,
                s.token_number,
                e.token_number AS queue_token_number,
                s.patient_id,
@@ -161,8 +172,8 @@ export const api = defineDockApi(manifest, (r) => {
         sex: row.sex,
         maskedPhone: maskPhoneLast4(row.phone),
         symptomChip: row.symptom_chip,
-        requestedWhatsapp: row.consent_whatsapp,
-        requestedAmbient: row.consent_ambient,
+        requestedWhatsapp: row.consent_whatsapp && isCurrentNotice(row),
+        requestedAmbient: row.consent_ambient && isCurrentNotice(row),
         language: row.language,
         checkinNumber: formatQueueToken(CHECKIN_NUMBER_PREFIX, row.token_number),
         queueToken:
@@ -243,8 +254,8 @@ export const api = defineDockApi(manifest, (r) => {
       if (!pending) return { error: 'not_found' as const };
       if (pending.status !== 'unverified') return { error: 'already_handled' as const };
       if (
-        (input.consents.whatsapp_rx && !pending.consent_whatsapp) ||
-        (input.consents.ambient_recording && !pending.consent_ambient)
+        (input.consents.whatsapp_rx && !(pending.consent_whatsapp && isCurrentNotice(pending))) ||
+        (input.consents.ambient_recording && !(pending.consent_ambient && isCurrentNotice(pending)))
       ) {
         return { error: 'consent_not_requested' as const };
       }

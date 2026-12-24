@@ -1,6 +1,6 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk';
 import { createDockRouter, type ClinicTxRunner } from '@clinic-os/dock-sdk/server';
-import type { Role } from '@clinic-os/schemas';
+import { CONSENT_NOTICE_VERSION, type Role } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { api } from '../api';
@@ -68,6 +68,7 @@ describe('qr-checkin dock api & helpers', () => {
           consent_whatsapp: true,
           consent_ambient: false,
           language: 'en',
+          notice_version: CONSENT_NOTICE_VERSION,
           token_number: 18,
           queue_token_number: null,
           patient_id: null,

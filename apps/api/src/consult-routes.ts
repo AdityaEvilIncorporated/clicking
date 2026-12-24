@@ -49,6 +49,7 @@ import {
   type RxDraft,
   type RxSafetyOverride,
   type Sex,
+  consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
 import { getScribeMode } from '@clinic-os/scribe/db';
@@ -639,7 +640,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .limit(1);
 
         const [latestConsent] = await tx
-          .select({ granted: consents.granted })
+          .select({ granted: consents.granted, notice_version: consents.notice_version })
           .from(consents)
           .where(
             and(
@@ -648,7 +649,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               eq(consents.purpose, 'ambient_recording'),
             ),
           )
-          .orderBy(desc(consents.recorded_at))
+          .orderBy(desc(consents.recorded_at), consents.granted)
           .limit(1);
 
         const historyRows = await tx
@@ -751,7 +752,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
-          ambient_consent_granted: latestConsent?.granted ?? false,
+          ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
           scribe_test_only: controlInfo.scribeMode.testOnly,
           history: historyRows.map((h) => ({

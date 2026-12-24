@@ -10,7 +10,7 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
-import { createApp } from './index';
+import { createApp, type CreateAppOptions } from './index';
 import { hashShareToken } from './rx-share-routes';
 
 /*
@@ -25,7 +25,7 @@ const inbox = new TestOtpInbox();
 const storage = createMemoryStorage();
 const ORIGIN = 'http://localhost:5173';
 const PUBLIC_SITE = 'https://public.clinicos.test';
-const app = createApp({
+const config: CreateAppOptions = {
   databases: {
     controlUrl: CONTROL_APP_URL,
     defaultPatientUrl: PATIENT_APP_URL,
@@ -40,8 +40,8 @@ const app = createApp({
     AUTH_OTP_PROVIDER: 'test',
   },
   testInbox: inbox,
-  storage,
-});
+};
+const app = createApp({ ...config, storage });
 
 let w: World;
 
@@ -49,6 +49,7 @@ const SAMPLE_PDF_BYTES = new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<<>>\nendo
 const SAMPLE_PDF_B64 = Buffer.from(SAMPLE_PDF_BYTES).toString('base64');
 
 class Browser {
+  constructor(private server = app) {}
   private jar = new Map<string, string>();
   async call(
     path: string,
@@ -63,7 +64,7 @@ class Browser {
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     if (cookie) headers.cookie = cookie;
-    const res = await app.request(
+    const res = await this.server.request(
       path,
       {
         method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
@@ -90,7 +91,7 @@ class Browser {
     const headers: Record<string, string> = { origin: ORIGIN, ...init.headers };
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     if (cookie) headers.cookie = cookie;
-    return app.request(path, {
+    return this.server.request(path, {
       method: init.method ?? 'GET',
       headers,
     });
@@ -363,5 +364,45 @@ describe('the PDF stored at approval (T-134)', () => {
     const refused = await doctor.call(`/api/rx/${rxId}/share`, { body: {}, env: {} });
     expect([refused.status, refused.body.code]).toEqual([503, 'PUBLIC_SITE_NOT_SET']);
     expect(await links()).toBe(linksBefore);
+  });
+
+  it("opens from the patient's link when files are kept in the database", async () => {
+    const world = await buildWorld(s);
+    const rxId = world.a.approvedPrescriptionId;
+    const inDb = createApp(config);
+    const doctor = new Browser(inDb);
+    await doctor.signIn(`doctor-${world.a.doctorId}@example.test`);
+    expect(
+      (await doctor.call(`/api/rx/${rxId}/pdf`, { body: { pdfBase64: SAMPLE_PDF_B64 } })).status,
+    ).toBe(201);
+    const shared = await doctor.call(`/api/rx/${rxId}/share`, { body: { pin: '4321' } });
+    expect(shared.status).toBe(201);
+    const token = shared.body.token as string;
+    const hash = await hashShareToken(token);
+    const open = (pin: string) =>
+      inDb.request(`/api/public/rx/${token}/pdf`, { headers: { 'x-rx-pin': pin } });
+
+    const good = await open('4321');
+    expect(good.status).toBe(200);
+    expect(new Uint8Array(await good.arrayBuffer())).toEqual(SAMPLE_PDF_BYTES);
+    expect((await open('0000')).status).toBe(401);
+
+    // The database itself gives nothing for an unknown, locked or expired link.
+    const read = async (tokenHash: string) =>
+      (await s.patientApp`SELECT key FROM app.read_shared_rx_pdf(${tokenHash})`).map((r) => r.key);
+    const [link] = await s.patient`
+      SELECT pdf_storage_key FROM rx_share_tokens WHERE token_hash = ${hash}`;
+    expect(await read(hash)).toEqual([link?.pdf_storage_key]);
+    expect(await read('0'.repeat(64))).toEqual([]);
+    expect(await s.patientApp`SELECT key FROM storage_objects`).toEqual([]);
+
+    await s.patient`UPDATE rx_share_tokens SET locked_until = now() + interval '5 minutes'
+                     WHERE token_hash = ${hash}`;
+    expect(await read(hash)).toEqual([]);
+    await s.patient`UPDATE rx_share_tokens
+                       SET locked_until = NULL, expires_at = now() - interval '1 minute'
+                     WHERE token_hash = ${hash}`;
+    expect(await read(hash)).toEqual([]);
+    expect((await open('4321')).status).toBe(410);
   });
 });

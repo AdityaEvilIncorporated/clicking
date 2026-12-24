@@ -1,4 +1,5 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk/server';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { createMemoryStorage } from '@clinic-os/station/storage';
 import { describe, expect, it } from 'vitest';
 import {
@@ -115,11 +116,30 @@ describe('public QR self-check-in API routes (T-043, T-081)', () => {
         consentWhatsapp: true,
         consentAmbient: false,
         language: 'en',
+        noticeVersion: null,
       },
     ]);
     expect(published).toEqual([
       { clinicId: CLINIC_A, type: 'queue.updated', payload: { source: 'qr_checkin' } },
     ]);
+  });
+
+  it.each([
+    ['the notice in use', CONSENT_NOTICE_VERSION, CONSENT_NOTICE_VERSION],
+    ['an older notice', '2026-12-v1', '2026-12-v1'],
+    ['an empty version', '', null],
+    ['no version', undefined, null],
+  ])('checks the visitor in and passes on %s (T-138)', async (_, noticeVersion, passed) => {
+    const stored: PublicSubmitInput[] = [];
+    const app = makeApp({
+      submitCheckin: async (input) => {
+        stored.push(input);
+        return { token_number: 7, waiting_ahead: 2 };
+      },
+    });
+    const res = await app.request(`${base}/submit`, post({ ...visitor, noticeVersion }));
+    expect(res.status).toBe(201);
+    expect(stored.map((i) => i.noticeVersion)).toEqual([passed]);
   });
 
   it('has no phone lookup route', async () => {
