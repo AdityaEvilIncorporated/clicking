@@ -116,7 +116,8 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - A clinic's owner can save its GSTIN, UPI ID, fee, token letters and other feature settings (T-072). Consent settings are locked. Names on the TV stay off unless an owner accepts a warning. Deploy control 0019 and patient 0021 before the new API, and save no settings in between.
 - Each owner has their own registration details, so a clinic with two owners can approve (T-114). Clinics where two people had saved the old shared profile must enter theirs again.
 - Templates can be edited, copied and retired; payments and dues for each clinic follow from its deal (T-073, control 0017 before the new API). Periods are paid in advance, as in section 6 of the terms draft. Check an existing clinic's start date before trusting "overdue".
-- GitHub's test minutes for this month ran out on 2026-12-24 (L-088). Until they return, HQ runs the full set in its container before a merge and says so in the pull request. The preview deploy is started by hand.
+- GitHub's checks run again since 2026-12-24 12:29 IST, and `dev` at `7ae4ea6` passed all of them. They run once per finished pull request (L-088). The preview deploy is started by hand.
+- The scheduled "Keepalive" and database backup runs fail. Keepalive's `CONTROL_DATABASE_URL` or `DEFAULT_PATIENT_DATABASE_URL` secret has a stray quote before `require`. They point at the old hosting, which holds no real data; T-064 replaces them.
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).

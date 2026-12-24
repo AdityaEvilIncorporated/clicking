@@ -2,25 +2,28 @@
 
 Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and model for each task: `PLAN.md`.
 
-## In progress
-- T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
+The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
-## Ready (everything they need is merged, no shared files), in this order
-- T-105 with T-074: New look, admin; clinics and their owners
+## In progress
+- T-122: The AI scribe works from end to end
+- T-053: WhatsApp for clinics
+- T-056, then T-074 and T-105: Feature switches for each clinic; clinics and their owners; new look, admin
 - T-120: Cash and UPI together at check-in, allergies kept whole
-- T-117: Less work per call, so a busy hour stays fast on the server
+
+## Waiting for a free place, in this order
+- T-117: Less work per call (work pushed, paused)
+- T-093: Consent and withdrawal screens (after T-120)
+- T-113: Autopay for each clinic (after T-105)
 
 ## Review
 - (none)
 
-## Blocked (not opened until what they need is merged)
-- T-113 autopay: T-105 (same payments page)
-- T-093 consent screens: T-120
+## Blocked (not opened until what they need is there)
+- T-063: the owner's steps in its report, then the run on the real server. T-121, T-064 with T-084, and T-059 follow it
+- T-095 (real recordings with Google): T-122, T-093, the lawyer
 - T-116: T-105, T-120, T-093. T-058: runs alone after T-116
-- T-121 (use the API on the server): T-063's run on the real server, and the owner's yes
-- T-064, T-084, T-059: T-063
-- Publishing the legal pages: the lawyer
 - T-098: T-063 and the new screens
+- Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
 - T-068: Clean repo, format check, new plan

@@ -165,3 +165,4 @@
 2026-12-24 11:44 IST | CC | T-072, T-114 | feature settings saved per clinic; each owner's own registration, patient 0021, control 0019; reviewed and merged by HQ
 2026-12-24 11:44 IST | CC | T-100 | front desk and QR check-in in the new look, speed measured on the built app; reviewed and merged by HQ
 2026-12-24 11:44 IST | CC | T-073 | templates, paid add-on price, payments ledger and dues, control 0017; reviewed and merged by HQ
+2026-12-24 15:14 IST | HQ | T-122, T-053, T-056 | owner's new order: scribe, WhatsApp, feature switches first; task files and migration numbers written; GitHub checks work again
