@@ -100,6 +100,14 @@ test('desk vitals reach the doctor, and the approved PDF reaches the desk and th
   await expect(desk.getByTestId('waiting-queue-list')).toContainText(name);
   await shot(desk, '2-desk-token');
 
+  // The desk adds one more from the patient's row in the queue.
+  await desk.getByRole('button', { name: `More: ${name}` }).click();
+  const waiting = desk.getByTestId('waiting-queue-list');
+  await waiting.getByRole('button', { name: 'Add vitals' }).click();
+  await waiting.getByLabel('Temp °F').fill('99.4');
+  await waiting.getByRole('button', { name: 'Save vitals' }).click();
+  await expect(desk.getByText(`Vitals saved for ${name}.`)).toBeVisible();
+
   // 2. The doctor sees the desk's vitals and corrects one.
   await doctor.goto('/consult');
   await doctor
@@ -109,12 +117,12 @@ test('desk vitals reach the doctor, and the approved PDF reaches the desk and th
   await doctor.getByLabel('Consultation queue').getByText(name).click();
   await expect(doctor.getByRole('heading', { name: new RegExp(name) })).toBeVisible();
   const vitals = doctor.getByTitle('Edit vitals');
-  await expect(vitals).toHaveText('BP 142/88 · 61.5kg · 86 bpm');
+  await expect(vitals).toHaveText('BP 142/88 · 99.4°F · 61.5kg · 86 bpm');
   await vitals.click();
   await expect(doctor.getByLabel('BP', { exact: true })).toHaveValue('142/88');
   await doctor.getByLabel('Pulse (bpm)').fill('80');
   await doctor.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(vitals).toHaveText('BP 142/88 · 61.5kg · 80 bpm');
+  await expect(vitals).toHaveText('BP 142/88 · 99.4°F · 61.5kg · 80 bpm');
   await shot(doctor, '3-doctor-vitals');
 
   // 3. Approving stores the PDF by itself. The doctor doesn't press Print.

@@ -138,6 +138,15 @@ describe('billing integer-paise math & helpers', () => {
     expect(
       buildUpiUri({ vpa: 'invalid', payeeName: 'X', amountPaise: 1000, transactionNote: 'Test' }),
     ).toBeNull();
+    // A clinic without a name: no name in the request, and never the name of the product.
+    const nameless = buildUpiUri({
+      vpa: 'arogyacare@upi',
+      payeeName: ' ',
+      amountPaise: 59_000,
+      transactionNote: 'Invoice INV-20261221-0001',
+    });
+    expect(nameless).toContain('pa=arogyacare%40upi');
+    expect(nameless).not.toMatch(/pn=|Clinic\+OS/);
     expect(csvCell('=SUM(A1:A2)')).toBe(`"'=SUM(A1:A2)"`);
   });
 

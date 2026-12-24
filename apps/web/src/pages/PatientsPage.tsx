@@ -5,6 +5,7 @@ import {
   FilledButton,
   Field,
   MessageLine,
+  OfflineMessage,
   PAGE_ROWS,
   SelectField,
   Skeleton,
@@ -15,11 +16,9 @@ import {
   useShowMore,
 } from '@clinic-os/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
 import { PatientConsents } from '../components/PatientConsents';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
-import { fetchClinicBootstrap } from '../lib/auth-client';
 import {
   addPatientAllergy,
   addPatientToQueue,
@@ -43,7 +42,6 @@ export interface PatientsPageProps {
   liveDocks?: readonly string[] | null;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialData?: {
-    clinicName?: string;
     patients: PatientSummary[];
     detail?: PatientDetailDto | null;
   };
@@ -357,7 +355,6 @@ export function PatientsPage({
   liveDocks,
   initialData,
 }: PatientsPageProps) {
-  const [clinicName, setClinicName] = useState(initialData?.clinicName ?? 'Clinic OS');
   const [patientsList, setPatientsList] = useState<PatientSummary[]>(initialData?.patients ?? []);
   const [activeId, setActiveId] = useState<string | null>(
     selectedPatientId ?? initialData?.detail?.patient.id ?? initialData?.patients[0]?.id ?? null,
@@ -442,13 +439,11 @@ export function PatientsPage({
       setLoadingList(true);
       setListError(null);
       try {
-        const [boot, page, docks] = await Promise.all([
-          fetchClinicBootstrap().catch(() => null),
+        const [page, docks] = await Promise.all([
           fetchPatientPage(),
           enabledDocks ? Promise.resolve([...enabledDocks]) : fetchEnabledDocks(),
         ]);
         if (cancelled) return;
-        if (boot?.clinic?.name) setClinicName(boot.clinic.name);
         setPatientsList(page.patients);
         setFrontDesk(page.front_desk);
         setCursor(page.next_cursor);
@@ -657,13 +652,8 @@ export function PatientsPage({
   const reprintRx = detail?.prescriptions.find((rx) => rx.id === reprintRxId) ?? null;
 
   return (
-    <ClinicChrome
-      look="soma"
-      active="patients"
-      clinicName={clinicName}
-      offline={isOffline}
-      {...(onNavigate ? { onNavigate } : {})}
-    >
+    <>
+      <OfflineMessage offline={isOffline} />
       <DockProvider docks={webDocks} enabled={activeDocks}>
         <div className="flex flex-1 flex-col items-stretch lg:flex-row">
           <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6 print:hidden">
@@ -838,7 +828,7 @@ export function PatientsPage({
                 <Tabs
                   label="Patient record"
                   // Five names can be wider than this panel: none may be cut off.
-                  className="[&>[role=tablist]]:flex-wrap"
+                  className="[&_[role=tablist]]:flex-wrap"
                   value={tab}
                   onChange={(next) => {
                     setTab(next);
@@ -1000,6 +990,6 @@ export function PatientsPage({
           <MessageLine lead={toastMsg} />
         </div>
       ) : null}
-    </ClinicChrome>
+    </>
   );
 }

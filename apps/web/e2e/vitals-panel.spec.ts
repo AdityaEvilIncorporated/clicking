@@ -114,7 +114,12 @@ const queueItem = (ws: typeof workspace | typeof workspaceB) => ({
 /** Mocks the API with synthetic data; returns the vitals writes the page made. */
 async function mockApi(
   page: Page,
-  opts: { failDetailFor?: string; holdWrites?: Promise<void>; holdSafety?: Promise<void> } = {},
+  opts: {
+    failDetailFor?: string;
+    holdWrites?: Promise<void>;
+    holdSafety?: Promise<void>;
+    waiting?: unknown[];
+  } = {},
 ) {
   const calls = {
     entries: [] as Record<string, unknown>[],
@@ -189,7 +194,7 @@ async function mockApi(
           },
           doctors: [{ id: CLINIC, name: 'Dr. Test' }],
           in_cabin: [],
-          waiting: [],
+          waiting: opts.waiting ?? [],
           print_tray: [],
           stats: { total_waiting: 0, in_cabin_count: 0, avg_wait_minutes: 0 },
         });
@@ -253,27 +258,86 @@ test('vitals stay with the open chart when the next chart fails to load', async 
 
   await expect(slot).toContainText('18 kg');
   await expect(slot).not.toContainText('30 kg');
-  await slot.getByRole('button', { name: 'Add Vitals' }).click();
+  await slot.getByRole('button', { name: 'Add vitals' }).click();
   await slot.getByLabel(/weight/i).fill('19');
-  await slot.getByRole('button', { name: 'Save Vitals' }).click();
+  await slot.getByRole('button', { name: 'Save vitals' }).click();
   await expect.poll(() => calls.entries.length).toBe(1);
   expect(calls.entries[0]?.patient_id).toBe(A);
 });
 
-test('front desk can record vitals after choosing a patient', async ({ page }) => {
-  const calls = await mockApi(page);
-  await page.goto('/reception-queue?docks=reception-queue,vitals-panel');
-  const slot = page.locator('[data-vitals-reception-slot]');
-  await expect(slot).toBeVisible();
-  await expect(page.locator('form form')).toHaveCount(0);
-  // No patient is chosen for the user.
-  await expect(slot.getByRole('button', { name: 'Save Triage Vitals' })).toHaveCount(0);
+const inQueue = (patient_id: string, encounter_id: string, token: number, name: string) => ({
+  id: encounter_id,
+  encounter_id,
+  patient_id,
+  doctor_id: null,
+  token_number: token,
+  token_label: `A-0${token}`,
+  queue_position: token,
+  status: 'waiting',
+  wait_minutes: 4,
+  patient_name: name,
+  patient_age: 5,
+  patient_sex: 'male',
+  patient_phone: '+919000000001',
+  allergies: [],
+  fee_status: 'due',
+  fee_amount_paise: 50000,
+  consent_ambient: false,
+  consent_whatsapp: false,
+  consent_language: 'en',
+});
 
-  await slot.getByLabel('Triage patient').selectOption(B);
-  await slot.getByLabel(/weight/i).fill('31');
-  await slot.getByRole('button', { name: 'Save Triage Vitals' }).click();
+test('reception adds vitals from the row of someone waiting, by keyboard', async ({ page }) => {
+  const calls = await mockApi(page, {
+    waiting: [inQueue(A, ENCOUNTER, 1, 'Test Asha'), inQueue(B, ENCOUNTER_B, 2, 'Test Bala')],
+  });
+  await page.goto('/reception-queue');
+  await expect(page.getByText('Test Bala')).toBeVisible();
+  await expect(page.getByText(/triage/i)).toHaveCount(0);
+  await expect(page.locator('[data-vitals-reception-slot]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'More: Test Bala' }).press('Enter');
+  const list = page.getByTestId('waiting-queue-list');
+  await list.getByRole('button', { name: 'Add vitals' }).press('Enter');
+  await expect(page.locator('form form')).toHaveCount(0);
+  const vitals = page.locator('[data-vitals-reception-slot]');
+  await vitals.getByLabel('BP').focus();
+  await page.keyboard.type('12080');
+  await page.keyboard.press('Enter');
+  await expect(vitals.getByLabel('BP')).toHaveAccessibleDescription(/120\/80/);
+  await expect(vitals.getByLabel('BP')).toHaveValue('12080');
+  await vitals.getByLabel('BP').fill('120/80');
+  await vitals.getByLabel('Weight kg').fill('31');
+  await page.keyboard.press('Enter');
   await expect.poll(() => calls.entries.length).toBe(1);
-  expect(calls.entries[0]).toMatchObject({ patient_id: B, weight_kg: 31 });
+  expect(calls.entries[0]).toMatchObject({
+    patient_id: B,
+    encounter_id: ENCOUNTER_B,
+    bp_sys: 120,
+    bp_dia: 80,
+    weight_kg: 31,
+  });
+  await expect(vitals).toHaveCount(0);
+});
+
+test('the vitals fields fit in the chart', async ({ page }) => {
+  await mockApi(page);
+  for (const width of [1440, 1280, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/patients/${A}`);
+    const slot = page.locator('[data-vitals-patient-tab-slot]');
+    await slot.getByRole('button', { name: 'Add vitals' }).click();
+    const room = await slot.boundingBox();
+    for (const field of await slot.getByRole('textbox').all()) {
+      const box = await field.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(
+        (room?.x ?? 0) + (room?.width ?? 0) + 1,
+      );
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  }
 });
 
 for (const [via, held] of [

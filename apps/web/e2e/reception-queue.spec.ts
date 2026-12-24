@@ -466,7 +466,7 @@ test.describe('Front desk check-in form', () => {
     await pick(page);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Test Sunita Rao');
     await expect(page.getByLabel('Allergies')).toHaveValue('Penicillin');
-    const recording = page.getByRole('radiogroup', { name: /Voice scribe consent/ });
+    const recording = page.getByRole('group', { name: /Voice scribe consent/ });
     await recording.getByRole('radio', { name: 'Says no' }).click();
     await page.getByLabel('Phone or name').fill('9000000032');
     for (const label of ['Name', 'Age, sex', 'Allergies']) {
@@ -490,11 +490,11 @@ test.describe('Front desk check-in form', () => {
     await pick(page);
     await page.getByRole('radio', { name: 'हिन्दी' }).click();
     await expect(page.getByText('को सहमति दी')).toBeVisible();
-    const recording = page.getByRole('radiogroup', { name: /आवाज़ रिकॉर्डिंग सहमति/ });
+    const recording = page.getByRole('group', { name: /आवाज़ रिकॉर्डिंग सहमति/ });
     await recording.getByRole('radio', { name: 'सहमत हैं' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(recording.getByRole('radio', { name: 'मना करते हैं' })).toBeChecked();
-    const whatsapp = page.getByRole('radiogroup', { name: /WhatsApp पर भेजें/ });
+    const whatsapp = page.getByRole('group', { name: /WhatsApp पर भेजें/ });
     await whatsapp.getByRole('radio', { name: 'सहमत हैं' }).click();
     await page.getByRole('button', { name: 'चुनाव हटाएँ' }).last().click();
     await expect(whatsapp.getByRole('radio', { checked: true })).toHaveCount(0);

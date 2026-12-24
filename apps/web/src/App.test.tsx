@@ -70,10 +70,8 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(html).toContain('Test Clinic Alpha');
     expect(html).toContain('No patients waiting');
     expect(html).toContain('Sign out');
-    expect(html).toContain('Consultation');
   });
 
   it('renders /patients and /patients/:id longitudinal chart matching Stitch a4', () => {
@@ -82,7 +80,6 @@ describe('web App', () => {
       <PatientsPage
         selectedPatientId={patientId}
         initialData={{
-          clinicName: 'Test Clinic Alpha',
           patients: [
             {
               id: patientId,
@@ -511,7 +508,6 @@ describe('web App', () => {
       </DockProvider>,
     );
 
-    expect(blockedHtml).toContain('Test Clinic Alpha');
     expect(blockedHtml).toContain('Queue (1)');
     expect(blockedHtml).toContain('Test Patient Consult · 48M');
     expect(blockedHtml).toContain('Allergy: Penicillin');
@@ -623,7 +619,6 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(overviewHtml).toContain('Test Clinic Alpha');
     expect(overviewHtml).toContain('Last 7 days');
     expect(overviewHtml).toContain('Nightly summary on WhatsApp at 9');
     expect(overviewHtml).toContain('Patients each day');
@@ -731,7 +726,6 @@ describe('web App', () => {
       />,
     );
     expect(docksHtml).toContain('Features and plan');
-    expect(docksHtml).toContain('Test Clinic Alpha');
     expect(docksHtml).toContain('Growth Clinic, ₹1,999.50 a month');
     expect(docksHtml).not.toContain('GST');
     expect(docksHtml).toContain('AI Scribe');
@@ -745,7 +739,7 @@ describe('web App', () => {
     expect(docksHtml).not.toContain('slot:');
 
     // Router checks for /overview, /docks, and /templates alias
-    expect(renderToString(<App initialPath="/overview" />)).toContain('Features and plan');
+    expect(renderToString(<App initialPath="/overview" />)).toContain('Last 7 days');
     expect(renderToString(<App initialPath="/docks" />)).toContain('Features and plan');
     const templatesRoute = renderToString(<App initialPath="/templates" enabledDocks={[]} />);
     expect(templatesRoute).toContain('Templates and formulary is not active');
@@ -770,12 +764,10 @@ describe('switched-off features on the front desk (T-056)', () => {
   const render = (enabledDocks: string[]) =>
     renderToString(<ReceptionPage initialState={{ ...state }} enabledDocks={enabledDocks} />);
 
-  it('offers the queue and appointments only when they are on', () => {
+  it('offers the queue only when it is on', () => {
     const on = render(['reception-queue', 'appointments']);
     expect(on).toContain('Open the front desk');
-    expect(on).toContain('href="/appointments"');
     const off = render([]);
     expect(off).not.toContain('Open the front desk');
-    expect(off).not.toContain('href="/appointments"');
   });
 });
