@@ -524,6 +524,8 @@ export const providerConfigs = pgTable('provider_configs', {
 export const systemSettings = pgTable('system_settings', {
   id: integer('id').primaryKey().default(1),
   data_mode: text('data_mode', { enum: SYSTEM_DATA_MODES }).notNull().default('synthetic'),
+  /** Set only by the migration login (control 0024): this database holds test data for good. */
+  test_system: boolean('test_system').notNull().default(false),
   real_mode_confirmed_at: tz('real_mode_confirmed_at'),
   real_mode_confirmed_by: uuid('real_mode_confirmed_by').references(() => users.id),
   version: integer('version').notNull().default(1),

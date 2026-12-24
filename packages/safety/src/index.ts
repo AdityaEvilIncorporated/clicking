@@ -19,4 +19,5 @@ export {
 } from './checks';
 export { parseUnitsPerAdmin, resolveDosing, withDosing } from './dosing';
 export { adminsPerDay, isSosFrequency, sosAdminsPerDay } from './frequency';
+export { SAME_SUBSTANCE_NAMES, withOneName } from './names';
 export type * from './types';

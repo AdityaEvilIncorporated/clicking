@@ -13,9 +13,10 @@ PATIENT_OWNER_DATABASE_URL=... pnpm --filter @clinic-os/drug-import run import \
   --cdci /path/to/unzipped/folder --release 2026-12-15 [--activate]
 ```
 
-- **CDCI files are licensed: never commit them.** `sample/cdci/` is made up.
-- The file and column names are in `src/cdci-columns.ts` and nowhere else. They are **not confirmed**
-  against a real download. A different heading stops the import and names the heading.
+- **Never commit CDCI files.** `sample/cdci/` is made up. The licence is CC BY 4.0, for use within
+  India, and asks for a credit line: `.collab/reports/T-057-real-list.md`.
+- The file and column names are in `src/cdci-columns.ts` and nowhere else. They match the
+  release of 15 December 2026. A different heading stops the import and names the heading.
 - A line that can't be read safely is listed with the reason and left out. Nothing is guessed.
 - CDCI has no legal schedule, allergy group or highest daily dose. They come only from the sheet a
   registered pharmacist signs (`src/review.ts`). Until then the doctor sees "Not checked for ...".

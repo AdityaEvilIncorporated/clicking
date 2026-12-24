@@ -1,8 +1,7 @@
-Substance Id	Substance Name	Active
-900101	Madeupamol (substance)	1
-900102	Samplicillin (substance)	1
-900103	Examplavulanic acid (substance)	1
-900104	Testoprazole (substance)	1
-900105	Fakesteroid (substance)	1
-900106	Mocktamin B12 (substance)	1
-900107	Oldazine (substance)	0
+Identifier	Substance Name	last_updated_on
+900101	Madeupamol (substance)	2026-01-01	
+900102	Samplicillin (substance)	2026-01-01	
+900103	Examplavulanic acid (substance)	2026-01-01	
+900104	Testoprazole (substance)	2026-01-01	
+900105	Fakesteroid (substance)	2026-01-01	
+900106	Mocktamin B12 (substance)	2026-01-01	

@@ -308,6 +308,28 @@ describe('postProcess (deterministic steps after the model)', () => {
     expect(out.review[1]?.flags).toContain('SAFETY_WARN');
     expect(out.approvable_as_is).toBe(false);
   });
+
+  it('step 4: the day is added up from a dose in mg, in figures or in number words (T-125)', async () => {
+    const codes = async (dose: string, frequency: string, said: string) => {
+      const out = await postProcess({
+        draft: draftOf([
+          row({ brand: 'Glycomet 500', dose, frequency, source_quote: `Glycomet 500 ${said}` }),
+        ]),
+        transcript: `DOCTOR: Glycomet 500 ${said}.`,
+        matcher: MASTER,
+        rules: { max_daily_mg: { metformin: 2000 }, allergy_map: {} },
+        providerId: 'mock',
+      });
+      expect(out.rx.medications[0]?.dose).not.toBeNull();
+      return out.alerts.filter((a) => a.severity === 'block').map((a) => a.code);
+    };
+    // Never 500 tablets of 500 mg.
+    expect(await codes('500 mg', 'BD', '500 mg din mein do baar')).toEqual([]);
+    expect(await codes('500mg', 'BD', '500mg din mein do baar')).toEqual([]);
+    expect(await codes('one tablet', 'BD', 'one tablet din mein do baar')).toEqual([]);
+    expect(await codes('do goli', 'TDS', 'do goli din mein teen baar')).toEqual(['MAX_DAILY_DOSE']);
+    expect(await codes('1500 mg', 'BD', '1500 mg din mein do baar')).toEqual(['MAX_DAILY_DOSE']);
+  });
 });
 
 describe('extractEncounter (end-to-end through the T-019 provider factory)', () => {

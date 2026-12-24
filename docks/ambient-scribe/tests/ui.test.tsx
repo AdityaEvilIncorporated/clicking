@@ -1,6 +1,6 @@
 import { DockProvider, DockRoute, DockSlot } from '@clinic-os/dock-sdk/react';
 import { prerender } from 'react-dom/static';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ui } from '../ui';
 import AmbientScribeSlot from '../ui/AmbientScribeSlot';
 import { draftMedicineCount, FALLBACK_TEXT } from '../ui/AmbientScribeRecorder';
@@ -19,6 +19,8 @@ async function html(enabled: string[]): Promise<string> {
 }
 
 describe('ambient-scribe ui', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
   it('shows the LockedFeatureCard when the clinic lacks the dock', async () => {
     const out = await html([]);
     expect(out).toContain('Ambient scribe is not active');
@@ -58,6 +60,23 @@ describe('ambient-scribe ui', () => {
       </DockProvider>,
     );
     expect(slotDisabled).toBe('');
+  });
+
+  it('says so, with no button, when the browser can not record WebM (T-125)', async () => {
+    const browser = (supported: boolean) => {
+      vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => undefined } });
+      vi.stubGlobal(
+        'MediaRecorder',
+        Object.assign(function MediaRecorder() {}, { isTypeSupported: () => supported }),
+      );
+      return renderNode(<AmbientScribeSlot encounterId="enc-1" />);
+    };
+    const old = await browser(false);
+    expect(old).toContain(FALLBACK_TEXT.unsupported);
+    expect(old).not.toContain('Start Recording');
+    const current = await browser(true);
+    expect(current).toContain('Start Recording');
+    expect(current).not.toContain(FALLBACK_TEXT.unsupported);
   });
 
   it('has a clear message for every way the server can refuse a recording', () => {
