@@ -232,7 +232,7 @@ for db in "$CONTROL_DB" "$PATIENT_DB"; do
   [ "$(echo "SELECT 1 FROM pg_roles WHERE rolname = '$OWNER_ROLE'" | sql)" = 1 ] ||
     echo "CREATE ROLE $OWNER_ROLE NOLOGIN NOSUPERUSER NOBYPASSRLS CREATEROLE NOCREATEDB NOREPLICATION" | sql
   [ "$(echo "SELECT 1 FROM pg_database WHERE datname = '$db'" | sql)" = 1 ] ||
-    echo "CREATE DATABASE $db OWNER $OWNER_ROLE TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'" | sql
+    make_database "$db"
 done
 sql <<EOF
 SET client_min_messages = warning;
@@ -266,7 +266,7 @@ EOF
 
 begin 'Backup every 6 hours'
 id soma-backup >/dev/null 2>&1 || useradd --system --home-dir /var/lib/soma-backup --shell /usr/sbin/nologin soma-backup
-for f in common.sh check.sh cloudflare.sh backup.sh restore-db.sh migration-login.sh api-release.sh api-settings.sh api-watch.sh lib.sh verify-backup.sh; do
+for f in common.sh check.sh cloudflare.sh backup.sh restore-db.sh start-real-db.sh migration-login.sh api-release.sh api-settings.sh api-watch.sh lib.sh verify-backup.sh; do
   src="$here/$f"
   [ -f "$src" ] || src="$here/../backup/$f" # running from a clone of the repo
   put 755 root:root "$SOMA_LIB/$f" < "$src" || true
@@ -274,6 +274,7 @@ done
 ln -sf "$SOMA_LIB/check.sh" /usr/local/sbin/soma-check
 ln -sf "$SOMA_LIB/migration-login.sh" /usr/local/sbin/soma-migration-login
 ln -sf "$SOMA_LIB/restore-db.sh" /usr/local/sbin/soma-restore-db
+ln -sf "$SOMA_LIB/start-real-db.sh" /usr/local/sbin/soma-start-real
 if [ -f "$here/backup-public-key.asc" ]; then
   # Accept it only if it is exactly one public key and holds no private key (D-025).
   (

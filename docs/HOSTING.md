@@ -1,8 +1,10 @@
 # Hosting design: Mumbai database server and Cloudflare
 
-Status: **server created, nothing installed on it yet** (2026-12-24). The setup scripts, the API's Hyperdrive bindings and the load test exist and pass on a local copy (T-063). The tunnel, Workers VPC, Hyperdrive and the real server are still untried. [infra/server/README.md](../infra/server/README.md) has the steps. T-063 must also pass there, with made-up data, before anything real is stored. It replaces the Supabase plan in D-024 only once that test passes.
+Status (2026-12-24): **the API runs on this server, next to the databases.** That is the shape of production ([below](#without-the-5-plan-the-api-on-the-same-server-t-118-2026-12-24)). It has run there with made-up data since 2026-12-24 behind `api.anatomlabs.in`. Real data starts with `infra/server/start-real.sh`, once ([DEPLOY.md](DEPLOY.md)). The first shape, with the API on Cloudflare, is kept as the way back and is described first.
 
-## The shape
+## The way back: the API on Cloudflare
+
+Not in use. Everything here about the server, the network, Postgres, buckets and backups is also true for the shape in use; Hyperdrive and Workers VPC are not needed there.
 
 ```mermaid
 flowchart LR
@@ -73,7 +75,7 @@ Our code sets the user and clinic inside each transaction, which works with Hype
 | Account | Used by | Access | Key |
 |---|---|---|---|
 | `soma-db-vm` | The server, for backups | Create objects in the backups bucket only. It cannot read, change or delete them | None: attached to the server |
-| `soma-files-api` | The API Worker | Read, write and delete objects in the files bucket, and read that bucket's settings | One key, a Worker secret entered by the owner. Cloudflare has no keyless option for this yet that we have tested |
+| `soma-files-api` | The API | Read, write and delete objects in the files bucket, and read that bucket's settings | One key, entered by the owner in the server’s own settings |
 | `soma-backup-check` | GitHub, daily check (`backup-check.yml`) | Read objects in the backups bucket | None: GitHub signs in through workload identity federation, limited to this repository's `main` branch |
 
 - **Files bucket** `soma-518619-files`: soft delete off, versioning off, uniform access, public access prevented. Lifecycle: delete anything under `scribe-audio/` after 1 day, as a last resort behind the five-minute cleanup. The deploy refuses to continue if soft delete or versioning is on.
@@ -123,7 +125,7 @@ Screen delay, 95% of the time, without the distance to Mumbai:
 
 ## Without the $5 plan: the API on the same server (T-118, 2026-12-24)
 
-**Status: measured on a local copy, not decided and not in use.** HQ decides with the owner. The shape above stays until then.
+**Status: in use, and what production runs on.** Measured on a local copy; the 30-minute test on the real server is still to do (`.collab/reports/T-121.md`).
 
 ```mermaid
 flowchart LR
@@ -188,22 +190,33 @@ So the server can carry 12 clinics on average, and short peaks. **A long peak is
 | If someone breaks into the API | They are not on the database server | They are, in a sandbox: no database files, backup rights or owner sign-in |
 | Updates | GitHub does it | The owner runs one command. GitHub has no way in |
 | Keeping it healthy | Cloudflare | We do: Node updates, the watch, disk space |
-| Who notices when it is down | Nobody today | Nobody today, and it matters more. A free outside check of `/api/health` that emails the owner is needed before the first clinic |
+| Who notices when it is down | Nobody | A free outside check that emails the owner (next section) |
+
+### Sign-in limits
+
+The API is one process here, so it counts sign-in tries itself, with the same limits as Upstash gave the Worker. A restart clears the counts; codes still expire and still allow only a few tries each. On Cloudflare many copies run at once, so Upstash stays required there: without it, production refuses every sign-in.
+
+### Who notices when it is down
+
+`/api/health` on the clinic's address only says `{"ok":true}` when the site, the tunnel, the API, both databases and the every-minute clean-up all work. A free outside service asks for it every 5 minutes. The owner sets it up once, after the first release:
+
+1. Make a free account at [uptimerobot.com](https://uptimerobot.com/free-uptime-monitoring/) with the email address you read most. No card is needed.
+2. **New monitor**, type **Keyword**. URL: `https://app.soma.anatomlabs.in/api/health`. Keyword: `"ok":true`. Alert when the keyword **does not exist**. Interval: 5 minutes. Tick your email address under the alert contacts.
+3. Try it: on the server, `sudo systemctl stop soma-api-watch.timer soma-api.socket soma-api`. The email comes within about 10 minutes. Then `sudo systemctl start soma-api.socket soma-api soma-api-watch.timer`, and a second email says that it is up again. Do this before the first patient, never in clinic hours.
+
+The service sees one public address and the word `ok`, nothing else.
 
 ## Limits
 
 | Limit | Why it matters |
 |---|---|
-| Hyperdrive Free: [100,000 queries a day](https://developers.cloudflare.com/hyperdrive/platform/pricing/), then errors | One clinic with 40 visits makes about 111,680 (see above), so Free covers testing, not a working clinic |
-| Workers Free: 10 ms of processing per call | Sign-in and PDF links use cryptography |
+| Only with the API on Cloudflare: Hyperdrive Free: [100,000 queries a day](https://developers.cloudflare.com/hyperdrive/platform/pricing/), then errors | One clinic with 40 visits makes about 111,680 (see above), so Free covers testing, not a working clinic |
+| Only with the API on Cloudflare: Workers Free: 10 ms of processing per call | Sign-in and PDF links use cryptography |
 | Server memory and shared processor | 12 clinics with 40 patients a day, during a backup |
 | Added delay from the tunnel | Target: under 300 ms for a normal screen, 95% of the time |
 
-The query limit is a problem. Workers Paid ([$5 a month](https://developers.cloudflare.com/workers/platform/pricing/), about ₹450) removes it and keeps the total inside the cost limit (D-035). It also lifts the 10 ms processing limit. That is an owner decision, and only needed when the first clinic starts.
+With the API on Cloudflare the query limit is a problem. Workers Paid ([$5 a month](https://developers.cloudflare.com/workers/platform/pricing/), about ₹450) removes it and keeps the total inside the cost limit (D-035). It also lifts the 10 ms processing limit. The API on the server avoids both, so the plan is not needed now.
 
-## Order of work
+## Still to prove on the real server
 
-1. Setup thread: network, server, service accounts, bucket rules, as above. No secrets in chat.
-2. T-063: server setup script in `infra/server/` (Postgres, certificate, `cloudflared`, backup timer), Hyperdrive bindings in the API, then the measurements with made-up data.
-3. The owner runs the script and enters the tunnel token and a short-lived Cloudflare API token where it asks. The files key goes into GitHub's secrets.
-4. T-064: restore a real backup and compare row counts. The scripts are tested on a local copy; the owner's commands are in `.collab/reports/T-064.md`.
+The 30-minute load test and a restore of a real backup. The owner's commands are in `.collab/reports/T-121.md` and `.collab/reports/T-064.md`.

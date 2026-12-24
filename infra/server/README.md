@@ -1,6 +1,6 @@
 # The Mumbai database server
 
-These scripts turn the empty Google server `soma-db` into the database server described in [docs/HOSTING.md](../../docs/HOSTING.md). Made-up data only, until HQ says otherwise.
+These scripts turn the empty Google server `soma-db` into the server described in [docs/HOSTING.md](../../docs/HOSTING.md): Postgres, backups, and the API next to them. How to put a version live is in [docs/DEPLOY.md](../../docs/DEPLOY.md). Made-up data only, until the owner runs `start-real.sh`.
 
 No secret is shown on screen, written to a log or left in a file others can read. Every script can be run again: it changes only what is missing or different.
 
@@ -58,7 +58,7 @@ Then create the tables, with the made-up test clinics:
 infra/server/migrate.sh --seed
 ```
 
-It asks for `CLINIC_DB_ENCRYPTION_KEY` (hidden, the same value as the GitHub secret). Run it again, without `--seed`, whenever a new version changes the tables, **before** that version is deployed: GitHub has no way into this database.
+With the API on the server, it takes `CLINIC_DB_ENCRYPTION_KEY` from there. Otherwise it asks for it (hidden, the same value as the GitHub secret). Run it again, without `--seed`, whenever a new version changes the tables, **before** that version is deployed: GitHub has no way into this database.
 
 ## The first Super Admin
 
@@ -85,9 +85,9 @@ The script stops once a real Super Admin has signed in. Before that it can be ru
 
 Backups run at 00:17, 06:17, 12:17 and 18:17 UTC. The server installs security updates by itself and restarts at 03:00 India time when one needs it. To restore a backup, see [docs/BACKUPS.md](../../docs/BACKUPS.md).
 
-## The API on this server (tested, not decided)
+## The API on this server
 
-This runs the API next to the database, so that Cloudflare's $5 plan is not needed. HQ and the owner decide whether to use it: see [docs/HOSTING.md](../../docs/HOSTING.md#without-the-5-plan-the-api-on-the-same-server-t-118-2026-12-24). It replaces the Hyperdrive steps above.
+This runs the API next to the database, so that Cloudflare's $5 plan is not needed. Production works this way: see [docs/HOSTING.md](../../docs/HOSTING.md#without-the-5-plan-the-api-on-the-same-server-t-118-2026-12-24). It replaces the Hyperdrive steps above.
 
 **Once:**
 
@@ -114,7 +114,7 @@ The settings that must fit the preview sites (with another `PAGES_PROJECT_PREFIX
 | `APP_ENV` | `preview` |
 | `AI_MODE` | `mock`, or `dev_synthetic` together with `GEMINI_DEV_SYNTHETIC_API_KEY` |
 
-The production deploy does not do this yet.
+These are for made-up data. `start-real.sh` replaces them with the live ones.
 
 **Every new version** (from a clean clone after `pnpm install`):
 
@@ -143,7 +143,7 @@ infra/server/load/local.py --on-server    # the API on the server, with crash an
 ```bash
 infra/server/migrate.sh --load-clinics          # adds the 12 clinics
 read -rs BETTER_AUTH_SECRET; export BETTER_AUTH_SECRET     # paste the preview's value, press Enter
-pnpm exec tsx infra/server/load/run.ts https://dev.clinic-os-web.pages.dev --seconds 60
+pnpm exec tsx infra/server/load/run.ts https://dev.clinic-os-web.pages.dev --seconds 60 --limit 1000
 ```
 
 While it runs, start a backup and watch the memory in a second window:
@@ -161,16 +161,12 @@ One such minute uses a large part of the free plan's 100,000 queries a day. Afte
 
 ## Before the first real patient
 
-The made-up clinics and their sign-in sessions must go. Empty both databases, then set up and migrate again **without** `--seed`:
+`infra/server/start-real.sh`, once. It shows what is on the server, makes and checks a backup, and asks for a typed sentence. Then both databases are new and empty, all keys are new, `APP_ENV` is `production`, and the data is marked as real. The order around it is in [docs/DEPLOY.md](../../docs/DEPLOY.md#the-very-first-release-from-made-up-to-real-data).
 
-```bash
-gcloud compute ssh soma-db --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- \
-  'cd / && sudo -u postgres dropdb --force soma_control && sudo -u postgres dropdb --force soma_patient'
-infra/server/start.sh --rotate-passwords
-infra/server/migrate.sh
-```
-
-Change `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` at the same time. HQ decides when.
+- It stops when a clinic is not known as made-up, and names it. If it is only one of your own tests, the message shows what to add.
+- Stopped halfway, it goes on when it is run again. Once the data is real, it refuses.
+- From then on the server refuses made-up clinics, test sign-in codes, `mock` AI, the free Google key, and versions without a release tag. `soma-check` fails if any of that is there anyway.
+- `keys-file.sh` saves the two keys that a restore needs, locked with your backup key: `restore.sh --keys <file>`. Run it again whenever one of them changes.
 
 ## Files
 
@@ -181,6 +177,8 @@ Change `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` at the same time. HQ 
 | `cloudflare.sh` | Certificate, private route and four Hyperdrive configurations, at Cloudflare |
 | `api.sh`, `api-release.sh`, `api-settings.sh`, `api-watch.sh` | The API on the server: its users, pool and sandbox, versions, settings, and the restart after a hang |
 | `deploy-api.sh`, `build-api.mjs` | Run on the owner's computer: build a version and send it |
+| `start-real.sh`, `start-real-db.sh` | From made-up to real data, once: the owner's computer and the server's part (`soma-start-real`) |
+| `keys-file.sh`, `proxy-key.sh` | Run on the owner's computer: save the keys for a restore, locked; copy the sites' key for GitHub |
 | `restore.sh` | Run on the owner's computer: decrypts a backup there and puts it on a new, empty server |
 | `backup.sh`, `check.sh`, `migration-login.sh`, `restore-db.sh` | Installed on the server as the backup job, `soma-check`, `soma-migration-login` and `soma-restore-db` (the server's part of `restore.sh`) |
 | `test/`, `load/` | Tests. Neither touches Google or Cloudflare |

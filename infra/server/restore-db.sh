@@ -44,7 +44,7 @@ case "${1:-}" in
     [ ! -t 0 ] || die 'this reads a backup from restore.sh'
     drop="DROP DATABASE IF EXISTS $new WITH (FORCE);"
     sql <<< "SET client_min_messages = warning; $drop"
-    sql <<< "CREATE DATABASE $new OWNER $OWNER_ROLE TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'"
+    make_database "$new"
     grant_connect "$new" "$db" | sql
     # The backup brings the schema public itself.
     sql "$new" <<< 'DROP SCHEMA public'
@@ -59,6 +59,8 @@ case "${1:-}" in
     sql "$new" <<< 'GRANT USAGE ON SCHEMA public TO PUBLIC'
     # Rights between roles are not in a backup: what migration 0001 gave the migration role.
     sql <<< "SET ROLE $OWNER_ROLE; GRANT clinic_security TO $OWNER_ROLE WITH SET TRUE;"
+    # Nor is a right on the database itself: patient 0024 gave this one, for loading a medicine list.
+    if [ "$db" = "$PATIENT_DB" ]; then sql <<< "GRANT TEMPORARY ON DATABASE $new TO clinic_security"; fi
     # Raw audio is never in a backup, and every clinic table keeps its row security.
     [ "$(sql "$new" <<< "SELECT count(*) > 0 FROM public.schema_migrations")" = t ] || die "the $2 backup holds no migrations"
     open=$(sql "$new" <<< "SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace

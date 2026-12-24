@@ -22,11 +22,21 @@ die() {
 seed='' load=''
 case "${1:-}" in '') ;; --seed) seed=yes ;; --load-clinics) seed=yes load=yes ;; *) die "unknown option: $1" ;; esac
 
-if [ -z "${CLINIC_DB_ENCRYPTION_KEY:-}" ]; then
+remote() { gcloud --project "$project" --quiet compute ssh "$vm" --zone "$zone" --tunnel-through-iap "$@"; }
+if [ -n "$seed" ]; then
+  remote --command='sudo soma-migration-login no-real-data' < /dev/null || die 'nothing was changed. The reason is above'
+fi
+# With the API on the server, the key is there already: nobody pastes it, and it can't be a wrong one.
+# It goes straight into this program and is not shown.
+server_key=$(remote --command='sudo soma-migration-login key' < /dev/null) || die 'could not ask the server. Nothing was changed. If the reason above is about its usage, run start.sh first'
+if [ -n "$server_key" ]; then
+  CLINIC_DB_ENCRYPTION_KEY=$server_key
+elif [ -z "${CLINIC_DB_ENCRYPTION_KEY:-}" ]; then
   echo 'Paste CLINIC_DB_ENCRYPTION_KEY, the same value as in GitHub, then press Enter. Nothing will appear.'
   IFS= read -rs CLINIC_DB_ENCRYPTION_KEY < /dev/tty
   echo
 fi
+unset server_key
 export CLINIC_DB_ENCRYPTION_KEY
 # The tunnel makes the database look local, and for a local database the migration program would
 # silently use the published development key. So the key is checked here.
@@ -34,7 +44,6 @@ export CLINIC_DB_ENCRYPTION_KEY
 [ "$(printf '%s' "$CLINIC_DB_ENCRYPTION_KEY" | openssl base64 -d -A 2>/dev/null | wc -c | tr -d ' ')" = 32 ] ||
   die 'that is not a 32-byte base64 key'
 
-remote() { gcloud --project "$project" --quiet compute ssh "$vm" --zone "$zone" --tunnel-through-iap "$@"; }
 work=$(mktemp -d)
 finish() {
   trap - EXIT

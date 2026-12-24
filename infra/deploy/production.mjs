@@ -1,0 +1,200 @@
+/*
+ * The checks around the production release (T-139). deploy-production.yml runs them in this order:
+ *
+ *   node infra/deploy/production.mjs settings          are all names and addresses there, and right?
+ *   node infra/deploy/production.mjs server <commit>   does the server run this very version, with
+ *                                                      real data, for these sites, behind this key?
+ *   node infra/deploy/production.mjs sites <commit>    after the deploy: the same through each site's
+ *                                                      own address, down to both databases
+ *
+ *   node infra/deploy/production.mjs preview           for deploy-preview.yml: this is not the live server
+ *
+ * Nothing is changed here, and no key is ever printed. The server is updated by the owner only
+ * (infra/server/deploy-api.sh), and it takes no version whose table changes are not in.
+ */
+import { readFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+/** The sites in the order the server names them (siteOrigins in apps/api/src/env.ts). */
+export const SITES = [
+  { app: 'web', variable: 'PROD_WEB_ORIGIN' },
+  { app: 'admin', variable: 'PROD_ADMIN_ORIGIN' },
+  { app: 'public', variable: 'PROD_PUBLIC_ORIGIN' },
+];
+
+function isLiveOrigin(value) {
+  if (!value || !URL.canParse(value)) return false;
+  const { origin, protocol, hostname } = new URL(value);
+  return (
+    origin === value &&
+    protocol === 'https:' &&
+    hostname.includes('.') &&
+    !/(^|\.)(pages\.dev|workers\.dev|localhost|test|example|invalid)$|^[\d.]+$/.test(hostname)
+  );
+}
+
+/** What is missing or wrong, by name. Never a value. */
+export function settingsProblems(env) {
+  const problems = [];
+  for (const name of ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'PROD_API_PROXY_KEY']) {
+    if (!env[name]) problems.push(`the secret ${name} is missing`);
+  }
+  if (env.PROD_API_PROXY_KEY && env.PROD_API_PROXY_KEY === env.PREVIEW_API_PROXY_KEY) {
+    problems.push('PROD_API_PROXY_KEY is the test site’s key');
+  }
+  const origins = ['PROD_API_ORIGIN', ...SITES.map((s) => s.variable)];
+  for (const name of origins) {
+    if (!isLiveOrigin(env[name])) problems.push(`the variable ${name} is not a live address`);
+  }
+  const given = origins.map((name) => env[name]).filter(Boolean);
+  if (new Set(given).size < given.length) problems.push('two of the four addresses are the same');
+  return problems;
+}
+
+async function ask(url, { get, headers = {} }) {
+  try {
+    const reply = await get(url, {
+      headers,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = await reply.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      // A page, not JSON.
+    }
+    return { status: reply.status, text, json };
+  } catch {
+    return { status: 0, text: '', json: null };
+  }
+}
+
+function versionProblem(reply, commit, env) {
+  const v = reply.json;
+  if (reply.status !== 200 || !v?.commit) return `it does not say its version (${reply.status})`;
+  if (v.commit !== commit) {
+    return `it runs ${v.tag || v.commit.slice(0, 10)}, not this version. Run infra/server/migrate.sh, then infra/server/deploy-api.sh`;
+  }
+  if (v.data !== 'real') return 'it holds made-up data. Run infra/server/start-real.sh first';
+  if (SITES.some((s, i) => v.sites?.[i] !== env[s.variable])) {
+    return `it serves other sites (${(v.sites ?? []).join(', ')})`;
+  }
+  return null;
+}
+
+/** Why the release must stop before anything changes, or null. */
+export async function serverProblem(env, commit, get = fetch) {
+  const api = env.PROD_API_ORIGIN;
+  const health = await ask(`${api}/health`, { get });
+  if (health.json?.ok !== true) return `the API at ${api} is not well (${health.status})`;
+  const version = (key) =>
+    ask(`${api}/api/version`, {
+      get,
+      headers: {
+        'x-soma-site': env.PROD_WEB_ORIGIN,
+        ...(key ? { 'x-soma-proxy-key': key, 'x-soma-release-key': key } : {}),
+      },
+    });
+  for (const [whose, key] of [
+    ['no key', ''],
+    ['the test site’s key', env.PREVIEW_API_PROXY_KEY],
+  ]) {
+    if (key === undefined) continue;
+    const { status } = await version(key);
+    if (status !== 403) return `the server must refuse a caller with ${whose}, but said ${status}`;
+  }
+  const mine = await version(env.PROD_API_PROXY_KEY);
+  if (mine.status === 403) {
+    return 'the server refuses PROD_API_PROXY_KEY. Copy it again: infra/server/proxy-key.sh';
+  }
+  return versionProblem(mine, commit, env);
+}
+
+/** Why the test site may not use this server, or null. */
+export async function previewProblem(env, get = fetch) {
+  const api = env.PREVIEW_API_ORIGIN;
+  const stop = 'Remove the variable PREVIEW_API_ORIGIN: the test site then uses its own Worker';
+  if (api === env.PROD_API_ORIGIN) return `${api} is the live server. ${stop}`;
+  const key = env.PREVIEW_API_PROXY_KEY;
+  const headers = { 'x-soma-proxy-key': key, 'x-soma-release-key': key };
+  const { status, json } = await ask(`${api}/api/version`, { get, headers });
+  if (status === 403)
+    return `the server refuses the test site’s key, as the live one must. ${stop}`;
+  // 404: a test server with a version from before T-139, which could not hold real data.
+  if (status === 404 || (status === 200 && json?.data === 'synthetic')) return null;
+  if (json?.data === 'real') return `the server holds real data. ${stop}`;
+  return `the server did not say what data it holds (${status})`;
+}
+
+/** The program files a page loads. Their names change with every change in them. */
+const filesOf = (page) => page.match(/\/assets\/[\w.-]+/g) ?? [];
+
+/** What is wrong at one site's own address, or null. `page` is the index.html just deployed. */
+export async function siteProblem({ app, variable }, page, env, commit, get = fetch) {
+  const site = env[variable];
+  const root = await ask(`${site}/`, { get });
+  if (root.status !== 200) return `${app}: ${site} does not open (${root.status})`;
+  const files = filesOf(page);
+  if (files.length === 0) throw new Error(`apps/${app} is not built`);
+  if (files.some((f) => !root.text.includes(f)))
+    return `${app}: ${site} still shows another version`;
+  const health = await ask(`${site}/api/health`, { get });
+  if (health.json?.ok !== true) return `${app}: its /api/health is not well (${health.status})`;
+  // Our own key: the site adds it to every visitor's call, so the caller must know it too.
+  const headers = { 'x-soma-release-key': env.PROD_API_PROXY_KEY };
+  const problem = versionProblem(await ask(`${site}/api/version`, { get, headers }), commit, env);
+  if (problem) return `${app}: ${problem}`;
+  // A clinic that can't exist. 404: the API asked its database and got an answer.
+  const book = await ask(`${site}/api/public/book/deploy-check/info`, { get });
+  if (book.status !== 404) return `${app}: the API cannot use its database (${book.status})`;
+  return null;
+}
+
+/** A new version takes a moment to reach every Cloudflare site, so each one gets several tries. */
+export async function sitesProblems(
+  pages,
+  env,
+  commit,
+  { get = fetch, tries = 12, wait = 10_000 } = {},
+) {
+  const problems = [];
+  for (const site of SITES) {
+    let problem;
+    for (let n = 0; n < tries; n += 1) {
+      if (n > 0) await sleep(wait);
+      problem = await siteProblem(site, pages[site.app], env, commit, get);
+      if (!problem) break;
+    }
+    if (problem) problems.push(problem);
+  }
+  return problems;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [mode, commit] = process.argv.slice(2);
+  let problems;
+  if (mode === 'settings') {
+    problems = settingsProblems(process.env);
+  } else if (mode === 'server' && commit) {
+    problems = [await serverProblem(process.env, commit)].filter(Boolean);
+  } else if (mode === 'preview') {
+    problems = [await previewProblem(process.env)].filter(Boolean);
+  } else if (mode === 'sites' && commit) {
+    const pages = Object.fromEntries(
+      SITES.map(({ app }) => [
+        app,
+        readFileSync(new URL(`../../apps/${app}/dist/index.html`, import.meta.url), 'utf8'),
+      ]),
+    );
+    problems = await sitesProblems(pages, process.env, commit);
+  } else {
+    process.stderr.write('usage: production.mjs settings|preview|server <commit>|sites <commit>\n');
+    process.exit(2);
+  }
+  for (const p of problems) process.stdout.write(`::error::${p}\n`);
+  if (problems.length > 0) process.exit(1);
+  process.stdout.write(`ok: ${mode}\n`);
+}
