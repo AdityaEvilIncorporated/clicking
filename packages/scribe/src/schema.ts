@@ -18,6 +18,11 @@ export type ReviewStatus = z.infer<typeof ReviewStatusSchema>;
 export const ReviewFlagSchema = z.enum([
   /** source_quote overlap with the transcript < 70%: doctor must confirm or delete. */
   'UNGROUNDED',
+  /**
+   * One-step reading: the quote is the model's own account of the recording and there is no
+   * transcript to check it against. The doctor confirms or removes the row.
+   */
+  'QUOTE_UNCHECKED',
   /** No drug master candidate at all. */
   'NOT_IN_MASTER',
   /** Best master match is AMBER or RED: doctor picks from the candidates. */

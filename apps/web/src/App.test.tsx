@@ -527,6 +527,35 @@ describe('web App', () => {
     expect(blockedHtml).not.toContain('material-symbols-outlined');
     expect(blockedHtml).not.toContain('slot:');
 
+    // One-step reading: the doctor sees the words Google wrote down and confirms each medicine.
+    const aiDraft = blockedWorkspace.prescription.ai_draft_rx;
+    if (!aiDraft) throw new Error('the workspace has an AI draft');
+    const oneStepHtml = renderToString(
+      <DockProvider docks={webDocks} enabled={[]}>
+        <ConsultPage
+          initialWorkspace={{
+            ...blockedWorkspace,
+            prescription: {
+              ...blockedWorkspace.prescription,
+              ai_draft_rx: {
+                ...aiDraft,
+                review: aiDraft.review.map((r) => ({
+                  ...r,
+                  status: 'AMBER',
+                  flags: ['QUOTE_UNCHECKED'],
+                })),
+              },
+            },
+          }}
+          initialQueue={[]}
+        />
+      </DockProvider>,
+    );
+    expect(oneStepHtml).toContain('Heard: “Dolo 650 teen baar khane ke baad paanch din”');
+    expect(oneStepHtml).toContain('Confirm');
+    expect(oneStepHtml).not.toContain('Not heard in the recording.');
+    expect(oneStepHtml).toContain('3 unconfirmed medicines');
+
     // Complete workspace (no missing fields, no ungrounded rows, no block alerts) enables Approve
     const readyWorkspace: ConsultWorkspaceDto = {
       ...blockedWorkspace,

@@ -18,8 +18,8 @@ import type { ScribeRepo } from './repo';
 
 /*
  * Extraction seam for ambient-scribe (T-020 / T-034): capture hands over the trimmed audio of
- * one consult; extraction joins the pieces and runs @clinic-os/scribe (transcribe -> extract ->
- * deterministic grounding/drug match/safety checks) and persists ai_draft_rx when version 1 does
+ * one consult; extraction joins the pieces and runs @clinic-os/scribe (one step from
+ * sound -> deterministic quote/drug match/safety checks) and persists ai_draft_rx when version 1 does
  * not exist yet. Raw audio buffers are always zeroed in finally, and errors never leak PII.
  */
 
@@ -92,6 +92,8 @@ export function createScribeExtractor(opts: {
 
         const reading = await readEncounter({
           provider,
+          // The owner chose one step from sound for the ambient scribe on 2026-12-24.
+          oneStep: true,
           source: { kind: 'audio', bytes: audio, mimeType: CHUNK_MIME_TYPE },
           ...(formulary.length > 0 ? { formulary } : {}),
         });
