@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
-import { calculateMonthlyTotal, formatInr } from './landing/demoData';
 import { formatClinicNameFromSlug } from './privacy/format';
 import { buildFollowUpIcs, type PatientRxCardData } from './rx-card/format';
 
@@ -61,15 +60,14 @@ const SAMPLE_CARD: PatientRxCardData = {
 };
 
 describe('public App (T-024)', () => {
-  it('renders the C1 minimalist landing hero at /', () => {
+  it('renders the home page at / with working features and no prices', () => {
     const html = renderToString(<App initialPath="/" />);
-    expect(html).toContain('Talk naturally. Prescription printed');
+    expect(html).toContain('Clinic management and record keeping');
+    expect(html).toContain('Contact us for pricing');
     expect(html).toContain('Ramesh Verma · 48M');
     expect(html).toContain('Dolo 650');
-    expect(html).toContain('Toggle Only What You Need');
-    expect(html).toContain('₹2,499');
+    expect(html).not.toContain('₹');
     expect(html).not.toContain('fonts.googleapis.com');
-    expect(html).not.toContain('material-symbols');
     expect(html).not.toContain('cdn.tailwindcss.com');
   });
 
@@ -136,15 +134,7 @@ describe('public App (T-024)', () => {
   });
 });
 
-describe('public App C1 landing & C5 privacy card (T-038)', () => {
-  it('calculates dock configurator monthly totals deterministically', () => {
-    expect(calculateMonthlyTotal([])).toBe(1499);
-    expect(calculateMonthlyTotal(['reception-queue'])).toBe(2499);
-    expect(calculateMonthlyTotal(['reception-queue', 'mini-pharmacy'])).toBe(3099);
-    expect(calculateMonthlyTotal(['reception-queue', 'mini-pharmacy', 'lab-lite'])).toBe(3599);
-    expect(formatInr(3599)).toBe('₹3,599');
-  });
-
+describe('public App C1 home & C5 privacy card (T-038)', () => {
   it('formats clinic slugs cleanly into display names', () => {
     expect(formatClinicNameFromSlug('arogya-care')).toBe('Arogya Care');
     expect(formatClinicNameFromSlug('sunrise_health-clinic')).toBe('Sunrise Health Clinic');

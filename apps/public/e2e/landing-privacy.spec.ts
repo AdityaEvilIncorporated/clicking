@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-test('C1 landing page: interactive synthetic demo, dock configurator, zero external requests, and mobile layout', async ({
+test('home page: samples, contact dialog, no prices, zero external requests, phone width', async ({
   page,
 }) => {
   const externalRequests: string[] = [];
@@ -15,57 +15,32 @@ test('C1 landing page: interactive synthetic demo, dock configurator, zero exter
     }
   });
 
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/');
-
-  // Hero and initial synthetic Stitch C1 scenario
   await expect(
-    page.getByRole('heading', {
-      name: 'Talk naturally. Prescription printed & on WhatsApp in 10 seconds.',
-    }),
+    page.getByRole('heading', { name: 'Clinic management and record keeping for small clinics' }),
   ).toBeVisible();
   await expect(page.getByText('Ramesh Verma · 48M')).toBeVisible();
-  await expect(page.getByText('1. Dolo 650')).toBeVisible();
-  await expect(page.getByTestId('calc-price')).toHaveText('₹2,499 / mo');
-
-  // Switch scenario inside the interactive preview
-  await page.getByRole('tab', { name: 'Acidity' }).click();
+  await page.getByRole('radio', { name: 'Acidity' }).click();
   await expect(page.getByText('Meena Iyer · 36F')).toBeVisible();
   await expect(page.getByText('1. Pan 40')).toBeVisible();
+  await expect(page.getByText('₹')).toHaveCount(0);
 
-  // Trigger CTA demo preview
-  await page.getByRole('button', { name: 'Try Live Hinglish Demo' }).click();
-  await expect(page.getByText('Arjun Nair · 29M')).toBeVisible();
-  await expect(page.getByText('1. Montair LC')).toBeVisible();
-
-  // Configurator toggles recalculate price live
-  await page.getByRole('checkbox', { name: /Mini Pharmacy/ }).check();
-  await expect(page.getByTestId('calc-price')).toHaveText('₹3,099 / mo');
-  await page.getByRole('checkbox', { name: /Lab Lite/ }).check();
-  await expect(page.getByTestId('calc-price')).toHaveText('₹3,599 / mo');
-  await page.getByRole('checkbox', { name: /Reception Queue/ }).uncheck();
-  await expect(page.getByTestId('calc-price')).toHaveText('₹2,599 / mo');
-
-  // WhatsApp Demo dialog opens cleanly with updated price
-  await page.getByRole('button', { name: 'Book WhatsApp Demo' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Book WhatsApp Demo' });
+  await page.getByRole('button', { name: 'Book a demo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Contact us on WhatsApp' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('₹2,599 / mo')).toBeVisible();
-  await page.getByRole('button', { name: 'Close dialog' }).click();
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  // Zero external CDN/font/AI requests
   expect(externalRequests).toEqual([]);
+  await page.screenshot({ path: 'test-results/T-106-home-desktop.png', fullPage: true });
 
-  await page.screenshot({ path: 'test-results/T-038-c1-desktop.png', fullPage: true });
-
-  // Mobile 360px overflow check
-  await page.setViewportSize({ width: 360, height: 800 });
+  await page.setViewportSize({ width: 390, height: 844 });
   const hasHorizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   expect(hasHorizontalOverflow).toBe(false);
-  await page.screenshot({ path: 'test-results/T-038-c1-mobile.png', fullPage: true });
+  await page.screenshot({ path: 'test-results/T-106-home-phone.png', fullPage: true });
 });
 
 test('C5 privacy card: single-language EN / हिन्दी toggle and lazy Devanagari font loading on 360px', async ({
