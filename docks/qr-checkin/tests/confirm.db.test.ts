@@ -56,12 +56,19 @@ function as(c: { clinicId: string; ownerId: string }) {
 /** A visitor's submission, through the same function the public route uses (no signed-in user). */
 async function visitorSubmits(
   clinicId: string,
-  v: { phone?: string; name?: string; whatsapp?: boolean; ambient?: boolean } = {},
+  v: {
+    phone?: string;
+    name?: string;
+    whatsapp?: boolean;
+    ambient?: boolean;
+    notice?: string | null;
+  } = {},
 ): Promise<string> {
   const [row] = await s.patientApp<{ token_number: number }[]>`
     SELECT token_number FROM app.public_qr_submit_checkin(
       ${clinicId}, ${v.phone ?? '+919811100011'}, ${v.name ?? 'Test Walk-in'}, 40, 'female', 'Fever',
-      ${v.whatsapp ?? false}, ${v.ambient ?? false}, 'hi')`;
+      ${v.whatsapp ?? false}, ${v.ambient ?? false}, 'hi',
+      ${v.notice === undefined ? CONSENT_NOTICE_VERSION : v.notice})`;
   const [sub] = await s.patient<{ id: string }[]>`
     SELECT id FROM dk_qr_checkin_submissions
      WHERE clinic_id = ${clinicId} AND token_number = ${row?.token_number ?? 0}`;
@@ -182,6 +189,52 @@ describe('reception confirms a QR check-in', () => {
     ]);
     expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
     expect((await as(w.a).post(`/submissions/${id}/dismiss`)).status).toBe(409);
+  });
+
+  it.each([
+    ['an older notice', '2026-12-v1', '2026-12-v1'],
+    ['no notice', null, 'not reported'],
+  ])(
+    'checks in a visitor whose phone showed %s, without their ticks (T-138)',
+    async (_, notice, saved) => {
+      const id = await visitorSubmits(w.a.clinicId, { whatsapp: true, ambient: true, notice });
+      const [stored] = await s.patient`
+      SELECT consent_whatsapp, consent_ambient, notice_version
+        FROM dk_qr_checkin_submissions WHERE id = ${id}`;
+      expect(stored).toEqual({
+        consent_whatsapp: false,
+        consent_ambient: false,
+        notice_version: saved,
+      });
+      const yes = { patientId: null, consents: { whatsapp_rx: true, ambient_recording: null } };
+      expect((await as(w.a).post(`/submissions/${id}/confirm`, yes)).status).toBe(400);
+      const res = await as(w.a).post(`/submissions/${id}/confirm`, {
+        patientId: null,
+        consents: { whatsapp_rx: null, ambient_recording: null },
+      });
+      expect(res.status).toBe(201);
+      expect(await consentsOf(String(res.body.patientId))).toEqual([]);
+    },
+  );
+
+  it('does not offer ticks that were stored before the notice changed (T-138)', async () => {
+    const id = await visitorSubmits(w.a.clinicId, { whatsapp: true, ambient: true });
+    await s.patient`
+      UPDATE dk_qr_checkin_submissions SET notice_version = '2026-12-v1' WHERE id = ${id}`;
+    const list = (await as(w.a).get('/submissions')).body.submissions as { id: string }[];
+    expect(list.find((x) => x.id === id)).toMatchObject({
+      requestedWhatsapp: false,
+      requestedAmbient: false,
+    });
+    const yes = { patientId: null, consents: { whatsapp_rx: null, ambient_recording: true } };
+    expect((await as(w.a).post(`/submissions/${id}/confirm`, yes)).status).toBe(400);
+  });
+
+  it('has no default notice version in the database (T-138)', async () => {
+    const [column] = await s.patient`
+      SELECT column_default, is_nullable FROM information_schema.columns
+       WHERE table_name = 'dk_qr_checkin_submissions' AND column_name = 'notice_version'`;
+    expect(column).toEqual({ column_default: null, is_nullable: 'NO' });
   });
 
   it('dismisses a check-in without creating anything', async () => {

@@ -5,7 +5,8 @@ import { cdciFileOf, CdciFormatError, readCdci, type CdciInput } from './cdci';
 
 /*
  * The CDCI reader on a MADE-UP package (sample/cdci): invented substances, brands and companies.
- * The real headings are not public, so the sample uses the ones cdci-columns.ts expects.
+ * The headings, the empty cell at the end of each line and the wording are as in the real release
+ * of 15 December 2026.
  */
 const DIR = fileURLToPath(new URL('../sample/cdci/', import.meta.url));
 const sample: CdciInput[] = readdirSync(DIR).map((name) => ({
@@ -15,34 +16,60 @@ const sample: CdciInput[] = readdirSync(DIR).map((name) => ({
 const change = (part: string, edit: (text: string) => string): CdciInput[] =>
   sample.map((f) => (f.name.includes(part) ? { ...f, text: edit(f.text) } : f));
 
-/** One brand of one generic with this name and form, built from substances a, b, c. */
+const HEADINGS = {
+  substance: ['Identifier', 'Substance Name'],
+  generic: ['Identifier', 'Generic Name', 'Substance Identifier', 'Dose Form'],
+  brand: [
+    'Identifier',
+    'Brand Name',
+    'Product Identifier',
+    'Supplier Identifier',
+    'Generic Identifier',
+  ],
+  product: ['Identifier', 'Product Name'],
+  supplier: ['Identifier', 'Supplier Name'],
+  form: ['Identifier', 'Dose Form'],
+};
+const pack = (rows: Record<keyof typeof HEADINGS, string[][]>) =>
+  readCdci(
+    (Object.keys(HEADINGS) as (keyof typeof HEADINGS)[]).map((k) => ({
+      name: `${k}.txt`,
+      text: [HEADINGS[k], ...rows[k]].map((row) => row.join('\t')).join('\r\n'),
+    })),
+  );
+
+/** One brand of one generic with this name and form, built from the given substances. */
 function one(genericName: string, form = 'oral tablet', subs = ['Alphamol', 'Betacillin']) {
-  const tsv = (...rows: string[][]) => rows.map((r) => r.join('\t')).join('\n');
   const used = subs.filter((s) => genericName.toLowerCase().includes(s.toLowerCase()));
-  const r = readCdci([
-    { name: 'substance.txt', text: tsv(['Id', 'Name'], ...subs.map((s, i) => [`s${i}`, s])) },
-    {
-      name: 'generic.txt',
-      text: tsv(
-        ['Id', 'Name', 'Substance Id', 'Form Id'],
-        ['g', genericName, used.map((s) => `s${subs.indexOf(s)}`).join(','), 'f'],
-      ),
-    },
-    {
-      name: 'brand.txt',
-      text: tsv(
-        ['Id', 'Name', 'Generic Id', 'Product Id', 'Supplier Id'],
-        ['b', 'X', 'g', 'p', 'c'],
-      ),
-    },
-    { name: 'product.txt', text: tsv(['Id', 'Name'], ['p', 'Testbrand']) },
-    { name: 'supplier.txt', text: tsv(['Id', 'Name'], ['c', 'Test Labs']) },
-    { name: 'form.txt', text: tsv(['Id', 'Name'], ['f', form]) },
-  ]);
+  const r = pack({
+    substance: subs.map((s, i) => [`s${i}`, s]),
+    generic: [['g', genericName, used.map((s) => `s${subs.indexOf(s)}`).join('+'), 'f']],
+    brand: [['b', 'Testbrand', 'p', 'c', 'g']],
+    product: [['p', 'Testbrand']],
+    supplier: [['c', 'Test Labs']],
+    form: [['f', form]],
+  });
   return r.brands[0]
     ? { strength: r.brands[0].strength, mg: r.brands[0].ingredients.map((i) => i.strength_mg) }
     : (r.leftOut[0]?.reason ?? 'nothing');
 }
+
+/** Brands called "Testbrand" of Test Labs, one for each generic name. */
+const sameName = (...generics: string[]) =>
+  pack({
+    substance: [
+      ['s0', 'Alphamol'],
+      ['s1', 'Betacillin'],
+    ],
+    generic: generics.map((g, i) => [`g${i}`, g, g.startsWith('Alpha') ? 's0' : 's1', 'f']),
+    brand: generics.map((_, i) => [`b${i}`, 'Testbrand', 'p', `c${i % 2}`, `g${i}`]),
+    product: [['p', 'Testbrand']],
+    supplier: [
+      ['c0', 'Test Labs Limited'],
+      ['c1', 'Test  Labs. Limited'],
+    ],
+    form: [['f', 'oral tablet']],
+  });
 
 describe('the made-up package', () => {
   const r = readCdci(sample);
@@ -92,11 +119,11 @@ describe('the made-up package', () => {
       [9, expect.stringContaining('no strength for "testoprazole"')],
       [10, 'its generic has a substance that is not in the Substance Master'],
       [11, 'listed more than once'],
+      [12, 'its name and its generic give different strengths'],
       [13, 'its generic is not in the Generic Master'],
       [15, 'the line has missing or extra columns'],
     ]);
-    expect(r.inactive).toBe(1);
-    expect(r.brands.length + r.leftOut.length + r.inactive).toBe(14);
+    expect(r.brands.length + r.leftOut.length).toBe(14);
   });
 });
 
@@ -105,8 +132,12 @@ describe('strengths', () => {
     ['Alphamol 500 mg oral tablet', '500 mg', [500]],
     ['Alphamol 1,000 mg oral tablet', '1,000 mg', [1000]],
     ['Alphamol 0.5 g oral tablet', '0.5 g', [500]],
-    ['Alphamol 500 milligram/1 each oral tablet', '500 milligram/1 each', [500]],
-    ['Alphamol 400 IU oral tablet', '400 iu', [null]],
+    ['Alphamol 500 milligram/1 each oral tablet', '500 milligram', [500]],
+    ['Alphamol 400 IU oral tablet', '400 IU', [null]],
+    ['Alphamol 3 mIU oral tablet', '3 mIU', [null]],
+    ['Alphamol 250 nanogram oral tablet', '250 nanogram', [0.00025]],
+    ['Alphamol 10 mg/1 g cutaneous gel', '10 mg/g', [null]],
+    ['Alphamol anhydrous (as alphamol) 1 g oral tablet', '1 g', [1000]],
     ['Alphamol 250 mg + Betacillin 1 g oral tablet', '250 mg + 1 g', [250, 1000]],
     ['Alphamol oral tablet', null, [null]],
   ])('%s', (name, strength, mg) => {
@@ -136,17 +167,54 @@ describe('strengths', () => {
   });
 });
 
+describe('brands with one name', () => {
+  it('one medicine listed twice is kept once, also when the company is spelled differently', () => {
+    const r = sameName('Alphamol 5 mg oral tablet', 'Alphamol 5 mg oral tablet');
+    expect(r.brands).toHaveLength(1);
+    expect(r.leftOut.map((l) => l.reason)).toEqual(['listed more than once']);
+  });
+
+  it('two compositions under one name both stay, and say what is in them', () => {
+    const r = sameName('Alphamol 5 mg oral tablet', 'Betacillin 5 mg oral tablet');
+    expect(r.leftOut).toEqual([]);
+    expect(r.brands.map((b) => b.brand_name)).toEqual([
+      'Testbrand 5 mg (oral tablet) (Test Labs Limited) (alphamol)',
+      'Testbrand 5 mg (oral tablet) (Test Labs. Limited) (betacillin)',
+    ]);
+  });
+
+  it('12.5 mcg and 125 mcg never share a name, though the search drops the point', () => {
+    const r = sameName('Alphamol 12.5 mcg oral tablet', 'Alphamol 125 mcg oral tablet');
+    expect(r.brands.map((b) => [b.brand_name, b.ingredients[0]?.strength_mg])).toEqual([
+      ['Testbrand 12.5 mcg (0.0125 mg)', 0.0125],
+      ['Testbrand 125 mcg', 0.125],
+    ]);
+  });
+});
+
+it('uses the names Indian doctors use, not the American ones of the list', () => {
+  const r = pack({
+    substance: [['s', 'Acetaminophen']],
+    generic: [['g', 'Acetaminophen 650 mg oral tablet', 's', 'f']],
+    brand: [['b', 'Testbrand 650 mg oral tablet', 'p', 'c', 'g']],
+    product: [['p', 'Testbrand']],
+    supplier: [['c', 'Test Labs']],
+    form: [['f', 'oral tablet']],
+  });
+  expect(r.brands[0]?.generic_salt).toBe('paracetamol');
+});
+
 describe('a package it does not know', () => {
   it('stops and shows the headings when a column has another name', () => {
     expect(() =>
-      readCdci(change('Generic_', (t) => t.replace('Substance Id', 'Ingredient Ref'))),
+      readCdci(change('Generic_', (t) => t.replace('Substance Identifier', 'Ingredient Ref'))),
     ).toThrow(
-      'Generic Master: no column for "Substance Id". The headings are: Generic Id, Generic Name, Ingredient Ref',
+      'Generic Master: no column "Substance Identifier". The headings are: Identifier, Generic Name, Ingredient Ref',
     );
   });
 
   it('accepts headings that differ only in case, spaces and underscores', () => {
-    const r = readCdci(change('Generic_', (t) => t.replace('Generic Id', 'GENERIC_ID')));
+    const r = readCdci(change('Generic_', (t) => t.replace('Generic Name', 'GENERIC_NAME')));
     expect(r.brands).toHaveLength(8);
   });
 
@@ -160,6 +228,8 @@ describe('a package it does not know', () => {
   it.each([
     ['Substance_Master.txt', 'substance'],
     ['ProductName_Master.txt', 'product'],
+    ['BrandMaster.txt', 'brand'],
+    ['ProductMaster.txt', 'product'],
     ['DrugForm_Master.tsv', 'form'],
     ['RouteOfAdministration_Master.txt', null],
     ['License.txt', null],

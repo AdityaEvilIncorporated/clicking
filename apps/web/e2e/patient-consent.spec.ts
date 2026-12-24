@@ -1,10 +1,11 @@
+import { CONSENT_NOTICES, CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { expect, test, type Page } from '@playwright/test';
 
 /* T-093: consent on the patient's record and at QR check-in, against a small stand-in for the API. */
 
 const AT = '2026-12-10T05:00:00.000Z';
 const ID = '00000000-0000-4000-8000-000000000093';
-const NOTICE = '2026-12-v1';
+const NOTICE = CONSENT_NOTICE_VERSION;
 const person = {
   id: ID,
   clinic_id: '00000000-0000-4000-8000-000000900000',
@@ -111,7 +112,7 @@ test('the record shows each consent, takes it back in one press and asks again',
   // A new answer is only possible with the notice on screen.
   await expect(whatsapp.getByRole('button', { name: 'Agrees' })).toHaveCount(0);
   await whatsapp.getByRole('button', { name: 'Ask now' }).click();
-  await expect(whatsapp).toContainText('Send approved prescription on WhatsApp');
+  await expect(whatsapp).toContainText(CONSENT_NOTICES.en.whatsapp_rx);
   await shot(page, 'record-ask-desk');
   await whatsapp.getByRole('button', { name: 'Agrees' }).click();
   await expect(whatsapp).toContainText('Agreed on 24 Dec 2026');
@@ -128,7 +129,7 @@ test('the record works on a phone, by keyboard, in Hindi', async ({ page }) => {
   await expect(whatsapp).toContainText('अभी कोई जवाब नहीं');
   await whatsapp.getByRole('button', { name: 'अभी पूछें' }).focus();
   await page.keyboard.press('Enter');
-  await expect(whatsapp).toContainText('स्वीकृत पर्चा WhatsApp पर भेजें');
+  await expect(whatsapp).toContainText(CONSENT_NOTICES.hi.whatsapp_rx);
   await shot(page, 'record-phone-hi');
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await whatsapp.getByRole('button', { name: 'मना करते हैं' }).focus();
@@ -191,7 +192,7 @@ test('QR check-in shows the answer on file and saves nothing the patient did not
   });
   await page.goto('/qr-checkin?docks=qr-checkin');
   await page.getByRole('button', { name: 'Confirm' }).click();
-  const recording = page.getByRole('radiogroup', { name: /Voice scribe consent/ });
+  const recording = page.getByRole('radiogroup', { name: /Google/ });
   const whatsapp = page.getByRole('radiogroup', { name: /on WhatsApp/ });
 
   // Someone new: only what they ticked is asked, and nothing is chosen for them.

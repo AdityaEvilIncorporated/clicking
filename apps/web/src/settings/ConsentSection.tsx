@@ -1,3 +1,4 @@
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import { Area, Choice, FilledButton, loadDevanagariFont } from '@clinic-os/ui';
 import { useState } from 'react';
 import { SectionTitle } from './SectionTitle';
@@ -29,8 +30,11 @@ export function ConsentSection({ clinicName }: { clinicName: string }) {
               focus on you instead of typing.
             </p>
             <ul className="flex list-disc flex-col gap-1 pl-5">
-              <li>Audio is processed transiently and deleted within 5 minutes.</li>
-              <li>All medical records are hosted exclusively in Mumbai, India.</li>
+              <li>
+                {CONSENT_NOTICES.en.ambient_recording} {CONSENT_NOTICES.en.without_recording}
+              </li>
+              <li>{CONSENT_NOTICES.en.whatsapp_rx}</li>
+              <li>Your medical records are stored in Mumbai, India.</li>
               <li>Only your doctor approves and signs every prescription.</li>
               <li>You may request export or erasure of your records at reception anytime.</li>
             </ul>
@@ -45,8 +49,11 @@ export function ConsentSection({ clinicName }: { clinicName: string }) {
               सकते हैं।
             </p>
             <ul className="flex list-disc flex-col gap-1 pl-5">
-              <li>ऑडियो अस्थायी रूप से प्रोसेस होता है और 5 मिनट में हटा दिया जाता है।</li>
-              <li>सभी स्वास्थ्य रिकॉर्ड केवल मुंबई, भारत में सुरक्षित रहते हैं।</li>
+              <li>
+                {CONSENT_NOTICES.hi.ambient_recording} {CONSENT_NOTICES.hi.without_recording}
+              </li>
+              <li>{CONSENT_NOTICES.hi.whatsapp_rx}</li>
+              <li>आपके स्वास्थ्य रिकॉर्ड मुंबई, भारत में रखे जाते हैं।</li>
               <li>हर पर्चे को केवल आपके डॉक्टर ही जांचकर स्वीकृत करते हैं।</li>
               <li>आप कभी भी रिसेप्शन से अपने रिकॉर्ड की प्रति या हटाने का अनुरोध कर सकते हैं।</li>
             </ul>

@@ -78,7 +78,6 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
             settings: {
               default_fee_inr: 500,
               token_prefix: 'A',
-              consent_notice_version: '2026-12-v1',
               require_ambient_consent: true,
             },
             doctors: [{ id: '00000000-0000-4000-8000-00000000d001', full_name: 'Dr Ananya Rao' }],

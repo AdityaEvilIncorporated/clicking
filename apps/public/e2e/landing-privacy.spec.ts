@@ -1,3 +1,4 @@
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import { expect, test } from '@playwright/test';
 
 test('home page: samples, contact dialog, no prices, zero external requests, phone width', async ({
@@ -69,20 +70,16 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
   // Initial English mode: zero Hindi body copy and zero Devanagari font requests
   await expect(page.getByText('Arogya Care Clinic')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Patient Privacy Promise' })).toBeVisible();
-  await expect(
-    page.getByText('Consultation audio is automatically deleted within 5 minutes.'),
-  ).toBeVisible();
+  await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toBeVisible();
   await expect(page.getByText('रोगी गोपनीयता आश्वासन')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/T-038-c5-privacy-en.png', fullPage: true });
 
   // Switch to Hindi mode: strictly Hindi copy, English copy gone
   await page.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(page.getByRole('heading', { name: 'रोगी गोपनीयता आश्वासन' })).toBeVisible();
-  await expect(page.getByText('परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।')).toBeVisible();
+  await expect(page.getByText(CONSENT_NOTICES.hi.ambient_recording)).toBeVisible();
   await expect(page.getByText('Patient Privacy Promise')).toHaveCount(0);
-  await expect(
-    page.getByText('Consultation audio is automatically deleted within 5 minutes.'),
-  ).toHaveCount(0);
+  await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toHaveCount(0);
 
   // Confirm no horizontal overflow at 360px
   const hasHorizontalOverflow = await page.evaluate(

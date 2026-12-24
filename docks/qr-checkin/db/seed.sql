@@ -2,9 +2,10 @@
 -- One unverified request per clinic, waiting for reception.
 INSERT INTO dk_qr_checkin_submissions (
   clinic_id, phone, full_name, age_years, sex, symptom_chip,
-  consent_whatsapp, consent_ambient, language, token_number
+  consent_whatsapp, consent_ambient, language, notice_version, token_number
 )
-SELECT m.clinic_id, '+919000000199', 'Test Walk-in', 35, 'female', 'Fever', true, false, 'en', 1
+SELECT m.clinic_id, '+919000000199', 'Test Walk-in', 35, 'female', 'Fever', true, false, 'en',
+       app.consent_notice_version(), 1
   FROM clinic_mirror m
  WHERE m.clinic_id IN ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000b1')
    AND NOT EXISTS (

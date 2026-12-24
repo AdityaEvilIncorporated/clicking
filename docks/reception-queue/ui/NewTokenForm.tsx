@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
 import {
   CONSENT_NOTICES,
+  CONSENT_NOTICE_VERSION,
   consentStanding,
   describeConsent,
   parseVitalsText,
@@ -32,7 +33,6 @@ export interface NewTokenFormProps {
   defaultFeeInr: number;
   /** The clinic's money dock can save a fee paid part in cash and part by UPI. */
   takesSplit: boolean;
-  noticeVersion: string;
   searchQuery: string;
   familyMatches: PatientMatchDto[];
   selectedPatient: PatientMatchDto | null;
@@ -52,7 +52,6 @@ export function NewTokenForm({
   doctors,
   defaultFeeInr,
   takesSplit,
-  noticeVersion,
   searchQuery,
   familyMatches,
   selectedPatient,
@@ -201,7 +200,7 @@ export function NewTokenForm({
         ambient_recording: ambient,
         whatsapp_rx: whatsapp,
         language,
-        notice_version: noticeVersion,
+        notice_version: CONSENT_NOTICE_VERSION,
       },
     };
 

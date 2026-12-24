@@ -154,8 +154,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  p.allergies,
                  chk.fee_status,
                  chk.fee_amount_paise,
-                 coalesce(${agrees('ambient_recording', sql`e.patient_id`)}, false) AS consent_ambient,
-                 coalesce(${agrees('whatsapp_rx', sql`e.patient_id`)}, false) AS consent_whatsapp,
+                 coalesce(${agrees('ambient_recording')}, false) AS consent_ambient,
+                 coalesce(${agrees('whatsapp_rx')}, false) AS consent_whatsapp,
                  chk.consent_language
             FROM encounters e
             JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
@@ -192,7 +192,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  coalesce(pt.status, 'ready') AS tray_status,
                  pt.printed_at::text AS printed_at,
                  pt.whatsapp_sent_at::text AS whatsapp_sent_at,
-                 ${agrees('whatsapp_rx', sql`e.patient_id`)} AS whatsapp_consent_granted,
+                 ${agrees('whatsapp_rx')} AS whatsapp_consent_granted,
                  pr.structured_rx
             FROM prescriptions pr
             JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
@@ -226,12 +226,19 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                 ) / waiting.length,
               );
 
+        // The screen saves the version of the words it shows, never one that the server names: a page
+        // left open over an update would otherwise report the new version for the old words (T-138).
+        const shownSettings = {
+          ...(await clinicSettings(tx, ctx.clinicId, manifest.id, settings)),
+          consent_notice_version: undefined,
+        };
+
         return {
           // false: a doctor who only calls patients in. The screen then offers nothing else.
           front_desk: frontDesk,
           // Reception has no consultation page.
           consultation: c.get('role') !== 'receptionist',
-          settings: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+          settings: shownSettings,
           doctors: people.filter((p) => doctorIds.has(p.id)),
           in_cabin: inCabin,
           waiting,
@@ -825,7 +832,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                    pr.encounter_id,
                    e.patient_id,
                    p.phone AS patient_phone,
-                   ${agrees('whatsapp_rx', sql`e.patient_id`)} AS whatsapp_granted
+                   ${agrees('whatsapp_rx')} AS whatsapp_granted
               FROM prescriptions pr
               JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
               JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
