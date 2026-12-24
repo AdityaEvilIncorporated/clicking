@@ -188,6 +188,20 @@ export async function recordScribeEvalRun(
   }
 }
 
+/** Is this database a marked test system in test-data mode? Decided by control migration 0024. */
+const TEST_ALLOWED = sql`app.scribe_test_allowed()`;
+
+/**
+ * Marks this database as holding test data only. The database refuses it for every login but the
+ * one that runs migrations, and clears it for good when the system goes on real data.
+ */
+export async function markTestSystem(tx: Tx): Promise<void> {
+  const rows = (await tx.execute(sql`
+    UPDATE system_settings SET test_system = true
+     WHERE id = 1 AND data_mode = 'synthetic' RETURNING id`)) as unknown as { id: number }[];
+  if (rows.length === 0) throw new Error('this system is on real data, so it is not a test system');
+}
+
 async function latestRun(tx: Tx, clinicId: string): Promise<RunRow | null> {
   const rows = (await tx.execute<RunRow>(sql`
     SELECT id, dataset, provider, ai_mode, cases, tp, fp, fn, predicted_rows,
@@ -207,7 +221,12 @@ export async function setScribeLive(
 ): Promise<{ live: boolean; evalRunId: string | null }> {
   const latest = await latestRun(tx, input.clinicId);
   if (input.live) {
-    const decision = scribeGateDecision(latest ? toMetrics(latest) : null);
+    const [row] = (await tx.execute<{ ok: boolean } & Record<string, unknown>>(
+      sql`SELECT ${TEST_ALLOWED} AS ok`,
+    )) as unknown as { ok: boolean }[];
+    const decision = scribeGateDecision(latest ? toMetrics(latest) : null, {
+      testAllowed: row?.ok === true,
+    });
     if (!decision.allowed) throw new ScribeGateError(decision.reason);
   }
   const runId = latest?.id ?? null;
@@ -228,22 +247,39 @@ export async function setScribeLive(
 
 export interface ScribeModeInfo {
   mode: ConsultScribeMode;
+  /** Ambient is open for made-up speech only; the screen must say so. */
+  testOnly: boolean;
   live: boolean;
   evalRunId: string | null;
   gate: GateDecision;
 }
 
-/** What the consult screen may offer: ambient only when the switch is on AND the gate still passes. */
-export async function getScribeMode(tx: Tx, clinicId: string): Promise<ScribeModeInfo> {
-  const rows = (await tx.execute<{ live: boolean } & Record<string, unknown>>(sql`
-    SELECT live FROM clinic_scribe_settings WHERE clinic_id = ${clinicId}::uuid`)) as unknown as {
+/**
+ * What the consult screen may offer: ambient only when the switch is on AND the gate still passes.
+ * `appEnv` = APP_ENV: production, or a server that does not say what it is, never opens for a test.
+ */
+export async function getScribeMode(
+  tx: Tx,
+  clinicId: string,
+  { appEnv }: { appEnv?: string | undefined } = {},
+): Promise<ScribeModeInfo> {
+  const rows = (await tx.execute<
+    { live: boolean; test_allowed: boolean } & Record<string, unknown>
+  >(sql`
+    SELECT coalesce((SELECT live FROM clinic_scribe_settings
+                      WHERE clinic_id = ${clinicId}::uuid), false) AS live,
+           ${TEST_ALLOWED} AS test_allowed`)) as unknown as {
     live: boolean;
+    test_allowed: boolean;
   }[];
   const live = rows[0]?.live ?? false;
   const latest = await latestRun(tx, clinicId);
-  const gate = scribeGateDecision(latest ? toMetrics(latest) : null);
+  const testAllowed = Boolean(appEnv) && appEnv !== 'production' && rows[0]?.test_allowed === true;
+  const gate = scribeGateDecision(latest ? toMetrics(latest) : null, { testAllowed });
+  const open = live && gate.allowed;
   return {
-    mode: live && gate.allowed ? 'ambient' : 'dictation_or_manual',
+    mode: open ? 'ambient' : 'dictation_or_manual',
+    testOnly: open && gate.testOnly,
     live,
     evalRunId: latest?.id ?? null,
     gate,

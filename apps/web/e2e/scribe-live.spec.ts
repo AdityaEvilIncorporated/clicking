@@ -402,3 +402,46 @@ test('the tab is closed while recording: the sound is gone within 5 minutes', as
   );
   expect(rx?.n).toBe(0);
 });
+
+test('a test site: recording opens with a warning, and closes when real data starts', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const dataMode = (mode: 'real' | 'synthetic') =>
+    sql('control', `UPDATE system_settings SET data_mode = '${mode}' WHERE id = 1`);
+  await sql('control', `UPDATE system_settings SET test_system = true WHERE id = 1`);
+  await sql(
+    'control',
+    `WITH run AS (
+       INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
+                                     predicted_rows, hallucinated_rows, pipeline_version, report_sha256)
+       VALUES ('${CLINIC}', 'owner_clips', 'gemini_dev', 'dev_synthetic', 1, 1, 0, 0, 1, 0,
+               'local-test', '${EVIDENCE}') RETURNING id)
+     SELECT id FROM run`,
+  );
+  await sql(
+    'control',
+    `UPDATE clinic_scribe_settings SET live = true, eval_run_id =
+       (SELECT id FROM app.latest_scribe_eval_run('${CLINIC}')) WHERE clinic_id = '${CLINIC}'`,
+  );
+  const warning = page.getByText('Test data only. Do not record a real patient.');
+  try {
+    await openVisit(page);
+    await expect(warning).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Recording' })).toBeVisible();
+
+    // An iPhone before iOS 18.4 can't make WebM: it says so and there is nothing to press.
+    await page.addInitScript(() => (MediaRecorder.isTypeSupported = () => false));
+    await page.reload();
+    await expect(page.getByText(/This browser cannot record audio. Type/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
+
+    await dataMode('real');
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /Test Voice Patient/ })).toBeVisible();
+    await expect(warning).toHaveCount(0);
+    await expect(page.getByText(/This browser cannot record audio/)).toHaveCount(0);
+  } finally {
+    await dataMode('synthetic'); // the mark stays cleared
+  }
+});

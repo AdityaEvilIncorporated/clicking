@@ -64,6 +64,8 @@ type C = Context<{ Variables: AuthRouteVariables }>;
 export interface ConsultRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. rx.approved) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
+  /** APP_ENV of the call; without it the scribe never opens for a test (T-125). */
+  getAppEnv?: (c: C) => string | undefined;
 }
 
 const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
@@ -566,8 +568,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .where(eq(clinics.id, ctx.clinicId))
           .limit(1);
 
-        const scribeMode = await getScribeMode(tx, ctx.clinicId).catch(() => ({
+        const scribeMode = await getScribeMode(tx, ctx.clinicId, {
+          appEnv: options.getAppEnv?.(c),
+        }).catch(() => ({
           mode: 'dictation_or_manual' as const,
+          testOnly: false,
         }));
 
         return { clinicRow, scribeMode };
@@ -748,6 +753,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           missing: safety.missing,
           ambient_consent_granted: latestConsent?.granted ?? false,
           scribe_mode: controlInfo.scribeMode.mode,
+          scribe_test_only: controlInfo.scribeMode.testOnly,
           history: historyRows.map((h) => ({
             id: h.id,
             encounter_id: h.encounter_id,
