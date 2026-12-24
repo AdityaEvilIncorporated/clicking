@@ -14,6 +14,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { CONSENT_NOTICE_VERSION } from '../../../packages/schemas/src/consent';
 import type { LoadClinic } from './data';
 
 const { positionals, values } = parseArgs({
@@ -132,6 +133,17 @@ const rx = (dose: string | null) => ({
 /** A made-up file of a normal prescription's size. */
 const pdf = Buffer.from('%PDF-1.4\n'.padEnd(60_000, ' ') + '%%EOF').toString('base64');
 
+/** A short tone, filled up to the size of 10 seconds at 24 kbit/s with an empty WebM element. */
+const audio = new Uint8Array(30_000);
+{
+  const tone = readFileSync(
+    new URL('../../../packages/scribe/test/fixtures/piece-0.webm', import.meta.url),
+  );
+  const rest = audio.length - tone.length - 5;
+  audio.set(tone);
+  audio.set([0xec, 0x10, rest >> 16, (rest >> 8) & 0xff, rest & 0xff], tone.length);
+}
+
 /** The call counts per visit are docs/PILOT.md's: 30 pieces of audio, 7 keepalives, 3 saves. */
 async function visit(c: LoadClinic, pause: number, foreignEncounter: () => string | undefined) {
   const rest = () => sleep(pause * (0.5 + Math.random()));
@@ -140,7 +152,10 @@ async function visit(c: LoadClinic, pause: number, foreignEncounter: () => strin
     ok(c, 'docks', '/api/docks', { as: 'reception' }),
     ok(c, 'reception state', `${reception}/state`, { as: 'reception' }),
   ]);
-  await ok(c, 'patient search', `${reception}/patients/search?q=${c.marker}`, { as: 'reception' });
+  await ok(c, 'patient search', `${reception}/patients/search`, {
+    as: 'reception',
+    json: { q: c.marker },
+  });
   await rest();
   const checkIn = await ok(c, 'check-in', `${reception}/check-in`, {
     as: 'reception',
@@ -157,7 +172,7 @@ async function visit(c: LoadClinic, pause: number, foreignEncounter: () => strin
         ambient_recording: true,
         whatsapp_rx: true,
         language: 'en',
-        notice_version: '2026-12-v2',
+        notice_version: CONSENT_NOTICE_VERSION,
       },
     },
   });
@@ -194,7 +209,6 @@ async function visit(c: LoadClinic, pause: number, foreignEncounter: () => strin
 
   const scribe = `/api/d/ambient-scribe/encounters/${id}`;
   const session = randomUUID();
-  const audio = new Uint8Array(30_000).fill(7); // 10 seconds at 24 kbit/s
   for (let seq = 0; seq < 30; seq += 1) {
     if (Date.now() > stopAt) return;
     await ok(c, 'audio piece', `${scribe}/chunks`, {
