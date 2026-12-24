@@ -129,7 +129,7 @@ Merge with a merge commit, tag `vX.Y.Z`, and log it. If anything fails, don't re
 3. Acceptance tests listed under **Locked tests** must not be edited by workers. If one is wrong, write `msgs/to-<orchestrator>/` and stop that part.
 4. Run the full test command from `docs/TESTING.md` (or the task), including `pnpm format:check`, before opening the PR.
 5. Write `.collab/reports/T-###.md` (template below) and include it in the PR.
-6. Open the PR to `dev`. Put anything for `LOG.md`, `STATUS.md` or `LESSONS.md` in your report under "For HQ"; the orchestrator copies it over after the merge, so parallel PRs don't conflict.
+6. Open the PR to `dev`, once, when it is finished: every push to an open PR costs about 8 of the month's GitHub minutes, a draft costs none (L-088). Put anything for `LOG.md`, `STATUS.md` or `LESSONS.md` in your report under "For HQ"; the orchestrator copies it over after the merge, so parallel PRs don't conflict.
 7. If you made a claim file, delete it in the same PR. Tasks HQ dispatches directly need no claim.
 
 ## 6. Messages

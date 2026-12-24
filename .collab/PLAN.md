@@ -33,7 +33,8 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-097 | Opus 5.6 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
 | T-063 | Opus 5.6 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
 | T-118 | Opus 5.6 | Try the API on the Mumbai server, to avoid the $5 plan | T-063 |
-| T-117 | Opus 5.6 | Fewer database queries per call, before the first clinic | T-070, T-118 |
+| T-117 | Opus 5.6 | Less database and processor work per call, before the first clinic | T-070, T-118; after T-072 and T-120 |
+| T-121 | Opus 5.6 | Use the API on the Mumbai server instead of the $5 plan | T-063 on the real server, T-118, the owner's yes |
 | T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
 | T-084 | Opus 5.6 | Audio cleanup proven when deployed | T-063 |

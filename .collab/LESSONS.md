@@ -394,3 +394,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-087 A `hidden` block still shows (T-103)
 → A Tailwind display class on the same element wins over the `hidden` attribute. Put `hidden` on a wrapper.
+
+### L-088 GitHub's test minutes ran out (2026-12-24)
+→ About 3,000 minutes in 6 days: 48% tests on pull requests, 39% the same tests again after each merge, 8% a preview deploy that was not set up. Now tests run once, on a finished pull request with code in it. Drafts, board changes and merges cost nothing. Open a pull request once and don't push small fixes one at a time.
+
+### L-089 An in-memory event hub must number its events from the clock (T-118)
+→ After a restart that starts again at 1, a returning browser misses the reload message.
+
+### L-090 "Healthy once" is not healthy (T-118)
+→ A new version must answer for some seconds without a break before it takes over.

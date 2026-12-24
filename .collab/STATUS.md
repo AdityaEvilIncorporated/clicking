@@ -111,7 +111,9 @@ updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; m
 ## Known broken right now
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - Production was never deployed, and its sites have no `/api` proxy yet. The preview has one and can use the Mumbai server (T-063), proven on a local copy only: the real server is not set up.
-- One busy clinic goes over Cloudflare's free query limit (T-117, `docs/HOSTING.md`).
+- One busy clinic goes over Cloudflare's free query limit. The API on the Mumbai server avoids that at no cost (T-118, local copy only). There a long rush at about five times the average load makes screens slow (T-117). Not in use: T-121.
+- Website and legal pages are edited in the admin, and the public site shows what is published (T-062). The admin's side menu does not fold on a phone yet (T-105).
+- GitHub's test minutes for this month ran out on 2026-12-24 (L-088). Until they return, HQ runs the full set in its container before a merge and says so in the pull request. The preview deploy is started by hand.
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).

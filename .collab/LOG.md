@@ -159,3 +159,6 @@
 2026-12-24 11:25 IST | CC | T-100, T-103 | front desk, QR check-in, billing and cash drawer in the new look; reviewed and merged by HQ
 2026-12-24 11:25 IST | HQ | T-120, T-093 | tasks written: split payment and allergy details at check-in; consent and withdrawal
 2026-12-24 11:30 IST | CC | T-119 | reason for a duplicate medicine required and saved by the server; draft mark on unapproved paper; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-062 | website and legal pages in the admin, public site shows what is published; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-118 | API on the Mumbai server, measured on a local copy; reviewed and merged by HQ, not in use
+2026-12-24 11:19 IST | HQ | L-088 | GitHub minutes ran out; tests run once per finished pull request, preview deploy by hand; T-121 written
