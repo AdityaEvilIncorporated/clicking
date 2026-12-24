@@ -4,18 +4,19 @@ import {
   ApiClientError,
   enableAdminTwoFactor,
   fetchTestOtp,
-  getAdminWhoAmI,
+  loadAdminLevel,
   sendAdminEmailOtp,
   signInAdminEmailOtp,
   signOutAdmin,
   verifyAdminTotp,
+  type AdminLevel,
 } from '../lib/admin-api';
 
 export type LoginPhase = 'email' | 'otp' | 'totp' | 'enroll' | 'forbidden';
 
 export interface AdminLoginPageProps {
   initialPhase?: LoginPhase;
-  onAuthenticated: () => void;
+  onAuthenticated: (level: AdminLevel) => void;
 }
 
 export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: AdminLoginPageProps) {
@@ -53,8 +54,7 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
 
   async function verifyAdminGate() {
     try {
-      await getAdminWhoAmI();
-      onAuthenticated();
+      onAuthenticated(await loadAdminLevel());
     } catch (err) {
       if (err instanceof ApiClientError && err.code === 'TWO_FACTOR_REQUIRED') {
         const res = await enableAdminTwoFactor();
@@ -302,9 +302,9 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
             <div className="p-gutter-md rounded-lg bg-dark-surface border border-dark-outline-variant flex items-start gap-gutter-sm">
               <ShieldCheck className="w-5 h-5 text-dark-error shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <p className="font-label text-label-lg text-dark-on-surface">Super Admin Only</p>
+                <p className="font-label text-label-lg text-dark-on-surface">No admin access</p>
                 <p className="font-body text-body-sm text-dark-on-surface-variant">
-                  This account does not have super-admin permissions.
+                  This account cannot open the admin. Ask a Super Admin to invite this email.
                 </p>
               </div>
             </div>

@@ -8,6 +8,7 @@ export const clinicsSection: AdminSection = {
   label: 'Clinics',
   path: '/clinics',
   icon: Building2,
+  levels: ['super_admin', 'support'],
   render: ({ pathname, initial, navigate, onboardOpen }) => {
     const clinicId = pathname.match(/^\/clinics\/([^/]+)$/)?.[1];
     if (clinicId) {

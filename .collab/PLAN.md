@@ -32,6 +32,8 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-051 | Opus 5.6 | Lab: orders, samples, results | T-068 |
 | T-097 | Opus 5.6 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
 | T-063 | Opus 5.6 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
+| T-118 | Opus 5.6 | Try the API on the Mumbai server, to avoid the $5 plan | T-063 |
+| T-117 | Opus 5.6 | Fewer database queries per call, before the first clinic | T-070, T-118 |
 | T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
 | T-084 | Opus 5.6 | Audio cleanup proven when deployed | T-063 |
@@ -57,7 +59,8 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
 | T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
 | T-106 | Sonnet 5.6 | New look: public and patient pages | T-075, T-081 |
-| T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-075 |
+| T-116 | Sonnet 5.6 | One menu on every screen, and the last wording | T-100 to T-103, T-109, T-111 |
+| T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-116 |
 | T-099 | Opus 5.6 | Patient search that finds every patient | T-080 |
 | T-062 | Sonnet 5.6 | Public site and legal pages | T-071, T-075, lawyer |
 | T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |

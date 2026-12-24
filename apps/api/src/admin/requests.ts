@@ -8,9 +8,10 @@ import {
   docks,
   plans,
 } from '@clinic-os/db/schema';
-import { assertSuperAdmin } from '@clinic-os/station/auth';
+import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import {
   fail,
@@ -30,7 +31,7 @@ const ResolveRequestSchema = z.strictObject({
 export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): void {
   r.get('/api/admin/requests', async (c) => {
     try {
-      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const { userId } = assertAdmin(c.get('session') ?? null, 'requests.view');
       const control = needControlDb(c);
       const statusFilter = c.req.query('status') ?? 'all';
 
@@ -78,19 +79,24 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
 
   r.post('/api/admin/requests/:id/resolve', async (c) => {
     try {
-      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const { userId } = assertAdmin(c.get('session') ?? null, 'requests.decline');
       const reqId = UuidSchema.safeParse(c.req.param('id'));
       if (!reqId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid request id');
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = ResolveRequestSchema.parse(raw);
+      if (input.decision !== 'decline') assertSuperAdmin(c.get('session') ?? null);
 
       const resolved = await withUser(control, { userId }, async (tx) => {
-        const [reqRow] = await tx
-          .select()
+        const ofRequest = eq(dockRequests.id, reqId.data);
+        const [known] = await tx
+          .select({ id: dockRequests.id })
           .from(dockRequests)
-          .where(eq(dockRequests.id, reqId.data));
-        if (!reqRow) return null;
+          .where(ofRequest);
+        if (!known) return null;
+        // The database lets Support lock and change open requests only.
+        const [reqRow] = await tx.select().from(dockRequests).where(ofRequest).for('update');
+        if (!reqRow) return { error: 'already_answered' as const };
 
         const nextStatus = input.decision === 'decline' ? 'declined' : 'approved';
         const [updated] = await tx
@@ -127,6 +133,19 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
             });
         }
 
+        await writeAudit(tx, {
+          actorId: userId,
+          action: input.decision === 'decline' ? 'request.declined' : 'request.approved',
+          target: `clinic:${reqRow.clinic_id}`,
+          before: { status: reqRow.status },
+          after: {
+            status: nextStatus,
+            ...(input.decision === 'decline' ? {} : { decision: input.decision }),
+            ...(input.decision === 'grant_trial' ? { trial_days: input.trial_days } : {}),
+          },
+          details: { request_id: reqRow.id, dock_id: reqRow.dock_id },
+        });
+
         const enabledDocks = await resolveClinicEnabledDocks(tx, reqRow.clinic_id);
         return {
           request: updated,
@@ -137,6 +156,9 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
       });
 
       if (!resolved) return fail(c, 404, 'NOT_FOUND', 'Dock request not found');
+      if ('error' in resolved) {
+        return fail(c, 409, 'ALREADY_ANSWERED', 'This request was already answered');
+      }
 
       if (input.decision !== 'decline') {
         await emit(c, resolved.clinicId, {

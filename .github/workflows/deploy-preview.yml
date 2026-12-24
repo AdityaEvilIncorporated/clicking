@@ -1,7 +1,10 @@
 name: Deploy preview
 
 # T-017 (D-020, D-024, D-031): deploys dev → Cloudflare Pages preview + Workers `preview`
-# using PREVIEW_DATABASE_URL (Aiven Free PG18, synthetic data only).
+# with synthetic data only, on one of two databases:
+#   - the Mumbai server through Hyperdrive, when the four HYPERDRIVE_*_ID variables are set (T-063).
+#     GitHub has no route to it, so the owner runs infra/server/migrate.sh after a schema change;
+#   - otherwise PREVIEW_DATABASE_URL (Aiven Free PG18), migrated and seeded here.
 # Skips cleanly with a ::notice:: when required bootstrap secrets are missing (never red CI).
 
 on:
@@ -40,6 +43,12 @@ jobs:
       PAGES_PROJECT_PREFIX: ${{ vars.PAGES_PROJECT_PREFIX }}
       GEMINI_DEV_SYNTHETIC_API_KEY: ${{ secrets.GEMINI_DEV_SYNTHETIC_API_KEY }}
       VERTEX_MODEL_ID: ${{ secrets.VERTEX_MODEL_ID }}
+      HYPERDRIVE_CONTROL_ID: ${{ vars.HYPERDRIVE_CONTROL_ID }}
+      HYPERDRIVE_PATIENT_ID: ${{ vars.HYPERDRIVE_PATIENT_ID }}
+      HYPERDRIVE_AUTH_ID: ${{ vars.HYPERDRIVE_AUTH_ID }}
+      HYPERDRIVE_SWEEPER_ID: ${{ vars.HYPERDRIVE_SWEEPER_ID }}
+      PREVIEW_FILES_BUCKET: ${{ vars.PREVIEW_FILES_BUCKET }}
+      PREVIEW_FILES_SA_KEY_JSON: ${{ secrets.PREVIEW_FILES_SA_KEY_JSON }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
     steps:
@@ -47,7 +56,15 @@ jobs:
         id: secrets
         run: |
           missing=()
-          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PREVIEW_DATABASE_URL CLINIC_DB_ENCRYPTION_KEY; do
+          if [ -n "$HYPERDRIVE_CONTROL_ID$HYPERDRIVE_PATIENT_ID$HYPERDRIVE_AUTH_ID$HYPERDRIVE_SWEEPER_ID" ]; then
+            database=hyperdrive
+            needed='BETTER_AUTH_SECRET HYPERDRIVE_CONTROL_ID HYPERDRIVE_PATIENT_ID HYPERDRIVE_AUTH_ID HYPERDRIVE_SWEEPER_ID'
+          else
+            database=url
+            needed=PREVIEW_DATABASE_URL
+          fi
+          echo "database=$database" >> "$GITHUB_OUTPUT"
+          for n in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CLINIC_DB_ENCRYPTION_KEY $needed; do
             [ -n "${!n}" ] || missing+=("$n")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -73,18 +90,26 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: pnpm install --frozen-lockfile
 
+      # The deploy stops when the bucket would keep a copy of deleted audio, or is outside Mumbai.
+      - name: Check the files bucket
+        if: steps.secrets.outputs.ready == 'true' && (env.PREVIEW_FILES_BUCKET != '' || env.PREVIEW_FILES_SA_KEY_JSON != '')
+        env:
+          GCS_BUCKET: ${{ env.PREVIEW_FILES_BUCKET }}
+          GCP_SA_KEY_JSON: ${{ env.PREVIEW_FILES_SA_KEY_JSON }}
+        run: node infra/deploy/check-files-bucket.mjs
+
       - name: Prepare preview databases (cos_preview_control + cos_preview_patient)
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database == 'url'
         run: node infra/deploy/preview-db.mjs prepare
 
       - name: Migrate preview databases and seed synthetic data
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database == 'url'
         run: |
           pnpm --filter @clinic-os/db run migrate
           pnpm --filter @clinic-os/db run seed
 
       - name: Provision preview clinic_app login (never expose admin URL to Worker)
-        if: steps.secrets.outputs.ready == 'true'
+        if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database == 'url'
         run: node infra/deploy/preview-db.mjs provision-app-role
 
       - name: Build Pages apps (web, admin, public)
@@ -98,7 +123,8 @@ jobs:
         if: steps.secrets.outputs.ready == 'true'
         run: |
           set -euo pipefail
-          pnpm --filter @clinic-os/app-api exec wrangler deploy --env preview | tee "$RUNNER_TEMP/api-preview.log"
+          config=$(node infra/deploy/api-config.mjs preview)
+          pnpm --filter @clinic-os/app-api exec wrangler deploy --config "$config" --env preview | tee "$RUNNER_TEMP/api-preview.log"
           node infra/deploy/preview-db.mjs worker-secrets preview \
             | pnpm --filter @clinic-os/app-api exec wrangler secret bulk --env preview
           if [ -z "${GEMINI_DEV_SYNTHETIC_API_KEY:-}" ]; then
@@ -116,8 +142,10 @@ jobs:
           prefix="${PAGES_PROJECT_PREFIX:-clinic-os}"
           for app in web admin public; do
             proj="${prefix}-${app}"
-            (cd "$PWD/apps/$app" && "$WRANGLER" pages project create "$proj" --production-branch main || true)
-            (cd "$PWD/apps/$app" && "$WRANGLER" pages deploy dist --project-name "$proj" --branch dev) \
+            site="$RUNNER_TEMP/site-$app"
+            node infra/deploy/pages-site.mjs "$app" "$proj" clinic-os-api-preview "$site"
+            (cd "$site" && "$WRANGLER" pages project create "$proj" --production-branch main || true)
+            (cd "$site" && "$WRANGLER" pages deploy --project-name "$proj" --branch dev) \
               | tee "$RUNNER_TEMP/pages-$app.log"
           done
 
@@ -133,8 +161,13 @@ jobs:
           fi
           for app in web admin public; do
             page_url=$(grep -Eo 'https://[a-zA-Z0-9._-]+\.pages\.dev' "$RUNNER_TEMP/pages-$app.log" | head -n 1 || true)
-            if [ -n "$page_url" ]; then
-              curl -fsS --max-time 20 "$page_url/" > /dev/null
-              echo "preview $app smoke ok: $page_url"
-            fi
+            [ -n "$page_url" ] || { echo "::error::no address for the $app site"; exit 1; }
+            curl -fsS --max-time 20 --retry 5 --retry-all-errors "$page_url/" > /dev/null
+            # The API, through the site's own address: JSON, not the site's own page.
+            curl -fsS --max-time 20 --retry 5 --retry-all-errors "$page_url/api/health" | grep -q '^{"ok":true'
+            echo "preview $app and its /api smoke ok: $page_url"
           done
+          # A made-up clinic name: 404 means the API asked the database and got an answer.
+          status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$page_url/api/public/book/deploy-check/info")
+          [ "$status" = 404 ] || { echo "::error::the API cannot use its database (HTTP $status). Has infra/server/migrate.sh run?"; exit 1; }
+          echo "preview database smoke ok"

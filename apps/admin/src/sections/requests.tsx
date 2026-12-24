@@ -7,6 +7,7 @@ export const requestsSection: AdminSection = {
   label: 'Requests',
   path: '/requests',
   icon: Inbox,
+  levels: ['super_admin', 'support'],
   badge: (initial) => initial.initialOverview?.kpis.pending_requests ?? 0,
   render: ({ initial }) => (
     <RequestsInboxPage

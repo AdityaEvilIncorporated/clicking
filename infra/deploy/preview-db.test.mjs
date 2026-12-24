@@ -81,6 +81,47 @@ describe('preview/production deploy helpers', () => {
     assert.equal('STORAGE_SWEEPER_DATABASE_URL' in withKey, false);
   });
 
+  it('points preview sign-in at the sites, unless an address is set', () => {
+    const url = { CONTROL_DATABASE_URL: 'postgres://c' };
+    const byDefault = buildPreviewWorkerSecrets(url);
+    assert.equal(byDefault.BETTER_AUTH_URL, 'https://dev.clinic-os-web.pages.dev');
+    assert.equal(
+      byDefault.WEB_ORIGIN,
+      'https://dev.clinic-os-web.pages.dev,https://dev.clinic-os-admin.pages.dev',
+    );
+    const set = { ...url, PAGES_PROJECT_PREFIX: 'x', WEB_ORIGIN: 'https://own.example.test' };
+    assert.equal(buildPreviewWorkerSecrets(set).BETTER_AUTH_URL, 'https://dev.x-web.pages.dev');
+    assert.equal(buildPreviewWorkerSecrets(set).WEB_ORIGIN, 'https://own.example.test');
+  });
+
+  it('gives the desk QR code the public site: always its own on preview, only https live', () => {
+    const live = { PUBLIC_ORIGIN: 'https://live.example.test' };
+    assert.equal(
+      buildPreviewWorkerSecrets(live).PUBLIC_ORIGIN,
+      'https://dev.clinic-os-public.pages.dev',
+    );
+    assert.equal(buildProductionWorkerSecrets(live).PUBLIC_ORIGIN, 'https://live.example.test');
+    assert.equal('PUBLIC_ORIGIN' in buildProductionWorkerSecrets({}), false);
+    for (const PUBLIC_ORIGIN of [
+      'http://live.example.test',
+      'live.example.test',
+      'https://x.test/p',
+    ]) {
+      assert.throws(() => buildProductionWorkerSecrets({ PUBLIC_ORIGIN }), /PUBLIC_ORIGIN/);
+    }
+  });
+
+  it('gives the preview Worker a files bucket only with its key', () => {
+    const PREVIEW_FILES_BUCKET = 'files';
+    assert.equal('GCS_BUCKET' in buildPreviewWorkerSecrets({ PREVIEW_FILES_BUCKET }), false);
+    const both = buildPreviewWorkerSecrets({
+      PREVIEW_FILES_BUCKET,
+      PREVIEW_FILES_SA_KEY_JSON: '{}',
+    });
+    assert.equal(both.GCS_BUCKET, 'files');
+    assert.equal(both.GCP_SA_KEY_JSON, '{}');
+  });
+
   it('forces AI_MODE=vertex_mumbai and strips GEMINI_DEV_SYNTHETIC_API_KEY in production', () => {
     const prod = buildProductionWorkerSecrets({
       CONTROL_DATABASE_URL: 'postgres://c',

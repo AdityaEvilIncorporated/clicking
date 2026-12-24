@@ -1,9 +1,10 @@
 // One clinic: plan and subscription status.
 import { withUser } from '@clinic-os/db/client';
-import { clinicSubscriptions } from '@clinic-os/db/schema';
+import { clinicSubscriptions, plans } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import {
   fail,
@@ -32,11 +33,18 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
 
       const result = await withUser(control, { userId }, async (tx) => {
         const [existing] = await tx
-          .select({ id: clinicSubscriptions.id })
+          .select({
+            id: clinicSubscriptions.id,
+            plan: plans.name,
+            status: clinicSubscriptions.status,
+            ends_at: clinicSubscriptions.ends_at,
+          })
           .from(clinicSubscriptions)
+          .innerJoin(plans, eq(plans.id, clinicSubscriptions.plan_id))
           .where(eq(clinicSubscriptions.clinic_id, clinicId.data))
           .orderBy(desc(clinicSubscriptions.created_at))
-          .limit(1);
+          .limit(1)
+          .for('update', { of: clinicSubscriptions });
 
         if (existing) {
           await tx
@@ -55,6 +63,24 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, { emit }: Admin
             ends_at: input.ends_at ?? null,
           });
         }
+        const [plan] = await tx
+          .select({ name: plans.name })
+          .from(plans)
+          .where(eq(plans.id, input.plan_id));
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.subscription_updated',
+          target: `clinic:${clinicId.data}`,
+          before: existing
+            ? { plan: existing.plan, status: existing.status, ends_at: existing.ends_at }
+            : null,
+          after: {
+            plan: plan?.name ?? null,
+            status: input.status,
+            ends_at: input.ends_at ?? null,
+          },
+          details: { plan_id: input.plan_id },
+        });
         return resolveClinicEnabledDocks(tx, clinicId.data);
       });
 

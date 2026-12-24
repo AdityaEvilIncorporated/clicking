@@ -74,9 +74,29 @@ export function buildPreviewWorkerSecrets(env) {
     CLINIC_DB_ENCRYPTION_KEY: env.CLINIC_DB_ENCRYPTION_KEY,
     GEMINI_DEV_SYNTHETIC_API_KEY: env.GEMINI_DEV_SYNTHETIC_API_KEY,
     AI_MODE: env.GEMINI_DEV_SYNTHETIC_API_KEY ? 'dev_synthetic' : 'mock',
+    // Both or neither: check-files-bucket.mjs has accepted this bucket earlier in the deploy.
+    ...(env.PREVIEW_FILES_BUCKET && env.PREVIEW_FILES_SA_KEY_JSON
+      ? { GCS_BUCKET: env.PREVIEW_FILES_BUCKET, GCP_SA_KEY_JSON: env.PREVIEW_FILES_SA_KEY_JSON }
+      : {}),
   };
   for (const key of OPTIONAL_SHARED_SECRETS) base[key] = env[key];
+  // The sites reach the API on their own address (pages-site.mjs), so sign-in belongs to them.
+  const site = (app) => `https://dev.${env.PAGES_PROJECT_PREFIX || 'clinic-os'}-${app}.pages.dev`;
+  base.BETTER_AUTH_URL ||= site('web');
+  base.WEB_ORIGIN ||= `${site('web')},${site('admin')}`;
+  // Never from a setting: a preview QR code must not send anyone to the live site.
+  base.PUBLIC_ORIGIN = site('public');
   return collectNonEmptySecrets(base);
+}
+
+/** Not required: without it the desk QR page says that the link is missing. A wrong one stops. */
+function productionPublicOrigin(value) {
+  const raw = value?.trim();
+  if (!raw) return undefined;
+  if (!URL.canParse(raw) || new URL(raw).origin !== raw || !raw.startsWith('https://')) {
+    throw new Error('PUBLIC_ORIGIN must be only https:// and the public site’s name');
+  }
+  return raw;
 }
 
 /**
@@ -91,6 +111,7 @@ export function buildProductionWorkerSecrets(env) {
     DEFAULT_PATIENT_DATABASE_URL: env.DEFAULT_PATIENT_DATABASE_URL,
     CLINIC_DB_ENCRYPTION_KEY: env.CLINIC_DB_ENCRYPTION_KEY,
     AI_MODE: 'vertex_mumbai',
+    PUBLIC_ORIGIN: productionPublicOrigin(env.PUBLIC_ORIGIN),
   };
   for (const key of [...OPTIONAL_SHARED_SECRETS, ...OPTIONAL_PROD_ONLY_SECRETS]) {
     base[key] = env[key];

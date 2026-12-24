@@ -1,10 +1,11 @@
 // Who is calling (T-009): the verified Better Auth session → user, their active memberships and
 // the selected clinic + role, read from the control plane as clinic_app under RLS (withUser).
 // Worker-safe (no node:*). Errors carry codes only, never PII.
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { withUser, type Db } from '@clinic-os/db/client';
 import { clinicMemberships, clinics, users } from '@clinic-os/db/schema';
 import type { Role } from '@clinic-os/schemas';
+import { ADMIN_PERMISSIONS, type AdminLevel, type AdminPermission } from './admin-access';
 import type { ClinicAuth } from './better-auth';
 
 export const CLINIC_COOKIE = 'clinic_os_clinic_id';
@@ -36,6 +37,8 @@ export interface AuthenticatedContext {
     full_name: string;
     is_super_admin: boolean;
     two_factor_enabled: boolean;
+    /** Admin level (T-070), read again on every request. null = no admin access. */
+    admin_level?: AdminLevel | null;
   };
   memberships: WorkspaceMembership[];
   /** The selected clinic (header, cookie, or the only membership); null if none/invalid. */
@@ -116,6 +119,7 @@ export async function getAuthenticatedContext(
         full_name: users.full_name,
         is_super_admin: users.is_super_admin,
         two_factor_enabled: users.two_factor_enabled,
+        admin_level: sql<AdminLevel | null>`app.admin_level()`,
       })
       .from(users)
       .where(eq(users.id, userId));
@@ -181,6 +185,28 @@ export function assertSuperAdmin(
 ): { userId: string } {
   const c = assertSignedIn(ctx);
   if (!c.user.is_super_admin) throw new AuthError(403, 'FORBIDDEN', 'Super admin only');
+  assertFreshAuthenticator(c, now);
+  return { userId: c.user.id };
+}
+
+/** Any admin level that has the permission, with the same authenticator rule as a super admin. */
+export function assertAdmin(
+  ctx: AuthenticatedContext | null,
+  permission: AdminPermission,
+  now = Date.now(),
+): { userId: string; level: AdminLevel } {
+  const c = assertSignedIn(ctx);
+  const level = c.user.is_super_admin ? 'super_admin' : (c.user.admin_level ?? null);
+  if (!level) throw new AuthError(403, 'FORBIDDEN', 'This account has no admin access');
+  const allowed: readonly AdminLevel[] = ADMIN_PERMISSIONS[permission];
+  if (!allowed.includes(level)) {
+    throw new AuthError(403, 'FORBIDDEN', 'Your admin level cannot do this');
+  }
+  assertFreshAuthenticator(c, now);
+  return { userId: c.user.id, level };
+}
+
+function assertFreshAuthenticator(c: AuthenticatedContext, now: number): void {
   if (!c.user.two_factor_enabled) {
     throw new AuthError(403, 'TWO_FACTOR_REQUIRED', 'Turn on authenticator-app 2FA first');
   }
@@ -191,5 +217,4 @@ export function assertSuperAdmin(
       'Verify your authenticator-app code again to continue',
     );
   }
-  return { userId: c.user.id };
 }

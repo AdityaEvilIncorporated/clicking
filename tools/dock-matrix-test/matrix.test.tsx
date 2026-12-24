@@ -133,7 +133,9 @@ describe.each(dockCombinations(ids))('dock matrix: $name', ({ enabled }) => {
         // Sidebar: exactly the enabled docks' items.
         for (const other of wrapped) {
           const label = `data-dock="${other.manifest.id}"`;
-          if (on.has(other.manifest.id)) expect(out, `${id} sidebar`).toContain(label);
+          // Unbuilt docks have no menu entry (T-104).
+          if (on.has(other.manifest.id) && other.manifest.sidebar.length > 0)
+            expect(out, `${id} sidebar`).toContain(label);
           else expect(out, `${id} sidebar`).not.toContain(label);
         }
         if (on.has(id)) {
@@ -156,7 +158,7 @@ describe.each(dockCombinations(ids))('dock matrix: $name', ({ enabled }) => {
         expect(out).toContain(on.has(d.manifest.id) ? 'data-dock-page' : 'is not active');
       }
     }
-    expect(await html(<App initialPath="/" enabledDocks={enabled} />)).toContain('Hello from web');
+    expect(await html(<App initialPath="/" enabledDocks={enabled} />)).toContain('Opening Soma');
   });
 });
 

@@ -13,9 +13,10 @@ import {
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
-import { assertSuperAdmin } from '@clinic-os/station/auth';
+import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import { evalRunSummary } from './eval-summary';
 import {
@@ -49,7 +50,7 @@ function makeSlug(name: string): string {
 export function registerClinicsRoutes(r: AdminRouter): void {
   r.get('/api/admin/clinics', async (c) => {
     try {
-      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const { userId } = assertAdmin(c.get('session') ?? null, 'clinics.view');
       const control = needControlDb(c);
       const periodStart = currentPeriodStart();
 
@@ -228,6 +229,20 @@ export function registerClinicsRoutes(r: AdminRouter): void {
         }
 
         const enabledDocks = await resolveClinicEnabledDocks(tx, clinic.id);
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.created',
+          target: `clinic:${clinic.id}`,
+          before: null,
+          after: {
+            name: clinic.name,
+            city: clinic.city,
+            state: clinic.state,
+            plan: selectedPlan?.name ?? null,
+            owner_linked: Boolean(owner),
+            features: enabledDocks,
+          },
+        });
         return {
           clinic,
           plan: selectedPlan ?? null,

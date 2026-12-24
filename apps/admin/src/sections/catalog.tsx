@@ -7,6 +7,7 @@ export const catalogSection: AdminSection = {
   label: 'Plans & Docks',
   path: '/catalog',
   icon: Grid,
+  levels: ['super_admin'],
   render: ({ initial }) => (
     <CatalogPage {...(initial.initialCatalog ? { initialData: initial.initialCatalog } : {})} />
   ),
