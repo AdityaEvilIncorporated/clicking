@@ -114,4 +114,27 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await expect(doctor.getByText(patient).first()).toBeVisible();
   await expect(doctor.getByRole('button', { name: 'New patient' })).toHaveCount(0);
   await shot(doctor, '7-doctor-patients');
+
+  // The doctor writes a prescription and approves it.
+  await doctor.goto('/consult');
+  await doctor.getByRole('button', { name: /^Queue/ }).click();
+  await doctor.getByRole('button', { name: new RegExp(patient) }).click();
+  await expect(doctor.getByRole('heading', { name: new RegExp(patient) })).toBeVisible();
+  await doctor.getByLabel('Add medicine').fill('Test Tonic');
+  await doctor.getByText('Add “Test Tonic” manually').click();
+  const meds = doctor.getByRole('region', { name: 'Medications' });
+  await meds.getByRole('button', { name: 'Select salt' }).click();
+  await meds.getByLabel('Salt and strength').fill('Test Salt 100 mg');
+  await meds.getByRole('button', { name: 'Set salt' }).click();
+  for (const field of ['Dose', 'How often', 'Days']) {
+    await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
+  }
+  await doctor.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await expect(doctor.getByText('Prescription v1 approved & saved')).toBeVisible();
+  // It reaches the front desk by itself.
+  await desk.goto('/reception-queue');
+  await desk.getByRole('tab', { name: /to print/ }).click();
+  const toPrint = desk.getByLabel('Prescriptions to print').getByText(patient);
+  await expect(toPrint).toBeVisible();
+  await shot(desk, '8-reception-to-print');
 });
