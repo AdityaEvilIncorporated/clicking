@@ -1,4 +1,4 @@
-import { inOneMessage, type Db, type Row } from '@clinic-os/db/client';
+import { inOneMessage, type ClinicContext, type Db, type Row } from '@clinic-os/db/client';
 import {
   createDbEntitlements,
   meterPeriodStart,
@@ -80,15 +80,23 @@ export function toEntitlements(
  */
 export function createCallEntitlements(
   control: Db,
-  known?: { userId: string; clinicId: string; entitlements: ReadonlyMap<string, Entitlement> },
+  known?: {
+    userId: string;
+    clinicId: string;
+    /** As the session read it in this call. */
+    clinicName: string | null;
+    entitlements: ReadonlyMap<string, Entitlement>;
+  },
 ): EntitlementSource {
   const source = createDbEntitlements(control);
   const writer = createDbEntitlements(inOneMessage(control));
+  const knownFor = (ctx: ClinicContext) =>
+    known?.userId === ctx.userId && known.clinicId === ctx.clinicId ? known : undefined;
   return {
     async get(ctx, manifest) {
-      const mine = known?.userId === ctx.userId && known.clinicId === ctx.clinicId;
-      return (mine && known.entitlements.get(manifest.id)) || source.get(ctx, manifest);
+      return knownFor(ctx)?.entitlements.get(manifest.id) ?? source.get(ctx, manifest);
     },
+    clinicName: (ctx) => knownFor(ctx)?.clinicName ?? source.clinicName?.(ctx) ?? null,
     recordUsage: (ctx, dockId, meterKey, amount) =>
       writer.recordUsage(ctx, dockId, meterKey, amount),
   };

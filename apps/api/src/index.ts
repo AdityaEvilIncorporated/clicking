@@ -699,7 +699,12 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const found = c.get('readAhead');
     const known =
       found && found.userId === clinic?.userId && found.clinicId === clinic.clinicId
-        ? found
+        ? {
+            ...found,
+            clinicName:
+              c.get('session')?.memberships.find((m) => m.clinic_id === found.clinicId)
+                ?.clinic_name ?? null,
+          }
         : undefined;
     // Same rule as the consult screen, on this request's control connection (T-112).
     const scribeLive = clinic

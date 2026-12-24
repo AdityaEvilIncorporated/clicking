@@ -84,11 +84,15 @@ describe('features and usage in one query', () => {
     const ctx = { userId: w.a.doctorId, clinicId: w.a.clinicId };
     const source = createCallEntitlements(control.db, {
       ...ctx,
+      clinicName: 'Read with the session',
       entitlements: await readAhead(ctx),
     });
     const theirs = { userId: w.b.doctorId, clinicId: w.a.clinicId };
     expect((await source.get(ctx, scribe)).enabled).toBe(true);
+    expect(source.clinicName?.(ctx)).toBe('Read with the session');
+    expect(source.clinicName?.(theirs)).toBeNull();
     expect((await source.get(theirs, scribe)).enabled).toBe(false);
+    expect(source.clinicName?.(theirs)).toBeNull();
   });
 
   it('counts usage for the own clinic only', async () => {
