@@ -614,5 +614,8 @@ GRANT EXECUTE ON FUNCTION app.apply_drug_command(text, text), app.drug_review_sh
 DO $$
 BEGIN
   EXECUTE format('GRANT EXECUTE ON FUNCTION app.run_drug_command(jsonb) TO %I', current_user);
+  -- 'activate' makes a temporary table. Our server takes that right away from PUBLIC
+  -- (infra/server/setup.sh), so the function's owner needs its own.
+  EXECUTE format('GRANT TEMPORARY ON DATABASE %I TO clinic_security', current_database());
 END
 $$;

@@ -15,6 +15,7 @@ import {
   type DrugCommandResult,
 } from '@clinic-os/db/drugs';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
+import { sql } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { writeAudit, type AuditEntry } from './audit';
@@ -93,6 +94,11 @@ async function run(
   if (!key) throw new Error('the signing key is not set');
   const keys = await importClinicDbKeys(key);
   return withUser(control, { userId: actorId }, async (tx) => {
+    // Making a list live takes a while, and this transaction waits for it. The server ends one that
+    // waits 60 seconds (infra/server/setup.sh), which would lose the history row of a live list.
+    if (command.action === 'activate') {
+      await tx.execute(sql`SET LOCAL idle_in_transaction_session_timeout = '5min'`);
+    }
     await writeAudit(tx, { ...audit, actorId });
     return withUser(patient, { userId: actorId }, async (patientTx) => {
       const result = await sendDrugCommand(patientTx, keys, actorId, command);

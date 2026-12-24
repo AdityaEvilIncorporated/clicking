@@ -116,6 +116,9 @@ let first: string;
 beforeAll(async () => {
   await admin.unsafe(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
   await admin.unsafe(`CREATE DATABASE ${NAME} OWNER clinic_migrator`);
+  // As infra/server/setup.sh does: no role has a right on the database unless it is given one.
+  await admin.unsafe(`REVOKE ALL ON DATABASE ${NAME} FROM PUBLIC`);
+  await admin.unsafe(`GRANT CONNECT ON DATABASE ${NAME} TO clinic_app`);
   await migratePatient(owner);
   await installMirrorKey(owner, DEV_CLINIC_DB_ENCRYPTION_KEY);
   await enableDevLogins(owner, at(PATIENT_OWNER_URL), PATIENT_LOGIN_ROLES);

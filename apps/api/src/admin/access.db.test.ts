@@ -927,6 +927,32 @@ describe('medicine lists', () => {
     expect(await reviews()).toBe(n);
   });
 
+  it('a list that takes long to go live still gets its history row', async () => {
+    const id = await readyList();
+    const live = await liveList();
+    const [db] = await s.control<{ name: string }[]>`SELECT current_database() AS name`;
+    // The server ends a transaction that waits too long (infra/server/setup.sh: 60 s). Here: 0.3 s.
+    await s.control.unsafe(
+      `ALTER DATABASE ${db?.name} SET idle_in_transaction_session_timeout = '300ms'`,
+    );
+    await s.patient.unsafe(`
+      CREATE FUNCTION public.t057_slow() RETURNS trigger LANGUAGE plpgsql
+        AS $$ BEGIN PERFORM pg_sleep(1); RETURN NULL; END $$;
+      CREATE TRIGGER t057_slow AFTER UPDATE ON drug_lists
+        FOR EACH STATEMENT EXECUTE FUNCTION public.t057_slow()`);
+    try {
+      const rows = await auditCount();
+      expect((await activate(id, live)).status).toBe(200);
+      expect(await auditCount()).toBe(rows + 1);
+      expect(await liveList()).toBe(id);
+    } finally {
+      await s.patient.unsafe('DROP FUNCTION public.t057_slow() CASCADE');
+      await s.control.unsafe(
+        `ALTER DATABASE ${db?.name} RESET idle_in_transaction_session_timeout`,
+      );
+    }
+  });
+
   it('a refused command leaves no history row', async () => {
     const rows = await auditCount();
     const unknown = signature('a substance nobody listed');
