@@ -4,22 +4,21 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 
 ## In progress
 - T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
-- T-103: New look, billing
-- T-100: New look, front desk. It also sends `request_id` with a check-in, shows why a payment was refused (`payment_error`, not only "Fee due"), and shows card and split payments as paid (T-115 report)
+- T-062: Website and legal pages, edited in the admin
+- T-072 with T-114: Feature settings that are saved; registration details for each owner
+- T-073: Admin templates and payments
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
-- T-119: Keep the reason for a duplicate medicine (safety record, so it goes first)
-- T-062: Website and legal pages, edited in the admin
-- T-105 with T-074: New look, admin; clinics and their owners
-- T-072 with T-114: Feature settings that are saved; registration details for each owner
-- T-073: Admin templates and payments
+- T-105 with T-074: New look, admin; clinics and their owners (after T-062, same files)
+- T-120: Cash and UPI together at check-in, allergies kept whole (after T-072, same files)
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is merged)
 - T-117: on hold until T-118
+- T-093 consent screens: T-120
 - T-116: the screen tasks. T-058: runs alone after T-116
 - T-064, T-084, T-059: T-063
 - T-113 autopay: T-073
@@ -41,6 +40,9 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-070: Admin access levels and history (PR 89)
 - T-101: New look, consultation (PR 98)
 - T-102: New look, patients and lab (PR 99)
+- T-119: The reason for a duplicate medicine is required and saved (PR 103)
+- T-100: New look, front desk (PR 101)
+- T-103: New look, billing (PR 102)
 - T-094: Each clinic's own price and features (PR 96)
 - T-071: Content store (PR 97)
 - T-115: Cash paid out, payment at check-in, full collections (PR 94)

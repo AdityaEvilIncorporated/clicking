@@ -41,7 +41,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-070 | Opus 5.6 | Admin access levels and audit | T-069 |
 | T-071 | Opus 5.6 | Content store for editable text | T-069 |
 | T-094 | Opus 5.6 | Each clinic's own price and features | T-070 |
-| T-093 | Sonnet 5.6 | Consent and withdrawal screens | T-065 |
+| T-093 | Opus 5.6 | Consent and withdrawal screens | T-065, T-100, T-120 |
 
 ## Step 2: complete product
 | Task | Model | What | Needs |
@@ -56,6 +56,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-102 | Sonnet 5.6 | New look: patients and lab | T-075, T-051, T-099 |
 | T-109 | Sonnet 5.6 | New look: appointments, templates, reminders | T-075 |
 | T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-115 |
+| T-120 | Opus 5.6 | Front desk: cash and UPI together, allergies kept whole | T-100, T-103; not beside T-072 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
 | T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |

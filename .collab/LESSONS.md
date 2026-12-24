@@ -391,3 +391,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-086 An `absolute` control lands on the wrong box (T-101)
 → `soma-in` uses a transform, which makes a new containing block. Put the control outside the animated part.
+
+### L-087 A `hidden` block still shows (T-103)
+→ A Tailwind display class on the same element wins over the `hidden` attribute. Put `hidden` on a wrapper.
