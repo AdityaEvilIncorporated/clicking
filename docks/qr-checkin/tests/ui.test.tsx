@@ -65,7 +65,7 @@ describe('qr-checkin ui', () => {
     expect(out).toContain('A-12');
   });
 
-  it('preselects no patient and no consent, and offers only the consents the visitor ticked', () => {
+  it('preselects no patient, and asks about consent only once one is chosen', () => {
     const out = renderToString(
       <SubmissionReview
         item={item}
@@ -84,8 +84,8 @@ describe('qr-checkin ui', () => {
     );
     expect(out).toContain('Test Existing');
     expect(out).toContain('New patient');
-    expect(out).toContain('Prescription on WhatsApp');
-    expect(out).not.toContain('Voice-assisted notes');
+    // The consent questions appear once reception has chosen who this is.
+    expect(out).not.toContain('on WhatsApp');
     expect(out).not.toMatch(/checked=""/);
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Add to queue/);
   });

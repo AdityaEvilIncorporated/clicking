@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Field, FilledButton, PAGE_ROWS, WordAction, useShowMore } from '@clinic-os/ui';
+import {
+  CONSENT_ANSWERS,
+  CONSENT_NOTICES,
+  describeConsent,
+  type AskedConsent,
+  type ConsentAnswer,
+} from '@clinic-os/schemas';
+import { Choice, Field, FilledButton, PAGE_ROWS, WordAction, useShowMore } from '@clinic-os/ui';
 import {
   confirmSubmission,
   dismissSubmission,
@@ -160,14 +167,66 @@ export interface SubmissionReviewProps {
   initialCandidates?: PatientCandidate[];
 }
 
-/** Reception decides who this is, and which of the ticked consents the patient really gives. */
+const NO_ANSWERS: Record<AskedConsent, boolean | null> = {
+  whatsapp_rx: null,
+  ambient_recording: null,
+};
+
+/**
+ * One consent: where the patient stands, and a choice to change it. Agreeing is only offered for a
+ * box ticked on the phone, where they read the notice.
+ */
+function ConsentAnswerRow({
+  purpose,
+  language,
+  ticked,
+  before,
+  answer,
+  onAnswer,
+}: {
+  purpose: AskedConsent;
+  language: 'en' | 'hi';
+  ticked: boolean;
+  before: ConsentAnswer | null | undefined;
+  answer: boolean | null;
+  onAnswer: (answer: boolean | null) => void;
+}) {
+  if (!ticked && !before) return null;
+  const words = CONSENT_ANSWERS[language];
+  return (
+    <div>
+      <div lang={language}>
+        <Choice
+          label={CONSENT_NOTICES[language][purpose]}
+          options={[
+            ...(ticked ? [{ value: 'yes' as const, label: words.yes }] : []),
+            { value: 'no' as const, label: words.no },
+          ]}
+          value={answer === null ? null : answer ? 'yes' : 'no'}
+          onChange={(v) => onAnswer(v === 'yes')}
+        />
+        {answer === null ? (
+          <p className="text-soma-sm">{describeConsent(before, language)}</p>
+        ) : (
+          <WordAction onClick={() => onAnswer(null)}>{words.undo}</WordAction>
+        )}
+      </div>
+      {ticked && answer === null && (
+        <p className="text-soma-sm text-soma-muted">
+          Ticked on the phone today. Choose once the patient confirms.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Reception decides who this is, and records what the patient says about each consent. */
 export function SubmissionReview({ item, onDone, initialCandidates }: SubmissionReviewProps) {
   const [candidates, setCandidates] = useState<PatientCandidate[]>(initialCandidates ?? []);
   const [query, setQuery] = useState('');
   // undefined = not decided yet, null = new patient. Nothing is preselected on purpose.
   const [choice, setChoice] = useState<string | null | undefined>(undefined);
-  const [whatsapp, setWhatsapp] = useState(false);
-  const [ambient, setAmbient] = useState(false);
+  const [answers, setAnswers] = useState(NO_ANSWERS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -195,6 +254,13 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
       window.clearTimeout(timer);
     };
   }, [item.id, query]);
+
+  /** Answers belong to the person chosen, so another choice starts them again. */
+  const choose = (next: string | null) => {
+    setChoice(next);
+    setAnswers(NO_ANSWERS);
+  };
+  const chosen = candidates.find((p) => p.id === choice);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -225,7 +291,7 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
               type="radio"
               name={`patient-${item.id}`}
               checked={choice === p.id}
-              onChange={() => setChoice(p.id)}
+              onChange={() => choose(p.id)}
               className={boxClass}
             />
             <span className="min-w-0 flex-1 break-words">{p.fullName}</span>
@@ -237,7 +303,7 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
             type="radio"
             name={`patient-${item.id}`}
             checked={choice === null}
-            onChange={() => setChoice(null)}
+            onChange={() => choose(null)}
             className={boxClass}
           />
           <span>New patient: {item.fullName}</span>
@@ -250,35 +316,23 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
         onChange={(e) => setQuery(e.target.value)}
       />
 
-      {(item.requestedWhatsapp || item.requestedAmbient) && (
-        <fieldset>
-          <legend className="text-soma-sm text-soma-muted">
-            Ticked on the phone. Tick again once the patient confirms.
-          </legend>
-          {item.requestedWhatsapp && (
-            <label className={choiceClass}>
-              <input
-                type="checkbox"
-                checked={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.checked)}
-                className={boxClass}
-              />
-              Prescription on WhatsApp
-            </label>
-          )}
-          {item.requestedAmbient && (
-            <label className={choiceClass}>
-              <input
-                type="checkbox"
-                checked={ambient}
-                onChange={(e) => setAmbient(e.target.checked)}
-                className={boxClass}
-              />
-              Voice-assisted notes
-            </label>
-          )}
-        </fieldset>
-      )}
+      {choice !== undefined &&
+        (
+          [
+            ['whatsapp_rx', item.requestedWhatsapp],
+            ['ambient_recording', item.requestedAmbient],
+          ] as const
+        ).map(([purpose, ticked]) => (
+          <ConsentAnswerRow
+            key={purpose}
+            purpose={purpose}
+            language={item.language}
+            ticked={ticked}
+            before={chosen?.consents?.[purpose]}
+            answer={answers[purpose]}
+            onAnswer={(answer) => setAnswers((prev) => ({ ...prev, [purpose]: answer }))}
+          />
+        ))}
 
       {error && (
         <p role="alert" className="font-semibold text-soma-red">
@@ -294,8 +348,7 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
             void run(async () => {
               const token = await confirmSubmission(item.id, {
                 patientId: choice,
-                consentWhatsapp: whatsapp,
-                consentAmbient: ambient,
+                consents: answers,
               });
               return `${item.checkinNumber} is now token ${token}. Tell the patient their new number.`;
             });

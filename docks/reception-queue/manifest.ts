@@ -6,6 +6,7 @@ import {
   tokenPrefixSetting,
   type VisitPayments,
 } from '@clinic-os/dock-sdk';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
@@ -39,7 +40,9 @@ export const settings = defineSettings(
     default_fee_inr: consultationFeeSetting(),
     token_prefix: tokenPrefixSetting(),
     // Consent is the same in every clinic: these two can never be changed (T-072).
-    consent_notice_version: lockedSetting(z.string().min(1).max(40).default('2026-12-v1')),
+    consent_notice_version: lockedSetting(
+      z.string().min(1).max(40).default(CONSENT_NOTICE_VERSION),
+    ),
     require_ambient_consent: lockedSetting(z.boolean().default(true)),
   }),
 );

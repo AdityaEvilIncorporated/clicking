@@ -10,7 +10,7 @@ import {
   PATIENT_SWEEPER_URL,
   type World,
 } from '@clinic-os/db/testing';
-import type { Role } from '@clinic-os/schemas';
+import { CONSENT_NOTICE_VERSION, type Role } from '@clinic-os/schemas';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { createDockApi } from '@clinic-os/station/server';
 import { createMemoryStorage } from '@clinic-os/station/storage';
@@ -104,7 +104,7 @@ async function setScribeLive(clinicId: string, live: boolean) {
 }
 const recordConsent = (c: World['a'], granted: boolean, purpose = 'ambient_recording') =>
   s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (${c.clinicId}, ${c.patientId}, ${purpose}, ${granted}, '2026-12-v2', 'en', ${c.ownerId})`;
+            VALUES (${c.clinicId}, ${c.patientId}, ${purpose}, ${granted}, ${CONSENT_NOTICE_VERSION}, 'en', ${c.ownerId})`;
 
 beforeAll(async () => {
   w = await buildWorld(s);
@@ -328,10 +328,24 @@ describe('ambient-scribe over the real database', () => {
     expect((await chunk(a, w.a.encounterId, randomUUID(), 0)).status).toBe(201);
   });
 
+  it('refuses an agreement to an older notice until the patient is asked again', async () => {
+    const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
+    await s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+      VALUES (${w.a.clinicId}, ${w.a.patientId}, 'ambient_recording', true, '2025-01-v1', 'en', ${w.a.ownerId})`;
+    const res = await chunk(a, w.a.encounterId, randomUUID(), 0);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'consent_required' });
+    await recordConsent(w.a, true);
+    expect((await chunk(a, w.a.encounterId, randomUUID(), 0)).status).toBe(201);
+  });
+
   it('readVoiceConsent returns the latest notice version, and a tie counts as a refusal', async () => {
     const ctx = { userId: w.a.doctorId, clinicId: w.a.clinicId };
     const read = (enc: string) => router.withClinic(ctx, (tx) => readVoiceConsent(tx, enc));
-    expect(await read(w.a.encounterId)).toEqual({ granted: true, noticeVersion: '2026-12-v2' });
+    expect(await read(w.a.encounterId)).toEqual({
+      granted: true,
+      noticeVersion: CONSENT_NOTICE_VERSION,
+    });
     expect(await read(w.b.encounterId)).toBeNull(); // RLS hides clinic B
     await s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by, recorded_at)
       SELECT ${w.a.clinicId}, ${w.a.patientId}, 'ambient_recording', g, 'tie', 'en', ${w.a.ownerId}, now() + interval '1 minute'
