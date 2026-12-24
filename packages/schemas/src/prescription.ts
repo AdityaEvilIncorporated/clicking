@@ -38,7 +38,7 @@ export const RxApproverSchema = z.strictObject({
 });
 export type RxApprover = z.infer<typeof RxApproverSchema>;
 
-/** A blocking safety warning the doctor overrode, with the reason they typed. */
+/** A safety warning the doctor had to answer (`needsOverrideReason`), with the reason they typed. */
 export const RxSafetyOverrideSchema = z.strictObject({
   /** SafetyAlert code, e.g. ALLERGY. */
   code: NonEmptyStringSchema,

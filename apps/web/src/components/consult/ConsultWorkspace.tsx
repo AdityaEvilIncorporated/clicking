@@ -51,6 +51,11 @@ export function ConsultWorkspace({
           : draft.blocked;
   const canApprove = !blocked && !draft.approving && !draft.approved;
 
+  // Approved just now, or a visit reopened after approval. Any edit replaces `rx`, so it ends both.
+  const saved = workspace.prescription;
+  const paperApproved =
+    draft.approved !== null || (saved.status === 'approved' && rx === saved.structured_rx);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key !== 'Enter' || !canApprove) return;
@@ -106,6 +111,7 @@ export function ConsultWorkspace({
           workspace={workspace}
           rx={rx}
           lang={lang}
+          approved={paperApproved}
           onLang={setLang}
           onRepeat={draft.repeatPast}
           busy={busy}

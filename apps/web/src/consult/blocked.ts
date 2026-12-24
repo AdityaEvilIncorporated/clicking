@@ -1,4 +1,4 @@
-import type { SafetyAlert } from '@clinic-os/safety';
+import { needsOverrideReason, type SafetyAlert } from '@clinic-os/safety';
 import { ApprovableRxSchema, missingForApproval, type RxDraft } from '@clinic-os/schemas';
 import { safetyAlertKey } from '../lib/consult-api';
 
@@ -7,20 +7,15 @@ export const MIN_REASON = 3;
 /** The server's limit for one reason. */
 export const MAX_REASON = 240;
 
-/**
- * Warnings the doctor must answer: remove the medicine or type a reason. The server insists on it
- * for every blocking warning; the screen also asks for a duplicate medicine (docs/DESIGN.md).
- */
-export function needsReason(alert: SafetyAlert): boolean {
-  return alert.severity === 'block' || alert.code === 'DUPLICATE_SALT';
-}
+/** The server uses the same rule, so the screen asks for exactly what approval needs. */
+export { needsOverrideReason as needsReason };
 
 export function unansweredAlerts(
   alerts: readonly SafetyAlert[],
   reasons: Readonly<Record<string, string>>,
 ): SafetyAlert[] {
   return alerts.filter(
-    (a) => needsReason(a) && (reasons[safetyAlertKey(a)] ?? '').trim().length < MIN_REASON,
+    (a) => needsOverrideReason(a) && (reasons[safetyAlertKey(a)] ?? '').trim().length < MIN_REASON,
   );
 }
 
