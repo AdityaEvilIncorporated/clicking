@@ -32,6 +32,7 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -245,9 +246,14 @@ try:
     if opt.hold:
         print(f"Ready. BETTER_AUTH_SECRET={secret} (made up). API log: {work}/api.log. Ctrl+C removes it all.", flush=True)
         signal.pause()
-    info = json.loads(wait_http("http://127.0.0.1:8790/api/public/checkin/load-1/info", "public.log"))
-    assert "Load Clinic 1" in json.dumps(info), info
-    print("  public: the check-in page's data comes through the same address")
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:8790/api/public/checkin/test-clinic-alpha/info", timeout=20) as r:
+            answer = r.read().decode()
+    except urllib.error.HTTPError as err:
+        answer = err.read().decode()
+    # DOCK_DISABLED: the clinic was found, and doesn't use QR check-in.
+    assert "Alpha" in answer or "DOCK_DISABLED" in answer, answer[:300]
+    print("  public: the check-in form reaches the clinic on the same address")
 
     run_ts = ["pnpm", "exec", "tsx", str(HERE / "run.ts"), "http://127.0.0.1:8788"]
     env = {**os.environ, "BETTER_AUTH_SECRET": secret}

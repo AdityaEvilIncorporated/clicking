@@ -1,6 +1,6 @@
 # Hosting design: Mumbai database server and Cloudflare
 
-Status: **server created, nothing installed or tested** (2026-12-24). T-063 proves it with made-up data before anything real is stored. It replaces the Supabase plan in D-024 only once that test passes.
+Status: **server created, nothing installed on it yet** (2026-12-24). The setup scripts, the API's Hyperdrive bindings and the load test exist and pass on a local copy (T-063). The tunnel, Workers VPC, Hyperdrive and the real server are still untried. [infra/server/README.md](../infra/server/README.md) has the steps. T-063 must also pass there, with made-up data, before anything real is stored. It replaces the Supabase plan in D-024 only once that test passes.
 
 ## The shape
 
@@ -52,7 +52,11 @@ Why IPv6: it is [free](https://cloud.google.com/vpc/network-pricing?hl=en), whil
 
 - Postgres listens on `127.0.0.1` only, with TLS on and password sign-in by SCRAM. The certificate comes from a small private authority made on the server; its public certificate is uploaded to Cloudflare so the connection uses `verify_full`.
 - Two databases on one Postgres: `soma_control` and `soma_patient`. Each app role may connect only to the database it needs.
-- One Workers VPC service (type TCP, protocol PostgreSQL) through the tunnel `soma-db`.
+- One Workers VPC service (type TCP, protocol PostgreSQL) through the tunnel `soma-db`. Its hostname is `db.soma.internal`: only the server resolves it, to `127.0.0.1`, and the certificate carries that name.
+- The tunnel uses QUIC only (outgoing UDP 7844). [Workers VPC does not work](https://developers.cloudflare.com/workers-vpc/configuration/tunnel/) over the tunnel's fallback, HTTP/2 on TCP.
+- **Open risk:** Cloudflare lists an error [`destination_ip_prohibited`](https://developers.cloudflare.com/workers-vpc/reference/troubleshooting/) and does not say whether a loopback address causes it. If it does, the smallest change is to let Postgres also listen on `10.10.0.2` and point the name there. The firewall still closes that port to everyone.
+- The setup script makes the app roles' passwords itself and sends them straight to Cloudflare. Nobody types or sees them. The API Worker holds no database password.
+- Table changes go in from the owner's computer with `infra/server/migrate.sh`, through Google's sign-in proxy. GitHub has no route to the database.
 - Four Hyperdrive configurations, all with **caching disabled** (patient rows must never be cached, and row security depends on who is asking) and 5 to 8 connections each:
 
 | Binding | Role | Database |
@@ -62,7 +66,7 @@ Why IPv6: it is [free](https://cloud.google.com/vpc/network-pricing?hl=en), whil
 | `HD_AUTH` | `clinic_auth` | control |
 | `HD_SWEEPER` | `clinic_storage_sweeper` | patient |
 
-Our code sets the user and clinic inside each transaction, which works with Hyperdrive because it [holds one connection per transaction](https://developers.cloudflare.com/hyperdrive/). The migration owner role never gets a Hyperdrive configuration.
+Our code sets the user and clinic inside each transaction, which works with Hyperdrive because it [holds one connection per transaction](https://developers.cloudflare.com/hyperdrive/). The migration owner role never gets a Hyperdrive configuration. It has no password except during a migration.
 
 ## Buckets and service accounts
 
@@ -86,20 +90,51 @@ Our code sets the user and clinic inside each transaction, which works with Hype
 - GitHub provider: `projects/594874279420/locations/global/workloadIdentityPools/github-actions/providers/clicking-repo`. It accepts this repository on `main` only. Scheduled workflows run from the default branch, `dev`, so T-064 needs one more rule: that exact workflow file on `dev`, not the whole branch.
 - Login and GitHub's sign-in need the Google APIs `iap.googleapis.com` and `iamcredentials.googleapis.com` turned on. Both are off; the setup thread asks the owner to turn them on.
 
-## Limits to measure in T-063
+## Measured on a local copy (T-063, 2026-12-24)
+
+`infra/server/load/local.py`: the real setup script in an Ubuntu 24.04 container with 1 GB of memory and a quarter of a processor (what an `e2-micro` may use all day), PgBouncer in place of Hyperdrive, the real Worker, and 12 made-up clinics. One visit is 52 calls: check-in, 30 pieces of audio, prescription, approval and sharing.
+
+| Measure | Result |
+|---|---|
+| Queries per API call | 53.7 on average. 17.9 of them only begin or commit a transaction |
+| Queries per clinic day (40 visits) | **111,680**, or 74,400 if Cloudflare does not count begin and commit. Its documentation does not say. The every-minute job and open screens come on top |
+| Processing in the Worker, per call | About 25 ms, on this computer and with the test tools included. The free plan allows 10 ms |
+| Processing on the server, per call | 29 ms. 12 clinics with 40 patients in 8 hours make 0.9 calls a second: about a tenth of what the server may use all day |
+| Most calls a second | 9, ten times the average load |
+| Server memory in use, 12 clinics, with a backup | 194 MB of 1,024 at most, no swap. Backup of both small databases: 6 seconds |
+| Clinic A reading clinic B | 66 attempts refused. No reply held another clinic's data |
+
+Screen delay, 95% of the time, without the distance to Mumbai:
+
+| Load | Reception | Consultation |
+|---|---|---|
+| One clinic, server not limited (one try) | 97 ms | 112 ms |
+| A busy hour: 4 calls a second | 617 ms | 995 ms |
+| The same, with backups one after another | 1,865 ms | 2,300 ms |
+
+**What this means**
+
+- **One clinic is already over the free plan's query limit.** The earlier estimate of 10 queries a call was too low.
+- The 300 ms target is **not proven**, and it is at risk. The test holds the server at its all-day speed, while a real `e2-micro` can run up to eight times faster for short periods. But each query also waits for the trip between Cloudflare and the server, and a call makes about 54, most of them one after another.
+- Memory is not a problem at this size.
+- Making fewer queries per call helps the limit, the delay and the server together. `docks` (the menu of modules) is the slowest call.
+
+**To measure again on the real server:** everything in this section, plus the CPU time and query count that Cloudflare shows. The steps are in [infra/server/README.md](../infra/server/README.md#load-and-isolation-test).
+
+## Limits
 
 | Limit | Why it matters |
 |---|---|
-| Hyperdrive Free: [100,000 queries a day](https://developers.cloudflare.com/hyperdrive/platform/pricing/), then errors | A busy clinic makes about 4,700 API calls a day (`docs/PILOT.md`), and each call runs several queries. At 10 queries a call that is 47,000, so Free would cover about two clinics |
+| Hyperdrive Free: [100,000 queries a day](https://developers.cloudflare.com/hyperdrive/platform/pricing/), then errors | One clinic with 40 visits makes about 111,680 (see above), so Free covers testing, not a working clinic |
 | Workers Free: 10 ms of processing per call | Sign-in and PDF links use cryptography |
 | Server memory and shared processor | 12 clinics with 40 patients a day, during a backup |
 | Added delay from the tunnel | Target: under 300 ms for a normal screen, 95% of the time |
 
-If the query limit is the problem, Workers Paid ([$5 a month](https://developers.cloudflare.com/workers/platform/pricing/), about ₹450) removes it and keeps the total inside the cost limit (D-035). That is an owner decision, and only needed at launch.
+The query limit is a problem. Workers Paid ([$5 a month](https://developers.cloudflare.com/workers/platform/pricing/), about ₹450) removes it and keeps the total inside the cost limit (D-035). It also lifts the 10 ms processing limit. That is an owner decision, and only needed when the first clinic starts.
 
 ## Order of work
 
 1. Setup thread: network, server, service accounts, bucket rules, as above. No secrets in chat.
 2. T-063: server setup script in `infra/server/` (Postgres, certificate, `cloudflared`, backup timer), Hyperdrive bindings in the API, then the measurements with made-up data.
-3. The owner enters the tunnel token, database passwords and the files key where the script asks.
+3. The owner runs the script and enters the tunnel token and a short-lived Cloudflare API token where it asks. The files key goes into GitHub's secrets.
 4. T-064: restore a real backup onto a scratch Postgres and compare row counts.

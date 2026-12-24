@@ -106,7 +106,7 @@ One such minute uses a large part of the free plan's 100,000 queries a day. Afte
 
 ## Before the first real patient
 
-The made-up clinics, their sign-in sessions and a guessable history must go. Empty both databases, then set up and migrate again **without** `--seed`:
+The made-up clinics and their sign-in sessions must go. Empty both databases, then set up and migrate again **without** `--seed`:
 
 ```bash
 gcloud compute ssh soma-db --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- \
