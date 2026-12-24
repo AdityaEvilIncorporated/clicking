@@ -600,6 +600,19 @@ describe('web App', () => {
     );
     expect(gatedHtml).not.toContain('Start Recording');
 
+    // Open on a test system only (T-125): the screen says so above the recorder.
+    const testHtml = (scribe_test_only: boolean) =>
+      renderToString(
+        <DockProvider docks={webDocks} enabled={['ambient-scribe']}>
+          <ConsultPage
+            initialWorkspace={{ ...readyWorkspace, scribe_test_only }}
+            initialQueue={[]}
+          />
+        </DockProvider>,
+      );
+    expect(testHtml(true)).toContain('Test data only. Do not record a real patient.');
+    expect(testHtml(false)).not.toContain('Test data only');
+
     expect(
       safetyAlertKey({
         code: 'ALLERGY',

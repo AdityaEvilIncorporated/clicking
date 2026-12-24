@@ -11,7 +11,7 @@ import {
 import { assertAdmin } from '@clinic-os/station/auth';
 import { sql } from 'drizzle-orm';
 import type { Env } from '../env';
-import { evalRunSummary } from './eval-summary';
+import { evalRunSummary, scribeTestAllowed } from './eval-summary';
 import {
   handleError,
   needControlDb,
@@ -85,8 +85,11 @@ async function readClinicFacts(c: C, userId: string) {
         sql`${scribeEvalRuns.recorded_at} DESC`,
         sql`${scribeEvalRuns.id} DESC`,
       );
+    const testAllowed = await scribeTestAllowed(tx);
     const passed = new Set(
-      runs.filter((run) => evalRunSummary(run).passes_gate).map((run) => run.clinic_id),
+      runs
+        .filter((run) => evalRunSummary(run, testAllowed).passes_gate)
+        .map((run) => run.clinic_id),
     );
     const live = voice.filter((v) => v.live).map((v) => v.clinic_id);
     return {

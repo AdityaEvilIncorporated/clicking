@@ -200,3 +200,6 @@
 2026-12-24 22:12 IST | CC | T-126 | invitation emails, limits in the database, "Your name"; control 0025 goes in before the API
 2026-12-25 01:55 IST | CC | T-132 | autopay set-up list and one click; control 0028 goes in before the API; never tried with Cashfree
 2026-12-25 02:00 IST | HQ | T-059, T-077, T-139 | written; order for the first two clinics
+2026-12-25 02:35 IST | CC | T-138 | consent names Google, version 2026-12-v3, one rule in code and one in SQL; reviewed line by line by HQ; printed card and privacy page follow in PR 150
+2026-12-25 02:35 IST | CC | T-057 | the real CDCI list reads: 94,189 of 94,587 brands; one name for a substance with two names; reviewed line by line by HQ
+2026-12-25 02:35 IST | HQ | PR 147 | the patient's PDF opens from the link when files are kept in Postgres; patient 0029
