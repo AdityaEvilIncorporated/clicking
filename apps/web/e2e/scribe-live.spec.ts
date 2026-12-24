@@ -318,7 +318,7 @@ test('the connection drops while the prescription is being written', async ({ pa
   await record(page, 3);
   await expect(page.getByText(/Draft ready/)).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-med-row="0"]')).toContainText('Dolo 650');
-  expect((await heard()).questions).toBe(2); // written once, not twice
+  expect((await heard()).questions).toBe(1); // written once, not twice
   await expectWiped(page, visit, 'extracted');
 });
 
