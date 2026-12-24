@@ -183,7 +183,7 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
                 billing_period: 'monthly',
                 period_price_paise: 249900,
                 monthly_price_paise: 249900,
-                gst: 'extra',
+                gst: 'none',
                 renews_on: null,
               },
             },

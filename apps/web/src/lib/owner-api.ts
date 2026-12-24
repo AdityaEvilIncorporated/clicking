@@ -16,7 +16,7 @@ export interface OwnerPlanDto {
   /** What the clinic pays each billing period now: amount and add-ons, less a running discount. */
   period_price_paise: number;
   monthly_price_paise: number;
-  gst: 'included' | 'extra';
+  gst: 'none' | 'included' | 'extra';
   renews_on: string | null;
 }
 
@@ -124,9 +124,14 @@ export function formatInrFromPaise(paise: number): string {
 
 const PERIOD_WORDS = { monthly: 'a month', quarterly: 'a quarter', yearly: 'a year' } as const;
 
-/** For example "₹2,499 a month, GST extra". */
+/** The exact price, for example "₹1,999.50 a month" or "₹2,499 a month, GST extra". */
 export function formatPlanPrice(plan: OwnerPlanDto): string {
-  return `${formatInrFromPaise(plan.period_price_paise)} ${PERIOD_WORDS[plan.billing_period]}, GST ${plan.gst}`;
+  const paise = plan.period_price_paise;
+  const price = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+  }).format(paise / 100);
+  const gst = plan.gst === 'none' ? '' : `, GST ${plan.gst}`;
+  return `₹${price} ${PERIOD_WORDS[plan.billing_period]}${gst}`;
 }
 
 export function formatIstDate(iso: string | null | undefined): string {

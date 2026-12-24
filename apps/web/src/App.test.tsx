@@ -658,9 +658,9 @@ describe('web App', () => {
             plan: {
               name: 'Growth Clinic',
               billing_period: 'monthly',
-              period_price_paise: 249900,
-              monthly_price_paise: 249900,
-              gst: 'extra',
+              period_price_paise: 199950,
+              monthly_price_paise: 199950,
+              gst: 'none',
               renews_on: null,
             },
           },
@@ -731,7 +731,8 @@ describe('web App', () => {
     );
     expect(docksHtml).toContain('Features and plan');
     expect(docksHtml).toContain('Test Clinic Alpha');
-    expect(docksHtml).toContain('Growth Clinic, ₹2,499 a month');
+    expect(docksHtml).toContain('Growth Clinic, ₹1,999.50 a month');
+    expect(docksHtml).not.toContain('GST');
     expect(docksHtml).toContain('AI Scribe');
     expect(docksHtml).toContain('240 of 600 used');
     expect(docksHtml).toContain('820 of 1,000 used');

@@ -206,7 +206,8 @@ export const clinicSubscriptions = pgTable('clinic_subscriptions', {
 // ───────────── Each clinic's own deal (control 0016, T-094): one row per version, never changed ─────────────
 
 export const DEAL_BILLING_PERIODS = ['monthly', 'quarterly', 'yearly'] as const;
-export const DEAL_GST = ['included', 'extra'] as const;
+/** 'none' until AnAtom has a GSTIN: then no clinic is told anything about GST. */
+export const DEAL_GST = ['none', 'included', 'extra'] as const;
 
 export interface DealFeature {
   /** Per billing period, on top of the amount. null = part of the amount. */

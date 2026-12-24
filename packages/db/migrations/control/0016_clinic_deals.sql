@@ -24,7 +24,7 @@ CREATE TABLE clinic_deals (
   billing_period     text NOT NULL CHECK (billing_period IN ('monthly', 'quarterly', 'yearly')),
   -- Money is integer paise. The amount, the discount and add-on prices are per billing period.
   amount_paise       integer NOT NULL CHECK (amount_paise >= 0),
-  gst                text NOT NULL CHECK (gst IN ('included', 'extra')),
+  gst                text NOT NULL CHECK (gst IN ('none', 'included', 'extra')),
   setup_fee_paise    integer NOT NULL DEFAULT 0 CHECK (setup_fee_paise >= 0),
   discount_paise     integer NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
   -- Last day of the discount (IST).
@@ -113,7 +113,7 @@ AS $$
     clinic_id, version, template_plan_id, name, billing_period, amount_paise, gst, features,
     trial_ends_on, starts_on, renews_on, created_by)
   SELECT p_clinic_id, 1, p.id, coalesce(p.name, 'No plan'), 'monthly',
-         coalesce(p.monthly_price_paise, 0), 'extra',
+         coalesce(p.monthly_price_paise, 0), 'none',
          coalesce((
            SELECT jsonb_object_agg(pd.dock_id, jsonb_build_object(
                     'addon_price_paise', NULL,

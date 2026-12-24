@@ -43,6 +43,23 @@ export function paiseToRupees(paise: number): string {
   return paise % 100 === 0 ? String(paise / 100) : (paise / 100).toFixed(2);
 }
 
+export const PERIOD_WORDS = {
+  monthly: 'a month',
+  quarterly: 'a quarter',
+  yearly: 'a year',
+} as const;
+
+/** The exact price, for example "₹1,999.50 a month" or "₹2,499 a month, GST extra". */
+export function dealPriceText(
+  deal: Pick<AdminDealVersion, 'amount_paise' | 'billing_period' | 'gst'>,
+): string {
+  const price = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: deal.amount_paise % 100 === 0 ? 0 : 2,
+  }).format(deal.amount_paise / 100);
+  const gst = deal.gst === 'none' ? '' : `, GST ${deal.gst}`;
+  return `₹${price} ${PERIOD_WORDS[deal.billing_period]}${gst}`;
+}
+
 /** "1499" or "1499.50" as whole paise, without floating point. null = not an amount. */
 export function rupeesToPaise(text: string): number | null {
   const m = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(text.trim().replaceAll(',', ''));
@@ -75,7 +92,7 @@ export function formFromDeal(deal: AdminDealVersion | undefined, features: Featu
     name: deal?.name ?? '',
     billingPeriod: deal?.billing_period ?? 'monthly',
     amount: deal ? paiseToRupees(deal.amount_paise) : '',
-    gst: deal?.gst ?? 'extra',
+    gst: deal?.gst ?? 'none',
     setupFee: paiseToRupees(deal?.setup_fee_paise ?? 0),
     discount: paiseToRupees(deal?.discount_paise ?? 0),
     discountEndsOn: deal?.discount_ends_on ?? '',

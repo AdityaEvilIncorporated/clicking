@@ -46,7 +46,7 @@ export interface AdminDeal {
   amount_paise: number;
   /** After add-ons and a running discount, as an amount per month. */
   monthly_price_paise: number;
-  gst: 'included' | 'extra';
+  gst: 'none' | 'included' | 'extra';
   setup_fee_paise: number;
   discount_paise: number;
   discount_ends_on: string | null;

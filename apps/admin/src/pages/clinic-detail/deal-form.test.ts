@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AdminDealVersion } from '../../lib/admin-api';
-import { applyTemplate, formFromDeal, rupeesToPaise, toDealInput } from './deal-form';
+import {
+  applyTemplate,
+  dealPriceText,
+  formFromDeal,
+  rupeesToPaise,
+  toDealInput,
+} from './deal-form';
 
 const FEATURES = [
   { id: 'ambient-scribe', name: 'Voice', meters: [{ key: 'consults', label: 'Consultations' }] },
@@ -42,6 +48,15 @@ describe('deal form', () => {
     const { id, version, effective_from, monthly_price_paise, state, ...terms } = DEAL;
     void [id, version, effective_from, monthly_price_paise, state];
     expect(result).toEqual({ input: { ...terms, based_on_version: 3, effective_on: null } });
+  });
+
+  it('shows the exact price, and GST only when the deal has it', () => {
+    expect(dealPriceText(DEAL)).toBe('₹6,000.50 a quarter, GST included');
+    expect(dealPriceText({ ...DEAL, amount_paise: 249900, gst: 'none' })).toBe('₹2,499 a quarter');
+  });
+
+  it('a new deal starts with no GST', () => {
+    expect(formFromDeal(undefined, FEATURES).gst).toBe('none');
   });
 
   it('a template replaces price and features, not dates or notes', () => {

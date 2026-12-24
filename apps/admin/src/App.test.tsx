@@ -93,7 +93,7 @@ const DETAIL: AdminClinicDetail = {
     billing_period: 'quarterly',
     amount_paise: 600000,
     monthly_price_paise: 200000,
-    gst: 'extra',
+    gst: 'none',
     setup_fee_paise: 0,
     discount_paise: 0,
     discount_ends_on: null,

@@ -195,6 +195,7 @@ describe('the migration', () => {
             billing_period: 'monthly',
             amount_paise: none ? 0 : 149900,
             discount_paise: 0,
+            gst: 'none',
           });
           expect(d.trial_ends_on !== null).toBe(d.clinic_id === clinics.trialing);
         }
@@ -225,7 +226,11 @@ describe('templates', () => {
         FROM clinic_deals d JOIN clinic_sync_state st USING (clinic_id)
        WHERE d.clinic_id = ${clinicId}`;
     const before = await now();
-    expect(before[0]).toMatchObject({ amount_paise: 99900, template_plan_id: planId });
+    expect(before[0]).toMatchObject({
+      amount_paise: 99900,
+      gst: 'none',
+      template_plan_id: planId,
+    });
     expect(before[0]?.docks).toHaveLength(2);
 
     await call('PUT', `/api/admin/plans/${planId}/docks/billing`, { enabled: false });

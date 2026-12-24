@@ -12,7 +12,7 @@ const DEAL = {
   billing_period: 'monthly',
   amount_paise: 249900,
   monthly_price_paise: 249900,
-  gst: 'extra',
+  gst: 'none',
   setup_fee_paise: 0,
   discount_paise: 0,
   discount_ends_on: null,

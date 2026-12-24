@@ -11,7 +11,9 @@ import {
 } from '../../lib/admin-api';
 import {
   applyTemplate,
+  dealPriceText,
   formFromDeal,
+  PERIOD_WORDS,
   toDealInput,
   type DealForm,
   type FeatureForm,
@@ -21,7 +23,6 @@ const INPUT =
   'min-h-[44px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-md w-full';
 const CARD =
   'bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg tabular-nums shadow-card';
-const PERIOD_WORDS = { monthly: 'a month', quarterly: 'a quarter', yearly: 'a year' } as const;
 const STATE_WORDS: Record<AdminDealVersion['state'], string> = {
   current: 'In use',
   planned: 'Planned',
@@ -160,9 +161,13 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
               value={form.gst}
               onChange={(e) => set({ gst: e.target.value as DealForm['gst'] })}
             >
+              <option value="none">No GST</option>
               <option value="extra">Extra</option>
               <option value="included">Included</option>
             </select>
+            <span className="font-body text-body-sm text-light-on-surface-variant">
+              Choose GST only once AnAtom has a GSTIN.
+            </span>
           </Field>
           <Field label="Setup fee, once, ₹">
             <input
@@ -330,8 +335,7 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
                   {STATE_WORDS[v.state]}, from {day.format(new Date(v.effective_from))}
                 </td>
                 <td className="py-gutter-sm pr-gutter-md">
-                  {v.name}, {formatInrPaise(v.amount_paise)} {PERIOD_WORDS[v.billing_period]}, GST{' '}
-                  {v.gst}, features: {Object.keys(v.features).length}
+                  {v.name}, {dealPriceText(v)}, features: {Object.keys(v.features).length}
                 </td>
                 <td className="py-gutter-sm text-right">
                   <button
