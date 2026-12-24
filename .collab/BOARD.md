@@ -3,26 +3,25 @@
 Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and model for each task: `PLAN.md`.
 
 ## In progress
-- T-063: Mumbai server
+- T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
-- T-070: Admin access levels and audit
+- T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
 - T-115: Cash paid out, payment at check-in, full collections
 - T-102: New look, patients and lab
-- T-107: Desk QR
-- T-104: New look, sign in, home, overview
 - T-106: New look, public and patient pages
-- T-109: New look, appointments, templates, reminders
 - T-111: New look, settings
 - T-101: New look, consultation
-- T-071: Content store. Best after T-070
+- T-094: Each clinic's own price and features
+- T-071: Content store
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is merged)
-- T-103: T-115. T-100: T-115, T-107. T-105 with T-074, and T-094: T-070
-- T-058: runs alone after the screen tasks
+- T-103: T-115. T-100: T-115. T-105 with T-074: T-094, T-111
+- T-117: on hold until T-118
+- T-116: the screen tasks. T-058: runs alone after T-116
 - T-064, T-084, T-059: T-063
 - T-072 with T-114: T-094, T-111. T-073: T-094. T-113 autopay: T-073
 - T-062: T-071 and the lawyer
@@ -40,6 +39,10 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-067: Current Google AI models (PR 75). The live comparison needs the owner's key
 - T-069: Admin split into one file per section (PR 76)
 - T-075: New look, foundation (PR 81)
+- T-070: Admin access levels and history (PR 89)
+- T-104: New look, sign in, home, overview (PR 88)
+- T-107: Desk QR (PR 87)
+- T-109: New look, appointments, templates, reminders (PR 86)
 - T-097: Cash and UPI payments (PR 84)
 - T-099: Patient search (PR 83)
 - T-110: One rule for queue tokens (PR 78)
