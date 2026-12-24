@@ -19,7 +19,10 @@ import {
   AskedConsentSchema,
   CONSENT_NOTICE_VERSION,
   LanguageSchema,
+  mergeVitals,
+  readVitals,
   SexSchema,
+  VitalsSchema,
   type Allergy,
   type Sex,
 } from '@clinic-os/schemas';
@@ -77,7 +80,7 @@ const ListPatientsSchema = z.object({
 
 const AddToQueueSchema = z.strictObject({
   doctor_id: z.uuid().nullable().optional(),
-  vitals: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+  vitals: VitalsSchema.optional(),
 });
 
 /** One answer, as the patient gave it. A withdrawal is `granted: false`. */
@@ -398,7 +401,10 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           },
           familyMembers: familyRows.filter((f) => f.id !== patient.id),
           consents: consentRows,
-          encounters: encounterRows,
+          encounters: encounterRows.map((e) => {
+            const { vitals, unread } = readVitals(e.vitals);
+            return { ...e, vitals, vitals_unread: unread };
+          }),
           prescriptions: approvedRx,
         };
       });
@@ -435,11 +441,18 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
             // The database gives the token and the place in the queue (patient migration 0019).
             token_number: sql`DEFAULT`,
             status: 'waiting',
-            vitals: input.vitals ?? {},
+            vitals: mergeVitals({}, input.vitals ?? {}),
           })
           .returning();
 
         if (!encounter) throw new Error('encounter insert returned no row');
+        // The dose checks use the patient's weight, so it must be the one measured now.
+        if (input.vitals?.weight_kg != null) {
+          await tx
+            .update(patients)
+            .set({ weight_kg: input.vitals.weight_kg })
+            .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patient.id)));
+        }
         await tx.insert(eventOutbox).values({
           clinic_id: ctx.clinicId,
           type: 'encounter.created',
@@ -651,7 +664,10 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           clinic_id: ctx.clinicId,
           patient: { ...patient, allergies: parseAllergies(patient.allergies) },
           consents: consentRows,
-          encounters: encounterRows,
+          encounters: encounterRows.map((e) => {
+            const { vitals, unread } = readVitals(e.vitals);
+            return { ...e, vitals, vitals_unread: unread };
+          }),
           prescriptions: rxRows,
         };
       });

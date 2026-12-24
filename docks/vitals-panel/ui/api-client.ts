@@ -1,3 +1,4 @@
+import type { Vitals } from '@clinic-os/schemas';
 import type { RecordVitalsInput, VitalsEntryRecord, VitalsSparklines } from '../api/schemas';
 
 const BASE = '/api/d/vitals-panel';
@@ -18,7 +19,8 @@ export interface EncounterVitalsResponse {
   patient_id: string;
   patient_weight_kg: number | null;
   age_years: number | null;
-  encounter_vitals: Record<string, unknown>;
+  /** What the doctor sees for this visit, whoever entered it. */
+  encounter_vitals: Vitals;
   entries: VitalsEntryRecord[];
   latest: VitalsEntryRecord | null;
   sparklines: VitalsSparklines;

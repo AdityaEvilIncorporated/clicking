@@ -1,6 +1,6 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
 import { HeartPulse } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { UuidParamSchema, type VitalsEntryRecord } from '../api/schemas';
 import { fetchClinicPatients, type ClinicPatientOption } from './api-client';
 import { VitalsEntryForm } from './VitalsEntryForm';
@@ -31,30 +31,38 @@ export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
   const [patients, setPatients] = useState<ClinicPatientOption[]>(initialPatients ?? []);
   const [selectedPatientId, setSelectedPatientId] = useState<string>(propPatientId);
 
-  useEffect(() => {
-    if (propPatientId) {
-      setSelectedPatientId(propPatientId);
-      return;
+  const alive = useRef(true);
+  const loadedAt = useRef(-Infinity);
+  const canLoad = !propPatientId && !initialPatients && !skipInitialFetch;
+
+  /** A patient given a token a moment ago must be in the list, so it is read again when used. */
+  const loadPatients = useCallback(async () => {
+    if (!canLoad || performance.now() - loadedAt.current < 5_000) return;
+    loadedAt.current = performance.now();
+    try {
+      const list = await fetchClinicPatients(fetcher);
+      if (alive.current) setPatients(list);
+    } catch {
+      // Keep silent if directory unavailable in isolated render.
     }
-    if (initialPatients || skipInitialFetch) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const list = await fetchClinicPatients(fetcher);
-        if (cancelled) return;
-        setPatients(list);
-      } catch {
-        // Keep silent if directory unavailable in isolated render.
-      }
-    })();
+  }, [canLoad, fetcher]);
+
+  useEffect(() => {
+    if (propPatientId) setSelectedPatientId(propPatientId);
+  }, [propPatientId]);
+  useEffect(() => {
+    alive.current = true;
+    void loadPatients();
     return () => {
-      cancelled = true;
+      alive.current = false;
     };
-  }, [fetcher, initialPatients, propPatientId, skipInitialFetch]);
+  }, [loadPatients]);
 
   return (
     <div
       data-vitals-reception-slot=""
+      onPointerEnter={() => void loadPatients()}
+      onFocus={() => void loadPatients()}
       className="mt-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface-container-low p-gutter-sm flex flex-col gap-gutter-sm"
     >
       <div className="flex items-center justify-between gap-gutter-xs">

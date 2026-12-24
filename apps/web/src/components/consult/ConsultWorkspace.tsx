@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PreviewLanguage } from '../../consult/rx-text';
+import { RxPdfSaves } from '../../consult/RxPdfSaves';
 import { useConsultDraft } from '../../consult/useConsultDraft';
 import type { ConsultQueueItemDto, ConsultWorkspaceDto } from '../../lib/consult-api';
 import { ActionRow, type VoicePhase } from './ActionRow';
@@ -120,6 +121,7 @@ export function ConsultWorkspace({
           busy={busy}
         />
       </main>
+      <RxPdfSaves workspace={workspace} approved={draft.approved} language={lang} />
       <ApproveBar
         draft={draft}
         blocked={blocked}

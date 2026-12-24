@@ -203,7 +203,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
                 doctor_id: null,
                 token_number: 1,
                 status: 'completed',
-                vitals: { bp_sys: 138, pulse: 82, weight_kg: 72 },
+                vitals: { bp_systolic: 138, bp_diastolic: 88, pulse_bpm: 82, weight_kg: 72 },
                 created_at: '2026-12-19T09:00:00.000Z',
               },
             ],

@@ -85,7 +85,11 @@ export function VitalsEntryForm({
       setPulse('');
       setSpo2('');
       setHeightCm('');
-      setSavedMsg(res.synced_patient_weight ? 'Vitals saved & weight synced' : 'Vitals recorded');
+      setSavedMsg(
+        res.synced_encounter_vitals
+          ? 'Vitals saved. The doctor sees them in this visit.'
+          : 'Vitals saved to the patient’s history. They have no open visit now.',
+      );
       onRecorded?.(res);
     } catch (err) {
       if (err instanceof VitalsApiError) {

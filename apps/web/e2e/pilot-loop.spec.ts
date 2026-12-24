@@ -117,7 +117,7 @@ function makeWorkspace(): ConsultWorkspaceDto {
       id: ENCOUNTER_ID,
       token_number: 25,
       status: 'in_consult',
-      vitals: { bp: '124/80', temp_f: 100.4, weight_kg: 70 },
+      vitals: { bp_systolic: 124, bp_diastolic: 80, temperature_f: 100.4, weight_kg: 70 },
       created_at: '2026-12-21T09:00:00.000Z',
     },
     patient: {

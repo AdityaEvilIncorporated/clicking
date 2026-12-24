@@ -1,4 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
+import type { Vitals } from '@clinic-os/schemas';
 import { Field, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { formatBpReading, UuidParamSchema, type VitalsEntryRecord } from '../api/schemas';
@@ -41,6 +42,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
     initialSummary?.patient_weight_kg ?? null,
   );
   const [latest, setLatest] = useState<VitalsEntryRecord | null>(initialSummary?.latest ?? null);
+  const [visit, setVisit] = useState<Vitals | null>(initialSummary?.encounter_vitals ?? null);
   const [weightInput, setWeightInput] = useState<string>(
     initialSummary?.patient_weight_kg != null ? String(initialSummary.patient_weight_kg) : '',
   );
@@ -56,6 +58,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
     try {
       if (encounterId) {
         const res = await fetchEncounterVitals(encounterId, fetcher);
+        setVisit(res.encounter_vitals);
         setPatientId(res.patient_id);
         setAgeYears(res.age_years);
         setPatientWeightKg(res.patient_weight_kg);
@@ -108,6 +111,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
       );
       setPatientWeightKg(weightKg);
       setLatest(res.entry);
+      setVisit((prev) => prev && { ...prev, weight_kg: weightKg });
       setStatusMsg(`Weight synced (${weightKg} kg)`);
       onWeightSynced?.(weightKg, res.entry);
     } catch {
@@ -118,14 +122,25 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
   };
 
   const summaryBits: string[] = [];
-  if (latest) {
-    const bp = formatBpReading(latest.bp_sys, latest.bp_dia);
+  // The visit's own vitals, so this never disagrees with the patient's name bar.
+  const shown = visit
+    ? {
+        bp_sys: visit.bp_systolic ?? null,
+        bp_dia: visit.bp_diastolic ?? null,
+        temp_f: visit.temperature_f ?? null,
+        pulse: visit.pulse_bpm ?? null,
+        spo2: visit.spo2_pct ?? null,
+        weight_kg: visit.weight_kg ?? null,
+      }
+    : latest;
+  if (shown) {
+    const bp = formatBpReading(shown.bp_sys, shown.bp_dia);
     if (bp) summaryBits.push(`BP ${bp}`);
-    if (latest.temp_f !== null) summaryBits.push(`${latest.temp_f}°F`);
-    if (latest.pulse !== null) summaryBits.push(`${latest.pulse} bpm`);
-    if (latest.spo2 !== null) summaryBits.push(`SpO2 ${latest.spo2}%`);
+    if (shown.temp_f !== null) summaryBits.push(`${shown.temp_f}°F`);
+    if (shown.pulse !== null) summaryBits.push(`${shown.pulse} bpm`);
+    if (shown.spo2 !== null) summaryBits.push(`SpO2 ${shown.spo2}%`);
   }
-  const effectiveWeight = latest?.weight_kg ?? patientWeightKg;
+  const effectiveWeight = shown?.weight_kg ?? patientWeightKg;
   if (effectiveWeight !== null) summaryBits.push(`${effectiveWeight} kg`);
 
   const needsPediatricWeight = ageYears !== null && ageYears < 18 && effectiveWeight === null;

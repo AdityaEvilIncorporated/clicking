@@ -16,6 +16,9 @@ const agreed = {
   recorded_at: '2026-12-10T05:00:00+00:00',
 };
 
+// The browser that has a PDF viewer: the default test browser downloads PDFs instead.
+test.use({ channel: 'chromium' });
+
 test.describe('Reception Front Desk (a3 / reception-queue)', () => {
   test('route is locked and chunk not downloaded when dock is off', async ({ page }) => {
     const requested: string[] = [];
@@ -242,7 +245,34 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
     // Ready to Print tray Print action clears printed item.
     await page.getByRole('tab', { name: '1 to print' }).click();
     await expect(page.getByText('Test Meena Devi, 63F')).toBeVisible();
+    // With no saved PDF nothing is printed, it says so, and the prescription stays (T-134).
+    let hasPdf = false;
+    await page.route('**/api/rx/*/pdf', (route) =>
+      hasPdf
+        ? route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF\n' })
+        : route.fulfill({ status: 404, json: { ok: false, code: 'PDF_NOT_FOUND' } }),
+    );
+    await page.evaluate(() => {
+      const w = window as unknown as { pagePrints: number };
+      w.pagePrints = 0;
+      window.print = () => {
+        w.pagePrints += 1;
+      };
+    });
     await page.getByRole('button', { name: 'Print', exact: true }).click();
+    await expect(
+      page.getByText('Nothing was printed: this prescription has no saved PDF yet'),
+    ).toBeVisible();
+    await expect(page.getByText('Test Meena Devi, 63F')).toBeVisible();
+
+    hasPdf = true;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('Did the paper come out?')).toBeVisible();
+    await expect(page.getByText('Test Meena Devi, 63F')).toBeVisible();
+    expect(
+      await page.evaluate(() => (window as unknown as { pagePrints: number }).pagePrints),
+    ).toBe(0);
+    await page.getByRole('button', { name: 'Yes, printed' }).click();
     await expect(page.getByText('Test Meena Devi, 63F')).toHaveCount(0);
 
     expect(externalFonts).toEqual([]);

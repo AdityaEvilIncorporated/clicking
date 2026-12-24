@@ -207,7 +207,7 @@ async function mockApi(
         const body = req.postDataJSON() as Record<string, unknown>;
         calls.patches.push(body);
         await opts.holdWrites;
-        return json({ ok: true, vitals: body });
+        return json({ ok: true, vitals: body, vitals_unread: [] });
       }
       if (path === `/api/consult/${ENCOUNTER}`) return json({ ok: true, workspace });
       if (path === `/api/consult/${ENCOUNTER_B}`) return json({ ok: true, workspace: workspaceB });
@@ -232,12 +232,15 @@ test('a weight synced in the consult is kept when the vitals popover is saved', 
   await expect.poll(() => calls.safetyChecks).toBeGreaterThan(checksBefore);
 
   await page.getByTitle('Edit vitals').click();
+  await expect(page.getByLabel(/^weight/i).first()).toHaveValue('12');
+  await page.getByLabel(/pulse/i).first().fill('88');
   await page
     .getByRole('button', { name: /^(save|update)(?! draft)/i })
     .first()
     .click();
   await expect.poll(() => calls.patches.length).toBe(1);
-  expect(calls.patches[0]?.weight_kg).toBe(12);
+  // Only what was changed is sent, so an old weight can't be written back (T-134).
+  expect(calls.patches[0]).toEqual({ pulse_bpm: 88 });
 });
 
 test('vitals stay with the open chart when the next chart fails to load', async ({ page }) => {
