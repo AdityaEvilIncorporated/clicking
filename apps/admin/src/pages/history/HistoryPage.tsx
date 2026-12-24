@@ -17,6 +17,7 @@ const GROUPS = [
   ['clinics', 'Clinics'],
   ['connections', 'Connections'],
   ['people', 'Admin people'],
+  ['website', 'Website'],
 ] as const;
 
 const time = new Intl.DateTimeFormat('en-IN', {
