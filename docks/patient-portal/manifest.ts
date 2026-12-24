@@ -10,7 +10,8 @@ export const manifest = defineManifest({
   tier: 'shell',
   description: 'Longitudinal patient portal for past visits, lab reports, and digital Rx history.',
   routes: [{ path: '/patient-portal', title: 'Patient Portal' }],
-  sidebar: [{ label: 'Patient Portal', path: '/patient-portal', icon: 'user-check' }],
+  // Not built yet, so no menu entry (T-104).
+  sidebar: [],
   slots: [],
   capabilities: { provides: [], requires: [] },
   events: { emits: [], consumes: [] },

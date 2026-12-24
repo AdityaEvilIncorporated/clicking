@@ -14,6 +14,7 @@ In **Cloudflare Dashboard → My Profile → API Tokens → Create Token**:
    - **Account → Workers Scripts → Edit**
    - **Account → Cloudflare Pages → Edit**
    - **Account → Account Settings → Read**
+   - **Account → Hyperdrive → Read** *(preview with the Mumbai server: the deploy checks that caching is off)*
    - **Zone → Workers Routes → Edit** *(only needed when binding a custom domain to `clinic-os-api`)*
 3. **Account Resources:** Include → your account (`CLOUDFLARE_ACCOUNT_ID`).
 4. **Zone Resources:** All zones (or your Clinic OS zone, if using Workers Routes).
@@ -27,14 +28,28 @@ In **Cloudflare Dashboard → My Profile → API Tokens → Create Token**:
 Required (workflow skips cleanly with a `::notice::` if any is missing):
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
-- `PREVIEW_DATABASE_URL` — Aiven Free Postgres URL (`avnadmin` / owner URL, `?sslmode=require`; synthetic data only — workflow creates `cos_preview_control` and `cos_preview_patient` and provisions an ephemeral `clinic_app` login for the Worker)
+- One of the two databases below
 - `CLINIC_DB_ENCRYPTION_KEY` — 32-byte base64 key (`openssl rand -base64 32`)
+
+**Database A, the Mumbai server through Hyperdrive** ([HOSTING.md](HOSTING.md)). Used when these four repository **variables** exist. The server's setup script prints them. All four or none:
+- `HYPERDRIVE_CONTROL_ID`, `HYPERDRIVE_PATIENT_ID`, `HYPERDRIVE_AUTH_ID`, `HYPERDRIVE_SWEEPER_ID`
+- The secret `BETTER_AUTH_SECRET` is then required too.
+- The deploy stops if a configuration has caching on, or the wrong role or database.
+- GitHub can't reach this database. When a change adds a migration, run `infra/server/migrate.sh` **before** merging to `dev`.
+
+**Database B, a plain address:** the secret `PREVIEW_DATABASE_URL` — Aiven Free Postgres URL (`avnadmin` / owner URL, `?sslmode=require`; synthetic data only — workflow creates `cos_preview_control` and `cos_preview_patient` and provisions an ephemeral `clinic_app` login for the Worker)
 
 Optional on preview (`D-031`, skipped cleanly if unset):
 - `BETTER_AUTH_SECRET`
 - `BREVO_API_KEY`, `BREVO_FROM_EMAIL`, `BREVO_FROM_NAME` *(optional bootstrap email OTP credentials before `/system → Integrations` is configured; active DB config always overrides)*
 - `GEMINI_DEV_SYNTHETIC_API_KEY`, `VERTEX_MODEL_ID` *(if `GEMINI_DEV_SYNTHETIC_API_KEY` is set, sets `AI_MODE=dev_synthetic`; otherwise `AI_MODE=mock`)*
 - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` *(optional per D-031; realtime uses Durable Objects / Postgres fallback once T-016/T-029 land)*
+
+Files bucket (both or neither; without them, files stay in the preview database):
+- Variable `PREVIEW_FILES_BUCKET` (`soma-518619-files`) and secret `PREVIEW_FILES_SA_KEY_JSON` (a key of the account `soma-files-api`)
+- The deploy refuses a bucket outside `asia-south1`, or with soft delete or versioning on: deleted recordings must be gone.
+
+The three sites call the API at `/api/…` on their own address, and a small function on each site hands the call to the Worker. The deploy ends by checking `/api/health` through every site. `BETTER_AUTH_URL`, `WEB_ORIGIN` and `PUBLIC_ORIGIN` (the address in the desk QR code) follow from the sites' names.
 
 Optional GitHub repository **variable** (non-secret):
 - `PAGES_PROJECT_PREFIX` — overrides the default `clinic-os` Pages project prefix (`<prefix>-{web,admin,public}`) if `clinic-os-*` collides globally on `*.pages.dev`.
@@ -63,6 +78,7 @@ Optional / India-only production secrets (also addable later via Super Admin →
 > **Hard safety rules (`D-027`):** `deploy-production.yml` always sets `AI_MODE=vertex_mumbai`, **never** forwards `GEMINI_DEV_SYNTHETIC_API_KEY`, and deletes it from the production Worker if present.
 
 Optional GitHub repository **variables** (non-secret):
+- `PUBLIC_ORIGIN` — the public site's origin, `https://` and the name only. The desk QR code points patients to it; without it that page says that the link could not be loaded
 - `PROD_API_URL` — production API base URL (e.g. `https://api.clinicos.in`) for the post-deploy `/health` smoke check once your custom domain is bound.
 - `PAGES_PROJECT_PREFIX` — overrides the default `clinic-os` Pages project prefix (`<prefix>-{web,admin,public}`).
 

@@ -1,15 +1,10 @@
 // Plans and dock catalog matrix (T-039, Stitch b5).
 import { withUser } from '@clinic-os/db/client';
-import {
-  clinicSubscriptions,
-  docks,
-  planDocks,
-  plans,
-  platformAuditEvents,
-} from '@clinic-os/db/schema';
+import { clinicSubscriptions, docks, planDocks, plans } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import {
   DockIdSchema,
@@ -145,16 +140,18 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
         }
         assignedDockIds.sort();
 
-        await tx.insert(platformAuditEvents).values({
-          actor_user_id: userId,
+        await writeAudit(tx, {
+          actorId: userId,
           action: 'plan.created',
           target: `plan:${plan.key}`,
-          metadata: {
-            plan_id: plan.id,
+          before: null,
+          after: {
+            name: plan.name,
             monthly_price_paise: plan.monthly_price_paise,
             active: plan.active,
-            dock_count: assignedDockIds.length,
+            features: assignedDockIds,
           },
+          details: { plan_id: plan.id },
         });
 
         return {
@@ -187,7 +184,8 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
           .select({ id: plans.id, key: plans.key })
           .from(plans)
           .where(eq(plans.id, planId.data))
-          .limit(1);
+          .limit(1)
+          .for('update');
         if (!plan) return { error: 'plan_not_found' as const };
 
         const [dock] = await tx
@@ -196,6 +194,16 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
           .where(eq(docks.id, dockId.data))
           .limit(1);
         if (!dock) return { error: 'dock_not_found' as const };
+
+        const inPlan = and(eq(planDocks.plan_id, planId.data), eq(planDocks.dock_id, dockId.data));
+        const readFeature = async () => {
+          const [row] = await tx
+            .select({ meter_limits: planDocks.meter_limits })
+            .from(planDocks)
+            .where(inPlan);
+          return row ? { enabled: true, limits: row.meter_limits } : { enabled: false };
+        };
+        const before = await readFeature();
 
         if (input.enabled) {
           if (input.meter_limits !== undefined) {
@@ -221,20 +229,16 @@ export function registerCatalogRoutes(r: AdminRouter, { emit }: AdminDeps): void
               .onConflictDoNothing();
           }
         } else {
-          await tx
-            .delete(planDocks)
-            .where(and(eq(planDocks.plan_id, planId.data), eq(planDocks.dock_id, dockId.data)));
+          await tx.delete(planDocks).where(inPlan);
         }
 
-        await tx.insert(platformAuditEvents).values({
-          actor_user_id: userId,
+        await writeAudit(tx, {
+          actorId: userId,
           action: 'plan.dock_updated',
           target: `plan:${planId.data}:${dockId.data}`,
-          metadata: {
-            plan_key: plan.key,
-            dock_id: dockId.data,
-            enabled: input.enabled,
-          },
+          before,
+          after: await readFeature(),
+          details: { plan_key: plan.key, dock_id: dockId.data },
         });
 
         const [remaining, subs] = await Promise.all([

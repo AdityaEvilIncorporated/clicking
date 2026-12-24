@@ -1,6 +1,12 @@
 // @clinic-os/station/auth (T-009): Better Auth on the control plane, OTP providers, onboarding,
 // and the session middleware. Worker-safe: imports only @clinic-os/db/{client,schema,router}.
 export {
+  ADMIN_LEVELS,
+  ADMIN_PERMISSIONS,
+  type AdminLevel,
+  type AdminPermission,
+} from './admin-access';
+export {
   authSchema,
   createClinicAuth,
   otpSignInTwoFactor,
@@ -46,6 +52,7 @@ export {
   CLINIC_COOKIE,
   CLINIC_HEADER,
   TOTP_FRESH_MS,
+  assertAdmin,
   assertClinicRole,
   assertSignedIn,
   assertSuperAdmin,

@@ -1,17 +1,84 @@
-import { useEffect, useState } from 'react';
-import { DockProvider, findDockRoute } from '@clinic-os/dock-sdk/react';
+import { useCallback, useEffect, useState } from 'react';
+import { DockProvider, DockRoute, findDockRoute } from '@clinic-os/dock-sdk/react';
 import { StationShell } from '@clinic-os/station/web';
+import { FilledButton, Frame, MessageLine, OfflineMessage, OpeningSoma } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
 import { devEnabledDocks } from './dev-docks';
-import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+import { fetchMe, selectWorkspace } from './lib/auth-client';
+import { AuthOnboardingPage, landingPath } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
 import { DocksPlanPage } from './pages/DocksPlanPage';
-import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
+import { OWNER_MENU, OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
+
+/** Samples that a clinic never sees. They stay reachable in development for the framework tests. */
+const SAMPLE_DOCKS: ReadonlySet<string> = new Set(['hello-dock']);
+
+const TV_MENU = OWNER_MENU.filter((i) => i.id !== 'overview' && i.id !== 'docks');
+
+/** `/` and unknown paths: send each person to where their role starts. */
+function HomeRedirect({ replace }: { replace: (path: string) => void }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    void (async () => {
+      try {
+        const me = await fetchMe();
+        if (cancelled) return;
+        if (!me) return replace('/login');
+        if (me.memberships.length === 0) return replace('/onboarding');
+        if (me.activeRole) return replace(landingPath(me.activeRole));
+        const only = me.memberships.length === 1 ? me.memberships[0] : undefined;
+        if (!only) return replace('/login');
+        await selectWorkspace(only.clinic_id);
+        if (!cancelled) replace(landingPath(only.role));
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt, replace]);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-soma-wash">
+      <OfflineMessage offline={offline} />
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+        {failed ? (
+          <>
+            <MessageLine tone="danger" lead="Soma could not open.">
+              Check the internet and try again.
+            </MessageLine>
+            <FilledButton onClick={() => setAttempt((n) => n + 1)}>Try again</FilledButton>
+          </>
+        ) : (
+          <OpeningSoma />
+        )}
+      </main>
+    </div>
+  );
+}
 
 export interface AppProps {
   initialPath?: string;
@@ -88,6 +155,16 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
     setPathname(nextPath);
   };
+  // Replaces the address, so Back does not return to a page that only redirects.
+  const replace = useCallback(
+    (nextPath: string) => {
+      if (typeof window !== 'undefined' && !initialPath) {
+        window.history.replaceState({}, '', nextPath);
+      }
+      setPathname(nextPath);
+    },
+    [initialPath],
+  );
   const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
   if (is('/ui-kit')) return <UiKitPage />;
@@ -134,11 +211,26 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
 
   const devDocks = devEnabledDocks();
   const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
+  const clinicDocks =
+    (devMode ?? import.meta.env.DEV)
+      ? webDocks
+      : webDocks.filter((d) => !SAMPLE_DOCKS.has(d.manifest.id));
 
   const dockPath = is('/templates') ? '/templates-formulary' : pathname;
-  if (findDockRoute(webDocks, dockPath)) {
+  if (dockPath === '/tv-board') {
     return (
-      <DockProvider docks={webDocks} enabled={resolvedDocks}>
+      <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
+        <Frame items={TV_MENU} current="tv-board" onNavigate={navigate}>
+          <main className="min-w-0">
+            <DockRoute path={dockPath} />
+          </main>
+        </Frame>
+      </DockProvider>
+    );
+  }
+  if (findDockRoute(clinicDocks, dockPath)) {
+    return (
+      <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
         <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">
           <StationShell path={dockPath} />
         </div>
@@ -146,30 +238,5 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
     );
   }
 
-  return (
-    <main className="min-h-screen bg-light-background text-light-on-background p-gutter-xl flex flex-col gap-gutter-md">
-      <h1 className="font-headline text-headline-lg text-light-on-surface">Hello from web</h1>
-      <p className="font-body text-body-md text-light-on-surface-variant">
-        Doctor and reception app
-      </p>
-      <div className="flex flex-wrap items-center gap-gutter-sm">
-        <a
-          href="/login"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/login');
-          }}
-          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm transition-colors duration-state-change"
-        >
-          Sign in (/login)
-        </a>
-        <a
-          href="/ui-kit"
-          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm transition-colors duration-state-change"
-        >
-          Open UI Kit (/ui-kit)
-        </a>
-      </div>
-    </main>
-  );
+  return <HomeRedirect replace={replace} />;
 }

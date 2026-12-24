@@ -363,6 +363,34 @@ export const platformAuditEvents = pgTable('platform_audit_events', {
   created_at: createdAt(),
 });
 
+// ───────────── Admin access levels (control 0014, T-070) ─────────────
+// A Super Admin is users.is_super_admin; admin_staff holds the other levels.
+
+export const ADMIN_STAFF_LEVELS = ['editor', 'support'] as const;
+export const ADMIN_INVITE_LEVELS = ['super_admin', ...ADMIN_STAFF_LEVELS] as const;
+
+export const adminStaff = pgTable('admin_staff', {
+  user_id: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  level: text('level', { enum: ADMIN_STAFF_LEVELS }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const adminInvites = pgTable('admin_invites', {
+  id: id(),
+  email: text('email').notNull(),
+  level: text('level', { enum: ADMIN_INVITE_LEVELS }).notNull(),
+  invited_by: uuid('invited_by')
+    .notNull()
+    .references(() => users.id),
+  status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
+  created_at: createdAt(),
+  expires_at: tz('expires_at').notNull(),
+  accepted_at: tz('accepted_at'),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -388,4 +416,6 @@ export const controlTables = {
   provider_configs: providerConfigs,
   system_settings: systemSettings,
   platform_audit_events: platformAuditEvents,
+  admin_staff: adminStaff,
+  admin_invites: adminInvites,
 } as const;

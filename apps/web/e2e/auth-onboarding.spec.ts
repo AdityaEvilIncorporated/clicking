@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const LIVE_DB = process.env.E2E_LIVE_DB === '1';
 
 test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
-  test('new owner signs up via OTP, completes 3-step setup, and lands on empty reception state', async ({
+  test('new owner signs up via OTP, completes 3-step setup, and lands on the overview', async ({
     page,
   }) => {
     const externalCdnRequests: string[] = [];
@@ -153,19 +153,41 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
           return;
         }
 
+        if (path === '/api/owner/overview') {
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+              ok: true,
+              role: 'owner',
+              clinic: { name: createdClinicName, city: createdCity },
+              patients_seen: 0,
+              patients_seen_delta_pct: null,
+              total_collections_paise: 0,
+              upi_pct: 0,
+              cash_pct: 0,
+              fee_tally_available: false,
+              avg_wait_minutes: 0,
+              scribe_consults: 0,
+              scribe_adoption_pct: 0,
+              daily_volume: [],
+              top_diagnoses: [],
+              digest_enabled: false,
+            }),
+          });
+          return;
+        }
+
         await route.continue();
       });
     }
 
     await page.goto('/login');
-    await expect(
-      page.getByRole('heading', { name: 'Calm, 60-second clinic setup.' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
-    // Send OTP
-    await page.getByPlaceholder('doctor@clinic.in').fill(ownerEmail);
-    await page.getByRole('button', { name: 'Send OTP' }).click();
-    await expect(page.getByText('6-digit OTP sent to your email.')).toBeVisible();
+    await page.getByLabel('Email', { exact: true }).fill(ownerEmail);
+    await page.getByRole('button', { name: 'Send code' }).click();
+    await expect(page.getByText('We emailed you a 6-digit code.')).toBeVisible();
 
     // Fetch live OTP when running against real Postgres/API
     let otpToEnter = syntheticOtp;
@@ -178,57 +200,52 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
       otpToEnter = otpJson.otp;
     }
 
-    // Wrong OTP shows clean error state
-    for (let i = 0; i < 6; i += 1) {
-      await page.getByLabel(`OTP digit ${i + 1}`).fill('0');
-    }
-    await page.getByRole('button', { name: 'Continue →' }).click();
+    // Wrong code shows a clean error state
+    const codeField = page.getByLabel('6-digit code from the email');
+    await codeField.fill('000000');
+    await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
 
-    // Valid OTP enters Step 1
-    for (let i = 0; i < 6; i += 1) {
-      await page.getByLabel(`OTP digit ${i + 1}`).fill(otpToEnter[i] ?? '0');
-    }
-    await page.getByRole('button', { name: 'Continue →' }).click();
-    await expect(page.getByRole('heading', { name: 'Tell us about your clinic' })).toBeVisible();
+    // Valid code enters step 1, by keyboard alone
+    await codeField.fill(otpToEnter);
+    await codeField.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Your clinic' })).toBeVisible();
 
-    // Step 1: Clinic details
-    await page.getByLabel('Clinic Name').fill('Test Swasthya Clinic');
+    // Step 1: nothing is filled in for the person
+    await expect(page.getByLabel('Clinic name')).toHaveValue('');
+    await page.getByLabel('Clinic name').fill('Test Swasthya Clinic');
     await page.getByLabel('City').fill('Pune');
-    await page.getByRole('button', { name: /Solo Doctor/ }).click();
-    await page.getByRole('button', { name: 'Continue →' }).click();
+    await page.getByRole('radio', { name: 'Solo practice' }).click();
+    await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Step 2: Doctor credentials
-    await expect(page.getByRole('heading', { name: 'Doctor credentials' })).toBeVisible();
-    await page.getByLabel('Full Name').fill('Dr. Test Meera');
+    // Step 2: an incomplete doctor is not saved with guessed details
+    await expect(page.getByRole('heading', { name: 'The doctor' })).toBeVisible();
+    await page.getByLabel('Full name').fill('Dr. Test Meera');
+    await page.getByLabel('Registration number').fill('TEST-77412');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('alert')).toContainText('Fill in all four');
     await page.getByLabel('Qualifications').fill('MBBS, MD');
-    await page.getByLabel('NMC / State Reg No.').fill('TEST-77412');
-    await page.getByRole('button', { name: 'Preview Prescription →' }).click();
+    await page.getByLabel('Medical council').fill('Test Medical Council');
+    await page.getByRole('button', { name: 'Continue' }).click();
 
-    // Step 3: Live letterhead calibrator
-    await expect(page.getByRole('heading', { name: 'Your prescription stationery' })).toBeVisible();
-    await expect(page.getByTestId('rx-header')).toBeVisible();
+    // Step 3: letterhead preview
+    await expect(page.getByRole('heading', { name: 'Your letterhead' })).toBeVisible();
     await expect(page.getByTestId('rx-header')).toContainText('Test Swasthya Clinic');
     await expect(page.getByTestId('rx-header')).toContainText('Dr. Test Meera');
 
-    // Toggle Pre-Printed Letterhead hides clinic header
-    await page.getByRole('button', { name: 'Pre-Printed Letterhead' }).click();
+    await page.getByRole('radio', { name: 'Pre-printed letterhead' }).click();
     await expect(page.getByTestId('rx-header')).toHaveCount(0);
 
-    // Adjust Top Spacing slider
-    const topSlider = page.getByLabel(/Top Spacing/);
-    await topSlider.fill('40');
-    await expect(page.getByText('40 mm')).toBeVisible();
+    await page.getByLabel(/Top space/).fill('40');
     const paddingTop = await page
       .getByTestId('rx-paper')
       .evaluate((el) => getComputedStyle(el).paddingTop);
     expect(paddingTop).toBe('40px');
 
-    // Finish onboarding → lands on empty reception state
-    await page.getByRole('button', { name: 'Open My Clinic →' }).click();
-    await expect(page.getByRole('heading', { name: 'Front Desk' })).toBeVisible();
-    await expect(page.getByText('Test Swasthya Clinic')).toBeVisible();
-    await expect(page.getByText('No patients waiting')).toBeVisible();
+    // Finish onboarding: the owner lands on the overview
+    await page.getByRole('button', { name: 'Open my clinic' }).click();
+    await expect(page).toHaveURL(/\/overview$/);
+    await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
 
     expect(externalCdnRequests).toEqual([]);
   });

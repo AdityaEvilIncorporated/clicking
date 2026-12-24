@@ -106,14 +106,17 @@ updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; m
 
 ## Known broken right now
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
-- Production was never deployed. The web preview's `/api` calls do not reach the API (T-063).
+- Production was never deployed, and its sites have no `/api` proxy yet. The preview has one and can use the Mumbai server (T-063), proven on a local copy only: the real server is not set up.
+- One busy clinic goes over Cloudflare's free query limit (T-117, `docs/HOSTING.md`).
 - The scheduled database backup and keep-alive workflows fail (T-064).
-- The printed check-in QR code is a decoration and cannot be scanned (T-107).
+- The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).
 - Cash or UPI chosen at check-in is not saved as a payment, cash paid out is not recorded, and the owner overview leaves out Billing (T-115).
 - In a clinic with two owners, once both have saved Settings neither can approve prescriptions (T-114).
 - Events published to the outbox have no running dispatcher (T-066).
-- The web home page is a placeholder, and the public site mentions features that are not built (T-104, T-106).
+- Before launch: invite a second Super Admin, because nobody can reset their own authenticator (T-070). Run control `0014` before the new API, or nobody can sign in.
+- The public site mentions features that are not built (T-106).
+- Appointments, templates, reminders, sign-in, overview and TV setup have the new look, but feature pages still sit in the old frame (T-116).
 
 ## Owner pre-launch configuration (by design, not broken)
 - **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `archive/msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
