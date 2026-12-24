@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 02:00 IST by HQ (T-126, T-132, T-134, T-135, T-137 merged; the production release still points at the old databases: T-139)
+updated: 2026-12-25 02:35 IST by HQ (PRs up to 150 merged; the scribe is off everywhere until a run passes; the production release still points at the old databases: T-139)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

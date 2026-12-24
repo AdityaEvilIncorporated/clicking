@@ -496,3 +496,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-121 A new control table with a `clinic_id` fails `pnpm test:db` until it is listed (T-126)
 → Add it to `packages/db/test/isolation.db.test.ts`.
+
+### L-122 A public route has no signed-in clinic, so storage in Postgres is empty there (PR 147)
+→ Give it one narrow SECURITY DEFINER read for exactly that row. Test it with the app's own storage: a test with injected memory storage hid the fault.
+
+### L-123 A systemd unit with `DynamicUser` and a blocked metadata service hung for 5 minutes at start (2026-12-25)
+→ Programs that look up their home run `getent`, and Google's login module waits for the metadata service. Set `Environment=HOME=/nonexistent`.
+
+### L-124 The CDCI medicine list uses American names and ends each line with one more, empty cell (T-057)
+→ `packages/safety/src/names.ts` gives one name; never put salts, hydrates or groups in it.
