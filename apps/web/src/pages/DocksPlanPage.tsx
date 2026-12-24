@@ -5,7 +5,7 @@ import { fetchMe } from '../lib/auth-client';
 import {
   createOwnerDockRequest,
   fetchOwnerDocksPlan,
-  formatInrFromPaise,
+  formatPlanPrice,
   formatIstDate,
   initialsFromName,
   type OwnerDockCatalogItemDto,
@@ -111,10 +111,15 @@ export function DocksPlanPage({
   const role = data?.role ?? 'owner';
   const canRequest = role === 'owner' || role === 'doctor';
   const clinicName = data?.clinic?.name ?? 'Clinic OS';
-  const planName = data?.subscription?.plan?.name ?? 'Pilot Plan';
-  const planPricePaise = data?.subscription?.plan?.monthly_price_paise ?? 0;
-  const renewsText = data?.subscription?.ends_at
-    ? formatIstDate(data.subscription.ends_at)
+  const plan = data?.subscription?.plan ?? null;
+  const planText = plan
+    ? `${plan.name} · ${formatPlanPrice(plan)}`
+    : role === 'owner'
+      ? 'No plan yet'
+      : 'Your clinic’s owner can see the plan and price';
+  const renewsOn = plan?.renews_on ?? data?.subscription?.ends_at;
+  const renewsText = renewsOn
+    ? formatIstDate(renewsOn)
     : data?.subscription?.status === 'active'
       ? 'Active'
       : '—';
@@ -292,9 +297,7 @@ export function DocksPlanPage({
                     <span className="font-label text-label-sm text-light-on-surface-variant">
                       Current Plan
                     </span>
-                    <p className="font-title text-title-md text-light-on-surface">
-                      {`${planName} · ${formatInrFromPaise(planPricePaise)} / mo`}
-                    </p>
+                    <p className="font-title text-title-md text-light-on-surface">{planText}</p>
                   </div>
                   <div className="h-8 w-px bg-light-outline-variant hidden sm:block" />
                   <div>
@@ -444,7 +447,7 @@ export function DocksPlanPage({
                           <span className="font-mono text-mono-sm text-light-on-surface-variant">
                             {dock.source === 'override'
                               ? 'Enabled for clinic'
-                              : `Included in ${planName}`}
+                              : `Included in ${plan?.name ?? 'your plan'}`}
                           </span>
                         </div>
                       );

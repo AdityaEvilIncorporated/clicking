@@ -9,8 +9,12 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
   'clinic.subscription_updated': {
-    label: 'Changed a clinic’s plan',
+    label: 'Changed a clinic’s status',
     groups: ['prices', 'clinics'],
+  },
+  'clinic.deal_saved': {
+    label: 'Changed a clinic’s deal',
+    groups: ['prices', 'features', 'clinics'],
   },
   'clinic.dock_updated': {
     label: 'Changed a feature for a clinic',

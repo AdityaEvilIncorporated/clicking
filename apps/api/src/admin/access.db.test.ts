@@ -258,8 +258,36 @@ const ROUTES: Record<string, RouteCase> = {
     levels: SUPER,
     change: async () => ({
       path: `/api/admin/clinics/${w.a.clinicId}/subscription`,
-      body: { plan_id: w.planId, status: 'past_due' },
+      body: { status: 'past_due' },
     }),
+  },
+  'GET /api/admin/clinics/:id/deals': { levels: SUPER },
+  'POST /api/admin/clinics/:id/deals': {
+    levels: SUPER,
+    change: async () => {
+      const [newest] = await s.control<{ v: number }[]>`
+        SELECT max(version)::int AS v FROM clinic_deals WHERE clinic_id = ${w.a.clinicId}`;
+      return {
+        path: `/api/admin/clinics/${w.a.clinicId}/deals`,
+        body: {
+          based_on_version: newest?.v ?? 0,
+          effective_on: null,
+          template_plan_id: null,
+          name: 'Test Deal',
+          billing_period: 'monthly',
+          amount_paise: 149900,
+          gst: 'extra',
+          setup_fee_paise: 0,
+          discount_paise: 0,
+          discount_ends_on: null,
+          features: { billing: { addon_price_paise: 49900, limits: {} } },
+          trial_ends_on: null,
+          starts_on: '2026-12-01',
+          renews_on: null,
+          notes: 'Test private note',
+        },
+      };
+    },
   },
   'PUT /api/admin/clinics/:id/docks/:dockId': {
     levels: SUPER,
@@ -463,6 +491,13 @@ describe('levels', () => {
       [`UPDATE plans SET monthly_price_paise = 1 WHERE id = $1`, [w.planId]],
       [`UPDATE clinic_subscriptions SET status = 'active' WHERE clinic_id = $1`, [w.a.clinicId]],
       [`UPDATE clinic_dock_overrides SET enabled = true WHERE clinic_id = $1`, [w.a.clinicId]],
+      [`UPDATE clinic_deals SET amount_paise = 1 WHERE clinic_id = $1`, [w.a.clinicId]],
+      [
+        `INSERT INTO clinic_deals (clinic_id, version, name, billing_period, amount_paise, gst,
+                                   features, starts_on, created_by)
+         VALUES ($1, 99, 'x', 'monthly', 0, 'extra', '{}', '2026-12-01', app.current_user_id())`,
+        [w.a.clinicId],
+      ],
       [`UPDATE clinic_scribe_settings SET live = true WHERE clinic_id = $1`, [w.a.clinicId]],
       [`UPDATE system_settings SET data_mode = 'real'`, []],
       [`UPDATE provider_configs SET enabled = false`, []],

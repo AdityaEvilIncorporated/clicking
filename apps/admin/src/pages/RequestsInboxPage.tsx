@@ -234,7 +234,7 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
                       onClick={() => void decide(selected.id, 'approve_paid')}
                       className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
                     >
-                      Approve +₹499/mo
+                      Approve as Paid Add-on
                     </button>
                   </>
                 )}
