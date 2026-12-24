@@ -13,7 +13,7 @@ import {
   type ConsultWorkspaceDto,
 } from '../lib/consult-api';
 import { blockedReason, unansweredAlerts } from './blocked';
-import { formToVitals, type VitalsForm } from './format';
+import { readVitalsForm, type VitalsForm } from './format';
 import type { ConsultTemplate } from './presets';
 import { fetchRepeatFromDock, repeatFrom, type RepeatedRx } from './repeat';
 
@@ -296,15 +296,24 @@ export function useConsultDraft(
     }));
 
   /** Resolves true once the vitals are saved. */
-  const saveVitals = async (form: VitalsForm): Promise<boolean> => {
-    const sent = formToVitals(form);
+  const saveVitals = async (form: VitalsForm, shown: VitalsForm): Promise<boolean> => {
+    const { vitals: sent, problems } = readVitalsForm(form, shown);
+    if (problems.length > 0) {
+      setError(`The vitals were not saved. ${problems.join(' ')}`);
+      return false;
+    }
+    setError(null);
+    if (Object.keys(sent).length === 0) return true;
     try {
-      const vitals = await patchConsultVitals(encounterId, sent);
+      const { vitals, unread } = await patchConsultVitals(encounterId, sent);
       if (!alive.current) return false;
       setWorkspace((prev) => ({
         ...prev,
-        encounter: { ...prev.encounter, vitals },
-        patient: { ...prev.patient, weight_kg: sent.weight_kg ?? prev.patient.weight_kg },
+        encounter: { ...prev.encounter, vitals, vitals_unread: unread },
+        patient: {
+          ...prev.patient,
+          weight_kg: sent.weight_kg === undefined ? prev.patient.weight_kg : sent.weight_kg,
+        },
       }));
     } catch (err) {
       setError(problem(err, 'The vitals were not saved.'));

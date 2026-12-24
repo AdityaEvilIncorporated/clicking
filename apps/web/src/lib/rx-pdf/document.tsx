@@ -18,6 +18,7 @@ import {
   formatInstructions,
   formatPatientDemographics,
   formatRxDate,
+  formatVitals,
   labelsForLanguage,
 } from './format';
 import type { RxPdfInput } from './types';
@@ -248,6 +249,7 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, lang);
   const dateText = formatRxDate(input.issuedAt, lang);
   const followUpText = formatFollowUp(input.rx.follow_up, lang);
+  const vitalsText = formatVitals(input.patient.vitals, lang);
   const patientHeader = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
 
   return (
@@ -327,6 +329,12 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
             />
           ) : null}
         </View>
+
+        {vitalsText ? (
+          <View style={styles.clinicalBlock}>
+            <MixedText style={styles.clinicalValue} language={lang} text={vitalsText} />
+          </View>
+        ) : null}
 
         {input.rx.chief_complaints.length > 0 ? (
           <View style={styles.clinicalBlock}>

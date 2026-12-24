@@ -116,14 +116,18 @@ const callback = async (value: object, options: { secret?: string; numberId?: st
   return { status: res.status, text: await res.text() };
 };
 const share = async (extra: object = { send: true }) => {
-  const res = await app.request(`/api/rx/${w.a.approvedPrescriptionId}/share`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      pdfBase64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'),
-      ...extra,
-    }),
-  });
+  const res = await app.request(
+    `/api/rx/${w.a.approvedPrescriptionId}/share`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        pdfBase64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'),
+        ...extra,
+      }),
+    },
+    { PUBLIC_ORIGIN: 'https://public.clinicos.test' },
+  );
   expect(res.status).toBe(201);
   return (await res.json()) as {
     token: string;

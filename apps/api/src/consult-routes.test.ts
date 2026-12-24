@@ -457,7 +457,7 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
     const badUuidRes = await app.request(`/api/consult/${piiName}/vitals`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ bp: '120/80' }),
+      body: JSON.stringify({ bp_systolic: 120, bp_diastolic: 80 }),
     });
     expect(badUuidRes.status).toBe(400);
     const badUuidText = await badUuidRes.text();

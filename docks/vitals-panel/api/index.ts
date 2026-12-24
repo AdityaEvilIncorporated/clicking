@@ -7,6 +7,7 @@ import {
   type DockApi,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { readVitals } from '@clinic-os/schemas';
 import { manifest } from '../manifest';
 import {
   buildVitalsSparklines,
@@ -218,7 +219,7 @@ export function createVitalsPanelApi() {
             patient_id: enc.patient_id,
             patient_weight_kg: toNullableNumber(patient?.weight_kg),
             age_years: patient?.age_years ?? null,
-            encounter_vitals: enc.vitals ?? {},
+            encounter_vitals: readVitals(enc.vitals).vitals,
             entries,
             latest,
             sparklines: buildVitalsSparklines(entries),
@@ -252,7 +253,7 @@ export function createVitalsPanelApi() {
           `);
           if (!patient) return { kind: 'patient_not_found' as const };
 
-          let encounter: EncounterRow | null = null;
+          let encounter: EncounterRow | null;
           if (data.encounter_id) {
             const [enc] = await tx.execute<EncounterRow>(sql`
               SELECT id, patient_id, vitals
@@ -260,11 +261,25 @@ export function createVitalsPanelApi() {
                WHERE clinic_id = ${ctx.clinicId}::uuid
                  AND id = ${data.encounter_id}::uuid
                LIMIT 1
+                 FOR UPDATE
             `);
             if (!enc || enc.patient_id !== data.patient_id) {
               return { kind: 'encounter_not_found' as const };
             }
             encounter = enc;
+          } else {
+            // The front desk picks a patient, not a visit: the doctor reads the open visit (T-134).
+            const [open] = await tx.execute<EncounterRow>(sql`
+              SELECT id, patient_id, vitals
+                FROM encounters
+               WHERE clinic_id = ${ctx.clinicId}::uuid
+                 AND patient_id = ${data.patient_id}::uuid
+                 AND status IN ('waiting', 'in_consult')
+               ORDER BY created_at DESC
+               LIMIT 1
+                 FOR UPDATE
+            `);
+            encounter = open ?? null;
           }
 
           const [inserted] = await tx.execute<RawVitalsRow>(sql`
@@ -284,7 +299,7 @@ export function createVitalsPanelApi() {
             VALUES (
               ${ctx.clinicId}::uuid,
               ${data.patient_id}::uuid,
-              ${data.encounter_id ?? null}::uuid,
+              ${encounter?.id ?? null}::uuid,
               ${data.bp_sys ?? null},
               ${data.bp_dia ?? null},
               ${data.temp_f ?? null},
@@ -344,7 +359,7 @@ export function createVitalsPanelApi() {
               ${entry.id}::uuid,
               ${JSON.stringify({
                 patient_id: data.patient_id,
-                encounter_id: data.encounter_id ?? null,
+                encounter_id: encounter?.id ?? null,
                 fields: listRecordedVitalFields(data),
                 synced_patient_weight: syncedPatientWeight,
                 synced_encounter_vitals: syncedEncounterVitals,

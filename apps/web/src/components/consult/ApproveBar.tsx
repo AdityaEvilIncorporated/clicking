@@ -72,6 +72,7 @@ export function ApproveBar({
             prescription={approved.prescription}
             patient={workspace.patient}
             clinic={workspace.clinic}
+            vitals={workspace.encounter.vitals}
             language={lang}
             onNotify={draft.notify}
           />

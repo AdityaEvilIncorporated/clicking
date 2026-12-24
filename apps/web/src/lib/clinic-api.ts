@@ -1,4 +1,12 @@
-import type { Allergy, DoctorProfile, Role, RxApprover, RxDraft, Sex } from '@clinic-os/schemas';
+import type {
+  Allergy,
+  DoctorProfile,
+  Role,
+  RxApprover,
+  RxDraft,
+  Sex,
+  Vitals,
+} from '@clinic-os/schemas';
 import type { LetterheadConfig } from '@clinic-os/station/auth';
 
 export interface PatientSummary {
@@ -30,7 +38,9 @@ export interface PatientEncounterItem {
   doctor_id: string | null;
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
-  vitals: Record<string, string | number | undefined>;
+  vitals: Vitals;
+  /** Saved in words that can't be read as a measurement. */
+  vitals_unread?: string[];
   created_at: string;
 }
 

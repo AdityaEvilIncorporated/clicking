@@ -33,10 +33,13 @@ import {
   AllergySchema,
   ApprovableRxSchema,
   DoctorProfileSchema,
+  mergeVitals,
   missingForApproval,
+  readVitals,
   RxApprovedPayloadSchema,
   RxApproverSchema,
   RxDraftSchema,
+  VitalsSchema,
   type Allergy,
   type ApprovableRx,
   type DoctorProfile,
@@ -68,14 +71,6 @@ const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const CONSULT_ROLES = ['owner', 'doctor', 'nurse'] as const;
 const PRESCRIBE_ROLES = ['owner', 'doctor'] as const;
 const UuidSchema = z.uuid();
-
-const VitalsPatchSchema = z.strictObject({
-  bp: z.string().trim().max(24).optional(),
-  temp_f: z.number().min(85).max(115).nullable().optional(),
-  weight_kg: z.number().positive().max(400).nullable().optional(),
-  pulse: z.number().int().min(20).max(260).nullable().optional(),
-  spo2: z.number().int().min(40).max(100).nullable().optional(),
-});
 
 const SaveDraftBodySchema = z.strictObject({
   rx: RxDraftSchema,
@@ -688,6 +683,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           ctx.userId,
         );
 
+        const { vitals, unread } = readVitals(enc.vitals);
         // The viewer's own details only: never the owner's registration under someone else's name.
         const viewerProfileParsed = DoctorProfileSchema.safeParse(
           viewer.role === 'owner'
@@ -700,7 +696,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             id: enc.id,
             token_number: enc.token_number,
             status: enc.status,
-            vitals: (enc.vitals ?? {}) as Record<string, string | number | undefined>,
+            vitals,
+            vitals_unread: unread,
             created_at: enc.created_at,
           },
           patient: {
@@ -780,7 +777,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       const encounterId = parseUuid(c.req.param('encounterId'));
       if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
 
-      const body = VitalsPatchSchema.parse(await c.req.json());
+      const body = VitalsSchema.parse(await c.req.json());
       const dbs = needDbs(c);
 
       const updated = await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -788,33 +785,12 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          // Two people saving at once: the second adds to what the first saved.
+          .for('update');
         if (!enc) return null;
 
-        const nextVitals: Record<string, string | number> = {
-          ...((enc.vitals ?? {}) as Record<string, string | number>),
-        };
-        if (body.bp !== undefined) {
-          if (body.bp) nextVitals.bp = body.bp;
-          else delete nextVitals.bp;
-        }
-        if (body.temp_f !== undefined) {
-          if (body.temp_f !== null) nextVitals.temp_f = body.temp_f;
-          else delete nextVitals.temp_f;
-        }
-        if (body.weight_kg !== undefined) {
-          if (body.weight_kg !== null) nextVitals.weight_kg = body.weight_kg;
-          else delete nextVitals.weight_kg;
-        }
-        if (body.pulse !== undefined) {
-          if (body.pulse !== null) nextVitals.pulse = body.pulse;
-          else delete nextVitals.pulse;
-        }
-        if (body.spo2 !== undefined) {
-          if (body.spo2 !== null) nextVitals.spo2 = body.spo2;
-          else delete nextVitals.spo2;
-        }
-
+        const nextVitals = mergeVitals(enc.vitals, body);
         await tx
           .update(encounters)
           .set({ vitals: nextVitals })
@@ -827,11 +803,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)));
         }
 
-        return nextVitals;
+        return readVitals(nextVitals);
       });
 
       if (!updated) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
-      return c.json({ ok: true, vitals: updated });
+      return c.json({ ok: true, vitals: updated.vitals, vitals_unread: updated.unread });
     } catch (err) {
       return handleError(c, err);
     }

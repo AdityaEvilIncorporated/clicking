@@ -115,7 +115,9 @@ export function VitalsEntryForm({
       const res = await recordVitalsEntry(parsed.data, fetcher);
       setDraft(EMPTY);
       setSaved(
-        res.synced_patient_weight ? 'Vitals saved. The weight is updated.' : 'Vitals saved.',
+        res.synced_encounter_vitals
+          ? 'Vitals saved. The doctor sees them in this visit.'
+          : 'Vitals saved to the patient’s history. They have no open visit now.',
       );
       onRecorded?.(res);
     } catch (err) {

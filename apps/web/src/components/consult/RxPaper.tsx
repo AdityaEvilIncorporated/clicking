@@ -10,6 +10,7 @@ import {
 } from '../../consult/rx-text';
 import { resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultWorkspaceDto } from '../../lib/consult-api';
+import { formatVitals } from '../../lib/rx-pdf/format';
 
 export interface RxPaperProps {
   workspace: ConsultWorkspaceDto;
@@ -34,6 +35,7 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
   const place = clinic.address
     ? [clinic.address, clinic.city, clinic.state].filter(Boolean).join(', ')
     : null;
+  const vitals = formatVitals(encounter.vitals, lang);
   const complaints = rx.chief_complaints.map((c) => c.text).join(', ');
   const diagnosis = rx.diagnosis.map((d) => d.text).join(', ');
   const doctorLine = [
@@ -103,6 +105,7 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
       )}
       <div>
         <p className="text-soma-lg font-bold">{nameWithAge(patient)}</p>
+        {vitals && <p className="tabular-nums">{vitals}</p>}
         {complaints && <Line label={t.complaintsPrefix}>{complaints}</Line>}
         {diagnosis && <Line label={t.diagnosisPrefix}>{diagnosis}</Line>}
       </div>

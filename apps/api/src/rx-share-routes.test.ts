@@ -9,6 +9,7 @@ import {
   generateShareToken,
   hashPin,
   hashShareToken,
+  publicSiteOrigin,
   registerRxShareRoutes,
   verifyPin,
 } from './rx-share-routes';
@@ -263,7 +264,7 @@ describe('rx-share-routes helpers (T-024)', () => {
     expect(((await expiredVerify.json()) as { code: string }).code).toBe('TOKEN_EXPIRED');
   });
 
-  it('rejects non-http/https publicOrigin schemes on POST /api/rx/:id/share', async () => {
+  it('refuses an address chosen by the browser, and any sharing without PUBLIC_ORIGIN (T-134)', async () => {
     const app = new Hono<{ Variables: SettingsRouteVariables }>();
     app.use('/api/*', async (c, next) => {
       c.set('session', {
@@ -281,15 +282,41 @@ describe('rx-share-routes helpers (T-024)', () => {
     });
     registerRxShareRoutes(app);
 
-    const res = await app.request('/api/rx/00000000-0000-4000-8000-000000000002/share', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        pdfBase64: 'JVBERi0xLjQK',
-        publicOrigin: 'javascript:alert(1)',
-      }),
-    });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
+    const share = async (body: object, env: Record<string, string>) => {
+      const res = await app.request(
+        '/api/rx/00000000-0000-4000-8000-000000000002/share',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pdfBase64: 'JVBERi0xLjQK', ...body }),
+        },
+        env,
+      );
+      return { status: res.status, body: (await res.json()) as { code: string; error: string } };
+    };
+    const chosen = await share(
+      { publicOrigin: 'https://elsewhere.test' },
+      { PUBLIC_ORIGIN: 'https://public.clinicos.test' },
+    );
+    expect(chosen.status).toBe(400);
+    expect(chosen.body.code).toBe('VALIDATION_ERROR');
+
+    for (const env of [{}, { PUBLIC_ORIGIN: '' }, { PUBLIC_ORIGIN: 'http://public.test' }]) {
+      const refused = await share({}, env as Record<string, string>);
+      expect(refused.status).toBe(503);
+      expect(refused.body.error).toBe(
+        'Links can’t be sent yet, because the patient website’s address is not set up.',
+      );
+    }
+  });
+
+  it('reads the public site address: https, or http on this machine only', () => {
+    expect(publicSiteOrigin(' https://public.clinicos.test/p/ ')).toBe(
+      'https://public.clinicos.test',
+    );
+    expect(publicSiteOrigin('http://localhost:5175')).toBe('http://localhost:5175');
+    for (const bad of [undefined, '', 'public.test', 'http://public.test', 'javascript:alert(1)']) {
+      expect(publicSiteOrigin(bad)).toBeNull();
+    }
   });
 });

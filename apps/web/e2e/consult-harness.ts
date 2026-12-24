@@ -134,7 +134,7 @@ export function makeWorkspace(opts: { empty?: boolean } = {}) {
       id: ENCOUNTER_ID,
       token_number: 4,
       status: 'in_consult',
-      vitals: { bp: '140/90', temp_f: 100.2, weight_kg: 72 },
+      vitals: { bp_systolic: 140, bp_diastolic: 90, temperature_f: 100.2, weight_kg: 72 },
       created_at: '2026-12-19T09:00:00.000Z',
     },
     patient: {

@@ -1,20 +1,19 @@
-import type { Language } from '@clinic-os/schemas';
+import type { Language, Vitals } from '@clinic-os/schemas';
 import { deliveryWords, type Delivery } from '@clinic-os/station/messaging/delivery';
 import { WordAction } from '@clinic-os/ui';
 import { useEffect, useRef, useState } from 'react';
-import { resolveSignatureImgSrc } from '../../lib/clinic-api';
+import { pdfSaveDone } from '../../consult/rx-pdf-saves';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
 import { blobToBase64, generateRxPdfBlob, printRxPdf } from '../../lib/rx-pdf/browser';
-import { fetchLogoDataUrl } from '../../lib/rx-pdf/logo';
-import type { RxPdfInput } from '../../lib/rx-pdf/types';
+import { rxPdfInput } from '../../lib/rx-pdf/from-consult';
 
 export interface ConsultPrintShareBarProps {
   prescription: ConsultApproveResponseDto['prescription'];
   patient: ConsultWorkspaceDto['patient'];
   clinic: ConsultWorkspaceDto['clinic'];
+  /** The visit's vitals, printed as on the stored PDF. */
+  vitals: Vitals;
   language: Language;
-  /** Optional public origin override for C2 share links (defaults to server/request origin). */
-  publicOrigin?: string;
   onNotify?: (message: string) => void;
 }
 
@@ -47,29 +46,12 @@ async function fetchDelivery(prescriptionId: string): Promise<Delivery | null> {
 /** The server's answer when the clinic has automatic sending off: nothing was queued. */
 const isOff = (delivery: Delivery) => delivery.state === 'failed' && delivery.reason === 'off';
 
-async function fetchSignatureDataUrl(rawUrl: string | null | undefined): Promise<string | null> {
-  const resolved = resolveSignatureImgSrc(rawUrl);
-  if (!resolved || typeof fetch !== 'function') return null;
-  if (resolved.startsWith('data:image/')) return resolved;
-  try {
-    const res = await fetch(resolved, { credentials: 'include' });
-    if (!res.ok) return null;
-    const contentType = res.headers.get('content-type') ?? 'image/png';
-    if (!contentType.startsWith('image/')) return null;
-    const blob = await res.blob();
-    const base64 = await blobToBase64(blob);
-    return `data:${contentType.split(';')[0]};base64,${base64}`;
-  } catch {
-    return null;
-  }
-}
-
 export function ConsultPrintShareBar({
   prescription,
   patient,
   clinic,
+  vitals,
   language,
-  publicOrigin,
   onNotify,
 }: ConsultPrintShareBarProps) {
   const [printing, setPrinting] = useState(false);
@@ -104,50 +86,8 @@ export function ConsultPrintShareBar({
     };
   }, [prescription.id]);
 
-  async function buildPdfInput(calibrationTest = false): Promise<RxPdfInput> {
-    // Printed details come from the prescription itself, never from whoever is signed in. The
-    // signature and specialty are added only when the signed-in doctor is the approver.
-    const approver = prescription.approver;
-    const ownProfile =
-      clinic.doctor_profile?.registration_number === approver.registration_number &&
-      clinic.doctor_profile.council === approver.council
-        ? clinic.doctor_profile
-        : null;
-    const signatureDataUrl = await fetchSignatureDataUrl(ownProfile?.signature_url);
-    const logoDataUrl =
-      clinic.letterhead.mode === 'blank'
-        ? await fetchLogoDataUrl(clinic.letterhead.logo_url)
-        : null;
-    return {
-      clinic: {
-        logoDataUrl,
-        address: clinic.address ?? null,
-        name: clinic.name,
-        city: clinic.city,
-        state: clinic.state,
-      },
-      doctor: {
-        name: approver.name,
-        qualifications: approver.qualifications,
-        registrationNumber: approver.registration_number,
-        council: approver.council,
-        specialty: ownProfile?.specialty ?? null,
-        signatureDataUrl,
-      },
-      patient: {
-        fullName: patient.full_name,
-        ageYears: patient.age_years,
-        sex: patient.sex,
-        weightKg: patient.weight_kg,
-      },
-      rx: prescription.structured_rx,
-      language,
-      letterhead: clinic.letterhead,
-      ...(prescription.approved_at ? { issuedAt: prescription.approved_at } : {}),
-      rxVersion: prescription.version,
-      calibrationTest,
-    };
-  }
+  const buildPdfInput = (calibrationTest = false) =>
+    rxPdfInput({ prescription, patient, clinic, vitals, language, calibrationTest });
 
   async function handlePrintPdf(calibrationTest = false) {
     if (printing) return;
@@ -182,6 +122,7 @@ export function ConsultPrintShareBar({
       const input = await buildPdfInput(false);
       const blob = await generateRxPdfBlob(input);
       const pdfBase64 = await blobToBase64(blob);
+      await pdfSaveDone(prescription.id);
 
       const res = await fetch(`/api/rx/${encodeURIComponent(prescription.id)}/share`, {
         method: 'POST',
@@ -191,7 +132,6 @@ export function ConsultPrintShareBar({
           pdfBase64,
           language,
           send: mode === 'auto',
-          ...(publicOrigin ? { publicOrigin } : {}),
         }),
       });
       const data = (await res.json().catch(() => null)) as
@@ -312,7 +252,7 @@ export function ConsultPrintShareBar({
       {shareResult && (
         <div data-testid="rx-share-ready" className="flex flex-wrap items-center gap-x-6">
           <a
-            href={shareResult.sharePath}
+            href={shareResult.shareUrl}
             target="_blank"
             rel="noopener noreferrer"
             data-testid="rx-share-link"
