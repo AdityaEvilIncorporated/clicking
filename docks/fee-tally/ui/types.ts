@@ -39,6 +39,20 @@ export interface UnpaidVisitDto {
   created_at: string;
 }
 
+export interface DayCloseDto {
+  id: string;
+  business_date: string;
+  /** Closed before cash was counted here, so the counts are null. */
+  carried_over: boolean;
+  opening_cash_paise: number | null;
+  cash_received_paise: number;
+  expected_cash_paise: number | null;
+  counted_cash_paise: number | null;
+  difference_paise: number | null;
+  note: string | null;
+  closed_at: string;
+}
+
 export interface DaySummaryDto {
   ok: true;
   date: string;
@@ -48,6 +62,10 @@ export interface DaySummaryDto {
   unpaid: UnpaidVisitDto[];
   day_closed: boolean;
   closed_at: string | null;
+  day_close: DayCloseDto | null;
+  can_reopen_day: boolean;
+  /** The billing dock is on, so payments are taken there and not here. */
+  billing_active: boolean;
 }
 
 export interface RecordFeePayload {
@@ -56,4 +74,5 @@ export interface RecordFeePayload {
   amount_paise: number;
   upi_reference?: string | null;
   note?: string | null;
+  seen_status: FeeStatus;
 }

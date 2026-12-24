@@ -9,14 +9,22 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /*
- * Cross-clinic isolation for all three billing dock tables (AGENTS A1.2):
+ * Cross-clinic isolation for every billing dock table (AGENTS A1.2):
  * - dk_billing_invoices
  * - dk_billing_line_items
+ * - dk_billing_payments
  * - dk_billing_refunds
+ * - dk_billing_day_closes
  */
 
 const DOCK = 'billing';
-const TABLES = ['dk_billing_invoices', 'dk_billing_line_items', 'dk_billing_refunds'] as const;
+const TABLES = [
+  'dk_billing_invoices',
+  'dk_billing_line_items',
+  'dk_billing_payments',
+  'dk_billing_refunds',
+  'dk_billing_day_closes',
+] as const;
 const s = openStack();
 const owner = s.patient;
 const app = s.patientApp;
@@ -29,23 +37,21 @@ beforeAll(async () => {
   const [invA] = await owner<{ id: string }[]>`
     INSERT INTO public.dk_billing_invoices (
       clinic_id, encounter_id, patient_id, invoice_number, invoice_date, seq_number,
-      status, payment_method, subtotal_paise, cgst_paise, sgst_paise, total_paise, paid_paise,
-      refunded_paise, issued_by, paid_at
+      subtotal_paise, cgst_paise, sgst_paise, total_paise, issued_by
     )
     VALUES (
       ${w.a.clinicId}, ${w.a.encounterId}, ${w.a.patientId}, 'INV-20261221-0001', '2026-12-21', 1,
-      'paid', 'upi', 50000, 0, 0, 50000, 50000, 0, ${w.a.ownerId}, now()
+      50000, 0, 0, 50000, ${w.a.ownerId}
     )
     RETURNING id`;
   const [invB] = await owner<{ id: string }[]>`
     INSERT INTO public.dk_billing_invoices (
       clinic_id, encounter_id, patient_id, invoice_number, invoice_date, seq_number,
-      status, payment_method, subtotal_paise, cgst_paise, sgst_paise, total_paise, paid_paise,
-      refunded_paise, issued_by, paid_at
+      subtotal_paise, cgst_paise, sgst_paise, total_paise, issued_by
     )
     VALUES (
       ${w.b.clinicId}, ${w.b.encounterId}, ${w.b.patientId}, 'INV-20261221-0001', '2026-12-21', 1,
-      'paid', 'cash', 60000, 0, 0, 60000, 60000, 0, ${w.b.ownerId}, now()
+      60000, 0, 0, 60000, ${w.b.ownerId}
     )
     RETURNING id`;
 
@@ -62,12 +68,27 @@ beforeAll(async () => {
       (${w.b.clinicId}, ${invoiceB}, 'consultation', 'OPD Consult B', 1, 60000, 0, 60000, 0, 0, 60000, 0)`;
 
   await owner`
+    INSERT INTO public.dk_billing_payments (clinic_id, invoice_id, method, amount_paise, received_by)
+    VALUES
+      (${w.a.clinicId}, ${invoiceA}, 'upi', 50000, ${w.a.ownerId}),
+      (${w.b.clinicId}, ${invoiceB}, 'cash', 60000, ${w.b.ownerId})`;
+
+  await owner`
     INSERT INTO public.dk_billing_refunds (
       clinic_id, invoice_id, amount_paise, method, reason, refunded_by
     )
     VALUES
       (${w.a.clinicId}, ${invoiceA}, 5000, 'cash', 'Partial adjust A', ${w.a.ownerId}),
       (${w.b.clinicId}, ${invoiceB}, 6000, 'cash', 'Partial adjust B', ${w.b.ownerId})`;
+
+  for (const c of [w.a, w.b]) {
+    await owner`
+      INSERT INTO public.dk_billing_day_closes (
+        clinic_id, business_date, opening_cash_paise, cash_received_paise, cash_refunded_paise,
+        expected_cash_paise, counted_cash_paise, difference_paise, closed_by
+      )
+      VALUES (${c.clinicId}, '2026-12-01', 1000, 0, 0, 1000, 1000, 0, ${c.ownerId})`;
+  }
 });
 
 afterAll(async () => {
@@ -111,7 +132,7 @@ describe('billing dock tables isolation', () => {
     expect(ins.code).toBe('42501');
   });
 
-  it('isolates Clinic A from Clinic B rows once enabled across all three tables', async () => {
+  it('isolates Clinic A from Clinic B rows once enabled across every table', async () => {
     for (const c of [w.a, w.b]) {
       await s.control`
         INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
@@ -124,6 +145,33 @@ describe('billing dock tables isolation', () => {
       invRows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_invoices'),
       itemRows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_line_items'),
       refundRows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_refunds'),
+      paymentRows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_payments'),
+      closeRows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_day_closes'),
+      insBPayment: await attempt(
+        q,
+        `INSERT INTO public.dk_billing_payments (clinic_id, invoice_id, method, amount_paise, received_by)
+         VALUES ($1, $2, 'cash', 100, $3)`,
+        [w.b.clinicId, invoiceB, w.a.ownerId],
+      ),
+      insBClose: await attempt(
+        q,
+        `INSERT INTO public.dk_billing_day_closes (
+          clinic_id, business_date, opening_cash_paise, cash_received_paise, cash_refunded_paise,
+          expected_cash_paise, counted_cash_paise, difference_paise, closed_by
+        ) VALUES ($1, '2026-12-02', 0, 0, 0, 0, 0, 0, $2)`,
+        [w.b.clinicId, w.a.ownerId],
+      ),
+      reopenB: await attempt(
+        q,
+        `UPDATE public.dk_billing_day_closes
+            SET reopened_at = now(), reopened_by = $2, reopen_reason = 'hijack' WHERE clinic_id = $1`,
+        [w.b.clinicId, w.a.ownerId],
+      ),
+      // Money rows are written once, even the clinic's own.
+      updPayment: await attempt(q, `UPDATE public.dk_billing_payments SET amount_paise = 1`),
+      delPayment: await attempt(q, `DELETE FROM public.dk_billing_payments`),
+      updClose: await attempt(q, `UPDATE public.dk_billing_day_closes SET note = 'edited'`),
+      delClose: await attempt(q, `DELETE FROM public.dk_billing_day_closes`),
       insBInv: await attempt(
         q,
         `INSERT INTO public.dk_billing_invoices (
@@ -173,7 +221,16 @@ describe('billing dock tables isolation', () => {
     expect(res.insBItem.code).toBe('42501');
     expect(res.insBRefund.code).toBe('42501');
     expect(res.updBInv.count).toBe(0);
-    expect(res.delBRefund.count).toBe(0);
+    expect(res.delBRefund.code).toBe('42501');
+    for (const rows of [res.paymentRows, res.closeRows]) {
+      expect(rows.map((r) => r.clinic_id)).toEqual([w.a.clinicId]);
+    }
+    expect(res.insBPayment.code).toBe('42501');
+    expect(res.insBClose.code).toBe('42501');
+    expect(res.reopenB).toMatchObject({ ok: true, count: 0 });
+    for (const r of [res.updPayment, res.delPayment, res.updClose, res.delClose]) {
+      expect(r.code).toBe('42501');
+    }
     expect(res.moveInvToB.code).toBe('42501');
   });
 

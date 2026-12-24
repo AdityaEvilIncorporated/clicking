@@ -64,7 +64,6 @@ describe('billing DB end-to-end', () => {
         patient_id: w.a.patientId,
         encounter_id: w.a.encounterId,
         invoice_date: date,
-        settle_immediately: false,
         line_items: [
           {
             category: 'consultation',
@@ -122,17 +121,20 @@ describe('billing DB end-to-end', () => {
     expect(badDueRefund.status).toBe(409);
 
     // 4. Settle via UPI -> emits invoice.paid outbox row
-    const settleRes = await app.request(`/api/d/billing/invoices/${body1.invoice.id}/settle`, {
+    const settleRes = await app.request(`/api/d/billing/invoices/${body1.invoice.id}/payments`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ payment_method: 'upi', upi_reference: 'UTR-TEST-001' }),
+      body: JSON.stringify({
+        expected_due_paise: 85_400,
+        payments: [{ method: 'upi', amount_paise: 85_400, reference: 'UTR-TEST-001' }],
+      }),
     });
-    expect(settleRes.status).toBe(200);
+    expect(settleRes.status).toBe(201);
 
     const outbox = await s.patient`
       SELECT type, payload FROM event_outbox
        WHERE clinic_id = ${w.a.clinicId} AND type = 'invoice.paid'
-         AND idempotency_key = ${`billing:${body1.invoice.id}:paid:85400`}`;
+         AND idempotency_key LIKE ${`billing:${body1.invoice.id}:payment:%`}`;
     expect(outbox).toHaveLength(1);
     expect(outbox[0]?.payload).toMatchObject({
       invoice_id: body1.invoice.id,
@@ -190,7 +192,7 @@ describe('billing DB end-to-end', () => {
       body: JSON.stringify({
         patient_id: w.a.patientId,
         invoice_date: date,
-        payment_method: 'cash',
+        payments: [{ method: 'cash', amount_paise: 30_000 }],
         line_items: [
           {
             category: 'consultation',
@@ -211,20 +213,25 @@ describe('billing DB end-to-end', () => {
     const sumRes = await app.request(`/api/d/billing/summary?date=${date}`);
     expect(sumRes.status).toBe(200);
     const sum = (await sumRes.json()) as {
-      totals: {
-        total_paise: number;
-        upi_paise: number;
-        cash_paise: number;
-        pending_paise: number;
-        refunded_paise: number;
-        net_paise: number;
-      };
+      totals: Record<string, { received_paise: number; refunded_paise: number; net_paise: number }>;
+      outstanding_paise: number;
     };
-    expect(sum.totals.upi_paise).toBe(85_400);
-    expect(sum.totals.cash_paise).toBe(30_000);
-    expect(sum.totals.total_paise).toBe(115_400);
-    expect(sum.totals.refunded_paise).toBe(85_400);
-    expect(sum.totals.net_paise).toBe(30_000);
-    expect(sum.totals.pending_paise).toBe(0);
+    // Paid by UPI, refunded ₹300 by UPI and ₹554 in cash: each refund comes off the method it left by.
+    expect(sum.totals.upi).toEqual({
+      received_paise: 85_400,
+      refunded_paise: 30_000,
+      net_paise: 55_400,
+    });
+    expect(sum.totals.cash).toEqual({
+      received_paise: 30_000,
+      refunded_paise: 55_400,
+      net_paise: -25_400,
+    });
+    expect(sum.totals.all).toEqual({
+      received_paise: 115_400,
+      refunded_paise: 85_400,
+      net_paise: 30_000,
+    });
+    expect(sum.outstanding_paise).toBe(0);
   });
 });

@@ -72,6 +72,9 @@ export function normalizePatientPhone(raw: string): string | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** Text typed into the front desk search: same limit as the patient directory's search. */
+export const PatientSearchTextSchema = z.string().trim().max(120);
+
 /** Formats integer token_number (e.g. 12) as `A-12`. */
 export function formatTokenLabel(tokenNumber: number, prefix = 'A'): string {
   return `${prefix}-${String(tokenNumber).padStart(2, '0')}`;

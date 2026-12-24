@@ -4,6 +4,7 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 
 ## Rules for this plan
 - A task starts only when everything it needs is merged and no running task shares its files (owner, 2026-12-24). Waiting tasks are not opened.
+- At most four build threads at once, and one thread for neighbouring tasks on the same files: T-105 with T-074, T-072 with T-114, T-064 with T-084 (owner, 2026-12-24: tasks use too much).
 - Tasks that run at the same time never share files. Each task file lists what it may touch.
 - Migration numbers are reserved. Patient: `0018` T-099, `0019` T-110, `0020` T-088, `0021` T-072. Control: `0014` T-070, `0015` T-071, `0016` T-094, `0017` T-073, `0018` T-113, `0019` T-114.
 - Made-up data only until the owner confirms the pilot agreement and consent flow are live.
@@ -46,11 +47,12 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-075 | Sonnet 5.6 | New look, foundation: colours, fonts, controls, animations, name and logo slot | T-069 |
 | T-107 | Sonnet 5.6 | Desk QR code that scans (before any clinic uses QR check-in) | T-081 |
 | T-110 | Opus 5.6 | One rule for queue tokens, and QR arrivals shown at once | T-081 |
-| T-100 | Sonnet 5.6 | New look: front desk | T-075, T-097, T-107, T-110 |
+| T-115 | Opus 5.6 | Cash paid out, payment at check-in saved, full collections for the owner | T-097 |
+| T-100 | Sonnet 5.6 | New look: front desk | T-075, T-099, T-107, T-110, T-115 |
 | T-101 | Opus 5.6 | New look: consultation (replaces T-076) | T-075, T-065 |
 | T-102 | Sonnet 5.6 | New look: patients and lab | T-075, T-051, T-099 |
 | T-109 | Sonnet 5.6 | New look: appointments, templates, reminders | T-075 |
-| T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-097 |
+| T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-115 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
 | T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
