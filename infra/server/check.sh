@@ -75,7 +75,14 @@ check 'the migration role is closed' 'run: sudo soma-migration-login close' is "
 
 say 'Cloudflare'
 connections=$(tunnel_connections)
-check "the tunnel is connected ($connections connections)" 'see: sudo journalctl -u soma-tunnel -n 30 --no-pager' test "$connections" -gt 0
+# The first connection can take several minutes. Going by the token's age, not the service's: a
+# wrong token restarts the service over and over, and must show as a failure in the end.
+token_age=$(($(date +%s) - $(stat -c %Y "$SOMA_ETC/tunnel-token" 2>/dev/null || echo 0)))
+if [ "$connections" = 0 ] && [ "$token_age" -lt 600 ]; then
+  wait_for "the tunnel was set up $((token_age / 60)) minutes ago and is still connecting: run soma-check again in a few minutes"
+else
+  check "the tunnel is connected ($connections connections)" 'see: sudo journalctl -u soma-tunnel -n 30 --no-pager' test "$connections" -gt 0
+fi
 check 'only root can read the tunnel token' '' test "$(stat -c '%a %U' "$SOMA_ETC/tunnel-token" 2>/dev/null)" = '600 root'
 if [ -e "$SOMA_ETC/with-api" ]; then
   :

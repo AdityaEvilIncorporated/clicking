@@ -134,7 +134,7 @@ jobs:
       - name: Shellcheck server scripts
         run: >
           docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
-          -x -S warning common.sh setup.sh start.sh migrate.sh migration-login.sh backup.sh
+          -x -S warning common.sh setup.sh start.sh migrate.sh first-admin.sh migration-login.sh backup.sh
           check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
 
       # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
