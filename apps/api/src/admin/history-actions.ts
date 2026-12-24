@@ -25,6 +25,7 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
       resumed: 'Resumed autopay',
       cancelled: 'Ended autopay',
       live_changed: 'Turned real autopay money on or off',
+      setup_changed: 'Ticked a step of the autopay set-up',
       approved: 'Clinic approved autopay',
       clinic_paused: 'Clinic paused autopay',
       clinic_resumed: 'Clinic resumed autopay',

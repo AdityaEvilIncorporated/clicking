@@ -7,10 +7,15 @@ import {
   type AdminClinicAutopay,
   type AutopayPeriod,
 } from '../../lib/admin-api';
-import { AUTOPAY_PERIOD_WORDS, daysFromToday, rupees, toPaise } from './words';
+import {
+  AUTOPAY_PERIOD_WORDS,
+  daysFromToday,
+  PIN_FREE_PAISE,
+  rupees,
+  sentWords,
+  toPaise,
+} from './words';
 
-/** Above this a clinic approves every single charge in its UPI app (RBI, ₹15,000). */
-const PIN_FREE_PAISE = 1_500_000;
 const MONTHS: Record<AutopayPeriod, number> = {
   monthly: 1,
   quarterly: 3,
@@ -30,6 +35,10 @@ export interface AutopayDialogProps {
   clinicId: string;
   /** The terms in use, to change them. null = new. */
   current: AdminAutopay | null;
+  /** Waiting terms that need a new date: the form starts from them. */
+  redo?: AdminAutopay | null;
+  /** The clinic sees new terms only once real money is on. */
+  held?: boolean;
   deal: AdminClinicAutopay['deal'];
   onClose: () => void;
   onDone: (message: string) => void;
@@ -38,15 +47,16 @@ export interface AutopayDialogProps {
 const inRupees = (paise: number | undefined) => (paise ? String(paise / 100) : '');
 
 /** Mounted only while open. */
-export function AutopayDialog({ clinicId, current, deal, onClose, onDone }: AutopayDialogProps) {
-  const start = current ?? deal;
+export function AutopayDialog(props: AutopayDialogProps) {
+  const { clinicId, current, redo = null, held = false, deal, onClose, onDone } = props;
+  const start = redo ?? current ?? deal;
   // The next period without a charge, also when terms in use are being changed.
   const [firstDefault] = useState(() => deal?.first_charge_on ?? daysFromToday(3));
   const [amount, setAmount] = useState(inRupees(start?.amount_paise));
   const [max, setMax] = useState(inRupees(start?.max_paise));
   const [period, setPeriod] = useState<AutopayPeriod>(start?.billing_period ?? 'monthly');
   const [firstOn, setFirstOn] = useState(firstDefault);
-  const [endsOn, setEndsOn] = useState(current?.ends_on ?? '');
+  const [endsOn, setEndsOn] = useState((redo ?? current)?.ends_on ?? '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -56,6 +66,7 @@ export function AutopayDialog({ clinicId, current, deal, onClose, onDone }: Auto
   const shorter = amountPaise ? shorterPeriod(amountPaise, period) : undefined;
   // Another amount within what the clinic approved, and nothing else.
   const amountOnly =
+    !redo &&
     current !== null &&
     amountPaise !== null &&
     amountPaise <= current.max_paise &&
@@ -88,7 +99,7 @@ export function AutopayDialog({ clinicId, current, deal, onClose, onDone }: Auto
           first_charge_on: firstOn,
           ends_on: endsOn || null,
         });
-        onDone('The clinic can now approve these terms in its settings.');
+        onDone(sentWords(held));
       }
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'Unable to save autopay');

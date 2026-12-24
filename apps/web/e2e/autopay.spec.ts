@@ -66,6 +66,25 @@ async function stand(page: Page, role: 'owner' | 'doctor', autopay: { now: objec
         requests: [],
       });
     }
+    if (path === '/api/owner/overview') {
+      return json({
+        ok: true,
+        role,
+        clinic: { id: CLINIC_ID, name: 'Test Clinic Alpha', city: 'Testpur', state: null },
+        patients_seen: 0,
+        patients_seen_delta_pct: null,
+        total_collections_paise: 0,
+        upi_pct: 0,
+        cash_pct: 0,
+        fee_tally_available: false,
+        avg_wait_minutes: 0,
+        scribe_consults: 0,
+        scribe_adoption_pct: 0,
+        daily_volume: [],
+        top_diagnoses: [],
+        digest_enabled: false,
+      });
+    }
     if (path === '/api/owner/autopay') {
       reads += 1;
       return json(autopay.now);
@@ -146,5 +165,24 @@ test('says nothing to a clinic without autopay, and does not ask for other staff
   const doctor = await stand(page, 'doctor', { now: NOTHING });
   await page.goto('/docks');
   await expect(page.getByRole('heading', { name: 'Your requests' })).toBeVisible();
+  expect(doctor.reads()).toBe(0);
+});
+
+test('the Overview has one line while terms wait, and only for the owner', async ({ page }) => {
+  await stand(page, 'owner', { now: { ...NOTHING, waiting: TERMS } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/overview');
+  await expect(page.getByText('Autopay is waiting for your approval.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.getByRole('button', { name: 'See the terms' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Approve in UPI app' })).toBeVisible();
+
+  await page.unrouteAll();
+  const doctor = await stand(page, 'doctor', { now: { ...NOTHING, waiting: TERMS } });
+  await page.goto('/overview');
+  await page.waitForLoadState('networkidle');
+  await expect(page.getByText('Autopay is waiting')).toHaveCount(0);
   expect(doctor.reads()).toBe(0);
 });

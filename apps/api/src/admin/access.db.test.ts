@@ -579,6 +579,17 @@ const ROUTES: Record<string, RouteCase> = {
     },
   },
   'GET /api/admin/autopay': { levels: SUPER },
+  'PUT /api/admin/autopay/setup': {
+    levels: SUPER,
+    change: async () => {
+      // The other way round each time, so that every run changes something.
+      const [row] = await s.control`SELECT tried_at FROM autopay_live`;
+      return {
+        path: '/api/admin/autopay/setup',
+        body: { step: 'tried', done: row?.tried_at === null },
+      };
+    },
+  },
   'POST /api/admin/autopay/live': {
     levels: SUPER,
     change: async () => {

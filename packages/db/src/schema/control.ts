@@ -341,6 +341,14 @@ export const autopayLive = pgTable('autopay_live', {
   id: integer('id').primaryKey().default(1),
   config_version: integer('config_version'),
   last_check_on: date('last_check_on', { mode: 'string' }),
+  // Set-up done at the payment company, for its test or its real account (control 0028, T-132).
+  webhook_set_for: text('webhook_set_for', { enum: ['test', 'live'] }),
+  upi_on_for: text('upi_on_for', { enum: ['test', 'live'] }),
+  upi_high_on_for: text('upi_high_on_for', { enum: ['test', 'live'] }),
+  tried_at: tz('tried_at'),
+  keys_state: text('keys_state', { enum: ['ok', 'refused', 'unreachable'] }),
+  keys_version: integer('keys_version'),
+  keys_checked_at: tz('keys_checked_at'),
   updated_by: uuid('updated_by').references(() => users.id),
   updated_at: tz('updated_at').notNull().defaultNow(),
 });

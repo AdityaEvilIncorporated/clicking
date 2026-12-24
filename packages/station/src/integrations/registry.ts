@@ -8,6 +8,7 @@ import {
   createCashfreeAutopayProvider,
   createFakeAutopayProvider,
   type AutopayProvider,
+  type KeysState,
 } from '../autopay';
 import { createScribeProvider } from '../ai/factory';
 import type { AiEnv } from '../ai/mode';
@@ -629,6 +630,31 @@ export class IntegrationRegistry {
     };
   }
 
+  /**
+   * Whether the payment company accepts the saved keys, also while real money is off. null: there
+   * are no keys of a real company, or they can't be read.
+   */
+  async checkAutopayKeys(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    fetch?: FetchLike,
+  ): Promise<KeysState | null> {
+    const cfg = this.activeConfig(snapshot, 'payments');
+    if (cfg?.provider_id !== 'cashfree') return null;
+    let secrets: Record<string, string>;
+    try {
+      secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    } catch {
+      return null;
+    }
+    return createCashfreeAutopayProvider({
+      live: cfg.settings.environment === 'live',
+      clientId: secrets.clientId ?? '',
+      clientSecret: secrets.clientSecret ?? '',
+      ...(fetch ? { fetch } : {}),
+    }).checkKeys();
+  }
+
   async resolveEmailOtpProvider(
     env: IntegrationEnv,
     snapshot: RuntimeIntegrationsSnapshot,
@@ -970,17 +996,18 @@ export async function testProviderConnection(
 
     case 'payments': {
       if (providerId === 'cashfree') {
-        // Asking for an approval that doesn't exist proves the keys and changes nothing.
-        const provider = createCashfreeAutopayProvider({
+        const keys = await createCashfreeAutopayProvider({
           live: settings.environment === 'live',
           clientId: secrets.clientId ?? '',
           clientSecret: secrets.clientSecret ?? '',
           fetch: doFetch,
-        });
-        try {
-          await provider.getMandate('soma-connection-test');
-        } catch {
-          throw new IntegrationConfigError('Cashfree did not accept these keys');
+        }).checkKeys();
+        if (keys !== 'ok') {
+          throw new IntegrationConfigError(
+            keys === 'refused'
+              ? 'Cashfree did not accept these keys'
+              : 'Cashfree could not be reached. Try again',
+          );
         }
       }
       return {

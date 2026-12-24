@@ -97,7 +97,7 @@ test('sets up autopay from the deal, and warns above ₹15,000', async ({ page }
   const sent = await stand(page, EMPTY);
   const section = await openClinic(page);
   await expect(section.getByText('Practice only. No money moves.')).toBeVisible();
-  await section.getByRole('button', { name: 'Set up autopay' }).click();
+  await section.getByRole('button', { name: 'Change first' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set up autopay' });
   await expect(dialog.getByLabel('Amount, ₹', { exact: true })).toHaveValue('5000');
   await expect(dialog.getByLabel('First charge')).toHaveValue('2027-01-05');
@@ -191,3 +191,104 @@ test('real money needs a clear yes', async ({ page }) => {
       { method: 'POST', path: '/api/admin/autopay/live', body: { live: true, confirm: true } },
     ]);
 });
+
+const SETUP = {
+  environment: 'live',
+  webhook_url: 'https://web.example.test/api/public/autopay/webhook',
+  webhook: true,
+  upi: false,
+  upi_high: false,
+  tried: 'seen',
+};
+
+test('sends the deal’s own terms with one click, also while real money is off', async ({
+  page,
+}) => {
+  const sent = await stand(page, { ...EMPTY, connection: 'live_off' });
+  const section = await openClinic(page);
+  await expect(
+    section.getByText('₹5,000 every month from 5 Jan 2027, at most ₹5,000 per charge.'),
+  ).toBeVisible();
+  await section.getByRole('button', { name: 'Send for approval' }).press('Enter');
+  await expect(
+    section.getByText('The clinic sees these terms once real money is on.'),
+  ).toBeVisible();
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: `/api/admin/clinics/${CLINIC}/autopay`,
+      body: { ...EMPTY.deal, ends_on: null, first_only: true },
+    },
+  ]);
+});
+
+test('asks for a new date when the first charge is too near', async ({ page }) => {
+  const sent = await stand(page, {
+    ...EMPTY,
+    connection: 'live',
+    waiting: { ...CURRENT, id: 'autopay-2', status: 'awaiting_approval', offer: 'late' },
+  });
+  const section = await openClinic(page);
+  await expect(section.getByText('The first charge date is too near.')).toBeVisible();
+  await section.getByRole('button', { name: 'Choose a new date' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('The most per charge, ₹')).toHaveValue('8000');
+  await dialog.getByRole('button', { name: 'Send for approval' }).click();
+  await expect
+    .poll(() => sent.map((r) => r.body))
+    .toMatchObject([{ amount_paise: 500000, max_paise: 800000, first_charge_on: '2027-01-05' }]);
+});
+
+test('the set-up list copies the address, ticks a step and fits a phone', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const sent = await stand(page, EMPTY, {
+    connection: 'live_off',
+    keys_state: 'ok',
+    late: [{ clinic_id: CLINIC, clinic_name: 'Test Clinic Alpha' }],
+    setup: SETUP,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/payments');
+  const list = page.getByRole('list', { name: 'Autopay set-up' });
+  await expect(list.getByRole('listitem')).toHaveCount(6);
+  await expect(list.getByText('Soma saw a test charge go through.')).toBeVisible();
+  await expect(page.getByText('Choose a new first charge date.')).toBeVisible();
+  await list.getByRole('button', { name: 'Copy' }).click();
+  await expect(list.getByText('Copied.')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SETUP.webhook_url);
+  await list.getByRole('button', { name: /^Mark as done: UPI Autopay/ }).press('Enter');
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      { method: 'PUT', path: '/api/admin/autopay/setup', body: { step: 'upi', done: true } },
+    ]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await page.getByRole('button', { name: 'Turn on real money' }).click();
+  await expect(page.getByText('Not done yet: UPI Autopay at Cashfree.')).toBeVisible();
+});
+
+for (const [name, overview, words] of [
+  ['no keys', { connection: 'none' }, 'No payment company is connected.'],
+  [
+    'refused keys',
+    { connection: 'live', keys_state: 'refused' },
+    'Cashfree refuses the saved keys.',
+  ],
+  ['no answer', { connection: 'live', keys_state: 'unreachable' }, 'Cashfree can’t be reached.'],
+  [
+    'test keys with real data',
+    { connection: 'test_with_real', keys_state: 'ok' },
+    'only for testing',
+  ],
+] as const) {
+  test(`says so: ${name}`, async ({ page }) => {
+    await stand(page, EMPTY, overview);
+    await page.goto('/payments');
+    await expect(page.getByText(words)).toBeVisible();
+  });
+}
