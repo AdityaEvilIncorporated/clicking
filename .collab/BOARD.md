@@ -6,21 +6,19 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
-- T-105 with T-074: New look, admin; clinics and their owners (after T-072 and T-073, same files)
-- T-120: Cash and UPI together at check-in, allergies kept whole (after T-072, same files)
+- T-105 with T-074: New look, admin; clinics and their owners
+- T-120: Cash and UPI together at check-in, allergies kept whole
+- T-117: Less work per call, so a busy hour stays fast on the server
 
 ## Review
-- T-100: New look, front desk (PR 101). One speed test is too slow on GitHub's machine
-- T-073: Admin templates and payments (PR 106). A renewal must not count old payments again
-- T-072 with T-114: Feature settings; registration details for each owner (PR 107)
+- (none)
 
 ## Blocked (not opened until what they need is merged)
-- T-117: T-072 and T-120 (same files). Before the first clinic
-- T-121 (use the API on the server): T-063's run on the real server, and the owner's yes
+- T-113 autopay: T-105 (same payments page)
 - T-093 consent screens: T-120
-- T-116: the screen tasks. T-058: runs alone after T-116
+- T-116: T-105, T-120, T-093. T-058: runs alone after T-116
+- T-121 (use the API on the server): T-063's run on the real server, and the owner's yes
 - T-064, T-084, T-059: T-063
-- T-113 autopay: T-073
 - Publishing the legal pages: the lawyer
 - T-098: T-063 and the new screens
 
@@ -37,6 +35,9 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-069: Admin split into one file per section (PR 76)
 - T-075: New look, foundation (PR 81)
 - T-070: Admin access levels and history (PR 89)
+- T-072 with T-114: Feature settings; registration details for each owner (PR 107)
+- T-073: Admin templates and payments (PR 106)
+- T-100: New look, front desk (PR 101)
 - T-118: The API on the Mumbai server, tested on a local copy (PR 105)
 - T-062: Website and legal pages, edited in the admin (PR 104)
 - T-101: New look, consultation (PR 98)

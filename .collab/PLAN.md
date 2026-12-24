@@ -33,7 +33,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-097 | Opus 5.6 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
 | T-063 | Opus 5.6 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
 | T-118 | Opus 5.6 | Try the API on the Mumbai server, to avoid the $5 plan | T-063 |
-| T-117 | Opus 5.6 | Less database and processor work per call, before the first clinic | T-070, T-118; after T-072 and T-120 |
+| T-117 | Opus 5.6 | Less database and processor work per call, before the first clinic | T-070, T-118, T-072 |
 | T-121 | Opus 5.6 | Use the API on the Mumbai server instead of the $5 plan | T-063 on the real server, T-118, the owner's yes |
 | T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
@@ -57,7 +57,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-102 | Sonnet 5.6 | New look: patients and lab | T-075, T-051, T-099 |
 | T-109 | Sonnet 5.6 | New look: appointments, templates, reminders | T-075 |
 | T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-115 |
-| T-120 | Opus 5.6 | Front desk: cash and UPI together, allergies kept whole | T-100, T-103; not beside T-072 |
+| T-120 | Opus 5.6 | Front desk: cash and UPI together, allergies kept whole | T-100, T-103, T-072 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
 | T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
@@ -69,7 +69,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |
 | T-072 | Opus 5.6 | Feature settings that are saved (GSTIN, UPI ID, fees) | T-094 |
 | T-073 | Sonnet 5.6 | Admin: templates and payments | T-094 |
-| T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094 |
+| T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094, T-105 |
 | T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
 | T-057, T-060 | Opus 5.6 / Sonnet 5.6 | Medicine list upload, operations screen | T-070 |
 | T-054 | Opus 5.6 | Signed database access context | T-082 |
