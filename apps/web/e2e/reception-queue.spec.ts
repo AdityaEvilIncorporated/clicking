@@ -1,3 +1,9 @@
+import { execFile } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
 
 const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
@@ -238,42 +244,42 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
   });
 });
 
-test.describe('Front desk under load and refusals', () => {
-  const waitingRow = (n: number, feeStatus: string) => ({
-    encounter_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
-    patient_id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`,
-    doctor_id: null,
-    token_number: n,
-    status: 'waiting',
-    queue_position: n,
-    vitals: {},
-    created_at: new Date().toISOString(),
-    patient_name: `Test Patient ${n}`,
-    patient_age_years: 30,
-    patient_sex: 'female',
-    patient_phone: '+919000000000',
-    allergies: [],
-    fee_status: feeStatus,
-    fee_amount_paise: 50000,
-    consent_ambient: true,
-    consent_whatsapp: false,
-    consent_language: 'en',
-  });
-  const stateWith = (waiting: unknown[]) => ({
-    ok: true,
-    settings: {
-      default_fee_inr: 500,
-      token_prefix: 'A',
-      consent_notice_version: '2026-12-v1',
-      require_ambient_consent: true,
-    },
-    doctors: [],
-    in_cabin: [],
-    waiting,
-    print_tray: [],
-    stats: { total_waiting: waiting.length, in_cabin_count: 0, avg_wait_minutes: 0 },
-  });
+const waitingRow = (n: number, feeStatus: string) => ({
+  encounter_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+  patient_id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`,
+  doctor_id: null,
+  token_number: n,
+  status: 'waiting',
+  queue_position: n,
+  vitals: {},
+  created_at: new Date().toISOString(),
+  patient_name: `Test Patient ${n}`,
+  patient_age_years: 30,
+  patient_sex: 'female',
+  patient_phone: '+919000000000',
+  allergies: [],
+  fee_status: feeStatus,
+  fee_amount_paise: 50000,
+  consent_ambient: true,
+  consent_whatsapp: false,
+  consent_language: 'en',
+});
+const stateWith = (waiting: unknown[]) => ({
+  ok: true,
+  settings: {
+    default_fee_inr: 500,
+    token_prefix: 'A',
+    consent_notice_version: '2026-12-v1',
+    require_ambient_consent: true,
+  },
+  doctors: [],
+  in_cabin: [],
+  waiting,
+  print_tray: [],
+  stats: { total_waiting: waiting.length, in_cabin_count: 0, avg_wait_minutes: 0 },
+});
 
+test.describe('Front desk refusals', () => {
   test('a refused payment is said in words and the visit stays due', async ({ page }) => {
     const waiting: unknown[] = [];
     const requestIds: string[] = [];
@@ -313,11 +319,55 @@ test.describe('Front desk under load and refusals', () => {
     expect(requestIds).toHaveLength(2);
     expect(requestIds[0]).toBe(requestIds[1]);
   });
+});
+
+// Speed is measured on the built app. The development server runs React's development build,
+// which is several times slower and is not what a clinic gets.
+test.describe('Front desk speed, built app', () => {
+  const webDir = fileURLToPath(new URL('..', import.meta.url));
+  let outDir = '';
+  let origin = '';
+  let close: () => Promise<void> = async () => {};
+
+  test.beforeAll(async () => {
+    test.setTimeout(180_000);
+    // Each worker builds into its own folder, so Vite's one-build lock is not needed.
+    outDir = await mkdtemp(join(tmpdir(), 'front-desk-built-'));
+    await promisify(execFile)(
+      'pnpm',
+      ['exec', 'vite', 'build', '--outDir', outDir, '--bypass-lock'],
+      {
+        cwd: webDir,
+        env: { ...process.env, NODE_ENV: 'production' },
+      },
+    );
+    const { preview } = await import('vite');
+    const server = await preview({
+      root: webDir,
+      build: { outDir },
+      preview: { port: 5300, strictPort: false },
+    });
+    origin = server.resolvedUrls?.local[0]?.replace(/\/$/, '') ?? '';
+    close = () => new Promise((done) => server.httpServer.close(() => done()));
+  });
+
+  test.afterAll(async () => {
+    await close();
+    if (outDir) await rm(outDir, { recursive: true, force: true });
+  });
 
   test('with 300 waiting and a slow processor, Call next never freezes over 100 ms', async ({
     page,
   }) => {
+    test.setTimeout(180_000);
     const waiting = Array.from({ length: 300 }, (_, i) => waitingRow(i + 1, 'cash'));
+    // Not '**/api/**': only the server's own paths. The built app learns its docks from the server.
+    await page.route('**/api/docks', (route) =>
+      route.fulfill({ json: { enabled: ['reception-queue'] } }),
+    );
+    await page.route('**/api/realtime/stream', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: '' }),
+    );
     await page.route('**/api/d/reception-queue/**', async (route) => {
       const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
       if (path === '/state') return route.fulfill({ json: stateWith(waiting) });
@@ -327,7 +377,7 @@ test.describe('Front desk under load and refusals', () => {
       }
       return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
     });
-    await page.goto('/reception-queue?docks=reception-queue');
+    await page.goto(`${origin}/reception-queue`);
     const callNext = page.getByRole('button', { name: 'Call next' });
     await expect(callNext).toBeVisible();
     await expect(page.getByRole('list', { name: 'Waiting patients' }).locator('li')).toHaveCount(
@@ -346,6 +396,7 @@ test.describe('Front desk under load and refusals', () => {
     await expect(page.getByRole('list', { name: 'Waiting patients' })).not.toContainText('A-01');
     await page.waitForTimeout(500);
     const longest = await page.evaluate(() => (window as unknown as { longest: number }).longest);
+    test.info().annotations.push({ type: 'longest task, ms', description: String(longest) });
     expect(longest).toBeLessThanOrEqual(100);
   });
 });
