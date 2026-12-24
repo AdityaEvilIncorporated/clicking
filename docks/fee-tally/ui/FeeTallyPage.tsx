@@ -57,7 +57,7 @@ function formatTimeIst(iso: string): string {
 }
 
 export function FeeTallyPage({
-  clinicName = 'Clinic OS',
+  clinicName = '',
   initialSummary,
   skipInitialFetch = false,
 }: FeeTallyPageProps) {
@@ -203,7 +203,7 @@ export function FeeTallyPage({
     return (
       <section
         data-dock-page="fee-tally"
-        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+        className="flex-1 bg-white p-5 font-soma text-soma-md text-soma-ink"
       >
         <p className="text-soma-lg">The front desk takes payments and closes the day.</p>
         <a
@@ -219,7 +219,7 @@ export function FeeTallyPage({
   return (
     <section
       data-dock-page="fee-tally"
-      className="min-h-screen bg-white font-soma text-soma-md text-soma-ink"
+      className="flex-1 bg-white font-soma text-soma-md text-soma-ink"
     >
       <OfflineMessage offline={isOffline} />
       <div className="flex flex-col gap-4 p-5">
@@ -227,7 +227,7 @@ export function FeeTallyPage({
           <div className="mr-auto">
             <h1 className="font-soma-head text-soma-title">Billing &amp; Day Close</h1>
             <p className="text-soma-sm text-soma-muted">
-              {clinicName}, {summary.date}
+              {[clinicName, summary.date].filter(Boolean).join(', ')}
               {summary.closed_at ? `, closed at ${formatTimeIst(summary.closed_at)} IST` : ''}
             </p>
             {summary.day_closed ? <p className="font-semibold">Day Closed</p> : null}

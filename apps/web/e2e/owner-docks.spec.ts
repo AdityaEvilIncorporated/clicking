@@ -263,11 +263,8 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
 
     await page.screenshot({ path: testInfo.outputPath('a9-owner-overview.png') });
 
-    // Navigate via Owner Rail to /docks (Stitch a10)
-    await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Features and plan' })
-      .click();
+    // Features and plan is a part of Settings, and has its own address.
+    await page.goto('/docks');
     await expect(page.getByText('Growth Clinic, ₹2,499 a month')).toBeVisible();
     await expect(page.getByText('240 of 600 used')).toBeVisible();
     await expect(page.getByText('820 of 1,000 used')).toBeVisible();

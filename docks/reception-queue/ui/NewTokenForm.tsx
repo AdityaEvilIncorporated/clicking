@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
-import { CONSENT_NOTICES, consentStanding } from '@clinic-os/schemas';
+import { CONSENT_NOTICES, consentStanding, describeConsent } from '@clinic-os/schemas';
 import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
 import type { CheckInReply, CheckInRequest } from './api-client';
 import { ConsentQuestion } from './ConsentQuestion';
@@ -113,6 +113,8 @@ export function NewTokenForm({
   const chosenDoctor = doctorId || (doctors.length === 1 ? (doctors[0]?.id ?? '') : '');
   const said = selectedPatient?.consents;
   const mayRecord = ambient ?? consentStanding(said?.ambient_recording) === 'agreed';
+  const unanswered =
+    (ambient === null && !said?.ambient_recording) || (whatsapp === null && !said?.whatsapp_rx);
   const feeValue = feeText ?? String(defaultFeeInr);
   const fee = parseRupees(feeValue);
   const cash = method === 'cash' && fee !== null ? cashCheck(fee, received) : { back: 0, short: 0 };
@@ -217,10 +219,10 @@ export function NewTokenForm({
     <form
       aria-label="New token"
       onSubmit={(e) => void handleSubmit(e)}
-      className="flex min-w-0 flex-col bg-soma-wash lg:w-[360px] lg:shrink-0"
+      className="flex min-w-0 flex-col bg-soma-wash lg:w-[360px] lg:shrink-0 min-[1400px]:w-[430px]"
       noValidate
     >
-      <div className="flex flex-col gap-1 px-5 py-3">
+      <div className="flex flex-col gap-1 px-5 py-3 min-[1400px]:gap-2 min-[1400px]:px-7 min-[1400px]:py-5">
         <h1 className="font-soma-head text-soma-title">New token</h1>
         <Field
           ref={searchInputRef}
@@ -314,7 +316,7 @@ export function NewTokenForm({
         )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-1 bg-soma-band px-5 py-3">
+      <div className="flex flex-1 flex-col gap-1 bg-soma-band px-5 py-3 min-[1400px]:gap-2 min-[1400px]:px-7 min-[1400px]:py-4">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-soma-h2">Payment</h2>
           <Field
@@ -421,11 +423,14 @@ export function NewTokenForm({
           answer={whatsapp}
           onAnswer={setWhatsapp}
         />
-        {!mayRecord && (
-          <p lang={language} className="text-soma-sm text-soma-muted">
-            {CONSENT_NOTICES[language].without_recording}
-          </p>
-        )}
+        <p lang={language} className="text-soma-sm text-soma-muted empty:hidden">
+          {[
+            unanswered && describeConsent(null, language),
+            !mayRecord && CONSENT_NOTICES[language].without_recording,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
 
         {formError && (
           <p role="alert" className="font-semibold text-soma-red">

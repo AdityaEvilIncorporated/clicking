@@ -102,11 +102,7 @@ describe('reception-queue ui', () => {
   it('renders the new token form beside one list, with consent unticked and no icons', async () => {
     const { prelude } = await prerender(
       <DockProvider docks={[ui]} enabled={['reception-queue']}>
-        <ReceptionQueueDesk
-          clinicName="Test Swasthya Clinic"
-          initialState={sampleState}
-          skipInitialFetch
-        />
+        <ReceptionQueueDesk initialState={sampleState} skipInitialFetch />
       </DockProvider>,
     );
     const out = await new Response(prelude).text();
@@ -122,7 +118,7 @@ describe('reception-queue ui', () => {
     expect(out).toContain('Voice scribe consent (DPDP');
     // Both questions start open.
     expect(out.match(/aria-checked="false"[^>]*>(Agrees|Says no)</g)).toHaveLength(4);
-    expect(out.match(/No answer yet/g)).toHaveLength(2);
+    expect(out.match(/No answer yet\. This counts as not agreed\./g)).toHaveLength(1);
     expect(out).not.toContain('<svg');
     expect(out).not.toContain('material-symbols-outlined');
     expect(out).not.toContain('slot:');

@@ -1,33 +1,20 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { Activity, Plus, X } from 'lucide-react';
+import { MessageLine, SelectField, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   buildVitalsSparklines,
   computeBmi,
-  formatBpReading,
   UuidParamSchema,
   type VitalsEntryRecord,
   type VitalsSparklines,
 } from '../api/schemas';
 import { fetchClinicPatients, fetchPatientVitals, type ClinicPatientOption } from './api-client';
-import { VitalsSparklineCard } from './Sparkline';
+import { ReadingList } from './ReadingList';
+import { VitalsTrends } from './Trends';
 import { VitalsEntryForm } from './VitalsEntryForm';
 
-function formatDateIst(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Kolkata',
-  }).format(d);
-}
-
 /**
- * Lazy-loaded UI slot for `patient.profile.tab`.
- * Shows longitudinal vitals table, inline SVG sparklines, and quick entry form.
+ * `patient.profile.tab`: the patient's vitals over time, and the fields to add new ones.
  */
 export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const propPatientId =
@@ -83,7 +70,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
         setEntries(res.entries);
         setSparklines(res.sparklines);
       } catch {
-        setError('Could not load longitudinal vitals.');
+        setError('The vitals did not load.');
       } finally {
         setLoading(false);
       }
@@ -103,142 +90,66 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   return (
     <section
       data-vitals-patient-tab-slot=""
-      aria-label="Longitudinal vitals panel"
-      className="border border-light-outline-variant rounded-lg p-gutter-md bg-light-surface flex flex-col gap-gutter-md"
+      aria-label="Vitals over time"
+      className="flex min-w-0 flex-col gap-2 font-soma text-soma-md text-soma-ink print:hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-sm">
-          <Activity className="w-4 h-4 text-clinical-teal" aria-hidden="true" />
-          <h3 className="font-title text-title-md text-light-on-surface">Longitudinal Vitals</h3>
-          {bmi !== null && (
-            <span className="px-gutter-xs py-0.5 rounded bg-light-surface-container font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-              {`BMI ${bmi}`}
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-gutter-xs">
-          {!propPatientId && fallbackPatients.length > 0 && (
-            <select
-              aria-label="Select patient for vitals"
-              value={pickedPatientId}
-              onChange={(e) => setPickedPatientId(e.target.value)}
-              className="min-h-[32px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-body text-body-sm"
-            >
-              <option value="" disabled>
-                Select patient
-              </option>
-              {fallbackPatients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                </option>
-              ))}
-            </select>
-          )}
-          {activePatientId && (
-            <button
-              type="button"
-              onClick={() => setShowForm((v) => !v)}
-              className="min-h-[32px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface hover:bg-light-surface-container font-label text-label-sm text-light-on-surface inline-flex items-center gap-1"
-            >
-              {showForm ? (
-                <>
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  Close
-                </>
-              ) : (
-                <>
-                  <Plus className="w-3.5 h-3.5 text-clinical-teal" aria-hidden="true" />
-                  Add Vitals
-                </>
-              )}
-            </button>
-          )}
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-6">
+        <h3 className="text-soma-h2 font-semibold">Vitals over time</h3>
+        {activePatientId && !showForm && (
+          <WordAction onClick={() => setShowForm(true)}>Add vitals</WordAction>
+        )}
       </div>
 
+      {!propPatientId && fallbackPatients.length > 0 && (
+        <SelectField
+          label="Patient"
+          value={pickedPatientId}
+          onChange={(e) => setPickedPatientId(e.target.value)}
+        >
+          <option value="" disabled>
+            Select patient
+          </option>
+          {fallbackPatients.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.full_name}
+            </option>
+          ))}
+        </SelectField>
+      )}
+
       {error && (
-        <p role="alert" className="font-body text-body-sm text-safety-red">
-          {error}
-        </p>
+        <MessageLine tone="danger" lead={error}>
+          <WordAction onClick={() => void loadVitals(activePatientId)}>Try again</WordAction>
+        </MessageLine>
       )}
 
       {showForm && activePatientId && (
-        <div className="border border-light-outline-variant rounded-lg p-gutter-sm bg-light-surface-container-low">
-          <VitalsEntryForm
-            key={activePatientId}
-            patientId={activePatientId}
-            compact
-            submitLabel="Save Vitals"
-            {...(fetcher ? { fetcher } : {})}
-            onRecorded={(res) => {
-              const next = [...entries, res.entry];
-              setEntries(next);
-              setSparklines(buildVitalsSparklines(next));
-              setShowForm(false);
-              onRecordedProp?.(res.entry);
-            }}
-          />
-        </div>
+        <VitalsEntryForm
+          key={activePatientId}
+          patientId={activePatientId}
+          onCancel={() => setShowForm(false)}
+          {...(fetcher ? { fetcher } : {})}
+          onRecorded={(res) => {
+            const next = [...entries, res.entry];
+            setEntries(next);
+            setSparklines(buildVitalsSparklines(next));
+            setShowForm(false);
+            onRecordedProp?.(res.entry);
+          }}
+        />
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-gutter-sm">
-        <VitalsSparklineCard label="Weight" values={sparklines.weight_kg} unit="kg" />
-        <VitalsSparklineCard label="Temp" values={sparklines.temp_f} unit="°F" />
-        <VitalsSparklineCard label="Systolic BP" values={sparklines.bp_sys} unit="mmHg" />
-        <VitalsSparklineCard label="Pulse" values={sparklines.pulse} unit="bpm" />
-        <VitalsSparklineCard label="SpO2" values={sparklines.spo2} unit="%" />
-      </div>
-
       {loading ? (
-        <p className="font-body text-body-sm text-light-on-surface-variant">Loading vitals…</p>
+        <SkeletonRows rows={2} label="Loading vitals" />
       ) : newestFirst.length === 0 ? (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          No longitudinal vitals recorded yet.
-        </p>
+        !error && <p className="text-soma-muted">No vitals recorded yet.</p>
       ) : (
-        <div className="overflow-x-auto border border-light-outline-variant rounded-lg">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
-                <th className="py-gutter-xs px-gutter-sm">Date</th>
-                <th className="py-gutter-xs px-gutter-sm">BP</th>
-                <th className="py-gutter-xs px-gutter-sm">Temp</th>
-                <th className="py-gutter-xs px-gutter-sm">Weight</th>
-                <th className="py-gutter-xs px-gutter-sm">Pulse</th>
-                <th className="py-gutter-xs px-gutter-sm">SpO2</th>
-                <th className="py-gutter-xs px-gutter-sm">Ht</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-light-outline-variant font-mono text-body-sm tabular-nums text-light-on-surface">
-              {newestFirst.map((row) => (
-                <tr key={row.id}>
-                  <td className="py-gutter-xs px-gutter-sm font-body text-light-on-surface-variant whitespace-nowrap">
-                    {formatDateIst(row.recorded_at)}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {formatBpReading(row.bp_sys, row.bp_dia) ?? '—'}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {row.temp_f !== null ? `${row.temp_f}°F` : '—'}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {row.weight_kg !== null ? `${row.weight_kg} kg` : '—'}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {row.pulse !== null ? `${row.pulse}` : '—'}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {row.spo2 !== null ? `${row.spo2}%` : '—'}
-                  </td>
-                  <td className="py-gutter-xs px-gutter-sm">
-                    {row.height_cm !== null ? `${row.height_cm} cm` : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <VitalsTrends series={sparklines} />
+          {bmi !== null && <p className="tabular-nums">{`BMI ${bmi}`}</p>}
+          <h4 className="pt-1 font-semibold">Readings</h4>
+          <ReadingList entries={newestFirst} />
+        </>
       )}
     </section>
   );
