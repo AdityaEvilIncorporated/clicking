@@ -169,3 +169,4 @@
 2026-12-24 15:30 IST | CC | T-120 | cash and UPI together at check-in, allergies kept whole; reviewed and merged by HQ
 2026-12-24 15:30 IST | HQ | T-123 | task written: old records stay readable when a feature is off
 2026-12-24 15:35 IST | HQ | T-121 (part) | the preview deploy can use the API on the Mumbai server: variable PREVIEW_API_ORIGIN, secret PREVIEW_API_PROXY_KEY; not yet run against the real server
+2026-12-24 15:50 IST | CC | T-056 | feature switches take effect on screens, API and public pages, control 0021; reviewed and merged by HQ
