@@ -31,7 +31,10 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
   const { data, drafts, loading, error } = integrations;
 
   return (
-    <SomaPage title="AI and connections" intro="Which providers are used, and whether real patient data is allowed.">
+    <SomaPage
+      title="AI and connections"
+      intro="Which providers are used, and whether real patient data is allowed."
+    >
       {data && (
         <div data-testid="data-mode-pill">
           <MessageLine
@@ -59,9 +62,17 @@ export function SystemPage({ initialData, initialAiOps, initialDrugs }: SystemPa
               label: 'Connections',
               content: <IntegrationsTab data={data} drafts={drafts} integrations={integrations} />,
             },
-            { id: 'ai', label: 'Voice tests', content: <AiOpsTab data={data} aiOpsState={aiOpsState} /> },
+            {
+              id: 'ai',
+              label: 'Voice tests',
+              content: <AiOpsTab data={data} aiOpsState={aiOpsState} />,
+            },
             { id: 'drug', label: 'Medicines', content: <DrugMasterTab drugMaster={drugMaster} /> },
-            { id: 'health', label: 'Health', content: <HealthTab data={data} aiOps={aiOpsState.aiOps} /> },
+            {
+              id: 'health',
+              label: 'Health',
+              content: <HealthTab data={data} aiOps={aiOpsState.aiOps} />,
+            },
           ]}
         />
       ) : null}

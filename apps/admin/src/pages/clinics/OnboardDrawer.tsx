@@ -22,6 +22,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerName, setOwnerName] = useState('');
   const [dataRegion, setDataRegion] = useState<'ap-mumbai-1' | 'ap-hyderabad-1'>('ap-mumbai-1');
   const [planId, setPlanId] = useState(plans[0]?.id ?? '');
   const [selectedDocks, setSelectedDocks] = useState<Record<string, boolean>>({
@@ -50,6 +51,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
         city: city.trim() || null,
         data_region: dataRegion,
         owner_email: ownerEmail.trim().toLowerCase(),
+        ...(ownerName.trim() ? { owner_name: ownerName.trim() } : {}),
         ...(planId ? { plan_id: planId } : {}),
         starting_docks: startingDocks,
       });
@@ -57,6 +59,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
       setName('');
       setCity('');
       setOwnerEmail('');
+      setOwnerName('');
       onNavigate(`/clinics/${created.clinic.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to onboard clinic');
@@ -92,9 +95,19 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
       <form id="add-clinic" onSubmit={(e) => void handleOnboard(e)} className="flex flex-col gap-4">
         <Problem text={error} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Clinic Name" required value={name} onChange={(e) => setName(e.target.value)} />
+          <Field
+            label="Clinic Name"
+            required
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
           <Field label="City" value={city} onChange={(e) => setCity(e.target.value)} />
         </div>
+        <Field
+          label="Owner name"
+          value={ownerName}
+          onChange={(e) => setOwnerName(e.target.value)}
+        />
         <Field
           label="Owner email (they sign in with it)"
           type="email"

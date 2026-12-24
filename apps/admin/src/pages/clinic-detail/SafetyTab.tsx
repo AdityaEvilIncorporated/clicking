@@ -18,10 +18,24 @@ export function SafetyTab({ detail }: SafetyTabProps) {
           rows={detail.scribe.recent_evals}
           rowKey={(ev) => ev.id}
           columns={[
-            { id: 'set', header: 'Test', cell: (ev) => `${ev.dataset}, ${ev.provider} (${ev.ai_mode})` },
+            {
+              id: 'set',
+              header: 'Test',
+              cell: (ev) => `${ev.dataset}, ${ev.provider} (${ev.ai_mode})`,
+            },
             { id: 'cases', header: 'Cases', numeric: true, cell: (ev) => ev.cases },
-            { id: 'f1', header: 'Medicine score', numeric: true, cell: (ev) => `${(ev.f1 * 100).toFixed(2)}%` },
-            { id: 'made', header: 'Made-up doses', numeric: true, cell: (ev) => ev.hallucinated_rows },
+            {
+              id: 'f1',
+              header: 'Medicine score',
+              numeric: true,
+              cell: (ev) => `${(ev.f1 * 100).toFixed(2)}%`,
+            },
+            {
+              id: 'made',
+              header: 'Made-up doses',
+              numeric: true,
+              cell: (ev) => ev.hallucinated_rows,
+            },
             {
               id: 'result',
               header: 'Result',

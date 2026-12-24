@@ -118,9 +118,13 @@ export function DrugMasterTab({ drugMaster }: DrugMasterTabProps) {
           />
           <div className="flex flex-wrap items-center gap-6 tabular-nums">
             <span className="mr-auto text-soma-muted">
-              Page {drugs.page} of {drugs.total_pages}, {drugs.total.toLocaleString('en-IN')} matching
+              Page {drugs.page} of {drugs.total_pages}, {drugs.total.toLocaleString('en-IN')}{' '}
+              matching
             </span>
-            <WordAction disabled={drugsLoading || drugs.page <= 1} onClick={() => go(drugs.page - 1)}>
+            <WordAction
+              disabled={drugsLoading || drugs.page <= 1}
+              onClick={() => go(drugs.page - 1)}
+            >
               Previous
             </WordAction>
             <WordAction

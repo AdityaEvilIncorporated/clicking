@@ -31,6 +31,9 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
   const doctor = clinic.doctor_profile;
   const preprinted = clinic.letterhead.mode === 'preprinted';
   const signature = resolveSignatureImgSrc(doctor?.signature_url);
+  const place = clinic.address
+    ? [clinic.address, clinic.city, clinic.state].filter(Boolean).join(', ')
+    : null;
   const complaints = rx.chief_complaints.map((c) => c.text).join(', ');
   const diagnosis = rx.diagnosis.map((d) => d.text).join(', ');
   const doctorLine = [
@@ -70,7 +73,20 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
         {/* Printed paper already carries the clinic's own heading. */}
         {!preprinted && (
           <div className="min-w-0">
+            {clinic.letterhead.logo_url && (
+              // A logo that does not load leaves no broken picture on the paper.
+              <img
+                src={clinic.letterhead.logo_url}
+                alt=""
+                data-rx-logo
+                className="mb-1 h-12 max-w-[9rem] object-contain object-left"
+                onError={(e) => {
+                  e.currentTarget.hidden = true;
+                }}
+              />
+            )}
             <h2 className="font-soma-head text-soma-title">{clinic.name}</h2>
+            {place && <p className="text-soma-muted">{place}</p>}
             {doctorLine && <p>{doctorLine}</p>}
             {regLine && <p className="text-soma-muted">{regLine}</p>}
           </div>

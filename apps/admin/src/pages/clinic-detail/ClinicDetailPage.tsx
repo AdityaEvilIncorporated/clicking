@@ -12,6 +12,7 @@ import {
 } from '../../lib/admin-api';
 import { useAdminLevel } from '../../lib/admin-level';
 import { BillingTab, type SubscriptionStatus } from './BillingTab';
+import { DetailsTab } from './DetailsTab';
 import { SafetyTab } from './SafetyTab';
 import { SwitchboardTab } from './SwitchboardTab';
 import { TeamTab } from './TeamTab';
@@ -22,7 +23,7 @@ export interface ClinicDetailPageProps {
   onNavigate: (path: string) => void;
 }
 
-type DetailTab = 'switchboard' | 'billing' | 'team' | 'safety';
+type DetailTab = 'switchboard' | 'details' | 'billing' | 'team' | 'safety';
 
 const STATUS_WORDS = {
   trialing: 'Trial',
@@ -158,7 +159,8 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
       <p className="bg-soma-band px-4 py-3 tabular-nums">
         <strong className="font-semibold">{STATUS_WORDS[status]}.</strong>{' '}
         {detail.clinic.city ?? 'India'}, {detail.deal?.name ?? 'no deal'} (
-        {formatInrPaise(detail.deal?.monthly_price_paise ?? 0)}/mo), {detail.members.length} staff
+        {formatInrPaise(detail.deal?.monthly_price_paise ?? 0)}/mo),{' '}
+        {detail.members.filter((m) => m.active).length} staff
       </p>
       <Saved text={toast} onClose={() => setToast(null)} />
       <Problem text={error} />
@@ -186,6 +188,19 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
             ),
           },
           {
+            id: 'details',
+            label: 'Details',
+            content: readOnly(
+              <DetailsTab
+                detail={detail}
+                onSaved={async (message) => {
+                  await refresh();
+                  setToast(message);
+                }}
+              />,
+            ),
+          },
+          {
             id: 'billing',
             label: 'Deal and billing',
             content: readOnly(
@@ -202,7 +217,19 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
               />,
             ),
           },
-          { id: 'team', label: 'Team', content: readOnly(<TeamTab detail={detail} />) },
+          {
+            id: 'team',
+            label: 'Team',
+            content: readOnly(
+              <TeamTab
+                detail={detail}
+                onChanged={async (message) => {
+                  await refresh();
+                  setToast(message);
+                }}
+              />,
+            ),
+          },
           { id: 'safety', label: 'Requests and safety', content: <SafetyTab detail={detail} /> },
         ]}
       />

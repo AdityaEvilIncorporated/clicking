@@ -381,7 +381,13 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
         return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
       }
       const input = ChangeRoleSchema.parse(await c.req.json().catch(() => ({})));
-      const found = await changeMember(needControlDb(c), userId, clinicId.data, memberId.data, input);
+      const found = await changeMember(
+        needControlDb(c),
+        userId,
+        clinicId.data,
+        memberId.data,
+        input,
+      );
       if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
       return c.json({ ok: true });
     } catch (err) {
@@ -397,7 +403,13 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
       if (!clinicId.success || !memberId.success) {
         return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
       }
-      const found = await changeMember(needControlDb(c), userId, clinicId.data, memberId.data, null);
+      const found = await changeMember(
+        needControlDb(c),
+        userId,
+        clinicId.data,
+        memberId.data,
+        null,
+      );
       if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
       return c.json({ ok: true });
     } catch (err) {
@@ -432,7 +444,9 @@ async function changeMember(
     if (change && change.role === member.role) return true;
     await tx
       .update(clinicMemberships)
-      .set(change ? { role: change.role, doctor_profile: change.doctor_profile } : { active: false })
+      .set(
+        change ? { role: change.role, doctor_profile: change.doctor_profile } : { active: false },
+      )
       .where(mine);
     await writeAudit(tx, {
       actorId: userId,

@@ -21,7 +21,7 @@ export function AiOpsTab({ data, aiOpsState }: AiOpsTabProps) {
         items={[
           [
             'AI provider',
-            `${data.resolved.ai?.provider_id ?? 'mock'} (${data.resolved.ai?.source ?? 'default'})`,
+            `${data.resolved.ai?.provider_id ?? 'mock'} (${data.resolved.ai?.source === 'config' ? 'set here' : 'the default'})`,
           ],
           [
             'Accuracy gate (no made-up doses, medicine names at least 92%)',
@@ -39,7 +39,9 @@ export function AiOpsTab({ data, aiOpsState }: AiOpsTabProps) {
             ? ([
                 [
                   'Best medicine score',
-                  best === null || best === undefined ? 'No runs yet' : `${(best * 100).toFixed(1)}%`,
+                  best === null || best === undefined
+                    ? 'No runs yet'
+                    : `${(best * 100).toFixed(1)}%`,
                 ],
                 ['Made-up doses in all runs', aiOps.summary.total_hallucinated_rows],
                 ['Clinics with voice on', aiOps.summary.scribe_live_clinics],
@@ -87,9 +89,18 @@ export function AiOpsTab({ data, aiOpsState }: AiOpsTabProps) {
                   </>
                 ),
               },
-              { id: 'provider', header: 'Provider', cell: (run) => `${run.provider} (${run.ai_mode})` },
+              {
+                id: 'provider',
+                header: 'Provider',
+                cell: (run) => `${run.provider} (${run.ai_mode})`,
+              },
               { id: 'cases', header: 'Cases', numeric: true, cell: (run) => run.cases },
-              { id: 'f1', header: 'Medicine score', numeric: true, cell: (run) => `${(run.f1 * 100).toFixed(1)}%` },
+              {
+                id: 'f1',
+                header: 'Medicine score',
+                numeric: true,
+                cell: (run) => `${(run.f1 * 100).toFixed(1)}%`,
+              },
               {
                 id: 'made',
                 header: 'Made-up doses',

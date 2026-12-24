@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
 import { blobToBase64, generateRxPdfBlob, printRxPdf } from '../../lib/rx-pdf/browser';
+import { fetchLogoDataUrl } from '../../lib/rx-pdf/logo';
 import type { RxPdfInput } from '../../lib/rx-pdf/types';
 
 export interface ConsultPrintShareBarProps {
@@ -69,8 +70,14 @@ export function ConsultPrintShareBar({
         ? clinic.doctor_profile
         : null;
     const signatureDataUrl = await fetchSignatureDataUrl(ownProfile?.signature_url);
+    const logoDataUrl =
+      clinic.letterhead.mode === 'blank'
+        ? await fetchLogoDataUrl(clinic.letterhead.logo_url)
+        : null;
     return {
       clinic: {
+        logoDataUrl,
+        address: clinic.address ?? null,
         name: clinic.name,
         city: clinic.city,
         state: clinic.state,

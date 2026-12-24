@@ -36,7 +36,9 @@ export function DataModeCard({ data, integrations }: DataModeCardProps) {
           <ul>
             <li>
               India-only AI provider set up and tested:{' '}
-              <strong>{checks.india_ai_configured && checks.india_ai_tested ? 'Done' : 'Not yet'}</strong>
+              <strong>
+                {checks.india_ai_configured && checks.india_ai_tested ? 'Done' : 'Not yet'}
+              </strong>
             </li>
             <li>
               Voice test passed on the owner’s recordings:{' '}

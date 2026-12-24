@@ -55,7 +55,10 @@ export function AdminOverviewPage({
   }
 
   return (
-    <SomaPage title="Overview" action={<FilledButton onClick={onOpenOnboard}>Add clinic</FilledButton>}>
+    <SomaPage
+      title="Overview"
+      action={<FilledButton onClick={onOpenOnboard}>Add clinic</FilledButton>}
+    >
       <Problem text={error} onRetry={() => void refresh()} />
       {loading && !data ? (
         <SkeletonRows label="Loading the overview" rows={6} />
@@ -65,10 +68,7 @@ export function AdminOverviewPage({
             <Facts
               label="Totals"
               items={[
-                [
-                  'Active clinics',
-                  `${data.kpis.active_clinics} of ${data.kpis.total_clinics}`,
-                ],
+                ['Active clinics', `${data.kpis.active_clinics} of ${data.kpis.total_clinics}`],
                 ['Monthly revenue', formatInrPaise(data.kpis.mrr_paise)],
                 ['Requests waiting', data.kpis.pending_requests],
                 [
@@ -83,7 +83,9 @@ export function AdminOverviewPage({
 
           {data.dues && data.dues.length > 0 && (
             <section aria-label="Payments due" className="flex flex-col gap-1">
-              <Heading action={<WordAction onClick={() => onNavigate('/payments')}>Payments</WordAction>}>
+              <Heading
+                action={<WordAction onClick={() => onNavigate('/payments')}>Payments</WordAction>}
+              >
                 Unpaid and due soon
               </Heading>
               <Rows label="Unpaid and due soon" items={data.dues} itemKey={(d) => d.clinic_id}>
@@ -109,7 +111,9 @@ export function AdminOverviewPage({
           )}
 
           <section className="flex flex-col gap-1">
-            <Heading action={<WordAction onClick={() => onNavigate('/requests')}>All requests</WordAction>}>
+            <Heading
+              action={<WordAction onClick={() => onNavigate('/requests')}>All requests</WordAction>}
+            >
               Feature requests
             </Heading>
             {data.pending_requests.length === 0 ? (
@@ -138,7 +142,9 @@ export function AdminOverviewPage({
           </section>
 
           <section className="flex flex-col gap-1">
-            <Heading action={<WordAction onClick={() => onNavigate('/clinics')}>Clinics</WordAction>}>
+            <Heading
+              action={<WordAction onClick={() => onNavigate('/clinics')}>Clinics</WordAction>}
+            >
               Near their monthly limit
             </Heading>
             {data.quota_alerts.length === 0 ? (

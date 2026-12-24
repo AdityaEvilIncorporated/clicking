@@ -336,9 +336,9 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
 
   // B1: Email OTP + mandatory 6-digit TOTP verification.
   await page.goto('/login');
-  await page.getByPlaceholder('ops@clinicos.in').fill('superadmin@example.test');
+  await page.getByLabel('Admin email').fill('superadmin@example.test');
   await page.getByRole('button', { name: 'Send Sign-In Code' }).click();
-  await page.getByPlaceholder('000000').fill('123456');
+  await page.getByLabel('6-digit email code').fill('123456');
   await page.getByRole('button', { name: 'Continue to 2FA' }).click();
 
   for (let i = 0; i < 6; i += 1) {
@@ -347,19 +347,19 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await page.getByRole('button', { name: 'Verify & Sign In' }).click();
 
   // B2: Overview KPIs.
-  await expect(page.getByRole('heading', { name: 'Executive Command Overview' })).toBeVisible();
-  await expect(page.getByText('Active Clinics')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText('Active clinics')).toBeVisible();
 
   // B3a: Clinics directory.
   await page.getByRole('link', { name: 'Clinics' }).click();
-  await expect(page.getByRole('heading', { name: 'Clinics Directory' })).toBeVisible();
-  await page.getByRole('link', { name: 'Manage →' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Clinics', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Test Clinic Alpha' }).first().click();
 
-  // B3: Dock switchboard + disabled Ambient Scribe gate + live sidebar preview.
+  // B3: Dock switchboard + disabled Ambient Scribe gate + the clinic's menu.
   await expect(page.getByRole('heading', { name: 'Test Clinic Alpha' })).toBeVisible();
   const scribeSwitch = page.getByRole('switch', { name: 'Ambient Scribe Live' });
   await expect(scribeSwitch).toBeDisabled();
-  await expect(page.getByText('Gate Blocked')).toBeVisible();
+  await expect(page.getByText('Voice test not passed.')).toBeVisible();
 
   const pharmSwitch = page.getByRole('switch', { name: 'Mini Pharmacy' });
   await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
@@ -379,7 +379,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   ]);
 
   // T-094: the clinic's own deal, saved as a new version.
-  await page.getByRole('button', { name: 'Deal & Billing' }).click();
+  await page.getByRole('tab', { name: 'Deal and billing' }).click();
   await page.getByLabel(/^Agreed amount/).fill('1999.50');
   await page.getByLabel('Ambient Scribe: Scribed consultations').fill('300');
   await page.getByRole('checkbox', { name: 'Billing' }).check();
@@ -401,5 +401,5 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await page.getByRole('link', { name: /Requests/ }).click();
   await expect(page.getByRole('heading', { name: 'Lab Lite Request' })).toBeVisible();
   await page.getByRole('button', { name: 'Approve Included' }).click();
-  await expect(page.getByText('Dock enabled live for clinic via SSE')).toBeVisible();
+  await expect(page.getByText('Switched on for the clinic')).toBeVisible();
 });

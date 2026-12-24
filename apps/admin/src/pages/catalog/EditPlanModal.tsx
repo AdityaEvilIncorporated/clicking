@@ -64,7 +64,13 @@ export function EditPlanModal({ plan, mode, onClose, onDone }: EditPlanModalProp
       <form id="edit-plan" onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         <p className="text-soma-muted">Existing clinics do not change.</p>
         <Problem text={error} />
-        <Field label="Name" autoFocus maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        <Field
+          label="Name"
+          autoFocus
+          maxLength={80}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
         {mode === 'edit' && (
           <Field
             label="Price a month, ₹"

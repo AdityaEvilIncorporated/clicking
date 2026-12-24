@@ -42,7 +42,10 @@ export function IntegrationCard({ kind, data, drafts, integrations }: Integratio
   const feedback = cardFeedback[kind];
 
   return (
-    <article data-testid={`integration-card-${kind}`} className="flex flex-col gap-3 bg-soma-wash p-4">
+    <article
+      data-testid={`integration-card-${kind}`}
+      className="flex flex-col gap-3 bg-soma-wash p-4"
+    >
       <div>
         <h3 className="text-soma-h2 font-semibold">{meta.title}</h3>
         <p className="text-soma-muted">{meta.subtitle}</p>
@@ -129,7 +132,10 @@ export function IntegrationCard({ kind, data, drafts, integrations }: Integratio
       })}
 
       {feedback && (
-        <MessageLine tone={feedback.ok ? 'info' : 'danger'} lead={feedback.ok ? 'Done.' : 'Did not work.'}>
+        <MessageLine
+          tone={feedback.ok ? 'info' : 'danger'}
+          lead={feedback.ok ? 'Done.' : 'Did not work.'}
+        >
           {feedback.message}
         </MessageLine>
       )}

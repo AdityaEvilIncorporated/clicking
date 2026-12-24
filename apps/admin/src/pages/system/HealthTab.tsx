@@ -43,7 +43,11 @@ export function HealthTab({ data, aiOps }: HealthTabProps) {
                 header: 'Details',
                 cell: (ev) => <span className="break-all">{JSON.stringify(ev.metadata)}</span>,
               },
-              { id: 'time', header: 'When', cell: (ev) => new Date(ev.created_at).toLocaleString('en-IN') },
+              {
+                id: 'time',
+                header: 'When',
+                cell: (ev) => new Date(ev.created_at).toLocaleString('en-IN'),
+              },
             ]}
           />
         )}

@@ -37,8 +37,18 @@ export function PlansTab({ data, onEdit, onCopy, onRetire }: PlansTabProps) {
             numeric: true,
             cell: (plan) => `${formatInrPaise(plan.monthly_price_paise)} / mo`,
           },
-          { id: 'features', header: 'Features', numeric: true, cell: (plan) => plan.dock_ids.length },
-          { id: 'clinics', header: 'Clinics', numeric: true, cell: (plan) => plan.active_clinics_count },
+          {
+            id: 'features',
+            header: 'Features',
+            numeric: true,
+            cell: (plan) => plan.dock_ids.length,
+          },
+          {
+            id: 'clinics',
+            header: 'Clinics',
+            numeric: true,
+            cell: (plan) => plan.active_clinics_count,
+          },
           { id: 'status', header: 'Status', cell: (plan) => (plan.active ? 'Active' : 'Retired') },
           {
             id: 'actions',
@@ -52,7 +62,11 @@ export function PlansTab({ data, onEdit, onCopy, onRetire }: PlansTabProps) {
                     [plan.active ? 'Retire' : 'Use again', onRetire],
                   ] as const
                 ).map(([label, run]) => (
-                  <WordAction key={label} aria-label={`${label} ${plan.name}`} onClick={() => run(plan)}>
+                  <WordAction
+                    key={label}
+                    aria-label={`${label} ${plan.name}`}
+                    onClick={() => run(plan)}
+                  >
                     {label}
                   </WordAction>
                 ))}

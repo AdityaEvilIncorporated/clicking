@@ -36,7 +36,10 @@ export function AdminSidebar({ active, initial, onNavigate, onSignOut }: AdminSi
         </WordAction>
       </div>
 
-      <div id="admin-menu" className={cn('flex-1 flex-col gap-2 md:flex', open ? 'flex' : 'hidden')}>
+      <div
+        id="admin-menu"
+        className={cn('flex-1 flex-col gap-2 md:flex', open ? 'flex' : 'hidden')}
+      >
         <nav aria-label="Main" className="flex flex-col gap-0.5">
           {sectionsFor(level).map((item) => {
             const on = active === item.key;

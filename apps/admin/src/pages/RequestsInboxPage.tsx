@@ -86,9 +86,7 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
     setError(null);
     try {
       await resolveAdminRequest(requestId, { decision, trial_days: 14, ...paid });
-      setToast(
-        decision === 'decline' ? 'Request declined' : 'Switched on for the clinic',
-      );
+      setToast(decision === 'decline' ? 'Request declined' : 'Switched on for the clinic');
       await refresh();
       onResolved?.();
     } catch (err) {

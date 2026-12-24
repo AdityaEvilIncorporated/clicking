@@ -190,7 +190,10 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
             if (!value) return null;
             const override = separately.get(f.id);
             return (
-              <div key={f.id} className="grid items-end gap-x-4 border-b border-soma-field/40 py-1 md:grid-cols-3">
+              <div
+                key={f.id}
+                className="grid items-end gap-x-4 border-b border-soma-field/40 py-1 md:grid-cols-3"
+              >
                 <div>
                   <Check
                     label={f.name}
@@ -280,7 +283,8 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
             {
               id: 'when',
               header: 'Version',
-              cell: (v) => `${STATE_WORDS[v.state]}, from ${day.format(new Date(v.effective_from))}`,
+              cell: (v) =>
+                `${STATE_WORDS[v.state]}, from ${day.format(new Date(v.effective_from))}`,
             },
             {
               id: 'what',

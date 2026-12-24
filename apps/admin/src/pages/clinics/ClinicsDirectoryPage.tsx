@@ -79,7 +79,9 @@ export function ClinicsDirectoryPage({
     <SomaPage
       title="Clinics"
       intro={`${clinics.length} clinics${canChange ? `, ${formatInrPaise(totalMrrPaise)} a month` : ''}`}
-      action={canChange && <FilledButton onClick={() => setDrawerOpen(true)}>Add clinic</FilledButton>}
+      action={
+        canChange && <FilledButton onClick={() => setDrawerOpen(true)}>Add clinic</FilledButton>
+      }
     >
       <Problem text={error} onRetry={() => void refresh()} />
 
@@ -141,13 +143,27 @@ export function ClinicsDirectoryPage({
               header: 'Deal',
               cell: (cl) => `${cl.plan_name}, ${formatInrPaise(cl.monthly_price_paise)}/mo`,
             },
-            { id: 'features', header: 'Features on', numeric: true, cell: (cl) => cl.active_docks_count },
-            { id: 'consults', header: 'Voice visits this month', numeric: true, cell: (cl) => cl.month_consults },
+            {
+              id: 'features',
+              header: 'Features on',
+              numeric: true,
+              cell: (cl) => cl.active_docks_count,
+            },
+            {
+              id: 'consults',
+              header: 'Voice visits this month',
+              numeric: true,
+              cell: (cl) => cl.month_consults,
+            },
             {
               id: 'voice',
               header: 'Voice',
               cell: (cl) =>
-                cl.scribe_live ? 'On' : cl.latest_eval?.passes_gate ? 'Test passed, off' : 'Not tested yet',
+                cl.scribe_live
+                  ? 'On'
+                  : cl.latest_eval?.passes_gate
+                    ? 'Test passed, off'
+                    : 'Not tested yet',
             },
             {
               id: 'status',
