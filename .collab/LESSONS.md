@@ -403,3 +403,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-090 "Healthy once" is not healthy (T-118)
 → A new version must answer for some seconds without a break before it takes over.
+
+### L-091 A speed limit measured on the development server fails on a slower machine (T-100)
+→ React's development build is several times slower than the real one. Measure speed on the built app, and keep the limit.
+
+### L-092 A catch-all browser mock of `**/api/**` breaks the page (T-072)
+→ Vite serves `docks/*/api/*.ts` from paths that match it. Mock the server's own paths, or end with `route.continue()`.
+
+### L-093 A new start date must not make old payments count again (T-073)
+→ Money that covered an earlier schedule stays used. Only what was left over is carried forward.
