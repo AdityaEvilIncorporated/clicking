@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog, Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import { recordPayment, type PaymentMethod } from '../../lib/admin-api';
-import { METHOD_WORDS, rupees, todayInIndia, toPaise } from './words';
+import { MANUAL_METHOD_WORDS, rupees, todayInIndia, toPaise } from './words';
 
 export interface RecordPaymentDialogProps {
   clinicId: string;
@@ -81,7 +81,7 @@ export function RecordPaymentDialog({ clinicId, onClose, onDone }: RecordPayment
           onChange={(e) => setMethod(e.target.value as PaymentMethod | '')}
         >
           <option value="">Choose</option>
-          {Object.entries(METHOD_WORDS).map(([value, words]) => (
+          {Object.entries(MANUAL_METHOD_WORDS).map(([value, words]) => (
             <option key={value} value={value}>
               {words}
             </option>

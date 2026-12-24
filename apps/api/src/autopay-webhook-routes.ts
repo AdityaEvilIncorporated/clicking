@@ -88,7 +88,7 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
   // Where the payment company sends the owner back to. Some send a form, which a static page
   // can't take; what they send is ignored.
   r.on(['GET', 'POST'], '/api/public/autopay/return', (c) =>
-    c.redirect(`${webOrigin(c)}/settings`, 303),
+    c.redirect(`${webOrigin(c)}/docks`, 303),
   );
 
   r.get('/api/owner/autopay', async (c) => {

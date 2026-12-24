@@ -204,3 +204,56 @@ export async function updateOwnerDigest(enabled: boolean): Promise<boolean> {
   assertOk(res, body, 'Could not update WhatsApp digest setting');
   return Boolean(body.digest_enabled);
 }
+
+/** The clinic's autopay (T-113). Days are calendar days in India, money is paise. */
+export interface OwnerAutopayTermsDto {
+  id: string;
+  status: 'awaiting_approval' | 'approving' | 'active' | 'paused';
+  paused_by: 'admin' | 'clinic' | null;
+  amount_paise: number;
+  max_paise: number;
+  billing_period: 'monthly' | 'quarterly' | 'half_yearly' | 'yearly';
+  first_charge_on: string;
+  ends_on: string | null;
+  /** No money moves. */
+  practice: boolean;
+}
+
+export interface OwnerAutopayDto {
+  ok: true;
+  current: OwnerAutopayTermsDto | null;
+  waiting: OwnerAutopayTermsDto | null;
+  stopped_by: 'admin' | 'clinic' | 'replaced' | 'finished' | null;
+  /** Announced and on its way. */
+  upcoming: { charge_on: string; amount_paise: number; period_from: string } | null;
+  next_on: string | null;
+  charges: { id: string; charge_on: string; amount_paise: number; status: 'paid' | 'failed' }[];
+}
+
+export async function fetchOwnerAutopay(): Promise<OwnerAutopayDto> {
+  const res = await fetch('/api/owner/autopay', { credentials: 'include' });
+  const body = await readJson<OwnerAutopayDto | { ok: false; error?: string }>(res);
+  return assertOk(res, body, 'Autopay did not load') as OwnerAutopayDto;
+}
+
+async function postAutopay<T>(path: string, payload: object, fallback: string): Promise<T> {
+  const res = await fetch(`/api/owner/autopay/${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  return assertOk(res, body, fallback) as T;
+}
+
+/** checkout: the page to go to for the approval; null = approved already. */
+export const approveOwnerAutopay = (autopayId: string, phone: string) =>
+  postAutopay<{ checkout: string | null }>(
+    'approve',
+    { autopay_id: autopayId, phone },
+    'The approval did not start. Try again.',
+  );
+
+export const stopOwnerAutopay = () =>
+  postAutopay<{ confirmed: boolean }>('stop', {}, 'Autopay was not stopped. Try again.');

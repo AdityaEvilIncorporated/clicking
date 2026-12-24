@@ -9,6 +9,7 @@ import {
   type OwnerDocksPlanDto,
   type OwnerUsageMeterDto,
 } from '../lib/owner-api';
+import { AutopaySection } from './AutopaySection';
 import { RequestDialog, type RequestTarget } from './RequestDialog';
 import { SectionTitle } from './SectionTitle';
 
@@ -206,6 +207,7 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
           </ul>
         ) : null}
       </div>
+      {data.role === 'owner' ? <AutopaySection /> : null}
       {data.docks.length === 0 ? (
         <p className="text-soma-muted">No optional features are available yet.</p>
       ) : (

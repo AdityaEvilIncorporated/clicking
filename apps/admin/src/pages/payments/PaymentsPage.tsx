@@ -2,6 +2,7 @@ import { Table, WordAction } from '@clinic-os/ui';
 import { Loaded, SomaPage } from '../../components/SomaPage';
 import { listClinicAccounts, type AdminClinicAccount } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
+import { AutopayOverview } from './AutopayOverview';
 import { dayWords, rupees } from './words';
 
 export function Overdue({ account }: { account: AdminClinicAccount }) {
@@ -90,6 +91,7 @@ export function PaymentsPage({ onOpen }: { onOpen: (clinicId: string) => void })
           )
         }
       </Loaded>
+      <AutopayOverview onOpen={onOpen} />
     </SomaPage>
   );
 }

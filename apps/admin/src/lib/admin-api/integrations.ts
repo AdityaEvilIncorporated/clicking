@@ -1,7 +1,8 @@
 // Integrations and data mode (T-028, Stitch b6).
 import { requestJson } from './client';
 
-export type AdminIntegrationKind = 'ai' | 'storage' | 'realtime' | 'whatsapp' | 'email';
+export type AdminIntegrationKind =
+  'ai' | 'storage' | 'realtime' | 'whatsapp' | 'email' | 'payments';
 export type AdminDataMode = 'synthetic' | 'real';
 
 export interface AdminIntegrationField {

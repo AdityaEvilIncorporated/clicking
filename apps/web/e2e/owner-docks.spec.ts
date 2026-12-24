@@ -210,6 +210,13 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
         return;
       }
 
+      if (path === '/api/owner/autopay') {
+        await route.fulfill({
+          json: { ok: true, current: null, waiting: null, stopped_by: null, charges: [] },
+        });
+        return;
+      }
+
       if (path === '/api/owner/dock-requests' && method === 'POST') {
         const body = route.request().postDataJSON() as { dock_id: string; note?: string | null };
         const dock = docksCatalog.find((d) => d.id === body.dock_id);

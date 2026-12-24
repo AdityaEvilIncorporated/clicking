@@ -3,6 +3,7 @@ export { ApiClientError, formatInrPaise } from './client';
 export * from './access';
 export * from './ai-ops';
 export * from './auth';
+export * from './autopay';
 export * from './catalog';
 export * from './clinics';
 export * from './common';
