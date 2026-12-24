@@ -1,7 +1,7 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
 import type { RxDraft } from '@clinic-os/schemas';
-import { FileText, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { MessageLine, PAGE_ROWS, SkeletonRows, useShowMore, WordAction } from '@clinic-os/ui';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatTemplateSummary, type TemplateRecord } from '../api/schemas';
 import { applyTemplate, listTemplates } from './api-client';
 
@@ -11,142 +11,92 @@ export interface ConsultTemplateAppliedMeta {
   useCount: number;
 }
 
+type OnApply = (draft: RxDraft, meta: ConsultTemplateAppliedMeta) => void;
+
 /**
- * Lazy-loaded UI slot for `consult.templates`.
- * Mount with `<DockSlot name="consult.templates" props={{ onApplyTemplate, onError }} />`.
- * Applying a template returns an `RxDraft` with unspecified doses kept strictly `null`.
+ * `consult.templates`: the clinic's saved templates, as words inside the consultation's Templates
+ * panel. Mount with `<DockSlot name="consult.templates" props={{ onApplyTemplate }} />`.
+ * Applying one hands over an `RxDraft` in which every dose the template leaves open stays `null`.
  */
 export default function ConsultTemplatesSlot(props: DockSlotProps = {}) {
-  const onApplyTemplate =
-    typeof props.onApplyTemplate === 'function'
-      ? (props.onApplyTemplate as (draft: RxDraft, meta: ConsultTemplateAppliedMeta) => void)
-      : undefined;
-  const onError =
-    typeof props.onError === 'function' ? (props.onError as (code: string) => void) : undefined;
   const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
-  const disabled = props.disabled === true;
-
-  const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [templates, setTemplates] = useState<TemplateRecord[] | null>(null);
+  const [failed, setFailed] = useState<'load' | 'apply' | null>(null);
   const [applyingId, setApplyingId] = useState<string | null>(null);
-  const [templates, setTemplates] = useState<TemplateRecord[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const { shown, hasMore, showMore } = useShowMore(templates ?? []);
 
-  const loadTemplates = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await listTemplates({}, fetcher);
-      setTemplates(res.templates);
-    } catch {
-      setError('Could not load templates.');
-      onError?.('load_failed');
-    } finally {
-      setLoading(false);
-    }
-  }, [fetcher, onError]);
-
+  // The host's newest callback, so what the doctor typed while the template loaded is kept. None
+  // after this closes: a late answer must not change the prescription.
+  const onApply = useRef<OnApply | null>(null);
   useEffect(() => {
-    if (!open) return;
-    void loadTemplates();
-  }, [open, loadTemplates]);
+    onApply.current =
+      typeof props.onApplyTemplate === 'function' ? (props.onApplyTemplate as OnApply) : null;
+  });
+  useEffect(
+    () => () => {
+      onApply.current = null;
+    },
+    [],
+  );
 
-  const handleApply = async (id: string) => {
+  const load = useCallback(async () => {
+    setFailed(null);
+    try {
+      setTemplates((await listTemplates({}, fetcher)).templates);
+    } catch {
+      setFailed('load');
+    }
+  }, [fetcher]);
+  useEffect(() => void load(), [load]);
+
+  const apply = async (id: string) => {
     setApplyingId(id);
-    setError(null);
+    setFailed(null);
     try {
       const res = await applyTemplate(id, fetcher);
-      setTemplates((prev) =>
-        prev.map((t) => (t.id === res.template_id ? { ...t, use_count: res.use_count } : t)),
-      );
-      onApplyTemplate?.(res.draft, {
+      onApply.current?.(res.draft, {
         templateId: res.template_id,
         templateName: res.template_name,
         useCount: res.use_count,
       });
-      setOpen(false);
     } catch {
-      setError('Could not apply template.');
-      onError?.('apply_failed');
+      setFailed('apply');
     } finally {
       setApplyingId(null);
     }
   };
 
   return (
-    <div data-consult-templates-slot="" className="relative inline-block">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        onClick={() => setOpen((prev) => !prev)}
-        className="min-h-[36px] px-gutter-md rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-label-sm hover:bg-light-surface-container inline-flex items-center gap-gutter-xs disabled:opacity-50"
-      >
-        <FileText className="w-4 h-4 text-light-primary" aria-hidden="true" />
-        Templates
-      </button>
-
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Apply Rx template"
-          className="absolute right-0 mt-1.5 z-40 w-80 max-h-80 overflow-hidden rounded-lg border border-light-outline-variant bg-light-surface shadow-lg flex flex-col"
-        >
-          <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant flex items-center justify-between">
-            <span className="font-label text-label-sm text-light-on-surface">
-              Quick-apply protocol
-            </span>
-            <button
-              type="button"
-              aria-label="Close templates picker"
-              onClick={() => setOpen(false)}
-              className="p-0.5 rounded text-light-outline hover:text-light-on-surface"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-          {error && (
-            <div
-              role="alert"
-              className="px-gutter-md py-gutter-xs bg-safety-red-bg text-on-safety-red-bg text-body-sm"
-            >
-              {error}
-            </div>
-          )}
-          <div className="overflow-y-auto divide-y divide-light-outline-variant">
-            {loading ? (
-              <p className="p-gutter-md text-body-sm text-light-on-surface-variant">Loading…</p>
-            ) : templates.length === 0 ? (
-              <p className="p-gutter-md text-body-sm text-light-on-surface-variant">
-                No templates saved yet.
-              </p>
-            ) : (
-              templates.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  disabled={applyingId === tpl.id}
-                  onClick={() => void handleApply(tpl.id)}
-                  className="w-full text-left px-gutter-md py-gutter-sm hover:bg-light-surface-container-low disabled:opacity-50 transition-colors duration-state-change"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-label text-label-sm text-light-on-surface truncate">
-                      {tpl.name}
-                    </span>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums shrink-0">
-                      {`${tpl.use_count}×`}
-                    </span>
-                  </div>
-                  <p className="font-body text-body-sm text-light-on-surface-variant truncate mt-0.5">
-                    {formatTemplateSummary(tpl)}
-                  </p>
-                </button>
-              ))
-            )}
-          </div>
-        </div>
+    <div data-consult-templates-slot="" className="flex flex-col gap-1">
+      <h3 className="text-soma-sm text-soma-muted">Your saved templates</h3>
+      {failed === 'apply' && (
+        <MessageLine tone="danger" lead="The template was not added. Try again." />
       )}
+      {failed === 'load' ? (
+        <MessageLine tone="danger" lead="Your templates could not be loaded.">
+          <WordAction onClick={() => void load()}>Try again</WordAction>
+        </MessageLine>
+      ) : !templates ? (
+        <SkeletonRows rows={2} label="Loading templates" />
+      ) : templates.length === 0 ? (
+        <p>None saved yet.</p>
+      ) : (
+        <ul className="grid gap-x-8 sm:grid-cols-2">
+          {shown.map((t) => (
+            <li key={t.id} className="min-w-0 py-1">
+              <WordAction
+                className="!whitespace-normal text-left"
+                disabled={applyingId !== null}
+                onClick={() => void apply(t.id)}
+              >
+                {t.name}
+              </WordAction>
+              <p className="text-soma-sm text-soma-muted">{formatTemplateSummary(t)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {hasMore && <WordAction onClick={showMore}>Show {PAGE_ROWS} more</WordAction>}
     </div>
   );
 }

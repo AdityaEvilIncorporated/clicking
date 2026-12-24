@@ -12,7 +12,8 @@ import {
 
 /*
  * Port 2: named UI slots and dock routes, lazy-loaded with React.lazy. A disabled dock's code is
- * never downloaded: its loader isn't even called. The lock card and skeleton are tiny components
+ * never downloaded: its loader isn't even called, except for `pastRecords`, when someone opens the
+ * old records of a switched-off dock (T-123). The lock card and skeleton are tiny components
  * each dock ships eagerly (the generator wires LockedFeatureCard and a skeleton from @clinic-os/ui).
  * This is UX only: the API (requireDock) and Postgres RLS (has_dock) enforce entitlements.
  */
@@ -36,6 +37,8 @@ export interface DockUi {
   routes: Readonly<Record<string, DockLoader>>;
   /** Slot name (from manifest.slots) → loader. */
   slots: Readonly<Record<string, DockLoader>>;
+  /** What the clinic recorded about a patient, read-only, while the dock is off. Gets `patientId`. */
+  pastRecords?: DockLoader;
   /** Shown on the dock's routes when the clinic doesn't have the dock. */
   Locked: ComponentType<DockLockedProps>;
   /** Suspense fallback while a lazy chunk loads (zero-CLS skeleton). */
@@ -200,6 +203,30 @@ export function DockSlot({ name, props }: { name: string; props?: DockSlotProps 
         return (
           <Suspense key={d.manifest.id} fallback={<Skeleton />}>
             <Fill {...(props ?? {})} />
+          </Suspense>
+        );
+      })}
+    </>
+  );
+}
+
+/** Is there a switched-off dock whose old records can still be read? */
+export function hasPastRecords(docks: readonly DockUi[], enabled: readonly string[]): boolean {
+  return docks.some((d) => d.pastRecords && !enabled.includes(d.manifest.id));
+}
+
+/** One patient's old records from every switched-off dock that keeps them readable (T-123). */
+export function PastRecords({ patientId }: { patientId: string }) {
+  const { docks, enabled } = useDockContext();
+  return (
+    <>
+      {docks.map((d) => {
+        if (!d.pastRecords || enabled.has(d.manifest.id)) return null;
+        const Fill = lazyOf(d.pastRecords);
+        const { Skeleton } = d;
+        return (
+          <Suspense key={d.manifest.id} fallback={<Skeleton />}>
+            <Fill patientId={patientId} />
           </Suspense>
         );
       })}

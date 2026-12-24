@@ -451,6 +451,18 @@ function suite(
   }
 }
 
+/** Dock tables that stay readable, never writable, while their dock is off (T-123). */
+const OLD_RECORDS = new Set([
+  'dk_vitals_panel_entries',
+  'dk_lab_lite_orders',
+  'dk_lab_lite_order_items',
+  'dk_lab_lite_results',
+  'dk_billing_invoices',
+  'dk_billing_line_items',
+  'dk_billing_payments',
+  'dk_billing_refunds',
+]);
+
 describe('coverage: every clinic-scoped table is in a suite', () => {
   it('control plane', async () => {
     expect(await clinicIdTables(s.control)).toEqual(
@@ -464,7 +476,7 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
   });
 
   for (const target of ['patient', 'byo'] as const) {
-    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner)`, async () => {
+    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner, + reading old records)`, async () => {
       const tables = await s.owner(target)<
         {
           relname: string;
@@ -482,7 +494,11 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
       expect(tables.length).toBeGreaterThan(0);
       for (const t of tables) {
         expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
-        expect(t.policies, t.relname).toEqual(['dock_isolation', 'migration_owner']);
+        expect(t.policies, t.relname).toEqual([
+          'dock_isolation',
+          'migration_owner',
+          ...(OLD_RECORDS.has(t.relname) ? ['old_records_read'] : []),
+        ]);
       }
     });
   }

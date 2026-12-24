@@ -29,6 +29,13 @@ const GONE_FROM_CONSULT: Record<string, string> = {
   'lab-lite': 'The doctor will not see lab orders or results in the consultation.',
 };
 
+/** Records that stay readable while the feature is off (T-123). All others are hidden. */
+const STAYS_READABLE: Record<string, string> = {
+  'vitals-panel': 'Past vitals',
+  'lab-lite': 'Past lab results',
+  billing: 'Past bills',
+};
+
 export interface SwitchboardTabProps {
   detail: AdminClinicDetail;
   busyDock: string | null;
@@ -128,8 +135,9 @@ export function SwitchboardTab({
         }
       >
         <p>
-          The clinic will not see this feature or the records made with it. Nothing is deleted, and
-          they come back when it is switched on again.
+          {askOff && STAYS_READABLE[askOff.id]
+            ? `The clinic cannot use this feature until it is switched on again. ${STAYS_READABLE[askOff.id]} can still be read in each patient’s record, under Past records. Nothing is deleted.`
+            : 'The clinic will not see this feature or the records made with it. Nothing is deleted, and they come back when it is switched on again.'}
         </p>
         {askOff && GONE_FROM_CONSULT[askOff.id] && (
           <p className="mt-2 font-semibold">{GONE_FROM_CONSULT[askOff.id]}</p>

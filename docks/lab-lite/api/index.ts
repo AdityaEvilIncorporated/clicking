@@ -6,6 +6,7 @@ import {
   publish,
   requireRole,
   sql,
+  type DockApi,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -35,7 +36,9 @@ import {
 } from './schemas';
 
 /*
- * Mounted at /api/d/lab-lite/* behind requireDock() by the station.
+ * Mounted at /api/d/lab-lite/* behind requireDock() by the station. The routes in readableWhenOff
+ * also answer while the dock is off: they show one patient's old orders and results, and add nothing
+ * but the history line that a report file was opened.
  *
  * - Step order and result versions are enforced by the database (db/migrations/0001_init.sql).
  *   The checks here only turn a refused step into a clear answer.
@@ -226,7 +229,7 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
     ...options.settings,
   });
 
-  return defineDockApi(manifest, (r) => {
+  const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
     // ───────────── Test list ─────────────
@@ -696,6 +699,9 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
       const { order } = (await res.json()) as { order: LabOrderDetail };
       return c.json({ ok: true, order, wa_me_url: url });
     });
+  };
+  return defineDockApi(manifest, build, {
+    readableWhenOff: ['/patients/:id/orders', '/orders/:id', '/orders/:id/files/:fileId'],
   });
 }
 

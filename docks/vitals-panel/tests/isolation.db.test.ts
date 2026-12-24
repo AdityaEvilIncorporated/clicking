@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 /*
  * Cross-clinic isolation for dk_vitals_panel_entries (AGENTS A1.2).
  * vitals-panel is tier 'mvp', so buildWorld enables it by default; we explicitly disable
- * it via clinic_dock_overrides first to prove RLS denies while off, then re-enable it.
+ * it via clinic_dock_overrides first to prove that old rows can be read but not written while off
+ * (T-123), then re-enable it.
  */
 
 const DOCK = 'vitals-panel';
@@ -39,24 +40,46 @@ afterAll(async () => {
 });
 
 const asA = () => ({ userId: w.a.ownerId, clinicId: w.a.clinicId });
-const countAs = (ctx: { userId: string; clinicId: string }) =>
-  asRole(
-    app,
-    ctx,
-    async (q) => (await q.unsafe(`SELECT count(*)::int AS n FROM public.${TABLE}`))[0]?.n,
+const clinicsSeen = (ctx: { userId: string; clinicId: string }) =>
+  asRole(app, ctx, async (q) =>
+    (await q.unsafe(`SELECT clinic_id FROM public.${TABLE}`)).map((r) => String(r.clinic_id)),
   );
 
+/** While the dock is off: the own clinic's rows can be read, and no row can be written. */
+async function expectReadOnly() {
+  const seen = await clinicsSeen(asA());
+  expect(seen.length).toBeGreaterThan(0);
+  expect(new Set(seen)).toEqual(new Set([w.a.clinicId]));
+  await asRole(app, asA(), async (q) => {
+    for (const c of [w.a, w.b]) {
+      const ins = await attempt(
+        q,
+        `INSERT INTO public.${TABLE} (clinic_id, patient_id, bp_sys, bp_dia, weight_kg)
+         VALUES ($1, $2, 118, 76, 61.5)`,
+        [c.clinicId, c.patientId],
+      );
+      expect(ins.code).toBe('42501');
+    }
+    expect((await attempt(q, `UPDATE public.${TABLE} SET pulse = 99`)).count).toBe(0);
+    expect((await attempt(q, `DELETE FROM public.${TABLE}`)).count).toBe(0);
+  });
+}
+
 describe(`${TABLE} isolation`, () => {
-  it('has RLS forced and only the dock_isolation (+ migration_owner) policies', async () => {
+  it('has RLS forced and only the dock_isolation and old_records_read (+ migration_owner) policies', async () => {
     const [t] =
       await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${TABLE}`;
     expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
     const policies = await owner<{ policyname: string }[]>`
       SELECT policyname FROM pg_policies WHERE tablename = ${TABLE} ORDER BY policyname`;
-    expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+    expect(policies.map((p) => p.policyname)).toEqual([
+      'dock_isolation',
+      'migration_owner',
+      'old_records_read',
+    ]);
   });
 
-  it('is denied entirely while the clinic lacks the dock', async () => {
+  it('can be read but not written while the clinic lacks the dock', async () => {
     for (const c of [w.a, w.b]) {
       await s.control`
         INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
@@ -65,16 +88,7 @@ describe(`${TABLE} isolation`, () => {
       await refreshMirror(s, c.clinicId);
     }
 
-    expect(await countAs(asA())).toBe(0);
-    const ins = await asRole(app, asA(), (q) =>
-      attempt(
-        q,
-        `INSERT INTO public.${TABLE} (clinic_id, patient_id, bp_sys, bp_dia, weight_kg)
-         VALUES ($1, $2, 118, 76, 61.5)`,
-        [w.a.clinicId, w.a.patientId],
-      ),
-    );
-    expect(ins.code).toBe('42501');
+    await expectReadOnly();
   });
 
   it('opens for Clinic A once enabled, and Clinic A still cannot read or write Clinic B rows', async () => {
@@ -129,9 +143,9 @@ describe(`${TABLE} isolation`, () => {
     expect(b?.pulse).toBe(76);
   });
 
-  it('closes again when the dock is switched off', async () => {
+  it('closes for writing again when the dock is switched off', async () => {
     await s.control`UPDATE clinic_dock_overrides SET enabled = false WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);
-    expect(await countAs(asA())).toBe(0);
+    await expectReadOnly();
   });
 });
