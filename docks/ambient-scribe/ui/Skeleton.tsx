@@ -1,6 +1,6 @@
-import { TableSkeleton } from '@clinic-os/ui';
+import { Skeleton as Shape } from '@clinic-os/ui';
 
-// Zero-CLS placeholder while the page chunk loads.
+/** Holds the place of the button while its code loads. */
 export function Skeleton() {
-  return <TableSkeleton rows={4} />;
+  return <Shape width={150} height={40} />;
 }
