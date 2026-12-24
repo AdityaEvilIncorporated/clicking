@@ -32,7 +32,7 @@ describe('billing 0002 carry-over', () => {
     const rollback = new Error('rollback');
     await s.patient
       .begin(async (q) => {
-        await q`DROP TABLE dk_billing_day_closes, dk_billing_payments, dk_billing_refunds,
+        await q`DROP TABLE dk_billing_cash_outs, dk_billing_day_closes, dk_billing_payments, dk_billing_refunds,
                            dk_billing_line_items, dk_billing_invoices CASCADE`;
         await q`DROP FUNCTION dk_billing_assert_day_open, dk_billing_assert_not_in_tally, dk_billing_check_payment, dk_billing_check_refund,
                               dk_billing_derive_invoice, dk_billing_refresh_invoice, dk_billing_check_reopen`;

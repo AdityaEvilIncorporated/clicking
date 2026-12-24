@@ -5,9 +5,12 @@ import {
   defineDockApi,
   requireRole,
   sql,
+  type DockApi,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { manifest, settings, type BillingSettings } from '../manifest';
+import { issueBill, lockBillNumbers, readBillMoney, type LineItemRow } from './bills';
+import { cashOutsOfDay, cashPaidOutPaise, registerCashOutRoutes } from './cash-out';
 import { orRefusal, recordPayments, type PaymentRow } from './money';
 import {
   AddPaymentsInputSchema,
@@ -19,14 +22,13 @@ import {
   DateParamSchema,
   DayCloseInputSchema,
   DayReopenInputSchema,
-  formatInvoiceNumber,
   RefundInvoiceInputSchema,
   todayIstDate,
   UuidParamSchema,
   type InvoiceStatus,
-  type LineItemCategory,
   type PaymentMethod,
 } from './schemas';
+import { visitPayments } from './visit-payments';
 
 export interface BillingApiOptions {
   settings?: Partial<BillingSettings>;
@@ -58,22 +60,6 @@ interface InvoiceRow {
   paid_at: string | null;
 }
 
-interface LineItemRow {
-  [key: string]: unknown;
-  id: string;
-  invoice_id: string;
-  category: LineItemCategory;
-  description: string;
-  quantity: number;
-  unit_price_paise: number;
-  gst_bps: number;
-  taxable_paise: number;
-  cgst_paise: number;
-  sgst_paise: number;
-  line_total_paise: number;
-  sort_order: number;
-}
-
 interface RefundRow {
   [key: string]: unknown;
   id: string;
@@ -100,6 +86,7 @@ interface DayCloseRow {
   opening_cash_paise: number;
   cash_received_paise: string;
   cash_refunded_paise: string;
+  cash_paid_out_paise: string;
   expected_cash_paise: string;
   counted_cash_paise: number;
   difference_paise: string;
@@ -112,14 +99,15 @@ const dayCloseDto = (row: DayCloseRow) => ({
   ...row,
   cash_received_paise: Number(row.cash_received_paise),
   cash_refunded_paise: Number(row.cash_refunded_paise),
+  cash_paid_out_paise: Number(row.cash_paid_out_paise),
   expected_cash_paise: Number(row.expected_cash_paise),
   difference_paise: Number(row.difference_paise),
 });
 
 const DAY_CLOSE_COLUMNS = sql`
   id, business_date::text AS business_date, opening_cash_paise, cash_received_paise,
-  cash_refunded_paise, expected_cash_paise, counted_cash_paise, difference_paise, note,
-  closed_at::text AS closed_at`;
+  cash_refunded_paise, cash_paid_out_paise, expected_cash_paise, counted_cash_paise,
+  difference_paise, note, closed_at::text AS closed_at`;
 
 interface InvoiceLockRow {
   [key: string]: unknown;
@@ -148,28 +136,6 @@ async function lockBill(
      FOR UPDATE
   `);
   return row;
-}
-
-/** The bill's money after a write. The database works these out (0002, derive_invoice). */
-async function readBillMoney(tx: Tx, clinicId: string, invoiceId: string) {
-  const [row] = await tx.execute<{
-    status: InvoiceStatus;
-    total_paise: number;
-    paid_paise: number;
-    refunded_paise: number;
-    paid_at: string | null;
-  }>(sql`
-    SELECT status, total_paise, paid_paise, refunded_paise, paid_at::text AS paid_at
-      FROM dk_billing_invoices
-     WHERE clinic_id = ${clinicId}::uuid
-       AND id = ${invoiceId}::uuid
-  `);
-  if (!row) throw new Error('failed_to_read_bill');
-  return {
-    ...row,
-    due_paise: amountDuePaise(row),
-    remaining_paid_paise: Math.max(0, row.paid_paise - row.refunded_paise),
-  };
 }
 
 /** Same key as dk_billing_assert_day_open() in 0002, exclusive. */
@@ -356,7 +322,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                AND reopened_at IS NULL
           `);
 
-        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow };
+        const cashOuts = await cashOutsOfDay(tx, ctx.clinicId, targetDate);
+
+        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow, cashOuts };
       });
 
       const linesByInvoice = new Map<string, LineItemRow[]>();
@@ -408,6 +376,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         outstanding_paise: outstandingPaise,
         day_payments: dayPayments,
         day_refunds: dayRefunds,
+        cash_outs: data.cashOuts,
+        cash_paid_out_paise: cashPaidOutPaise(data.cashOuts),
         day_close: data.closeRow ? dayCloseDto(data.closeRow) : null,
         can_reopen_day: c.get('role') === 'owner',
         invoices,
@@ -443,7 +413,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               : null;
 
         const run = clinicTx(c, async (tx) => {
-          const [patient] = await tx.execute<{ id: string; full_name: string; phone: string }>(sql`
+          const [patient] = await tx.execute<{
+            id: string;
+            full_name: string;
+            phone: string;
+          }>(sql`
             SELECT id, full_name, phone
               FROM patients
              WHERE clinic_id = ${ctx.clinicId}::uuid
@@ -484,117 +458,19 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             encounterId = visit?.id ?? null;
           }
 
-          await tx.execute(
-            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${ctx.clinicId}:${invoiceDate}`}, 0))`,
-          );
-
-          const [seqRow] = await tx.execute<{ next_seq: number }>(sql`
-            SELECT coalesce(max(seq_number), 0)::int + 1 AS next_seq
-              FROM dk_billing_invoices
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND invoice_date = ${invoiceDate}::date
-          `);
-          const seqNumber = seqRow?.next_seq ?? 1;
-          const invoiceNumber = formatInvoiceNumber(cfg.invoice_prefix, invoiceDate, seqNumber);
-
-          const [inserted] = await tx.execute<{
-            id: string;
-            invoice_number: string;
-            invoice_date: string;
-            seq_number: number;
-            clinic_gstin: string | null;
-            subtotal_paise: number;
-            cgst_paise: number;
-            sgst_paise: number;
-            total_paise: number;
-            note: string | null;
-            issued_at: string;
-          }>(sql`
-            INSERT INTO dk_billing_invoices (
-              clinic_id, encounter_id, patient_id, invoice_number, invoice_date, seq_number,
-              clinic_gstin, subtotal_paise, cgst_paise, sgst_paise, total_paise, note, issued_by
-            )
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${encounterId}::uuid,
-              ${input.patient_id}::uuid,
-              ${invoiceNumber},
-              ${invoiceDate}::date,
-              ${seqNumber},
-              ${clinicGstin},
-              ${totals.subtotal_paise},
-              ${totals.cgst_paise},
-              ${totals.sgst_paise},
-              ${totals.total_paise},
-              ${input.note ?? null},
-              ${ctx.userId}::uuid
-            )
-            RETURNING id, invoice_number, invoice_date::text AS invoice_date, seq_number,
-                      clinic_gstin, subtotal_paise, cgst_paise, sgst_paise, total_paise,
-                      note, issued_at::text AS issued_at
-          `);
-
-          if (!inserted) throw new Error('failed_to_insert_invoice');
-
-          const lineItems: LineItemRow[] = [];
-          for (const li of totals.line_items) {
-            const [itemRow] = await tx.execute<LineItemRow>(sql`
-              INSERT INTO dk_billing_line_items (
-                clinic_id, invoice_id, category, description, quantity, unit_price_paise,
-                gst_bps, taxable_paise, cgst_paise, sgst_paise, line_total_paise, sort_order
-              )
-              VALUES (
-                ${ctx.clinicId}::uuid,
-                ${inserted.id}::uuid,
-                ${li.category},
-                ${li.description},
-                ${li.quantity},
-                ${li.unit_price_paise},
-                ${li.gst_bps},
-                ${li.taxable_paise},
-                ${li.cgst_paise},
-                ${li.sgst_paise},
-                ${li.line_total_paise},
-                ${li.sort_order}
-              )
-              RETURNING id, invoice_id, category, description, quantity, unit_price_paise,
-                        gst_bps, taxable_paise, cgst_paise, sgst_paise, line_total_paise, sort_order
-            `);
-            if (itemRow) lineItems.push(itemRow);
-          }
-
-          const payments = await recordPayments(
-            tx,
-            {
-              id: inserted.id,
-              clinicId: ctx.clinicId,
-              patientId: input.patient_id,
-              encounterId,
-            },
-            input.payments,
-            ctx.userId,
-          );
-          const bill = await readBillMoney(tx, ctx.clinicId, inserted.id);
-
-          await tx.execute(sql`
-            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${ctx.userId}::uuid,
-              'invoice.issued',
-              'invoice',
-              ${inserted.id}::uuid,
-              ${JSON.stringify({
-                invoice_number: inserted.invoice_number,
-                status: bill.status,
-                total_paise: totals.total_paise,
-                paid_paise: bill.paid_paise,
-                cgst_paise: totals.cgst_paise,
-                sgst_paise: totals.sgst_paise,
-                item_count: totals.line_items.length,
-              })}::text::jsonb
-            )
-          `);
+          await lockBillNumbers(tx, ctx.clinicId, invoiceDate);
+          const { inserted, lineItems, payments, bill } = await issueBill(tx, {
+            clinicId: ctx.clinicId,
+            userId: ctx.userId,
+            patientId: input.patient_id,
+            encounterId,
+            invoiceDate,
+            invoicePrefix: cfg.invoice_prefix,
+            clinicGstin,
+            note: input.note ?? null,
+            totals,
+            payments: input.payments,
+          });
 
           return {
             error: null,
@@ -761,6 +637,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
     });
 
+    registerCashOutRoutes(r);
+
     r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -783,8 +661,10 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         `);
         const received = Number(cash?.received ?? 0);
         const refunded = Number(cash?.refunded ?? 0);
-        if (received - refunded !== body.data.seen_net_cash_paise) return { error: 'day_changed' };
-        const expected = opening + received - refunded;
+        const paidOut = cashPaidOutPaise(await cashOutsOfDay(tx, ctx.clinicId, date));
+        const net = received - refunded - paidOut;
+        if (net !== body.data.seen_net_cash_paise) return { error: 'day_changed' };
+        const expected = opening + net;
         const difference = counted - expected;
         const note = body.data.note || null;
         if (difference !== 0 && !note) {
@@ -794,11 +674,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         const [close] = await tx.execute<DayCloseRow>(sql`
           INSERT INTO dk_billing_day_closes (
             clinic_id, business_date, opening_cash_paise, cash_received_paise, cash_refunded_paise,
-            expected_cash_paise, counted_cash_paise, difference_paise, note, closed_by
+            cash_paid_out_paise, expected_cash_paise, counted_cash_paise, difference_paise, note, closed_by
           )
           VALUES (
             ${ctx.clinicId}::uuid, ${date}::date, ${opening}, ${received}, ${refunded},
-            ${expected}, ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
+            ${paidOut}, ${expected}, ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
           )
           RETURNING ${DAY_CLOSE_COLUMNS}
         `);
@@ -815,6 +695,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               opening_cash_paise: opening,
               cash_received_paise: received,
               cash_refunded_paise: refunded,
+              cash_paid_out_paise: paidOut,
               expected_cash_paise: expected,
               counted_cash_paise: counted,
               difference_paise: difference,
@@ -965,7 +846,10 @@ export function createBillingApi(options: BillingApiOptions = {}) {
   });
 }
 
-export const api = createBillingApi();
+export const api: DockApi = {
+  ...createBillingApi(),
+  capabilities: { 'payments.bill': visitPayments(settings.parse({}).invoice_prefix) },
+};
 
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
 export const subscriptions: DockSubscriptions = {

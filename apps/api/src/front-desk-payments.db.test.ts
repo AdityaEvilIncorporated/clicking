@@ -1,0 +1,355 @@
+import { randomUUID } from 'node:crypto';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  refreshMirror,
+  type ClinicWorld,
+  type World,
+} from '@clinic-os/db/testing';
+import type { AuthenticatedContext } from '@clinic-os/station/auth';
+import { createMemoryStorage } from '@clinic-os/station/storage';
+import type { MiddlewareHandler } from 'hono';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from './index';
+
+/*
+ * T-115 through the real API, with all three docks: a fee taken at the front desk is saved in the
+ * one active money dock, and the owner's overview adds up what the docks' own days show.
+ */
+
+const s = openStack();
+let w: World;
+let a: ClinicWorld;
+
+beforeEach(async () => {
+  w = await buildWorld(s);
+  a = w.a;
+  await setDocks({ 'fee-tally': true, billing: false });
+});
+afterAll(async () => {
+  await s.end();
+});
+
+async function setDocks(docks: Record<string, boolean>, clinic = a) {
+  for (const [dock, enabled] of Object.entries({ 'reception-queue': true, ...docks })) {
+    await s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${clinic.clinicId}, ${dock}, ${enabled}, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = ${enabled}`;
+  }
+  await refreshMirror(s, clinic.clinicId);
+}
+
+type Json = Record<string, unknown>;
+
+function call(clinic = a) {
+  const auth: MiddlewareHandler = async (c, next) => {
+    const session: AuthenticatedContext = {
+      user: {
+        id: clinic.ownerId,
+        email: 'owner@example.test',
+        full_name: 'Test Owner',
+        is_super_admin: false,
+        two_factor_enabled: false,
+      },
+      memberships: [
+        {
+          clinic_id: clinic.clinicId,
+          clinic_name: 'Test Clinic',
+          clinic_slug: 'test-clinic',
+          city: 'Testpur',
+          role: 'owner',
+        },
+      ],
+      activeClinicId: clinic.clinicId,
+      activeRole: 'owner',
+    };
+    c.set('session', session);
+    c.set('clinic', { userId: clinic.ownerId, clinicId: clinic.clinicId });
+    c.set('role', 'owner');
+    await next();
+  };
+  const app = createApp({
+    databases: {
+      controlUrl: CONTROL_APP_URL,
+      defaultPatientUrl: PATIENT_APP_URL,
+      encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+    },
+    auth,
+    storage: createMemoryStorage(),
+  });
+  return async <T = Json>(path: string, body?: object, method = body ? 'POST' : 'GET') => {
+    const res = await app.request(`/api/${path}`, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    return { status: res.status, body: (await res.json()) as T };
+  };
+}
+
+interface Visit extends Json {
+  encounter_id: string;
+  fee_status: string;
+  payment_saved: boolean | null;
+  payment_error: string | null;
+}
+
+const checkIn = (fee_status: string, extra: object = {}, clinic = a) =>
+  call(clinic)<Visit>('d/reception-queue/check-in', {
+    patient_id: clinic.patientId,
+    fee_status,
+    fee_amount_paise: 40_000,
+    consent: { ambient_recording: false },
+    ...extra,
+  });
+const setFee = (id: string, fee_status: string, clinic = a) =>
+  call(clinic)<Visit>(`d/reception-queue/queue/${id}/fee`, { fee_status }, 'PATCH');
+/** What the queue shows for a visit. */
+async function shown(id: string): Promise<string | null | undefined> {
+  const { body } = await call()<{ waiting: Visit[]; in_cabin: Visit[] }>('d/reception-queue/state');
+  return [...body.waiting, ...body.in_cabin].find((v) => v.encounter_id === id)?.fee_status;
+}
+/** Everything saved for a visit, read past RLS. */
+async function savedRows(id: string) {
+  const tally = await s.patient`
+    SELECT fee_status AS method, amount_paise, recorded_by AS by FROM dk_fee_tally_entries
+     WHERE encounter_id = ${id} AND fee_status <> 'due'`;
+  const billing = await s.patient`
+    SELECT p.method, p.amount_paise, p.received_by AS by
+      FROM dk_billing_payments p JOIN dk_billing_invoices i ON i.id = p.invoice_id
+     WHERE i.encounter_id = ${id}`;
+  return { tally: [...tally], billing: [...billing] };
+}
+const today = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const closeDay = (dock: 'billing' | 'fee-tally') =>
+  call()(`d/${dock}/day-close`, {
+    date: today(),
+    opening_cash_paise: 0,
+    counted_cash_paise: 0,
+    [dock === 'billing' ? 'seen_net_cash_paise' : 'seen_cash_paise']: 0,
+  });
+
+describe('a fee taken at check-in', () => {
+  it('is saved once in Fee Tally when Billing is off', async () => {
+    const res = await checkIn('cash');
+    expect(res).toMatchObject({
+      status: 201,
+      body: { fee_status: 'cash', payment_saved: true, payment_error: null },
+    });
+    const row = { method: 'cash', amount_paise: 40_000, by: a.ownerId };
+    expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [row], billing: [] });
+    expect(await shown(res.body.encounter_id)).toBe('cash');
+  });
+
+  it.each([true, false])(
+    'becomes one paid bill when Billing is on (Fee Tally on: %s)',
+    async (tally) => {
+      await setDocks({ billing: true, 'fee-tally': tally });
+      const res = await checkIn('upi');
+      expect(res.body).toMatchObject({ fee_status: 'upi', payment_saved: true });
+      const row = { method: 'upi', amount_paise: 40_000, by: a.ownerId };
+      expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [row] });
+      const [bill] = await s.patient`
+      SELECT i.status, i.total_paise, li.category FROM dk_billing_invoices i
+        JOIN dk_billing_line_items li ON li.invoice_id = i.id
+       WHERE i.encounter_id = ${res.body.encounter_id}`;
+      expect(bill).toEqual({ status: 'paid', total_paise: 40_000, category: 'consultation' });
+      expect(await shown(res.body.encounter_id)).toBe('upi');
+      const [used] = await s.control`
+      SELECT used FROM usage_meters
+       WHERE clinic_id = ${a.clinicId} AND dock_id = 'billing' AND meter_key = 'invoices_issued'`;
+      expect(Number(used?.used)).toBe(1);
+    },
+  );
+
+  it.each(['fee-tally', 'billing'] as const)(
+    'keeps the check-in and shows it as due when %s refuses the payment',
+    async (dock) => {
+      await setDocks({ billing: dock === 'billing' });
+      expect((await closeDay(dock)).status).toBe(201);
+      const res = await checkIn('cash');
+      expect(res).toMatchObject({
+        status: 201,
+        body: { fee_status: 'due', payment_saved: false, payment_error: 'day_closed' },
+      });
+      expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [] });
+      expect(await shown(res.body.encounter_id)).toBe('due');
+      expect((await setFee(res.body.encounter_id, 'upi')).body).toMatchObject({
+        fee_status: 'due',
+        payment_saved: false,
+        payment_error: 'day_closed',
+      });
+    },
+  );
+
+  it('works as before with neither money dock on', async () => {
+    await setDocks({ 'fee-tally': false });
+    const res = await checkIn('cash');
+    expect(res.body).toMatchObject({
+      fee_status: 'cash',
+      payment_saved: null,
+      payment_error: null,
+    });
+    expect(await shown(res.body.encounter_id)).toBe('cash');
+    expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [] });
+    expect((await setFee(res.body.encounter_id, 'due')).body.fee_status).toBe('due');
+  });
+
+  it.each([false, true])(
+    'makes one visit and one payment of a request sent twice at once (Billing on: %s)',
+    async (billing) => {
+      await setDocks({ billing });
+      const request_id = randomUUID();
+      const both = await Promise.all([
+        checkIn('cash', { request_id }),
+        checkIn('cash', { request_id }),
+      ]);
+      for (const res of both) {
+        expect(res).toMatchObject({
+          status: 201,
+          body: { encounter_id: request_id, fee_status: 'cash', payment_saved: true },
+        });
+      }
+      expect(both[0]?.body.token_number).toBe(both[1]?.body.token_number);
+      const rows = await savedRows(request_id);
+      expect([rows.tally.length, rows.billing.length]).toEqual(billing ? [0, 1] : [1, 0]);
+    },
+  );
+});
+
+describe('a fee changed on the waiting list', () => {
+  it.each([false, true])(
+    'is saved once when two people press at once (Billing on: %s)',
+    async (billing) => {
+      await setDocks({ billing });
+      const { encounter_id: id } = (await checkIn('due')).body;
+      const both = await Promise.all([setFee(id, 'cash'), setFee(id, 'cash')]);
+      for (const res of both) expect(res.body).toMatchObject({ payment_saved: true });
+      const rows = await savedRows(id);
+      expect([...rows.tally, ...rows.billing]).toHaveLength(1);
+    },
+  );
+
+  it('corrects a Fee Tally entry, and never shows a fee as paid once it is due there', async () => {
+    const { encounter_id: id } = (await checkIn('cash')).body;
+    expect((await setFee(id, 'upi')).body).toMatchObject({
+      fee_status: 'upi',
+      payment_saved: true,
+    });
+    expect((await savedRows(id)).tally).toMatchObject([{ method: 'upi', amount_paise: 40_000 }]);
+    const due = { encounter_id: id, fee_status: 'due', amount_paise: 40_000 };
+    expect((await call()('d/fee-tally/entries', due)).status).toBe(201);
+    expect(await shown(id)).toBe('due');
+  });
+
+  it('leaves a paid bill alone, and a bill that staff already made', async () => {
+    await setDocks({ billing: true });
+    const { encounter_id: id } = (await checkIn('cash')).body;
+    for (const next of ['upi', 'due']) {
+      expect((await setFee(id, next)).body).toMatchObject({
+        fee_status: 'cash',
+        payment_error: 'already_paid',
+      });
+    }
+    expect((await savedRows(id)).billing).toHaveLength(1);
+
+    const open = (await checkIn('due')).body.encounter_id;
+    const bill = await call()('d/billing/invoices', {
+      patient_id: a.patientId,
+      encounter_id: open,
+      line_items: [{ category: 'consultation', description: 'Consult', unit_price_paise: 70_000 }],
+    });
+    expect(bill.status).toBe(201);
+    expect((await setFee(open, 'cash')).body).toMatchObject({
+      fee_status: 'due',
+      payment_saved: false,
+      payment_error: 'bill_open',
+    });
+  });
+
+  it('is not taken again in Billing for a visit already paid in Fee Tally', async () => {
+    const { encounter_id: id } = (await checkIn('cash')).body;
+    await setDocks({ billing: true });
+    expect(await shown(id)).toBe('cash');
+    expect((await setFee(id, 'upi')).body).toMatchObject({
+      fee_status: 'cash',
+      payment_saved: false,
+      payment_error: 'visit_paid_in_fee_tally',
+    });
+    const rows = await savedRows(id);
+    expect([rows.tally.length, rows.billing.length]).toEqual([1, 0]);
+  });
+
+  it('never reaches another clinic', async () => {
+    await setDocks({ 'fee-tally': true }, w.b);
+    const { encounter_id: id } = (await checkIn('due')).body;
+    expect((await setFee(id, 'cash', w.b)).status).toBe(404);
+    expect(await savedRows(id)).toEqual({ tally: [], billing: [] });
+  });
+});
+
+describe("the owner's collections", () => {
+  it("equal the sum of both docks' own days, net of refunds, by method", async () => {
+    const day = (n: number) =>
+      new Date(Date.now() + 330 * 60_000 - n * 86_400_000).toISOString().slice(0, 10);
+    // Fee Tally: UPI three days ago for a visit of today, and cash eight days ago (too old).
+    for (const [n, method, paise] of [
+      [3, 'upi', 50_000],
+      [8, 'cash', 90_000],
+    ] as const) {
+      const id = (await checkIn('due')).body.encounter_id;
+      await s.patient`
+        INSERT INTO dk_fee_tally_entries (clinic_id, encounter_id, patient_id, fee_status, amount_paise,
+                                          recorded_by, recorded_at)
+        VALUES (${a.clinicId}, ${id}, ${a.patientId}, ${method}, ${paise}, ${a.ownerId},
+                now() - make_interval(days => ${n}))`;
+    }
+    await checkIn('cash');
+    await setDocks({ billing: true });
+    const bill = await call()<{ invoice: { id: string } }>('d/billing/invoices', {
+      patient_id: a.patientId,
+      encounter_id: null,
+      line_items: [{ description: 'Dressing', unit_price_paise: 100_000 }],
+      payments: [
+        { method: 'card', amount_paise: 70_000 },
+        { method: 'upi', amount_paise: 30_000 },
+      ],
+    });
+    // The UPI came in on the last day that counts; the refund goes out today, in cash.
+    await s.patient`
+      UPDATE dk_billing_payments SET received_at = now() - interval '6 days'
+       WHERE invoice_id = ${bill.body.invoice.id} AND method = 'upi'`;
+    const refund = { amount_paise: 10_000, method: 'cash', reason: 'Smaller dressing' };
+    expect((await call()(`d/billing/invoices/${bill.body.invoice.id}/refund`, refund)).status).toBe(
+      201,
+    );
+    // Cash paid out is not a refund to a patient, so it changes no collection.
+    const paper = { id: randomUUID(), purpose: 'Printer paper', amount_paise: 5_000 };
+    expect((await call()('d/billing/cash-outs', paper)).status).toBe(201);
+
+    let sum = 0;
+    for (let n = 0; n < 7; n += 1) {
+      const tally = await call()<{ totals: { total_paise: number } }>(
+        `d/fee-tally/summary?date=${day(n)}`,
+      );
+      const billing = await call()<{ totals: { all: { net_paise: number } } }>(
+        `d/billing/summary?date=${day(n)}`,
+      );
+      sum += tally.body.totals.total_paise + billing.body.totals.all.net_paise;
+    }
+    const { body } = await call()('owner/overview');
+    expect(body).toMatchObject({
+      total_collections_paise: 180_000,
+      collections_by_method_paise: { cash: 30_000, upi: 80_000, card: 70_000, other: 0 },
+      upi_pct: 44,
+      cash_pct: 17,
+      fee_tally_available: true,
+    });
+    expect(sum).toBe(180_000);
+    expect((await call(w.b)('owner/overview')).body.total_collections_paise).toBe(0);
+  });
+});

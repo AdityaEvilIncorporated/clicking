@@ -15,6 +15,7 @@ const REFUSALS: Record<string, string> = {
   dk_billing_bill_not_refunded: 'bill_refunded',
   dk_billing_refund_within_paid: 'refund_exceeds_paid',
   dk_billing_visit_not_in_tally: 'visit_paid_in_fee_tally',
+  dk_billing_cash_out_not_cancelled: 'already_cancelled',
 };
 
 /** The API error code for a refusal by one of the money rules, or null for any other error. */

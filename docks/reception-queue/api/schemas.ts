@@ -28,6 +28,8 @@ export const NewPatientInputSchema = z.strictObject({
 
 export const CheckInInputSchema = z
   .strictObject({
+    /** Made by the screen for each new check-in. Sending it twice makes one visit and one payment. */
+    request_id: UuidSchema.optional(),
     patient_id: UuidSchema.optional(),
     new_patient: NewPatientInputSchema.optional(),
     doctor_id: UuidSchema.nullable().optional(),
