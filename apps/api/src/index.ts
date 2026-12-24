@@ -1,5 +1,6 @@
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
+  collectCapabilities,
   createDbEntitlements,
   createStaticEntitlements,
   type DockEnv,
@@ -216,6 +217,7 @@ async function resolveStorage(
 export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const docks = opts.docks ?? serverDocks;
+  const capabilities = collectCapabilities(docks);
   const registry =
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
@@ -521,6 +523,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
       if (role) c.set('role', role);
+      c.set('capabilities', capabilities);
       await next();
     });
     sub.route(

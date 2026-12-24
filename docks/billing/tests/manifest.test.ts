@@ -23,9 +23,9 @@ describe('billing manifest', () => {
     expect(manifest.name).not.toMatch(/[&<>]/);
   });
 
-  it('declares v1 tier, empty provides (capability uniqueness), and outbox events', () => {
+  it('declares v1 tier, its own payment capability, and outbox events', () => {
     expect(manifest.tier).toBe('v1');
-    expect(manifest.capabilities.provides).toEqual([]);
+    expect(manifest.capabilities.provides).toEqual(['payments.bill']);
     expect(manifest.events.emits).toContain('invoice.paid');
     expect(manifest.events.consumes).toContain('encounter.created');
     expect(manifest.events.consumes).toContain('invoice.paid');

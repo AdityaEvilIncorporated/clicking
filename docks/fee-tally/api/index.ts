@@ -6,11 +6,13 @@ import {
   publish,
   requireRole,
   sql,
-  type CapabilityMap,
-  type CapabilityRegistry,
+  type DockApi,
   type DockSubscriptions,
+  type VisitPayments,
 } from '@clinic-os/dock-sdk/server';
 import { manifest, settings } from '../manifest';
+import { cashOutsOfDay, cashPaidOutPaise, registerCashOutRoutes } from './cash-out';
+import { orRefusal, refusalCode } from './money';
 import {
   DateParamSchema,
   DayCloseInputSchema,
@@ -20,8 +22,6 @@ import {
   todayIstDate,
   type FeeStatus,
 } from './schemas';
-
-export type ClinicTxForClinic = <T>(clinicId: string, fn: (tx: Tx) => Promise<T>) => Promise<T>;
 
 export interface RecordFeeTxParams {
   clinicId: string;
@@ -48,35 +48,6 @@ export interface RecordedFeeEntry {
   recorded_at: string;
 }
 
-const REFUSALS: Record<string, string> = {
-  dk_fee_tally_day_open: 'day_closed',
-  dk_fee_tally_day_closes_active_idx: 'day_closed',
-  dk_fee_tally_billing_is_off: 'payments_taken_in_billing',
-  dk_fee_tally_visit_not_billed: 'visit_paid_in_billing',
-};
-
-/** The API error code for a refusal by one of the database's rules (0002), or null. */
-export function refusalCode(err: unknown): string | null {
-  for (let e = err; e && typeof e === 'object'; e = (e as { cause?: unknown }).cause) {
-    const name = (e as { constraint_name?: unknown }).constraint_name;
-    if (typeof name === 'string' && REFUSALS[name]) return REFUSALS[name];
-  }
-  return null;
-}
-
-/** Runs a money write and returns the refusal code instead of throwing it. Nothing is written then. */
-async function orRefusal<T extends { error: string | null }>(
-  run: Promise<T>,
-): Promise<T | { error: string }> {
-  try {
-    return await run;
-  } catch (err) {
-    const error = refusalCode(err);
-    if (error) return { error };
-    throw err;
-  }
-}
-
 /** Same key as dk_fee_tally_assert_day_open() in 0002, exclusive. */
 async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
   await tx.execute(
@@ -91,6 +62,7 @@ interface DayCloseRow {
   carried_over: boolean;
   opening_cash_paise: number | null;
   cash_received_paise: string;
+  cash_paid_out_paise: string;
   expected_cash_paise: string | null;
   counted_cash_paise: number | null;
   difference_paise: string | null;
@@ -100,7 +72,8 @@ interface DayCloseRow {
 
 const DAY_CLOSE_COLUMNS = sql`
   id, business_date::text AS business_date, carried_over, opening_cash_paise, cash_received_paise,
-  expected_cash_paise, counted_cash_paise, difference_paise, note, closed_at::text AS closed_at`;
+  cash_paid_out_paise, expected_cash_paise, counted_cash_paise, difference_paise, note,
+  closed_at::text AS closed_at`;
 
 const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
 
@@ -108,6 +81,7 @@ const toNumber = (v: string | null): number | null => (v === null ? null : Numbe
 const dayCloseDto = (row: DayCloseRow) => ({
   ...row,
   cash_received_paise: Number(row.cash_received_paise),
+  cash_paid_out_paise: Number(row.cash_paid_out_paise),
   expected_cash_paise: toNumber(row.expected_cash_paise),
   difference_paise: toNumber(row.difference_paise),
 });
@@ -198,44 +172,67 @@ export async function upsertFeeTallyEntry(
   return entry;
 }
 
-/**
- * Port 5 capability provider (`payments.record`): called by `reception-queue` at check-in or fee
- * toggle without any cross-dock import.
- */
-export function createPaymentsRecordCapability(
-  runClinicTx: ClinicTxForClinic,
-): CapabilityMap['payments.record'] {
-  return async (input) => {
-    const outcome = await orRefusal(
-      runClinicTx(input.clinicId, async (tx) => ({
-        error: null,
-        entry: await upsertFeeTallyEntry(tx, {
+/** One change to a visit's fee at a time, so the status read after this stays true. */
+async function lockVisitFee(tx: Tx, encounterId: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fee-tally-visit:${encounterId}`}, 0))`,
+  );
+}
+
+/** Port 5 (`payments.record`): a fee taken at the front desk is saved as the visit's tally entry. */
+export const visitPayments: VisitPayments = {
+  async record(tx, input) {
+    await lockVisitFee(tx, input.encounterId);
+    const [now] = await tx.execute<{ fee_status: FeeStatus; amount_paise: number }>(sql`
+      SELECT fee_status, amount_paise
+        FROM dk_fee_tally_entries
+       WHERE clinic_id = ${input.clinicId}::uuid AND encounter_id = ${input.encounterId}::uuid
+    `);
+    const before = now?.fee_status ?? 'due';
+    if (before === input.method) return { error: null };
+    try {
+      await tx.transaction((sp) =>
+        upsertFeeTallyEntry(sp, {
           clinicId: input.clinicId,
           encounterId: input.encounterId,
           patientId: input.patientId,
-          actorUserId: null,
+          actorUserId: input.userId,
           feeStatus: input.method,
-          amountPaise: Math.max(0, Math.round(input.amountPaise)),
+          // Cash changed to UPI is the same money. Its amount is corrected on the Fee Tally screen.
+          amountPaise: now && before !== 'due' ? now.amount_paise : input.amountPaise,
         }),
-      })),
-    );
-    // Refused: the day is closed, or the clinic takes payments in billing. The caller must say so.
-    if (!('entry' in outcome)) return { recorded: false };
-    const { entry } = outcome;
-    return {
-      recorded: true,
-      ...(entry.receipt_number ? { receiptId: entry.receipt_number } : {}),
-    };
-  };
-}
+      );
+    } catch (err) {
+      const error = refusalCode(err);
+      if (error) return { error };
+      throw err;
+    }
+    return { error: null, meter: 'entries_recorded' };
+  },
 
-/** Registers `payments.record` on a Dock SDK `CapabilityRegistry`. */
-export function registerFeeTallyCapabilities(
-  registry: CapabilityRegistry,
-  runClinicTx: ClinicTxForClinic,
-): void {
-  registry.provide(manifest.id, 'payments.record', createPaymentsRecordCapability(runClinicTx));
-}
+  async saved(tx, clinicId, encounterIds) {
+    if (encounterIds.length === 0) return [];
+    const rows = await tx.execute<{
+      encounter_id: string;
+      fee_status: 'cash' | 'upi';
+      amount_paise: number;
+    }>(sql`
+      SELECT encounter_id, fee_status, amount_paise
+        FROM dk_fee_tally_entries
+       WHERE clinic_id = ${clinicId}::uuid
+         AND fee_status <> 'due'
+         AND encounter_id IN (${sql.join(
+           encounterIds.map((id) => sql`${id}::uuid`),
+           sql`, `,
+         )})
+    `);
+    return rows.map((r) => ({
+      encounterId: r.encounter_id,
+      method: r.fee_status,
+      amountPaise: r.amount_paise,
+    }));
+  },
+};
 
 interface EncounterLookupRow {
   [key: string]: unknown;
@@ -285,7 +282,7 @@ export function createFeeTallyApi() {
       }
       const targetDate = dateStr ? dateStr.data : todayIstDate();
 
-      const { rows, close, billingActive } = await clinicTx(c, async (tx) => {
+      const { rows, close, billingActive, cashOuts } = await clinicTx(c, async (tx) => {
         const [flags] = await tx.execute<{ billing: boolean }>(
           sql`SELECT app.has_dock(${ctx.clinicId}::uuid, 'billing') AS billing`,
         );
@@ -340,7 +337,12 @@ export function createFeeTallyApi() {
                )
              ORDER BY e.token_number ASC, e.created_at ASC
           `);
-        return { rows: visits, close: closeRow, billingActive: Boolean(flags?.billing) };
+        return {
+          rows: visits,
+          close: closeRow,
+          billingActive: Boolean(flags?.billing),
+          cashOuts: await cashOutsOfDay(tx, ctx.clinicId, targetDate),
+        };
       });
 
       let cashPaise = 0;
@@ -457,6 +459,8 @@ export function createFeeTallyApi() {
         },
         entries,
         unpaid,
+        cash_outs: cashOuts,
+        cash_paid_out_paise: cashPaidOutPaise(cashOuts),
         day_closed: closedAt !== null,
         closed_at: closedAt,
         day_close: close ? dayCloseDto(close) : null,
@@ -486,10 +490,7 @@ export function createFeeTallyApi() {
           `);
           if (!enc) return { error: 'encounter_not_found' };
 
-          // One change to a visit's fee at a time, so the status compared below stays true.
-          await tx.execute(
-            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`fee-tally-visit:${enc.id}`}, 0))`,
-          );
+          await lockVisitFee(tx, enc.id);
           if (body.data.seen_status) {
             const [now] = await tx.execute<{ fee_status: FeeStatus }>(sql`
               SELECT fee_status
@@ -524,6 +525,8 @@ export function createFeeTallyApi() {
       },
     );
 
+    registerCashOutRoutes(r);
+
     r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -544,8 +547,10 @@ export function createFeeTallyApi() {
              AND (recorded_at AT TIME ZONE 'Asia/Kolkata')::date = ${date}::date
         `);
         const received = Number(cash?.received ?? 0);
-        if (received !== body.data.seen_cash_paise) return { error: 'day_changed' };
-        const expected = opening + received;
+        const paidOut = cashPaidOutPaise(await cashOutsOfDay(tx, ctx.clinicId, date));
+        const net = received - paidOut;
+        if (net !== body.data.seen_cash_paise) return { error: 'day_changed' };
+        const expected = opening + net;
         const difference = counted - expected;
         const note = body.data.note || null;
         if (difference !== 0 && !note) {
@@ -554,12 +559,12 @@ export function createFeeTallyApi() {
 
         const [close] = await tx.execute<DayCloseRow>(sql`
           INSERT INTO dk_fee_tally_day_closes (
-            clinic_id, business_date, opening_cash_paise, cash_received_paise, expected_cash_paise,
-            counted_cash_paise, difference_paise, note, closed_by
+            clinic_id, business_date, opening_cash_paise, cash_received_paise, cash_paid_out_paise,
+            expected_cash_paise, counted_cash_paise, difference_paise, note, closed_by
           )
           VALUES (
-            ${ctx.clinicId}::uuid, ${date}::date, ${opening}, ${received}, ${expected},
-            ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
+            ${ctx.clinicId}::uuid, ${date}::date, ${opening}, ${received}, ${paidOut},
+            ${expected}, ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
           )
           RETURNING ${DAY_CLOSE_COLUMNS}
         `);
@@ -575,6 +580,7 @@ export function createFeeTallyApi() {
               date,
               opening_cash_paise: opening,
               cash_received_paise: received,
+              cash_paid_out_paise: paidOut,
               expected_cash_paise: expected,
               counted_cash_paise: counted,
               difference_paise: difference,
@@ -623,7 +629,10 @@ export function createFeeTallyApi() {
   });
 }
 
-export const api = createFeeTallyApi();
+export const api: DockApi = {
+  ...createFeeTallyApi(),
+  capabilities: { 'payments.record': visitPayments },
+};
 
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).
 export const subscriptions: DockSubscriptions = {

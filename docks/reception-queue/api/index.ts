@@ -5,7 +5,6 @@ import {
   publish,
   requireRole,
   sql,
-  type CapabilityRegistry,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -26,15 +25,13 @@ import {
   PatientSearchTextSchema,
   ReorderQueueInputSchema,
   UpdateFeeInputSchema,
+  type FeeStatus,
 } from './schemas';
+import { moneyDocks, savedFees, shownFeeStatus, takeFee } from './visit-fee';
 
 export interface ReceptionApiOptions {
   /** Override the clinic event channel for isolated tests. */
   realtime?: RealtimeBroker;
-  /** Optional capability registry for optional `payments.record` delegation. */
-  capabilities?: CapabilityRegistry;
-  /** Optional enabled docks set used with `capabilities`. */
-  enabledDocks?: ReadonlySet<string>;
 }
 
 interface PatientSearchRow {
@@ -165,6 +162,16 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                     e.created_at ASC
            LIMIT 100
         `);
+        const docks = await moneyDocks(c, tx);
+        if (docks.length > 0) {
+          const ids = queueRows.map((row) => row.encounter_id);
+          const fees = await savedFees(tx, docks, ctx.clinicId, ids);
+          for (const row of queueRows) {
+            const fee = fees.get(row.encounter_id);
+            row.fee_status = shownFeeStatus(fee);
+            row.fee_amount_paise = fee?.amountPaise ?? row.fee_amount_paise;
+          }
+        }
 
         const trayRows = await tx.execute<PrintTrayRow>(sql`
           SELECT pr.id AS prescription_id,
@@ -342,6 +349,47 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         }
 
         const result = await clinicTx(c, async (tx) => {
+          const docks = await moneyDocks(c, tx);
+          const requestId = input.request_id ?? null;
+          if (requestId) {
+            // The request id becomes the visit's id, so a check-in sent twice is one visit.
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`check-in:${requestId}`}, 0))`,
+            );
+            const [earlier] = await tx.execute<{
+              encounter_id: string;
+              patient_id: string;
+              token_number: number;
+              queue_position: number | null;
+              fee_status: FeeStatus;
+              fee_amount_paise: number;
+            }>(sql`
+              SELECT e.id AS encounter_id, e.patient_id, e.token_number, e.queue_position,
+                     chk.fee_status, chk.fee_amount_paise
+                FROM encounters e
+                JOIN dk_reception_queue_checkins chk
+                  ON chk.clinic_id = e.clinic_id AND chk.encounter_id = e.id
+               WHERE e.clinic_id = ${ctx.clinicId}::uuid AND e.id = ${requestId}::uuid
+            `);
+            if (earlier) {
+              const fee = docks.length
+                ? (await savedFees(tx, docks, ctx.clinicId, [requestId])).get(requestId)
+                : undefined;
+              const paid = Boolean(fee);
+              const wanted = input.fee_status !== 'due' && docks.length > 0;
+              return {
+                visit: {
+                  ...earlier,
+                  fee_status: docks.length ? (shownFeeStatus(fee) ?? 'due') : earlier.fee_status,
+                  fee_amount_paise: fee?.amountPaise ?? earlier.fee_amount_paise,
+                  payment_saved: wanted ? paid : null,
+                  payment_error: wanted && !paid ? 'payment_not_saved' : null,
+                },
+                count: async () => {},
+              };
+            }
+          }
+
           let patientId = input.patient_id ?? null;
 
           if (input.new_patient && normalizedPhone) {
@@ -404,8 +452,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             token_number: number;
             queue_position: number;
           }>(sql`
-            INSERT INTO encounters (clinic_id, patient_id, doctor_id, status, vitals)
+            INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, status, vitals)
             VALUES (
+              coalesce(${requestId}::uuid, gen_random_uuid()),
               ${ctx.clinicId}::uuid,
               ${patientId}::uuid,
               ${doctorId}::uuid,
@@ -418,6 +467,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           if (!encounter) return null;
           const tokenNumber = encounter.token_number;
 
+          const { outcome, count } = await takeFee(c, tx, docks, {
+            clinicId: ctx.clinicId,
+            encounterId: encounter.id,
+            patientId,
+            userId: ctx.userId,
+            method: input.fee_status,
+            amountPaise: input.fee_amount_paise,
+          });
+
           await tx.execute(sql`
             INSERT INTO dk_reception_queue_checkins (
               clinic_id, encounter_id, patient_id, fee_status, fee_amount_paise,
@@ -427,8 +485,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${ctx.clinicId}::uuid,
               ${encounter.id}::uuid,
               ${patientId}::uuid,
-              ${input.fee_status},
-              ${input.fee_amount_paise},
+              ${outcome.fee_status},
+              ${outcome.fee_amount_paise},
               ${input.consent.ambient_recording},
               ${input.consent.whatsapp_rx},
               ${input.consent.language},
@@ -460,37 +518,30 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${encounter.id}::uuid,
               ${JSON.stringify({
                 token_number: tokenNumber,
-                fee_status: input.fee_status,
+                fee_status: outcome.fee_status,
+                payment_saved: outcome.payment_saved,
                 consent_ambient: input.consent.ambient_recording,
               })}::text::jsonb
             )
           `);
 
           return {
-            encounter_id: encounter.id,
-            patient_id: patientId,
-            token_number: tokenNumber,
-            queue_position: encounter.queue_position,
+            visit: {
+              encounter_id: encounter.id,
+              patient_id: patientId,
+              token_number: tokenNumber,
+              queue_position: encounter.queue_position,
+              ...outcome,
+            },
+            count,
           };
         });
 
         if (!result) return c.json({ error: 'patient_not_found' }, 404);
 
-        if (opts.capabilities && opts.enabledDocks && input.fee_status !== 'due') {
-          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
-          if (recordPayment) {
-            await recordPayment({
-              clinicId: ctx.clinicId,
-              encounterId: result.encounter_id,
-              patientId: result.patient_id,
-              method: input.fee_status,
-              amountPaise: input.fee_amount_paise,
-            });
-          }
-        }
-
+        await result.count();
         await notify(c, ctx.clinicId, 'queue.updated');
-        return c.json({ ok: true, ...result }, 201);
+        return c.json({ ok: true, ...result.visit }, 201);
       },
     );
 
@@ -641,16 +692,28 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const body = UpdateFeeInputSchema.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const updated = await clinicTx(c, async (tx) => {
-          const rows = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
-            UPDATE dk_reception_queue_checkins
-               SET fee_status = ${body.data.fee_status},
-                   fee_amount_paise = coalesce(${body.data.fee_amount_paise ?? null}::int, fee_amount_paise)
+        const result = await clinicTx(c, async (tx) => {
+          // Locks the visit's check-in, so two people changing its fee go one after the other.
+          const [checkin] = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
+            SELECT patient_id, fee_amount_paise
+              FROM dk_reception_queue_checkins
              WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
-             RETURNING patient_id, fee_amount_paise
+               FOR UPDATE
           `);
-          const row = rows[0];
-          if (!row) return null;
+          if (!checkin) return null;
+          const { outcome, count } = await takeFee(c, tx, await moneyDocks(c, tx), {
+            clinicId: ctx.clinicId,
+            encounterId,
+            patientId: checkin.patient_id,
+            userId: ctx.userId,
+            method: body.data.fee_status,
+            amountPaise: body.data.fee_amount_paise ?? checkin.fee_amount_paise,
+          });
+          await tx.execute(sql`
+            UPDATE dk_reception_queue_checkins
+               SET fee_status = ${outcome.fee_status}, fee_amount_paise = ${outcome.fee_amount_paise}
+             WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+          `);
           await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
@@ -659,27 +722,19 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               'encounter.fee_updated',
               'encounter',
               ${encounterId}::uuid,
-              ${JSON.stringify({ fee_status: body.data.fee_status })}::text::jsonb
+              ${JSON.stringify({
+                fee_status: outcome.fee_status,
+                payment_saved: outcome.payment_saved,
+              })}::text::jsonb
             )
           `);
-          return row;
+          return { outcome, count };
         });
 
-        if (!updated) return c.json({ error: 'checkin_not_found' }, 404);
-        if (opts.capabilities && opts.enabledDocks && body.data.fee_status !== 'due') {
-          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
-          if (recordPayment) {
-            await recordPayment({
-              clinicId: ctx.clinicId,
-              encounterId,
-              patientId: updated.patient_id,
-              method: body.data.fee_status,
-              amountPaise: updated.fee_amount_paise,
-            });
-          }
-        }
+        if (!result) return c.json({ error: 'checkin_not_found' }, 404);
+        await result.count();
         await notify(c, ctx.clinicId, 'queue.updated');
-        return c.json({ ok: true, fee_status: body.data.fee_status });
+        return c.json({ ok: true, ...result.outcome });
       },
     );
 

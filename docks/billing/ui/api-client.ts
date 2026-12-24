@@ -1,4 +1,5 @@
 import type {
+  CashOutInput,
   CreateInvoiceInput,
   DayCloseInput,
   PaymentInput,
@@ -50,6 +51,20 @@ export function addPayments(
   return requestJson<{ ok: true }>(`/invoices/${encodeURIComponent(invoiceId)}/payments`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+}
+
+export function recordCashOut(payload: CashOutInput): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/cash-outs', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelCashOut(id: string, reason: string): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>(`/cash-outs/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
   });
 }
 

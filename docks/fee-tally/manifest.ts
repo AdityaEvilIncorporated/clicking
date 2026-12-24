@@ -1,15 +1,9 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
   interface CapabilityMap {
-    'payments.record': (input: {
-      clinicId: string;
-      encounterId: string;
-      patientId: string;
-      method: 'cash' | 'upi' | 'due';
-      amountPaise: number;
-    }) => Promise<{ recorded: boolean; receiptId?: string }>;
+    'payments.record': VisitPayments;
   }
 }
 
@@ -26,7 +20,7 @@ export const manifest = defineManifest({
   slots: [],
   capabilities: { provides: ['payments.record'], requires: [] },
   events: { emits: ['invoice.paid'], consumes: ['encounter.created', 'invoice.paid'] },
-  tables: ['dk_fee_tally_entries', 'dk_fee_tally_day_closes'],
+  tables: ['dk_fee_tally_entries', 'dk_fee_tally_day_closes', 'dk_fee_tally_cash_outs'],
   meters: [{ key: 'entries_recorded', label: 'Payments recorded', unit: 'entries' }],
 });
 

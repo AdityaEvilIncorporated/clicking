@@ -1,5 +1,5 @@
 import {
-  createCapabilityRegistry,
+  collectCapabilities,
   createDockRouter,
   createStaticEntitlements,
   defineManifest,
@@ -7,7 +7,7 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { api, registerFeeTallyCapabilities } from '../api';
+import { api } from '../api';
 import {
   formatInrFromPaise,
   makeReceiptNumber,
@@ -97,15 +97,12 @@ describe('fee-tally API & Port 5 capability', () => {
       meters: [],
     });
 
-    const registry = createCapabilityRegistry([manifest, consumerManifest]);
-    registerFeeTallyCapabilities(registry, async () => {
-      throw new Error('not called in unit test');
-    });
+    const registry = collectCapabilities([{ manifest, api }, { manifest: consumerManifest }]);
 
     expect(registry.providerOf('payments.record')).toBe('fee-tally');
     expect(registry.resolve('payments.record', new Set(['sample-consumer']))).toBeNull();
-    expect(
-      registry.resolve('payments.record', new Set(['sample-consumer', 'fee-tally'])),
-    ).toBeTypeOf('function');
+    expect(registry.resolve('payments.record', new Set(['sample-consumer', 'fee-tally']))).toBe(
+      api.capabilities?.['payments.record'],
+    );
   });
 });

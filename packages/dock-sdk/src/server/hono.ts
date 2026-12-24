@@ -2,6 +2,7 @@ import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
 import type { DockManifest, Entitlement, Role, RxDraft } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import type { CapabilityMap, CapabilityRegistry } from '../capability';
 import type { ClinicContext, EntitlementSource } from '../entitlements';
 import { meterStatus } from '../entitlements';
 
@@ -69,6 +70,8 @@ export interface DockVariables {
    * can't be read. Absent or rejected = refuse the audio (T-112).
    */
   scribeLive?: () => Promise<boolean>;
+  /** What the docks offer each other (port 5). Absent = no dock provides anything. */
+  capabilities?: CapabilityRegistry;
 }
 
 /** What clinicTx needs from the per-clinic DB router (ClinicDbRouter satisfies it). */
@@ -141,6 +144,8 @@ export interface DockApi {
   manifest: DockManifest;
   /** Builds the dock's routes. Paths are relative to /api/d/<dock>. */
   build: (router: Hono<DockEnv>) => void;
+  /** Implementations of the names in the manifest's `capabilities.provides` (port 5). */
+  capabilities?: Partial<CapabilityMap>;
 }
 
 /**
