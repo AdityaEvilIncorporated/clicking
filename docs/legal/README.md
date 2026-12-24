@@ -60,7 +60,7 @@ These are places where the product or hosting does not yet match what the drafts
 
 The CDSCO and CERT-In rows rest on law-firm summaries, because the official pages could not be opened. The others were read through automated summaries of the linked pages, not word for word. The lawyer should confirm the wording.
 
-**Medicine checks not on yet:** on 24 December 2026 the owner chose to start the first clinic before a pharmacist signs the medicine sheet. Until then there is no check of allergy by group, highest daily dose, legal schedule, or one medicine under two salt names. Terms section 2 and Annex A of the Pilot Agreement say so. Don't promise these checks anywhere. The doctor's screen has no note for the two-salt-names gap.
+**Medicine checks not on yet:** on 25 December 2026 (IST) the owner chose to start the first clinic before a pharmacist signs the medicine sheet. Until then there is no check of allergy by group, highest daily dose, legal schedule, or one medicine under two salt names. Terms section 2 and Annex A of the Pilot Agreement say so. Don't promise these checks anywhere. The doctor's screen has no note for the two-salt-names gap.
 
 **Biggest legal question:** our allergy, duplicate-medicine and maximum-dose alerts may count as clinical decision support. The owner has decided to sell Soma as clinic management software, not as medical software, and the Terms say so. That wording helps, but what the software does also counts. The drafts therefore do not promise that Soma is legally exempt. Ask the lawyer or CDSCO before paid launch.
 
