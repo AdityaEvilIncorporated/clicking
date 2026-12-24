@@ -22,6 +22,7 @@ import type {
   IntegrationRouteVariables,
 } from './integrations-shared';
 import { registerOverviewRoutes } from './overview';
+import { registerPaymentsRoutes } from './payments';
 import { registerPeopleRoutes } from './people';
 import { registerRequestsRoutes } from './requests';
 import { registerSafetyRoutes } from './safety';
@@ -44,6 +45,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerClinicSubscriptionRoutes,
   registerRequestsRoutes,
   registerCatalogRoutes,
+  registerPaymentsRoutes,
   registerDrugsRoutes,
   registerAiOpsRoutes,
   registerAccessRoutes,

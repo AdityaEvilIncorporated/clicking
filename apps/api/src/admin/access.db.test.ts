@@ -238,6 +238,22 @@ const contentDraft = async () => {
   return revision;
 };
 
+const testPlan = async () => {
+  const id = randomUUID();
+  await s.control`INSERT INTO plans (id, key, name, monthly_price_paise)
+    VALUES (${id}, ${`t070_${id.slice(0, 8)}`}, 'Test Plan', 0)`;
+  return id;
+};
+
+const payment = () => ({
+  id: randomUUID(),
+  amount_paise: 149900,
+  paid_on: '2026-12-01',
+  method: 'upi',
+  reference: 'TEST-REF-1',
+  note: null,
+});
+
 const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/whoami': { levels: SUPER },
   'GET /api/admin/access': { levels: ALL },
@@ -342,6 +358,35 @@ const ROUTES: Record<string, RouteCase> = {
       await s.control`INSERT INTO plans (id, key, name, monthly_price_paise)
         VALUES (${id}, ${`t070_${id.slice(0, 8)}`}, 'Test Plan', 0)`;
       return { path: `/api/admin/plans/${id}/docks/billing`, body: { enabled: true } };
+    },
+  },
+  'PUT /api/admin/plans/:planId': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/plans/${await testPlan()}`,
+      body: { name: 'Test Plan renamed', monthly_price_paise: 99900, active: false },
+    }),
+  },
+  'POST /api/admin/plans/:planId/copy': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/plans/${await testPlan()}/copy`,
+      body: { key: `t073_${randomUUID().slice(0, 8)}`, name: 'Test Copy' },
+    }),
+  },
+  'GET /api/admin/payments': { levels: SUPER },
+  'GET /api/admin/clinics/:id/payments': { levels: SUPER },
+  'POST /api/admin/clinics/:id/payments': {
+    levels: SUPER,
+    change: async () => ({ path: `/api/admin/clinics/${w.a.clinicId}/payments`, body: payment() }),
+  },
+  'POST /api/admin/clinics/:id/payments/:paymentId/reverse': {
+    levels: SUPER,
+    change: async () => {
+      const body = payment();
+      const base = `/api/admin/clinics/${w.a.clinicId}/payments`;
+      await boss.browser.call('POST', base, body);
+      return { path: `${base}/${body.id}/reverse`, body: { reason: 'Test wrong entry' } };
     },
   },
   'GET /api/admin/system/drugs': { levels: SUPER },

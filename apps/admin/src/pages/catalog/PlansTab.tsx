@@ -1,13 +1,23 @@
 import { cn } from '@clinic-os/ui';
 import { Plus } from 'lucide-react';
-import { formatInrPaise, type AdminCatalogResponse } from '../../lib/admin-api';
+import {
+  formatInrPaise,
+  type AdminCatalogPlan,
+  type AdminCatalogResponse,
+} from '../../lib/admin-api';
 
 export interface PlansTabProps {
   data: AdminCatalogResponse;
   openCreateModal: () => void;
+  onEdit: (plan: AdminCatalogPlan) => void;
+  onCopy: (plan: AdminCatalogPlan) => void;
+  onRetire: (plan: AdminCatalogPlan) => void;
 }
 
-export function PlansTab({ data, openCreateModal }: PlansTabProps) {
+const ACTION =
+  'min-h-[44px] px-gutter-sm rounded-lg font-label text-label-sm text-clinical-teal hover:bg-light-surface-container';
+
+export function PlansTab({ data, openCreateModal, onEdit, onCopy, onRetire }: PlansTabProps) {
   return (
     <section
       data-testid="catalog-plans-builder"
@@ -34,7 +44,7 @@ export function PlansTab({ data, openCreateModal }: PlansTabProps) {
                   : 'bg-light-surface-container text-light-on-surface-variant',
               )}
             >
-              {plan.active ? 'Active' : 'Archived'}
+              {plan.active ? 'Active' : 'Retired'}
             </span>
           </div>
           <p className="font-headline text-headline-md text-light-on-surface">
@@ -44,6 +54,25 @@ export function PlansTab({ data, openCreateModal }: PlansTabProps) {
             {plan.dock_ids.length} included docks · {plan.active_clinics_count} active{' '}
             {plan.active_clinics_count === 1 ? 'clinic' : 'clinics'}
           </p>
+          <div className="flex flex-wrap gap-gutter-xs">
+            {(
+              [
+                ['Edit', onEdit],
+                ['Copy', onCopy],
+                [plan.active ? 'Retire' : 'Use again', onRetire],
+              ] as const
+            ).map(([label, run]) => (
+              <button
+                key={label}
+                type="button"
+                aria-label={`${label} ${plan.name}`}
+                className={ACTION}
+                onClick={() => run(plan)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </article>
       ))}
 

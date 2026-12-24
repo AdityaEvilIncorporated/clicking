@@ -437,6 +437,7 @@ describe('T-070: admin levels, Team, History and Safety', () => {
       'clinics',
       'requests',
       'catalog',
+      'payments',
       'system',
       'team',
       'website',

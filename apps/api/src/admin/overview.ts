@@ -12,6 +12,7 @@ import {
 } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq } from 'drizzle-orm';
+import { clinicAccounts } from './payments';
 import { currentPeriodStart, handleError, needControlDb, type AdminRouter } from './shared';
 
 export function registerOverviewRoutes(r: AdminRouter): void {
@@ -101,7 +102,10 @@ export function registerOverviewRoutes(r: AdminRouter): void {
           .sort((a, b) => b.percent - a.percent)
           .slice(0, 8);
 
+        const dues = (await clinicAccounts(tx)).filter((a) => a.overdue_paise > 0 || a.due_soon);
+
         return {
+          dues,
           kpis: {
             total_clinics: clinicRows.length,
             active_clinics: activeSubs.length,

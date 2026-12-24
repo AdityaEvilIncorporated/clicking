@@ -1,6 +1,7 @@
 // Overview page.
 import { requestJson } from './client';
 import type { AdminPlan } from './common';
+import type { AdminClinicAccount } from './payments';
 
 export interface AdminOverviewResponse {
   ok: true;
@@ -34,6 +35,8 @@ export interface AdminOverviewResponse {
     percent: number;
   }>;
   plans: AdminPlan[];
+  /** Clinics with money overdue or due soon. */
+  dues?: AdminClinicAccount[];
 }
 
 export function getAdminOverview(): Promise<AdminOverviewResponse> {

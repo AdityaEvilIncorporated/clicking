@@ -9,6 +9,8 @@ import type { AuthRouteVariables } from '../auth-routes';
 import { registerCatalogRoutes } from './catalog';
 import { registerClinicSubscriptionRoutes } from './clinic-subscription';
 import { registerOverviewRoutes } from './overview';
+import { registerPaymentsRoutes } from './payments';
+import { registerRequestsRoutes } from './requests';
 import type { AdminRouter } from './shared';
 
 /*
@@ -45,6 +47,8 @@ beforeAll(async () => {
   registerClinicSubscriptionRoutes(router, { emit: async () => undefined });
   registerCatalogRoutes(router);
   registerOverviewRoutes(router);
+  registerPaymentsRoutes(router);
+  registerRequestsRoutes(router, { emit: async () => undefined });
 });
 afterAll(async () => {
   await s.end();
@@ -458,3 +462,75 @@ describe('totals', () => {
 function withoutStart({ effective_on: _on, ...terms }: typeof TERMS) {
   return terms;
 }
+
+describe('a paid add-on and payments (T-073)', () => {
+  const ask = async (clinic: World['a'], dockId: string) => {
+    const [row] = await s.control<{ id: string }[]>`
+      INSERT INTO dock_requests (clinic_id, dock_id, requested_by)
+      VALUES (${clinic.clinicId}, ${dockId}, ${clinic.ownerId}) RETURNING id`;
+    return `/api/admin/requests/${row?.id}/resolve`;
+  };
+  const current = async (clinicId: string) =>
+    (await call('GET', dealsPath(clinicId))).body.versions[0];
+
+  it('approving writes the agreed price into the deal once, keeping the rest', async () => {
+    expect((await save(w.b.clinicId)).status).toBe(201);
+    const before = await current(w.b.clinicId);
+    const path = await ask(w.b, 'billing');
+    expect((await call('POST', path, { decision: 'approve_paid' })).status).toBe(400);
+    const wrong = { decision: 'approve_paid', addon_price_paise: 9900, billing_period: 'monthly' };
+    expect((await call('POST', path, wrong)).body.code).toBe('DEAL_CHANGED');
+
+    const paid = { ...wrong, billing_period: 'quarterly' };
+    expect((await call('POST', path, paid)).status).toBe(200);
+    const after = await current(w.b.clinicId);
+    expect(after.version).toBe(before.version + 1);
+    expect(after.features.billing).toEqual({ addon_price_paise: 9900, limits: {} });
+    expect(after.features['ambient-scribe']).toEqual(before.features['ambient-scribe']);
+    expect([after.amount_paise, after.notes]).toEqual([before.amount_paise, before.notes]);
+    expect((await call('POST', path, paid)).body.code).toBe('ALREADY_ANSWERED');
+  });
+
+  it('a change waiting to start is not overwritten, and the request stays open', async () => {
+    expect((await save(w.b.clinicId, { effective_on: inDays(5) })).status).toBe(201);
+    const path = await ask(w.b, 'tv-board');
+    const body = { decision: 'approve_paid', addon_price_paise: 100, billing_period: 'quarterly' };
+    expect((await call('POST', path, body)).body.code).toBe('DEAL_PLANNED');
+    const [open] = await s.control`SELECT status FROM dock_requests
+      WHERE clinic_id = ${w.b.clinicId} AND dock_id = 'tv-board'`;
+    expect(open?.status).toBe('open');
+  });
+
+  it('an unpaid clinic shows in the overview until paid; a reversal brings it back', async () => {
+    const terms = { discount_paise: 0, discount_ends_on: null, setup_fee_paise: 0 };
+    const starts = { starts_on: inDays(-3), features: {} };
+    expect((await save(w.a.clinicId, { ...terms, ...starts })).status).toBe(201);
+    await s.control`UPDATE clinic_subscriptions SET status = 'active', ends_at = NULL
+      WHERE clinic_id = ${w.a.clinicId}`;
+    const due = async () =>
+      (await call('GET', '/api/admin/overview')).body.dues.find(
+        (d: { clinic_id: string }) => d.clinic_id === w.a.clinicId,
+      );
+    expect(await due()).toMatchObject({ overdue_paise: 600000, overdue_since: inDays(-3) });
+
+    const base = `/api/admin/clinics/${w.a.clinicId}/payments`;
+    const payment = {
+      id: randomUUID(),
+      amount_paise: 600000,
+      paid_on: inDays(0),
+      method: 'bank_transfer',
+      reference: null,
+      note: null,
+    };
+    expect((await call('POST', base, payment)).status).toBe(201);
+    expect((await call('POST', base, payment)).body.code).toBe('DUPLICATE_KEY');
+    expect(await due()).toBeUndefined();
+
+    const reverse = `${base}/${payment.id}/reverse`;
+    expect((await call('POST', reverse, { reason: 'Test wrong entry' })).status).toBe(201);
+    expect((await call('POST', reverse, { reason: 'Again' })).body.code).toBe('ALREADY_REVERSED');
+    expect(await due()).toMatchObject({ overdue_paise: 600000 });
+    const list = (await call('GET', base)).body.payments;
+    expect(list).toHaveLength(2);
+  });
+});

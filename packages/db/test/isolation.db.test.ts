@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -313,6 +314,9 @@ const NO_APP_ACCESS = {
   control: ['clinic_sync_state'],
 };
 
+/** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
+const ADMIN_ONLY = ['clinic_payments'];
+
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(
     `SELECT to_jsonb(t) AS r FROM public.${table} t WHERE clinic_id = $1 ORDER BY to_jsonb(t)::text`,
@@ -426,7 +430,7 @@ function suite(
 describe('coverage: every clinic-scoped table is in a suite', () => {
   it('control plane', async () => {
     expect(await clinicIdTables(s.control)).toEqual(
-      [...CONTROL_TABLES.map((t) => t.table), ...NO_APP_ACCESS.control].sort(),
+      [...CONTROL_TABLES.map((t) => t.table), ...NO_APP_ACCESS.control, ...ADMIN_ONLY].sort(),
     );
   });
   it('shared patient DB and BYO patient DB (same schema)', async () => {
@@ -458,6 +462,40 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
       }
     });
   }
+
+  it('a clinic never sees a payment; nobody can change, delete or wrongly reverse one', async () => {
+    const id = randomUUID();
+    await s.control`INSERT INTO clinic_payments (id, clinic_id, amount_paise, paid_on, method)
+      VALUES (${id}, ${w.a.clinicId}, 100, '2026-12-01', 'cash')`;
+    const owner = { userId: w.a.ownerId, clinicId: w.a.clinicId };
+    const boss = { userId: w.superAdminId, clinicId: null };
+    const insert = `INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+      VALUES ($1, 100, '2026-12-01', 'cash', app.current_user_id())`;
+    await asRole(s.controlApp, owner, async (q) => {
+      expect(await q`SELECT id FROM clinic_payments`).toHaveLength(0);
+      expect((await attempt(q, insert, [w.a.clinicId])).code).toBe('42501');
+    });
+    await asRole(s.controlApp, boss, async (q) => {
+      for (const text of [
+        'UPDATE clinic_payments SET amount_paise = 1',
+        'DELETE FROM clinic_payments',
+      ]) {
+        expect((await attempt(q, text)).code).toBe('42501');
+      }
+    });
+    // A reversal matches one payment of the same clinic, in full, once.
+    const reverse = (clinicId: string, paise: number, target: string) =>
+      s.control`INSERT INTO clinic_payments
+        (clinic_id, amount_paise, paid_on, method, note, reverses_id)
+        VALUES (${clinicId}, ${paise}, '2026-12-01', 'cash', 'Test', ${target}) RETURNING id`;
+    await expect(reverse(w.b.clinicId, 100, id)).rejects.toMatchObject({ code: '23514' });
+    await expect(reverse(w.a.clinicId, 99, id)).rejects.toMatchObject({ code: '23514' });
+    const [done] = await reverse(w.a.clinicId, 100, id);
+    await expect(reverse(w.a.clinicId, 100, id)).rejects.toMatchObject({ code: '23505' });
+    await expect(reverse(w.a.clinicId, 100, String(done?.id))).rejects.toMatchObject({
+      code: '23514',
+    });
+  });
 
   it('clinic_app has no privilege on the mirror and sync tables', async () => {
     for (const [owner, app, tables] of [

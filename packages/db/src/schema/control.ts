@@ -246,6 +246,22 @@ export const clinicDealNotes = pgTable('clinic_deal_notes', {
   notes: text('notes').notNull(),
 });
 
+// What each clinic has paid (control 0017, T-073). Rows never change; a wrong one is reversed.
+export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'cash', 'card'] as const;
+
+export const clinicPayments = pgTable('clinic_payments', {
+  id: id(),
+  clinic_id: clinicId(),
+  amount_paise: integer('amount_paise').notNull(),
+  paid_on: date('paid_on', { mode: 'string' }).notNull(),
+  method: text('method', { enum: PAYMENT_METHODS }).notNull(),
+  reference: text('reference'),
+  note: text('note'),
+  reverses_id: uuid('reverses_id'),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+});
+
 export const clinicDockOverrides = pgTable(
   'clinic_dock_overrides',
   {
@@ -478,6 +494,7 @@ export const controlTables = {
   clinic_subscriptions: clinicSubscriptions,
   clinic_deals: clinicDeals,
   clinic_deal_notes: clinicDealNotes,
+  clinic_payments: clinicPayments,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,
   usage_meters: usageMeters,

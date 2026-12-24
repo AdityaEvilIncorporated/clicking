@@ -13,6 +13,10 @@ export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
 
 export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly HistoryGroup[] }> = {
   'plan.created': { label: 'Added a plan', groups: ['prices'] },
+  'plan.updated': { label: 'Changed a template', groups: ['prices'] },
+  'plan.copied': { label: 'Copied a template', groups: ['prices'] },
+  'payment.recorded': { label: 'Recorded a payment', groups: ['prices', 'clinics'] },
+  'payment.reversed': { label: 'Reversed a payment', groups: ['prices', 'clinics'] },
   'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
   'clinic.subscription_updated': {
@@ -32,7 +36,10 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     groups: ['features', 'clinics'],
   },
   'dock_request.created': { label: 'Asked for a feature', groups: ['features', 'clinics'] },
-  'request.approved': { label: 'Approved a request', groups: ['features', 'clinics'] },
+  'request.approved': {
+    label: 'Approved a request',
+    groups: ['prices', 'features', 'clinics'],
+  },
   'request.declined': { label: 'Declined a request', groups: ['features', 'clinics'] },
   'integration.saved': { label: 'Changed a connection', groups: ['connections'] },
   'integration.tested': { label: 'Tested a connection', groups: ['connections'] },

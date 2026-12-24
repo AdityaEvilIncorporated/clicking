@@ -7,6 +7,7 @@ import { catalogSection } from './catalog';
 import { clinicsSection } from './clinics';
 import { historySection } from './history';
 import { overviewSection } from './overview';
+import { paymentsSection } from './payments';
 import { requestsSection } from './requests';
 import { safetySection } from './safety';
 import { systemSection } from './system';
@@ -18,6 +19,7 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   clinicsSection,
   requestsSection,
   catalogSection,
+  paymentsSection,
   systemSection,
   teamSection,
   websiteSection,
