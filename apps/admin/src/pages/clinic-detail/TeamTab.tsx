@@ -4,9 +4,10 @@ import { Heading, Problem } from '../../components/bits';
 import {
   cancelClinicInvite,
   removeClinicStaff,
+  sendClinicInvite,
   type AdminClinicDetail,
-  type ClinicInvite,
 } from '../../lib/admin-api';
+import { mailWords } from '../../lib/invite-mail';
 import { ROLE_WORDS, StaffDialog, type StaffSubject } from './StaffDialog';
 
 export interface TeamTabProps {
@@ -25,18 +26,6 @@ const day = new Intl.DateTimeFormat('en-IN', {
 
 const roleWords = (role: string) => ROLE_WORDS[role as keyof typeof ROLE_WORDS] ?? role;
 
-/**
- * No email goes out when someone is invited: they join by signing in with the invited address. This
- * opens a message to them in the admin's own mail program.
- */
-export function inviteMail(invite: Pick<ClinicInvite, 'email'>, clinic: string): string {
-  const subject = encodeURIComponent(`Join ${clinic} on Soma`);
-  const body = encodeURIComponent(
-    `You are invited to ${clinic} on Soma. Open Soma and sign in with this email address (${invite.email}) to join.`,
-  );
-  return `mailto:${encodeURIComponent(invite.email).replace('%40', '@')}?subject=${subject}&body=${body}`;
-}
-
 export function TeamTab({ detail, onChanged }: TeamTabProps) {
   const { clinic, members, invites } = detail;
   const [subject, setSubject] = useState<StaffSubject | null>(null);
@@ -46,12 +35,13 @@ export function TeamTab({ detail, onChanged }: TeamTabProps) {
   const staff = members.filter((m) => m.active);
   const waiting = invites.filter((i) => i.status !== 'revoked');
 
-  const run = async (work: () => Promise<unknown>, done: string) => {
+  /** `done` is what to say, or works it out from the answer. */
+  const run = async <T,>(work: () => Promise<T>, done: string | ((answer: T) => string)) => {
     setBusy(true);
     setProblem(null);
     try {
-      await work();
-      await onChanged(done);
+      const answer = await work();
+      await onChanged(typeof done === 'string' ? done : done(answer));
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'Not saved. Try again.');
     } finally {
@@ -120,7 +110,7 @@ export function TeamTab({ detail, onChanged }: TeamTabProps) {
       ) : (
         <>
           <p className="text-soma-sm text-soma-muted">
-            No email is sent by itself. The person joins when they sign in with the invited email.
+            The person joins when they sign in with the invited email. The email tells them where.
           </p>
           <Table
             caption="Invitations"
@@ -146,7 +136,9 @@ export function TeamTab({ detail, onChanged }: TeamTabProps) {
                 cell: (i) =>
                   i.status === 'accepted'
                     ? 'Accepted'
-                    : `Not accepted yet, invited ${day.format(new Date(i.created_at))}`,
+                    : i.emailed_at
+                      ? `Not accepted yet, emailed ${day.format(new Date(i.emailed_at))}`
+                      : 'Not accepted yet, email not sent',
               },
               {
                 id: 'actions',
@@ -154,13 +146,18 @@ export function TeamTab({ detail, onChanged }: TeamTabProps) {
                 cell: (i) =>
                   i.status === 'pending' && (
                     <div className="flex flex-wrap gap-x-6">
-                      <a
-                        className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen"
+                      <WordAction
                         aria-label={`Send again to ${i.email}`}
-                        href={inviteMail(i, clinic.name)}
+                        disabled={busy}
+                        onClick={() =>
+                          void run(
+                            () => sendClinicInvite(clinic.id, i.id),
+                            ({ mail }) => mailWords(mail, i.email),
+                          )
+                        }
                       >
                         Send again
-                      </a>
+                      </WordAction>
                       <WordAction
                         aria-label={`Cancel the invitation for ${i.email}`}
                         disabled={busy}

@@ -1,15 +1,18 @@
-import type { EmailOtpPayload, EmailOtpProvider } from '../auth/providers';
+import type { EmailOtpPayload, EmailOtpProvider, PlainEmail } from '../auth/providers';
 
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-/** Thrown when an email OTP API rejects delivery. Fixed message, zero PII (AGENTS A1.3). */
+/** A provider that does not answer must not keep the person's screen waiting. */
+const SEND_TIMEOUT_MS = 10_000;
+
+/** Thrown when an email API rejects delivery. Fixed message, zero PII (AGENTS A1.3). */
 export class EmailDeliveryError extends Error {
   override readonly name = 'EmailDeliveryError';
   constructor(
     readonly provider: string,
     readonly status: number,
   ) {
-    super(`${provider} OTP delivery failed (${status})`);
+    super(`${provider} email delivery failed (${status})`);
   }
 }
 
@@ -22,8 +25,8 @@ export interface ZeptoMailConfig {
 }
 
 /**
- * Zoho ZeptoMail India (`api.zeptomail.in/v1.1/email`) OTP transport.
- * Never logs email addresses or OTP codes.
+ * Zoho ZeptoMail India (`api.zeptomail.in/v1.1/email`): sign-in codes and staff invitations.
+ * Never logs email addresses, codes or the text of an email.
  */
 export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
   readonly name = 'zeptomail';
@@ -41,7 +44,15 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
     return this.cfg.apiKey.trim() !== '' && this.cfg.fromEmail.trim() !== '';
   }
 
-  async sendOtp(payload: EmailOtpPayload): Promise<void> {
+  sendOtp(payload: EmailOtpPayload): Promise<void> {
+    return this.sendPlain({
+      to: payload.email,
+      subject: 'Your Clinic OS sign-in code',
+      text: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+    });
+  }
+
+  async sendPlain(mail: PlainEmail): Promise<void> {
     const authHeader = this.cfg.apiKey.startsWith('Zoho-enczapikey')
       ? this.cfg.apiKey
       : `Zoho-enczapikey ${this.cfg.apiKey}`;
@@ -54,10 +65,11 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
       },
       body: JSON.stringify({
         from: { address: this.cfg.fromEmail, name: this.fromName },
-        to: [{ email_address: { address: payload.email } }],
-        subject: 'Your Clinic OS sign-in code',
-        textbody: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+        to: [{ email_address: { address: mail.to } }],
+        subject: mail.subject,
+        textbody: mail.text,
       }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     await res.body?.cancel();
     if (!res.ok) {
@@ -74,8 +86,8 @@ export interface BrevoConfig {
 }
 
 /**
- * Brevo transactional email OTP transport (`api.brevo.com/v3/smtp/email`).
- * Never logs email addresses or OTP codes.
+ * Brevo transactional email (`api.brevo.com/v3/smtp/email`): sign-in codes and staff invitations.
+ * Never logs email addresses, codes or the text of an email.
  */
 export class BrevoEmailOtpProvider implements EmailOtpProvider {
   readonly name = 'brevo';
@@ -91,7 +103,15 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
     return this.cfg.apiKey.trim() !== '' && this.cfg.fromEmail.trim() !== '';
   }
 
-  async sendOtp(payload: EmailOtpPayload): Promise<void> {
+  sendOtp(payload: EmailOtpPayload): Promise<void> {
+    return this.sendPlain({
+      to: payload.email,
+      subject: 'Your Clinic OS sign-in code',
+      text: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+    });
+  }
+
+  async sendPlain(mail: PlainEmail): Promise<void> {
     const res = await this.doFetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
@@ -101,10 +121,11 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
       },
       body: JSON.stringify({
         sender: { email: this.cfg.fromEmail, name: this.fromName },
-        to: [{ email: payload.email }],
-        subject: 'Your Clinic OS sign-in code',
-        textContent: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+        to: [{ email: mail.to }],
+        subject: mail.subject,
+        textContent: mail.text,
       }),
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
     await res.body?.cancel();
     if (!res.ok) {

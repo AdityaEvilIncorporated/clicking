@@ -13,6 +13,7 @@ import { LetterheadSection } from '../settings/LetterheadSection';
 import { PrivacySection } from '../settings/PrivacySection';
 import { SignInSection } from '../settings/SignInSection';
 import { TeamSection } from '../settings/TeamSection';
+import { YourNameSection } from '../settings/YourNameSection';
 import { SECTIONS, type SettingsTab } from '../settings/types';
 import { useOffline } from '../settings/useOffline';
 import { useSettings } from '../settings/useSettings';
@@ -86,6 +87,8 @@ export function SettingsPage({
         return <DoctorSection settings={settings} />;
       case 'team':
         return <TeamSection settings={settings} notify={setToast} />;
+      case 'you':
+        return <YourNameSection settings={settings} notify={setToast} />;
       case 'consent':
         return <ConsentSection clinicName={form.clinicName} />;
       case 'audit':

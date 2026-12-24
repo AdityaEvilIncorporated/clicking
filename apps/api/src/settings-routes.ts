@@ -25,6 +25,14 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
+import {
+  inviteMailer,
+  markEmailed,
+  sendInviteEmail,
+  startInviteEmail,
+  type InviteEmail,
+  type MailResult,
+} from './invite-email';
 
 export interface SettingsRouteVariables extends AuthRouteVariables {
   storage?: ObjectStorage | null;
@@ -70,6 +78,8 @@ const UpdateSettingsSchema = z.strictObject({
   owner_doctor_profile: DoctorDetailsSchema.optional(),
   doctor_full_name: z.string().trim().min(1).max(120).optional(),
 });
+
+const MyNameSchema = z.strictObject({ full_name: z.string().trim().min(1).max(120) });
 
 const FrontDeskSchema = z.strictObject({ doctors: z.boolean() });
 
@@ -200,6 +210,30 @@ async function runStaffChange(
   }
 }
 
+/** Sends a started email, and records a failure or, for an invitation, that it went out. */
+function deliver(
+  dbs: ReturnType<typeof needDbs>,
+  ctx: ClinicContext,
+  email: InviteEmail,
+  to: { invite_id: string | null; member_user_id: string | null },
+): Promise<MailResult> {
+  return sendInviteEmail(email, {
+    sent: async () => {
+      if (to.invite_id) {
+        const id = to.invite_id;
+        await withClinic(dbs.control.db, ctx, (tx) => markEmailed(tx, id));
+      }
+    },
+    failed: () =>
+      runStaffChange(dbs, ctx, async () => ({
+        action: 'clinic.staff_invite_email_failed',
+        entity_type: to.invite_id ? 'invite' : 'membership',
+        entity_id: to.invite_id ?? to.member_user_id ?? ctx.clinicId,
+        metadata: {},
+      })),
+  });
+}
+
 const DEFAULT_LETTERHEAD: LetterheadConfig = {
   mode: 'blank',
   paper_size: 'A4',
@@ -283,6 +317,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             role: clinicInvites.role,
             status: clinicInvites.status,
             created_at: clinicInvites.created_at,
+            emailed_at: clinicInvites.emailed_at,
           })
           .from(clinicInvites)
           .where(
@@ -461,6 +496,29 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             }
           : null,
       });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Everyone's own name, as colleagues see it. A new account is "New user" until its owner is named.
+  r.put('/api/settings/my-name', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const input = MyNameSchema.parse(await c.req.json().catch(() => ({})));
+      await runStaffChange(needDbs(c), ctx, async (tx) => {
+        await tx
+          .update(users)
+          .set({ full_name: input.full_name, updated_at: sql`now()` })
+          .where(eq(users.id, ctx.userId));
+        return {
+          action: 'clinic.own_name_changed',
+          entity_type: 'membership',
+          entity_id: ctx.userId,
+          metadata: { role: ctx.role },
+        };
+      });
+      return c.json({ ok: true, full_name: input.full_name });
     } catch (err) {
       return handleError(c, err);
     }
@@ -706,8 +764,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const dbs = needDbs(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = InviteStaffSchema.parse(raw);
+      const mailer = await inviteMailer(c, 'clinic');
 
-      const outcome = await withClinic(dbs.control.db, ctx, async (tx) => {
+      const { row: outcome, email } = await withClinic(dbs.control.db, ctx, async (tx) => {
         const profileJson =
           input.doctor_profile === null ? null : JSON.stringify(input.doctor_profile);
         const rows = await tx.execute<{
@@ -725,7 +784,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             )`);
         const row = rows[0];
         if (!row) throw new Error('invite_clinic_member returned no row');
-        return row;
+        return { row, email: await startInviteEmail(tx, mailer, ctx.clinicId, row) };
       });
 
       await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -735,9 +794,10 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           action: 'clinic.staff_invited',
           entity_type: outcome.outcome === 'member' ? 'membership' : 'invite',
           entity_id: outcome.member_user_id ?? outcome.invite_id,
-          metadata: { role: input.role, outcome: outcome.outcome },
+          metadata: { role: input.role, outcome: outcome.outcome, mail: email.state },
         });
       });
+      const mail = await deliver(dbs, ctx, email, outcome);
 
       return c.json(
         {
@@ -745,9 +805,39 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           outcome: outcome.outcome,
           member_user_id: outcome.member_user_id,
           invite_id: outcome.invite_id,
+          mail,
         },
         201,
       );
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/settings/staff/invites/:id/send', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const inviteId = z.uuid().safeParse(c.req.param('id'));
+      if (!inviteId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid invite id');
+      const dbs = needDbs(c);
+      const mailer = await inviteMailer(c, 'clinic');
+      const invite = { invite_id: inviteId.data, member_user_id: null };
+
+      let email: InviteEmail | undefined;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        email = await startInviteEmail(tx, mailer, ctx.clinicId, invite);
+        if (email.state !== 'sending') return null;
+        return {
+          action: 'clinic.staff_invite_emailed',
+          entity_type: 'invite',
+          entity_id: inviteId.data,
+          metadata: { role: email.role },
+        };
+      });
+      if (!email || email.state === 'not_found') {
+        return fail(c, 404, 'NOT_FOUND', 'This invitation is not waiting any more');
+      }
+      return c.json({ ok: true, mail: await deliver(dbs, ctx, email, invite) });
     } catch (err) {
       return handleError(c, err);
     }
