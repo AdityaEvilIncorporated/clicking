@@ -28,10 +28,11 @@ We do not sell personal data, show advertising, or use third-party advertising o
 2. Audio is sent encrypted to our servers. Google Cloud's AI service turns it into text and a draft prescription. **Google may process the recording and that text outside India.** This happens only at a clinic that has agreed to it in writing, and only for a patient who has agreed to it.
 3. The AI only writes down what was said. It is instructed not to suggest a diagnosis, medicine or dose. Anything not said is left blank, and the doctor must complete it.
 4. The doctor checks, edits and approves every prescription. The AI never approves one.
-5. **We delete the audio from our servers as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact. Google may hold a temporary copy for up to [24 hours] and may keep limited logs to detect misuse. [CONFIRM GOOGLE SETTINGS BEFORE USE]
-6. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time Soma is opened on that device.
-7. We do not keep the full transcript. The draft keeps short quotes from the conversation beside each item, so the doctor can check where it came from. These stay with the clinic's record.
-8. We do not use patient audio or records to train AI models, and we do not allow our AI provider to do so.
+5. **We delete our own copy of the audio as soon as the draft is ready or fails, and are designed to do so no later than 5 minutes after the doctor presses Finish.** If the doctor's browser disconnects, we delete it about 5 minutes after the last contact. This covers our copy only.
+6. **Google's copy is separate.** Google's automatic checks may flag a recording or the text made from it. **If that happens, Google's authorised staff may review it, and Google may keep it for up to 90 days**, possibly outside India. We may not be able to have that copy deleted sooner. Google may also hold a temporary copy in memory for up to [24 hours]. [CONFIRM GOOGLE SETTINGS BEFORE USE]
+7. While recording, the doctor's browser keeps an encrypted copy so that a weak connection does not lose the visit. It is cleared after upload. If the browser is closed during a failed upload, that copy is cleared the next time Soma is opened on that device.
+8. We do not keep the full transcript. The draft keeps short quotes from the conversation beside each item, so the doctor can check where it came from. These stay with the clinic's record.
+9. We do not use patient audio or records to train AI models, and we do not allow our AI provider to do so.
 
 ## 4. Where data is kept
 
@@ -53,7 +54,8 @@ A shared prescription is opened by a private link and a 4-digit PIN. Links expir
 
 | Data | Period |
 |---|---|
-| Consultation audio | Up to 5 minutes, as described in section 3 |
+| Consultation audio, our copy | Up to 5 minutes, as described in section 3 |
+| Consultation audio or its text, if Google's checks flag it | Up to 90 days, held by Google |
 | Patient records and prescriptions | As the clinic decides and medical record rules require |
 | Consent records and activity logs | At least 1 year, and longer where the clinic's record duties require it |
 | Encrypted backups | [30] days |

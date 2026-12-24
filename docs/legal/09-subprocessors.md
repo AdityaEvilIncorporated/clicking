@@ -5,7 +5,7 @@
 | Provider | What it does | Patient data | Location |
 |---|---|---|---|
 | Google Cloud: hosting | Databases, files and backups (planned, not set up) | Yes, once set up | Mumbai |
-| Google Cloud: Gemini AI | Turns recordings and dictation into a draft. Off by default, for approved clinics only | Yes, voice and the text made from it | **May be outside India** |
+| Google Cloud: Gemini AI | Turns recordings and dictation into a draft. Off by default, for approved clinics only | Yes, voice and the text made from it. If its automatic checks flag a recording, its authorised staff may review it and Google may keep it for up to 90 days | **May be outside India** |
 | Supabase (current setup, may be replaced) | Databases | None yet | Mumbai |
 | Cloudflare | Website, app traffic, live screen updates | Passes through | Global network, not limited to India |
 | Upstash (if used) | Rate limits, live updates | Identifiers only | Mumbai |

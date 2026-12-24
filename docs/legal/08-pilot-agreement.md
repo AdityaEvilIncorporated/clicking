@@ -42,10 +42,11 @@ The first pilot uses typed records only. Recording, dictation, automatic WhatsAp
 - [ ] A lawyer has checked the consent wording and the processing outside India
 
 - [ ] Clinic has ticked the box for AI processing outside India
-- [ ] Google data settings checked: paid service, no training, caching and misuse logs confirmed
+- [ ] Google data settings checked: paid service, no training, and caching switched off
+- [ ] Clinic has been told that Google's staff may review a flagged recording, and that Google may keep it for up to 90 days. Clinic initials: ______
 - [ ] A recording is refused when the patient's consent is missing, tested on the live system
 - [ ] AI tested and passed the accuracy gate (no invented doses, at least 92% drug accuracy score)
-- [ ] Audio deletion checked on the live system
+- [ ] Deletion of Soma's own copy of the audio checked on the live system
 - [ ] Consent notice shown in the patient's language, boxes start empty
 
 Signed for the Clinic: ____________ Date: ____________

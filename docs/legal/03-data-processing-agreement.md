@@ -32,22 +32,22 @@ The Clinic decides why and how patient data is used. AnAtom holds it for the Cli
 
 ## 5. Audio and AI
 
-1. AnAtom deletes consultation audio when the draft is ready or fails, with a design limit of 5 minutes after Finish, or about 5 minutes after the browser's last contact.
-2. Audio is not included in backups. Each deletion is logged without patient details.
+1. AnAtom deletes its own copy of consultation audio when the draft is ready or fails, with a design limit of 5 minutes after Finish, or about 5 minutes after the browser's last contact. This does not cover a copy held by Google, which clause 6 describes.
+2. Audio is not included in Soma's backups. Each deletion is logged without patient details.
 3. The AI extracts what was said. Unspoken values stay blank and block approval.
 4. If deletion misses the limit, AnAtom will delete the audio as soon as it finds it and tell the Clinic.
 
 ## 6. Location
 
 1. Patient databases, files and backups holding real patient data are kept in India. Network traffic may pass through servers outside India on its way.
-2. **Exception for AI voice features.** If the Clinic ticks the box below, Google Cloud may process recordings, dictation and the text made from them outside India, only to produce the draft prescription. The box is empty by default, and the features stay off until it is ticked.
-3. The exception applies only to a patient whose stored consent mentions processing outside India. AnAtom will use a paid Google Cloud service, never a free or trial AI service that may use the data for training.
-4. Google may hold a temporary copy for up to [24 hours] and may keep limited logs to detect misuse. [CONFIRM GOOGLE SETTINGS BEFORE USE]
+2. **Exception for AI voice features.** If the Clinic ticks the box below, Google Cloud may process recordings, dictation and the text made from them outside India, only to produce the draft prescription and for the checks in point 4. The box is empty by default, and the features stay off until it is ticked.
+3. The exception applies only to a patient whose stored consent mentions processing outside India and the review and keeping of flagged recordings described below. AnAtom will use a paid Google Cloud service, never a free or trial AI service that may use the data for training.
+4. Google's automatic checks may flag a recording or the text made from it. **If that happens, Google's authorised staff may review it, and Google may keep it for up to 90 days**, possibly outside India. See Google's [abuse monitoring page](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/learn/abuse-monitoring). AnAtom may not be able to have that copy deleted sooner, including under clause 10. AnAtom tells the Clinic if Google contacts it about a flagged recording. Google may also hold a temporary copy in memory for up to [24 hours]. [CONFIRM GOOGLE SETTINGS BEFORE USE]
 5. The Clinic may withdraw this at any time. AnAtom will then switch the features off. Processing already done cannot be undone.
 6. AnAtom will stop these transfers if the government restricts them or sets a condition it cannot meet.
 7. AnAtom will not otherwise move patient data outside India without the Clinic's written agreement.
 
-☐ The Clinic allows AI processing outside India as described in this clause. Initials: ______ Date: ______
+☐ The Clinic allows AI processing outside India as described in this clause, including review by Google's staff of flagged recordings and their keeping for up to 90 days. Initials: ______ Date: ______
 
 ## 7. Security
 
