@@ -1,20 +1,12 @@
-import {
-  AlertCircle,
-  Calendar,
-  ClipboardList,
-  LogOut,
-  Settings,
-  ShieldCheck,
-  Stethoscope,
-  Users,
-} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
-  ClinicalToast,
-  EmptyQueueState,
-  OfflineHairlineBar,
-  QueueSkeleton,
-  cn,
+  Field,
+  FilledButton,
+  Frame,
+  MessageLine,
+  OfflineMessage,
+  SkeletonRows,
+  WordAction,
 } from '@clinic-os/ui';
 import { authClient, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
 
@@ -23,6 +15,14 @@ export interface ReceptionPageProps {
   /** Optional preloaded state for isolated tests. */
   initialState?: ClinicBootstrapDto;
 }
+
+const MENU = [
+  { id: 'reception', label: 'Front desk', href: '/reception' },
+  { id: 'consult', label: 'Consultation', href: '/consult' },
+  { id: 'patients', label: 'Patients', href: '/patients' },
+  { id: 'appointments', label: 'Appointments', href: '/appointments' },
+  { id: 'settings', label: 'Settings', href: '/settings' },
+];
 
 export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) {
   const [data, setData] = useState<ClinicBootstrapDto | null>(initialState ?? null);
@@ -37,6 +37,7 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
   const [totpCode, setTotpCode] = useState('');
   const [twoFaBusy, setTwoFaBusy] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const waiting = data?.queueCount ?? 0;
 
   const navigate = (path: string) => {
     if (onNavigate) {
@@ -119,189 +120,102 @@ export function ReceptionPage({ onNavigate, initialState }: ReceptionPageProps) 
   };
 
   return (
-    <div className="min-h-screen bg-light-background text-light-on-background font-body flex flex-col">
-      <OfflineHairlineBar offline={isOffline} />
+    <Frame
+      items={MENU}
+      current="reception"
+      menuLabel="Primary clinic navigation"
+      {...(data?.clinic?.name ? { clinicName: data.clinic.name } : {})}
+      onNavigate={navigate}
+    >
+      <OfflineMessage offline={isOffline} />
+      {toastMsg && <MessageLine lead={toastMsg} />}
+      {errorMsg && (
+        <MessageLine tone="danger" lead="That did not work.">
+          {errorMsg} <WordAction onClick={() => void loadBootstrap()}>Retry</WordAction>
+        </MessageLine>
+      )}
 
-      {/* Whisper-quiet 48px Top Bar */}
-      <header className="h-[48px] bg-light-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between">
-        <div className="flex items-center gap-gutter-md">
-          <div className="w-6 h-6 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-sm">
-            C
+      <main className="flex w-full max-w-3xl flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-6">
+          <div>
+            <h1 className="font-soma-head text-soma-title">Front desk</h1>
+            <p className="text-soma-muted">
+              {[data?.clinic?.city, data?.role ? `Signed in as ${data.role}` : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
           </div>
-          <span className="font-title text-title-md text-light-on-surface">
-            {data?.clinic?.name ?? 'Clinic OS'}
-          </span>
-          {data?.role && (
-            <span className="font-body text-body-sm text-light-on-surface-variant capitalize">
-              · {data.role}
-            </span>
-          )}
+          <div className="flex gap-6">
+            <WordAction aria-expanded={show2faPanel} onClick={() => setShow2faPanel((v) => !v)}>
+              2FA Security
+            </WordAction>
+            <WordAction
+              onClick={() => {
+                void authClient.signOut().finally(() => navigate('/login'));
+              }}
+            >
+              Sign out
+            </WordAction>
+          </div>
         </div>
 
-        <div className="flex items-center gap-gutter-sm">
-          <button
-            type="button"
-            onClick={() => setShow2faPanel((v) => !v)}
-            className="px-gutter-sm py-1 rounded-md border border-light-outline-variant hover:bg-light-surface-container font-label text-label-sm text-light-on-surface-variant inline-flex items-center gap-1.5"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-clinical-teal" aria-hidden="true" />
-            2FA Security
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              void authClient.signOut().finally(() => navigate('/login'));
-            }}
-            className="px-gutter-sm py-1 rounded-md hover:bg-light-surface-container font-label text-label-sm text-light-on-surface-variant inline-flex items-center gap-1"
-          >
-            <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <div className="flex-1 flex">
-        {/* Thin 56px left icon rail (FRONTEND-DESIGN-SPEC A2/A3) */}
-        <aside
-          aria-label="Primary clinic navigation"
-          className="w-[56px] bg-light-surface border-r border-light-outline-variant py-gutter-md flex flex-col items-center gap-gutter-sm"
-        >
-          {(
-            [
-              ['Front Desk', ClipboardList, '/reception', true],
-              ['Consult', Stethoscope, '/consult', false],
-              ['Patients', Users, '/patients', false],
-              ['Appointments', Calendar, '/appointments', false],
-              ['Settings', Settings, '/settings', false],
-            ] as const
-          ).map(([label, Icon, path, active]) => (
-            <button
-              key={label}
-              type="button"
-              title={label}
-              aria-label={label}
-              onClick={() => navigate(path)}
-              className={cn(
-                'w-10 h-10 rounded-lg flex items-center justify-center transition-colors duration-state-change',
-                active
-                  ? 'bg-light-primary-container text-light-on-primary-container'
-                  : 'text-light-on-surface-variant hover:bg-light-surface-container',
-              )}
-            >
-              <Icon className="w-4 h-4" aria-hidden="true" />
-            </button>
-          ))}
-        </aside>
-
-        {/* Main Front Desk Surface */}
-        <main className="flex-1 p-gutter-xl max-w-5xl mx-auto w-full flex flex-col gap-gutter-lg">
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">Front Desk</h1>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {data?.clinic?.city ? `${data.clinic.city} · ` : ''}
-                Ready for walk-ins and token check-in
-              </p>
-            </div>
-          </div>
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="rounded-lg bg-safety-red-bg text-on-safety-red-bg border border-safety-red/20 px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-md text-body-sm"
-            >
-              <div className="flex items-center gap-gutter-sm">
-                <AlertCircle className="w-4 h-4 shrink-0 text-safety-red" aria-hidden="true" />
-                <span>{errorMsg}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => void loadBootstrap()}
-                className="font-label text-label-sm underline shrink-0"
+        {show2faPanel && (
+          <section className="soma-in flex flex-col gap-3 bg-soma-wash p-5">
+            <h2 className="text-soma-h2">Owner and admin sign-in code (2FA)</h2>
+            <p className="text-soma-muted">
+              Protect clinic settings and administrative actions with an authenticator app.
+            </p>
+            {!totpUri && (
+              <FilledButton
+                busy={twoFaBusy}
+                busyLabel="Preparing"
+                onClick={() => void handleEnableTotp()}
+                className="self-start"
               >
-                Retry
-              </button>
-            </div>
-          )}
+                Set up TOTP 2FA
+              </FilledButton>
+            )}
 
-          {show2faPanel && (
-            <section className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md shadow-card anim-surface-enter">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="font-title text-title-md text-light-on-surface">
-                    Owner & Admin TOTP 2FA
-                  </h2>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Protect clinic settings and administrative actions with an authenticator app.
+            {totpUri && (
+              <>
+                <p>Add this setup URI to your authenticator app, then enter the 6-digit code:</p>
+                <code className="break-all">{totpUri}</code>
+                {backupCodes.length > 0 && (
+                  <p className="text-soma-muted">
+                    Backup codes: {backupCodes.slice(0, 4).join(' · ')}
                   </p>
-                </div>
-                {!totpUri && (
-                  <button
-                    type="button"
-                    disabled={twoFaBusy}
-                    onClick={() => void handleEnableTotp()}
-                    className="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary font-label text-label-sm"
-                  >
-                    {twoFaBusy ? 'Preparing…' : 'Set up TOTP 2FA'}
-                  </button>
                 )}
-              </div>
-
-              {totpUri && (
-                <div className="border-t border-light-outline-variant pt-gutter-md flex flex-col gap-gutter-md">
-                  <p className="font-body text-body-sm text-light-on-surface">
-                    Add this setup URI to your authenticator app, then enter the 6-digit code:
-                  </p>
-                  <code className="p-gutter-sm rounded bg-light-surface-container font-mono text-mono-sm break-all">
-                    {totpUri}
-                  </code>
-                  {backupCodes.length > 0 && (
-                    <p className="font-mono text-mono-sm text-light-on-surface-variant">
-                      Backup codes: {backupCodes.slice(0, 4).join(' · ')}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-gutter-sm">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={totpCode}
-                      onChange={(e) => setTotpCode(e.target.value)}
-                      placeholder="123456"
-                      className="min-h-[40px] w-36 px-gutter-md rounded-lg border border-light-outline-variant font-mono text-mono-sm tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      disabled={twoFaBusy}
-                      onClick={() => void handleVerifyTotp()}
-                      className="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary font-label text-label-sm"
-                    >
-                      Verify TOTP
-                    </button>
-                  </div>
+                <div className="flex flex-wrap items-end gap-6">
+                  <Field
+                    label="6-digit code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value)}
+                    className="w-36"
+                  />
+                  <FilledButton busy={twoFaBusy} onClick={() => void handleVerifyTotp()}>
+                    Verify TOTP
+                  </FilledButton>
                 </div>
-              )}
-            </section>
-          )}
+              </>
+            )}
+          </section>
+        )}
 
-          {loading ? (
-            <QueueSkeleton rows={3} />
-          ) : (
-            <EmptyQueueState
-              title="No patients waiting"
-              shortcutKey="N"
-              guidancePrefix="Press"
-              guidanceSuffix="to check in a walk-in patient."
-            />
-          )}
-        </main>
-      </div>
-
-      <ClinicalToast
-        visible={Boolean(toastMsg)}
-        message={toastMsg ?? ''}
-        onDismiss={() => setToastMsg(null)}
-      />
-    </div>
+        {loading ? (
+          <SkeletonRows rows={3} label="Loading the front desk" />
+        ) : (
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-soma-lg">
+              {waiting === 0 ? 'No patients waiting' : `${waiting} in the queue`}
+            </p>
+            <FilledButton onClick={() => navigate('/reception-queue')}>
+              Open the front desk
+            </FilledButton>
+          </div>
+        )}
+      </main>
+    </Frame>
   );
 }

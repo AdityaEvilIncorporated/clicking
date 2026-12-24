@@ -90,7 +90,7 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
         });
       }
       if (path === '/patients/search') {
-        const q = url.searchParams.get('q') ?? '';
+        const { q } = route.request().postDataJSON() as { q: string };
         const patients = q.includes('98201')
           ? [
               {
@@ -266,13 +266,13 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
     // 1. Walk-in check-in on reception-queue with UPI fee ₹500.
     await page.goto('/reception-queue?docks=reception-queue,fee-tally');
     await expect(page.locator('[data-dock-page="reception-queue"]')).toBeVisible();
-    await page.getByLabel('Phone or Name').fill('9820144120');
-    await page.getByRole('button', { name: 'Test 62M' }).click();
-    await page.getByRole('button', { name: 'UPI' }).click();
+    await page.getByLabel('Phone or name').fill('9820144120');
+    await page.getByRole('radio', { name: 'Test, 62M' }).click();
+    await page.getByRole('radio', { name: 'UPI' }).click();
     const checkInDone = page.waitForResponse(
       (r) => r.url().includes('/api/d/reception-queue/check-in') && r.status() === 201,
     );
-    await page.getByRole('button', { name: /Issue Token/i }).click();
+    await page.getByRole('button', { name: 'Give token' }).click();
     await checkInDone;
 
     // 2. Navigate to /fee-tally day close and verify UPI ₹500 + Unpaid ₹500.

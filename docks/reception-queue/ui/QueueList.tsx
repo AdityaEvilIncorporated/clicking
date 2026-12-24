@@ -1,0 +1,198 @@
+import { DockSlot } from '@clinic-os/dock-sdk/react';
+import { useCallback, useState } from 'react';
+import { FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
+import { feeLabel } from './payment';
+import {
+  formatAgeSex,
+  formatToken,
+  formatWaitMinutes,
+  type DoctorOptionDto,
+  type QueueItemDto,
+} from './types';
+
+export interface QueueListProps {
+  doctors: DoctorOptionDto[];
+  /** 'all' or a doctor id. */
+  doctorFilter: string;
+  inCabin: QueueItemDto[];
+  waiting: QueueItemDto[];
+  tokenPrefix: string;
+  onCallNext: (item: QueueItemDto) => Promise<void>;
+  onSkip: (item: QueueItemDto) => Promise<void>;
+  onCancel: (item: QueueItemDto) => Promise<void>;
+  onReorder: (orderedIds: string[]) => Promise<void>;
+}
+
+const personLine = (item: QueueItemDto) => {
+  const age = formatAgeSex(item.patient_age_years, item.patient_sex);
+  return age ? `${item.patient_name}, ${age}` : item.patient_name;
+};
+
+function detailLine(item: QueueItemDto): string {
+  const parts = [`Waiting ${formatWaitMinutes(item.created_at)} min`];
+  if (Object.keys(item.vitals ?? {}).length > 0) parts.push('Vitals taken');
+  if (!item.consent_ambient) parts.push('Audio consent off');
+  return parts.join(' · ');
+}
+
+export function QueueList({
+  doctors,
+  doctorFilter,
+  inCabin,
+  waiting,
+  tokenPrefix,
+  onCallNext,
+  onSkip,
+  onCancel,
+  onReorder,
+}: QueueListProps) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [calling, setCalling] = useState(false);
+
+  const mine = useCallback(
+    (x: QueueItemDto) => doctorFilter === 'all' || x.doctor_id === doctorFilter,
+    [doctorFilter],
+  );
+  const shownInCabin = inCabin.filter(mine);
+  const shownWaiting = waiting.filter(mine);
+  const next = shownWaiting[0];
+
+  const callNext = async (item: QueueItemDto) => {
+    setCalling(true);
+    try {
+      await onCallNext(item);
+    } finally {
+      setCalling(false);
+    }
+  };
+
+  const move = async (fromId: string, toId: string) => {
+    if (fromId === toId) return;
+    const ids = waiting.map((x) => x.encounter_id);
+    const to = ids.indexOf(toId);
+    const from = ids.indexOf(fromId);
+    if (from < 0 || to < 0) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, fromId);
+    await onReorder(ids);
+  };
+
+  const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'Duty Doctor';
+
+  const renderRow = (item: QueueItemDto) => {
+    const id = item.encounter_id;
+    const index = shownWaiting.indexOf(item);
+    const above = shownWaiting[index - 1];
+    const below = shownWaiting[index + 1];
+    const fee = feeLabel(item);
+    const open = openId === id;
+    return (
+      <div
+        data-encounter-id={id}
+        draggable
+        onDragStart={() => setDraggedId(id)}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={() => {
+          if (draggedId) void move(draggedId, id);
+          setDraggedId(null);
+        }}
+        className="min-w-0 flex-1 py-2"
+      >
+        <div className="flex flex-wrap items-center gap-x-4">
+          <strong className="w-14 shrink-0 font-soma-head text-[22px] leading-7">
+            {formatToken(item.token_number, tokenPrefix)}
+          </strong>
+          <div className="min-w-0 flex-1 basis-40">
+            <p className="break-words text-soma-lg font-semibold">
+              {personLine(item)} <DockSlot name="queue.card.badge" />
+            </p>
+            <p className="text-soma-sm text-soma-muted">{detailLine(item)}</p>
+          </div>
+          <span className={cn('w-28', fee.due && 'font-semibold text-soma-amber')}>{fee.text}</span>
+          <WordAction
+            aria-expanded={open}
+            aria-label={`${open ? 'Close' : 'More'}: ${item.patient_name}`}
+            onClick={() => setOpenId(open ? null : id)}
+            className="ml-auto"
+          >
+            {open ? 'Close' : 'More'}
+          </WordAction>
+        </div>
+        {open && (
+          <div className="flex flex-wrap gap-x-6 pl-[72px]">
+            <WordAction onClick={() => void callNext(item)}>Call now</WordAction>
+            <WordAction
+              disabled={!above}
+              onClick={() => above && void move(id, above.encounter_id)}
+            >
+              Move up
+            </WordAction>
+            <WordAction
+              disabled={!below}
+              onClick={() => below && void move(id, below.encounter_id)}
+            >
+              Move down
+            </WordAction>
+            <WordAction onClick={() => void onSkip(item)}>Skip</WordAction>
+            <WordAction
+              onClick={() => void onCancel(item)}
+              className="text-soma-red hover:text-soma-red"
+            >
+              Cancel token
+            </WordAction>
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {(shownInCabin.length > 0 || next) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-soma-band px-4 py-3">
+          <div className="mr-auto flex min-w-0 flex-col gap-1">
+            {shownInCabin.map((item) => (
+              <div
+                key={item.encounter_id}
+                data-testid="in-cabin-card"
+                className="soma-in flex items-center gap-4"
+              >
+                <span className="font-soma-head text-[44px] font-bold leading-none text-soma-pen">
+                  {formatToken(item.token_number, tokenPrefix)}
+                </span>
+                <div className="min-w-0">
+                  <p className="break-words text-soma-h2">{personLine(item)}</p>
+                  <p>With {doctorName(item.doctor_id)} now</p>
+                </div>
+              </div>
+            ))}
+            {shownInCabin.length === 0 && <p className="text-soma-lg">Nobody is in the cabin.</p>}
+          </div>
+          {next && (
+            <FilledButton busy={calling} busyLabel="Calling" onClick={() => void callNext(next)}>
+              Call next
+            </FilledButton>
+          )}
+        </div>
+      )}
+
+      {shownWaiting.length === 0 ? (
+        <p className="px-4 py-3 text-soma-lg text-soma-muted">
+          {shownInCabin.length === 0
+            ? 'No patients waiting. Press N to check in a walk-in patient.'
+            : 'No waiting tokens right now.'}
+        </p>
+      ) : (
+        <div data-testid="waiting-queue-list">
+          <LongList
+            label="Waiting patients"
+            items={shownWaiting}
+            itemKey={(item) => item.encounter_id}
+            renderItem={renderRow}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

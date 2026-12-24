@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Field, FilledButton, PAGE_ROWS, WordAction, useShowMore } from '@clinic-os/ui';
 import {
   confirmSubmission,
   dismissSubmission,
@@ -34,106 +35,121 @@ export function SubmissionList({
   loadFailed,
   onChanged,
 }: SubmissionListProps) {
-  const [openId, setOpenId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const waiting = submissions.filter((s) => s.status === 'unverified');
   const handled = submissions.filter((s) => s.status !== 'unverified');
 
   return (
-    <section className="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md print:hidden">
-      <div className="flex items-center justify-between">
-        <h2 className="font-title text-title-md text-light-on-surface">Waiting to be confirmed</h2>
-        <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-          {waiting.length}
-        </span>
-      </div>
+    <section className="min-w-0 flex-1 p-5 print:hidden">
+      <h2 className="text-soma-h2">
+        Waiting to be confirmed <span className="tabular-nums">({waiting.length})</span>
+      </h2>
 
       {notice && (
-        <p role="status" className="font-body text-body-sm text-light-on-surface">
+        <p role="status" className="py-2 font-semibold">
           {notice}
         </p>
       )}
       {loadFailed && (
-        <p role="alert" className="font-body text-body-sm text-on-safety-red-bg">
+        <p role="alert" className="py-2 text-soma-red">
           Could not load check-ins. Trying again shortly.
         </p>
       )}
 
       {loading ? (
-        <p className="font-body text-body-sm text-light-on-surface-variant">Loading check-ins…</p>
+        <p className="py-2 text-soma-muted">Loading check-ins…</p>
       ) : waiting.length === 0 ? (
         !loadFailed && (
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            No one is waiting. New QR check-ins appear here.
-          </p>
+          <p className="py-2 text-soma-muted">No one is waiting. New QR check-ins appear here.</p>
         )
       ) : (
-        <ul className="divide-y divide-light-outline-variant">
-          {waiting.map((item) => (
-            <li key={item.id} className="py-gutter-md flex flex-col gap-gutter-md">
-              <div className="flex items-center gap-gutter-md">
-                <span className="font-mono text-mono-sm font-semibold text-light-primary tabular-nums">
-                  {item.checkinNumber}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <div className="font-body text-body-md text-light-on-surface truncate">
-                    {item.fullName}
-                  </div>
-                  <div className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                    {describePerson(item)}
-                    {item.symptomChip ? ` · ${item.symptomChip}` : ''}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-expanded={openId === item.id}
-                  onClick={() => setOpenId(openId === item.id ? null : item.id)}
-                  className="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm"
-                >
-                  {openId === item.id ? 'Close' : 'Confirm'}
-                </button>
-              </div>
-              {openId === item.id && (
-                <SubmissionReview
-                  item={item}
-                  onDone={async (message) => {
-                    setOpenId(null);
-                    setNotice(message);
-                    await onChanged();
-                  }}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
+        <UnverifiedRows
+          items={waiting}
+          onDone={async (message) => {
+            setNotice(message);
+            await onChanged();
+          }}
+        />
       )}
 
-      {handled.length > 0 && (
-        <>
-          <h2 className="font-title text-title-md text-light-on-surface pt-gutter-md border-t border-light-outline-variant">
-            Done today
-          </h2>
-          <ul className="flex flex-col gap-gutter-sm font-body text-body-sm text-light-on-surface-variant">
-            {handled.map((item) => (
-              <li key={item.id} className="flex items-center gap-gutter-md">
-                <span className="font-mono text-mono-sm tabular-nums">{item.checkinNumber}</span>
-                <span className="flex-1 min-w-0 truncate text-light-on-surface">
-                  {item.patientName ?? item.fullName}
-                </span>
-                <span className="tabular-nums">
-                  {item.status === 'dismissed'
-                    ? 'Removed'
-                    : item.queueToken
-                      ? `Token ${item.queueToken}`
-                      : 'Confirmed'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      {handled.length > 0 && <HandledRows items={handled} />}
     </section>
+  );
+}
+
+/** The check-ins nobody has confirmed, each opening into the choice of who it is. */
+export function UnverifiedRows({
+  items,
+  onDone,
+}: {
+  items: QrSubmissionItem[];
+  onDone: (message: string) => Promise<void>;
+}) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const { shown, hasMore, showMore } = useShowMore(items);
+  return (
+    <>
+      <ul aria-label="QR check-ins to confirm">
+        {shown.map((item) => (
+          <li key={item.id} className="border-b border-soma-row px-3 py-2">
+            <div className="flex flex-wrap items-center gap-x-4">
+              <strong className="w-14 shrink-0 font-soma-head text-soma-h2 tabular-nums">
+                {item.checkinNumber}
+              </strong>
+              <div className="min-w-0 flex-1 basis-40">
+                <p className="break-words text-soma-lg font-semibold">{item.fullName}</p>
+                <p className="text-soma-sm text-soma-muted tabular-nums">
+                  {describePerson(item)}
+                  {item.symptomChip ? ` · ${item.symptomChip}` : ''}
+                </p>
+              </div>
+              <WordAction
+                aria-expanded={openId === item.id}
+                onClick={() => setOpenId(openId === item.id ? null : item.id)}
+              >
+                {openId === item.id ? 'Close' : 'Confirm'}
+              </WordAction>
+            </div>
+            {openId === item.id && (
+              <SubmissionReview
+                item={item}
+                onDone={async (message) => {
+                  setOpenId(null);
+                  await onDone(message);
+                }}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+      {hasMore && <WordAction onClick={showMore}>Show {PAGE_ROWS} more</WordAction>}
+    </>
+  );
+}
+
+function HandledRows({ items }: { items: QrSubmissionItem[] }) {
+  const { shown, hasMore, showMore } = useShowMore(items);
+  return (
+    <>
+      <h2 className="pt-6 text-soma-h2">Done today</h2>
+      <ul>
+        {shown.map((item) => (
+          <li key={item.id} className="flex items-center gap-4 border-b border-soma-row px-3 py-2">
+            <span className="w-14 shrink-0 tabular-nums">{item.checkinNumber}</span>
+            <span className="min-w-0 flex-1 truncate">{item.patientName ?? item.fullName}</span>
+            <span className="text-soma-muted tabular-nums">
+              {item.status === 'dismissed'
+                ? 'Removed'
+                : item.queueToken
+                  ? `Token ${item.queueToken}`
+                  : 'Confirmed'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hasMore && <WordAction onClick={showMore}>Show {PAGE_ROWS} more</WordAction>}
+    </>
   );
 }
 
@@ -194,67 +210,69 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
     await onDone(message);
   }
 
-  const radioClass =
-    'flex items-center gap-gutter-sm min-h-[44px] px-gutter-md rounded border border-light-outline-variant cursor-pointer font-body text-body-sm text-light-on-surface';
+  const choiceClass = 'flex min-h-[44px] cursor-pointer items-center gap-2.5 md:min-h-[40px]';
+  const boxClass = 'size-[19px] shrink-0 accent-soma-pen';
 
   return (
-    <div className="flex flex-col gap-gutter-md rounded-lg bg-light-surface-container p-gutter-md">
-      <fieldset className="flex flex-col gap-gutter-xs">
-        <legend className="font-label text-label-sm text-light-on-surface-variant pb-gutter-xs">
+    <div className="my-2 flex flex-col gap-3 bg-soma-wash p-4">
+      <fieldset>
+        <legend className="text-soma-sm text-soma-muted">
           Who is this? Ask for their name before you choose.
         </legend>
         {candidates.map((p) => (
-          <label key={p.id} className={`${radioClass} bg-light-surface`}>
+          <label key={p.id} className={choiceClass}>
             <input
               type="radio"
               name={`patient-${item.id}`}
               checked={choice === p.id}
               onChange={() => setChoice(p.id)}
+              className={boxClass}
             />
-            <span className="flex-1 min-w-0 truncate">{p.fullName}</span>
-            <span className="text-light-on-surface-variant tabular-nums">{describePerson(p)}</span>
+            <span className="min-w-0 flex-1 break-words">{p.fullName}</span>
+            <span className="text-soma-muted tabular-nums">{describePerson(p)}</span>
           </label>
         ))}
-        <label className={`${radioClass} bg-light-surface`}>
+        <label className={choiceClass}>
           <input
             type="radio"
             name={`patient-${item.id}`}
             checked={choice === null}
             onChange={() => setChoice(null)}
+            className={boxClass}
           />
           <span>New patient: {item.fullName}</span>
         </label>
       </fieldset>
-      <input
+      <Field
+        label="Find another patient by name"
         type="search"
-        aria-label="Find another patient by name"
-        placeholder="Find another patient by name"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="min-h-[40px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-sm"
       />
 
       {(item.requestedWhatsapp || item.requestedAmbient) && (
-        <fieldset className="flex flex-col gap-gutter-xs font-body text-body-sm text-light-on-surface">
-          <legend className="font-label text-label-sm text-light-on-surface-variant pb-gutter-xs">
+        <fieldset>
+          <legend className="text-soma-sm text-soma-muted">
             Ticked on the phone. Tick again once the patient confirms.
           </legend>
           {item.requestedWhatsapp && (
-            <label className="flex items-center gap-gutter-sm">
+            <label className={choiceClass}>
               <input
                 type="checkbox"
                 checked={whatsapp}
                 onChange={(e) => setWhatsapp(e.target.checked)}
+                className={boxClass}
               />
               Prescription on WhatsApp
             </label>
           )}
           {item.requestedAmbient && (
-            <label className="flex items-center gap-gutter-sm">
+            <label className={choiceClass}>
               <input
                 type="checkbox"
                 checked={ambient}
                 onChange={(e) => setAmbient(e.target.checked)}
+                className={boxClass}
               />
               Voice-assisted notes
             </label>
@@ -263,14 +281,13 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
       )}
 
       {error && (
-        <p role="alert" className="font-body text-body-sm text-on-safety-red-bg">
+        <p role="alert" className="font-semibold text-soma-red">
           {error}
         </p>
       )}
 
-      <div className="flex items-center gap-gutter-sm">
-        <button
-          type="button"
+      <div className="flex flex-wrap items-center gap-6">
+        <FilledButton
           disabled={busy || choice === undefined}
           onClick={() => {
             if (choice === undefined) return;
@@ -283,12 +300,10 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
               return `${item.checkinNumber} is now token ${token}. Tell the patient their new number.`;
             });
           }}
-          className="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover disabled:opacity-50 font-label text-label-sm"
         >
           Add to queue
-        </button>
-        <button
-          type="button"
+        </FilledButton>
+        <WordAction
           disabled={busy}
           onClick={() =>
             void run(async () => {
@@ -296,10 +311,9 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
               return `${item.checkinNumber} removed.`;
             })
           }
-          className="min-h-[40px] px-gutter-md rounded font-label text-label-sm text-light-on-surface-variant hover:underline"
         >
           Remove
-        </button>
+        </WordAction>
       </div>
     </div>
   );

@@ -1,10 +1,10 @@
-import { QueueSkeleton } from '@clinic-os/ui';
+import { SkeletonRows } from '@clinic-os/ui';
 
 // Zero-CLS placeholder while the page chunk loads.
 export function Skeleton() {
   return (
-    <div className="p-gutter-lg max-w-6xl mx-auto">
-      <QueueSkeleton rows={4} />
+    <div className="p-5">
+      <SkeletonRows rows={4} label="Loading the front desk" />
     </div>
   );
 }

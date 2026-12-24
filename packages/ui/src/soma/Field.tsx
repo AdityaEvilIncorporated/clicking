@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type SelectHTMLAttributes } from 'react';
+import { useId, type ComponentPropsWithRef, type SelectHTMLAttributes } from 'react';
 import { cn } from '../utils/cn';
 import { controlHeight } from './shared';
 
@@ -19,7 +19,7 @@ function Problem({ id, error }: { id: string; error: string | undefined }) {
   ) : null;
 }
 
-export type FieldProps = FieldShell & InputHTMLAttributes<HTMLInputElement>;
+export type FieldProps = FieldShell & ComponentPropsWithRef<'input'>;
 
 /** A label above one underline. */
 export function Field({ label, error, id, className, ...rest }: FieldProps) {
