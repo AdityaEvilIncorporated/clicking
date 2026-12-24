@@ -1,5 +1,5 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
-import { OfflineMessage, WordAction } from '@clinic-os/ui';
+import { OfflineMessage } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { NotYourPage } from '../components/NotYourPage';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
