@@ -15,3 +15,4 @@ export * from './payments';
 export * from './people';
 export * from './requests';
 export * from './safety';
+export * from './whatsapp';

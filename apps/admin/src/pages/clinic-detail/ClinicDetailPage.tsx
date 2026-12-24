@@ -16,6 +16,7 @@ import { DetailsTab } from './DetailsTab';
 import { SafetyTab } from './SafetyTab';
 import { SwitchboardTab } from './SwitchboardTab';
 import { TeamTab } from './TeamTab';
+import { WhatsAppSection } from './WhatsAppSection';
 
 export interface ClinicDetailPageProps {
   clinicId: string;
@@ -177,14 +178,24 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
           {
             id: 'switchboard',
             label: 'Features',
-            content: readOnly(
-              <SwitchboardTab
-                detail={detail}
-                busyDock={busyDock}
-                busyScribe={busyScribe}
-                toggleDock={toggleDock}
-                toggleScribeLive={toggleScribeLive}
-              />,
+            content: (
+              <div className="flex flex-col gap-6">
+                {readOnly(
+                  <SwitchboardTab
+                    detail={detail}
+                    busyDock={busyDock}
+                    busyScribe={busyScribe}
+                    toggleDock={toggleDock}
+                    toggleScribeLive={toggleScribeLive}
+                  />,
+                )}
+                <WhatsAppSection
+                  key={clinicId}
+                  clinicId={clinicId}
+                  canChange={canChange}
+                  onOpenConnections={() => onNavigate('/system')}
+                />
+              </div>
             ),
           },
           {

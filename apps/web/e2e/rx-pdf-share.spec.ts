@@ -241,8 +241,8 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
   await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
   await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 
-  // 2. Click Send via WhatsApp -> triggers real client-side @react-pdf/renderer PDF + /share API.
-  await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
+  // 2. Click Send on WhatsApp -> triggers real client-side @react-pdf/renderer PDF + /share API.
+  await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
   await expect(page.getByTestId('rx-share-ready')).toBeVisible({ timeout: 15_000 });
 
   // Verify real client-side PDF bytes were uploaded.
