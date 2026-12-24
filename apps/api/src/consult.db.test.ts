@@ -686,6 +686,13 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '1500 mg'))).toMatchObject([
       { code: 'MAX_DAILY_DOSE', severity: 'block', total_mg: 1500 },
     ]);
+    // T-131: without a space, and as a capsule, it is the same dose. It was read as 500 units.
+    await s.patient`UPDATE drugs_master SET dosage_form = 'capsule' WHERE brand_name = 'Qwxknown 500'`;
+    expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '500mg'))).toEqual([]);
+    expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '250mg'))).toEqual([note('dose')]);
+    expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '1500mg'))).toMatchObject([
+      { code: 'MAX_DAILY_DOSE', severity: 'block', total_mg: 1500 },
+    ]);
     const unclear = rxOf('Qwxknown 500', 'tknownsalt', 'as directed');
     expect(await alertsOf(unclear)).toEqual([note('dose')]);
 
