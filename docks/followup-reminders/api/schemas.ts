@@ -94,6 +94,8 @@ export interface QueueResponse {
   today: string;
   filter: QueueFilter;
   counts: QueueCounts;
+  /** Today plus the clinic's own number of days. The form for a new reminder starts with it. */
+  default_due_date?: string;
   items: ReminderQueueItem[];
 }
 

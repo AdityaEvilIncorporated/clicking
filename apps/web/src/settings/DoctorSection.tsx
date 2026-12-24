@@ -8,19 +8,26 @@ const FIELDS = [
   { key: 'doctorName', label: 'Full name' },
   { key: 'qualificationsText', label: 'Qualifications', placeholder: 'MBBS, MD' },
   { key: 'regNumber', label: 'Registration number (NMC/IMC)', placeholder: 'KMC-48291' },
-  { key: 'council', label: 'Medical council' },
+  { key: 'council', label: 'Medical council', placeholder: 'Karnataka Medical Council' },
   { key: 'specialty', label: 'Speciality (optional)', placeholder: 'General Medicine' },
 ] as const;
 
 export function DoctorSection({ settings }: { settings: Settings }) {
-  const { form, set, canEdit, uploading, uploadSignature } = settings;
+  const { form, set, canEdit, hasDetails, uploading, uploadSignature } = settings;
   const signature = resolveSignatureImgSrc(form.signatureUrl);
   return (
     <section id="set-doctor" className="flex max-w-2xl flex-col gap-4">
       <div>
         <SectionTitle>Doctor and signature</SectionTitle>
-        <p className="text-soma-muted">These are printed on prescriptions.</p>
+        <p className="text-soma-muted">
+          These are your own details, printed on the prescriptions you approve.
+        </p>
       </div>
+      {canEdit && !hasDetails ? (
+        <p className="text-soma-amber">
+          Your registration details are not saved yet. Add them to approve prescriptions.
+        </p>
+      ) : null}
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
         {FIELDS.map((f) => (
           <Field

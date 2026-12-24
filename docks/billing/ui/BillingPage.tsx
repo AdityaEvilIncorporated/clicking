@@ -27,7 +27,7 @@ import {
   reopenDay,
 } from './api-client';
 import { BillPanel } from './BillPanel';
-import { itemsSummary } from './bills';
+import { itemsSummary, tokenLabel } from './bills';
 import { BillsView } from './BillsView';
 import { CashOutPanel } from './CashOutPanel';
 import { ErrorLine, shortDay } from './common';
@@ -276,7 +276,7 @@ export function BillingPage({
     const rows = summary.invoices.map((inv) =>
       [
         csvCell(inv.invoice_number),
-        csvCell(inv.token_number ? `A-${inv.token_number}` : ''),
+        csvCell(tokenLabel(inv)),
         csvCell(inv.patient_name),
         csvCell(itemsSummary(inv)),
         csvCell(paiseToDecimalRupees(inv.subtotal_paise)),

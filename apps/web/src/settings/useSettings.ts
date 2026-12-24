@@ -9,6 +9,7 @@ import {
   type ClinicMemberDto,
   type SettingsResponseDto,
 } from '../lib/clinic-api';
+import { profileFrom } from './doctorDetails';
 
 export interface SettingsForm {
   clinicName: string;
@@ -45,8 +46,8 @@ function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm)
     leftMarginMm: s?.letterhead.left_margin_mm ?? 16,
     doctorName: previous?.doctorName ?? '',
     regNumber: doc?.registration_number ?? previous?.regNumber ?? '',
-    council: doc?.council ?? previous?.council ?? 'State Medical Council',
-    qualificationsText: doc?.qualifications.join(', ') ?? previous?.qualificationsText ?? 'MBBS',
+    council: doc?.council ?? previous?.council ?? '',
+    qualificationsText: doc?.qualifications.join(', ') ?? previous?.qualificationsText ?? '',
     specialty: doc ? (doc.specialty ?? '') : (previous?.specialty ?? ''),
     signatureUrl: doc ? doc.signature_url : (previous?.signatureUrl ?? null),
   };
@@ -61,6 +62,8 @@ export interface UseSettingsOptions {
 export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [form, setForm] = useState<SettingsForm>(() => formFrom(initial));
   const [role, setRole] = useState<Role>(initial?.role ?? 'owner');
+  /** The signed-in owner has saved their own registration details. */
+  const [hasDetails, setHasDetails] = useState(Boolean(initial?.settings?.owner_doctor_profile));
   const [dataRegion, setDataRegion] = useState(initial?.clinic?.data_region ?? 'ap-mumbai-1');
   const [members, setMembers] = useState<ClinicMemberDto[]>(initial?.members ?? []);
   const [invites, setInvites] = useState<ClinicInviteDto[]>(initial?.invites ?? []);
@@ -79,6 +82,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     const [res, user] = await Promise.all([fetchSettings(), fetchMe().catch(() => null)]);
     if (isCancelled()) return;
     setRole(res.role);
+    setHasDetails(Boolean(res.settings?.owner_doctor_profile));
     if (res.clinic) setDataRegion(res.clinic.data_region);
     if (user) setMe({ id: user.user.id, name: user.user.full_name });
     setForm((prev) => ({
@@ -121,14 +125,25 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
       setError('Only the clinic owner can save clinic settings.');
       return;
     }
+    const details = profileFrom(
+      { reg: form.regNumber, council: form.council, qualifications: form.qualificationsText },
+      form.specialty.trim() || null,
+    );
+    const filled = [
+      details.registration_number,
+      details.council,
+      details.qualifications.length,
+    ].filter(Boolean).length;
+    if (filled < 3 && (filled > 0 || hasDetails)) {
+      setError(
+        'Enter your registration number, medical council and qualifications under Doctor and signature.',
+      );
+      return;
+    }
     setError(null);
     setSaving(true);
     try {
-      const quals = form.qualificationsText
-        .split(',')
-        .map((q) => q.trim())
-        .filter(Boolean);
-      await saveSettings({
+      const saved = await saveSettings({
         clinic: {
           name: form.clinicName.trim() || 'Clinic',
           city: form.city.trim() || null,
@@ -143,19 +158,12 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
           bottom_margin_mm: form.bottomMarginMm,
           left_margin_mm: form.leftMarginMm,
         },
-        ...(form.regNumber.trim()
-          ? {
-              owner_doctor_profile: {
-                registration_number: form.regNumber.trim(),
-                council: form.council.trim() || 'State Medical Council',
-                qualifications: quals.length > 0 ? quals : ['MBBS'],
-                specialty: form.specialty.trim() || null,
-                signature_url: form.signatureUrl,
-              },
-            }
+        ...(filled === 3
+          ? { owner_doctor_profile: { ...details, signature_url: form.signatureUrl } }
           : {}),
         ...(form.doctorName.trim() ? { doctor_full_name: form.doctorName.trim() } : {}),
       });
+      setHasDetails(Boolean(saved?.owner_doctor_profile));
       notify('Settings saved');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save settings');
@@ -183,6 +191,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     set,
     role,
     canEdit: role === 'owner',
+    hasDetails,
     dataRegion,
     members,
     invites,

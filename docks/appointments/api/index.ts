@@ -1,5 +1,6 @@
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   publish,
@@ -131,7 +132,6 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         return c.json({ ok: false, error: 'invalid_query' }, 400);
       }
 
-      const defaults = settings.parse({});
       const anchorDate = parsed.data.date ?? getTodayIst();
       const view = parsed.data.view;
       const days = view === 'week' ? 7 : 1;
@@ -177,7 +177,8 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
            ORDER BY slot_date ASC, slot_time ASC, created_at ASC
         `);
 
-        return { slotRows, bookingRows };
+        const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
+        return { slotRows, bookingRows, config };
       });
 
       const doctorMap = new Map<string, { id: string; name: string; specialty: string | null }>();
@@ -247,7 +248,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
               slotTime: b.slotTime,
               durationMins: b.durationMins,
               doctorId: b.doctorId,
-              doctorName: b.doctorName ?? defaults.default_doctor_name,
+              doctorName: b.doctorName ?? data.config.default_doctor_name,
             });
           }
         }
@@ -277,7 +278,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         endDate,
         view,
         doctors: [...doctorMap.values()],
-        tokenPrefix: defaults.token_prefix,
+        tokenPrefix: data.config.token_prefix,
         days: timelineDays,
         bookings,
       });
@@ -314,6 +315,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
 
         try {
           const created = await clinicTx(c, async (tx) => {
+            const durationMins =
+              parsed.data.durationMins ??
+              (await clinicSettings(tx, ctx.clinicId, manifest.id, settings)).default_duration_mins;
             let patientId = parsed.data.patientId ?? null;
             if (!patientId) {
               const matched = await tx.execute<{ id: string }>(sql`
@@ -367,7 +371,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                 ${parsed.data.patientName},
                 ${slotDate}::date,
                 ${slotTime}::time,
-                ${parsed.data.durationMins}::integer,
+                ${durationMins}::integer,
                 'booked',
                 ${parsed.data.reason ?? null},
                 'clinic',
@@ -436,7 +440,6 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         return c.json({ ok: false, error: 'invalid_id' }, 400);
       }
 
-      const defaults = settings.parse({});
       const result = await clinicTx(c, async (tx) => {
         const rows = await tx.execute<BookingRow>(sql`
           SELECT id,
@@ -568,6 +571,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           encounterId: enc.id,
           patientId,
           tokenNumber,
+          config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
         };
       });
 
@@ -607,7 +611,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           encounterId: result.encounterId,
           patientId: result.patientId,
           tokenNumber: result.tokenNumber,
-          token: `${defaults.token_prefix}-${result.tokenNumber}`,
+          token: `${result.config.token_prefix}-${result.tokenNumber}`,
           booking: serializeBooking(result.booking, new Map()),
         },
         200,

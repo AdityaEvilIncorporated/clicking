@@ -4,6 +4,8 @@
 // These routes never look up, link or change a patient, so no reply depends on whether a phone
 // number is known. Do not add a lookup here.
 import { ClinicDbError } from '@clinic-os/db/router';
+import { settings as checkinSettings } from '@clinic-os/dock-qr-checkin/manifest';
+import { resolveSettings } from '@clinic-os/dock-sdk';
 import {
   createMemoryRateLimitStorage,
   createRateLimitStorage,
@@ -64,7 +66,6 @@ export interface PublicCheckinRouteOptions {
 }
 
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const DEFAULT_SYMPTOM_CHIPS = ['Fever', 'Cough / Cold', 'Follow-up'] as const;
 /** Check-in numbers are `Q-n`, a separate series from the clinic's own queue tokens (`A-n`). */
 const CHECKIN_TOKEN_PREFIX = 'Q';
 
@@ -163,6 +164,22 @@ async function resolveClinicBySlug(
     state: typeof row.state === 'string' ? row.state : null,
     qr_checkin_enabled: row.qr_checkin_enabled === true,
   };
+}
+
+/** The clinic's own symptom list, or the standard one. */
+async function symptomChipsOf(c: C, clinicId: string): Promise<string[]> {
+  const dbs = c.get('dbs');
+  let saved: unknown;
+  if (dbs) {
+    const db = await dbs.clinicDb.getClinicDb(clinicId);
+    const [row] = await db.execute<{ value: unknown }>(
+      sql`SELECT app.public_dock_setting(${clinicId}::uuid, 'qr-checkin') AS value`,
+    );
+    saved = row?.value;
+  }
+  return resolveSettings('qr-checkin', checkinSettings, [
+    { dock_id: 'qr-checkin', key: 'symptom_chips', value: saved },
+  ]).symptom_chips;
 }
 
 async function storeUnverifiedCheckin(
@@ -284,7 +301,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
             state: clinic.state,
           },
           tokenPrefix: CHECKIN_TOKEN_PREFIX,
-          symptomChips: [...DEFAULT_SYMPTOM_CHIPS],
+          symptomChips: await symptomChipsOf(c, clinic.id),
         },
         200,
         { 'cache-control': 'no-store' },

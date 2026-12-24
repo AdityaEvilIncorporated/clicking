@@ -39,8 +39,9 @@ describe('billing manifest', () => {
       clinic_gstin: '',
       default_gst_bps: 0,
       upi_vpa: '',
-      upi_payee_name: 'Clinic OS',
+      upi_payee_name: '',
       invoice_prefix: 'INV',
+      token_prefix: 'A',
       allow_refunds: true,
     });
     expect(settings.safeParse({ default_gst_bps: 2800 }).success).toBe(true);

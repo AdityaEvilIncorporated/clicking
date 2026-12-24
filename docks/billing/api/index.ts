@@ -1,6 +1,7 @@
 import type { Tx } from '@clinic-os/db/client';
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   requireRole,
@@ -31,6 +32,7 @@ import {
 import { visitPayments } from './visit-payments';
 
 export interface BillingApiOptions {
+  /** Fixed values over the clinic's own (tests). */
   settings?: Partial<BillingSettings>;
   clinicName?: string;
 }
@@ -146,15 +148,25 @@ async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
 }
 
 export function createBillingApi(options: BillingApiOptions = {}) {
-  const cfg = settings.parse(options.settings ?? {});
+  const configOf = async (tx: Tx, clinicId: string): Promise<BillingSettings> => {
+    const cfg = {
+      ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
+      ...options.settings,
+    };
+    return { ...cfg, upi_payee_name: cfg.upi_payee_name || cfg.upi_vpa };
+  };
   const defaultClinicName = options.clinicName ?? 'Clinic OS';
 
   /** A UPI link for what is still due. None once nothing is due, so nobody pays twice. */
-  const upiUriFor = (invoiceNumber: string, duePaise: number): string | null =>
+  const upiUriFor = (
+    cfg: BillingSettings,
+    invoiceNumber: string,
+    duePaise: number,
+  ): string | null =>
     cfg.upi_vpa && duePaise > 0
       ? buildUpiUri({
           vpa: cfg.upi_vpa,
-          payeeName: cfg.upi_payee_name || defaultClinicName,
+          payeeName: cfg.upi_payee_name,
           amountPaise: duePaise,
           transactionNote: `Invoice ${invoiceNumber}`,
           transactionRef: invoiceNumber,
@@ -324,7 +336,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
         const cashOuts = await cashOutsOfDay(tx, ctx.clinicId, targetDate);
 
-        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow, cashOuts };
+        const cfg = await configOf(tx, ctx.clinicId);
+        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow, cashOuts, cfg };
       });
 
       const linesByInvoice = new Map<string, LineItemRow[]>();
@@ -357,9 +370,10 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         outstandingPaise += duePaise;
         return {
           ...inv,
+          token_prefix: data.cfg.token_prefix,
           due_paise: duePaise,
           remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
-          upi_uri: upiUriFor(inv.invoice_number, duePaise),
+          upi_uri: upiUriFor(data.cfg, inv.invoice_number, duePaise),
           line_items: linesByInvoice.get(inv.id) ?? [],
           payments: paymentsByInvoice.get(inv.id) ?? [],
           refunds: refundsByInvoice.get(inv.id) ?? [],
@@ -370,7 +384,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         ok: true,
         date: targetDate,
         clinic_name: defaultClinicName,
-        config: cfg,
+        config: data.cfg,
         // Money by the day it moved, not by the day the bill was made.
         totals: calculateDayTotals(dayPayments, dayRefunds),
         outstanding_paise: outstandingPaise,
@@ -405,13 +419,6 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         } catch {
           return c.json({ error: 'amount_overflow' }, 400);
         }
-        const clinicGstin =
-          input.clinic_gstin !== undefined
-            ? input.clinic_gstin
-            : cfg.clinic_gstin
-              ? cfg.clinic_gstin
-              : null;
-
         const run = clinicTx(c, async (tx) => {
           const [patient] = await tx.execute<{
             id: string;
@@ -458,6 +465,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             encounterId = visit?.id ?? null;
           }
 
+          const cfg = await configOf(tx, ctx.clinicId);
           await lockBillNumbers(tx, ctx.clinicId, invoiceDate);
           const { inserted, lineItems, payments, bill } = await issueBill(tx, {
             clinicId: ctx.clinicId,
@@ -466,7 +474,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             encounterId,
             invoiceDate,
             invoicePrefix: cfg.invoice_prefix,
-            clinicGstin,
+            clinicGstin:
+              input.clinic_gstin !== undefined ? input.clinic_gstin : cfg.clinic_gstin || null,
             note: input.note ?? null,
             totals,
             payments: input.payments,
@@ -566,10 +575,6 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-      if (!cfg.allow_refunds) {
-        return c.json({ error: 'refunds_disabled' }, 403);
-      }
-
       const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
       if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
@@ -579,6 +584,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const invoiceId = idCheck.data;
 
       const run = clinicTx(c, async (tx) => {
+        if (!(await configOf(tx, ctx.clinicId)).allow_refunds) return { error: 'refunds_disabled' };
         const locked = await lockBill(tx, ctx.clinicId, invoiceId);
         if (!locked) return { error: 'invoice_not_found' };
         const remainingPaidPaise = Math.max(0, locked.paid_paise - locked.refunded_paise);
@@ -634,6 +640,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       if ('invoice' in outcome) {
         return c.json({ ok: true, refund: outcome.refund, invoice: outcome.invoice }, 201);
       }
+      if (outcome.error === 'refunds_disabled') return c.json(outcome, 403);
       return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
     });
 
@@ -814,11 +821,12 @@ export function createBillingApi(options: BillingApiOptions = {}) {
              ORDER BY received_at ASC
           `);
 
-        return { invoice, lineItems, payments, refunds };
+        return { invoice, lineItems, payments, refunds, cfg: await configOf(tx, ctx.clinicId) };
       });
 
       if (!data) return c.json({ error: 'invoice_not_found' }, 404);
 
+      const { cfg } = data;
       const duePaise = amountDuePaise(data.invoice);
 
       return c.json({
@@ -827,8 +835,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           clinic_name: defaultClinicName,
           clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
           upi_vpa: cfg.upi_vpa || null,
-          upi_payee_name: cfg.upi_payee_name || defaultClinicName,
-          upi_uri: upiUriFor(data.invoice.invoice_number, duePaise),
+          upi_payee_name: cfg.upi_payee_name,
+          upi_uri: upiUriFor(cfg, data.invoice.invoice_number, duePaise),
           invoice: {
             ...data.invoice,
             due_paise: duePaise,
@@ -848,7 +856,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
 export const api: DockApi = {
   ...createBillingApi(),
-  capabilities: { 'payments.bill': visitPayments(settings.parse({}).invoice_prefix) },
+  capabilities: { 'payments.bill': visitPayments },
 };
 
 // Port 1: events this dock consumes (each must be listed in manifest.events.consumes).

@@ -1,4 +1,4 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, setting } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 // The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
@@ -28,13 +28,18 @@ export const manifest = defineManifest({
 export const settings = defineSettings(
   z.object({
     /** Sample types staff can pick. The first one is preselected. */
-    sample_types: z
-      .array(z.string().trim().min(1).max(40))
-      .min(1)
-      .max(20)
-      .default(['Blood', 'Urine', 'Stool', 'Swab', 'Other']),
+    sample_types: setting(
+      z
+        .array(z.string().trim().min(1).max(40))
+        .min(1)
+        .max(20)
+        .default(['Blood', 'Urine', 'Stool', 'Swab', 'Other']),
+      { label: 'Sample types', help: 'Separated by commas. The first one is chosen by default.' },
+    ),
     /** On: doctors can order only from the clinic's own test list. Off: they can also type a name. */
-    own_test_list_only: z.boolean().default(false),
+    own_test_list_only: setting(z.boolean().default(false), {
+      label: 'Order only tests from the clinic’s own list',
+    }),
   }),
 );
 

@@ -4,6 +4,8 @@
 // Zero phone numbers, zero allergies, zero clinical notes, and patient first names only when device.show_patient_name = true.
 import type { Db } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
+import { resolveSettings, SHARED_SETTINGS } from '@clinic-os/dock-sdk';
+import { settings as tvSettings } from '@clinic-os/dock-tv-board/manifest';
 import {
   SSE_HEADERS,
   encodeSseComment,
@@ -64,7 +66,6 @@ export interface PublicTvRouteOptions {
 
 const DEVICE_CODE_WITH_CLINIC_RE = /^tv-([0-9a-f]{32})-([a-z0-9]{6,24})$/i;
 const DEVICE_CODE_RE = /^tv-[a-z0-9]{6,32}-[a-z0-9]{6,24}$/i;
-const DEFAULT_TOKEN_PREFIX = 'A';
 const DEFAULT_MAX_SSE_REFRESHES = 10;
 const RELEVANT_EVENTS = new Set(['queue.updated', 'encounter.created', 'rx.approved']);
 
@@ -111,7 +112,8 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
                doctor_display,
                show_patient_name,
                show_qr_footer,
-               qr_checkin_enabled
+               qr_checkin_enabled,
+               app.public_dock_setting(clinic_id, 'tv-board') AS token_prefix
           FROM public.dk_tv_board_resolve_device(${deviceCode})`,
   );
   const dev = devRows[0];
@@ -123,6 +125,10 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
   const qrCheckinEnabled = dev.qr_checkin_enabled === true;
   const clinicSlug = typeof dev.clinic_slug === 'string' ? dev.clinic_slug : null;
   const cabinLabel = String(dev.cabin_label ?? 'Cabin 1');
+
+  const { token_prefix: tokenPrefix } = resolveSettings('tv-board', tvSettings, [
+    { dock_id: SHARED_SETTINGS, key: 'token_prefix', value: dev.token_prefix },
+  ]);
 
   const queueRows = await db.execute<Record<string, unknown>>(
     sql`SELECT encounter_id, token_number, status, display_name
@@ -138,7 +144,7 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
       showPatientName && typeof row.display_name === 'string' && row.display_name.trim()
         ? row.display_name.trim()
         : null;
-    const token = `${DEFAULT_TOKEN_PREFIX}-${tokenNumber}`;
+    const token = `${tokenPrefix}-${tokenNumber}`;
     if (row.status === 'in_consult' && nowServing === null) {
       nowServing = {
         token,
@@ -171,7 +177,7 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
         showQrFooter,
         qrCheckinPath:
           showQrFooter && qrCheckinEnabled && clinicSlug ? `/p/checkin/${clinicSlug}` : null,
-        tokenPrefix: DEFAULT_TOKEN_PREFIX,
+        tokenPrefix,
       },
       nowServing,
       nextTokens,

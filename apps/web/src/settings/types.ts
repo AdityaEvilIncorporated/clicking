@@ -1,5 +1,13 @@
 export type SettingsTab =
-  'letterhead' | 'clinic' | 'doctor' | 'team' | 'features' | 'consent' | 'audit' | 'privacy';
+  | 'letterhead'
+  | 'clinic'
+  | 'doctor'
+  | 'team'
+  | 'features'
+  | 'feature-settings'
+  | 'consent'
+  | 'audit'
+  | 'privacy';
 
 export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'letterhead', label: 'Letterhead' },
@@ -7,6 +15,7 @@ export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'doctor', label: 'Doctor and signature' },
   { id: 'team', label: 'Team' },
   { id: 'features', label: 'Features and plan' },
+  { id: 'feature-settings', label: 'Feature settings' },
   { id: 'consent', label: 'Consent card' },
   { id: 'audit', label: 'Activity log' },
   { id: 'privacy', label: 'Data and privacy' },

@@ -1,4 +1,4 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, setting } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 // The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
@@ -23,7 +23,12 @@ export const manifest = defineManifest({
 export const settings = defineSettings(
   z.object({
     default_language: z.enum(['en', 'hi']).default('en'),
-    default_follow_up_days: z.number().int().min(1).max(365).default(7),
-    clinic_display_name: z.string().max(100).default('Clinic'),
+    default_follow_up_days: setting(z.number().int().min(1).max(365).default(7), {
+      label: 'Days until a follow-up',
+      help: 'Filled in when staff add a reminder. A date the doctor wrote is never changed.',
+    }),
+    clinic_display_name: setting(z.string().trim().min(1).max(100).default('Clinic'), {
+      label: 'Clinic name in reminder messages',
+    }),
   }),
 );

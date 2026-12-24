@@ -1,6 +1,7 @@
 import type { Tx } from '@clinic-os/db/client';
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   publish,
@@ -265,9 +266,6 @@ interface DaySummaryEntryRow {
 }
 
 export function createFeeTallyApi() {
-  const defaultSettings = settings.parse({});
-  const defaultFeePaise = defaultSettings.default_consult_fee_inr * 100;
-
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
@@ -282,7 +280,7 @@ export function createFeeTallyApi() {
       }
       const targetDate = dateStr ? dateStr.data : todayIstDate();
 
-      const { rows, close, billingActive, cashOuts } = await clinicTx(c, async (tx) => {
+      const { rows, close, billingActive, cashOuts, config } = await clinicTx(c, async (tx) => {
         const [flags] = await tx.execute<{ billing: boolean }>(
           sql`SELECT app.has_dock(${ctx.clinicId}::uuid, 'billing') AS billing`,
         );
@@ -342,8 +340,10 @@ export function createFeeTallyApi() {
           close: closeRow,
           billingActive: Boolean(flags?.billing),
           cashOuts: await cashOutsOfDay(tx, ctx.clinicId, targetDate),
+          config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
         };
       });
+      const defaultFeePaise = config.default_consult_fee_inr * 100;
 
       let cashPaise = 0;
       let upiPaise = 0;

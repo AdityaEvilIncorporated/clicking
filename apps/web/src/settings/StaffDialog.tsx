@@ -1,12 +1,18 @@
 import type { Role } from '@clinic-os/schemas';
-import { Dialog, Field, MessageLine, SelectField, WordAction, FilledButton } from '@clinic-os/ui';
+import { Dialog, MessageLine, SelectField, WordAction, FilledButton } from '@clinic-os/ui';
 import { useId, useState, type FormEvent } from 'react';
-import { changeStaffRole, removeStaffMember, type ClinicMemberDto } from '../lib/clinic-api';
+import {
+  changeDoctorDetails,
+  changeStaffRole,
+  removeStaffMember,
+  type ClinicMemberDto,
+} from '../lib/clinic-api';
+import { DoctorDetailsFields, detailsFrom, profileFrom } from './doctorDetails';
 import { ROLE_OPTIONS } from './InviteForm';
 import type { Settings } from './useSettings';
 
 export interface StaffAction {
-  kind: 'role' | 'remove';
+  kind: 'role' | 'details' | 'remove';
   member: ClinicMemberDto;
 }
 
@@ -17,13 +23,17 @@ export interface StaffDialogProps {
   onClose: () => void;
 }
 
-/** Confirms a role change or a removal before it happens (T-082). */
+const DONE = {
+  role: 'Role changed',
+  details: 'Doctor details saved',
+  remove: 'Staff member removed',
+} as const;
+
+/** Confirms a role change, a doctor's corrected details or a removal (T-082, T-114). */
 export function StaffDialog({ action, settings, notify, onClose }: StaffDialogProps) {
   const formId = useId();
   const [role, setRole] = useState<Role>(action?.member.role ?? 'receptionist');
-  const [reg, setReg] = useState('');
-  const [council, setCouncil] = useState('');
-  const [qualifications, setQualifications] = useState('');
+  const [details, setDetails] = useState(() => detailsFrom(action?.member.doctor_profile ?? null));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -40,27 +50,21 @@ export function StaffDialog({ action, settings, notify, onClose }: StaffDialogPr
     try {
       if (kind === 'remove') {
         await removeStaffMember(member.id);
+      } else if (kind === 'details') {
+        await changeDoctorDetails(
+          member.id,
+          profileFrom(details, member.doctor_profile?.specialty ?? null),
+        );
       } else {
         await changeStaffRole(member.id, {
           role,
           doctor_profile:
-            role === 'doctor'
-              ? {
-                  registration_number: reg.trim(),
-                  council: council.trim(),
-                  qualifications: qualifications
-                    .split(',')
-                    .map((q) => q.trim())
-                    .filter(Boolean),
-                  specialty: null,
-                  signature_url: null,
-                }
-              : null,
+            role === 'doctor' ? { ...profileFrom(details), signature_url: null } : null,
         });
       }
       onClose();
       await settings.reload().catch(() => settings.retry());
-      notify(kind === 'remove' ? 'Staff member removed' : 'Role changed');
+      notify(DONE[kind]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save this change');
     } finally {
@@ -70,11 +74,14 @@ export function StaffDialog({ action, settings, notify, onClose }: StaffDialogPr
 
   const member = action?.member;
   const removing = action?.kind === 'remove';
+  const correcting = action?.kind === 'details';
   const title = !member
     ? ''
     : removing
       ? `Remove ${member.full_name}?`
-      : `Change role for ${member.full_name}`;
+      : correcting
+        ? `Details of ${member.full_name}`
+        : `Change role for ${member.full_name}`;
 
   return (
     <Dialog
@@ -96,9 +103,9 @@ export function StaffDialog({ action, settings, notify, onClose }: StaffDialogPr
               form={formId}
               busy={saving}
               busyLabel="Saving"
-              disabled={role === member?.role}
+              disabled={!correcting && role === member?.role}
             >
-              Change role
+              {correcting ? 'Save details' : 'Change role'}
             </FilledButton>
           )}
         </>
@@ -111,6 +118,14 @@ export function StaffDialog({ action, settings, notify, onClose }: StaffDialogPr
               They lose access to this clinic straight away. Their past work stays in your records,
               and you can invite them again later.
             </p>
+          ) : correcting ? (
+            <>
+              <p>
+                These are printed on the prescriptions they approve from now on. Prescriptions
+                already approved keep the details they were approved with.
+              </p>
+              <DoctorDetailsFields value={details} onChange={setDetails} />
+            </>
           ) : (
             <>
               <SelectField
@@ -125,29 +140,7 @@ export function StaffDialog({ action, settings, notify, onClose }: StaffDialogPr
                 ))}
               </SelectField>
               {role === 'doctor' && member.role !== 'doctor' ? (
-                <>
-                  <Field
-                    label="Registration number"
-                    required
-                    pattern=".*[^\s,].*"
-                    value={reg}
-                    onChange={(e) => setReg(e.target.value)}
-                  />
-                  <Field
-                    label="Medical council"
-                    required
-                    pattern=".*[^\s,].*"
-                    value={council}
-                    onChange={(e) => setCouncil(e.target.value)}
-                  />
-                  <Field
-                    label="Qualifications (separate with commas)"
-                    required
-                    pattern=".*[^\s,].*"
-                    value={qualifications}
-                    onChange={(e) => setQualifications(e.target.value)}
-                  />
-                </>
+                <DoctorDetailsFields value={details} onChange={setDetails} />
               ) : null}
               {member.role === 'doctor' && role !== 'doctor' ? (
                 <p>

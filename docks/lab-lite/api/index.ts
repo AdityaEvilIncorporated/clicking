@@ -1,5 +1,6 @@
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   publish,
@@ -207,11 +208,15 @@ async function loadDetail(
 }
 
 export interface LabLiteApiOptions {
+  /** Fixed values over the clinic's own (tests). */
   settings?: Partial<LabLiteSettings>;
 }
 
 export function createLabLiteApi(options: LabLiteApiOptions = {}) {
-  const cfg = settings.parse(options.settings ?? {});
+  const configOf = async (tx: Tx, clinicId: string): Promise<LabLiteSettings> => ({
+    ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
+    ...options.settings,
+  });
 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -220,13 +225,14 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
 
     r.get('/tests', requireRole(...ALL), async (c) => {
       const { clinicId } = clinicOf(c);
-      const tests = await clinicTx(c, (tx) =>
-        tx.execute<Row<LabTest>>(sql`
+      const { tests, cfg } = await clinicTx(c, async (tx) => ({
+        cfg: await configOf(tx, clinicId),
+        tests: await tx.execute<Row<LabTest>>(sql`
           SELECT id, name, sample_type, unit, reference_range, price_paise
             FROM dk_lab_lite_tests
            WHERE clinic_id = ${clinicId}::uuid AND active
            ORDER BY lower(name) LIMIT 500`),
-      );
+      }));
       return c.json({ ok: true, tests, settings: cfg, can: permissionsFor(c.get('role')) });
     });
 
@@ -365,9 +371,6 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
         const body = CreateOrderInputSchema.safeParse(await jsonBody(c));
         if (!body.success) return c.json({ error: 'invalid_body' }, 400);
         const input = body.data;
-        if (cfg.own_test_list_only && input.other_tests.length > 0) {
-          return c.json({ error: 'test_not_on_list' }, 400);
-        }
         const ctx = clinicOf(c);
 
         const out = await clinicTx(c, async (tx) => {
@@ -382,6 +385,10 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
             return { error: 'encounter_cancelled' as const, status: 409 as const };
           }
 
+          const cfg = await configOf(tx, ctx.clinicId);
+          if (cfg.own_test_list_only && input.other_tests.length > 0) {
+            return { error: 'test_not_on_list' as const, status: 400 as const };
+          }
           const listed: LabTest[] = [];
           for (const testId of input.test_ids) {
             const [t] = await tx.execute<Row<LabTest>>(sql`

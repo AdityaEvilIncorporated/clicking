@@ -1,4 +1,10 @@
-import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
+import {
+  defineManifest,
+  defineSettings,
+  setting,
+  tokenPrefixSetting,
+  type VisitPayments,
+} from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
@@ -38,25 +44,46 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    clinic_gstin: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .refine(
-        (v) => v === '' || /^[0-9A-Z]{15}$/.test(v),
-        'GSTIN must be 15 alphanumeric characters',
-      )
-      .default(''),
+    clinic_gstin: setting(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .refine(
+          (v) => v === '' || /^[0-9A-Z]{15}$/.test(v),
+          'GSTIN must be 15 alphanumeric characters',
+        )
+        .default(''),
+      { label: 'GSTIN', help: 'Printed on new bills. Leave empty if you have none.' },
+    ),
     default_gst_bps: z.number().int().min(0).max(2800).default(0),
-    upi_vpa: z.string().trim().max(100).default(''),
-    upi_payee_name: z.string().trim().max(100).default('Clinic OS'),
-    invoice_prefix: z
-      .string()
-      .trim()
-      .toUpperCase()
-      .regex(/^[A-Z0-9-]{1,12}$/, 'Prefix must be 1-12 uppercase letters, digits, or hyphens')
-      .default('INV'),
-    allow_refunds: z.boolean().default(true),
+    upi_vpa: setting(
+      z
+        .string()
+        .trim()
+        .max(100)
+        .refine(
+          (v) => v === '' || /^[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9.-]+$/.test(v),
+          'A UPI ID looks like clinic@bank',
+        )
+        .default(''),
+      { label: 'UPI ID', help: 'Patients who scan the code on a bill pay this ID.' },
+    ),
+    /** Empty: the UPI ID itself is shown. */
+    upi_payee_name: setting(z.string().trim().max(100).default(''), {
+      label: 'Name patients see when they pay by UPI',
+    }),
+    invoice_prefix: setting(
+      z
+        .string()
+        .trim()
+        .toUpperCase()
+        .regex(/^[A-Z0-9-]{1,12}$/, 'Prefix must be 1-12 uppercase letters, digits, or hyphens')
+        .default('INV'),
+      { label: 'Letters before a bill number', help: 'Used for new bills only.' },
+    ),
+    token_prefix: tokenPrefixSetting(),
+    allow_refunds: setting(z.boolean().default(true), { label: 'Allow refunds' }),
   }),
 );
 

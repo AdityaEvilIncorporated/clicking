@@ -1,6 +1,7 @@
 import type { Tx } from '@clinic-os/db/client';
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   requireRole,
@@ -18,6 +19,7 @@ import {
 import type { Context } from 'hono';
 import { manifest, settings } from '../manifest';
 import {
+  addDaysToIsoDate,
   buildReminderMessage,
   CreateReminderInputSchema,
   DispatchReminderInputSchema,
@@ -319,10 +321,13 @@ export async function ingestRxApprovedEvent(
 }
 
 export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) {
-  const defaultSettings = settings.parse({});
-  const clinicName = sanitizeClinicDisplayName(
-    deps.clinicDisplayName ?? defaultSettings.clinic_display_name,
-  );
+  const configOf = async (tx: Tx, clinicId: string) => {
+    const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
+    return {
+      clinicName: sanitizeClinicDisplayName(deps.clinicDisplayName ?? cfg.clinic_display_name),
+      followUpDays: cfg.default_follow_up_days,
+    };
+  };
   const resolveWa = deps.resolveWhatsAppProvider ?? defaultResolveWhatsAppProvider;
   const nowFn = deps.now ?? (() => new Date());
 
@@ -348,7 +353,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
       const filter = parsedFilter.data;
       const today = todayIstDate(nowFn());
 
-      const { counts, rows } = await clinicTx(c, async (tx) => {
+      const { counts, rows, config } = await clinicTx(c, async (tx) => {
         const [agg] = await tx.execute<CountRow>(sql`
             SELECT count(*) FILTER (WHERE status = 'pending' AND due_date <= ${today}::date)::int AS due,
                    count(*) FILTER (WHERE status = 'pending' AND due_date > ${today}::date)::int AS upcoming,
@@ -420,7 +425,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           all: agg?.all ?? 0,
         };
 
-        return { counts: computedCounts, rows: list };
+        const config = await configOf(tx, ctx.clinicId);
+        return { counts: computedCounts, rows: list, config };
       });
 
       return c.json({
@@ -428,7 +434,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         today,
         filter,
         counts,
-        items: rows.map((row) => toQueueItem(row, today, clinicName)),
+        default_due_date: addDaysToIsoDate(today, config.followUpDays),
+        items: rows.map((row) => toQueueItem(row, today, config.clinicName)),
       });
     });
 
@@ -522,7 +529,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           `);
 
         const row = await fetchReminderRow(tx, ctx.clinicId, inserted.id);
-        return { kind: 'created' as const, row };
+        const { clinicName } = await configOf(tx, ctx.clinicId);
+        return { kind: 'created' as const, row, clinicName };
       });
 
       if (created.kind === 'patient_not_found') {
@@ -538,7 +546,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         return c.json({ error: 'reminder_not_found' }, 404);
       }
 
-      return c.json({ ok: true, item: toQueueItem(created.row, today, clinicName) }, 201);
+      return c.json({ ok: true, item: toQueueItem(created.row, today, created.clinicName) }, 201);
     });
 
     r.post(
@@ -561,7 +569,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
 
         const lookup = await clinicTx(c, async (tx) => {
           const row = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
-          return row;
+          return row ? { ...row, ...(await configOf(tx, ctx.clinicId)) } : null;
         });
 
         if (!lookup) return c.json({ error: 'reminder_not_found' }, 404);
@@ -575,6 +583,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           return c.json({ error: 'whatsapp_consent_required' }, 403);
         }
 
+        const { clinicName } = lookup;
         const language: ReminderLanguage =
           requestedLanguage ?? (lookup.language === 'hi' ? 'hi' : 'en');
         const dueDate = String(lookup.due_date).slice(0, 10);
@@ -705,11 +714,12 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
             )
           `);
 
-        return fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+        const row = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+        return row ? { row, ...(await configOf(tx, ctx.clinicId)) } : null;
       });
 
       if (!updated) return c.json({ error: 'reminder_not_found' }, 404);
-      return c.json({ ok: true, item: toQueueItem(updated, today, clinicName) });
+      return c.json({ ok: true, item: toQueueItem(updated.row, today, updated.clinicName) });
     });
   });
 }

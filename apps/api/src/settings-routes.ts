@@ -9,6 +9,7 @@ import {
   clinicMemberships,
   clinics,
   clinicSettings,
+  ownerRegistrations,
   users,
 } from '@clinic-os/db/schema';
 import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
@@ -28,15 +29,24 @@ export interface SettingsRouteVariables extends AuthRouteVariables {
   storage?: ObjectStorage | null;
 }
 
-type C = Context<{ Variables: SettingsRouteVariables }>;
+export type SettingsContext = Context<{ Variables: SettingsRouteVariables }>;
+type C = SettingsContext;
 
-const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+export const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const MAX_SIGNATURE_BYTES = 512 * 1024;
 const ALLOWED_SIGNATURE_MIME: Record<string, string> = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/webp': 'webp',
 };
+
+/** The invite form used to store this when the number was left empty. It is never a registration. */
+const PLACEHOLDER_REGISTRATION = 'PENDING-REG';
+
+const DoctorDetailsSchema = DoctorProfileSchema.refine(
+  (p) => p.registration_number.toUpperCase() !== PLACEHOLDER_REGISTRATION,
+  { message: 'Enter the real registration number', path: ['registration_number'] },
+);
 
 const UpdateSettingsSchema = z.strictObject({
   clinic: z
@@ -54,7 +64,8 @@ const UpdateSettingsSchema = z.strictObject({
     .nullable()
     .optional(),
   letterhead: LetterheadConfigSchema.optional(),
-  owner_doctor_profile: DoctorProfileSchema.nullable().optional(),
+  /** The signed-in owner's own details, never another owner's. */
+  owner_doctor_profile: DoctorDetailsSchema.optional(),
   doctor_full_name: z.string().trim().min(1).max(120).optional(),
 });
 
@@ -63,7 +74,7 @@ const InviteStaffSchema = z
     email: z.email().transform((s) => s.trim().toLowerCase()),
     full_name: z.string().trim().min(1, 'Staff name is required').max(120),
     role: RoleSchema,
-    doctor_profile: DoctorProfileSchema.nullable().default(null),
+    doctor_profile: DoctorDetailsSchema.nullable().default(null),
   })
   .refine((v) => v.role !== 'doctor' || v.doctor_profile !== null, {
     message: 'Doctor role requires registration details',
@@ -77,16 +88,29 @@ const InviteStaffSchema = z
 const ChangeRoleSchema = z
   .strictObject({
     role: RoleSchema,
-    doctor_profile: DoctorProfileSchema.nullable().default(null),
+    doctor_profile: DoctorDetailsSchema.nullable().default(null),
   })
   .refine((v) => (v.role === 'doctor') === (v.doctor_profile !== null), {
     message: 'Registration details are required for a doctor, and only for a doctor',
     path: ['doctor_profile'],
   });
 
+/** The signature is not part of it: that is the doctor's own upload. */
+const EditDoctorSchema = z.strictObject({
+  registration_number: DoctorProfileSchema.shape.registration_number,
+  council: DoctorProfileSchema.shape.council,
+  qualifications: DoctorProfileSchema.shape.qualifications,
+  specialty: DoctorProfileSchema.shape.specialty,
+});
+
 class DbNotConfiguredError extends Error {}
 
-function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 413 | 503, code: string, error: string) {
+export function fail(
+  c: C,
+  status: 400 | 401 | 403 | 404 | 409 | 413 | 503,
+  code: string,
+  error: string,
+) {
   return c.json({ ok: false, code, error }, status);
 }
 
@@ -109,7 +133,7 @@ function staffRefusal(err: unknown) {
     : undefined;
 }
 
-function handleError(c: C, err: unknown): Response {
+export function handleError(c: C, err: unknown): Response {
   const refusal = staffRefusal(err);
   if (refusal) return fail(c, ...refusal);
   if (err instanceof DbNotConfiguredError) {
@@ -126,7 +150,7 @@ function handleError(c: C, err: unknown): Response {
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
 }
 
-function needDbs(c: C) {
+export function needDbs(c: C) {
   const dbs = c.get('dbs');
   if (!dbs) throw new DbNotConfiguredError('Database is not configured');
   return dbs;
@@ -179,6 +203,20 @@ const DEFAULT_LETTERHEAD: LetterheadConfig = {
   bottom_margin_mm: 24,
   left_margin_mm: 16,
 };
+
+/** The details of one owner, or null when they have not entered any. */
+async function ownRegistration(tx: Tx, ctx: ClinicContext): Promise<DoctorProfile | null> {
+  const [row] = await tx
+    .select({ profile: ownerRegistrations.doctor_profile })
+    .from(ownerRegistrations)
+    .where(
+      and(
+        eq(ownerRegistrations.clinic_id, ctx.clinicId),
+        eq(ownerRegistrations.user_id, ctx.userId),
+      ),
+    );
+  return row ? DoctorProfileSchema.parse(row.profile) : null;
+}
 
 function sanitizeAuditMetadata(raw: unknown): Record<string, string | number | boolean | null> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -250,13 +288,24 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         return { clinic: clinic ?? null, members, invites };
       });
 
-      const settingsRow = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+      const { settingsRow, registration } = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const [row] = await tx
           .select()
           .from(clinicSettings)
           .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-        return row ?? null;
+        return {
+          settingsRow: row ?? null,
+          registration: ctx.role === 'owner' ? await ownRegistration(tx, ctx) : null,
+        };
       });
+      // Only the reader's own details, so nobody sees another person's as theirs (T-114).
+      const own = controlData.members.find((m) => m.user_id === ctx.userId);
+      const ownDetails =
+        ctx.role === 'owner'
+          ? registration
+          : own?.doctor_profile
+            ? DoctorProfileSchema.parse(own.doctor_profile)
+            : null;
 
       return c.json({
         ok: true,
@@ -267,16 +316,14 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: settingsRow.practice_type,
               phone: settingsRow.phone,
               letterhead: LetterheadConfigSchema.parse(settingsRow.letterhead),
-              owner_doctor_profile: settingsRow.owner_doctor_profile
-                ? DoctorProfileSchema.parse(settingsRow.owner_doctor_profile)
-                : null,
+              owner_doctor_profile: ownDetails,
               updated_at: settingsRow.updated_at,
             }
           : {
               practice_type: 'solo' as const,
               phone: null,
               letterhead: DEFAULT_LETTERHEAD,
-              owner_doctor_profile: null,
+              owner_doctor_profile: ownDetails,
               updated_at: null,
             },
         members: controlData.members,
@@ -328,12 +375,20 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           : existing?.letterhead
             ? LetterheadConfigSchema.parse(existing.letterhead)
             : DEFAULT_LETTERHEAD;
-        const nextOwnerDoctorProfile: DoctorProfile | null =
-          input.owner_doctor_profile !== undefined
-            ? input.owner_doctor_profile
-            : existing?.owner_doctor_profile
-              ? DoctorProfileSchema.parse(existing.owner_doctor_profile)
-              : null;
+
+        if (input.owner_doctor_profile) {
+          await tx
+            .insert(ownerRegistrations)
+            .values({
+              clinic_id: ctx.clinicId,
+              user_id: ctx.userId,
+              doctor_profile: input.owner_doctor_profile,
+            })
+            .onConflictDoUpdate({
+              target: [ownerRegistrations.clinic_id, ownerRegistrations.user_id],
+              set: { doctor_profile: input.owner_doctor_profile, updated_at: sql`now()` },
+            });
+        }
 
         const [row] = await tx
           .insert(clinicSettings)
@@ -342,7 +397,6 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             practice_type: nextPracticeType,
             phone: nextPhone,
             letterhead: nextLetterhead,
-            owner_doctor_profile: nextOwnerDoctorProfile,
           })
           .onConflictDoUpdate({
             target: clinicSettings.clinic_id,
@@ -350,7 +404,6 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: nextPracticeType,
               phone: nextPhone,
               letterhead: nextLetterhead,
-              owner_doctor_profile: nextOwnerDoctorProfile,
               updated_at: sql`now()`,
             },
           })
@@ -374,7 +427,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           metadata: { sections: sections.join(',') || 'none' },
         });
 
-        return row;
+        return row ? { ...row, registration: await ownRegistration(tx, ctx) } : null;
       });
 
       return c.json({
@@ -384,9 +437,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: saved.practice_type,
               phone: saved.phone,
               letterhead: LetterheadConfigSchema.parse(saved.letterhead),
-              owner_doctor_profile: saved.owner_doctor_profile
-                ? DoctorProfileSchema.parse(saved.owner_doctor_profile)
-                : null,
+              owner_doctor_profile: saved.registration,
               updated_at: saved.updated_at,
             }
           : null,
@@ -444,21 +495,20 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       if (dbs) {
         await dbs.clinicDb.withClinic(ctx, async (tx) => {
           if (ctx.role === 'owner') {
-            const [existing] = await tx
-              .select({ profile: clinicSettings.owner_doctor_profile })
-              .from(clinicSettings)
-              .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-            if (existing?.profile) {
-              const parsed = DoctorProfileSchema.safeParse(existing.profile);
-              if (parsed.success) {
-                await tx
-                  .update(clinicSettings)
-                  .set({
-                    owner_doctor_profile: { ...parsed.data, signature_url: signatureUrl },
-                    updated_at: sql`now()`,
-                  })
-                  .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-              }
+            const mine = await ownRegistration(tx, ctx);
+            if (mine) {
+              await tx
+                .update(ownerRegistrations)
+                .set({
+                  doctor_profile: { ...mine, signature_url: signatureUrl },
+                  updated_at: sql`now()`,
+                })
+                .where(
+                  and(
+                    eq(ownerRegistrations.clinic_id, ctx.clinicId),
+                    eq(ownerRegistrations.user_id, ctx.userId),
+                  ),
+                );
             }
           }
           await tx.insert(auditLogs).values({
@@ -626,6 +676,52 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
       if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
       return c.json({ ok: true, id: memberId.data, role: input.role });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Corrects a doctor's registration details. Their role, name and signature stay as they are.
+  r.put('/api/settings/staff/members/:id/doctor', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = DoctorDetailsSchema.parse({
+        ...EditDoctorSchema.parse(raw),
+        signature_url: null,
+      });
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx.execute<{
+          member_user_id: string;
+          previous_profile: Record<string, unknown>;
+        }>(sql`
+          SELECT member_user_id, previous_profile
+            FROM app.set_doctor_details(
+              ${ctx.clinicId}::uuid, ${memberId.data}::uuid, ${JSON.stringify(input)}::text::jsonb
+            )`);
+        if (!row) return null;
+        found = true;
+        const changed = Object.keys(EditDoctorSchema.shape).filter(
+          (key) =>
+            JSON.stringify(row.previous_profile[key] ?? null) !==
+            JSON.stringify(input[key as keyof typeof input]),
+        );
+        if (changed.length === 0) return null;
+        return {
+          action: 'clinic.doctor_details_changed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { changed: changed.join(',') },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Doctor not found');
+      return c.json({ ok: true, id: memberId.data });
     } catch (err) {
       return handleError(c, err);
     }

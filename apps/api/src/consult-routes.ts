@@ -11,6 +11,7 @@ import {
   clinicMemberships,
   clinics,
   clinicSettings,
+  ownerRegistrations,
   consents,
   encounters,
   eventOutbox,
@@ -363,7 +364,7 @@ export function findUnconfirmedUngrounded(
   return pending;
 }
 
-/** The invite form stores this when the owner leaves the registration number empty. */
+/** The invite form stored this when the number was left empty, until T-114. */
 const PLACEHOLDER_REGISTRATION = 'PENDING-REG';
 
 export type ApproverResult =
@@ -402,41 +403,19 @@ export async function readApproverMember(
   return row ?? { name: null, role: null, profile: null };
 }
 
-/**
- * The clinic has ONE "owner doctor" profile, with no name on it, but may have several owners. It
- * counts as this owner's only when nobody else ever saved it, which the append-only audit log shows.
- */
-async function ownerProfileOf(
-  tx: Tx,
-  clinicId: string,
-  ownerId: string,
-): Promise<{ profile: unknown; shared: boolean }> {
-  const [settings] = await tx
-    .select({ profile: clinicSettings.owner_doctor_profile })
-    .from(clinicSettings)
-    .where(eq(clinicSettings.clinic_id, clinicId))
+/** An owner's own registration details in this clinic (patient 0021), or null. */
+async function ownerProfileOf(tx: Tx, clinicId: string, ownerId: string): Promise<unknown> {
+  const [row] = await tx
+    .select({ profile: ownerRegistrations.doctor_profile })
+    .from(ownerRegistrations)
+    .where(and(eq(ownerRegistrations.clinic_id, clinicId), eq(ownerRegistrations.user_id, ownerId)))
     .limit(1);
-  if (!settings?.profile) return { profile: null, shared: false };
-  const savers = await tx
-    .selectDistinct({ id: auditLogs.actor_user_id })
-    .from(auditLogs)
-    .where(
-      and(
-        eq(auditLogs.clinic_id, clinicId),
-        sql`(${auditLogs.action} = 'clinic.created' OR (
-              ${auditLogs.action} = 'clinic.settings_updated'
-              AND 'doctor_profile' = ANY (string_to_array(${auditLogs.metadata} ->> 'sections', ','))))`,
-      ),
-    );
-  const onlyThisOwner = savers.length > 0 && savers.every((s) => s.id === ownerId);
-  return onlyThisOwner
-    ? { profile: settings.profile, shared: false }
-    : { profile: null, shared: true };
+  return row?.profile ?? null;
 }
 
 /**
  * The details to print next to a prescription this person approves (or approved). Never falls back
- * to another person's registration: anything missing or unclear is a refusal.
+ * to another person's registration: anything missing is a refusal.
  */
 export async function resolveApprover(
   tx: Tx,
@@ -444,19 +423,8 @@ export async function resolveApprover(
   approverId: string,
   member: ApproverMember,
 ): Promise<ApproverResult> {
-  let profile = member.profile;
-  if (member.role === 'owner') {
-    const own = await ownerProfileOf(tx, clinicId, approverId);
-    if (own.shared) {
-      return {
-        ok: false,
-        code: 'APPROVER_DETAILS_UNCLEAR',
-        error:
-          'It is not clear which owner the registration number in Settings belongs to. Ask another owner to set the prescribing owner’s role to Doctor, with their own registration details.',
-      };
-    }
-    profile = own.profile;
-  }
+  const isOwner = member.role === 'owner';
+  const profile = isOwner ? await ownerProfileOf(tx, clinicId, approverId) : member.profile;
   const parsed = DoctorProfileSchema.safeParse(profile);
   const approver = RxApproverSchema.safeParse({
     name: member.name?.trim(),
@@ -468,8 +436,9 @@ export async function resolveApprover(
     return {
       ok: false,
       code: 'APPROVER_DETAILS_MISSING',
-      error:
-        'The prescribing doctor has no name, council or registration number saved. The clinic owner can add them in Settings.',
+      error: isOwner
+        ? 'The prescribing owner has not entered their own name, council and registration number. They can add them in Settings, under Doctor and signature.'
+        : 'The prescribing doctor has no name, council or registration number saved. A clinic owner can add them in Settings, under Team.',
     };
   }
   return { ok: true, approver: approver.data };
@@ -742,7 +711,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         // The viewer's own details only: never the owner's registration under someone else's name.
         const viewerProfileParsed = DoctorProfileSchema.safeParse(
           viewer.role === 'owner'
-            ? (await ownerProfileOf(tx, ctx.clinicId, ctx.userId)).profile
+            ? await ownerProfileOf(tx, ctx.clinicId, ctx.userId)
             : viewer.profile,
         );
 

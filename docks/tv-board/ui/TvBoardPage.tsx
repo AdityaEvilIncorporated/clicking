@@ -1,4 +1,5 @@
 import {
+  Dialog,
   Field,
   FilledButton,
   MessageLine,
@@ -8,6 +9,7 @@ import {
   WordAction,
 } from '@clinic-os/ui';
 import { useEffect, useState, type FormEvent } from 'react';
+import { NAMES_ON_SCREEN_WARNING } from '../manifest';
 import {
   createTvDevice,
   fetchClinicDisplaySummary,
@@ -36,6 +38,8 @@ export default function TvBoardPage() {
   const [cabinLabel, setCabinLabel] = useState('Cabin 1');
   const [showPatientName, setShowPatientName] = useState(false);
   const [showQrFooter, setShowQrFooter] = useState(true);
+  /** What to do once staff have read the privacy warning. */
+  const [namesWarning, setNamesWarning] = useState<{ accept: () => void } | null>(null);
 
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
@@ -55,7 +59,12 @@ export default function TvBoardPage() {
       try {
         const [list, summary] = await Promise.all([fetchTvDevices(), fetchClinicDisplaySummary()]);
         if (!active) return;
-        setDevices(list);
+        setDevices(list.devices);
+        if (list.newScreen) {
+          setCabinLabel(list.newScreen.cabinLabel);
+          setShowPatientName(list.newScreen.showPatientName);
+          setShowQrFooter(list.newScreen.showQrFooter);
+        }
         setClinicMeta(summary);
       } catch {
         if (active) setLoadFailed(true);
@@ -174,7 +183,11 @@ export default function TvBoardPage() {
             <OnOff
               label="Show patient first name"
               checked={showPatientName}
-              onChange={setShowPatientName}
+              onChange={(next) =>
+                next
+                  ? setNamesWarning({ accept: () => setShowPatientName(true) })
+                  : setShowPatientName(false)
+              }
             />
             <OnOff
               label="Show QR check-in footer"
@@ -236,7 +249,13 @@ export default function TvBoardPage() {
                         label="First name on screen"
                         checked={device.showPatientName}
                         disabled={busyId === device.id}
-                        onChange={(next) => void onToggle(device, { showPatientName: next })}
+                        onChange={(next) =>
+                          next
+                            ? setNamesWarning({
+                                accept: () => void onToggle(device, { showPatientName: true }),
+                              })
+                            : void onToggle(device, { showPatientName: false })
+                        }
                       />
                       <OnOff
                         label="QR footer"
@@ -252,6 +271,26 @@ export default function TvBoardPage() {
           </div>
         </div>
       </div>
+      <Dialog
+        open={namesWarning !== null}
+        title={NAMES_ON_SCREEN_WARNING.title}
+        onClose={() => setNamesWarning(null)}
+        actions={
+          <>
+            <WordAction
+              onClick={() => {
+                namesWarning?.accept();
+                setNamesWarning(null);
+              }}
+            >
+              {NAMES_ON_SCREEN_WARNING.accept}
+            </WordAction>
+            <FilledButton onClick={() => setNamesWarning(null)}>Keep names hidden</FilledButton>
+          </>
+        }
+      >
+        <p>{NAMES_ON_SCREEN_WARNING.text}</p>
+      </Dialog>
     </section>
   );
 }

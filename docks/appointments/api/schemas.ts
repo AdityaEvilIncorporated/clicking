@@ -28,7 +28,8 @@ export const CreateBookingInputSchema = z.strictObject({
   doctorId: z.uuid().nullable().optional(),
   slotDate: z.string().regex(DATE_RE),
   slotTime: z.string().regex(TIME_RE),
-  durationMins: z.number().int().min(5).max(120).optional().default(15),
+  /** Left out: the clinic's own appointment length. */
+  durationMins: z.number().int().min(5).max(120).optional(),
   reason: z.string().trim().max(200).nullable().optional(),
   createPatientIfMissing: z.boolean().optional().default(false),
   patientAgeYears: z.number().int().min(0).max(130).nullable().optional(),

@@ -1,5 +1,6 @@
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   publish,
@@ -118,8 +119,6 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/state', async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const defaults = settings.parse({});
-
       const state = await clinicTx(c, async (tx) => {
         const queueRows = await tx.execute<QueueRow>(sql`
           SELECT e.id AS encounter_id,
@@ -201,10 +200,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
            LIMIT 30
         `);
 
-        const [settingsRow] = await tx.execute<{
-          owner_doctor_profile: { qualifications?: string[] } | null;
-        }>(sql`
-          SELECT owner_doctor_profile FROM clinic_settings WHERE clinic_id = ${ctx.clinicId}::uuid LIMIT 1
+        const [owner] = await tx.execute<{ prescribes: boolean }>(sql`
+          SELECT EXISTS (
+            SELECT 1 FROM owner_registrations WHERE clinic_id = ${ctx.clinicId}::uuid
+          ) AS prescribes
         `);
 
         const [qr] = await tx.execute<{ waiting: number | null }>(sql`
@@ -228,7 +227,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const doctorMap = new Map<string, DoctorOption>();
         doctorMap.set(ctx.userId, {
           id: ctx.userId,
-          name: settingsRow?.owner_doctor_profile ? 'Clinic Doctor' : 'Duty Doctor',
+          name: owner?.prescribes ? 'Clinic Doctor' : 'Duty Doctor',
         });
         for (const row of queueRows) {
           if (row.doctor_id && !doctorMap.has(row.doctor_id)) {
@@ -240,7 +239,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         }
 
         return {
-          settings: defaults,
+          settings: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
           doctors: [...doctorMap.values()],
           in_cabin: inCabin,
           waiting,

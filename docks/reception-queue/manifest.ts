@@ -1,4 +1,11 @@
-import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
+import {
+  defineManifest,
+  defineSettings,
+  consultationFeeSetting,
+  lockedSetting,
+  tokenPrefixSetting,
+  type VisitPayments,
+} from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
@@ -29,9 +36,10 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    default_fee_inr: z.number().int().min(0).max(50000).default(500),
-    token_prefix: z.string().min(1).max(3).default('A'),
-    consent_notice_version: z.string().min(1).max(40).default('2026-12-v1'),
-    require_ambient_consent: z.boolean().default(true),
+    default_fee_inr: consultationFeeSetting(),
+    token_prefix: tokenPrefixSetting(),
+    // Consent is the same in every clinic: these two can never be changed (T-072).
+    consent_notice_version: lockedSetting(z.string().min(1).max(40).default('2026-12-v1')),
+    require_ambient_consent: lockedSetting(z.boolean().default(true)),
   }),
 );
