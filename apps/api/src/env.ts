@@ -1,7 +1,21 @@
+import { safeLog } from '@clinic-os/station/observability';
 import type { DurableObjectNamespaceLike } from '@clinic-os/station/realtime';
+
+/** A Hyperdrive binding, as far as we use it (keeps this testable outside workerd, L-049). */
+export interface HyperdriveLike {
+  readonly connectionString: string;
+}
 
 /** Worker bindings (T-009, T-015, T-016, T-018). Values are Worker secrets / `.dev.vars`; names match `.env.example`. */
 export interface Env {
+  /**
+   * The private database server through Hyperdrive (T-063, docs/HOSTING.md). All four are bound or
+   * none. When bound they replace the plain addresses below (withDatabaseBindings).
+   */
+  HD_CONTROL?: HyperdriveLike;
+  HD_PATIENT?: HyperdriveLike;
+  HD_AUTH?: HyperdriveLike;
+  HD_SWEEPER?: HyperdriveLike;
   /**
    * Control plane (users, clinics, memberships, plans, entitlements; never PHI, D-024), as the
    * clinic_app role (never the owner role). Add `?sslmode=require` for managed Postgres.
@@ -66,4 +80,70 @@ export interface Env {
   /** Optional WhatsApp Cloud API credentials (defaults to wa.me deep links). */
   WA_PHONE_NUMBER_ID?: string;
   WA_ACCESS_TOKEN?: string;
+}
+
+/**
+ * Each Hyperdrive binding and the plain address it replaces. The migration owner role never gets
+ * one: the Worker must not be able to change tables or skip row security.
+ */
+export const DATABASE_BINDINGS = {
+  HD_CONTROL: 'CONTROL_DATABASE_URL',
+  HD_PATIENT: 'DEFAULT_PATIENT_DATABASE_URL',
+  HD_AUTH: 'AUTH_DATABASE_URL',
+  HD_SWEEPER: 'STORAGE_SWEEPER_DATABASE_URL',
+} as const satisfies Partial<Record<keyof Env, keyof Env>>;
+
+/** Names the binding that is wrong, never its value. */
+export class DatabaseBindingError extends Error {
+  override readonly name = 'DatabaseBindingError';
+  constructor(readonly binding: string) {
+    super(`database binding ${binding} is missing or empty`);
+  }
+}
+
+/**
+ * Points the four database addresses at Hyperdrive when it is bound. Without any binding (tests,
+ * local work, a deploy on plain addresses) `env` is returned as it is. With only some of them it
+ * throws, because the Worker would otherwise mix two sets of databases.
+ */
+export function withHyperdrive<E extends Env>(env: E): E {
+  const names = Object.keys(DATABASE_BINDINGS) as (keyof typeof DATABASE_BINDINGS)[];
+  if (names.every((name) => env[name] === undefined)) return env;
+  const urls: Partial<Env> = {};
+  for (const name of names) {
+    const url = env[name]?.connectionString;
+    if (!url) throw new DatabaseBindingError(name);
+    urls[DATABASE_BINDINGS[name]] = url;
+  }
+  return { ...env, ...urls };
+}
+
+interface WorkerHandlers<C> {
+  fetch(request: Request, env: Env, ctx: C): Response | Promise<Response>;
+  scheduled(controller: unknown, env: Env, ctx: C): void;
+}
+
+/** Applies withHyperdrive to requests and scheduled jobs alike. */
+export function withDatabaseBindings<C>(worker: WorkerHandlers<C>): WorkerHandlers<C> {
+  return {
+    fetch(request, env, ctx) {
+      let mapped: Env;
+      try {
+        mapped = withHyperdrive(env);
+      } catch (err) {
+        if (!(err instanceof DatabaseBindingError)) throw err;
+        safeLog('error', { code: 'DATABASE_UNAVAILABLE' });
+        // Every request fails, /health included, so the deploy's check stops here.
+        return Response.json(
+          { ok: false, code: 'DATABASE_UNAVAILABLE', error: err.message },
+          { status: 500 },
+        );
+      }
+      return worker.fetch(request, mapped, ctx);
+    },
+    scheduled(controller, env, ctx) {
+      // A throw marks the cron run as failed. The message holds a binding name only.
+      worker.scheduled(controller, withHyperdrive(env), ctx);
+    },
+  };
 }
