@@ -248,6 +248,7 @@ export const clinicDealNotes = pgTable('clinic_deal_notes', {
 });
 
 // What each clinic has paid (control 0017, T-073). Rows never change; a wrong one is reversed.
+/** What a person can enter. Autopay payments are written by the database only (control 0018). */
 export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'cash', 'card'] as const;
 
 export const clinicPayments = pgTable('clinic_payments', {
@@ -255,12 +256,93 @@ export const clinicPayments = pgTable('clinic_payments', {
   clinic_id: clinicId(),
   amount_paise: integer('amount_paise').notNull(),
   paid_on: date('paid_on', { mode: 'string' }).notNull(),
-  method: text('method', { enum: PAYMENT_METHODS }).notNull(),
+  method: text('method', { enum: [...PAYMENT_METHODS, 'autopay'] }).notNull(),
   reference: text('reference'),
   note: text('note'),
   reverses_id: uuid('reverses_id'),
   created_by: uuid('created_by').references(() => users.id),
   created_at: createdAt(),
+});
+
+export const AUTOPAY_PERIODS = ['monthly', 'quarterly', 'half_yearly', 'yearly'] as const;
+
+/** One set of autopay terms of a clinic (control 0018, T-113). */
+export const clinicAutopays = pgTable('clinic_autopays', {
+  id: id(),
+  clinic_id: clinicId(),
+  provider: text('provider').notNull(),
+  live: boolean('live').notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  max_paise: integer('max_paise').notNull(),
+  billing_period: text('billing_period', { enum: AUTOPAY_PERIODS }).notNull(),
+  first_charge_on: date('first_charge_on', { mode: 'string' }).notNull(),
+  ends_on: date('ends_on', { mode: 'string' }),
+  status: text('status', {
+    enum: ['awaiting_approval', 'approving', 'active', 'paused', 'ended'],
+  })
+    .notNull()
+    .default('awaiting_approval'),
+  paused_by: text('paused_by', { enum: ['admin', 'clinic'] }),
+  end_reason: text('end_reason', { enum: ['admin', 'clinic', 'replaced', 'finished'] }),
+  mandate_ref: text('mandate_ref'),
+  approved_by: uuid('approved_by').references(() => users.id),
+  approved_at: tz('approved_at'),
+  ended_at: tz('ended_at'),
+  provider_closed_at: tz('provider_closed_at'),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** One charge per clinic and period, ever. Written by the database's autopay functions only. */
+export const clinicAutopayCharges = pgTable('clinic_autopay_charges', {
+  id: id(),
+  clinic_id: clinicId(),
+  autopay_id: uuid('autopay_id')
+    .notNull()
+    .references(() => clinicAutopays.id),
+  period_from: date('period_from', { mode: 'string' }).notNull(),
+  period_to: date('period_to', { mode: 'string' }).notNull(),
+  charge_on: date('charge_on', { mode: 'string' }).notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  status: text('status', {
+    enum: ['planned', 'scheduled', 'paid', 'failed', 'cancelled', 'skipped'],
+  }).notNull(),
+  reason: text('reason'),
+  payment_id: uuid('payment_id').references(() => clinicPayments.id),
+  created_at: createdAt(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** What the daily check against the payment company found. */
+export const clinicAutopayDifferences = pgTable('clinic_autopay_differences', {
+  id: id(),
+  clinic_id: clinicId(),
+  autopay_id: uuid('autopay_id')
+    .notNull()
+    .references(() => clinicAutopays.id),
+  charge_id: uuid('charge_id').references(() => clinicAutopayCharges.id),
+  kind: text('kind', {
+    enum: [
+      'approval_missing',
+      'paid_only_there',
+      'paid_only_here',
+      'amount_differs',
+      'unknown_charge',
+    ],
+  }).notNull(),
+  ours_paise: integer('ours_paise'),
+  theirs_paise: integer('theirs_paise'),
+  found_at: tz('found_at').notNull().defaultNow(),
+});
+
+/** A Super Admin's yes to real money, for one saved version of the payment connection. */
+export const autopayLive = pgTable('autopay_live', {
+  id: integer('id').primaryKey().default(1),
+  config_version: integer('config_version'),
+  last_check_on: date('last_check_on', { mode: 'string' }),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
 /** Whether Soma sends WhatsApp messages for a clinic, and how many a month (control 0023, T-053). */
@@ -399,7 +481,7 @@ export const clinicInvites = pgTable('clinic_invites', {
 
 // ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
 
-export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email', 'payments'] as const;
 export const SYSTEM_DATA_MODES = ['synthetic', 'real'] as const;
 
 export const providerConfigs = pgTable('provider_configs', {
@@ -507,6 +589,10 @@ export const controlTables = {
   clinic_deals: clinicDeals,
   clinic_deal_notes: clinicDealNotes,
   clinic_payments: clinicPayments,
+  clinic_autopays: clinicAutopays,
+  clinic_autopay_charges: clinicAutopayCharges,
+  clinic_autopay_differences: clinicAutopayDifferences,
+  autopay_live: autopayLive,
   clinic_whatsapp: clinicWhatsapp,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,

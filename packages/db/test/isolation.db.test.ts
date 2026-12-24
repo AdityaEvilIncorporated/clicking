@@ -262,6 +262,31 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'name',
   },
   {
+    table: 'clinic_autopays',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'provider',
+        'live',
+        'amount_paise',
+        'max_paise',
+        'billing_period',
+        'first_charge_on',
+        'created_by',
+      ],
+      vals: [x.b.clinicId, 'fake', false, 100, 100, 'monthly', '2026-12-01', x.a.ownerId],
+    }),
+    touch: 'amount_paise',
+  },
+  {
+    table: 'clinic_autopay_charges',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'autopay_id', 'period_from', 'period_to', 'charge_on', 'amount_paise', 'status'],
+      vals: [x.b.clinicId, randomUUID(), '2026-12-01', '2027-01-01', '2026-12-01', 100, 'planned'],
+    }),
+    touch: 'amount_paise',
+  },
+  {
     table: 'clinic_dock_overrides',
     insertB: (x) => ({
       cols: ['clinic_id', 'dock_id', 'enabled', 'source'],
@@ -339,7 +364,7 @@ const NO_APP_ACCESS = {
 };
 
 /** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
-const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp'];
+const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp', 'clinic_autopay_differences'];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(

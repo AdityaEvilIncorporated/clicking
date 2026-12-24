@@ -3,7 +3,14 @@ import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
 import { DEFAULT_GRAPH_VERSION } from './whatsapp';
 
-export const INTEGRATION_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const INTEGRATION_KINDS = [
+  'ai',
+  'storage',
+  'realtime',
+  'whatsapp',
+  'email',
+  'payments',
+] as const;
 export const IntegrationKindSchema = z.enum(INTEGRATION_KINDS);
 export type IntegrationKind = z.infer<typeof IntegrationKindSchema>;
 
@@ -637,6 +644,59 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     settingsSchema: z.object({}),
     secretsSchema: z.object({}),
     fields: [],
+  },
+
+  // ───────────── Autopay: clinics paying AnAtom (T-113) ─────────────
+  {
+    kind: 'payments',
+    providerId: 'fake',
+    label: 'Practice autopay (no money moves)',
+    description:
+      'Approves and charges by itself. For trying the screens. It forgets everything when the server restarts.',
+    residency: 'synthetic_only',
+    allowedInRealMode: false,
+    settingsSchema: z.object({}),
+    secretsSchema: z.object({}),
+    fields: [],
+  },
+  {
+    kind: 'payments',
+    providerId: 'cashfree',
+    label: 'Cashfree UPI Autopay',
+    description:
+      'Clinics approve in their own UPI app. Test keys move no money. Live keys do nothing until a Super Admin turns on real money on the Payments page.',
+    residency: 'india',
+    allowedInRealMode: true,
+    settingsSchema: z.object({ environment: z.enum(['test', 'live']).default('test') }),
+    secretsSchema: z.object({
+      clientId: nonEmpty('App ID'),
+      clientSecret: nonEmpty('Secret key'),
+      webhookSecret: z.string().optional(),
+    }),
+    fields: [
+      {
+        name: 'environment',
+        label: 'Keys are for',
+        type: 'select',
+        required: true,
+        secret: false,
+        defaultValue: 'test',
+        options: [
+          { value: 'test', label: 'Testing' },
+          { value: 'live', label: 'Real payments' },
+        ],
+      },
+      { name: 'clientId', label: 'App ID', type: 'password', required: true, secret: true },
+      { name: 'clientSecret', label: 'Secret key', type: 'password', required: true, secret: true },
+      {
+        name: 'webhookSecret',
+        label: 'Webhook secret',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'Only if Cashfree shows a separate one. Otherwise the secret key is used.',
+      },
+    ],
   },
 ];
 
