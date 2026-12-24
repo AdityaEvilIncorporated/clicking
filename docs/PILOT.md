@@ -63,7 +63,7 @@ The doctor can always complete and approve a prescription even if `ambient-scrib
    - Type in `Add medicine...` (`GET /api/drugs/search`), select dose/frequency/duration chips, check deterministic safety alerts (`@clinic-os/safety`), and click **Approve, Print & Send** (`⌘↵`).
 4. **Offline Audio Buffering (`T-020`):**
    - If Wi-Fi drops mid-recording, chunks stay AES-GCM-encrypted in browser IndexedDB (`clinic-os-ambient-scribe`) using a non-extractable per-session key.
-   - Reloading the browser tab restores the paused session. Once connectivity returns (within the 90-minute open cap / 4-minute post-recovery window), buffered chunks upload automatically and extraction completes on **Finish**.
+   - Reloading the browser tab restores the paused session. Once connectivity returns (within the 90-minute open cap / 3.5-minute post-recovery window), buffered chunks upload automatically and extraction completes on **Finish**.
 
 ---
 

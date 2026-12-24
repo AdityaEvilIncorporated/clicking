@@ -70,12 +70,18 @@ export const ERROR_MESSAGES = {
   // The every-minute audio cleanup (logs only)
   SWEEPER_STORAGE_MISCONFIGURED: 'Audio cleanup: file storage is only half set up.',
   SWEEPER_STORAGE_NOT_CONFIGURED: 'Audio cleanup: no audio storage is set up.',
+  SWEEPER_AUDIO_LATE: 'Audio cleanup: some recordings were kept longer than 5 minutes.',
   SWEEPER_DEFERRED: 'Audio cleanup: some recordings were left for the next run.',
   SWEEPER_AUDIT_FAILED: 'Audio cleanup: a deletion could not be written to the audit log.',
   SWEEPER_RUN_FAILED: 'Audio cleanup: the run failed and will retry in a minute.',
 
   // Automatic WhatsApp messages (logs only)
   WHATSAPP_RUN_FAILED: 'WhatsApp messages: the run failed and will retry in 5 minutes.',
+
+  // Clinic autopay (logs only)
+  AUTOPAY_NOT_CONNECTED: 'Autopay: clinics have autopay, but no payment company is connected.',
+  AUTOPAY_CLINIC_FAILED: 'Autopay: one clinic could not be updated. The next run tries again.',
+  AUTOPAY_RUN_FAILED: 'Autopay: the run failed and will retry in an hour.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

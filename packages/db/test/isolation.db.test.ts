@@ -262,6 +262,39 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'name',
   },
   {
+    table: 'clinic_autopays',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'provider',
+        'live',
+        'amount_paise',
+        'max_paise',
+        'billing_period',
+        'first_charge_on',
+        'created_by',
+      ],
+      vals: [x.b.clinicId, 'fake', false, 100, 100, 'monthly', '2026-12-01', x.a.ownerId],
+    }),
+    touch: 'amount_paise',
+  },
+  {
+    table: 'clinic_autopay_charges',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'autopay_id',
+        'period_from',
+        'period_to',
+        'charge_on',
+        'amount_paise',
+        'status',
+      ],
+      vals: [x.b.clinicId, randomUUID(), '2026-12-01', '2027-01-01', '2026-12-01', 100, 'planned'],
+    }),
+    touch: 'amount_paise',
+  },
+  {
     table: 'clinic_dock_overrides',
     insertB: (x) => ({
       cols: ['clinic_id', 'dock_id', 'enabled', 'source'],
@@ -339,7 +372,7 @@ const NO_APP_ACCESS = {
 };
 
 /** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
-const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp'];
+const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp', 'clinic_autopay_differences'];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(
@@ -451,6 +484,18 @@ function suite(
   }
 }
 
+/** Dock tables that stay readable, never writable, while their dock is off (T-123). */
+const OLD_RECORDS = new Set([
+  'dk_vitals_panel_entries',
+  'dk_lab_lite_orders',
+  'dk_lab_lite_order_items',
+  'dk_lab_lite_results',
+  'dk_billing_invoices',
+  'dk_billing_line_items',
+  'dk_billing_payments',
+  'dk_billing_refunds',
+]);
+
 describe('coverage: every clinic-scoped table is in a suite', () => {
   it('control plane', async () => {
     expect(await clinicIdTables(s.control)).toEqual(
@@ -464,7 +509,7 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
   });
 
   for (const target of ['patient', 'byo'] as const) {
-    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner)`, async () => {
+    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner, + reading old records)`, async () => {
       const tables = await s.owner(target)<
         {
           relname: string;
@@ -482,7 +527,11 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
       expect(tables.length).toBeGreaterThan(0);
       for (const t of tables) {
         expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
-        expect(t.policies, t.relname).toEqual(['dock_isolation', 'migration_owner']);
+        expect(t.policies, t.relname).toEqual([
+          'dock_isolation',
+          'migration_owner',
+          ...(OLD_RECORDS.has(t.relname) ? ['old_records_read'] : []),
+        ]);
       }
     });
   }

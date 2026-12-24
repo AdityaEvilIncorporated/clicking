@@ -22,6 +22,10 @@ export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: 
     title: 'Email OTP',
     subtitle: 'Staff & Super Admin sign-in codes (ZeptoMail India, Brevo, or dev inbox)',
   },
+  payments: {
+    title: 'Autopay',
+    subtitle: 'How clinics pay AnAtom',
+  },
 };
 
 export const KIND_ORDER: readonly AdminIntegrationKind[] = [
@@ -30,6 +34,7 @@ export const KIND_ORDER: readonly AdminIntegrationKind[] = [
   'realtime',
   'whatsapp',
   'email',
+  'payments',
 ];
 
 export interface CardDraft {

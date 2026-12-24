@@ -41,6 +41,21 @@ describe('Workers Cron: ambient-scribe sweeper (T-020)', () => {
     ]);
   });
 
+  it('reports how many recordings outlived 5 minutes, without ids', async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));
+    const storage = createMemoryStorage();
+    const t0 = Date.UTC(2026, 11, 21, 4, 30);
+    await storage.put(`scribe-audio/${CLINIC}/${SESSION}/a-${t0}.bin`, 'SYNTHAUDIO');
+    await runScheduled({}, undefined, { storage, now: () => t0 + 6 * 60_000 });
+    expect(errors.map((e) => JSON.parse(e) as unknown)).toContainEqual({
+      level: 'error',
+      code: 'SWEEPER_AUDIO_LATE',
+      count: 1,
+    });
+    expect(errors.join()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+  });
+
   it('says so (and does nothing) when storage is not configured', async () => {
     const errors: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));

@@ -253,14 +253,14 @@ describe('dk_ambient_scribe_record_sweep (the cron sweeper audit hook)', () => {
     ]);
   });
 
-  it('silent sessions (no chunk or keepalive for 3.5 min) are due; wrong clinic or bad input is not', async () => {
+  it('silent sessions (no chunk or keepalive for 3 min) are due; wrong clinic or bad input is not', async () => {
     await owner.unsafe(
-      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '200 seconds' WHERE id = $1`,
+      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '170 seconds' WHERE id = $1`,
       [sessionB],
     );
-    expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // keepalive 200 s ago: alive
+    expect((await sweep(w.b.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // keepalive 170 s ago: alive
     await owner.unsafe(
-      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '211 seconds' WHERE id = $1`,
+      `UPDATE public.${SESSIONS} SET last_seen_at = now() - interval '181 seconds' WHERE id = $1`,
       [sessionB],
     );
     expect((await sweep(w.a.clinicId, sessionB, 'sweeper_idle'))[0]?.ok).toBe(false); // B's session, A's id

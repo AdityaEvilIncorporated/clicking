@@ -5,7 +5,12 @@ import type {
   PaymentInput,
   PaymentMethod,
 } from '../api/schemas';
-import type { BillingPatientOptionDto, BillingReceiptDto, BillingSummaryDto } from './types';
+import type {
+  BillingPatientOptionDto,
+  BillingReceiptDto,
+  BillingSummaryDto,
+  PatientBillDto,
+} from './types';
 
 const BASE = '/api/d/billing';
 
@@ -95,6 +100,14 @@ export function refundInvoice(
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export function fetchPatientBills(
+  patientId: string,
+): Promise<{ ok: true; invoices: PatientBillDto[] }> {
+  return requestJson<{ ok: true; invoices: PatientBillDto[] }>(
+    `/patients/${encodeURIComponent(patientId)}/invoices`,
+  );
 }
 
 export function fetchInvoiceReceipt(

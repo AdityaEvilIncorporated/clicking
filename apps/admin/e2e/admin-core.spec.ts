@@ -203,6 +203,18 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               meter_limit: 600,
             },
             {
+              id: 'lab-lite',
+              name: 'Lab Lite',
+              tier: 'mvp',
+              description: 'Lab orders',
+              enabled: true,
+              source: 'plan',
+              expires_at: null,
+              reason: null,
+              meter_used: 0,
+              meter_limit: null,
+            },
+            {
               id: 'mini-pharmacy',
               name: 'Mini Pharmacy',
               tier: 'v2',
@@ -360,6 +372,12 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   const scribeSwitch = page.getByRole('switch', { name: 'Ambient Scribe Live' });
   await expect(scribeSwitch).toBeDisabled();
   await expect(page.getByText('Voice test not passed.')).toBeVisible();
+
+  // T-123: past lab results stay readable, and the words say so.
+  await page.getByRole('switch', { name: 'Lab Lite' }).click();
+  await expect(page.getByText('Past lab results can still be read')).toBeVisible();
+  await expect(page.getByText('will not see this feature or the records')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Keep it on' }).click();
 
   const pharmSwitch = page.getByRole('switch', { name: 'Mini Pharmacy' });
   await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');

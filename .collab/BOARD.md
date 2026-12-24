@@ -5,30 +5,36 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-057: A real Indian medicine list (importer first)
-- T-127: Delete abandoned recordings well inside five minutes
-- T-113: Autopay for each clinic
-- T-123: Old records stay readable when a feature is off
+- T-129, then T-126: Doctors call patients in, the front desk does the rest; then the invitation email. The owner's receptionist test is part of it
+- T-131: "500mg" without a space (T-128's thread)
+- T-124: WhatsApp switch and message state on screen
+- T-064 with T-084: Backups and audio cleanup proven on the real server
+- T-122, last part: the scribe in one step from sound (D-048), then the score on the owner's 40 made-up recordings
 
 ## Waiting for a free place, in this order
-- T-064 with T-084: Backups and audio cleanup proven on the real server
-- T-121: The API on the Mumbai server: load, sign-in, outside check
-- T-126: Email the invitation
-- T-124: WhatsApp switch and message state on screen
-- T-116: One menu on every screen
+- T-121: The API on the Mumbai server: load, sign-in, outside check (after T-064)
+- T-132, then T-133: Autopay and automatic WhatsApp one click away (owner; after T-124, in the autopay thread)
+- T-116: One menu on every screen (after T-129)
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is there)
 - T-059: after T-121
-- T-122, last part (live Google run and score) and T-125 (scribe on the test site): the owner's AI Studio key
+- T-125 (scribe on the test site): the pull request of T-122's last part, same thread
+- T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
+- The real medicine list: the owner's licence and download from NRCeS, and a registered pharmacist
 - T-095 (real recordings with Google): the live score, the lawyer
 - T-058: runs alone after T-116
 - T-098: T-121 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-128: The same medicine under two names, and doses that can't be added up (PR 127)
+- T-113: Autopay for each clinic, with a stand-in payment company (PR 125)
+- T-127: Abandoned recordings wiped after 3.5 minutes (PR 124)
+- T-123: Old records stay readable when a feature is off (PR 122)
+- T-057: Medicine list upload and pharmacist's sheet (PR 121)
 - T-063: The Mumbai server, live with made-up data (PRs 91, 112). What is left to try there is in T-064 and T-121
 - T-117: Less database and processor work per call (PR 119)
 - T-093: Consent seen, given and withdrawn; allergies kept at check-in (PR 118)

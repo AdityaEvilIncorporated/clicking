@@ -72,6 +72,9 @@ importers:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@clinic-os/drug-import':
+        specifier: workspace:*
+        version: link:../../tools/drug-import
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4

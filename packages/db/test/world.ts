@@ -211,6 +211,18 @@ export async function makeClinic(
           (${c.clinicId}, ${c.doctorId}, 'doctor', ${o.json(doctorProfile)})`;
   await o`INSERT INTO clinic_subscriptions (clinic_id, plan_id, status)
           VALUES (${c.clinicId}, ${SEED_IDS.planMvp}, 'active')`;
+  // Autopay terms that ran once and ended, long before any test's own dates (control 0018).
+  const [autopay] = await o<{ id: string }[]>`
+          INSERT INTO clinic_autopays (clinic_id, provider, live, amount_paise, max_paise, billing_period,
+                                       first_charge_on, status, mandate_ref, approved_at)
+          VALUES (${c.clinicId}, 'fake', false, 100, 100, 'monthly', '2020-01-01', 'active',
+                  ${`soma-${randomUUID()}`}, now()) RETURNING id`;
+  const autopayId = autopay?.id ?? '';
+  await o`INSERT INTO clinic_autopay_charges
+            (clinic_id, autopay_id, period_from, period_to, charge_on, amount_paise, status)
+          VALUES (${c.clinicId}, ${autopayId}, '2020-01-01', '2020-02-01', '2020-01-01', 100, 'skipped')`;
+  await o`UPDATE clinic_autopays SET status = 'ended', end_reason = 'admin', ended_at = now(),
+            provider_closed_at = now() WHERE id = ${autopayId}`;
   await o`INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
           VALUES (${c.clinicId}, 'ambient-scribe', 'consults', '2026-12-01', 3)`;
   await o`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)

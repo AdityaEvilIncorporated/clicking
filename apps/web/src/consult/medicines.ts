@@ -1,4 +1,4 @@
-import type { SafetyAlert } from '@clinic-os/safety';
+import type { SafetyAlert, UncheckedFact } from '@clinic-os/safety';
 import type { Duration, Route, RxDraftDrug } from '@clinic-os/schemas';
 import type { MedReview, ScribeDraft } from '@clinic-os/scribe';
 import { formatDurationLong, type DrugSearchMatchDto } from '../lib/consult-api';
@@ -128,6 +128,12 @@ export function findReviewForMed(
   return null;
 }
 
+const UNCHECKED_WORDS: Record<UncheckedFact, string> = {
+  allergy: 'allergy group',
+  dose: 'highest daily dose',
+  schedule: 'legal schedule',
+};
+
 export function describeSafetyAlert(alert: SafetyAlert): string {
   switch (alert.code) {
     case 'ALLERGY':
@@ -142,6 +148,8 @@ export function describeSafetyAlert(alert: SafetyAlert): string {
       return `Duplicate medicine: ${alert.salt ?? 'the same salt'} is in more than one row.`;
     case 'PEDIATRIC_WEIGHT_MISSING':
       return 'Child: enter the weight under Vitals to check the dose limit.';
+    case 'NOT_CHECKED':
+      return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. Soma has no confirmed details for this medicine, so please check it yourself.`;
     case 'SCHEDULE_H1':
       return 'Schedule H1 medicine: enter it in the dispensary register.';
     case 'SCHEDULE_X':
@@ -159,4 +167,11 @@ export function formatBrandWithStrength(brandName: string, strength: string | nu
     return brandName;
   }
   return `${brandName} ${strength}`.trim();
+}
+
+/** "a", "a or b", "a, b or c". */
+function joinWords(words: readonly string[]): string {
+  return words.length < 2
+    ? words.join('')
+    : `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`;
 }

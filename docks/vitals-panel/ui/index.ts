@@ -12,6 +12,7 @@ export const ui = defineDockUi(manifest, {
     'reception.side-panel': () => import('./ReceptionSidePanelSlot'),
     'consult.actions': () => import('./ConsultActionsSlot'),
   },
+  pastRecords: () => import('./PastVitals'),
   Locked,
   Skeleton,
 });

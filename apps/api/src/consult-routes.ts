@@ -27,6 +27,7 @@ import {
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
+  uncheckedWhenTyped,
 } from '@clinic-os/safety';
 import {
   AllergySchema,
@@ -253,6 +254,7 @@ export async function evaluateRxSafety(
         form: med.route ?? null,
         units_per_admin: dosing.units_per_admin,
         admins_per_day: dosing.admins_per_day,
+        unchecked: uncheckedWhenTyped(salts, rules),
       });
     }
   }

@@ -12,13 +12,14 @@ import {
   createPostgresAudioSweeper,
   type ObjectStorage,
 } from '@clinic-os/station/storage';
+import { runAutopayJob } from './autopay-job';
 import { withRequestDb, type WaitUntil } from './db';
 import type { Env } from './env';
 
 /*
  * Workers Cron entry (wrangler.jsonc: "* * * * *"). It starts the WhatsApp sender (T-053,
  * @clinic-os/station/messaging) beside its main job, the ambient-scribe audio sweeper (T-020, AGENTS A1.3), which deletes consultation audio 3 min after Finish or
- * 4 min after the browser's last contact, and audits each wipe in the patient DB.
+ * 3.5 min after the browser's last contact, and audits each wipe in the patient DB.
  *
  * It sweeps every audio store that is configured:
  *   - GCS asia-south1 (GCP_SA_KEY_JSON + GCS_BUCKET);
@@ -44,7 +45,16 @@ const sum = (rs: SweepResult[]): SweepResult =>
       for (const k of Object.keys(a) as (keyof SweepResult)[]) a[k] += r[k];
       return a;
     },
-    { wiped: 0, objects: 0, pending: 0, auditErrors: 0, auditRefused: 0, deferred: 0, strays: 0 },
+    {
+      wiped: 0,
+      objects: 0,
+      pending: 0,
+      auditErrors: 0,
+      auditRefused: 0,
+      deferred: 0,
+      strays: 0,
+      late: 0,
+    },
   );
 
 export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: ScheduledDeps = {}) {
@@ -66,6 +76,7 @@ export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: S
   }
   const now = deps.now ?? Date.now;
   ctx?.waitUntil(runWhatsAppJob(env, now()));
+  ctx?.waitUntil(runAutopayJob(env, now())); // Clinics paying AnAtom, once an hour (T-113).
 
   try {
     const result = url
@@ -83,6 +94,10 @@ export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: S
           return sum(runs);
         })
       : await runSweep({ storage: gcs as ObjectStorage, now, audit: noDatabase });
+    if (result.late > 0) {
+      // Audio outlived the 5 minutes: the job stopped for a while, or storage refused a delete.
+      safeLog('error', { code: 'SWEEPER_AUDIO_LATE', count: result.late });
+    }
     if (result.deferred > 0) {
       safeLog('warn', { code: 'SWEEPER_DEFERRED' });
     }

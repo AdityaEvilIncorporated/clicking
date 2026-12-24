@@ -51,10 +51,11 @@ describe('scoring', () => {
     ['exact + strength', { exact: true, strengthMatch: 1 }, 0.85, 'GREEN'],
     ['exact, strength differs', { exact: true, strengthMatch: 0 }, 0.7, 'RED'],
     [
+      // Only similar to a brand the doctor often uses: it may be another real brand (T-057).
       'strong fuzzy + formulary',
       { trgm: 0.9, phonetic: true, strengthMatch: 1, prior: 1 },
       0.955,
-      'GREEN',
+      'AMBER',
     ],
     ['fuzzy, no strength spoken', { trgm: 0.8, phonetic: true }, 0.685, 'RED'],
     ['amber', { trgm: 0.7, phonetic: true, strengthMatch: 1, prior: 0.3 }, 0.76, 'AMBER'],

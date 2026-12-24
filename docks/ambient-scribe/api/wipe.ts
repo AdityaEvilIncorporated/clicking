@@ -22,9 +22,13 @@ export const FINISH_GRACE_MS = 3 * 60_000;
 /**
  * Unfinished sessions with no chunk and no keepalive for this long are abandoned. The browser
  * sends a keepalive every KEEPALIVE_MS while the session is open (recording or paused), so a
- * live session never gets here. The SQL check allows ≥ 3.5 min (clock slack between Worker and DB).
+ * live session never gets here, not even when two keepalives in a row are lost. With the one-minute
+ * cron this leaves 30 s of the 5 minutes for the run itself (T-127). The SQL check allows ≥ 3 min
+ * (clock slack between Worker and DB).
  */
-export const IDLE_MS = 4 * 60_000;
+export const IDLE_MS = 3.5 * 60_000;
+/** The law (AGENTS A1.3): no audio this long after the last contact. A run that finds some says so. */
+export const AUDIO_LIMIT_MS = 5 * 60_000;
 /** How often an open session tells the server it is still there. */
 export const KEEPALIVE_MS = 60_000;
 /** Most sessions handled per cron run (each costs ~2 storage calls; Workers Free: 50 per run). */
@@ -64,6 +68,8 @@ export interface SweepResult {
   deferred: number;
   /** Keys under scribe-audio/ that this dock did not write (deleted, never audited: no session). */
   strays: number;
+  /** Sessions whose audio was still there more than AUDIO_LIMIT_MS after the last contact. */
+  late: number;
 }
 
 interface Group {
@@ -101,6 +107,7 @@ export async function runSweep(deps: {
     auditRefused: 0,
     deferred: 0,
     strays: 0,
+    late: 0,
   };
 
   const groups = new Map<string, Group>();
@@ -149,6 +156,10 @@ export async function runSweep(deps: {
   type Reason = 'sweeper_finished' | 'sweeper_idle' | 'orphan';
   const due: { g: Group; reason: Reason; since: number }[] = [];
   for (const g of groups.values()) {
+    const lastContactAt = Math.max(g.lastSeenAt ?? 0, g.finishedAt ?? 0);
+    if (g.audio.length > 0 && lastContactAt > 0 && now - lastContactAt > AUDIO_LIMIT_MS) {
+      result.late += 1;
+    }
     let reason: Reason | null = null;
     if (g.finishedAt !== null) {
       if (now - g.finishedAt >= FINISH_GRACE_MS) reason = 'sweeper_finished';

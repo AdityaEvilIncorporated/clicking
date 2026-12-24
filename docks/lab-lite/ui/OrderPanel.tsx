@@ -181,24 +181,30 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
         </div>
       )}
 
-      {order.results.length > 1 && !entering && (
-        <details>
-          <summary className="min-h-[44px] cursor-pointer font-semibold text-soma-pen md:min-h-[40px]">
-            Earlier versions
-          </summary>
-          <div className="flex flex-col gap-4 pt-3">
-            {order.results.slice(1).map((r) => (
-              <ResultView key={r.version} order={order} result={r} />
-            ))}
-          </div>
-        </details>
-      )}
+      {!entering && <EarlierVersions order={order} />}
     </section>
   );
 }
 
+/** The results that a correction replaced. */
+export function EarlierVersions({ order }: { order: LabOrderDetail }) {
+  if (order.results.length < 2) return null;
+  return (
+    <details>
+      <summary className="min-h-[44px] cursor-pointer font-semibold text-soma-pen md:min-h-[40px]">
+        Earlier versions
+      </summary>
+      <div className="flex flex-col gap-4 pt-3">
+        {order.results.slice(1).map((r) => (
+          <ResultView key={r.version} order={order} result={r} />
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /** Shows what staff typed. The range is the clinic's own text; no code compares the two. */
-function ResultView({ order, result }: { order: LabOrderDetail; result: LabResultVersion }) {
+export function ResultView({ order, result }: { order: LabOrderDetail; result: LabResultVersion }) {
   return (
     <div className="flex flex-col gap-2 text-soma-ink">
       <dl className="flex flex-col gap-2">

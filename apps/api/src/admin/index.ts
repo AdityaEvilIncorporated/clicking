@@ -5,6 +5,7 @@ import type { Hono } from 'hono';
 import type { Env } from '../env';
 import { registerAccessRoutes } from './access';
 import { registerAiOpsRoutes } from './ai-ops';
+import { registerAutopayRoutes } from './autopay';
 import { registerCatalogRoutes } from './catalog';
 import { registerClinicDetailRoutes } from './clinic-detail';
 import { registerClinicDocksRoutes } from './clinic-docks';
@@ -13,6 +14,7 @@ import { registerClinicSubscriptionRoutes } from './clinic-subscription';
 import { registerClinicsRoutes } from './clinics';
 import { registerContentRoutes } from './content';
 import { registerDataModeRoutes } from './data-mode';
+import { registerDrugListRoutes } from './drug-lists';
 import { registerDrugsRoutes } from './drugs';
 import { registerHistoryRoutes } from './history';
 import { registerIntegrationsRoutes } from './integrations';
@@ -47,7 +49,9 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerRequestsRoutes,
   registerCatalogRoutes,
   registerPaymentsRoutes,
+  registerAutopayRoutes,
   registerDrugsRoutes,
+  registerDrugListRoutes,
   registerAiOpsRoutes,
   registerAccessRoutes,
   registerPeopleRoutes,
