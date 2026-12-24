@@ -36,6 +36,8 @@ const PATIENT = [5434, 'clinic_os_patients'] as const;
 /** The seeded clinic and its doctor (packages/db/src/seed.ts). */
 const CLINIC = '00000000-0000-4000-8000-0000000000a1';
 const DOCTOR = 'doctor.a@example.test';
+/** Adds the patient: a doctor's account can't (T-129). */
+const RECEPTION = 'reception.a@example.test';
 const EVIDENCE = 'f'.repeat(64);
 
 let worker: ChildProcess | undefined;
@@ -135,7 +137,7 @@ async function openVisit(page: Page, consent = true): Promise<string> {
   });
   await page.goto('/login');
   const visit = await page.evaluate(
-    async ({ email, clinic, phone, consent }) => {
+    async ({ email, reception, clinic, phone, consent }) => {
       const call = async (path: string, body?: unknown) => {
         const res = await fetch(path, {
           method: body ? 'POST' : 'GET',
@@ -145,22 +147,36 @@ async function openVisit(page: Page, consent = true): Promise<string> {
         if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`);
         return (await res.json()) as Record<string, string>;
       };
-      await call('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' });
-      const { otp } = await call(`/api/auth/test-otp?recipient=${encodeURIComponent(email)}`);
-      await call('/api/auth/sign-in/email-otp', { email, otp });
-      const me = await call('/api/me');
-      if (!JSON.stringify(me).includes(clinic))
-        throw new Error(`not signed in: ${JSON.stringify(me)}`);
+      const signIn = async (address: string) => {
+        await call('/api/auth/email-otp/send-verification-otp', {
+          email: address,
+          type: 'sign-in',
+        });
+        const { otp } = await call(`/api/auth/test-otp?recipient=${encodeURIComponent(address)}`);
+        await call('/api/auth/sign-in/email-otp', { email: address, otp });
+      };
+      await signIn(reception);
       const seen = await call('/api/d/reception-queue/check-in', {
         new_patient: { phone, full_name: 'Test Voice Patient', age_years: 41, sex: 'female' },
         consent: { ambient_recording: consent },
       });
+      await call('/api/auth/sign-out', {});
+      await signIn(email);
+      const me = await call('/api/me');
+      if (!JSON.stringify(me).includes(clinic))
+        throw new Error(`not signed in: ${JSON.stringify(me)}`);
       await call(`/api/d/reception-queue/encounters/${seen.encounter_id}/call-next`, {}).catch(
         () => undefined,
       );
       return seen.encounter_id ?? '';
     },
-    { email: DOCTOR, clinic: CLINIC, phone: `9${String(Date.now()).slice(-9)}`, consent },
+    {
+      email: DOCTOR,
+      reception: RECEPTION,
+      clinic: CLINIC,
+      phone: `9${String(Date.now()).slice(-9)}`,
+      consent,
+    },
   );
   await page.goto(`/consult/${visit}${WAV ? '' : '?scribe_vad=off'}`);
   await expect(page.getByRole('heading', { name: /Test Voice Patient/ })).toBeVisible();

@@ -1,4 +1,5 @@
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
+import type { ClinicPerson } from './doctors';
 import type { DockManifest, Entitlement, Role, RxDraft } from '@clinic-os/schemas';
 import { Hono, type Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -76,6 +77,8 @@ export interface DockVariables {
    * can't be read. Absent or rejected = refuse the audio (T-112).
    */
   scribeLive?: () => Promise<boolean>;
+  /** This clinic's active owners and doctors, by name, from the control plane. */
+  clinicPeople?: () => Promise<readonly ClinicPerson[]>;
   /** What the docks offer each other (port 5). Absent = no dock provides anything. */
   capabilities?: CapabilityRegistry;
 }
@@ -90,7 +93,11 @@ export interface DockEnv {
 
 /** Error bodies carry codes only, never clinic or patient data. */
 export type DockErrorCode =
-  'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted' | 'role_not_allowed';
+  | 'unauthenticated'
+  | 'dock_not_enabled'
+  | 'meter_exhausted'
+  | 'role_not_allowed'
+  | 'front_desk_only';
 
 /**
  * 401 without a clinic context, 403 when the clinic lacks the dock (unless this route only reads
