@@ -262,6 +262,17 @@ export const clinicPayments = pgTable('clinic_payments', {
   created_at: createdAt(),
 });
 
+/** Whether Soma sends WhatsApp messages for a clinic, and how many a month (control 0023, T-053). */
+export const clinicWhatsapp = pgTable('clinic_whatsapp', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  enabled: boolean('enabled').notNull().default(false),
+  monthly_limit: integer('monthly_limit').notNull().default(1000),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
 export const clinicDockOverrides = pgTable(
   'clinic_dock_overrides',
   {
@@ -495,6 +506,7 @@ export const controlTables = {
   clinic_deals: clinicDeals,
   clinic_deal_notes: clinicDealNotes,
   clinic_payments: clinicPayments,
+  clinic_whatsapp: clinicWhatsapp,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,
   usage_meters: usageMeters,

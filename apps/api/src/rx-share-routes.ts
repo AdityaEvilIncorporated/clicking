@@ -17,13 +17,28 @@ import {
 } from '@clinic-os/db/schema';
 import { LanguageSchema, type RxApprover } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
+import {
+  DEFAULT_SNAPSHOT,
+  type FetchLike,
+  type IntegrationEnv,
+  type WhatsAppProvider,
+} from '@clinic-os/station/integrations';
+import {
+  addMessage,
+  buildMessage,
+  finishMessage,
+  latestDeliveries,
+  type Delivery,
+} from '@clinic-os/station/messaging';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { IntegrationRouteVariables } from './admin/integrations-shared';
 import { readApproverMember, resolveApprover, type ApproverResult } from './consult-routes';
 import type { SettingsRouteVariables } from './settings-routes';
 
-type C = Context<{ Variables: SettingsRouteVariables }>;
+type Variables = SettingsRouteVariables & IntegrationRouteVariables;
+type C = Context<{ Variables: Variables }>;
 
 const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 
@@ -47,6 +62,8 @@ const ShareJsonSchema = z.strictObject({
   pin: PinSchema.optional(),
   expiresInDays: z.number().int().min(1).max(90).optional().default(DEFAULT_SHARE_EXPIRY_DAYS),
   publicOrigin: HttpUrlSchema.optional(),
+  /** Also send the link by itself, when the clinic has that on (T-053). */
+  send: z.boolean().optional().default(false),
 });
 
 const VerifyPinSchema = z.strictObject({
@@ -366,14 +383,84 @@ async function approverOf(
 export interface RxShareRouteOptions {
   /** Override clock for deterministic expiry/lockout testing. */
   now?: () => number;
+  /** The WhatsApp connection's environment. Without it nothing is sent by itself. */
+  getEnv?: (c: C) => IntegrationEnv;
+  fetch?: FetchLike;
 }
 
-export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariables }>(
+export function registerRxShareRoutes<E extends { Variables: Variables }>(
   app: Hono<E>,
   opts: RxShareRouteOptions = {},
 ): void {
-  const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
+  const r = app as unknown as Hono<{ Variables: Variables }>;
   const nowMs = opts.now ?? (() => Date.now());
+
+  const senderOf = async (c: C): Promise<WhatsAppProvider['sendTemplate'] | null> => {
+    const registry = c.get('integrationRegistry');
+    if (!registry || !opts.getEnv) return null;
+    try {
+      const { provider } = await registry.resolveWhatsAppProvider(
+        opts.getEnv(c),
+        c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT,
+        opts.fetch ? { fetch: opts.fetch } : {},
+      );
+      return provider.sendTemplate?.bind(provider) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * Sends the link in this request, because the link exists nowhere else afterwards. The database
+   * checks consent, STOP, the switch and the limit, and lets one version of a prescription go out
+   * once. Whatever the answer, staff still get the link to send by hand.
+   */
+  const sendLink = async (
+    c: C,
+    ctx: { userId: string; clinicId: string },
+    rx: { id: string; version: number; patient_id: string; patient_phone: string },
+    language: 'en' | 'hi',
+    token: string,
+  ): Promise<Delivery | null> => {
+    const dbs = needDbs(c);
+    const send = await senderOf(c);
+    if (!send) return { state: 'failed', reason: 'off' };
+    const added = await dbs.clinicDb.withClinic(ctx, (tx) =>
+      addMessage(tx, {
+        kind: 'rx_ready',
+        entityId: rx.id,
+        patientId: rx.patient_id,
+        language,
+        key: `rx_ready:${rx.id}:v${rx.version}`,
+      }),
+    );
+    if (added.outcome === 'ok' && added.messageId) {
+      const { messageId } = added;
+      const message = buildMessage({
+        kind: 'rx_ready',
+        language,
+        clinicName: added.clinicName ?? '',
+        linkToken: token,
+      });
+      const outcome = await send(rx.patient_phone, message, messageId);
+      await dbs.clinicDb.withClinic(ctx, (tx) => finishMessage(tx, messageId, outcome));
+    } else if (added.outcome !== 'already' && added.outcome !== 'unknown') {
+      return { state: 'failed', reason: added.outcome };
+    }
+    return deliveryOf(c, ctx, rx.id);
+  };
+
+  const deliveryOf = async (
+    c: C,
+    ctx: { userId: string; clinicId: string },
+    prescriptionId: string,
+  ): Promise<Delivery | null> => {
+    const found = await needDbs(c).clinicDb.withClinic(ctx, (tx) =>
+      latestDeliveries(tx, 'rx_ready', [prescriptionId]),
+    );
+    const d = found.get(prescriptionId);
+    return d ? { state: d.state, reason: d.reason } : null;
+  };
 
   // ── 1. Authenticated clinic endpoint: upload PDF & mint PIN-gated share token ──
   r.post('/api/rx/:prescriptionId/share', async (c) => {
@@ -407,6 +494,7 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
       let explicitPin: string | undefined;
       let expiresInDays = DEFAULT_SHARE_EXPIRY_DAYS;
       let publicOrigin: string | undefined;
+      let sendNow = false;
 
       if (contentType.includes('application/json')) {
         const raw: unknown = await c.req.json().catch(() => ({}));
@@ -416,6 +504,7 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
         explicitPin = parsed.pin;
         expiresInDays = parsed.expiresInDays;
         publicOrigin = parsed.publicOrigin;
+        sendNow = parsed.send;
       } else if (contentType.includes('multipart/form-data')) {
         const body = await c.req.parseBody();
         const file = body['file'];
@@ -570,6 +659,13 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
       const baseOrigin = publicOrigin ?? new URL(c.req.url).origin;
       const shareUrl = `${baseOrigin.replace(/\/+$/, '')}${sharePath}`;
       const whatsappUrl = buildWhatsAppShareUrl(rx.patient_phone, shareUrl, controlMeta.clinicName);
+      // A failure here must not take the link away: staff can still send it by hand.
+      const delivery = sendNow
+        ? await sendLink(c, ctx, rx, language, token).catch((): Delivery => ({
+            state: 'failed',
+            reason: 'unknown',
+          }))
+        : null;
 
       return c.json(
         {
@@ -582,9 +678,24 @@ export function registerRxShareRoutes<E extends { Variables: SettingsRouteVariab
           pinHint,
           pdfStorageKey,
           whatsappUrl,
+          ...(sendNow ? { delivery } : {}),
         },
         201,
       );
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── 1b. Authenticated clinic endpoint: did the message arrive? ──
+  r.get('/api/rx/:prescriptionId/delivery', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const id = z.uuid().safeParse(c.req.param('prescriptionId'));
+      if (!id.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid prescription id');
+      return c.json({ ok: true, delivery: await deliveryOf(c, ctx, id.data) }, 200, {
+        'cache-control': 'private, no-store',
+      });
     } catch (err) {
       return handleError(c, err);
     }

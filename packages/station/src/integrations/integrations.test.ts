@@ -488,9 +488,9 @@ describe('connection test probes and email/whatsapp adapters', () => {
     const waRes = await testProviderConnection(
       'whatsapp',
       'meta_cloud',
-      { phoneNumberId: '12345', apiVersion: 'v21.0' },
+      { phoneNumberId: '12345', apiVersion: 'v25.0' },
       { accessToken: 'meta-token' },
-      { dataMode: 'real', fetch: waFetch.fetch },
+      { dataMode: 'synthetic', fetch: waFetch.fetch },
     );
     expect(waRes.ok).toBe(true);
 
@@ -545,10 +545,14 @@ describe('connection test probes and email/whatsapp adapters', () => {
     const metaWa = createMetaCloudWhatsAppProvider({
       phoneNumberId: '1234567890',
       accessToken: 'wa-token',
+      allowedNumbers: ['9876543210'],
       fetch: okFetch.fetch,
     });
-    const sent = await metaWa.sendText?.('9876543210', 'Rx ready');
-    expect(sent?.messageId).toBe('wamid.1');
+    const message = { name: 't', language: 'en' as const, body: ['Test Clinic'] };
+    expect(await metaWa.sendTemplate?.('9876543210', message, 'ref')).toEqual({
+      ok: true,
+      messageId: 'wamid.1',
+    });
     expect(createWaMeProvider().createShareLink('+91 98765 43210', 'Hi')).toBe(
       'https://wa.me/919876543210?text=Hi',
     );

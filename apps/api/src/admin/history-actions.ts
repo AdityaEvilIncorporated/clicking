@@ -35,6 +35,10 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed voice for a clinic',
     groups: ['features', 'clinics'],
   },
+  'clinic.whatsapp_updated': {
+    label: 'Changed automatic WhatsApp messages for a clinic',
+    groups: ['features', 'clinics'],
+  },
   'dock_request.created': { label: 'Asked for a feature', groups: ['features', 'clinics'] },
   'request.approved': {
     label: 'Approved a request',

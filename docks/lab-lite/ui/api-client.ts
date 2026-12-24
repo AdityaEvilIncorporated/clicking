@@ -61,8 +61,11 @@ export const createOrder = (input: CreateOrderInput) => call<OneOrder>('/orders'
 export const collectOrder = (id: string) => call<OneOrder>(`/orders/${id}/collect`, 'POST');
 export const cancelOrder = (id: string, reason: string) =>
   call<OneOrder>(`/orders/${id}/cancel`, 'POST', { reason });
-export const shareOrder = (id: string) =>
-  call<OneOrder & { wa_me_url: string }>(`/orders/${id}/share`, 'POST');
+/** `wa_me_url` is null when Soma sends the message itself. */
+export const shareOrder = (id: string, byHand = false) =>
+  call<OneOrder & { wa_me_url: string | null }>(`/orders/${id}/share`, 'POST', {
+    by_hand: byHand,
+  });
 export function saveResults(id: string, input: SaveResultsInput, file: File | null) {
   const form = new FormData();
   form.set('data', JSON.stringify(input));
@@ -76,6 +79,7 @@ const MESSAGES: Record<string, string> = {
   changed_meanwhile: 'Someone else changed this order. It has been reloaded.',
   wrong_status: 'Someone else changed this order. It has been reloaded.',
   whatsapp_consent_required: 'The patient has not agreed to WhatsApp messages.',
+  whatsapp_opted_out: 'The patient asked for no more messages.',
   file_too_large: 'The file is larger than 5 MB.',
   file_type_not_allowed: 'Only PDF, PNG and JPEG files can be added.',
   storage_full: 'The clinic has no file space left.',

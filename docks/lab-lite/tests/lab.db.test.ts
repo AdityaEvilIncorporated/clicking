@@ -227,6 +227,33 @@ describe('lab order from start to finish', () => {
     expect(JSON.stringify(logs)).not.toMatch(/Test Patient|Sample test|Typed test|900|\+91/);
   });
 
+  it('hands the message to the automatic sender when the clinic has it on (T-053)', async () => {
+    const o = await collected();
+    await call('nurse', 'POST', `/orders/${o.id}/results`, valueFor(o, '5'));
+    await consent(true);
+    const setSwitch = (on: boolean) => owner`
+      INSERT INTO whatsapp_clinics (clinic_id, clinic_name, enabled, monthly_limit)
+      VALUES (${w.a.clinicId}, 'Test Clinic', ${on}, 1000)
+      ON CONFLICT (clinic_id) DO UPDATE SET enabled = ${on}`;
+    await setSwitch(true);
+    const told = await call('receptionist', 'POST', `/orders/${o.id}/share`);
+    expect(told.wa_me_url).toBeNull();
+    expect(told.order).toMatchObject({
+      status: 'shared',
+      delivery: { state: 'waiting', reason: null },
+    });
+    // Told about this result already, or staff want to do it themselves: the link.
+    const again = await call('receptionist', 'POST', `/orders/${o.id}/share`);
+    expect(String(again.wa_me_url)).toContain('https://wa.me/');
+    const hand = await call('receptionist', 'POST', `/orders/${o.id}/share`, { by_hand: true });
+    expect(String(hand.wa_me_url)).toContain('https://wa.me/');
+    const queued =
+      await owner`SELECT kind, details FROM whatsapp_messages WHERE entity_id = ${o.id}`;
+    expect([...queued]).toEqual([{ kind: 'lab_ready', details: {} }]);
+    await owner`DELETE FROM whatsapp_messages WHERE entity_id = ${o.id}`;
+    await setSwitch(false);
+  });
+
   it('refuses another patient, another clinic’s visit and an unlisted test when so set', async () => {
     const body = { encounter_id: w.a.encounterId, other_tests: ['X'] };
     expect(

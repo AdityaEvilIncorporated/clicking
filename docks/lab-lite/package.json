@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@clinic-os/dock-sdk": "workspace:*",
+    "@clinic-os/station": "workspace:*",
     "@clinic-os/ui": "workspace:*",
     "hono": "5.0.3",
     "lucide-react": "1.94.0",
