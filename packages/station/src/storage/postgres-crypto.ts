@@ -79,11 +79,13 @@ export async function deriveStorageKey(base64Key: string | undefined): Promise<S
  * exists only in this process's memory: when the process drops it, what it locked stays locked.
  */
 export async function generateStorageKey(): Promise<StorageKey> {
-  const aes = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
-    'encrypt',
-    'decrypt',
-  ]);
-  return { kind: 'clinic-os/storage/v1', aes };
+  const raw = crypto.getRandomValues(new Uint8Array(32));
+  try {
+    const aes = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    return { kind: 'clinic-os/storage/v1', aes };
+  } finally {
+    raw.fill(0);
+  }
 }
 
 /**

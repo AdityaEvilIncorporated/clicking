@@ -162,10 +162,11 @@ describe('recording with files in Postgres and one connection', () => {
     const sid = randomUUID();
     await chunk(sid, 0);
     // The bytes that Postgres also writes to its log and table file, where a DELETE leaves them.
-    const [left] = await s.patient`
+    const [left] = await s.patient<{ key: string; content_type: string; ciphertext: Buffer }[]>`
       SELECT key, content_type, ciphertext FROM storage_transient WHERE split_part(key, '/', 3) = ${sid}`;
     expect((await discard(sid)).status).toBe(200);
-    const { key, content_type, ciphertext } = left as Record<string, never>;
+    if (!left) throw new Error('nothing was stored');
+    const { key, content_type, ciphertext } = left;
     const serverKey = await deriveStorageKey(DEV_CLINIC_DB_ENCRYPTION_KEY);
     const inner = await decryptObject(serverKey, key, content_type, new Uint8Array(ciphertext));
     // It opens the outer lock only. Inside is no bundle ("CSB1") and no WebM sound.

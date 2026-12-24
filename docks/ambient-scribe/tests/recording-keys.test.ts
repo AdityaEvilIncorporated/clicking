@@ -1,5 +1,6 @@
-import { createMemoryStorage } from '@clinic-os/station/storage';
+import { createGcsStorage, createMemoryStorage } from '@clinic-os/station/storage';
 import { describe, expect, it } from 'vitest';
+import { createFakeGcs } from '../../../packages/station/src/storage/fake-gcs';
 import { createRecordingKeys, runSweep } from '../api';
 import { bundleKey, finishedMarkerKey, AUDIO_ROOT } from '../api/keys';
 import { lockBundle, MAX_KEY_AGE_MS, openBundle } from '../api/recording-keys';
@@ -69,6 +70,24 @@ describe('recording keys', () => {
     expect(stored.byteLength).toBeGreaterThan(200);
     expect(text(stored)).not.toContain('SYNTHAUDIO');
     expect((await h.frames(key))[0]?.bytes).toEqual(chunk(0));
+  });
+
+  it('the files bucket gets it locked too, and Finish still reads it', async () => {
+    const gcs = createFakeGcs('b');
+    const h = harness({
+      storage: createGcsStorage({
+        bucket: 'b',
+        fetch: gcs.fetch,
+        tokens: { getToken: () => Promise.resolve('test-token') },
+      }),
+    });
+    await putChunk(h, 0);
+    await putChunk(h, 1);
+    const sent = [...gcs.objects.values()].map((o) => text(o.body));
+    expect(sent).toHaveLength(1);
+    expect(sent.join()).not.toContain('SYNTHAUDIO');
+    expect((await finish(h, [0, 1])).status).toBe(200);
+    expect(gcs.objects.size).toBe(0);
   });
 
   it.each([
