@@ -131,9 +131,9 @@ export default function LabPage(_props: DockSlotProps = {}) {
 
   if (testList) {
     return (
-      <main
+      <section
         data-dock-page="lab-lite"
-        className="flex flex-col gap-6 font-soma text-soma-md text-soma-ink"
+        className="flex min-w-0 flex-1 flex-col gap-6 p-5 font-soma text-soma-md text-soma-ink"
       >
         <header className="flex flex-wrap items-center gap-6">
           <h1 className="mr-auto font-soma-head text-soma-title">Test list</h1>
@@ -146,7 +146,7 @@ export default function LabPage(_props: DockSlotProps = {}) {
           sampleTypes={testList.settings.sample_types}
           onChanged={openTestList}
         />
-      </main>
+      </section>
     );
   }
 
@@ -204,9 +204,9 @@ export default function LabPage(_props: DockSlotProps = {}) {
   );
 
   return (
-    <main
+    <section
       data-dock-page="lab-lite"
-      className="flex flex-col gap-4 font-soma text-soma-md text-soma-ink"
+      className="flex min-w-0 flex-1 flex-col gap-4 p-5 font-soma text-soma-md text-soma-ink"
     >
       <header className="flex flex-wrap items-end gap-x-6 gap-y-2">
         <h1 className="mr-auto font-soma-head text-soma-title">Lab</h1>
@@ -265,6 +265,6 @@ export default function LabPage(_props: DockSlotProps = {}) {
           </Area>
         )}
       </div>
-    </main>
+    </section>
   );
 }

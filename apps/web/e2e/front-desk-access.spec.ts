@@ -112,9 +112,8 @@ test('reception signs in and has the whole front desk at once, and no consultati
     'Settings',
   ]);
 
-  const features = page.getByRole('navigation', { name: 'Docks' });
-  await expect(features.getByRole('link', { name: 'Billing', exact: true })).toBeVisible();
-  await expect(features.getByRole('link', { name: /scribe|dictation|templates/i })).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /scribe|dictation|templates/i })).toHaveCount(0);
 
   await page.goto('/patients');
   await expect(page.getByRole('button', { name: 'New patient' })).toBeVisible();

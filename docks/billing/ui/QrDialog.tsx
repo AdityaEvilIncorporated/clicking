@@ -77,7 +77,7 @@ export function QrDialog({ target, onClose }: { target: QrTarget; onClose: () =>
         />
         <p className="font-soma-head text-soma-title">{formatInrFromPaise(target.amountPaise)}</p>
         <p className="break-all text-center text-soma-muted">
-          {target.payeeName}, {target.vpa}
+          {[target.payeeName, target.vpa].filter(Boolean).join(', ')}
         </p>
         <p className="text-soma-sm text-soma-muted">{target.invoiceNumber}</p>
       </div>

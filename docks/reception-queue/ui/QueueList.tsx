@@ -1,4 +1,4 @@
-import { DockSlot } from '@clinic-os/dock-sdk/react';
+import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { useCallback, useState } from 'react';
 import { FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
 import { feeLabel } from './payment';
@@ -23,6 +23,7 @@ export interface QueueListProps {
   onSkip: (item: QueueItemDto) => Promise<void>;
   onCancel: (item: QueueItemDto) => Promise<void>;
   onReorder: (orderedIds: string[]) => Promise<void>;
+  onVitalsSaved: (item: QueueItemDto) => Promise<void>;
 }
 
 const personLine = (item: QueueItemDto) => {
@@ -48,8 +49,11 @@ export function QueueList({
   onSkip,
   onCancel,
   onReorder,
+  onVitalsSaved,
 }: QueueListProps) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [vitalsId, setVitalsId] = useState<string | null>(null);
+  const takesVitals = useDock('vitals-panel').enabled;
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
 
@@ -93,7 +97,8 @@ export function QueueList({
     return (
       <div
         data-encounter-id={id}
-        draggable={frontDesk}
+        // Not while typing in the row: dragging would stop text from being selected.
+        draggable={frontDesk && vitalsId !== id}
         onDragStart={() => setDraggedId(id)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={() => {
@@ -120,15 +125,21 @@ export function QueueList({
           <WordAction
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'More'}: ${item.patient_name}`}
-            onClick={() => setOpenId(open ? null : id)}
+            onClick={() => {
+              setOpenId(open ? null : id);
+              setVitalsId(null);
+            }}
             className="ml-auto"
           >
             {open ? 'Close' : 'More'}
           </WordAction>
         </div>
         {open && (
-          <div className="flex flex-wrap gap-x-6 pl-[72px]">
+          <div className="flex flex-wrap gap-x-6 sm:pl-[72px]">
             <WordAction onClick={() => void callNext(item)}>Call now</WordAction>
+            {takesVitals && vitalsId !== id && (
+              <WordAction onClick={() => setVitalsId(id)}>Add vitals</WordAction>
+            )}
             {frontDesk && (
               <>
                 <WordAction
@@ -152,6 +163,23 @@ export function QueueList({
                 </WordAction>
               </>
             )}
+          </div>
+        )}
+        {open && vitalsId === id && (
+          <div className="pb-2 sm:pl-[72px]">
+            <DockSlot
+              name="reception.side-panel"
+              props={{
+                patientId: item.patient_id,
+                encounterId: id,
+                onCancel: () => setVitalsId(null),
+                onSaved: () => {
+                  setVitalsId(null);
+                  setOpenId(null);
+                  void onVitalsSaved(item);
+                },
+              }}
+            />
           </div>
         )}
       </div>
