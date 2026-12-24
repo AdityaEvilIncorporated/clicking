@@ -1395,6 +1395,9 @@ importers:
       '@clinic-os/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@clinic-os/safety':
+        specifier: workspace:*
+        version: link:../../packages/safety
       postgres:
         specifier: 3.4.11
         version: 3.4.11

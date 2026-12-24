@@ -75,9 +75,7 @@ const timed = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
   return out;
 };
 process.stdout.write(`${list.length} brands, shared_buffers ${String(mem[0]?.shared_buffers)}\n`);
-const id = await timed('upload', () =>
-  uploadList(admin, 'Made-up', { brands: list, leftOut: [], inactive: 0 }),
-);
+const id = await timed('upload', () => uploadList(admin, 'Made-up', { brands: list, leftOut: [] }));
 await timed(
   'compare',
   () => admin`SELECT DISTINCT change, total FROM app.drug_list_changes(${id}, 50)`,
