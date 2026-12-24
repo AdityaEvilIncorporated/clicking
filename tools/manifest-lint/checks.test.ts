@@ -64,6 +64,13 @@ describe('manifest-lint checks', () => {
       1,
     );
     expect(foreignTableChanges('ALTER TABLE dk_a_items ADD COLUMN x int;', 'dk_a_')).toEqual([]);
+    const trigger = (table: string) =>
+      `CREATE TRIGGER t BEFORE INSERT OR UPDATE OF x ON ${table} FOR EACH ROW EXECUTE FUNCTION f();`;
+    expect(foreignTableChanges(trigger('public.dk_a_items'), 'dk_a_')).toEqual([]);
+    expect(foreignTableChanges(trigger('patients'), 'dk_a_')).toHaveLength(1);
+    expect(
+      foreignTableChanges(`${trigger('dk_a_items')} UPDATE patients SET x = 1;`, 'dk_a_'),
+    ).toHaveLength(1);
     expect(foreignInserts("INSERT INTO docks (id) VALUES ('a');", 'dk_a_', 'a')).toEqual([]);
     expect(foreignInserts("INSERT INTO docks (id) VALUES ('b');", 'dk_a_', 'a')).toHaveLength(1);
     expect(foreignInserts('INSERT INTO plan_docks VALUES (1);', 'dk_a_', 'a')).toHaveLength(1);

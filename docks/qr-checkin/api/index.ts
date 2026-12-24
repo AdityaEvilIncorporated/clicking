@@ -11,7 +11,9 @@ import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/real
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
+import { checkinBaseUrl } from './checkin-link';
 import {
+  CandidateSearchSchema,
   CHECKIN_NUMBER_PREFIX,
   ConfirmSubmissionInputSchema,
   formatQueueToken,
@@ -92,7 +94,9 @@ export const api = defineDockApi(manifest, (r) => {
       ok: true,
       dock: manifest.id,
       clinicId: ctx.clinicId,
-      checkinPathTemplate: '/p/checkin/<clinic-slug>',
+      checkinBaseUrl: checkinBaseUrl(
+        (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
+      ),
       settings: parsedSettings,
     });
   });
@@ -157,11 +161,14 @@ export const api = defineDockApi(manifest, (r) => {
     });
   });
 
-  // Existing patients reception may match: same phone first, or by name with ?q=.
-  r.get('/submissions/:id/candidates', requireRole(...STAFF_ROLES), async (c) => {
+  // Existing patients reception may match: same phone first, or by name. A POST so that the typed
+  // name stays out of the request address, which proxies and logs keep.
+  r.post('/submissions/:id/candidates', requireRole(...STAFF_ROLES), async (c) => {
     const id = UUID_SCHEMA.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'invalid_id' }, 400);
-    const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+    const body = CandidateSearchSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    const q = body.data.q.trim().slice(0, 80);
     const pattern = q.length >= 2 ? likePattern(q) : null;
 
     const rows = await clinicTx(c, (tx) =>

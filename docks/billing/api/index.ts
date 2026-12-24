@@ -1,21 +1,26 @@
+import type { Tx } from '@clinic-os/db/client';
 import {
   checkMeter,
   clinicTx,
   defineDockApi,
-  publish,
   requireRole,
   sql,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { manifest, settings, type BillingSettings } from '../manifest';
+import { orRefusal, recordPayments, type PaymentRow } from './money';
 import {
+  AddPaymentsInputSchema,
+  amountDuePaise,
   buildUpiUri,
+  calculateDayTotals,
   calculateInvoiceTotals,
   CreateInvoiceInputSchema,
   DateParamSchema,
+  DayCloseInputSchema,
+  DayReopenInputSchema,
   formatInvoiceNumber,
   RefundInvoiceInputSchema,
-  SettleInvoiceInputSchema,
   todayIstDate,
   UuidParamSchema,
   type InvoiceStatus,
@@ -41,8 +46,6 @@ interface InvoiceRow {
   invoice_date: string;
   seq_number: number;
   status: InvoiceStatus;
-  payment_method: PaymentMethod | null;
-  upi_reference: string | null;
   clinic_gstin: string | null;
   subtotal_paise: number;
   cgst_paise: number;
@@ -80,7 +83,43 @@ interface RefundRow {
   reason: string;
   reference: string | null;
   refunded_at: string;
+  refunded_on: string;
 }
+
+/** A payment or refund with the bill it belongs to, for the day's money list. */
+interface BillRef {
+  invoice_number: string;
+  invoice_date: string;
+  patient_name: string;
+}
+
+interface DayCloseRow {
+  [key: string]: unknown;
+  id: string;
+  business_date: string;
+  opening_cash_paise: number;
+  cash_received_paise: string;
+  cash_refunded_paise: string;
+  expected_cash_paise: string;
+  counted_cash_paise: number;
+  difference_paise: string;
+  note: string | null;
+  closed_at: string;
+}
+
+/** bigint columns arrive as strings. */
+const dayCloseDto = (row: DayCloseRow) => ({
+  ...row,
+  cash_received_paise: Number(row.cash_received_paise),
+  cash_refunded_paise: Number(row.cash_refunded_paise),
+  expected_cash_paise: Number(row.expected_cash_paise),
+  difference_paise: Number(row.difference_paise),
+});
+
+const DAY_CLOSE_COLUMNS = sql`
+  id, business_date::text AS business_date, opening_cash_paise, cash_received_paise,
+  cash_refunded_paise, expected_cash_paise, counted_cash_paise, difference_paise, note,
+  closed_at::text AS closed_at`;
 
 interface InvoiceLockRow {
   [key: string]: unknown;
@@ -94,9 +133,67 @@ interface InvoiceLockRow {
   refunded_paise: number;
 }
 
+/** Locks the bill, so two people settling it at once go one after the other. */
+async function lockBill(
+  tx: Tx,
+  clinicId: string,
+  invoiceId: string,
+): Promise<InvoiceLockRow | undefined> {
+  const [row] = await tx.execute<InvoiceLockRow>(sql`
+    SELECT id, encounter_id, patient_id, invoice_number, status,
+           total_paise, paid_paise, refunded_paise
+      FROM dk_billing_invoices
+     WHERE clinic_id = ${clinicId}::uuid
+       AND id = ${invoiceId}::uuid
+     FOR UPDATE
+  `);
+  return row;
+}
+
+/** The bill's money after a write. The database works these out (0002, derive_invoice). */
+async function readBillMoney(tx: Tx, clinicId: string, invoiceId: string) {
+  const [row] = await tx.execute<{
+    status: InvoiceStatus;
+    total_paise: number;
+    paid_paise: number;
+    refunded_paise: number;
+    paid_at: string | null;
+  }>(sql`
+    SELECT status, total_paise, paid_paise, refunded_paise, paid_at::text AS paid_at
+      FROM dk_billing_invoices
+     WHERE clinic_id = ${clinicId}::uuid
+       AND id = ${invoiceId}::uuid
+  `);
+  if (!row) throw new Error('failed_to_read_bill');
+  return {
+    ...row,
+    due_paise: amountDuePaise(row),
+    remaining_paid_paise: Math.max(0, row.paid_paise - row.refunded_paise),
+  };
+}
+
+/** Same key as dk_billing_assert_day_open() in 0002, exclusive. */
+async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`billing-day:${clinicId}:${date}`}, 0))`,
+  );
+}
+
 export function createBillingApi(options: BillingApiOptions = {}) {
   const cfg = settings.parse(options.settings ?? {});
   const defaultClinicName = options.clinicName ?? 'Clinic OS';
+
+  /** A UPI link for what is still due. None once nothing is due, so nobody pays twice. */
+  const upiUriFor = (invoiceNumber: string, duePaise: number): string | null =>
+    cfg.upi_vpa && duePaise > 0
+      ? buildUpiUri({
+          vpa: cfg.upi_vpa,
+          payeeName: cfg.upi_payee_name || defaultClinicName,
+          amountPaise: duePaise,
+          transactionNote: `Invoice ${invoiceNumber}`,
+          transactionRef: invoiceNumber,
+        })
+      : null;
 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -154,8 +251,6 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                    i.invoice_date::text AS invoice_date,
                    i.seq_number,
                    i.status,
-                   i.payment_method,
-                   i.upi_reference,
                    i.clinic_gstin,
                    i.subtotal_paise,
                    i.cgst_paise,
@@ -203,27 +298,65 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                 `)
             : [];
 
-        const refundRows =
-          invoiceRows.length > 0
-            ? await tx.execute<RefundRow>(sql`
-                  SELECT rf.id,
-                         rf.invoice_id,
-                         rf.amount_paise,
-                         rf.method,
-                         rf.reason,
-                         rf.reference,
-                         rf.refunded_at::text AS refunded_at
-                    FROM dk_billing_refunds rf
-                    JOIN dk_billing_invoices i
-                      ON i.clinic_id = rf.clinic_id
-                     AND i.id = rf.invoice_id
-                   WHERE rf.clinic_id = ${ctx.clinicId}::uuid
-                     AND i.invoice_date = ${targetDate}::date
-                   ORDER BY rf.refunded_at DESC
-                `)
-            : [];
+        // Rows of the bills dated this day (whenever paid), plus everything that moved this day.
+        const paymentRows = await tx.execute<PaymentRow & BillRef>(sql`
+            SELECT pm.id,
+                   pm.invoice_id,
+                   pm.method,
+                   pm.amount_paise,
+                   pm.cash_tendered_paise,
+                   pm.reference,
+                   pm.received_by,
+                   pm.received_at::text AS received_at,
+                   pm.received_on::text AS received_on,
+                   i.invoice_number,
+                   i.invoice_date::text AS invoice_date,
+                   p.full_name AS patient_name
+              FROM dk_billing_payments pm
+              JOIN dk_billing_invoices i
+                ON i.clinic_id = pm.clinic_id
+               AND i.id = pm.invoice_id
+              JOIN patients p
+                ON p.clinic_id = i.clinic_id
+               AND p.id = i.patient_id
+             WHERE pm.clinic_id = ${ctx.clinicId}::uuid
+               AND (i.invoice_date = ${targetDate}::date OR pm.received_on = ${targetDate}::date)
+             ORDER BY pm.received_at ASC
+          `);
 
-        return { invoiceRows, lineRows, refundRows };
+        const refundRows = await tx.execute<RefundRow & BillRef>(sql`
+            SELECT rf.id,
+                   rf.invoice_id,
+                   rf.amount_paise,
+                   rf.method,
+                   rf.reason,
+                   rf.reference,
+                   rf.refunded_at::text AS refunded_at,
+                   rf.refunded_on::text AS refunded_on,
+                   i.invoice_number,
+                   i.invoice_date::text AS invoice_date,
+                   p.full_name AS patient_name
+              FROM dk_billing_refunds rf
+              JOIN dk_billing_invoices i
+                ON i.clinic_id = rf.clinic_id
+               AND i.id = rf.invoice_id
+              JOIN patients p
+                ON p.clinic_id = i.clinic_id
+               AND p.id = i.patient_id
+             WHERE rf.clinic_id = ${ctx.clinicId}::uuid
+               AND (i.invoice_date = ${targetDate}::date OR rf.refunded_on = ${targetDate}::date)
+             ORDER BY rf.refunded_at DESC
+          `);
+
+        const [closeRow] = await tx.execute<DayCloseRow>(sql`
+            SELECT ${DAY_CLOSE_COLUMNS}
+              FROM dk_billing_day_closes
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND business_date = ${targetDate}::date
+               AND reopened_at IS NULL
+          `);
+
+        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow };
       });
 
       const linesByInvoice = new Map<string, LineItemRow[]>();
@@ -240,54 +373,28 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         refundsByInvoice.set(rf.invoice_id, bucket);
       }
 
-      let cashPaise = 0;
-      let upiPaise = 0;
-      let cardPaise = 0;
-      let otherPaise = 0;
-      let pendingPaise = 0;
-      let refundedPaise = 0;
-      let totalPaidPaise = 0;
-      let paidCount = 0;
-      let dueCount = 0;
+      const paymentsByInvoice = new Map<string, PaymentRow[]>();
+      for (const pm of data.paymentRows) {
+        const bucket = paymentsByInvoice.get(pm.invoice_id) ?? [];
+        bucket.push(pm);
+        paymentsByInvoice.set(pm.invoice_id, bucket);
+      }
 
+      const dayPayments = data.paymentRows.filter((pm) => pm.received_on === targetDate);
+      const dayRefunds = data.refundRows.filter((rf) => rf.refunded_on === targetDate);
+
+      let outstandingPaise = 0;
       const invoices = data.invoiceRows.map((inv) => {
-        const lineItems = linesByInvoice.get(inv.id) ?? [];
-        const refunds = refundsByInvoice.get(inv.id) ?? [];
-        const remainingPaidPaise = Math.max(0, inv.paid_paise - inv.refunded_paise);
-
-        if (inv.status === 'due') {
-          pendingPaise += inv.total_paise;
-          dueCount += 1;
-        } else {
-          paidCount += 1;
-          totalPaidPaise += inv.paid_paise;
-          refundedPaise += inv.refunded_paise;
-          if (inv.payment_method === 'cash') cashPaise += inv.paid_paise;
-          else if (inv.payment_method === 'upi') upiPaise += inv.paid_paise;
-          else if (inv.payment_method === 'card') cardPaise += inv.paid_paise;
-          else otherPaise += inv.paid_paise;
-        }
-
-        const upiUri =
-          cfg.upi_vpa &&
-          inv.total_paise > 0 &&
-          inv.status !== 'refunded' &&
-          (inv.status === 'due' || remainingPaidPaise > 0)
-            ? buildUpiUri({
-                vpa: cfg.upi_vpa,
-                payeeName: cfg.upi_payee_name || defaultClinicName,
-                amountPaise: inv.status === 'due' ? inv.total_paise : remainingPaidPaise,
-                transactionNote: `Invoice ${inv.invoice_number}`,
-                transactionRef: inv.invoice_number,
-              })
-            : null;
-
+        const duePaise = amountDuePaise(inv);
+        outstandingPaise += duePaise;
         return {
           ...inv,
-          remaining_paid_paise: remainingPaidPaise,
-          upi_uri: upiUri,
-          line_items: lineItems,
-          refunds,
+          due_paise: duePaise,
+          remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
+          upi_uri: upiUriFor(inv.invoice_number, duePaise),
+          line_items: linesByInvoice.get(inv.id) ?? [],
+          payments: paymentsByInvoice.get(inv.id) ?? [],
+          refunds: refundsByInvoice.get(inv.id) ?? [],
         };
       });
 
@@ -296,19 +403,13 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         date: targetDate,
         clinic_name: defaultClinicName,
         config: cfg,
-        totals: {
-          total_paise: totalPaidPaise,
-          net_paise: totalPaidPaise - refundedPaise,
-          cash_paise: cashPaise,
-          upi_paise: upiPaise,
-          card_paise: cardPaise,
-          other_paise: otherPaise,
-          pending_paise: pendingPaise,
-          refunded_paise: refundedPaise,
-          paid_count: paidCount,
-          due_count: dueCount,
-          invoice_count: invoices.length,
-        },
+        // Money by the day it moved, not by the day the bill was made.
+        totals: calculateDayTotals(dayPayments, dayRefunds),
+        outstanding_paise: outstandingPaise,
+        day_payments: dayPayments,
+        day_refunds: dayRefunds,
+        day_close: data.closeRow ? dayCloseDto(data.closeRow) : null,
+        can_reopen_day: c.get('role') === 'owner',
         invoices,
       });
     });
@@ -334,14 +435,6 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         } catch {
           return c.json({ error: 'amount_overflow' }, 400);
         }
-        const shouldSettle = Boolean(input.payment_method) && input.settle_immediately !== false;
-        const paymentMethod: PaymentMethod | null = shouldSettle
-          ? (input.payment_method ?? null)
-          : null;
-        const upiReference =
-          shouldSettle && paymentMethod === 'upi' ? (input.upi_reference ?? null) : null;
-        const status: InvoiceStatus = shouldSettle ? 'paid' : 'due';
-        const paidPaise = shouldSettle ? totals.total_paise : 0;
         const clinicGstin =
           input.clinic_gstin !== undefined
             ? input.clinic_gstin
@@ -349,7 +442,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               ? cfg.clinic_gstin
               : null;
 
-        const outcome = await clinicTx(c, async (tx) => {
+        const run = clinicTx(c, async (tx) => {
           const [patient] = await tx.execute<{ id: string; full_name: string; phone: string }>(sql`
             SELECT id, full_name, phone
               FROM patients
@@ -359,6 +452,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           `);
           if (!patient) return { error: 'patient_not_found' as const };
 
+          let encounterId = input.encounter_id ?? null;
           if (input.encounter_id) {
             const [enc] = await tx.execute<{ id: string }>(sql`
               SELECT id
@@ -368,6 +462,26 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                LIMIT 1
             `);
             if (!enc) return { error: 'encounter_not_found' as const };
+          } else if (input.encounter_id === undefined) {
+            // Link the visit, so the same fee can't be taken here and in the fee tally (README).
+            // With several visits that day, the one the fee tally was paid for comes first.
+            const [visit] = await tx.execute<{ id: string }>(sql`
+              SELECT e.id
+                FROM encounters e
+               WHERE e.clinic_id = ${ctx.clinicId}::uuid
+                 AND e.patient_id = ${input.patient_id}::uuid
+                 AND e.status <> 'cancelled'
+                 AND (e.created_at AT TIME ZONE 'Asia/Kolkata')::date = ${invoiceDate}::date
+               ORDER BY EXISTS (
+                          SELECT 1 FROM event_outbox o
+                           WHERE o.clinic_id = e.clinic_id
+                             AND o.type = 'invoice.paid'
+                             AND o.idempotency_key LIKE 'fee-tally:%'
+                             AND o.payload ->> 'encounter_id' = e.id::text
+                        ) DESC, e.created_at DESC
+               LIMIT 1
+            `);
+            encounterId = visit?.id ?? null;
           }
 
           await tx.execute(
@@ -388,51 +502,36 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             invoice_number: string;
             invoice_date: string;
             seq_number: number;
-            status: InvoiceStatus;
-            payment_method: PaymentMethod | null;
-            upi_reference: string | null;
             clinic_gstin: string | null;
             subtotal_paise: number;
             cgst_paise: number;
             sgst_paise: number;
             total_paise: number;
-            paid_paise: number;
-            refunded_paise: number;
             note: string | null;
             issued_at: string;
-            paid_at: string | null;
           }>(sql`
             INSERT INTO dk_billing_invoices (
               clinic_id, encounter_id, patient_id, invoice_number, invoice_date, seq_number,
-              status, payment_method, upi_reference, clinic_gstin,
-              subtotal_paise, cgst_paise, sgst_paise, total_paise, paid_paise, refunded_paise,
-              note, issued_by, paid_at
+              clinic_gstin, subtotal_paise, cgst_paise, sgst_paise, total_paise, note, issued_by
             )
             VALUES (
               ${ctx.clinicId}::uuid,
-              ${input.encounter_id ?? null}::uuid,
+              ${encounterId}::uuid,
               ${input.patient_id}::uuid,
               ${invoiceNumber},
               ${invoiceDate}::date,
               ${seqNumber},
-              ${status},
-              ${paymentMethod},
-              ${upiReference},
               ${clinicGstin},
               ${totals.subtotal_paise},
               ${totals.cgst_paise},
               ${totals.sgst_paise},
               ${totals.total_paise},
-              ${paidPaise},
-              0,
               ${input.note ?? null},
-              ${ctx.userId}::uuid,
-              ${shouldSettle ? sql`now()` : sql`NULL`}
+              ${ctx.userId}::uuid
             )
             RETURNING id, invoice_number, invoice_date::text AS invoice_date, seq_number,
-                      status, payment_method, upi_reference, clinic_gstin,
-                      subtotal_paise, cgst_paise, sgst_paise, total_paise, paid_paise,
-                      refunded_paise, note, issued_at::text AS issued_at, paid_at::text AS paid_at
+                      clinic_gstin, subtotal_paise, cgst_paise, sgst_paise, total_paise,
+                      note, issued_at::text AS issued_at
           `);
 
           if (!inserted) throw new Error('failed_to_insert_invoice');
@@ -464,22 +563,18 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             if (itemRow) lineItems.push(itemRow);
           }
 
-          if (shouldSettle && paymentMethod && totals.total_paise > 0) {
-            await publish(tx, {
-              clinic_id: ctx.clinicId,
-              type: 'invoice.paid',
-              version: 1,
-              idempotency_key: `billing:${inserted.id}:paid:${totals.total_paise}`,
-              payload: {
-                invoice_id: inserted.id,
-                patient_id: input.patient_id,
-                encounter_id: input.encounter_id ?? null,
-                amount_paise: totals.total_paise,
-                currency: 'INR',
-                method: paymentMethod,
-              },
-            });
-          }
+          const payments = await recordPayments(
+            tx,
+            {
+              id: inserted.id,
+              clinicId: ctx.clinicId,
+              patientId: input.patient_id,
+              encounterId,
+            },
+            input.payments,
+            ctx.userId,
+          );
+          const bill = await readBillMoney(tx, ctx.clinicId, inserted.id);
 
           await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
@@ -491,8 +586,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               ${inserted.id}::uuid,
               ${JSON.stringify({
                 invoice_number: inserted.invoice_number,
-                status,
+                status: bill.status,
                 total_paise: totals.total_paise,
+                paid_paise: bill.paid_paise,
                 cgst_paise: totals.cgst_paise,
                 sgst_paise: totals.sgst_paise,
                 item_count: totals.line_items.length,
@@ -504,130 +600,90 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             error: null,
             invoice: {
               ...inserted,
+              ...bill,
               clinic_id: ctx.clinicId,
-              encounter_id: input.encounter_id ?? null,
+              encounter_id: encounterId,
               patient_id: patient.id,
               patient_name: patient.full_name,
               patient_phone: patient.phone,
-              remaining_paid_paise: inserted.paid_paise,
               line_items: lineItems,
+              payments,
               refunds: [] as RefundRow[],
             },
           };
         });
 
-        if (outcome.error === 'patient_not_found') {
-          return c.json({ error: 'patient_not_found' }, 404);
-        }
-        if (outcome.error === 'encounter_not_found') {
-          return c.json({ error: 'encounter_not_found' }, 404);
-        }
-
-        return c.json({ ok: true, invoice: outcome.invoice }, 201);
+        const outcome = await orRefusal(run);
+        if ('invoice' in outcome) return c.json({ ok: true, invoice: outcome.invoice }, 201);
+        const notFound =
+          outcome.error === 'patient_not_found' || outcome.error === 'encounter_not_found';
+        return c.json({ error: outcome.error }, notFound ? 404 : 409);
       },
     );
 
-    r.post('/invoices/:id/settle', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+    r.post('/invoices/:id/payments', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
       const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
       if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-      const body = SettleInvoiceInputSchema.safeParse(await c.req.json().catch(() => null));
+      const body = AddPaymentsInputSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
       const invoiceId = idCheck.data;
-      const upiRef = body.data.payment_method === 'upi' ? (body.data.upi_reference ?? null) : null;
-
-      const outcome = await clinicTx(c, async (tx) => {
-        const [locked] = await tx.execute<InvoiceLockRow>(sql`
-            SELECT id, encounter_id, patient_id, invoice_number, status,
-                   total_paise, paid_paise, refunded_paise
-              FROM dk_billing_invoices
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND id = ${invoiceId}::uuid
-             FOR UPDATE
-          `);
-        if (!locked) return { error: 'invoice_not_found' as const };
-        if (locked.status !== 'due') {
-          return { error: 'already_settled' as const };
+      const run = clinicTx(c, async (tx) => {
+        const locked = await lockBill(tx, ctx.clinicId, invoiceId);
+        if (!locked) return { error: 'invoice_not_found' };
+        const duePaise = amountDuePaise(locked);
+        if (duePaise === 0) return { error: 'already_settled' };
+        // Someone else took money after this screen was loaded, or the button was pressed twice.
+        if (duePaise !== body.data.expected_due_paise) {
+          return { error: 'due_changed', due_paise: duePaise };
         }
 
-        const [updated] = await tx.execute<{
-          id: string;
-          invoice_number: string;
-          status: InvoiceStatus;
-          payment_method: PaymentMethod | null;
-          upi_reference: string | null;
-          total_paise: number;
-          paid_paise: number;
-          refunded_paise: number;
-          paid_at: string | null;
-        }>(sql`
-            UPDATE dk_billing_invoices
-               SET status = 'paid',
-                   payment_method = ${body.data.payment_method},
-                   upi_reference = ${upiRef},
-                   paid_paise = total_paise,
-                   paid_at = now()
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND id = ${invoiceId}::uuid
-            RETURNING id, invoice_number, status, payment_method, upi_reference,
-                      total_paise, paid_paise, refunded_paise, paid_at::text AS paid_at
-          `);
-        if (!updated) throw new Error('failed_to_settle_invoice');
-
-        if (updated.total_paise > 0) {
-          await publish(tx, {
-            clinic_id: ctx.clinicId,
-            type: 'invoice.paid',
-            version: 1,
-            idempotency_key: `billing:${updated.id}:paid:${updated.total_paise}`,
-            payload: {
-              invoice_id: updated.id,
-              patient_id: locked.patient_id,
-              encounter_id: locked.encounter_id,
-              amount_paise: updated.total_paise,
-              currency: 'INR',
-              method: body.data.payment_method,
-            },
-          });
-        }
+        const payments = await recordPayments(
+          tx,
+          {
+            id: locked.id,
+            clinicId: ctx.clinicId,
+            patientId: locked.patient_id,
+            encounterId: locked.encounter_id,
+          },
+          body.data.payments,
+          ctx.userId,
+        );
+        const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
 
         await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
               ${ctx.userId}::uuid,
-              'invoice.settled',
+              'invoice.payment_recorded',
               'invoice',
-              ${updated.id}::uuid,
+              ${invoiceId}::uuid,
               ${JSON.stringify({
-                invoice_number: updated.invoice_number,
-                method: body.data.payment_method,
-                amount_paise: updated.total_paise,
+                invoice_number: locked.invoice_number,
+                payments: payments.map((p) => ({ method: p.method, amount_paise: p.amount_paise })),
+                status: bill.status,
+                due_paise: bill.due_paise,
               })}::text::jsonb
             )
           `);
 
         return {
           error: null,
-          invoice: {
-            ...updated,
-            remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
-          },
+          payments,
+          invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
         };
       });
 
-      if (outcome.error === 'invoice_not_found') {
-        return c.json({ error: 'invoice_not_found' }, 404);
+      const outcome = await orRefusal(run);
+      if ('invoice' in outcome) {
+        return c.json({ ok: true, invoice: outcome.invoice, payments: outcome.payments }, 201);
       }
-      if (outcome.error === 'already_settled') {
-        return c.json({ error: 'already_settled' }, 409);
-      }
-
-      return c.json({ ok: true, invoice: outcome.invoice });
+      return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
     });
 
     r.post('/invoices/:id/refund', requireRole('owner', 'receptionist'), async (c) => {
@@ -646,29 +702,12 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       const invoiceId = idCheck.data;
 
-      const outcome = await clinicTx(c, async (tx) => {
-        const [locked] = await tx.execute<InvoiceLockRow>(sql`
-            SELECT id, encounter_id, patient_id, invoice_number, status,
-                   total_paise, paid_paise, refunded_paise
-              FROM dk_billing_invoices
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND id = ${invoiceId}::uuid
-             FOR UPDATE
-          `);
-        if (!locked) return { error: 'invoice_not_found' as const };
-
+      const run = clinicTx(c, async (tx) => {
+        const locked = await lockBill(tx, ctx.clinicId, invoiceId);
+        if (!locked) return { error: 'invoice_not_found' };
         const remainingPaidPaise = Math.max(0, locked.paid_paise - locked.refunded_paise);
-        if (locked.status === 'due' || remainingPaidPaise <= 0) {
-          return {
-            error: 'refund_exceeds_paid' as const,
-            remaining_paid_paise: 0,
-          };
-        }
         if (body.data.amount_paise > remainingPaidPaise) {
-          return {
-            error: 'refund_exceeds_paid' as const,
-            remaining_paid_paise: remainingPaidPaise,
-          };
+          return { error: 'refund_exceeds_paid', remaining_paid_paise: remainingPaidPaise };
         }
 
         const [refund] = await tx.execute<RefundRow>(sql`
@@ -684,29 +723,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               ${body.data.reference ?? null},
               ${ctx.userId}::uuid
             )
-            RETURNING id, invoice_id, amount_paise, method, reason, reference, refunded_at::text AS refunded_at
+            RETURNING id, invoice_id, amount_paise, method, reason, reference,
+                      refunded_at::text AS refunded_at, refunded_on::text AS refunded_on
           `);
         if (!refund) throw new Error('failed_to_insert_refund');
-
-        const nextRefundedPaise = locked.refunded_paise + body.data.amount_paise;
-        const nextStatus: InvoiceStatus =
-          nextRefundedPaise >= locked.paid_paise ? 'refunded' : 'partially_refunded';
-
-        const [updated] = await tx.execute<{
-          id: string;
-          invoice_number: string;
-          status: InvoiceStatus;
-          paid_paise: number;
-          refunded_paise: number;
-        }>(sql`
-            UPDATE dk_billing_invoices
-               SET refunded_paise = ${nextRefundedPaise},
-                   status = ${nextStatus}
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND id = ${invoiceId}::uuid
-            RETURNING id, invoice_number, status, paid_paise, refunded_paise
-          `);
-        if (!updated) throw new Error('failed_to_update_invoice_refund');
+        const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
 
         await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
@@ -715,13 +736,13 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               ${ctx.userId}::uuid,
               'invoice.refunded',
               'invoice',
-              ${updated.id}::uuid,
+              ${invoiceId}::uuid,
               ${JSON.stringify({
-                invoice_number: updated.invoice_number,
+                invoice_number: locked.invoice_number,
                 refund_amount_paise: body.data.amount_paise,
-                total_refunded_paise: nextRefundedPaise,
+                total_refunded_paise: bill.refunded_paise,
                 method: body.data.method,
-                status: nextStatus,
+                status: bill.status,
               })}::text::jsonb
             )
           `);
@@ -729,27 +750,115 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         return {
           error: null,
           refund,
-          invoice: {
-            ...updated,
-            remaining_paid_paise: Math.max(0, updated.paid_paise - updated.refunded_paise),
-          },
+          invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
         };
       });
 
-      if (outcome.error === 'invoice_not_found') {
-        return c.json({ error: 'invoice_not_found' }, 404);
+      const outcome = await orRefusal(run);
+      if ('invoice' in outcome) {
+        return c.json({ ok: true, refund: outcome.refund, invoice: outcome.invoice }, 201);
       }
-      if (outcome.error === 'refund_exceeds_paid') {
-        return c.json(
-          {
-            error: 'refund_exceeds_paid',
-            remaining_paid_paise: outcome.remaining_paid_paise,
-          },
-          409,
-        );
-      }
+      return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
+    });
 
-      return c.json({ ok: true, refund: outcome.refund, invoice: outcome.invoice }, 201);
+    r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+      const body = DayCloseInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      const { date, opening_cash_paise: opening, counted_cash_paise: counted } = body.data;
+      if (date > todayIstDate()) return c.json({ error: 'day_not_started' }, 400);
+
+      const run = clinicTx(c, async (tx) => {
+        // Waits for payments in flight on this day; new ones wait for this (0002, assert_day_open).
+        await lockDay(tx, ctx.clinicId, date);
+        const [cash] = await tx.execute<{ received: string; refunded: string }>(sql`
+          SELECT (SELECT coalesce(sum(amount_paise), 0) FROM dk_billing_payments
+                   WHERE clinic_id = ${ctx.clinicId}::uuid AND method = 'cash'
+                     AND received_on = ${date}::date) AS received,
+                 (SELECT coalesce(sum(amount_paise), 0) FROM dk_billing_refunds
+                   WHERE clinic_id = ${ctx.clinicId}::uuid AND method = 'cash'
+                     AND refunded_on = ${date}::date) AS refunded
+        `);
+        const received = Number(cash?.received ?? 0);
+        const refunded = Number(cash?.refunded ?? 0);
+        if (received - refunded !== body.data.seen_net_cash_paise) return { error: 'day_changed' };
+        const expected = opening + received - refunded;
+        const difference = counted - expected;
+        const note = body.data.note || null;
+        if (difference !== 0 && !note) {
+          return { error: 'note_required', difference_paise: difference };
+        }
+
+        const [close] = await tx.execute<DayCloseRow>(sql`
+          INSERT INTO dk_billing_day_closes (
+            clinic_id, business_date, opening_cash_paise, cash_received_paise, cash_refunded_paise,
+            expected_cash_paise, counted_cash_paise, difference_paise, note, closed_by
+          )
+          VALUES (
+            ${ctx.clinicId}::uuid, ${date}::date, ${opening}, ${received}, ${refunded},
+            ${expected}, ${counted}, ${difference}, ${note}, ${ctx.userId}::uuid
+          )
+          RETURNING ${DAY_CLOSE_COLUMNS}
+        `);
+        if (!close) throw new Error('failed_to_close_day');
+
+        // The note is free text, so it stays out of the audit log (ids and numbers only).
+        await tx.execute(sql`
+          INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+          VALUES (
+            ${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'billing.day_closed', 'billing_day_close',
+            ${close.id}::uuid,
+            ${JSON.stringify({
+              date,
+              opening_cash_paise: opening,
+              cash_received_paise: received,
+              cash_refunded_paise: refunded,
+              expected_cash_paise: expected,
+              counted_cash_paise: counted,
+              difference_paise: difference,
+            })}::text::jsonb
+          )
+        `);
+        return { error: null, close: dayCloseDto(close) };
+      });
+
+      const outcome = await orRefusal(run);
+      if ('close' in outcome) return c.json({ ok: true, day_close: outcome.close }, 201);
+      return c.json(outcome, outcome.error === 'note_required' ? 400 : 409);
+    });
+
+    r.post('/day-close/reopen', requireRole('owner'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+      const body = DayReopenInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+      const reopened = await clinicTx(c, async (tx) => {
+        await lockDay(tx, ctx.clinicId, body.data.date);
+        const [row] = await tx.execute<{ id: string }>(sql`
+          UPDATE dk_billing_day_closes
+             SET reopened_by = ${ctx.userId}::uuid, reopened_at = now(),
+                 reopen_reason = ${body.data.reason}
+           WHERE clinic_id = ${ctx.clinicId}::uuid
+             AND business_date = ${body.data.date}::date
+             AND reopened_at IS NULL
+          RETURNING id
+        `);
+        if (!row) return false;
+        await tx.execute(sql`
+          INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+          VALUES (
+            ${ctx.clinicId}::uuid, ${ctx.userId}::uuid, 'billing.day_reopened', 'billing_day_close',
+            ${row.id}::uuid, ${JSON.stringify({ date: body.data.date })}::text::jsonb
+          )
+        `);
+        return true;
+      });
+      if (!reopened) return c.json({ error: 'day_not_closed' }, 409);
+      return c.json({ ok: true, date: body.data.date });
     });
 
     r.get('/invoices/:id/receipt', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
@@ -774,8 +883,6 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                    i.invoice_date::text AS invoice_date,
                    i.seq_number,
                    i.status,
-                   i.payment_method,
-                   i.upi_reference,
                    i.clinic_gstin,
                    i.subtotal_paise,
                    i.cgst_paise,
@@ -809,35 +916,29 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           `);
 
         const refunds = await tx.execute<RefundRow>(sql`
-            SELECT id, invoice_id, amount_paise, method, reason, reference, refunded_at::text AS refunded_at
+            SELECT id, invoice_id, amount_paise, method, reason, reference,
+                   refunded_at::text AS refunded_at, refunded_on::text AS refunded_on
               FROM dk_billing_refunds
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND invoice_id = ${invoiceId}::uuid
              ORDER BY refunded_at DESC
           `);
 
-        return { invoice, lineItems, refunds };
+        const payments = await tx.execute<PaymentRow>(sql`
+            SELECT id, invoice_id, method, amount_paise, cash_tendered_paise, reference, received_by,
+                   received_at::text AS received_at, received_on::text AS received_on
+              FROM dk_billing_payments
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND invoice_id = ${invoiceId}::uuid
+             ORDER BY received_at ASC
+          `);
+
+        return { invoice, lineItems, payments, refunds };
       });
 
       if (!data) return c.json({ error: 'invoice_not_found' }, 404);
 
-      const remainingPaidPaise = Math.max(0, data.invoice.paid_paise - data.invoice.refunded_paise);
-      const isRefunded =
-        data.invoice.status === 'refunded' ||
-        (data.invoice.status !== 'due' && remainingPaidPaise <= 0);
-      const qrAmountPaise =
-        data.invoice.status === 'due' ? data.invoice.total_paise : remainingPaidPaise;
-
-      const upiUri =
-        cfg.upi_vpa && !isRefunded && qrAmountPaise > 0
-          ? buildUpiUri({
-              vpa: cfg.upi_vpa,
-              payeeName: cfg.upi_payee_name || defaultClinicName,
-              amountPaise: qrAmountPaise,
-              transactionNote: `Invoice ${data.invoice.invoice_number}`,
-              transactionRef: data.invoice.invoice_number,
-            })
-          : null;
+      const duePaise = amountDuePaise(data.invoice);
 
       return c.json({
         ok: true,
@@ -846,12 +947,17 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
           upi_vpa: cfg.upi_vpa || null,
           upi_payee_name: cfg.upi_payee_name || defaultClinicName,
-          upi_uri: upiUri,
+          upi_uri: upiUriFor(data.invoice.invoice_number, duePaise),
           invoice: {
             ...data.invoice,
-            remaining_paid_paise: remainingPaidPaise,
+            due_paise: duePaise,
+            remaining_paid_paise: Math.max(
+              0,
+              data.invoice.paid_paise - data.invoice.refunded_paise,
+            ),
           },
           line_items: data.lineItems,
+          payments: data.payments,
           refunds: data.refunds,
         },
       });
@@ -865,5 +971,9 @@ export const api = createBillingApi();
 export const subscriptions: DockSubscriptions = {
   'encounter.created': async () => {
     // Invoices are issued explicitly from /billing with patient/encounter linkage; no duplicate PHI stored on encounter.created.
+  },
+  'invoice.paid': async () => {
+    // Read live from event_outbox instead: dk_billing_check_payment() (0002) refuses a visit that
+    // the fee tally already published a payment for, in the same transaction as the payment.
   },
 };

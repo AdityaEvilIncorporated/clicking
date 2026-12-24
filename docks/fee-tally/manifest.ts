@@ -25,8 +25,8 @@ export const manifest = defineManifest({
   sidebar: [{ label: 'Billing', path: '/fee-tally', icon: 'indian-rupee' }],
   slots: [],
   capabilities: { provides: ['payments.record'], requires: [] },
-  events: { emits: ['invoice.paid'], consumes: ['encounter.created'] },
-  tables: ['dk_fee_tally_entries'],
+  events: { emits: ['invoice.paid'], consumes: ['encounter.created', 'invoice.paid'] },
+  tables: ['dk_fee_tally_entries', 'dk_fee_tally_day_closes'],
   meters: [{ key: 'entries_recorded', label: 'Payments recorded', unit: 'entries' }],
 });
 

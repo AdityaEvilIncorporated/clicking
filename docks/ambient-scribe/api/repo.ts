@@ -317,7 +317,8 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
             INSERT INTO dk_ambient_scribe_sessions (id, clinic_id, encounter_id, created_by, last_chunk_at)
             VALUES (${sessionId}::uuid, ${clinicId}::uuid, ${opts.create.encounterId}::uuid, ${userId}::uuid,
                     ${new Date(opts.create.now).toISOString()}::timestamptz)
-            ON CONFLICT (id) DO NOTHING`);
+            -- No target: two first uploads can also collide on UNIQUE (clinic_id, id).
+            ON CONFLICT DO NOTHING`);
         }
         const [found] = await tx.execute<Row>(
           sql`SELECT ${SESSION_COLS} FROM dk_ambient_scribe_sessions WHERE id = ${sessionId}::uuid FOR UPDATE`,

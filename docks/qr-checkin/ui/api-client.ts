@@ -2,7 +2,8 @@ export interface QrInfoResponse {
   ok: boolean;
   dock: string;
   clinicId: string;
-  checkinPathTemplate: string;
+  /** `<public site>/p/checkin`, or null when the public site's address is not configured. */
+  checkinBaseUrl: string | null;
   settings: {
     token_prefix: string;
     default_language: 'en' | 'hi';
@@ -88,8 +89,11 @@ export async function fetchClinicSlugSummary(): Promise<ClinicSlugSummary | null
 const submissionUrl = (id: string) => `/api/d/qr-checkin/submissions/${encodeURIComponent(id)}`;
 
 export async function fetchCandidates(id: string, q: string): Promise<PatientCandidate[]> {
-  const res = await fetch(`${submissionUrl(id)}/candidates?q=${encodeURIComponent(q)}`, {
+  const res = await fetch(`${submissionUrl(id)}/candidates`, {
+    method: 'POST',
     credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ q }),
   });
   if (!res.ok) throw new Error('Could not load matching patients');
   const body = (await res.json()) as { candidates?: PatientCandidate[] };

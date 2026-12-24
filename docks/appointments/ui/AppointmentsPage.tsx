@@ -1,4 +1,14 @@
-import { Calendar, ExternalLink, MessageCircle, Plus, XCircle } from 'lucide-react';
+import {
+  Field,
+  FilledButton,
+  MessageLine,
+  OfflineMessage,
+  SelectField,
+  SkeletonRows,
+  Table,
+  Tabs,
+  WordAction,
+} from '@clinic-os/ui';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   checkInBooking,
@@ -8,6 +18,7 @@ import {
   updateBooking,
   type AppointmentBooking,
   type AppointmentDoctor,
+  type AppointmentSlot,
   type ClinicSummary,
   type ScheduleDay,
 } from './api-client';
@@ -54,34 +65,202 @@ function formatTime12h(hhmm: string): string {
   return `${String(h12).padStart(2, '0')}:${mins} ${period}`;
 }
 
-function statusPill(status: AppointmentBooking['status']): { label: string; className: string } {
-  switch (status) {
+function statusWord(booking: AppointmentBooking): string {
+  switch (booking.status) {
     case 'checked_in':
-      return {
-        label: 'Checked-In',
-        className: 'bg-safety-green-bg text-on-safety-green-bg',
-      };
+      return 'Checked in';
     case 'completed':
-      return {
-        label: 'Completed',
-        className: 'bg-light-surface-container text-light-on-surface-variant',
-      };
+      return 'Completed';
     case 'cancelled':
-      return {
-        label: 'Cancelled',
-        className: 'bg-safety-red-bg text-on-safety-red-bg',
-      };
+      return 'Cancelled';
     case 'no_show':
-      return {
-        label: 'No-Show',
-        className: 'bg-safety-amber-bg text-on-safety-amber-bg',
-      };
+      return 'No-show';
     default:
-      return {
-        label: 'Booked',
-        className: 'bg-light-primary-container text-light-on-primary-container',
-      };
+      return booking.source === 'public_web' ? 'Booked online' : 'Booked';
   }
+}
+
+function bookingNote(booking: AppointmentBooking): string {
+  const note =
+    booking.reason || (booking.source === 'public_web' ? 'Online booking' : booking.maskedPhone);
+  return booking.reminderSentAt ? `${note}. Reminder sent` : note;
+}
+
+const linkWord =
+  'inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]';
+
+function useOffline(): boolean {
+  const [offline, setOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return offline;
+}
+
+function SlotTable({
+  day,
+  busyId,
+  openId,
+  onToggleMore,
+  onBook,
+  onCheckIn,
+  onCancel,
+}: {
+  day: ScheduleDay;
+  busyId: string | null;
+  openId: string | null;
+  onToggleMore: (id: string) => void;
+  onBook: (slot: AppointmentSlot) => void;
+  onCheckIn: (booking: AppointmentBooking) => void;
+  onCancel: (booking: AppointmentBooking) => void;
+}) {
+  return (
+    <Table<AppointmentSlot>
+      caption={`Appointments on ${formatShortDay(day.date)}`}
+      minWidth={320}
+      rows={day.slots}
+      rowKey={(slot) => `${slot.slotDate}-${slot.slotTime}-${slot.doctorId ?? 'any'}`}
+      columns={[
+        {
+          id: 'time',
+          header: 'Time',
+          cell: (slot) => <span className="whitespace-nowrap">{slot.slotTimeLabel}</span>,
+        },
+        {
+          id: 'patient',
+          header: 'Patient',
+          cell: ({ booking }) =>
+            booking ? (
+              <>
+                <strong className="block text-soma-lg font-semibold">{booking.patientName}</strong>
+                <span className="block text-soma-sm text-soma-muted">{bookingNote(booking)}</span>
+                <span className="block text-soma-sm">{statusWord(booking)}</span>
+              </>
+            ) : (
+              <span className="text-soma-muted">Free</span>
+            ),
+        },
+        {
+          id: 'actions',
+          header: 'Actions',
+          numeric: true,
+          cell: (slot) => {
+            const { booking } = slot;
+            if (!booking) {
+              return (
+                <WordAction
+                  aria-label={`Book ${slot.slotTimeLabel} on ${formatShortDay(slot.slotDate)}`}
+                  onClick={() => onBook(slot)}
+                >
+                  Book
+                </WordAction>
+              );
+            }
+            const busy = busyId === booking.id;
+            const open = openId === booking.id;
+            return (
+              <div className="flex flex-wrap items-center justify-end gap-x-4">
+                {booking.status === 'booked' && (
+                  <WordAction
+                    busy={busy}
+                    busyLabel="Checking in"
+                    onClick={() => onCheckIn(booking)}
+                  >
+                    Check in
+                  </WordAction>
+                )}
+                <WordAction
+                  aria-expanded={open}
+                  aria-label={`More for ${booking.patientName}`}
+                  onClick={() => onToggleMore(booking.id)}
+                >
+                  More
+                </WordAction>
+                {open && (
+                  <div className="flex w-full flex-wrap justify-end gap-x-4">
+                    <a
+                      href={booking.whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Send WhatsApp confirmation to ${booking.patientName}`}
+                      className={linkWord}
+                    >
+                      WhatsApp
+                    </a>
+                    {booking.status === 'booked' && (
+                      <WordAction
+                        disabled={busy}
+                        aria-label={`Cancel appointment for ${booking.patientName}`}
+                        onClick={() => onCancel(booking)}
+                      >
+                        Cancel
+                      </WordAction>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          },
+        },
+      ]}
+    />
+  );
+}
+
+function WeekTable({
+  days,
+  onOpenDay,
+}: {
+  days: readonly ScheduleDay[];
+  onOpenDay: (date: string) => void;
+}) {
+  return (
+    <Table<ScheduleDay>
+      caption="Appointments this week"
+      minWidth={320}
+      rows={days}
+      rowKey={(day) => day.date}
+      columns={[
+        {
+          id: 'day',
+          header: 'Day',
+          cell: (day) => (
+            <WordAction onClick={() => onOpenDay(day.date)}>{formatShortDay(day.date)}</WordAction>
+          ),
+        },
+        {
+          id: 'booked',
+          header: 'Booked',
+          cell: (day) =>
+            day.slots.filter(
+              (s) =>
+                s.booking && s.booking.status !== 'cancelled' && s.booking.status !== 'no_show',
+            ).length,
+        },
+        {
+          id: 'free',
+          header: 'Free',
+          cell: (day) => day.slots.filter((s) => !s.booking).length,
+        },
+        {
+          id: 'first',
+          header: 'First free slot',
+          cell: (day) =>
+            day.slots.find((s) => !s.booking)?.slotTimeLabel ??
+            (day.slots.length === 0 ? 'No slots' : 'Full'),
+        },
+      ]}
+    />
+  );
 }
 
 export default function AppointmentsPage() {
@@ -102,6 +281,10 @@ export default function AppointmentsPage() {
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
+  const [openBookingId, setOpenBookingId] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
+  const offline = useOffline();
   const [feedback, setFeedback] = useState<{
     kind: 'ok' | 'error';
     text: string;
@@ -110,6 +293,7 @@ export default function AppointmentsPage() {
 
   const loadSchedule = useCallback(async () => {
     setLoading(true);
+    setLoadFailed(false);
     try {
       const data = await fetchSchedule({
         date: selectedDate,
@@ -122,7 +306,7 @@ export default function AppointmentsPage() {
         setDrawerDoctorId(data.doctors[0].id);
       }
     } catch {
-      // Keep calm empty state when API is mocked or offline during SSR.
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -234,368 +418,195 @@ export default function AppointmentsPage() {
     }
   }
 
+  async function copyBookingLink() {
+    if (!bookingLinkPath) return;
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${bookingLinkPath}`);
+      setCopied('yes');
+    } catch {
+      setCopied('failed');
+    }
+  }
+
+  function changeDate(next: string) {
+    setSelectedDate(next);
+    setSlotDate(next);
+  }
+
+  const noSlots = days.length === 0 || days.every((d) => d.slots.length === 0);
+  const schedule = loading ? (
+    <SkeletonRows rows={5} label="Loading schedule" />
+  ) : noSlots ? (
+    loadFailed ? null : (
+      <p className="py-3">
+        <strong className="block font-semibold">No slots configured for this {view}</strong>
+        <span className="text-soma-muted">Use the New Appointment form to book directly.</span>
+      </p>
+    )
+  ) : view === 'week' ? (
+    <WeekTable
+      days={days}
+      onOpenDay={(date) => {
+        changeDate(date);
+        setView('day');
+      }}
+    />
+  ) : (
+    days.map((day) => (
+      <SlotTable
+        key={day.date}
+        day={day}
+        busyId={busyBookingId}
+        openId={openBookingId}
+        onToggleMore={(id) => setOpenBookingId((current) => (current === id ? null : id))}
+        onBook={(slot) => pickAvailableSlot(slot.slotDate, slot.slotTime, slot.doctorId)}
+        onCheckIn={(booking) => void handleCheckIn(booking)}
+        onCancel={(booking) => void handleStatusUpdate(booking.id, 'cancelled')}
+      />
+    ))
+  );
+
   return (
     <section
       data-dock-page="appointments"
-      className="min-h-full bg-light-background text-light-on-background flex flex-col"
+      className="flex min-h-full flex-wrap items-stretch bg-white font-soma text-soma-md text-soma-ink"
     >
-      <header className="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between gap-gutter-md sticky top-0 z-20">
-        <div className="flex items-center gap-gutter-sm min-w-0">
-          <div className="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
-            <Calendar className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <span className="font-title text-title-md text-light-on-surface truncate">
-            {clinic?.name ? `${clinic.name} · Appointments` : 'Appointments'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-gutter-md shrink-0">
-          {bookingLinkPath && (
-            <a
-              href={bookingLinkPath}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden sm:inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-primary hover:underline"
-            >
-              Public Booking Link
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          )}
-          <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-            {formatReadableDate(selectedDate)}
-          </span>
-        </div>
-      </header>
-
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[65fr_35fr] min-h-0">
-        {/* Left 65%: Airy Day / Week Slot Grid */}
-        <div className="p-gutter-xl flex flex-col gap-gutter-md border-b lg:border-b-0 lg:border-r border-light-outline-variant">
-          <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-            <div className="flex flex-wrap items-center gap-gutter-md">
-              <h1 className="font-headline text-headline-md text-light-on-surface">
-                {headingDoctor}
-              </h1>
-              {doctors.length > 1 && (
-                <select
-                  aria-label="Filter by doctor"
-                  value={selectedDoctorId}
-                  onChange={(e) => setSelectedDoctorId(e.target.value)}
-                  className="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface"
-                >
-                  <option value="">All Doctors</option>
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="flex items-center gap-gutter-sm">
-              <input
-                type="date"
-                aria-label="Schedule date"
-                value={selectedDate}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  if (next) {
-                    setSelectedDate(next);
-                    setSlotDate(next);
-                  }
-                }}
-                className="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface tabular-nums"
-              />
-              <div
-                role="group"
-                aria-label="Schedule view"
-                className="inline-flex items-center rounded bg-light-surface border border-light-outline-variant p-gutter-xs"
-              >
-                <button
-                  type="button"
-                  aria-pressed={view === 'day'}
-                  onClick={() => setView('day')}
-                  className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm transition-colors duration-state-change ${
-                    view === 'day'
-                      ? 'bg-light-primary-container text-light-on-primary-container'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  Day
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={view === 'week'}
-                  onClick={() => setView('week')}
-                  className={`px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm transition-colors duration-state-change ${
-                    view === 'week'
-                      ? 'bg-light-primary-container text-light-on-primary-container'
-                      : 'text-light-on-surface-variant hover:text-light-on-surface'
-                  }`}
-                >
-                  Week
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {loading ? (
-            <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
-              Loading schedule…
-            </div>
-          ) : days.length === 0 || days.every((d) => d.slots.length === 0) ? (
-            <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-xs">
-              <p className="font-label text-label-lg text-light-on-surface">
-                No slots configured for this {view}
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Use the booking drawer on the right to schedule an appointment directly.
-              </p>
-            </div>
-          ) : (
-            days.map((day) => (
-              <div key={day.date} className="flex flex-col gap-gutter-xs">
-                {view === 'week' && (
-                  <h2 className="font-label text-label-sm text-light-on-surface-variant pt-gutter-xs tabular-nums">
-                    {formatShortDay(day.date)}
-                  </h2>
-                )}
-                <div className="bg-light-surface border border-light-outline-variant rounded-lg divide-y divide-light-outline-variant tabular-nums">
-                  {day.slots.length === 0 ? (
-                    <div className="p-gutter-md font-body text-body-sm text-light-outline">
-                      No slots configured
-                    </div>
-                  ) : (
-                    day.slots.map((slot) => {
-                      const booking = slot.booking;
-                      const key = `${slot.slotDate}-${slot.slotTime}-${slot.doctorId ?? 'any'}`;
-                      if (!booking) {
-                        return (
-                          <div
-                            key={key}
-                            className="p-gutter-md flex items-center justify-between gap-gutter-md"
-                          >
-                            <div className="flex items-center gap-gutter-lg">
-                              <span className="font-mono text-mono-sm text-light-on-surface-variant w-20 shrink-0">
-                                {slot.slotTimeLabel}
-                              </span>
-                              <span className="font-body text-body-sm text-light-outline">
-                                Available Slot
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                pickAvailableSlot(slot.slotDate, slot.slotTime, slot.doctorId)
-                              }
-                              className="inline-flex items-center gap-1 font-label text-label-sm text-light-primary hover:underline"
-                            >
-                              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                              Book
-                            </button>
-                          </div>
-                        );
-                      }
-
-                      const pill = statusPill(booking.status);
-                      const busy = busyBookingId === booking.id;
-                      return (
-                        <div
-                          key={key}
-                          className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md"
-                        >
-                          <div className="flex items-center gap-gutter-lg min-w-0">
-                            <span className="font-mono text-mono-sm text-light-on-surface-variant w-20 shrink-0">
-                              {slot.slotTimeLabel}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="font-label text-label-lg text-light-on-surface truncate">
-                                {booking.patientName}
-                              </p>
-                              <p className="font-body text-body-sm text-light-on-surface-variant truncate">
-                                {booking.reason
-                                  ? booking.reason
-                                  : booking.source === 'public_web'
-                                    ? 'Online booking'
-                                    : booking.maskedPhone}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-gutter-sm shrink-0">
-                            <a
-                              href={booking.whatsappUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              aria-label={`Send WhatsApp confirmation to ${booking.patientName}`}
-                              className="min-h-[36px] px-gutter-sm rounded border border-light-outline-variant text-light-on-surface-variant hover:text-light-primary hover:border-light-primary inline-flex items-center"
-                            >
-                              <MessageCircle className="w-4 h-4" aria-hidden="true" />
-                            </a>
-
-                            {booking.status === 'booked' ? (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void handleCheckIn(booking)}
-                                  className="min-h-[36px] px-gutter-md rounded border border-light-primary text-light-primary font-label text-label-sm hover:bg-light-primary-container transition-colors duration-state-change"
-                                >
-                                  {busy ? 'Checking In…' : 'Check In to Queue'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  aria-label={`Cancel appointment for ${booking.patientName}`}
-                                  onClick={() => void handleStatusUpdate(booking.id, 'cancelled')}
-                                  className="min-h-[36px] px-gutter-xs rounded text-light-outline hover:text-safety-red inline-flex items-center"
-                                >
-                                  <XCircle className="w-4 h-4" aria-hidden="true" />
-                                </button>
-                              </>
-                            ) : (
-                              <span
-                                className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm ${pill.className}`}
-                              >
-                                {pill.label}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Right 35%: Clean Booking Drawer */}
-        <aside className="bg-light-surface p-gutter-xl flex flex-col gap-gutter-lg">
-          <h2 className="font-headline text-headline-md text-light-on-surface">New Appointment</h2>
-
-          <form
-            onSubmit={(e) => void handleCreateBooking(e)}
-            className="flex-1 flex flex-col gap-gutter-md"
-          >
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Patient Name
-              </span>
-              <input
-                type="text"
-                value={patientName}
-                onChange={(e) => setPatientName(e.target.value)}
-                placeholder="e.g. Sunita Verma"
-                className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-              />
-            </label>
-
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Patient Phone
-              </span>
-              <input
-                type="tel"
-                value={patientPhone}
-                onChange={(e) => setPatientPhone(e.target.value)}
-                placeholder="+91 98..."
-                className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
-              />
-            </label>
-
-            <div className="grid grid-cols-2 gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Date</span>
-                <input
-                  type="date"
-                  value={slotDate}
-                  onChange={(e) => setSlotDate(e.target.value)}
-                  className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
-                />
-              </label>
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">Time</span>
-                <input
-                  type="time"
-                  value={slotTime}
-                  onChange={(e) => setSlotTime(e.target.value)}
-                  className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
-                />
-              </label>
-            </div>
-
-            {doctors.length > 0 && (
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Doctor
-                </span>
-                <select
-                  value={drawerDoctorId}
-                  onChange={(e) => setDrawerDoctorId(e.target.value)}
-                  className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-                >
-                  {doctors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Reason (Optional)
-              </span>
-              <input
-                type="text"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Fever, BP check"
-                className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-              />
-            </label>
-
-            <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-              Slot: {formatTime12h(slotTime)} · {formatShortDay(slotDate)}
+      <div className="min-w-0 flex-[999_1_34rem] p-3 sm:p-5">
+        <OfflineMessage offline={offline} className="mb-4" />
+        <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-1">
+          <div className="mr-auto min-w-0">
+            <h1 className="font-soma-head text-soma-title">{formatReadableDate(selectedDate)}</h1>
+            <p className="text-soma-sm text-soma-muted">
+              {clinic?.name ? `${headingDoctor}, ${clinic.name}` : headingDoctor}
             </p>
-
-            {feedback && (
-              <div
-                role="status"
-                className={`px-gutter-md py-gutter-sm rounded font-body text-body-sm flex flex-col gap-gutter-xs ${
-                  feedback.kind === 'ok'
-                    ? 'bg-safety-green-bg text-on-safety-green-bg'
-                    : 'bg-safety-red-bg text-on-safety-red-bg'
-                }`}
-              >
-                <span>{feedback.text}</span>
-                {feedback.whatsappUrl && (
-                  <a
-                    href={feedback.whatsappUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-label text-label-sm underline inline-flex items-center gap-1"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                    Open WhatsApp Confirmation
-                  </a>
-                )}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="mt-auto min-h-[44px] w-full rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg transition-colors duration-state-change"
+          </div>
+          {doctors.length > 1 && (
+            <SelectField
+              label="Filter by doctor"
+              value={selectedDoctorId}
+              onChange={(e) => setSelectedDoctorId(e.target.value)}
             >
-              {submitting ? 'Booking…' : 'Confirm & Send WhatsApp'}
-            </button>
-          </form>
-        </aside>
+              <option value="">All doctors</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <Field
+            label="Schedule date"
+            type="date"
+            value={selectedDate}
+            onChange={(e) => {
+              if (e.target.value) changeDate(e.target.value);
+            }}
+          />
+          {bookingLinkPath && (
+            <div className="flex flex-wrap gap-x-4">
+              <WordAction onClick={() => void copyBookingLink()}>Copy booking link</WordAction>
+              <a href={bookingLinkPath} target="_blank" rel="noreferrer" className={linkWord}>
+                Public Booking Link
+              </a>
+            </div>
+          )}
+        </div>
+        {copied && (
+          <MessageLine
+            lead={copied === 'yes' ? 'Booking link copied.' : 'Could not copy the link.'}
+            className="mb-3"
+          >
+            {copied === 'failed' && 'Open the Public Booking Link and copy its address.'}
+          </MessageLine>
+        )}
+        {loadFailed && !loading && (
+          <MessageLine tone="danger" lead="Could not load the schedule." className="mb-3">
+            <WordAction onClick={() => void loadSchedule()}>Try again</WordAction>
+          </MessageLine>
+        )}
+        <Tabs<'day' | 'week'>
+          label="Schedule view"
+          value={view}
+          onChange={setView}
+          tabs={[
+            { id: 'day', label: 'Day', content: schedule },
+            { id: 'week', label: 'Week', content: schedule },
+          ]}
+        />
       </div>
+
+      <aside className="min-w-0 flex-[1_1_18rem] bg-soma-wash p-3 sm:p-5">
+        <h2 className="font-soma-head text-soma-title">New Appointment</h2>
+        <form onSubmit={(e) => void handleCreateBooking(e)} className="mt-3 flex flex-col gap-3">
+          <Field
+            label="Patient Phone"
+            type="tel"
+            autoComplete="off"
+            value={patientPhone}
+            onChange={(e) => setPatientPhone(e.target.value)}
+          />
+          <Field
+            label="Patient Name"
+            autoComplete="off"
+            value={patientName}
+            onChange={(e) => setPatientName(e.target.value)}
+          />
+          <div className="flex flex-wrap gap-3">
+            <Field
+              label="Date"
+              type="date"
+              value={slotDate}
+              onChange={(e) => setSlotDate(e.target.value)}
+              className="flex-1"
+            />
+            <Field
+              label="Time"
+              type="time"
+              value={slotTime}
+              onChange={(e) => setSlotTime(e.target.value)}
+              className="flex-1"
+            />
+          </div>
+          {doctors.length > 0 && (
+            <SelectField
+              label="Doctor"
+              value={drawerDoctorId}
+              onChange={(e) => setDrawerDoctorId(e.target.value)}
+            >
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <Field
+            label="Reason, if known"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <p className="text-soma-sm text-soma-muted tabular-nums">
+            Slot: {formatTime12h(slotTime)}, {formatShortDay(slotDate)}
+          </p>
+          {feedback && (
+            <MessageLine tone={feedback.kind === 'ok' ? 'info' : 'danger'} lead={feedback.text}>
+              {feedback.whatsappUrl && (
+                <a
+                  href={feedback.whatsappUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={linkWord}
+                >
+                  Open WhatsApp Confirmation
+                </a>
+              )}
+            </MessageLine>
+          )}
+          <FilledButton type="submit" busy={submitting} busyLabel="Booking">
+            Confirm &amp; Send WhatsApp
+          </FilledButton>
+        </form>
+      </aside>
     </section>
   );
 }

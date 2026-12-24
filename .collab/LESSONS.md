@@ -332,3 +332,39 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-070 Storage calls inside a dock transaction hang with the Postgres storage fallback (T-065)
 → `clinicTx` holds the request's only patient DB connection (`poolSize: 1`), and `createPostgresStorage` needs one too. Tests with memory storage or a bigger pool don't show it.
 → Do storage calls before or after the transaction, and test storage-backed dock routes with `createPostgresStorage` and `poolSize: 1`.
+
+### L-071 manifest-lint refused `BEFORE UPDATE ON` in a dock's own trigger (T-051)
+→ The check read "UPDATE ON" as an update of a table called "on".
+→ Fixed in `tools/manifest-lint/checks.ts`: triggers are read as triggers, and one on another table is still refused. Write triggers normally.
+
+### L-072 A numbering rule copied into several routes gave two people the same token (T-110)
+→ Each copy of `max(n) + 1` drifted, and one copy without the lock breaks them all.
+→ Put the rule in a database trigger and read the number back with `RETURNING`.
+
+### L-073 Moving storage out of a transaction: check again, and never reuse a key (T-112)
+→ Another request can upload, finish or wipe between the check and the save. Check again under the lock, and save only if the row still points at the object you started from.
+→ Two uploads in the same millisecond got the same key. Reserve the key's time under the lock.
+→ A test that throws inside a mocked storage call proves nothing where storage errors are swallowed. Count violations and assert at the end.
+
+### L-074 Database tests share one control database (T-112)
+→ `createApp` tests see AI settings left by `integrations.db.test.ts`.
+→ Pass an `IntegrationRegistry` primed with `DEFAULT_SNAPSHOT`.
+
+### L-075 A speed test was far slower than the app (T-075)
+→ React's development build is several times slower. Build and preview inside the spec, and measure only built apps.
+→ "webServer was not able to start" means another Vite server for the same app is running. Stop it first.
+
+### L-076 Five PIN tries became many when they arrived together (T-088)
+→ "Check, then count" lets simultaneous tries through even when the counter itself is atomic.
+→ Count first under the row lock, then check, and take the try back on success.
+
+### L-077 Patient search was slow under row security (T-099)
+→ Postgres will not use a trigram index for `LIKE` as `clinic_app`: the operator is not leakproof.
+→ In a SQL function, mark CTEs that clean up a parameter `MATERIALIZED`, or they run again for every row (220 ms became 54 ms).
+
+### L-078 Day totals did not match the cash drawer (T-097)
+→ Count money on the India day it moved, not on the visit's or bill's day, and take a refund off the method it was paid out by.
+
+### L-079 Two first voice uploads at once: one failed with a 500 now and then (T-112)
+→ `ON CONFLICT (id)` still raises an error when the table has a second unique key holding the same column, here `UNIQUE (clinic_id, id)`.
+→ Leave the target out (`ON CONFLICT DO NOTHING`). Repeated with 16 clients: 15 errors with the target, none without.
