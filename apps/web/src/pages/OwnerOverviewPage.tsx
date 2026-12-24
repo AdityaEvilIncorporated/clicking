@@ -1,14 +1,29 @@
-import { ClinicalToast, OfflineHairlineBar, TableSkeleton } from '@clinic-os/ui';
-import { BarChart3, Puzzle, Settings, Stethoscope } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { fetchMe } from '../lib/auth-client';
+import {
+  FilledButton,
+  Frame,
+  MessageLine,
+  OfflineMessage,
+  OnOff,
+  SkeletonRows,
+  Table,
+  type FrameItem,
+} from '@clinic-os/ui';
+import { useEffect, useState } from 'react';
 import {
   fetchOwnerOverview,
   formatInrFromPaise,
-  initialsFromName,
   updateOwnerDigest,
   type OwnerOverviewDto,
 } from '../lib/owner-api';
+
+export const OWNER_MENU: readonly FrameItem[] = [
+  { id: 'reception', label: 'Front desk', href: '/reception' },
+  { id: 'consult', label: 'Consultation', href: '/consult' },
+  { id: 'patients', label: 'Patients', href: '/patients' },
+  { id: 'overview', label: 'Overview', href: '/overview' },
+  { id: 'docks', label: 'Features and plan', href: '/docks' },
+  { id: 'settings', label: 'Settings', href: '/settings' },
+];
 
 export interface OwnerOverviewPageProps {
   onNavigate?: (path: string) => void;
@@ -22,17 +37,10 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savingDigest, setSavingDigest] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [userInitials, setUserInitials] = useState(
-    initialsFromName(initialState?.clinic?.name ?? 'Clinic OS'),
-  );
+  const [attempt, setAttempt] = useState(0);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
-
-  const showToast = (msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3200);
-  };
 
   const go = (path: string) => {
     if (onNavigate) {
@@ -63,17 +71,8 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
       setLoading(true);
       setErrorMsg(null);
       try {
-        const [overviewData, me] = await Promise.all([
-          fetchOwnerOverview(),
-          fetchMe().catch(() => null),
-        ]);
-        if (cancelled) return;
-        setData(overviewData);
-        if (me?.user.full_name) {
-          setUserInitials(initialsFromName(me.user.full_name));
-        } else if (overviewData.clinic?.name) {
-          setUserInitials(initialsFromName(overviewData.clinic.name));
-        }
+        const overviewData = await fetchOwnerOverview();
+        if (!cancelled) setData(overviewData);
       } catch (err) {
         if (!cancelled) {
           setErrorMsg(err instanceof Error ? err.message : 'Unable to load clinic overview');
@@ -85,331 +84,174 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
     return () => {
       cancelled = true;
     };
-  }, [initialState]);
+  }, [initialState, attempt]);
 
-  const clinicName = data?.clinic?.name ?? 'Clinic OS';
-  const clinicPlace = [data?.clinic?.name, data?.clinic?.city].filter(Boolean).join(' · ');
   const canEditDigest = (data?.role ?? 'owner') === 'owner';
-
-  const dailyVolume = useMemo(() => data?.daily_volume ?? [], [data?.daily_volume]);
-  const maxDailyCount = useMemo(
-    () => Math.max(1, ...dailyVolume.map((d) => d.count)),
-    [dailyVolume],
-  );
-  const avgPerDay = useMemo(() => {
-    if (dailyVolume.length === 0) return 0;
-    const sum = dailyVolume.reduce((acc, d) => acc + d.count, 0);
-    return Math.round(sum / dailyVolume.length);
-  }, [dailyVolume]);
+  const dailyVolume = data?.daily_volume ?? [];
+  const maxDailyCount = Math.max(1, ...dailyVolume.map((d) => d.count));
+  const diagnoses = data?.top_diagnoses ?? [];
+  const maxDiagnosis = Math.max(1, ...diagnoses.map((d) => d.count));
 
   const handleToggleDigest = async (next: boolean) => {
     if (!canEditDigest || savingDigest) return;
     setSavingDigest(true);
     setErrorMsg(null);
+    setToastMsg(null);
     const prev = data?.digest_enabled ?? false;
     setData((curr) => (curr ? { ...curr, digest_enabled: next } : curr));
     try {
       const saved = await updateOwnerDigest(next);
       setData((curr) => (curr ? { ...curr, digest_enabled: saved } : curr));
-      showToast(saved ? '9 PM WhatsApp digest enabled' : '9 PM WhatsApp digest paused');
+      setToastMsg(saved ? 'Nightly summary is on.' : 'Nightly summary is off.');
     } catch (err) {
       setData((curr) => (curr ? { ...curr, digest_enabled: prev } : curr));
-      setErrorMsg(err instanceof Error ? err.message : 'Could not update digest setting');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not save that choice.');
     } finally {
       setSavingDigest(false);
     }
   };
 
+  const count = new Intl.NumberFormat('en-IN');
   const delta = data?.patients_seen_delta_pct ?? null;
-  const deltaLabel =
-    delta === null
-      ? 'Last 7 days'
-      : delta >= 0
-        ? `+${delta}% vs last week`
-        : `${delta}% vs last week`;
+  const moneyTracked = Boolean(data?.fee_tally_available || data?.total_collections_paise);
+  const rows = data
+    ? [
+        {
+          label: 'Patients',
+          value: count.format(data.patients_seen),
+          note: delta === null ? '' : `${delta >= 0 ? '+' : ''}${delta}% on the 7 days before`,
+        },
+        {
+          label: 'Collected',
+          value: moneyTracked ? formatInrFromPaise(data.total_collections_paise) : 'Not tracked',
+          note: moneyTracked ? '' : 'Turn on Billing to track money',
+        },
+        ...(moneyTracked
+          ? [
+              { label: 'Paid by UPI', value: `${data.upi_pct}%`, note: '' },
+              { label: 'Paid in cash', value: `${data.cash_pct}%`, note: '' },
+            ]
+          : []),
+        {
+          label: 'Average wait',
+          value: data.avg_wait_minutes > 0 ? `${data.avg_wait_minutes} min` : 'No data yet',
+          note: 'Check-in to approved prescription',
+        },
+        {
+          label: 'Written by voice',
+          value: `${data.scribe_adoption_pct}%`,
+          note: `${data.scribe_consults} of ${data.patients_seen} consultations`,
+        },
+      ]
+    : [];
 
   return (
-    <div className="min-h-screen bg-light-background text-light-on-background font-body flex flex-col">
-      <OfflineHairlineBar offline={isOffline} />
+    <Frame
+      items={OWNER_MENU}
+      current="overview"
+      onNavigate={go}
+      {...(data?.clinic?.name ? { clinicName: data.clinic.name } : {})}
+    >
+      <OfflineMessage offline={isOffline} />
+      <main className="flex min-w-0 flex-col gap-8 p-6">
+        <h1 className="font-soma-head text-[28px] font-bold leading-tight">Last 7 days</h1>
 
-      {/* Whisper-Quiet 52px Top Bar (Stitch a9) */}
-      <header className="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between sticky top-0 z-30">
-        <div className="flex items-center gap-gutter-sm min-w-0">
-          <div className="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg shrink-0">
-            C
+        {errorMsg && (
+          <div>
+            <MessageLine tone="danger" lead={errorMsg} />
+            {!data && (
+              <FilledButton onClick={() => setAttempt((n) => n + 1)}>Try again</FilledButton>
+            )}
           </div>
-          <span className="font-title text-title-md text-light-on-surface truncate">
-            {`${clinicName} · Owner Overview`}
-          </span>
-        </div>
-        <div className="flex items-center gap-gutter-md shrink-0">
-          <span className="hidden sm:inline-flex items-center min-h-[36px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-sm text-light-on-surface">
-            {clinicName}
-          </span>
-          <div
-            aria-label="Member avatar"
-            className="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm"
-          >
-            {userInitials}
-          </div>
-        </div>
-      </header>
+        )}
 
-      <div className="flex-1 flex min-h-0">
-        {/* 64px Owner Rail (Stitch a9) */}
-        <nav
-          aria-label="Owner navigation"
-          className="w-16 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0"
-        >
-          <a
-            href="/overview"
-            title="Overview"
-            aria-label="Overview"
-            aria-current="page"
-            onClick={(e) => {
-              e.preventDefault();
-              go('/overview');
-            }}
-            className="w-11 h-11 rounded flex items-center justify-center bg-light-primary-container text-light-on-primary-container transition-colors duration-state-change"
-          >
-            <BarChart3 className="w-[22px] h-[22px]" aria-hidden="true" />
-          </a>
-          <a
-            href="/consult"
-            title="Consult"
-            aria-label="Consult"
-            onClick={(e) => {
-              e.preventDefault();
-              go('/consult');
-            }}
-            className="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change"
-          >
-            <Stethoscope className="w-[22px] h-[22px]" aria-hidden="true" />
-          </a>
-          <a
-            href="/docks"
-            title="Docks & Plan"
-            aria-label="Docks & Plan"
-            onClick={(e) => {
-              e.preventDefault();
-              go('/docks');
-            }}
-            className="w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change"
-          >
-            <Puzzle className="w-[22px] h-[22px]" aria-hidden="true" />
-          </a>
-          <a
-            href="/settings"
-            title="Settings"
-            aria-label="Settings"
-            onClick={(e) => {
-              e.preventDefault();
-              go('/settings');
-            }}
-            className="mt-auto w-11 h-11 rounded flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change"
-          >
-            <Settings className="w-[22px] h-[22px]" aria-hidden="true" />
-          </a>
-        </nav>
+        {loading ? (
+          <SkeletonRows rows={5} label="Loading the overview" />
+        ) : data ? (
+          <>
+            {data.patients_seen === 0 && (
+              <MessageLine lead="No visits in the last 7 days.">
+                Numbers appear here after the first one.
+              </MessageLine>
+            )}
+            <Table
+              caption="Last 7 days"
+              className="max-w-[620px]"
+              minWidth={300}
+              rows={rows}
+              rowKey={(r) => r.label}
+              columns={[
+                {
+                  id: 'label',
+                  header: 'Measure',
+                  cell: (r) => <strong className="font-semibold">{r.label}</strong>,
+                },
+                { id: 'value', header: 'These 7 days', numeric: true, cell: (r) => r.value },
+                {
+                  id: 'note',
+                  header: '',
+                  cell: (r) => <span className="text-soma-sm text-soma-muted">{r.note}</span>,
+                },
+              ]}
+            />
 
-        <main className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
-          {errorMsg ? (
-            <div
-              role="alert"
-              className="rounded-lg border border-safety-red/30 bg-safety-red-bg text-on-safety-red-bg px-gutter-lg py-gutter-md font-body text-body-sm"
-            >
-              {errorMsg}
-            </div>
-          ) : null}
-
-          {loading ? (
-            <TableSkeleton rows={5} />
-          ) : (
-            <>
-              {/* Header + 9 PM WhatsApp Digest Toggle */}
-              <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-                <div>
-                  <h1 className="font-headline text-headline-md text-light-on-surface">
-                    Clinic Performance
-                  </h1>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">
-                    Last 7 days{clinicPlace ? ` · ${clinicPlace}` : ''}
-                  </p>
-                </div>
-                <label className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm bg-light-surface border border-light-outline-variant rounded-lg cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(data?.digest_enabled)}
-                    disabled={!canEditDigest || savingDigest}
-                    onChange={(e) => void handleToggleDigest(e.target.checked)}
-                    className="rounded border-light-outline-variant text-light-primary focus:ring-light-primary"
-                  />
-                  <span className="font-label text-label-sm text-light-on-surface">
-                    9 PM WhatsApp Daily Digest
-                  </span>
-                </label>
-              </div>
-
-              {/* Calm 4-KPI Row */}
-              <section
-                aria-label="Key Performance Indicators"
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md tabular-nums"
-              >
-                <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Patients Seen
-                  </span>
-                  <span className="font-headline text-headline-lg text-light-on-surface">
-                    {new Intl.NumberFormat('en-IN').format(data?.patients_seen ?? 0)}
-                  </span>
-                  <span
-                    className={
-                      delta !== null && delta >= 0
-                        ? 'font-body text-body-sm text-safety-green'
-                        : 'font-body text-body-sm text-light-on-surface-variant'
-                    }
-                  >
-                    {deltaLabel}
-                  </span>
-                </div>
-
-                <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Total Collections
-                  </span>
-                  <span className="font-headline text-headline-lg text-light-on-surface">
-                    {formatInrFromPaise(data?.total_collections_paise ?? 0)}
-                  </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">
-                    {data?.fee_tally_available || (data?.total_collections_paise ?? 0) > 0
-                      ? `${data?.upi_pct ?? 0}% UPI · ${data?.cash_pct ?? 0}% Cash`
-                      : 'Enable Fee Tally to track'}
-                  </span>
-                </div>
-
-                <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Avg Wait Time
-                  </span>
-                  <span className="font-headline text-headline-lg text-light-on-surface">
-                    {(data?.avg_wait_minutes ?? 0) > 0 ? `${data?.avg_wait_minutes} min` : '—'}
-                  </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">
-                    Check-in to Rx approval
-                  </span>
-                </div>
-
-                <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Scribe Adoption
-                  </span>
-                  <span className="font-headline text-headline-lg text-light-on-surface">
-                    {`${data?.scribe_adoption_pct ?? 0}%`}
-                  </span>
-                  <span className="font-body text-body-sm text-light-on-surface-variant">
-                    {`${data?.scribe_consults ?? 0} of ${data?.patients_seen ?? 0} consults`}
-                  </span>
-                </div>
+            <div className="flex flex-wrap gap-x-14 gap-y-8 tabular-nums">
+              <section className="min-w-0 flex-[1_1_300px]">
+                <h2 className="pb-3 text-soma-h2 font-semibold">Patients each day</h2>
+                <ul className="flex h-[220px] items-end gap-3">
+                  {dailyVolume.map((day) => (
+                    <li key={day.date} className="flex flex-1 flex-col items-center gap-1">
+                      <span>{day.count}</span>
+                      <span
+                        aria-hidden="true"
+                        className="w-full max-w-[44px] bg-soma-pen"
+                        style={{ height: Math.round((day.count / maxDailyCount) * 160) }}
+                      />
+                      <span className="text-soma-muted">{day.day_label}</span>
+                    </li>
+                  ))}
+                </ul>
               </section>
-
-              {/* 2 Uncluttered Charts */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
-                {/* Daily Volume */}
-                <div className="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-lg">
-                  <div className="flex items-center justify-between">
-                    <h2 className="font-title text-title-md text-light-on-surface">
-                      Daily Patient Volume
-                    </h2>
-                    <span className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {`Avg ${avgPerDay} / day`}
-                    </span>
-                  </div>
-
-                  <div className="h-48 flex items-end justify-between gap-gutter-md pt-gutter-md border-b border-light-outline-variant pb-gutter-sm tabular-nums">
-                    {dailyVolume.map((day) => {
-                      const heightPx =
-                        day.count > 0
-                          ? Math.max(12, Math.round((day.count / maxDailyCount) * 144))
-                          : 4;
-                      return (
-                        <div
-                          key={day.date}
-                          className="flex-1 flex flex-col items-center gap-gutter-xs"
-                        >
-                          <span className="font-mono text-mono-sm text-light-on-surface-variant">
-                            {day.count}
-                          </span>
-                          <div
-                            className={
-                              day.count > 0
-                                ? 'w-full max-w-[36px] bg-light-primary rounded-t transition-all duration-state-change'
-                                : 'w-full max-w-[36px] bg-light-surface-container-high rounded-t'
-                            }
-                            style={{ height: `${heightPx}px` }}
+              <section className="min-w-0 flex-[1_1_300px]">
+                <h2 className="pb-3 text-soma-h2 font-semibold">Most common diagnoses</h2>
+                {diagnoses.length === 0 ? (
+                  <p className="text-soma-muted">No approved diagnoses in the last 7 days.</p>
+                ) : (
+                  <ul>
+                    {diagnoses.map((diag) => (
+                      <li key={diag.text} className="flex min-h-[40px] items-center gap-3">
+                        <span className="w-2/5 break-words">{diag.text}</span>
+                        <span aria-hidden="true" className="flex-1">
+                          <span
+                            className="block h-3.5 bg-soma-pen"
+                            style={{ width: `${(diag.count / maxDiagnosis) * 100}%` }}
                           />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex justify-between text-center font-label text-label-sm text-light-on-surface-variant">
-                    {dailyVolume.map((day) => (
-                      <span key={day.date} className="flex-1">
-                        {day.day_label}
-                      </span>
+                        </span>
+                        <span className="w-20 text-right">
+                          {diag.count} ({diag.pct}%)
+                        </span>
+                      </li>
                     ))}
-                  </div>
-                </div>
-
-                {/* Top Diagnoses */}
-                <div className="lg:col-span-5 bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
-                  <h2 className="font-title text-title-md text-light-on-surface">Top Diagnoses</h2>
-                  {(data?.top_diagnoses ?? []).length === 0 ? (
-                    <p className="font-body text-body-sm text-light-on-surface-variant py-gutter-lg">
-                      No approved diagnoses recorded in the last 7 days.
-                    </p>
-                  ) : (
-                    <div className="flex flex-col gap-gutter-md tabular-nums">
-                      {data?.top_diagnoses.map((diag, idx) => {
-                        const barOpacity =
-                          idx === 0
-                            ? 'bg-light-primary'
-                            : idx === 1
-                              ? 'bg-light-primary/80'
-                              : idx === 2
-                                ? 'bg-light-primary/65'
-                                : 'bg-light-primary/50';
-                        return (
-                          <div key={diag.text} className="flex flex-col gap-gutter-xs">
-                            <div className="flex justify-between font-body text-body-sm gap-gutter-sm">
-                              <span className="text-light-on-surface truncate">{diag.text}</span>
-                              <span className="text-light-on-surface-variant shrink-0">
-                                {diag.count} ({diag.pct}%)
-                              </span>
-                            </div>
-                            <div className="h-2 rounded-full bg-light-surface-container overflow-hidden">
-                              <div
-                                className={`h-full ${barOpacity} rounded-full`}
-                                style={{ width: `${Math.min(100, Math.max(4, diag.pct))}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                  </ul>
+                )}
               </section>
-            </>
-          )}
-        </main>
-      </div>
+            </div>
 
-      <ClinicalToast
-        visible={toastMsg !== null}
-        message={toastMsg ?? ''}
-        onDismiss={() => setToastMsg(null)}
-      />
-    </div>
+            <div className="max-w-[440px]">
+              <OnOff
+                label="Nightly summary on WhatsApp at 9"
+                checked={Boolean(data.digest_enabled)}
+                disabled={!canEditDigest || savingDigest}
+                onChange={(next) => void handleToggleDigest(next)}
+              />
+              <p className="text-soma-sm text-soma-muted">
+                Messages are not being sent yet. Your choice is saved.
+              </p>
+              {toastMsg && <MessageLine lead={toastMsg} />}
+            </div>
+          </>
+        ) : null}
+      </main>
+    </Frame>
   );
 }

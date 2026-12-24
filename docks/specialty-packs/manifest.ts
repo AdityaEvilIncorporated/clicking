@@ -10,7 +10,8 @@ export const manifest = defineManifest({
   tier: 'shell',
   description: 'Focused templates and workflows for pediatrics, dermatology, dental, and ob-gyn.',
   routes: [{ path: '/specialty-packs', title: 'Specialty Packs' }],
-  sidebar: [{ label: 'Specialty Packs', path: '/specialty-packs', icon: 'layers' }],
+  // Not built yet, so no menu entry (T-104).
+  sidebar: [],
   slots: [],
   capabilities: { provides: [], requires: [] },
   events: { emits: [], consumes: [] },
