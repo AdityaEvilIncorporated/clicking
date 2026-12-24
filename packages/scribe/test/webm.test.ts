@@ -46,8 +46,10 @@ describe('joinWebm (T-122)', () => {
   });
 
   it('keeps every packet of a long visit', () => {
-    const one = blockTimes(joinWebm([PIECES[0]!, PIECES[0]!])).length / 2;
-    const many = blockTimes(joinWebm(Array.from({ length: 180 }, () => PIECES[0]!)));
+    const [piece] = PIECES;
+    if (!piece) throw new Error('fixture missing');
+    const one = blockTimes(joinWebm([piece, piece])).length / 2;
+    const many = blockTimes(joinWebm(Array.from({ length: 180 }, () => piece)));
     expect(many).toHaveLength(one * 180);
     expect(many.at(-1)).toBeGreaterThan(170_000);
   });

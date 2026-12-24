@@ -119,7 +119,11 @@ describe('a busy or careless model (T-122)', () => {
   const draft = () => geminiText(JSON.stringify(MOCK_DRAFT));
   const inTurn = (...answers: (() => Response)[]) => {
     let n = 0;
-    return fakeFetch(() => (answers[n++] ?? answers.at(-1)!)());
+    return fakeFetch(() => {
+      const answer = answers[Math.min(n++, answers.length - 1)];
+      if (!answer) throw new Error('no answer planned');
+      return answer();
+    });
   };
   const status = (s: number) => () => new Response('x', { status: s });
 
