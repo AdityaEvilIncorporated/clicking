@@ -37,6 +37,76 @@ describe('parseUnitsPerAdmin and resolveDosing', () => {
   });
 });
 
+describe('a strength is never a number of units (T-131)', () => {
+  it.each(
+    ['mg', 'mcg', 'µg', 'μg', 'ug', 'g', 'gm', 'IU', '%'].flatMap((unit) =>
+      ['', ' '].map((space) => `1.5${space}${unit}`),
+    ),
+  )('%s', (dose) => {
+    expect(parseUnitsPerAdmin(dose)).toBeNull();
+    expect(read(dose, 'BD')[2]).toBe(NOTED);
+  });
+
+  it('reads volumes and counts as before', () => {
+    expect(
+      ['500ml', '5 ml', '2 tablets', '10 units', '2 tablets 500mg', '1 glass'].map(
+        parseUnitsPerAdmin,
+      ),
+    ).toEqual([500, 5, 2, 10, 2, 1]);
+  });
+
+  // The report's table: a made-up salt with a limit of 4000 mg a day. "Before" is T-128's answer,
+  // with the mg it counted. A block that was right stays, now with the right total.
+  const TABLET = { form: 'tablet', strengths: [500] };
+  const CAPSULE = { form: 'capsule', strengths: [500] };
+  const SYRUP = { form: 'syrup', strengths: [50] };
+  const COMBINATION = { form: 'tablet', strengths: [500, 125] };
+  const GEL = { form: 'gel', strengths: [10] };
+  it.each([
+    // dose, frequency, medicine, before, after
+    ['500mg', 'BD', CAPSULE, 'block 500000', 'nothing'],
+    ['500 mg', 'BD', CAPSULE, 'note', 'nothing'],
+    ['500mg', '1-0-1', CAPSULE, 'note', 'nothing'],
+    ['250mg', 'BD', CAPSULE, 'block 250000', 'note'],
+    ['2500mg', 'BD', CAPSULE, 'block 2500000', 'block 5000'],
+    ['2500 mg', 'BD', CAPSULE, 'note', 'block 5000'],
+    ['500mg', 'BD', SYRUP, 'block 50000', 'note'],
+    ['2500mg', 'BD', SYRUP, 'block 250000', 'block 5000 + note'],
+    ['2500 mg', 'BD', SYRUP, 'note', 'block 5000 + note'],
+    ['500mg/5ml', 'BD', SYRUP, 'block 50000 + note', 'note'],
+    ['5%', 'BD', TABLET, 'block 5000', 'note'],
+    ['600mg', 'BD', TABLET, 'block 600000', 'note'],
+    ['5200mg', 'BD', TABLET, 'block 5200000', 'block 10400 + note'],
+    ['5200 mg', 'BD', TABLET, 'note', 'block 10400 + note'],
+    ['500mg tablet', 'BD', TABLET, 'block 500000', 'note'],
+    ['500-1000mg', 'BD', TABLET, 'block 500000 + note', 'note'],
+    ['1g', 'BD', TABLET, 'nothing', 'note'],
+    ['1g', '1-0-1', TABLET, 'nothing', 'note'],
+    ['3g', 'BD', TABLET, 'nothing', 'block 6000 + note'],
+    ['3 g', 'BD', TABLET, 'note', 'block 6000 + note'],
+    ['5g', 'BD', TABLET, 'block 5000', 'block 10000 + note'],
+    ['5g', 'BD', SYRUP, 'nothing', 'note'],
+    ['5g', 'BD', GEL, 'nothing', 'note'],
+    ['500mcg', 'BD', TABLET, 'block 500000', 'note'],
+    ['60000IU', 'BD', TABLET, 'block 60000000', 'note'],
+    ['625mg', 'BD', COMBINATION, 'block 625000', 'note'],
+    ['5200mg', 'BD', COMBINATION, 'block 5200000', 'block 8320 + note'],
+    ['5200 mg', 'BD', COMBINATION, 'note', 'block 8320 + note'],
+  ])('%s %s of %o: %s, now %s', (dose, frequency, { form, strengths }, _before, after) => {
+    const rules: SafetyRules = { max_daily_mg: { testamol: 4000 }, allergy_map: {} };
+    const salts = strengths.map((strength_mg, i) => ({
+      salt: i ? 'other' : 'testamol',
+      strength_mg,
+    }));
+    const answer = runSafetyChecks({
+      patient: { age_years: 40, weight_kg: 60, allergies: [] },
+      medications: [withDosing({ ...MED, form, salts }, dose, frequency, rules)],
+      rules,
+    }).map((a) => (a.code === 'MAX_DAILY_DOSE' ? `block ${String(a.total_mg)}` : 'note'));
+    expect(answer.join(' + ') || 'nothing').toBe(after);
+  });
+});
+
 describe('withDosing (T-128)', () => {
   it.each([
     ['1 tablet', 'BD', 1, 2],
@@ -55,12 +125,12 @@ describe('withDosing (T-128)', () => {
 
   it.each([
     ['as directed', 'BD', null, 2],
-    ['125 mg', 'BD', null, 2], // a quarter tablet
-    ['600 mg', 'BD', null, 2],
+    ['125 mg', 'BD', 0.25, 2], // the mg count (T-131), a quarter tablet is still said
+    ['600 mg', 'BD', 1.2, 2],
     ['0 mg', 'BD', null, 2],
-    ['1 g', 'BD', null, 2],
-    ['1,000 mg', 'BD', null, 2],
-    ['500 mg tablet', 'BD', null, 2],
+    ['1 g', 'BD', 2, 2],
+    ['1,000 mg', 'BD', 2, 2],
+    ['500 mg tablet', 'BD', 1, 2],
     ['1 tablet', 'SOS', 1, null],
     ['as directed', '1-0-1', 1, 2],
     ['1-2 tablets', 'BD', 1, 2], // counted as before, but said so
@@ -72,18 +142,22 @@ describe('withDosing (T-128)', () => {
     expect(read(dose, frequency)).toEqual([units, admins, NOTED]);
   });
 
-  it('understands mg only for a tablet with one salt of known strength', () => {
+  it('is certain about mg only for a tablet or capsule with one salt of known strength', () => {
     const [salt] = MED.salts;
     if (!salt) throw new Error('no salt');
-    for (const over of [
-      { form: 'capsule' },
-      { form: 'syrup' },
-      { form: null },
-      { salts: [salt, { salt: 'other', strength_mg: 5 }] },
-      { salts: [{ ...salt, strength_mg: null }] },
-    ]) {
-      expect(read('500 mg', 'BD', over)).toEqual([null, 2, NOTED]);
+    expect(read('500 mg', 'BD', { form: 'capsule' })).toEqual([1, 2, FINE]);
+    expect(read('250 mg', 'BD', { form: 'capsule' })).toEqual([0.5, 2, NOTED]); // no half capsules
+    for (const form of ['syrup', null]) {
+      expect(read('500 mg', 'BD', { form })).toEqual([1, 2, NOTED]);
     }
+    // 625 mg of a 500 + 125 combination: one tablet if both salts are meant, never fewer.
+    const combination = [salt, { salt: 'other', strength_mg: 125 }];
+    expect(read('625 mg', 'BD', { salts: combination })).toEqual([1, 2, NOTED]);
+    expect(read('500 mg', 'BD', { salts: [{ ...salt, strength_mg: null }] })).toEqual([
+      null,
+      2,
+      NOTED,
+    ]);
   });
 
   it('an empty dose or frequency is missing, not unclear', () => {
