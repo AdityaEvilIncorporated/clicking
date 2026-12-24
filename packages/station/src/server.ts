@@ -71,7 +71,8 @@ export function createDockApi({
       ctx,
       docks.map((d) => d.manifest),
     );
-    return c.json({ enabled });
+    // The role picks the menu. Every route still decides for itself.
+    return c.json({ enabled, role: c.get('role') ?? null });
   });
 
   for (const d of docks) {

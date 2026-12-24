@@ -1,5 +1,5 @@
 import type { Tx } from '@clinic-os/db/client';
-import { clinicTx, requireRole, sql, type DockApi } from '@clinic-os/dock-sdk/server';
+import { clinicTx, requireFrontDesk, sql, type DockApi } from '@clinic-os/dock-sdk/server';
 import { orRefusal } from './money';
 import { CancelCashOutInputSchema, CashOutInputSchema, UuidParamSchema } from './schemas';
 
@@ -49,7 +49,7 @@ async function audit(tx: Tx, clinicId: string, userId: string, action: string, r
 }
 
 export function registerCashOutRoutes(r: Parameters<DockApi['build']>[0]): void {
-  r.post('/cash-outs', requireRole('owner', 'receptionist'), async (c) => {
+  r.post('/cash-outs', requireFrontDesk('owner', 'receptionist'), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -88,7 +88,7 @@ export function registerCashOutRoutes(r: Parameters<DockApi['build']>[0]): void 
     return c.json(outcome, 409);
   });
 
-  r.post('/cash-outs/:id/cancel', requireRole('owner', 'receptionist'), async (c) => {
+  r.post('/cash-outs/:id/cancel', requireFrontDesk('owner', 'receptionist'), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 

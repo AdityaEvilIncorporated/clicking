@@ -316,14 +316,17 @@ export function ReceptionQueueDesk({
     say('WhatsApp link opened.');
   };
 
+  const frontDesk = state.front_desk !== false;
   const menu = [
     { id: 'reception-queue', label: 'Front desk', href: '/reception-queue' },
-    { id: 'consult', label: 'Consultation', href: '/consult' },
+    ...(state.consultation !== false
+      ? [{ id: 'consult', label: 'Consultation', href: '/consult' }]
+      : []),
     { id: 'patients', label: 'Patients', href: '/patients' },
-    ...(appointmentsDock
+    ...(appointmentsDock && frontDesk
       ? [{ id: 'appointments', label: 'Appointments', href: '/appointments' }]
       : []),
-    { id: 'billing', label: 'Billing', href: '/billing' },
+    ...(frontDesk ? [{ id: 'billing', label: 'Billing', href: '/billing' }] : []),
     { id: 'settings', label: 'Settings', href: '/settings' },
   ];
   const mine = (x: QueueItemDto) => doctorFilter === 'all' || x.doctor_id === doctorFilter;
@@ -365,25 +368,27 @@ export function ReceptionQueueDesk({
           </main>
         ) : (
           <main className="flex flex-1 flex-col lg:flex-row">
-            <NewTokenForm
-              searchInputRef={searchInputRef}
-              doctors={state.doctors}
-              defaultFeeInr={state.settings.default_fee_inr}
-              takesSplit={state.takes_split ?? false}
-              noticeVersion={state.settings.consent_notice_version}
-              searchQuery={searchQuery}
-              familyMatches={familyMatches}
-              selectedPatient={selectedPatient}
-              busy={busy}
-              offline={isOffline}
-              onSearchChange={handleSearchChange}
-              onSelectFamilyMember={(p) => {
-                setSelectedPatient(p);
-                setSearchQuery(p.phone);
-              }}
-              onAddNewMember={() => setSelectedPatient(null)}
-              onSubmitCheckIn={handleCheckIn}
-            />
+            {frontDesk && (
+              <NewTokenForm
+                searchInputRef={searchInputRef}
+                doctors={state.doctors}
+                defaultFeeInr={state.settings.default_fee_inr}
+                takesSplit={state.takes_split ?? false}
+                noticeVersion={state.settings.consent_notice_version}
+                searchQuery={searchQuery}
+                familyMatches={familyMatches}
+                selectedPatient={selectedPatient}
+                busy={busy}
+                offline={isOffline}
+                onSearchChange={handleSearchChange}
+                onSelectFamilyMember={(p) => {
+                  setSelectedPatient(p);
+                  setSearchQuery(p.phone);
+                }}
+                onAddNewMember={() => setSelectedPatient(null)}
+                onSubmitCheckIn={handleCheckIn}
+              />
+            )}
 
             <section aria-label="Live queue" className="flex min-w-0 flex-1 flex-col gap-3 p-5">
               <div className="flex flex-wrap items-end justify-between gap-x-6">
@@ -416,11 +421,14 @@ export function ReceptionQueueDesk({
                               Average wait {state.stats.avg_wait_minutes} min
                             </span>
                           </div>
-                          <DockSlot
-                            name="reception.waiting"
-                            props={{ onQueued: () => void refreshState() }}
-                          />
+                          {frontDesk && (
+                            <DockSlot
+                              name="reception.waiting"
+                              props={{ onQueued: () => void refreshState() }}
+                            />
+                          )}
                           <QueueList
+                            frontDesk={frontDesk}
                             doctors={state.doctors}
                             doctorFilter={doctorFilter}
                             inCabin={state.in_cabin}
@@ -454,7 +462,7 @@ export function ReceptionQueueDesk({
 
               <div className="mt-auto flex flex-wrap gap-x-6 pt-6">
                 <DockSlot name="reception.toolbar" />
-                {qrDock && (
+                {qrDock && frontDesk && (
                   <a href="/qr-checkin" className={footerLink}>
                     Self check-in QR
                   </a>

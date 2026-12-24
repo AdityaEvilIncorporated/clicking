@@ -17,6 +17,8 @@ export interface QueueListProps {
   inCabin: QueueItemDto[];
   waiting: QueueItemDto[];
   tokenPrefix: string;
+  /** false: only calling patients in is offered. */
+  frontDesk?: boolean;
   onCallNext: (item: QueueItemDto) => Promise<void>;
   onSkip: (item: QueueItemDto) => Promise<void>;
   onCancel: (item: QueueItemDto) => Promise<void>;
@@ -41,6 +43,7 @@ export function QueueList({
   inCabin,
   waiting,
   tokenPrefix,
+  frontDesk = true,
   onCallNext,
   onSkip,
   onCancel,
@@ -90,7 +93,7 @@ export function QueueList({
     return (
       <div
         data-encounter-id={id}
-        draggable
+        draggable={frontDesk}
         onDragStart={() => setDraggedId(id)}
         onDragOver={(e) => e.preventDefault()}
         onDrop={() => {
@@ -109,7 +112,11 @@ export function QueueList({
             </p>
             <p className="text-soma-sm text-soma-muted">{detailLine(item)}</p>
           </div>
-          <span className={cn('w-28', fee.due && 'font-semibold text-soma-amber')}>{fee.text}</span>
+          {frontDesk && (
+            <span className={cn('w-28', fee.due && 'font-semibold text-soma-amber')}>
+              {fee.text}
+            </span>
+          )}
           <WordAction
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'More'}: ${item.patient_name}`}
@@ -122,25 +129,29 @@ export function QueueList({
         {open && (
           <div className="flex flex-wrap gap-x-6 pl-[72px]">
             <WordAction onClick={() => void callNext(item)}>Call now</WordAction>
-            <WordAction
-              disabled={!above}
-              onClick={() => above && void move(id, above.encounter_id)}
-            >
-              Move up
-            </WordAction>
-            <WordAction
-              disabled={!below}
-              onClick={() => below && void move(id, below.encounter_id)}
-            >
-              Move down
-            </WordAction>
-            <WordAction onClick={() => void onSkip(item)}>Skip</WordAction>
-            <WordAction
-              onClick={() => void onCancel(item)}
-              className="text-soma-red hover:text-soma-red"
-            >
-              Cancel token
-            </WordAction>
+            {frontDesk && (
+              <>
+                <WordAction
+                  disabled={!above}
+                  onClick={() => above && void move(id, above.encounter_id)}
+                >
+                  Move up
+                </WordAction>
+                <WordAction
+                  disabled={!below}
+                  onClick={() => below && void move(id, below.encounter_id)}
+                >
+                  Move down
+                </WordAction>
+                <WordAction onClick={() => void onSkip(item)}>Skip</WordAction>
+                <WordAction
+                  onClick={() => void onCancel(item)}
+                  className="text-soma-red hover:text-soma-red"
+                >
+                  Cancel token
+                </WordAction>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -180,7 +191,9 @@ export function QueueList({
       {shownWaiting.length === 0 ? (
         <p className="px-4 py-3 text-soma-lg text-soma-muted">
           {shownInCabin.length === 0
-            ? 'No patients waiting. Press N to check in a walk-in patient.'
+            ? frontDesk
+              ? 'No patients waiting. Press N to check in a walk-in patient.'
+              : 'No patients waiting. The front desk adds them.'
             : 'No waiting tokens right now.'}
         </p>
       ) : (

@@ -93,7 +93,12 @@ export async function fetchSchedule(params: {
   const res = await fetch(`/api/d/appointments/schedule?${sp.toString()}`, {
     credentials: 'include',
   });
-  if (!res.ok) throw new Error('Failed to load appointments schedule');
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      err.error === 'front_desk_only' ? 'front_desk_only' : 'Failed to load appointments schedule',
+    );
+  }
   return (await res.json()) as ScheduleResponse;
 }
 

@@ -3,9 +3,14 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  FRONT_DESK_ONLY,
+  maySendPrescription,
+  ownPrescription,
   publish,
+  requireFrontDesk,
   requireRole,
   sql,
+  worksFrontDesk,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
@@ -128,6 +133,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/state', async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const frontDesk = await worksFrontDesk({ ...ctx, role: c.get('role') }, (fn) =>
+        clinicTx(c, fn),
+      );
       const state = await clinicTx(c, async (tx) => {
         const queueRows = await tx.execute<QueueRow>(sql`
           SELECT e.id AS encounter_id,
@@ -191,6 +199,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ON pt.clinic_id = pr.clinic_id AND pt.prescription_id = pr.id
            WHERE pr.status = 'approved'
              AND (pt.status IS NULL OR pt.status = 'ready')
+             ${frontDesk ? sql`` : sql`AND ${ownPrescription(ctx.userId)}`}
            ORDER BY pr.approved_at DESC
            LIMIT 30
         `);
@@ -234,6 +243,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         }
 
         return {
+          // false: a doctor who only calls patients in. The screen then offers nothing else.
+          front_desk: frontDesk,
+          // Reception has no consultation page.
+          consultation: c.get('role') !== 'receptionist',
           settings: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
           doctors: [...doctorMap.values()],
           in_cabin: inCabin,
@@ -311,7 +324,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.post(
       '/check-in',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       checkMeter(manifest, 'tokens_issued'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -530,7 +543,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.patch(
       '/queue/reorder',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -629,7 +642,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       const auditAction = action === 'skip' ? 'encounter.skipped' : 'encounter.cancelled';
       r.post(
         `/queue/:encounterId/${action}`,
-        requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+        requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
         async (c) => {
           const ctx = c.get('clinic');
           if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -667,7 +680,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.patch(
       '/queue/:encounterId/fee',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -729,6 +742,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const done = await clinicTx(c, async (tx) => {
           const [rx] = await tx.execute<{
@@ -785,6 +802,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const result = await clinicTx(c, async (tx) => {
           const [rx] = await tx.execute<{

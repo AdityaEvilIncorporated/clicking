@@ -285,6 +285,8 @@ export default function AppointmentsPage() {
   const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
   const [openBookingId, setOpenBookingId] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
   const offline = useOffline();
   const [feedback, setFeedback] = useState<{
@@ -307,7 +309,8 @@ export default function AppointmentsPage() {
       if (!drawerDoctorId && data.doctors[0]?.id) {
         setDrawerDoctorId(data.doctors[0].id);
       }
-    } catch {
+    } catch (err) {
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setLoadFailed(true);
     } finally {
       setLoading(false);
@@ -467,6 +470,23 @@ export default function AppointmentsPage() {
       />
     ))
   );
+
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="appointments"
+        className="min-h-screen bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk books and changes appointments.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
 
   return (
     <section

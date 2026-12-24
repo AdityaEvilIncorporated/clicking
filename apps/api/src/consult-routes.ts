@@ -64,6 +64,8 @@ export interface ConsultRouteOptions {
 }
 
 const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+/** The consultation itself. Reception has its own screens (T-129). */
+const CONSULT_ROLES = ['owner', 'doctor', 'nurse'] as const;
 const PRESCRIBE_ROLES = ['owner', 'doctor'] as const;
 const UuidSchema = z.uuid();
 
@@ -491,7 +493,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 1. Doctor Queue Popover ───────────────────────────────────────────────────
   r.get('/api/consult/queue', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
 
       const items = await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -579,7 +581,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 3. Load Consultation Workspace (active or by :encounterId) ────────────────
   const loadWorkspace = async (c: C, rawEncounterId: string | null) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
 
       const controlInfo = await withClinic(dbs.control.db, ctx, async (tx) => {
@@ -799,7 +801,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 4. Update Vitals Inline ───────────────────────────────────────────────────
   r.patch('/api/consult/:encounterId/vitals', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const encounterId = parseUuid(c.req.param('encounterId'));
       if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
 
@@ -863,7 +865,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 5. Live Deterministic Safety Check ────────────────────────────────────────
   r.post('/api/consult/:encounterId/safety-check', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const encounterId = parseUuid(c.req.param('encounterId'));
       if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
 

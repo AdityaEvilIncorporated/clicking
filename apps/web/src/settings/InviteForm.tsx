@@ -42,9 +42,13 @@ export function InviteForm({
       setEmail('');
       setDetails(NO_DETAILS);
       await settings.reload().catch(() => settings.retry());
-      notify(res.outcome === 'member' ? 'Staff member added' : 'Staff invitation sent');
+      notify(
+        res.outcome === 'member'
+          ? 'Staff member added'
+          : 'Invitation saved. Tell them to sign in with this address.',
+      );
     } catch (err) {
-      settings.setError(err instanceof Error ? err.message : 'Could not send invitation');
+      settings.setError(err instanceof Error ? err.message : 'Could not save the invitation');
     } finally {
       setInviting(false);
     }
@@ -81,8 +85,8 @@ export function InviteForm({
           {role === 'doctor' ? <DoctorDetailsFields value={details} onChange={setDetails} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-6">
-          <FilledButton type="submit" busy={inviting} busyLabel="Sending">
-            Send invite
+          <FilledButton type="submit" busy={inviting} busyLabel="Saving">
+            Save invitation
           </FilledButton>
           <WordAction onClick={onClose}>Close</WordAction>
         </div>

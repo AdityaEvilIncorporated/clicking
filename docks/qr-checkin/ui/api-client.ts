@@ -66,7 +66,14 @@ export async function fetchQrInfo(): Promise<QrInfoResponse> {
 
 export async function fetchQrSubmissions(): Promise<QrSubmissionItem[]> {
   const res = await fetch('/api/d/qr-checkin/submissions', { credentials: 'include' });
-  if (!res.ok) throw new Error('Failed to load QR self check-in submissions');
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      err.error === 'front_desk_only'
+        ? 'front_desk_only'
+        : 'Failed to load QR self check-in submissions',
+    );
+  }
   const body = (await res.json()) as { submissions?: QrSubmissionItem[] };
   return body.submissions ?? [];
 }

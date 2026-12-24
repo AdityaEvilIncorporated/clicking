@@ -90,7 +90,11 @@ export interface DockEnv {
 
 /** Error bodies carry codes only, never clinic or patient data. */
 export type DockErrorCode =
-  'unauthenticated' | 'dock_not_enabled' | 'meter_exhausted' | 'role_not_allowed';
+  | 'unauthenticated'
+  | 'dock_not_enabled'
+  | 'meter_exhausted'
+  | 'role_not_allowed'
+  | 'front_desk_only';
 
 /**
  * 401 without a clinic context, 403 when the clinic lacks the dock (unless this route only reads

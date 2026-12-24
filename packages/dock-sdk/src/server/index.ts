@@ -4,6 +4,17 @@ export * from '../index';
 export { collectCapabilities, enabledProviders, type EnabledProvider } from './capabilities';
 export { createDbEntitlements } from './db-entitlements';
 export { clinicSettings } from './settings';
+export {
+  DOCTORS_FRONT_DESK,
+  doctorsWorkFrontDesk,
+  FRONT_DESK_ONLY,
+  maySendPrescription,
+  ownPrescription,
+  requireFrontDesk,
+  worksFrontDesk,
+  type Caller,
+  type ClinicRead,
+} from './front-desk';
 /** Drizzle's SQL template tag, re-exported so docks don't each pin drizzle-orm. */
 export { sql } from 'drizzle-orm';
 export {

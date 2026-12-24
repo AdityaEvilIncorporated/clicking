@@ -1,4 +1,5 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
+import { WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
@@ -10,6 +11,7 @@ import {
   useConsultQueue,
   useOffline,
 } from '../consult/useConsultPage';
+import { useClinicRole } from '../lib/clinic-menu';
 import { webDocks } from '../docks.gen';
 import type { ConsultQueueItemDto, ConsultWorkspaceDto } from '../lib/consult-api';
 
@@ -22,7 +24,20 @@ export interface ConsultPageProps {
   initialQueue?: ConsultQueueItemDto[];
 }
 
-export function ConsultPage({
+/** Reception has no consultation; the server refuses it too. */
+export function ConsultPage(props: ConsultPageProps) {
+  if (useClinicRole() !== 'receptionist') return <Consultation {...props} />;
+  return (
+    <main className="flex min-h-screen flex-col items-start bg-white p-5 font-soma text-soma-md text-soma-ink">
+      <p className="text-soma-lg">This page is for the doctor.</p>
+      <WordAction onClick={() => props.onNavigate?.('/reception')}>
+        Back to the front desk
+      </WordAction>
+    </main>
+  );
+}
+
+function Consultation({
   encounterId = null,
   onNavigate,
   enabledDocks,

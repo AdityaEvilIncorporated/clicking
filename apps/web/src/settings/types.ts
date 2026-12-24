@@ -7,7 +7,8 @@ export type SettingsTab =
   | 'feature-settings'
   | 'consent'
   | 'audit'
-  | 'privacy';
+  | 'privacy'
+  | 'sign-in';
 
 export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'letterhead', label: 'Letterhead' },
@@ -19,4 +20,5 @@ export const SECTIONS: readonly { id: SettingsTab; label: string }[] = [
   { id: 'consent', label: 'Consent card' },
   { id: 'audit', label: 'Activity log' },
   { id: 'privacy', label: 'Data and privacy' },
+  { id: 'sign-in', label: 'Two-step sign-in' },
 ];

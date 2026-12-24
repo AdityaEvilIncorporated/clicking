@@ -72,7 +72,8 @@ describe('web App', () => {
     );
     expect(html).toContain('Test Clinic Alpha');
     expect(html).toContain('No patients waiting');
-    expect(html).toContain('2FA Security');
+    expect(html).toContain('Sign out');
+    expect(html).toContain('Consultation');
   });
 
   it('renders /patients and /patients/:id longitudinal chart matching Stitch a4', () => {
