@@ -247,7 +247,7 @@ export function buildFollowUpIcs(opts: {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Clinic OS//Follow-up Reminder//EN',
+    'PRODID:-//Soma by AnAtom//Follow-up Reminder//EN',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:followup-${formatIcsDate(target)}@clinicos.local`,
