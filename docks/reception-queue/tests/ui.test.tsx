@@ -120,7 +120,9 @@ describe('reception-queue ui', () => {
     expect(out).toContain('Call next');
     expect(out).toContain('1 to print');
     expect(out).toContain('Voice scribe consent (DPDP');
-    expect(out).not.toMatch(/type="checkbox"[^>]*\schecked/);
+    // Both questions start open.
+    expect(out.match(/aria-checked="false"[^>]*>(Agrees|Says no)</g)).toHaveLength(4);
+    expect(out.match(/No answer yet/g)).toHaveLength(2);
     expect(out).not.toContain('<svg');
     expect(out).not.toContain('material-symbols-outlined');
     expect(out).not.toContain('slot:');

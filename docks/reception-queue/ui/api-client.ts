@@ -43,13 +43,16 @@ export interface CheckInRequest {
   vitals?: Vitals;
   /** A returning patient's whole list, only when it was changed. */
   allergies?: Allergy[];
+  /** The names the form showed. The server removes none but these. */
+  allergies_shown?: string[];
   fee_status: CheckInPayment;
   fee_amount_paise: number;
   /** Both parts, adding up to the fee. Only with `split`. */
   fee_split?: { cash_paise: number; upi_paise: number };
   consent: {
-    ambient_recording: boolean;
-    whatsapp_rx: boolean;
+    /** null: not answered now, so what the patient said before stands. */
+    ambient_recording: boolean | null;
+    whatsapp_rx: boolean | null;
     language: 'en' | 'hi';
     notice_version: string;
   };

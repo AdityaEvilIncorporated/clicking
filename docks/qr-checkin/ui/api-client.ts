@@ -1,3 +1,5 @@
+import type { AskedConsent, ConsentAnswer } from '@clinic-os/schemas';
+
 export interface QrInfoResponse {
   ok: boolean;
   dock: string;
@@ -40,13 +42,15 @@ export interface PatientCandidate {
   sex: Sex | null;
   maskedPhone: string;
   samePhone: boolean;
+  /** Their latest answer to each question; null when never answered. */
+  consents?: Partial<Record<AskedConsent, ConsentAnswer | null>>;
 }
 
 export interface ConfirmInput {
   /** Existing patient to link, or null to create one from what the visitor typed. */
   patientId: string | null;
-  consentWhatsapp: boolean;
-  consentAmbient: boolean;
+  /** What the patient told reception. null: no answer, so nothing is saved. */
+  consents: Record<AskedConsent, boolean | null>;
 }
 
 export interface ClinicSlugSummary {

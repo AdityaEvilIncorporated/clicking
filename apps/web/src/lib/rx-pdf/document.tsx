@@ -49,6 +49,18 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: TEAL,
   },
+  clinicBlock: {
+    maxWidth: '52%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  // Fixed box, so no logo can push the medicines down the page by its own shape.
+  logo: {
+    width: 40,
+    height: 32,
+    marginRight: 6,
+    objectFit: 'contain',
+  },
   header: {
     borderBottomWidth: 1.5,
     borderBottomColor: TEAL,
@@ -271,14 +283,19 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
 
         {margins.showClinicHeader ? (
           <View style={styles.header}>
-            <View style={{ maxWidth: '52%' }}>
-              <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
-              {location ? (
-                <MixedText style={styles.clinicSub} language={lang} text={location} />
+            <View style={styles.clinicBlock}>
+              {input.clinic.logoDataUrl ? (
+                <Image style={styles.logo} src={input.clinic.logoDataUrl} />
               ) : null}
-              {input.clinic.phone ? (
-                <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
-              ) : null}
+              <View style={{ flexShrink: 1 }}>
+                <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
+                {location ? (
+                  <MixedText style={styles.clinicSub} language={lang} text={location} />
+                ) : null}
+                {input.clinic.phone ? (
+                  <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
+                ) : null}
+              </View>
             </View>
             <View style={styles.doctorHeaderRight}>
               <MixedText style={styles.doctorHeaderName} language={lang} text={input.doctor.name} />

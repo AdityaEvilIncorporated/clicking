@@ -1,4 +1,3 @@
-import { Building2 } from 'lucide-react';
 import { ClinicDetailPage } from '../pages/clinic-detail/ClinicDetailPage';
 import { ClinicsDirectoryPage } from '../pages/clinics/ClinicsDirectoryPage';
 import type { AdminSection } from './types';
@@ -7,7 +6,6 @@ export const clinicsSection: AdminSection = {
   key: 'clinics',
   label: 'Clinics',
   path: '/clinics',
-  icon: Building2,
   levels: ['super_admin', 'support'],
   render: ({ pathname, initial, navigate, onboardOpen }) => {
     const clinicId = pathname.match(/^\/clinics\/([^/]+)$/)?.[1];

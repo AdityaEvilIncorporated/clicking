@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ClinicalToast, cn, TableSkeleton } from '@clinic-os/ui';
-import { AlertTriangle, Plus } from 'lucide-react';
+import { FilledButton, SkeletonRows, Tabs } from '@clinic-os/ui';
+import { Problem, Saved } from '../../components/bits';
+import { SomaPage } from '../../components/SomaPage';
 import {
   formatInrPaise,
   getAdminCatalog,
@@ -101,7 +102,7 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
         }));
         return { ...prev, plans: nextPlans, docks: nextDocks };
       });
-      setToast(`${dock.name} ${nextEnabled ? 'enabled' : 'removed'} in ${plan.name}`);
+      setToast(`${dock.name} ${nextEnabled ? 'added to' : 'removed from'} ${plan.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update plan dock');
     } finally {
@@ -110,90 +111,42 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
   }
 
   return (
-    <div className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-xl">
-      <ClinicalToast
-        visible={Boolean(toast)}
-        message={toast ?? ''}
-        position="fixed"
-        onDismiss={() => setToast(null)}
-      />
-
-      <header className="flex flex-wrap items-center justify-between gap-gutter-md">
-        <div>
-          <h1 className="font-headline text-headline-lg text-light-on-surface">
-            Plans, Catalog &amp; Entitlement Matrix
-          </h1>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Plans are starting templates. Changing, copying or retiring one does not change existing
-            clinics.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm inline-flex items-center gap-gutter-xs transition-colors duration-state-change"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Create Plan</span>
-        </button>
-      </header>
-
-      {/* Stitch b5 3 Crisp Tabs */}
-      <div className="border-b border-light-outline-variant flex items-center gap-gutter-lg">
-        {(
-          [
-            { id: 'matrix', label: 'Entitlement Matrix' },
-            { id: 'plans', label: 'Plans Builder' },
-            { id: 'docks', label: 'Dock Catalog & Rollout' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'pb-gutter-sm border-b-2 font-label text-label-lg transition-colors duration-state-change',
-              tab === t.id
-                ? 'border-light-primary text-light-primary'
-                : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="px-gutter-md py-gutter-sm rounded-lg bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm flex items-center gap-gutter-xs"
-        >
-          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </div>
-      )}
+    <SomaPage
+      title="Plans and features"
+      intro="Plans are starting templates. Changing, copying or retiring one does not change existing clinics."
+      action={<FilledButton onClick={openCreateModal}>Create Plan</FilledButton>}
+    >
+      <Saved text={toast} onClose={() => setToast(null)} />
+      <Problem text={error} onRetry={() => void refresh()} />
 
       {loading && !data ? (
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg">
-          <TableSkeleton rows={6} />
-        </div>
+        <SkeletonRows label="Loading the plans" rows={6} />
       ) : data ? (
-        <>
-          {tab === 'matrix' && (
-            <MatrixTab data={data} busyCell={busyCell} onToggleCell={onToggleCell} />
-          )}
-          {tab === 'plans' && (
-            <PlansTab
-              data={data}
-              openCreateModal={openCreateModal}
-              onEdit={(plan) => setEditing({ plan, mode: 'edit' })}
-              onCopy={(plan) => setEditing({ plan, mode: 'copy' })}
-              onRetire={(plan) => void onRetire(plan)}
-            />
-          )}
-          {tab === 'docks' && <DocksTab data={data} />}
-        </>
+        <Tabs
+          label="Plans and features"
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            {
+              id: 'matrix',
+              label: 'Features by plan',
+              content: <MatrixTab data={data} busyCell={busyCell} onToggleCell={onToggleCell} />,
+            },
+            {
+              id: 'plans',
+              label: 'Plans',
+              content: (
+                <PlansTab
+                  data={data}
+                  onEdit={(plan) => setEditing({ plan, mode: 'edit' })}
+                  onCopy={(plan) => setEditing({ plan, mode: 'copy' })}
+                  onRetire={(plan) => void onRetire(plan)}
+                />
+              ),
+            },
+            { id: 'docks', label: 'All features', content: <DocksTab data={data} /> },
+          ]}
+        />
       ) : null}
 
       {editing && (
@@ -209,6 +162,6 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
       )}
 
       {createOpen && <CreatePlanModal data={data} form={createPlan} />}
-    </div>
+    </SomaPage>
   );
 }

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { LucideIcon } from 'lucide-react';
 import type {
   AdminAiOpsResponse,
   AdminCatalogResponse,
@@ -43,10 +42,9 @@ export interface AdminSection {
   label: string;
   /** The section owns this path and everything that starts with it. */
   path: string;
-  icon: LucideIcon;
   /** Who sees it. The server decides again on every request (packages/station auth). */
   levels: readonly AdminLevel[];
-  /** Number shown beside the menu label. Hidden when 0. */
+  /** Number shown beside the menu label. Left out when 0. */
   badge?: (initial: AdminInitialData) => number;
   render: (ctx: AdminSectionContext) => ReactNode;
 }

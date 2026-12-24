@@ -6,6 +6,7 @@ import {
   defineSettings,
 } from '@clinic-os/dock-sdk/server';
 import type { DockEnv } from '@clinic-os/dock-sdk/server';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { createMemoryRealtime } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
@@ -76,8 +77,20 @@ describe('reception-queue helpers & consent gate', () => {
 
   it('enforces DPDP ambient recording consent deterministically', () => {
     expect(isRecordingConsentGranted(null)).toBe(false);
-    expect(isRecordingConsentGranted({ granted: false })).toBe(false);
-    expect(isRecordingConsentGranted({ granted: true })).toBe(true);
+    const notice_version = CONSENT_NOTICE_VERSION;
+    expect(isRecordingConsentGranted({ granted: false, notice_version })).toBe(false);
+    expect(isRecordingConsentGranted({ granted: true, notice_version })).toBe(true);
+    expect(isRecordingConsentGranted({ granted: true, notice_version: 'older' })).toBe(false);
+  });
+
+  it('reads a question left out as not answered, never as a no', () => {
+    const consent = (v: object) =>
+      CheckInInputSchema.parse({ patient_id: ctx.userId, consent: v }).consent;
+    expect(consent({})).toMatchObject({ ambient_recording: null, whatsapp_rx: null });
+    expect(consent({ ambient_recording: false })).toMatchObject({
+      ambient_recording: false,
+      whatsapp_rx: null,
+    });
   });
 
   it('formats tokens, age/sex, and vitals cleanly', () => {
@@ -134,19 +147,32 @@ describe('allergies of a returning patient', () => {
   const bare = (substance: string) => ({ substance, reaction: null, severity: null });
 
   it('keeps the details of each one still listed, adds new ones and drops removed ones', () => {
-    expect(keepAllergyDetails([penicillin, sulfa], [bare(' penicillin '), bare('Dust')])).toEqual([
-      penicillin,
-      bare('Dust'),
-    ]);
-    expect(keepAllergyDetails([penicillin], [])).toEqual([]);
-    expect(keepAllergyDetails([penicillin], [{ ...bare('Penicillin'), severity: 'mild' }])).toEqual(
-      [{ ...penicillin, severity: 'mild' }],
-    );
+    const shown = ['Penicillin', 'Sulfa, oral'];
+    expect(
+      keepAllergyDetails([penicillin, sulfa], [bare(' penicillin '), bare('Dust')], shown),
+    ).toEqual([penicillin, bare('Dust')]);
+    expect(keepAllergyDetails([penicillin], [], shown)).toEqual([]);
+    expect(
+      keepAllergyDetails([penicillin], [{ ...bare('Penicillin'), severity: 'mild' }], shown),
+    ).toEqual([{ ...penicillin, severity: 'mild' }]);
     // Two entries for one substance: neither is lost. A name typed twice is saved once.
     const again = { ...penicillin, reaction: 'Breathless' };
     expect(
-      keepAllergyDetails([penicillin, again], [bare('Penicillin'), bare('Dust'), bare('dust')]),
+      keepAllergyDetails(
+        [penicillin, again],
+        [bare('Penicillin'), bare('Dust'), bare('dust')],
+        shown,
+      ),
     ).toEqual([penicillin, again, bare('dust')]);
+  });
+
+  it('never drops one the form did not show', () => {
+    expect(keepAllergyDetails([penicillin, sulfa], [], ['penicillin'])).toEqual([sulfa]);
+    expect(keepAllergyDetails([penicillin, sulfa], [bare('Dust')], [])).toEqual([
+      penicillin,
+      sulfa,
+      bare('Dust'),
+    ]);
   });
 
   it('reads the field back as names, with a known name that has a comma kept whole', () => {

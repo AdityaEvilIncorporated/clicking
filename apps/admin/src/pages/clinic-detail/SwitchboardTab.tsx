@@ -1,14 +1,6 @@
-import {
-  cn,
-  Dialog,
-  DockToggleSwitch,
-  FilledButton,
-  LiveSidebarPreview,
-  WordAction,
-  type SidebarPreviewItem,
-} from '@clinic-os/ui';
-import { Sparkles } from 'lucide-react';
+import { Dialog, FilledButton, OnOff, WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
+import { Heading } from '../../components/bits';
 import type { AdminClinicDetail } from '../../lib/admin-api';
 
 const SIDEBAR_LABELS: Record<string, string> = {
@@ -22,6 +14,13 @@ const SIDEBAR_LABELS: Record<string, string> = {
   'lab-lite': 'Lab Lite',
   analytics: 'Overview',
   'hello-dock': 'Hello dock',
+};
+
+const SOURCE_WORDS: Record<string, string> = {
+  plan: 'From the deal',
+  override: 'Set here',
+  trial: 'On trial',
+  off: 'Not in the deal',
 };
 
 /** What the doctor stops seeing inside the consultation, said before the switch goes off. */
@@ -52,121 +51,61 @@ export function SwitchboardTab({
   // The sample feature that proves the framework is not for a clinic.
   const shown = detail.docks.filter((d) => d.id !== 'hello-dock' || d.enabled);
 
-  const previewItems: SidebarPreviewItem[] = [
+  const menu = [
     ...detail.docks
-      .filter((d) => SIDEBAR_LABELS[d.id] || d.enabled)
-      .slice(0, 10)
-      .map((d) => ({
-        id: d.id,
-        label: SIDEBAR_LABELS[d.id] ?? d.name,
-        enabled: d.enabled,
-        active: d.id === 'ambient-scribe',
-      })),
-    { id: 'patients', label: 'Patients', enabled: true, core: true },
-    { id: 'settings', label: 'Settings', enabled: true, core: true },
+      .filter((d) => d.enabled)
+      .map((d) => ({ id: d.id, label: SIDEBAR_LABELS[d.id] ?? d.name })),
+    { id: 'patients', label: 'Patients' },
+    { id: 'settings', label: 'Settings' },
   ];
 
   return (
-    <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
-      <div className="lg:col-span-8 flex flex-col gap-gutter-md">
-        {/* Ambient Scribe T-021 Eval Gate Card */}
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-sm shadow-card">
-          <div className="flex items-center justify-between gap-gutter-md">
-            <div className="flex items-center gap-gutter-sm">
-              <div className="w-8 h-8 rounded-lg bg-ai-indigo-soft text-ai-indigo flex items-center justify-center">
-                <Sparkles className="w-4 h-4" aria-hidden="true" />
-              </div>
-              <div>
-                <p className="font-title text-title-md text-light-on-surface">
-                  Ambient Scribe Live Gate (T-021)
-                </p>
-                <p className="font-body text-body-sm text-light-on-surface-variant">
-                  {latestEval
-                    ? `Latest: ${latestEval.dataset} · ${latestEval.provider} (${latestEval.ai_mode}) · F1 ${(latestEval.f1 * 100).toFixed(1)}% · ${latestEval.hallucinated_rows} hallucinated`
-                    : 'No eval run recorded for this clinic yet'}
-                </p>
-              </div>
-            </div>
-            <span
-              className={cn(
-                'px-gutter-sm py-0.5 rounded-full font-label text-label-sm shrink-0',
-                gatePassed
-                  ? 'bg-safety-green-bg text-on-safety-green-bg'
-                  : 'bg-safety-amber-bg text-on-safety-amber-bg',
-              )}
-            >
-              {gatePassed ? 'Gate Passed' : 'Gate Blocked'}
-            </span>
-          </div>
-
-          <DockToggleSwitch
-            id="scribe-live-switch"
+    <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      <div className="flex min-w-0 flex-1 flex-col gap-4">
+        <section aria-label="Voice prescription" className="bg-soma-band px-4 py-3">
+          <OnOff
             label="Ambient Scribe Live"
-            description={
-              gatePassed
-                ? '0% hallucinated doses and >= 92% drug F1 verified on owner clips.'
-                : 'Stays disabled until T-021 eval gate passes on owner clips (India Vertex/Bedrock).'
-            }
             checked={detail.scribe.live}
             disabled={busyScribe || !canTurnOnScribe}
             onChange={(next) => void toggleScribeLive(next)}
           />
-        </div>
+          <p>
+            <strong className="font-semibold">
+              {gatePassed ? 'Voice test passed.' : 'Voice test not passed.'}
+            </strong>{' '}
+            {gatePassed
+              ? 'No made-up doses and at least 92% on medicine names, on this clinic’s recordings.'
+              : 'It stays off until a test on this clinic’s recordings passes.'}
+          </p>
+          <p className="text-soma-sm text-soma-muted">
+            {latestEval
+              ? `Latest: ${latestEval.dataset}, ${latestEval.provider} (${latestEval.ai_mode}), medicine score ${(latestEval.f1 * 100).toFixed(1)}%, ${latestEval.hallucinated_rows} made-up doses`
+              : 'No test recorded for this clinic yet.'}
+          </p>
+        </section>
 
-        <p className="font-body text-body-sm text-light-on-surface-variant">
+        <p className="text-soma-sm text-soma-muted">
           Safety checks, consent, the doctor&apos;s approval, History and access rules are always
           on. No switch here turns them off.
         </p>
 
-        {/* Dock Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md tabular-nums">
-          {shown.map((d) => {
-            const unbuilt = d.tier === 'shell';
-            const pct =
-              d.meter_limit && d.meter_limit > 0
-                ? Math.min(100, Math.round((d.meter_used / d.meter_limit) * 100))
-                : 0;
-            return (
-              <div
-                key={d.id}
-                data-dock-card={d.id}
-                className={cn(
-                  'border border-light-outline-variant rounded-xl p-gutter-md flex flex-col gap-gutter-sm shadow-card',
-                  d.enabled ? 'bg-light-surface' : 'bg-light-surface-container-low',
-                )}
-              >
-                <DockToggleSwitch
-                  id={`dock-switch-${d.id}`}
-                  label={d.name}
-                  description={
-                    unbuilt
-                      ? 'Not built yet'
-                      : `${d.source === 'off' ? 'OFF' : d.source} · ${d.tier}`
-                  }
-                  checked={d.enabled}
-                  tone={d.source === 'trial' ? 'trial' : 'active'}
-                  disabled={busyDock === d.id || (unbuilt && !d.enabled)}
-                  onChange={(next) => (next ? void toggleDock(d.id, true) : setAskOff(d))}
-                />
-                <div className="flex items-center justify-between text-light-on-surface-variant font-mono text-mono-sm">
-                  <span>
-                    {d.meter_limit !== null
-                      ? `${d.meter_used} / ${d.meter_limit}`
-                      : `${d.meter_used} / ∞`}
-                  </span>
-                  <span>{d.id}</span>
-                </div>
-                {d.meter_limit !== null && (
-                  <div className="h-1.5 rounded-full bg-light-surface-container overflow-hidden">
-                    <div
-                      className="h-full bg-clinical-teal rounded-full"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-            );
-          })}
+        <div className="grid gap-x-8 md:grid-cols-2 tabular-nums">
+          {shown.map((d) => (
+            <div key={d.id} data-dock-card={d.id} className="border-b border-soma-row py-1">
+              <OnOff
+                label={d.name}
+                checked={d.enabled}
+                disabled={busyDock === d.id || (d.tier === 'shell' && !d.enabled)}
+                onChange={(next) => (next ? void toggleDock(d.id, true) : setAskOff(d))}
+              />
+              <p className="text-soma-sm text-soma-muted">
+                {d.tier === 'shell' ? 'Not built yet' : (SOURCE_WORDS[d.source] ?? d.source)}
+                {d.meter_limit !== null
+                  ? `, ${d.meter_used} of ${d.meter_limit} used this month`
+                  : d.meter_used > 0 && `, ${d.meter_used} used this month`}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -197,9 +136,16 @@ export function SwitchboardTab({
         )}
       </Dialog>
 
-      <div className="lg:col-span-4 sticky top-6">
-        <LiveSidebarPreview items={previewItems} />
-      </div>
-    </section>
+      <section aria-label="Clinic menu" className="bg-soma-side p-4 lg:w-48 lg:shrink-0">
+        <Heading>Clinic menu</Heading>
+        <ul>
+          {menu.map((item) => (
+            <li key={item.id} data-dock-item={item.id} className="py-1">
+              {item.label}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
   );
 }

@@ -26,6 +26,21 @@ export function ClinicSection({ settings }: { settings: Settings }) {
           <option value="specialty">Speciality clinic</option>
         </SelectField>
         <Field
+          label="Address printed on prescriptions"
+          value={form.address}
+          maxLength={240}
+          disabled={!canEdit}
+          onChange={(e) => set('address', e.target.value)}
+        />
+        <Field
+          label="Opening hours"
+          value={form.openingHours}
+          maxLength={200}
+          disabled={!canEdit}
+          placeholder="Mon to Sat, 10 am to 7 pm"
+          onChange={(e) => set('openingHours', e.target.value)}
+        />
+        <Field
           label="City"
           value={form.city}
           disabled={!canEdit}

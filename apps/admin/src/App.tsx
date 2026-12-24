@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppBootLoader } from '@clinic-os/ui';
+import { OpeningSoma } from '@clinic-os/ui';
 import { AdminSidebar } from './components/AdminSidebar';
 import { SomaPage } from './components/SomaPage';
 import { ApiClientError, loadAdminLevel, signOutAdmin, type AdminLevel } from './lib/admin-api';
@@ -74,8 +74,8 @@ export function App({
 
   if (authState === 'loading') {
     return (
-      <div className="min-h-screen bg-dark-background flex items-center justify-center p-gutter-xl">
-        <AppBootLoader label="Checking your sign-in" />
+      <div className="flex min-h-screen items-center justify-center bg-white">
+        <OpeningSoma />
       </div>
     );
   }
@@ -97,7 +97,7 @@ export function App({
 
   return (
     <AdminLevelProvider value={level}>
-      <div className="min-h-screen bg-light-background text-light-on-background flex">
+      <div className="flex min-h-screen flex-col bg-white font-soma text-soma-md text-soma-ink md:flex-row">
         <AdminSidebar
           active={section?.key}
           initial={initial}
@@ -114,7 +114,7 @@ export function App({
           }}
         />
 
-        <main className="flex-1 flex flex-col min-w-0">
+        <main className="flex min-w-0 flex-1 flex-col">
           {section ? (
             section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })
           ) : (
