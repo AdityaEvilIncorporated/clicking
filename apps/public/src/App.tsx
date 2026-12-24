@@ -4,6 +4,8 @@ import type { PublicBookingConfirmation, PublicBookingMeta } from './booking/for
 import { QrCheckInPage } from './checkin/QrCheckInPage';
 import type { CheckInClinicMeta, IssuedTokenResult } from './checkin/format';
 import { LandingPage } from './landing/LandingPage';
+import { LegalPage } from './legal/LegalPage';
+import { findLegalPage } from './legal/pages';
 import { PrivacyCardPage } from './privacy/PrivacyCardPage';
 import { PatientRxPage } from './rx-card/PatientRxPage';
 import type { PatientRxCardData, PublicRxMeta } from './rx-card/format';
@@ -37,6 +39,7 @@ const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
 const CHECKIN_ROUTE_RE = /^\/p\/checkin\/([^/]+)\/?$/;
 const BOOK_ROUTE_RE = /^\/p\/book\/([^/]+)\/?$/;
 const TV_ROUTE_RE = /^\/p\/tv\/([^/]+)\/?$/;
+const LEGAL_ROUTE_RE = /^\/legal\/([^/]+)\/?$/;
 
 export function App({
   initialPath,
@@ -110,6 +113,9 @@ export function App({
       />
     );
   }
+
+  const legalPage = findLegalPage(LEGAL_ROUTE_RE.exec(pathname)?.[1] ?? '');
+  if (legalPage) return <LegalPage page={legalPage} />;
 
   return <LandingPage />;
 }

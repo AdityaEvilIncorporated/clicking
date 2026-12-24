@@ -2,6 +2,7 @@
 // The rows live in control migration 0015; the routes are apps/api/src/content-routes.ts (public)
 // and apps/api/src/admin/content.ts (editors).
 export { ContentError } from './errors';
+export { missingInLegal } from './legal-check';
 export { fromBase64, IMAGE_TYPES, MAX_IMAGE_BYTES, type StoredImage } from './image';
 export {
   CONTENT_ITEMS,

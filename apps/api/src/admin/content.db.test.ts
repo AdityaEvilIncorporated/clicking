@@ -232,8 +232,21 @@ describe('legal pages', () => {
   it('a published version keeps its text and date for ever', async () => {
     const key = 'legal.cookies';
     const { body } = await call('editor', 'GET', admin(key));
-    const revision = body.draft.revision as string;
-    const at = { lang: 'en', revision };
+    expect(body.missing).toContain('DRAFT, not in force');
+    const draft = body.draft.revision as string;
+    const publish = (revision: string) =>
+      call('super_admin', 'POST', `${admin(key)}/publish`, { lang: 'en', revision });
+    const early = await publish(draft);
+    expect([early.status, early.body.code]).toEqual([400, 'NOT_READY']);
+    expect((await live(key)).version).toBeNull();
+
+    const finished = {
+      title: 'Cookie notice',
+      body: [{ type: 'paragraph', content: [{ text: 'A made-up finished text.' }] }],
+    };
+    const saved = await saveDraft(key, finished, draft);
+    expect(saved.body.missing).toEqual([]);
+    const at = { lang: 'en', revision: saved.body.revision as string };
     expect((await call('super_admin', 'POST', `${admin(key)}/publish`, at)).status).toBe(200);
     expect(await live(key, 'hi')).toMatchObject({ lang: 'en', version: 1 });
     for (const text of [

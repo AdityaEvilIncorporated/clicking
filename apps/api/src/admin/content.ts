@@ -10,10 +10,13 @@ import {
   CONTENT_LANGUAGES,
   ContentError,
   findItem,
+  missingInLegal,
   parseContent,
   readStored,
   type ContentItem,
   type ContentLanguage,
+  type ContentValue,
+  type PageValue,
 } from '@clinic-os/station/content';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
@@ -62,6 +65,17 @@ function itemOf(c: C, lang?: ContentLanguage): { key: string; item: ContentItem 
     throw new Refusal(400, 'UNKNOWN_LANGUAGE', 'This item has no text in that language');
   }
   return { key, item };
+}
+
+/** What a legal text still needs before it may go live (T-062). Empty for everything else. */
+const missingIn = (item: ContentItem, value: ContentValue | null): string[] =>
+  item.kind === 'legal' && value ? missingInLegal(value as PageValue) : [];
+
+function assertReady(item: ContentItem, value: ContentValue): void {
+  const missing = missingIn(item, value);
+  if (missing.length > 0) {
+    throw new Refusal(400, 'NOT_READY', `Fill these in before publishing: ${missing.join('; ')}`);
+  }
 }
 
 const bodyOf = (c: C) => c.req.json().catch(() => ({}));
@@ -202,6 +216,7 @@ export function registerContentRoutes(r: AdminRouter): void {
         label,
         max,
         built_in: fallback,
+        missing: missingIn(item, found.draft ? readStored(item, found.draft.value) : null),
         ...found,
       });
     } catch (err) {
@@ -250,7 +265,13 @@ export function registerContentRoutes(r: AdminRouter): void {
             after: { draft: next.revision },
           });
         });
-        return c.json({ ok: true, revision: next.revision, value, removed });
+        return c.json({
+          ok: true,
+          revision: next.revision,
+          value,
+          removed,
+          missing: missingIn(item, value),
+        });
       } catch (err) {
         return handleContentError(c, err);
       }
@@ -272,6 +293,7 @@ export function registerContentRoutes(r: AdminRouter): void {
           if (!draft) throw changedMeanwhile();
           const value = readStored(item, draft.value);
           if (!value) throw new ContentError('This draft no longer fits. Save it again first.');
+          assertReady(item, value);
           return value;
         }),
       );
@@ -297,6 +319,7 @@ export function registerContentRoutes(r: AdminRouter): void {
           if (!old) throw new Refusal(404, 'NOT_FOUND', 'Not found');
           const value = readStored(item, old.value);
           if (!value) throw new ContentError('This old version no longer fits the site.');
+          assertReady(item, value);
           return value;
         }),
       );

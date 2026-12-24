@@ -2,7 +2,7 @@
 // here can be saved, in the shape its kind sets.
 //
 // The built-in texts are what a visitor sees before anything is published, and when the store
-// cannot be reached. They must stay true without anyone looking after them: no price, no promise
+// cannot be reached. The public site keeps the same words (apps/public/src/landing/builtIn.ts). They must stay true without anyone looking after them: no price, no promise
 // about hosting or AI, and Soma is clinic management and record-keeping software (D-034, D-043).
 import { z } from 'zod';
 import { ContentError } from './errors';
@@ -62,17 +62,31 @@ const longText = (
   max: number,
   label: string,
   body: RichText,
+  title: string = label,
 ): ContentItem => ({
   kind,
   label,
   languages: CONTENT_LANGUAGES,
   max,
-  fallback: { title: label, body },
+  fallback: { title, body },
   schema: z.strictObject({ title: plainText(90), body: richText(max) }),
 });
 
 const page = (label: string, ...lines: string[]) =>
   longText('page', 30_000, label, paragraphs(...lines));
+
+/** A home page part: its heading, then a name and a line for each row. */
+const rows = (label: string, title: string, ...pairs: [string, string][]) =>
+  longText(
+    'page',
+    30_000,
+    label,
+    pairs.flatMap(([name, line]): RichText => [
+      { type: 'heading', level: 3, text: name },
+      ...paragraphs(line),
+    ]),
+    title,
+  );
 
 /** A legal page never has built-in legal text: only a published version counts. */
 const legal = (label: string) =>
@@ -106,27 +120,35 @@ export const CONTENT_ITEMS = {
   'brand.logo_light': image('Logo on a light background'),
   'brand.logo_dark': image('Logo on a dark background'),
 
-  'site.search_title': text('Title in search results', 70, 'Soma: clinic management software'),
+  'site.search_title': text(
+    'Title in search results',
+    70,
+    'Soma by AnAtom — clinic management and records',
+  ),
   'site.search_description': text(
     'Description in search results',
     160,
-    'Clinic management and record-keeping software for clinics with 1 to 5 doctors.',
+    'Soma is clinic management and record-keeping software for small clinics.',
   ),
-  'home.headline': text('Home headline', 90, 'Your queue, records and fees in one place'),
+  'home.headline': text(
+    'Home headline',
+    90,
+    'Clinic management and record keeping for small clinics',
+  ),
   'home.intro': text(
     'Home text under the headline',
     240,
-    'Soma is clinic management and record-keeping software for clinics with 1 to 5 doctors.',
+    'Soma runs your front desk, records, prescriptions and bills.',
   ),
-  'home.button': text('Home button', 30, 'Request a demo'),
+  'home.button': text('Home button', 30, 'Book a demo'),
   'home.small_text': text('Home small text', 120, 'Taking early access requests.'),
   'home.closing_headline': text('Home closing headline', 90, 'See a sample visit'),
   'footer.line': text('Line under the logo', 120, 'Clinic management software. Soma by AnAtom.'),
-  'demo.headline': text('Demo page headline', 90, 'Request a demo'),
+  'demo.headline': text('Demo box heading', 90, 'Contact us on WhatsApp'),
   'demo.intro': text(
-    'Demo page text',
+    'Demo box text',
     240,
-    'Tell us about your clinic and we will arrange a time. Please do not send patient details.',
+    'We open WhatsApp with a short message asking for a demo and pricing. Do not add patient details.',
   ),
 
   'contact.email': text('Support email', 254, null, {
@@ -140,14 +162,30 @@ export const CONTENT_ITEMS = {
   'contact.address': text('Business address', 240, null, { languages: ENGLISH }),
   'contact.hours': text('Support hours', 80, null),
 
-  'page.home_sections': page(
-    'Home sections',
-    'Reception and the doctor see the same queue. Past visits are in one search. Fees are added up at the end of the day.',
+  'page.home_sections': rows(
+    'Home page: patient data',
+    'Patient data',
+    ['Records stay in India', 'They are stored in Mumbai.'],
+    ['The doctor approves', 'No prescription is printed or sent without the doctor’s approval.'],
   ),
-  'page.features': page('Features', 'Contact us to see what Soma does in a clinic.'),
-  'page.pricing': page(
+  'page.features': rows(
+    'Home page: what Soma does',
+    'What Soma does',
+    [
+      'Front desk and tokens',
+      'Give a token, take QR check-ins, call the next patient and show it on the waiting room TV.',
+    ],
+    ['Appointments', 'Patients book a time online.'],
+    ['Patient records', 'Visits and vitals for each patient, in one place.'],
+    ['Prescriptions', 'Write, approve, print on your letterhead and send the link on WhatsApp.'],
+    ['Billing', 'GST bills, cash and UPI, refunds and day closing.'],
+  ),
+  'page.pricing': longText(
+    'page',
+    30_000,
+    'Home page: pricing',
+    paragraphs('Each clinic gets a price for the features it uses.'),
     'Contact us for pricing',
-    'Every clinic is set up differently, so we quote for the parts you will use.',
   ),
   'page.security': page('Security', 'Contact us with any question about security.'),
   'page.about': page('About', 'Soma is made by AnAtom for clinics with 1 to 5 doctors.'),
