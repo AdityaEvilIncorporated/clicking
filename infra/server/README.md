@@ -88,7 +88,20 @@ This runs the API next to the database, so that Cloudflare's $5 plan is not need
 
    Add others, such as the files key, with `sudo soma-api-settings NAME`. The names are those of `.env.example`. It refuses database addresses: the API needs no database password.
 4. In the Cloudflare tunnel `soma-db`, add the public hostname `api.<our domain>` with the service `http://127.0.0.1:8787`. The API refuses every call without the key, so only our sites can use it.
-5. Give the three Pages projects the same `API_PROXY_KEY` as a secret, and build the sites with `https://api.<our domain>` as the API in `infra/deploy/pages-site.mjs`. The deploy workflows do not do this yet.
+5. Send the first version: `infra/server/deploy-api.sh` (below).
+6. In GitHub (**Settings → Secrets and variables → Actions**), add the secret `PREVIEW_API_PROXY_KEY`, the same value as `API_PROXY_KEY` on the server, and the variable `PREVIEW_API_ORIGIN` with `https://api.<our domain>`. Then run **Actions → Deploy preview** on `dev`. It gives the sites the key and the address, leaves the Worker out, and checks both databases through the sites. Remove the variable and run it again to go back to the Worker.
+
+The settings that must fit the preview sites (with another `PAGES_PROJECT_PREFIX`, use that instead of `clinic-os`):
+
+| Setting | Value |
+|---|---|
+| `BETTER_AUTH_URL` | `https://dev.clinic-os-web.pages.dev` |
+| `WEB_ORIGIN` | `https://dev.clinic-os-web.pages.dev,https://dev.clinic-os-admin.pages.dev` |
+| `PUBLIC_ORIGIN` | `https://dev.clinic-os-public.pages.dev` |
+| `APP_ENV` | `preview` |
+| `AI_MODE` | `mock`, or `dev_synthetic` together with `GEMINI_DEV_SYNTHETIC_API_KEY` |
+
+The production deploy does not do this yet.
 
 **Every new version** (from a clean clone after `pnpm install`):
 
