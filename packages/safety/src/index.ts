@@ -9,6 +9,7 @@ export {
   checkSchedules,
   hasBlockingAlert,
   isPediatricLiquid,
+  needsOverrideReason,
   normalizeTerm,
   PEDIATRIC_AGE_YEARS,
   runSafetyChecks,

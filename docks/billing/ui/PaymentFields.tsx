@@ -1,10 +1,9 @@
+import { Choice, Field, WordAction } from '@clinic-os/ui';
 import { formatInrFromPaise } from '../api/schemas';
 import { METHOD_LABEL, METHODS, readPaymentDraft, type PaymentDraft, type PayMode } from './money';
 
-const INPUT =
-  'h-9 w-full px-2.5 rounded border border-light-outline-variant bg-light-surface font-mono text-body-sm tabular-nums';
-const LABEL =
-  'flex flex-col gap-1 font-label text-label-sm text-light-on-surface-variant tabular-nums';
+/** Notes a patient is likely to hand over. */
+const NOTES = [500, 1000] as const;
 
 /** How a bill is paid: one method for all of it, or a split. Cash shows the change to give back. */
 export function PaymentFields({
@@ -21,60 +20,56 @@ export function PaymentFields({
   const hasUpi = read.payments.some((p) => p.method === 'upi');
 
   return (
-    <div className="flex flex-col gap-gutter-sm">
-      <div role="group" aria-label="Paid by" className="grid grid-cols-5 gap-2">
-        {modes.map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={draft.mode === mode}
-            onClick={() => onChange({ ...draft, mode })}
-            className={`h-9 rounded border font-label text-label-sm ${
-              draft.mode === mode
-                ? 'border-clinical-teal bg-light-primary-container text-light-on-primary-container'
-                : 'border-light-outline-variant text-light-on-surface'
-            }`}
-          >
-            {mode === 'split' ? 'Split' : METHOD_LABEL[mode]}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-col gap-3">
+      <Choice<PayMode>
+        label="Paid by"
+        options={modes.map((mode) => ({
+          value: mode,
+          label: mode === 'split' ? 'Split' : METHOD_LABEL[mode],
+        }))}
+        value={draft.mode}
+        onChange={(mode) => onChange({ ...draft, mode })}
+      />
 
       {draft.mode === 'split' ? (
-        <div className="grid grid-cols-2 gap-gutter-sm">
+        <div className="grid grid-cols-2 gap-4">
           {METHODS.map((method) => (
-            <label key={method} className={LABEL}>
-              {METHOD_LABEL[method]} (₹)
-              <input
-                type="text"
-                inputMode="decimal"
-                value={draft.split[method]}
-                onChange={(e) =>
-                  onChange({ ...draft, split: { ...draft.split, [method]: e.target.value } })
-                }
-                className={INPUT}
-              />
-            </label>
+            <Field
+              key={method}
+              label={`${METHOD_LABEL[method]} (₹)`}
+              inputMode="decimal"
+              value={draft.split[method]}
+              onChange={(e) =>
+                onChange({ ...draft, split: { ...draft.split, [method]: e.target.value } })
+              }
+            />
           ))}
         </div>
       ) : null}
 
       {read.cashPaise > 0 ? (
-        <div className="grid grid-cols-2 gap-gutter-sm items-end">
-          <label className={LABEL}>
-            Cash received (₹)
-            <input
-              type="text"
+        <div>
+          <div className="flex items-end gap-4">
+            <Field
+              label="Cash received (₹)"
               inputMode="decimal"
+              className="flex-1"
               value={draft.cashReceived}
               onChange={(e) => onChange({ ...draft, cashReceived: e.target.value })}
-              className={INPUT}
             />
-          </label>
+            {NOTES.filter((note) => note * 100 >= read.cashPaise).map((note) => (
+              <WordAction
+                key={note}
+                onClick={() => onChange({ ...draft, cashReceived: String(note) })}
+              >
+                {formatInrFromPaise(note * 100)}
+              </WordAction>
+            ))}
+          </div>
           <p
             data-testid="change-due"
             aria-live="polite"
-            className="font-title text-title-md text-light-on-surface pb-1 tabular-nums"
+            className="min-h-[24px] pt-1 text-soma-lg font-semibold tabular-nums"
           >
             {read.changePaise === null ? '' : `Give back ${formatInrFromPaise(read.changePaise)}`}
           </p>
@@ -82,24 +77,20 @@ export function PaymentFields({
       ) : null}
 
       {hasUpi ? (
-        <label className={LABEL}>
-          UPI reference (optional)
-          <input
-            type="text"
-            maxLength={80}
-            value={draft.reference}
-            onChange={(e) => onChange({ ...draft, reference: e.target.value })}
-            className={INPUT}
-          />
-        </label>
+        <Field
+          label="UPI reference (optional)"
+          maxLength={80}
+          value={draft.reference}
+          onChange={(e) => onChange({ ...draft, reference: e.target.value })}
+        />
       ) : null}
 
       {read.problem && read.payments.length > 0 ? (
-        <p role="alert" className="font-body text-body-sm text-safety-red">
+        <p role="alert" className="font-semibold text-soma-red">
           {read.problem}
         </p>
       ) : draft.mode === 'split' && read.leftPaise > 0 ? (
-        <p className="font-body text-body-sm text-safety-amber tabular-nums">
+        <p className="font-semibold text-soma-amber tabular-nums">
           {formatInrFromPaise(read.leftPaise)} will stay due
         </p>
       ) : null}

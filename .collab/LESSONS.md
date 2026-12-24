@@ -379,3 +379,15 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-082 One dock using another's action without importing it (T-115)
 → List it under `capabilities` on the dock's `api` export and run it in a savepoint, so a refusal does not undo the caller's work (`docks/reception-queue/api/visit-fee.ts`).
+
+### L-083 A row test got a different refusal than expected (T-094)
+→ A BEFORE trigger runs before the row rules, so a badly shaped row gives the trigger's error (23514), not 42501. Isolation tests must send a valid row.
+
+### L-084 The text "123" came back from jsonb as a number (T-071)
+→ Drizzle parses a jsonb string a second time when it reads it. Store an object, never a bare string.
+
+### L-085 Recorded audio slightly shorter than the timer (T-101)
+→ A new MediaRecorder hears nothing for its first 20 to 30 ms. Pieces now overlap by 100 ms. Compare the decoded length with the timer.
+
+### L-086 An `absolute` control lands on the wrong box (T-101)
+→ `soma-in` uses a transform, which makes a new containing block. Put the control outside the animated part.
