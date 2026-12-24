@@ -5,16 +5,16 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-138: The consent notice names Google
-- T-122, last part: the scribe in one step from sound (D-048). The code goes in first, the score follows on 25 December; then T-125 in the same thread
-- T-116: The last old screens and wording
-- The two-account test is repeated on the merged version (setup thread), then the one server update by the owner, with T-064's commands
+- T-125: The scribe can be tried on a marked test system (PR 151, reviewed)
+- T-116: The last old screens and wording, with the small faults of the repeated two-account test
+- T-139 with T-121: The production release runs on the Mumbai server
+- T-136: No readable trace of a deleted recording
+- The two-account test passed on `b5390bb`. The owner updates the server once T-125 and T-116 are in
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- T-136: No readable trace of a deleted recording (after T-122's last part)
-- T-139 with T-121: The production release runs on the Mumbai server
+- T-140: Medicines found the way doctors say them, the list credited (medicine list thread)
+- T-095: Google for one or two consenting clinics (after T-125)
 - T-059: Web protection
-- T-095: Google for one or two consenting clinics (after T-125 and T-138)
 - T-077: Launch rehearsal, then the release to `main` and its tag (HQ). Only the owner deploys production
 - T-133: Automatic WhatsApp one click away (not needed by the first two clinics)
 
@@ -22,15 +22,18 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - (none)
 
 ## Blocked (not opened until what they need is there)
-- T-125 (scribe on the test site): the pull request of T-122's last part, same thread
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
-- The real medicine list: the owner's licence and download from NRCeS, and a registered pharmacist
-- The first real recording: the score, the paid Google key, the owner's word that agreement and consent are in use
+- Loading the real medicine list on the server: the owner's server update. The pharmacist's signature can come later (D-054)
+- The first real recording: the score (25 December, about 13:40 IST), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
 - T-058: runs alone after T-116
 - T-098: T-139 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-057: The real medicine list of 15 December 2026 is read (PR 149)
+- T-138: The consent notice names Google; older agreements no longer count (PRs 148, 150)
+- T-122: The scribe drafts in one step from sound, not scored yet (PR 146)
+- The patient's PDF opens when files are kept in the database (PR 147)
 - T-132: Autopay one click away (PR 142)
 - T-126: The invitation email, "Your name" for everyone (PR 144)
 - T-134: Vitals reach the doctor, the prescription reaches the patient (PR 141)

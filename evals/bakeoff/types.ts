@@ -13,7 +13,8 @@ export const AudioClipCaseSchema = z.strictObject({
   id: z.string().regex(/^c\d{3}$/, 'clip id must look like c001'),
   synthetic: z.literal(true),
   title: z.string().trim().min(1),
-  audioFile: z.string().trim().min(1),
+  /** One file, or the 10-second WebM pieces the browser recorder sends, in order (T-125). */
+  audioFile: z.union([z.string().trim().min(1), z.array(z.string().trim().min(1)).min(1)]),
   mimeType: AudioMimeTypeSchema,
   durationSeconds: z.number().positive().max(1800),
   expected: RxDraftSchema,

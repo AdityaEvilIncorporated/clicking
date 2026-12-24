@@ -3,9 +3,9 @@
 // match, safety checks) → ScribeDraft. Only the extraction step uses a model; everything after
 // it is plain TypeScript. Nothing here logs: transcripts, drafts and audio never leave the call.
 import {
-  adminsPerDay,
   hasBlockingAlert,
   runSafetyChecks,
+  withDosing,
   type SafetyMed,
   type SafetyPatient,
   type SafetyRules,
@@ -25,7 +25,7 @@ import {
 } from './schema';
 import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
-import { baseKey, numbersInValue, wordNumbersInValue } from './tokens';
+import { baseKey } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
 
 /** How many master candidates to fetch (the single-strength check needs more than the top 3). */
@@ -175,14 +175,8 @@ async function processRow(
   };
 }
 
-function unitsPerAdmin(med: RxDraftDrug): number | null {
-  if (med.frequency !== null && /-/.test(med.frequency)) return 1; // n-n-n counts units already
-  if (med.dose === null) return null;
-  const n = [...numbersInValue(med.dose), ...wordNumbersInValue(med.dose)][0];
-  return n !== undefined && n > 0 ? n : null;
-}
-
-function toSafetyMed(drug: MasterDrug, med: RxDraftDrug): SafetyMed | null {
+/** Doses are read by the same rules as on the consult screen (T-128, T-131). */
+function toSafetyMed(drug: MasterDrug, med: RxDraftDrug, rules: SafetyRules): SafetyMed | null {
   const salts =
     drug.ingredients.length > 0
       ? drug.ingredients.map((i) => ({ salt: i.salt, strength_mg: i.strength_mg }))
@@ -192,15 +186,16 @@ function toSafetyMed(drug: MasterDrug, med: RxDraftDrug): SafetyMed | null {
           .filter((s) => s !== '')
           .map((salt) => ({ salt, strength_mg: null }));
   if (salts.length === 0) return null;
-  return {
+  const base: SafetyMed = {
     brand: drug.brand,
     salts,
     schedule: drug.schedule ?? 'OTC',
     drug_classes: drug.drugClasses,
     form: drug.form,
-    units_per_admin: unitsPerAdmin(med),
-    admins_per_day: adminsPerDay(med.frequency),
+    units_per_admin: null,
+    admins_per_day: null,
   };
+  return withDosing(base, med.dose, med.frequency, rules);
 }
 
 const REQUIRED: readonly ('dose' | 'frequency' | 'duration')[] = ['dose', 'frequency', 'duration'];
@@ -234,13 +229,14 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
 
   // Step 4: deterministic safety checks (T-008) on rows with a master drug (GREEN, or the
   // best AMBER guess so an allergy shows before the doctor confirms).
+  const rules = input.rules ?? NO_RULES;
   const safetyIndex: number[] = [];
   const safetyMeds: SafetyMed[] = [];
   rows.forEach((row, i) => {
     const best = row.candidates[0];
     const drug =
       row.match?.drug ?? (row.grounding.grounded && best?.band === 'AMBER' ? best.drug : null);
-    const sm = drug ? toSafetyMed(drug, row.med) : null;
+    const sm = drug ? toSafetyMed(drug, row.med, rules) : null;
     if (sm) {
       safetyIndex.push(i);
       safetyMeds.push(sm);
@@ -249,7 +245,7 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
   const alerts = runSafetyChecks({
     patient: input.patient ?? NO_PATIENT,
     medications: safetyMeds,
-    rules: input.rules ?? NO_RULES,
+    rules,
   }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
 
   const chiefComplaints = input.draft.chief_complaints.filter(

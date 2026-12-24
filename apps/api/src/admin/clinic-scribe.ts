@@ -5,7 +5,7 @@ import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
-import { evalRunSummary } from './eval-summary';
+import { evalRunSummary, scribeTestAllowed } from './eval-summary';
 import {
   fail,
   handleError,
@@ -41,7 +41,7 @@ export function registerClinicScribeRoutes(r: AdminRouter, { emit }: AdminDeps):
           if (!latest) {
             return { error: 'no_eval' as const };
           }
-          const summary = evalRunSummary(latest);
+          const summary = evalRunSummary(latest, await scribeTestAllowed(tx));
           if (!summary.passes_gate) {
             return { error: 'gate_failed' as const };
           }

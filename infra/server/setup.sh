@@ -362,6 +362,9 @@ Wants=network-online.target
 ExecStart=/usr/bin/env cloudflared tunnel --no-autoupdate --edge-ip-version ${TUNNEL_IP_VERSION:-6} --protocol quic --metrics $METRICS_ADDR --loglevel info --management-diagnostics=false run --token-file \${CREDENTIALS_DIRECTORY}/token
 LoadCredential=token:$token_file
 DynamicUser=yes
+# Without a home, cloudflared looks this user up with getent, which hung for minutes at each start:
+# Google's login module can't reach the metadata service, blocked below.
+Environment=HOME=/nonexistent
 Restart=always
 RestartSec=5
 MemoryMax=200M

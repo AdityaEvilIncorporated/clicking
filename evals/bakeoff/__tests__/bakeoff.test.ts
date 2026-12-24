@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseEvalReport } from '@clinic-os/scribe';
+import { joinWebm, parseEvalReport } from '@clinic-os/scribe';
 import { loadCases, loadFormulary } from '../../src/load';
 import { MockBakeoffAdapter } from '../adapters/mock';
 import { liveCandidate, verifyGeminiDev, verifyVertex } from '../adapters/provider';
@@ -297,6 +297,38 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       expect(items).toHaveLength(1);
       expect(items[0]?.clip.id).toBe(gold.id);
       expect(items[0]?.audioBytes).toHaveLength(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a clip in 10-second pieces is joined as the server joins it (T-125)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bakeoff-pieces-'));
+    try {
+      const gold = loadCases()[0];
+      if (!gold) throw new Error('expected at least one gold case');
+      const pieces = [0, 1, 2].map(
+        (n) =>
+          new Uint8Array(
+            readFileSync(
+              new URL(`../../../packages/scribe/test/fixtures/piece-${n}.webm`, import.meta.url),
+            ),
+          ),
+      );
+      pieces.forEach((bytes, n) => writeFileSync(join(dir, `p${n}.webm`), bytes));
+      writeFileSync(
+        join(dir, `${gold.id}.json`),
+        JSON.stringify({
+          id: gold.id,
+          synthetic: true,
+          title: gold.title,
+          audioFile: ['p0.webm', 'p1.webm', 'p2.webm'],
+          mimeType: 'audio/webm',
+          durationSeconds: 3,
+          expected: gold.expected,
+        }),
+      );
+      expect(loadLocalClipItems(dir)[0]?.audioBytes).toEqual(joinWebm(pieces));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

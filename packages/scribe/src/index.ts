@@ -61,6 +61,7 @@ export {
   EVAL_DATASETS,
   EvalReportJsonSchema,
   GATE_PROVIDERS,
+  TEST_GATE_PROVIDERS,
   SCRIBE_GATE,
   SHA256_HEX,
   doseHallucinationRate,

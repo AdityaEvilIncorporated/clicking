@@ -30,4 +30,6 @@ export interface AdminEvalRun {
   recorded_at: string;
   f1: number;
   passes_gate: boolean;
+  /** Passed with made-up speech on a test system; it does not count for real patients. */
+  test_only?: boolean;
 }

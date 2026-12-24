@@ -48,6 +48,11 @@ export function ActionRow({
 
   return (
     <div className="flex flex-col gap-2">
+      {ambient && workspace.scribe_test_only && (
+        <p role="note" className="font-semibold text-soma-red">
+          Test data only. Do not record a real patient.
+        </p>
+      )}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
         {ambient && workspace.ambient_consent_granted && (
           <div

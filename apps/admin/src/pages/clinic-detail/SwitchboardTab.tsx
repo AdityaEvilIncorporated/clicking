@@ -81,7 +81,9 @@ export function SwitchboardTab({
               {gatePassed ? 'Voice test passed.' : 'Voice test not passed.'}
             </strong>{' '}
             {gatePassed
-              ? 'No made-up doses and at least 92% on medicine names, on this clinic’s recordings.'
+              ? latestEval?.test_only
+                ? 'Test data only. It passed with made-up speech, so no real patient may be recorded.'
+                : 'No made-up doses and at least 92% on medicine names, on this clinic’s recordings.'
               : 'It stays off until a test on this clinic’s recordings passes.'}
           </p>
           <p className="text-soma-sm text-soma-muted">

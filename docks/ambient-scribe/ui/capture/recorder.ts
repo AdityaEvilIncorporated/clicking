@@ -10,6 +10,7 @@ export const CHUNK_MS = 10_000;
 export const OVERLAP_MS = 100;
 export const AUDIO_BITS_PER_SECOND = 24_000;
 export const PREFERRED_MIME = 'audio/webm;codecs=opus';
+const PLAIN_MIME = 'audio/webm';
 
 export interface Segment {
   blob: Blob;
@@ -32,7 +33,7 @@ export type RecorderFactory = (stream: MediaStream) => RecorderLike;
 export function defaultRecorderFactory(): RecorderFactory {
   return (stream) => {
     const MR = globalThis.MediaRecorder;
-    const mimeType = MR.isTypeSupported(PREFERRED_MIME) ? PREFERRED_MIME : 'audio/webm';
+    const mimeType = MR.isTypeSupported(PREFERRED_MIME) ? PREFERRED_MIME : PLAIN_MIME;
     return new MR(stream, {
       mimeType,
       audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
@@ -40,9 +41,11 @@ export function defaultRecorderFactory(): RecorderFactory {
   };
 }
 
+/** WebM only: the server joins the pieces as WebM. Safari can make it from iOS 18.4 (T-125). */
 export function isRecordingSupported(): boolean {
   return (
     typeof globalThis.MediaRecorder === 'function' &&
+    [PREFERRED_MIME, PLAIN_MIME].some((t) => globalThis.MediaRecorder.isTypeSupported(t)) &&
     typeof navigator !== 'undefined' &&
     typeof navigator.mediaDevices?.getUserMedia === 'function'
   );

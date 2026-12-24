@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createListMatcher, type EvalDataset } from '@clinic-os/scribe';
+import { createListMatcher, joinWebm, type EvalDataset } from '@clinic-os/scribe';
 import { DEFAULT_GEMINI_MODEL_ID } from '@clinic-os/station/ai';
 import { retryingFetch } from '../src/compare';
 import { loadCases, loadFormulary } from '../src/load';
@@ -108,8 +108,11 @@ export function loadLocalClipItems(clipsDir: string): BakeoffClipItem[] {
     const parsed = AudioClipCaseSchema.parse(
       JSON.parse(readFileSync(resolve(clipsDir, file), 'utf8')) as unknown,
     );
-    const audioPath = resolve(clipsDir, parsed.audioFile);
-    const audioBytes = new Uint8Array(readFileSync(audioPath));
+    const read = (name: string) => new Uint8Array(readFileSync(resolve(clipsDir, name)));
+    // Joined the way the server joins them, so the score covers that step too.
+    const audioBytes = Array.isArray(parsed.audioFile)
+      ? joinWebm(parsed.audioFile.map(read))
+      : read(parsed.audioFile);
     return { clip: parsed, audioBytes };
   });
 }
