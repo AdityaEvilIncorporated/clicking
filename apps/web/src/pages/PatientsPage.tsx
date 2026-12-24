@@ -16,6 +16,7 @@ import {
 } from '@clinic-os/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
+import { PatientConsents } from '../components/PatientConsents';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
 import { fetchClinicBootstrap } from '../lib/auth-client';
@@ -321,7 +322,7 @@ export function PatientsPage({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [tab, setTab] = useState<'visits' | 'vitals' | 'more'>('visits');
+  const [tab, setTab] = useState<'visits' | 'vitals' | 'consent' | 'more'>('visits');
   const openedId = useRef(selectedPatientId);
   /** Set when the person picks a patient, so a narrow screen can move to the chart. */
   const showChart = useRef(false);
@@ -798,6 +799,17 @@ export function PatientsPage({
                             <VitalsSparkline label="Weight" values={weightSeries} unit="kg" />
                           </>
                         ),
+                    },
+                    {
+                      id: 'consent',
+                      label: 'Consent',
+                      content: (
+                        <PatientConsents
+                          key={detail.patient.id}
+                          patientId={detail.patient.id}
+                          offline={isOffline}
+                        />
+                      ),
                     },
                     {
                       id: 'more',

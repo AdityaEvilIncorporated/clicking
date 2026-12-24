@@ -109,8 +109,7 @@ async function newQrRequest(c: TestClinic): Promise<string> {
 const confirmQr = (c: TestClinic, id: string) =>
   post(c, `/qr-checkin/submissions/${id}/confirm`, {
     patientId: null,
-    consentWhatsapp: false,
-    consentAmbient: false,
+    consents: { whatsapp_rx: null, ambient_recording: null },
   });
 
 /** What an API path without its own rule does: insert a visit with whatever number it likes. */

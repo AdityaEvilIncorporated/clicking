@@ -13,6 +13,7 @@ import {
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
 import { createPostgresStorage } from '@clinic-os/station/storage';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -120,7 +121,7 @@ const session = async (sid: string) =>
   )[0];
 const consent = (granted: boolean) =>
   s.patient`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (${w.a.clinicId}, ${w.a.patientId}, 'ambient_recording', ${granted}, '2026-12-v2', 'en', ${w.a.ownerId})`;
+            VALUES (${w.a.clinicId}, ${w.a.patientId}, 'ambient_recording', ${granted}, ${CONSENT_NOTICE_VERSION}, 'en', ${w.a.ownerId})`;
 
 beforeAll(async () => {
   w = await buildWorld(s);

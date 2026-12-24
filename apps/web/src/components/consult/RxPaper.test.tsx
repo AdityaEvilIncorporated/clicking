@@ -35,3 +35,32 @@ describe('RxPaper draft mark', () => {
     expect(renderToStaticMarkup(<RxPaper {...paper} approved />)).not.toContain(draft);
   });
 });
+
+describe('RxPaper letterhead (T-074)', () => {
+  const logo = '/api/settings/logo?key=clinics%2Fc%2Flogos%2Fa.png';
+  const paper = (mode: 'blank' | 'preprinted', paper_size: 'A4' | 'A5') =>
+    renderToStaticMarkup(
+      <RxPaper
+        rx={RX}
+        lang="en"
+        workspace={
+          {
+            ...WORKSPACE,
+            clinic: {
+              ...WORKSPACE.clinic,
+              address: '14 Test Road',
+              city: 'Testpur',
+              letterhead: { mode, paper_size, top_margin_mm: 28, logo_url: logo },
+            },
+          } as ConsultWorkspaceDto
+        }
+      />,
+    );
+
+  it.each(['A4', 'A5'] as const)('shows logo and address on %s blank paper only', (size) => {
+    expect(paper('blank', size)).toContain('data-rx-logo');
+    expect(paper('blank', size)).toContain('14 Test Road, Testpur');
+    expect(paper('preprinted', size)).not.toContain('data-rx-logo');
+    expect(paper('preprinted', size)).not.toContain('14 Test Road');
+  });
+});

@@ -1,35 +1,26 @@
 // Card titles and the editable draft behind each integration card.
-import { Cpu, Database, Mail, MessageCircle, Radio, Sparkles } from 'lucide-react';
 import type { AdminIntegrationKind, AdminIntegrationsResponse } from '../../lib/admin-api';
 
-export const KIND_META: Record<
-  AdminIntegrationKind,
-  { title: string; subtitle: string; icon: typeof Cpu }
-> = {
+export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: string }> = {
   ai: {
     title: 'AI Scribe Pipeline',
     subtitle: 'Transcription & extraction model (Vertex Mumbai, Azure/Bedrock India, or AI Studio)',
-    icon: Sparkles,
   },
   storage: {
     title: 'Object Storage',
     subtitle: 'Doctor signatures, letterhead assets & Rx PDFs (GCS asia-south1 or Postgres)',
-    icon: Database,
   },
   realtime: {
     title: 'Realtime SSE',
     subtitle: 'Live queue & sidebar sync (Durable Object, Upstash Mumbai, or Postgres polling)',
-    icon: Radio,
   },
   whatsapp: {
     title: 'WhatsApp Delivery',
     subtitle: 'Rx card sharing (pilot wa.me links or Meta Cloud API)',
-    icon: MessageCircle,
   },
   email: {
     title: 'Email OTP',
     subtitle: 'Staff & Super Admin sign-in codes (ZeptoMail India, Brevo, or dev inbox)',
-    icon: Mail,
   },
 };
 

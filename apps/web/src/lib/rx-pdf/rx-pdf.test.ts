@@ -186,3 +186,44 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     expect(hiBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
   });
 });
+
+describe('logo and address on the letterhead (T-074)', () => {
+  /** A 1x1 PNG. */
+  const LOGO =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const pages = async (input: RxPdfInput) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
+    const pdf = await renderToBuffer(buildRxPdfDocument(input) as any);
+    return {
+      count: pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0,
+      images: pdf.toString('latin1').match(/\/Subtype \/Image/g)?.length ?? 0,
+    };
+  };
+
+  it.each(['A4', 'A5'] as const)(
+    'adds the logo on %s blank paper without a new page',
+    async (size) => {
+      const plain: RxPdfInput = {
+        ...BASE_INPUT,
+        clinic: { ...BASE_INPUT.clinic, address: '14 Test Road, Shivajinagar' },
+        letterhead: { ...BASE_INPUT.letterhead, paper_size: size },
+      };
+      const withLogo = { ...plain, clinic: { ...plain.clinic, logoDataUrl: LOGO } };
+      const before = await pages(plain);
+      const after = await pages(withLogo);
+      expect(after.images).toBeGreaterThan(before.images);
+      expect(after.count).toBe(before.count);
+      expect(extractRxPdfTextLines(withLogo).join('\n')).toContain('14 Test Road, Shivajinagar');
+    },
+  );
+
+  it('keeps both off pre-printed stationery', async () => {
+    const input: RxPdfInput = {
+      ...BASE_INPUT,
+      clinic: { ...BASE_INPUT.clinic, address: '14 Test Road', logoDataUrl: LOGO },
+      letterhead: { ...BASE_INPUT.letterhead, mode: 'preprinted' },
+    };
+    expect((await pages(input)).images).toBe(0);
+    expect(extractRxPdfTextLines(input).join('\n')).not.toContain('14 Test Road');
+  });
+});

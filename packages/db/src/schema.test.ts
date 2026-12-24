@@ -80,8 +80,9 @@ describe('Drizzle tables match @clinic-os/schemas', () => {
       'updated_at',
     ]);
     expect(extra(patients, PatientSchema)).toEqual([]);
-    // BYO patient DB routing (T-018): server-only, never part of the ClinicSchema contract.
+    // address: T-074. BYO patient DB routing (T-018): server-only. Neither is in ClinicSchema.
     expect(extra(clinics, ClinicSchema).sort()).toEqual([
+      'address',
       'patient_db_region_note',
       'patient_db_url_enc',
       'patient_db_verified_at',

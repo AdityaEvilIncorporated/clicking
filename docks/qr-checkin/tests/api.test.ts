@@ -110,8 +110,7 @@ describe('qr-checkin dock api & helpers', () => {
     expect((await post('not-a-uuid/dismiss', {})).status).toBe(400);
     const missing = await post(`${id}/confirm`, {
       patientId: null,
-      consentWhatsapp: false,
-      consentAmbient: false,
+      consents: { whatsapp_rx: false, ambient_recording: false },
     });
     expect(missing.status).toBe(404);
   });

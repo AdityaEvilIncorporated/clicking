@@ -74,6 +74,7 @@ const DETAIL: AdminClinicDetail = {
     slug: 'test-clinic-alpha',
     city: 'Bengaluru',
     state: 'Karnataka',
+    address: null,
     timezone: 'Asia/Kolkata',
     data_region: 'ap-mumbai-1',
     created_at: '2026-12-20T00:00:00Z',
@@ -130,6 +131,7 @@ const DETAIL: AdminClinicDetail = {
     },
   ],
   members: [],
+  invites: [],
   requests: [],
   scribe: {
     live: false,
@@ -162,25 +164,25 @@ const REQUESTS: AdminDockRequestItem[] = [
 describe('admin App (T-010, Stitch B1-B4)', () => {
   it('renders B1 Admin Login & mandatory TOTP 2FA gate when unauthenticated', () => {
     const html = renderToString(<App initialAuthState="unauthenticated" initialPath="/login" />);
-    expect(html).toContain('Clinic OS · Super Admin');
-    expect(html).toContain('Mandatory TOTP verification');
+    expect(html).toContain('Admin sign-in');
+    expect(html).toContain('then your authenticator app');
     expect(html).toContain('Send Sign-In Code');
 
     const totpHtml = renderToString(
       <App initialAuthState="unauthenticated" initialLoginPhase="totp" initialPath="/login" />,
     );
-    expect(totpHtml).toContain('6-Digit Authenticator Code');
+    expect(totpHtml).toContain('Authenticator digit 1');
     expect(totpHtml).not.toContain('material-symbols-outlined');
   });
 
-  it('renders B2 Overview with Obsidian sidebar and 5 KPIs', () => {
+  it('renders B2 Overview with the admin menu and totals', () => {
     const html = renderToString(
       <App initialAuthState="authenticated" initialPath="/" initialOverview={OVERVIEW} />,
     );
-    expect(html).toContain('bg-obsidian');
-    expect(html).toContain('Executive Command Overview');
-    expect(html).toContain('Active Clinics');
-    expect(html).toContain('AI + WA COGS');
+    expect(html).toContain('aria-label="Admin navigation"');
+    expect(html).toContain('Overview');
+    expect(html).toContain('Active clinics');
+    expect(html).toContain('AI and WhatsApp cost this month');
     expect(html).not.toContain('material-symbols-outlined');
   });
 
@@ -188,7 +190,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     const dirHtml = renderToString(
       <App initialAuthState="authenticated" initialPath="/clinics" initialClinics={CLINICS} />,
     );
-    expect(dirHtml).toContain('Clinics Directory');
+    expect(dirHtml).toContain('Search clinic or city');
     expect(dirHtml).toContain('Test Clinic Alpha');
 
     const detailHtml = renderToString(
@@ -198,12 +200,13 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
         initialClinicDetail={DETAIL}
       />,
     );
-    expect(detailHtml).toContain('Dock Switchboard');
+    expect(detailHtml).toContain('Features');
     expect(detailHtml).toContain('Alpha deal');
     expect(detailHtml).toContain('₹2,000');
-    expect(detailHtml).toContain('Ambient Scribe Live Gate (T-021)');
-    expect(detailHtml).toContain('Gate Blocked');
-    expect(detailHtml).toContain('Live Clinic Sidebar Preview');
+    expect(detailHtml).toContain('Ambient Scribe Live');
+    expect(detailHtml).toContain('Voice test not passed.');
+    expect(detailHtml).toContain('Clinic menu');
+    expect(detailHtml).toContain('No switch here turns them off.');
     expect(detailHtml).toContain('disabled=""');
   });
 
@@ -288,8 +291,8 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
         initialIntegrations={integrations}
       />,
     );
-    expect(html).toContain('System, AI Ops &amp; Integrations');
-    expect(html).toContain('Data Mode &amp; India Residency Gate');
+    expect(html).toContain('AI and connections');
+    expect(html).toContain('Test or real data');
     expect(html).toContain('set · …9876');
     expect(html).toContain('AI Scribe Pipeline');
     expect(html).toContain('Email OTP');
@@ -340,11 +343,10 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     const html = renderToString(
       <App initialAuthState="authenticated" initialPath="/catalog" initialCatalog={catalog} />,
     );
-    expect(html).toContain('Plans, Catalog &amp; Entitlement Matrix');
+    expect(html).toContain('Plans and features');
     expect(html).toContain('Create Plan');
     expect(html).toContain('Ambient Scribe');
-    expect(html).toContain('MVP');
-    expect(html).toContain('V1');
+
     expect(html).toContain('Included');
     expect(html).toContain('OFF');
     expect(html).not.toContain('material-symbols-outlined');
@@ -420,10 +422,10 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
         initialDrugs={drugs}
       />,
     );
-    expect(html).toContain('AI Operations');
-    expect(html).toContain('Indian Drug Master');
-    expect(html).toContain('System Health &amp; Audit');
-    expect(html).toContain('Data Mode &amp; India Residency Gate');
+    expect(html).toContain('Voice tests');
+    expect(html).toContain('Medicines');
+    expect(html).toContain('Health');
+    expect(html).toContain('Test or real data');
     expect(html).not.toContain('material-symbols-outlined');
   });
 });
@@ -458,14 +460,14 @@ describe('T-070: admin levels, Team, History and Safety', () => {
         initialClinics={CLINICS}
       />,
     );
-    expect(support).toContain('Clinics Directory');
-    expect(support).not.toContain('Onboard Clinic');
-    expect(support).not.toContain('Integrations');
+    expect(support).toContain('Search clinic or city');
+    expect(support).not.toContain('Add clinic');
+    expect(support).not.toContain('AI and connections');
     const editor = renderToString(
       <App initialAuthState="authenticated" initialLevel="editor" initialPath="/clinics" />,
     );
     expect(editor).toContain('Words, contact details and logo');
-    expect(editor).not.toContain('Clinics Directory');
+    expect(editor).not.toContain('Search clinic or city');
   });
 
   it('lets Support look at a clinic and decline a request, and nothing more', () => {

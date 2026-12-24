@@ -1,4 +1,5 @@
 import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Frame,
@@ -43,7 +44,7 @@ const EMPTY_STATE: ReceptionStateDto = {
   settings: {
     default_fee_inr: 500,
     token_prefix: 'A',
-    consent_notice_version: '2026-12-v1',
+    consent_notice_version: CONSENT_NOTICE_VERSION,
     require_ambient_consent: true,
   },
   doctors: [],

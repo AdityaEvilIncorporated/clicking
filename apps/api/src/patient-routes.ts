@@ -1,18 +1,24 @@
 // Patient directory, longitudinal profile, queue check-in, and DPDP export/erasure routes (T-026).
 // Every query runs inside clinicDb.withClinic(clinic, ...) so Postgres RLS enforces strict clinic
 // isolation on both the shared patient DB and BYO patient DBs. No PII is ever logged.
+import { withClinic } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
+  clinicMemberships,
   consents,
   encounters,
   eventOutbox,
   patients,
   prescriptions,
+  users,
 } from '@clinic-os/db/schema';
 import {
   AbhaNumberSchema,
   AllergySchema,
+  AskedConsentSchema,
+  CONSENT_NOTICE_VERSION,
+  LanguageSchema,
   SexSchema,
   type Allergy,
   type Sex,
@@ -74,6 +80,15 @@ const AddToQueueSchema = z.strictObject({
   vitals: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
 });
 
+/** One answer, as the patient gave it. A withdrawal is `granted: false`. */
+const RecordConsentSchema = z.strictObject({
+  purpose: AskedConsentSchema,
+  granted: z.boolean(),
+  language: LanguageSchema,
+  /** The notice the patient was shown. For a withdrawal: the one they had agreed to. */
+  notice_version: z.string().trim().min(1).max(40),
+});
+
 class DbNotConfiguredError extends Error {}
 
 function fail(c: C, status: 400 | 401 | 403 | 404 | 409 | 503, code: string, error: string) {
@@ -95,11 +110,13 @@ function handleError(c: C, err: unknown): Response {
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
 }
 
-function needClinicDb(c: C) {
+function needDbs(c: C) {
   const dbs = c.get('dbs');
   if (!dbs) throw new DbNotConfiguredError('Clinic database is not configured');
-  return dbs.clinicDb;
+  return dbs;
 }
+
+const needClinicDb = (c: C) => needDbs(c).clinicDb;
 
 function parseUuidParam(raw: string | undefined): string | null {
   const parsed = UuidParamSchema.safeParse(raw);
@@ -451,6 +468,125 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
         payload: {},
       });
       return c.json({ ok: true, encounter: result }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Every answer the patient gave about recording and WhatsApp, newest first, with who recorded it.
+  r.get('/api/patients/:id/consents', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const patientId = parseUuidParam(c.req.param('id'));
+      if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
+      const dbs = needDbs(c);
+
+      const rows = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [patient] = await tx
+          .select({ id: patients.id })
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
+        if (!patient) return null;
+        return (
+          tx
+            .select()
+            .from(consents)
+            .where(
+              and(
+                eq(consents.clinic_id, ctx.clinicId),
+                eq(consents.patient_id, patient.id),
+                inArray(consents.purpose, AskedConsentSchema.options),
+              ),
+            )
+            // If two share a time, the refusal counts, as in the recording check.
+            .orderBy(desc(consents.recorded_at), consents.granted)
+        );
+      });
+      if (!rows) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+
+      // Names live in the control database. People who left the clinic keep their name here.
+      const ids = [...new Set(rows.map((row) => row.recorded_by))];
+      const staff =
+        ids.length === 0
+          ? []
+          : await withClinic(dbs.control.db, ctx, (tx) =>
+              tx
+                .select({ id: users.id, full_name: users.full_name })
+                .from(clinicMemberships)
+                .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+                .where(
+                  and(
+                    eq(clinicMemberships.clinic_id, ctx.clinicId),
+                    inArray(clinicMemberships.user_id, ids),
+                  ),
+                ),
+            );
+      const names = new Map(staff.map((m) => [m.id, m.full_name]));
+      return c.json({
+        ok: true,
+        consents: rows.map((row) => ({
+          id: row.id,
+          purpose: row.purpose,
+          granted: row.granted,
+          notice_version: row.notice_version,
+          language: row.language,
+          recorded_at: row.recorded_at,
+          recorded_by_name: names.get(row.recorded_by) ?? null,
+        })),
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Adds one answer. Nothing is ever edited: a withdrawal is a new row, and the voice docks read the
+  // latest row on every request, so a running recording is refused and wiped at its next one.
+  r.post('/api/patients/:id/consents', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const patientId = parseUuidParam(c.req.param('id'));
+      if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
+      const clinicDb = needClinicDb(c);
+      const raw: unknown = await c.req.json().catch(() => null);
+      const input = RecordConsentSchema.parse(raw);
+      if (input.granted && input.notice_version !== CONSENT_NOTICE_VERSION) {
+        return fail(
+          c,
+          409,
+          'NOTICE_OUTDATED',
+          'The consent notice has changed. Reload the page and ask again.',
+        );
+      }
+
+      const saved = await clinicDb.withClinic(ctx, async (tx) => {
+        const [patient] = await tx
+          .select({ id: patients.id })
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
+        if (!patient) return false;
+        await tx.insert(consents).values({
+          clinic_id: ctx.clinicId,
+          patient_id: patient.id,
+          ...input,
+          recorded_by: ctx.userId,
+        });
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: input.granted ? 'consent.agreed' : 'consent.refused',
+          entity_type: 'patient',
+          entity_id: patient.id,
+          metadata: { purpose: input.purpose, notice_version: input.notice_version },
+        });
+        return true;
+      });
+      if (!saved) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      // The front desk queue shows who may be recorded.
+      await notifyClinic(c.env as RealtimeSelectionEnv | undefined, ctx.clinicId, {
+        type: 'queue.updated',
+        payload: {},
+      });
+      return c.json({ ok: true }, 201);
     } catch (err) {
       return handleError(c, err);
     }
