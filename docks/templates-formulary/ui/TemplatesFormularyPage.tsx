@@ -1,4 +1,15 @@
-import { FileText, Pill, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  Dialog,
+  Field,
+  FilledButton,
+  MessageLine,
+  OfflineMessage,
+  SelectField,
+  SkeletonRows,
+  Table,
+  Tabs,
+  WordAction,
+} from '@clinic-os/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   formatTemplateSummary,
@@ -93,6 +104,23 @@ function fromDraftMedRow(row: DraftMedRow): TemplateMedication | null {
   };
 }
 
+function useOffline(): boolean {
+  const [offline, setOffline] = useState(
+    () => typeof navigator !== 'undefined' && navigator.onLine === false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  return offline;
+}
+
 export function TemplatesFormularyPage({
   initialTemplates,
   initialFormulary,
@@ -128,9 +156,14 @@ export function TemplatesFormularyPage({
   const [drugResults, setDrugResults] = useState<DrugSearchResult[]>([]);
   const [searchingDrugs, setSearchingDrugs] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const offline = useOffline();
 
   const loadAll = useCallback(async () => {
     setError(null);
+    setLoadFailed(false);
+    setLoading(true);
     try {
       const [tplRes, formRes] = await Promise.all([
         listTemplates({}, fetcher),
@@ -139,7 +172,7 @@ export function TemplatesFormularyPage({
       setTemplates(tplRes.templates);
       setFormulary(formRes.items);
     } catch {
-      setError('Could not load templates and formulary.');
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -337,94 +370,156 @@ export function TemplatesFormularyPage({
     }
   };
 
+  const setMed = (idx: number, patch: Partial<DraftMedRow>) =>
+    setFormMeds((prev) => prev.map((m, i) => (i === idx ? { ...m, ...patch } : m)));
+
+  const templatesList = loading ? (
+    <SkeletonRows rows={4} label="Loading templates" />
+  ) : filteredTemplates.length === 0 ? (
+    loadFailed ? null : (
+      <p className="py-3">
+        <strong className="block font-semibold">
+          {templates.length === 0 ? 'No protocols yet' : 'No matching protocols'}
+        </strong>
+        <span className="text-soma-muted">
+          {templates.length === 0
+            ? 'Save your common prescriptions to use them during a consultation.'
+            : 'Try clearing your search or specialty filter.'}
+        </span>
+      </p>
+    )
+  ) : (
+    <Table<TemplateRecord>
+      caption="Prescription templates"
+      minWidth={480}
+      rows={filteredTemplates}
+      rowKey={(tpl) => tpl.id}
+      columns={[
+        {
+          id: 'name',
+          header: 'Name',
+          cell: (tpl) => (
+            <div data-template-card={tpl.id}>
+              <strong className="block text-soma-lg font-semibold">{tpl.name}</strong>
+              {tpl.tag && <span className="block text-soma-sm text-soma-muted">{tpl.tag}</span>}
+            </div>
+          ),
+        },
+        { id: 'summary', header: 'Medicines and advice', cell: formatTemplateSummary },
+        { id: 'used', header: 'Used', numeric: true, cell: (tpl) => `${tpl.use_count}×` },
+        {
+          id: 'actions',
+          header: 'Actions',
+          numeric: true,
+          cell: (tpl) => (
+            <div className="flex flex-wrap items-center justify-end gap-x-4">
+              <WordAction aria-label={`Edit ${tpl.name}`} onClick={() => openEditModal(tpl)}>
+                Edit
+              </WordAction>
+              <WordAction
+                aria-label={`Clone ${tpl.name}`}
+                disabled={busyId === tpl.id}
+                onClick={() => void handleClone(tpl.id)}
+              >
+                Clone
+              </WordAction>
+              <WordAction
+                aria-label={`More for ${tpl.name}`}
+                aria-expanded={openId === tpl.id}
+                onClick={() => setOpenId((current) => (current === tpl.id ? null : tpl.id))}
+              >
+                More
+              </WordAction>
+              {openId === tpl.id && (
+                <WordAction
+                  aria-label={`Delete ${tpl.name}`}
+                  disabled={busyId === tpl.id}
+                  onClick={() => void handleDeleteTemplate(tpl.id)}
+                >
+                  Delete
+                </WordAction>
+              )}
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+
+  const medicinesList = loading ? (
+    <SkeletonRows rows={4} label="Loading medicines" />
+  ) : filteredFormulary.length === 0 ? (
+    loadFailed ? null : (
+      <p className="py-3">
+        <strong className="block font-semibold">
+          {formulary.length === 0 ? 'No favourites yet' : 'No matching medicines'}
+        </strong>
+        <span className="text-soma-muted">
+          Add the brands you prescribe often, so they are matched first.
+        </span>
+      </p>
+    )
+  ) : (
+    <Table<FormularyItem>
+      caption="My top medicines"
+      minWidth={440}
+      rows={filteredFormulary}
+      rowKey={(item) => item.id}
+      columns={[
+        {
+          id: 'brand',
+          header: 'Brand and salt',
+          cell: (item) => (
+            <>
+              <strong className="block text-soma-lg font-semibold">{item.brand_name}</strong>
+              <span className="block text-soma-sm text-soma-muted">{item.generic_salt}</span>
+            </>
+          ),
+        },
+        {
+          id: 'form',
+          header: 'Form and strength',
+          cell: (item) => [item.dosage_form, item.strength].filter(Boolean).join(', ') || '—',
+        },
+        { id: 'used', header: 'Prescribed', numeric: true, cell: (item) => `${item.use_count}×` },
+        {
+          id: 'actions',
+          header: 'Actions',
+          numeric: true,
+          cell: (item) => (
+            <WordAction
+              disabled={busyId === item.drug_id}
+              aria-label={`Remove ${item.brand_name}`}
+              onClick={() => void handleRemoveDrug(item.drug_id)}
+            >
+              Remove
+            </WordAction>
+          ),
+        },
+      ]}
+    />
+  );
+
   return (
     <div
       data-dock-page="templates-formulary"
-      className="flex-1 p-gutter-xl max-w-5xl mx-auto w-full flex flex-col gap-gutter-lg"
+      className="flex w-full flex-1 flex-col gap-4 bg-white p-3 font-soma text-soma-md text-soma-ink sm:p-5"
     >
-      {/* Top segmented tabs + primary action matching Stitch A5 */}
-      <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-        <div
-          role="tablist"
-          aria-label="Templates and formulary views"
-          className="inline-flex items-center rounded bg-light-surface border border-light-outline-variant p-gutter-xs"
-        >
-          <button
-            id="t-proto"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'proto'}
-            onClick={() => setTab('proto')}
-            className={
-              tab === 'proto'
-                ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-sm tabular-nums'
-                : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface tabular-nums'
-            }
-          >
-            {`Protocols (${templates.length})`}
-          </button>
-          <button
-            id="t-meds"
-            type="button"
-            role="tab"
-            aria-selected={tab === 'meds'}
-            onClick={() => setTab('meds')}
-            className={
-              tab === 'meds'
-                ? 'px-gutter-md py-gutter-xs rounded-sm bg-light-primary-container text-light-on-primary-container font-label text-label-sm tabular-nums'
-                : 'px-gutter-md py-gutter-xs rounded-sm text-light-on-surface-variant font-label text-label-sm hover:text-light-on-surface tabular-nums'
-            }
-          >
-            {`My Top Medicines (${formulary.length})`}
-          </button>
-        </div>
+      <OfflineMessage offline={offline} />
 
-        {tab === 'proto' ? (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover inline-flex items-center gap-gutter-xs transition-colors duration-state-change"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            New Protocol
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setDrugQuery('');
-              setDrugModalOpen(true);
-            }}
-            className="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover inline-flex items-center gap-gutter-xs transition-colors duration-state-change"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add Medicine
-          </button>
-        )}
-      </div>
-
-      {/* Quiet filter strip */}
-      <div className="flex flex-wrap items-center gap-gutter-sm">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
-          <Search
-            className="w-4 h-4 text-light-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={tab === 'proto' ? 'Filter protocols…' : 'Filter medicines or salts…'}
-            aria-label={tab === 'proto' ? 'Filter protocols' : 'Filter medicines'}
-            className="w-full h-9 pl-9 pr-3 rounded border border-light-outline-variant bg-light-surface text-body-sm text-light-on-surface placeholder:text-light-outline focus:outline-none focus:border-light-primary"
-          />
-        </div>
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+        <h1 className="mr-auto font-soma-head text-soma-title">Templates</h1>
+        <Field
+          type="search"
+          label={tab === 'proto' ? 'Filter protocols' : 'Filter medicines'}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
         {tab === 'proto' && tags.length > 1 && (
-          <select
+          <SelectField
+            label="Specialty"
             value={tagFilter}
             onChange={(e) => setTagFilter(e.target.value)}
-            aria-label="Filter by specialty tag"
-            className="h-9 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm text-light-on-surface focus:outline-none focus:border-light-primary"
           >
             <option value="">All specialties</option>
             {tags.map((t) => (
@@ -432,529 +527,233 @@ export function TemplatesFormularyPage({
                 {t}
               </option>
             ))}
-          </select>
+          </SelectField>
+        )}
+        {tab === 'proto' ? (
+          <FilledButton onClick={openCreateModal}>New Protocol</FilledButton>
+        ) : (
+          <FilledButton
+            onClick={() => {
+              setDrugQuery('');
+              setDrugModalOpen(true);
+            }}
+          >
+            Add Medicine
+          </FilledButton>
         )}
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-safety-red/30 bg-safety-red-bg px-gutter-lg py-gutter-md text-body-sm text-on-safety-red-bg"
-        >
-          {error}
-        </div>
+      {loadFailed && !loading && (
+        <MessageLine tone="danger" lead="Could not load templates and medicines.">
+          <WordAction onClick={() => void loadAll()}>Try again</WordAction>
+        </MessageLine>
       )}
+      {error && <MessageLine tone="danger" lead={error} />}
 
-      {/* Protocols Grid (Stitch A5) */}
-      {tab === 'proto' && (
-        <section id="panel-proto" aria-label="Rx protocol templates">
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="h-36 rounded-lg border border-light-outline-variant bg-light-surface p-gutter-lg animate-pulse"
-                />
-              ))}
-            </div>
-          ) : filteredTemplates.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-light-outline-variant bg-light-surface p-section text-center flex flex-col items-center gap-gutter-sm">
-              <FileText className="w-6 h-6 text-light-outline" aria-hidden="true" />
-              <p className="font-title text-title-md text-light-on-surface">
-                {templates.length === 0 ? 'No protocols yet' : 'No matching protocols'}
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {templates.length === 0
-                  ? 'Save your common Rx bundles for 1-tap apply during consultation.'
-                  : 'Try clearing your search or specialty filter.'}
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
-              {filteredTemplates.map((tpl) => (
-                <article
-                  key={tpl.id}
-                  data-template-card={tpl.id}
-                  className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-sm"
-                >
-                  <div className="flex items-start justify-between gap-gutter-sm">
-                    <h2 className="font-title text-title-md text-light-on-surface">{tpl.name}</h2>
-                    {tpl.tag && (
-                      <span className="shrink-0 px-gutter-xs py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant font-label text-label-sm">
-                        {tpl.tag}
-                      </span>
-                    )}
-                  </div>
-                  <p className="font-body text-body-sm text-light-on-surface-variant line-clamp-3">
-                    {formatTemplateSummary(tpl)}
-                  </p>
-                  <div className="mt-auto pt-gutter-sm flex items-center justify-between gap-gutter-sm">
-                    <div className="flex items-center gap-gutter-md">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(tpl)}
-                        className="font-label text-label-sm text-light-primary hover:underline"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === tpl.id}
-                        onClick={() => void handleClone(tpl.id)}
-                        className="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface disabled:opacity-50"
-                      >
-                        Clone
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busyId === tpl.id}
-                        onClick={() => void handleDeleteTemplate(tpl.id)}
-                        aria-label={`Delete ${tpl.name}`}
-                        className="text-light-outline hover:text-safety-red disabled:opacity-50 p-1"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {`${tpl.use_count}×`}
-                    </span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
+      <Tabs<ActiveTab>
+        label="Templates and formulary views"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'proto', label: `Protocols (${templates.length})`, content: templatesList },
+          { id: 'meds', label: `My Top Medicines (${formulary.length})`, content: medicinesList },
+        ]}
+      />
 
-      {/* My Top Medicines Table (Stitch A5) */}
-      {tab === 'meds' && (
-        <section
-          id="panel-meds"
-          aria-label="My top medicines"
-          className="bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden"
+      <Dialog
+        open={editorOpen}
+        title={editingId ? 'Edit Protocol' : 'New Protocol'}
+        onClose={() => setEditorOpen(false)}
+        className="!w-[min(42rem,calc(100vw-2rem))]"
+        actions={
+          <>
+            <WordAction onClick={() => setEditorOpen(false)}>Cancel</WordAction>
+            <FilledButton type="submit" form="tpl-form" busy={saving} busyLabel="Saving">
+              {editingId ? 'Save Changes' : 'Create Protocol'}
+            </FilledButton>
+          </>
+        }
+      >
+        <form
+          id="tpl-form"
+          onSubmit={(e) => void handleSaveTemplate(e)}
+          className="flex flex-col gap-4"
         >
-          {loading ? (
-            <div className="p-gutter-lg space-y-gutter-sm">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-12 rounded bg-light-surface-container animate-pulse" />
-              ))}
-            </div>
-          ) : filteredFormulary.length === 0 ? (
-            <div className="p-section text-center flex flex-col items-center gap-gutter-sm">
-              <Pill className="w-6 h-6 text-light-outline" aria-hidden="true" />
-              <p className="font-title text-title-md text-light-on-surface">
-                {formulary.length === 0 ? 'No favourites yet' : 'No matching medicines'}
-              </p>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                Add frequently prescribed brands from your drug master to prioritize matching.
-              </p>
-            </div>
-          ) : (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-light-outline-variant">
-                  <th className="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant">
-                    Brand &amp; Salt
-                  </th>
-                  <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">
-                    Form &amp; Strength
-                  </th>
-                  <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">
-                    Prescribed
-                  </th>
-                  <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant text-right">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant">
-                {filteredFormulary.map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-gutter-md px-gutter-lg">
-                      <div className="font-label text-label-lg text-light-on-surface">
-                        {item.brand_name}
-                      </div>
-                      <div className="font-body text-body-sm text-light-on-surface-variant">
-                        {item.generic_salt}
-                      </div>
-                    </td>
-                    <td className="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {[item.dosage_form, item.strength].filter(Boolean).join(' · ') || '—'}
-                    </td>
-                    <td className="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {`${item.use_count}×`}
-                    </td>
-                    <td className="py-gutter-md px-gutter-md text-right">
-                      <button
-                        type="button"
-                        disabled={busyId === item.drug_id}
-                        onClick={() => void handleRemoveDrug(item.drug_id)}
-                        aria-label={`Remove ${item.brand_name}`}
-                        className="inline-flex items-center gap-1 font-label text-label-sm text-light-outline hover:text-safety-red disabled:opacity-50"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </section>
-      )}
+          {formError && <MessageLine tone="danger" lead={formError} />}
+          <div className="flex flex-wrap gap-4">
+            <Field
+              label="Protocol Name (required)"
+              required
+              maxLength={120}
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              className="flex-[2_1_14rem]"
+            />
+            <Field
+              label="Specialty or tag"
+              maxLength={60}
+              value={formTag}
+              onChange={(e) => setFormTag(e.target.value)}
+              className="flex-[1_1_8rem]"
+            />
+          </div>
+          <div className="flex flex-wrap gap-4">
+            <Field
+              label="Chief complaints (comma-separated)"
+              value={formComplaints}
+              onChange={(e) => setFormComplaints(e.target.value)}
+              className="flex-[1_1_14rem]"
+            />
+            <Field
+              label="Diagnosis (comma-separated)"
+              value={formDiagnosis}
+              onChange={(e) => setFormDiagnosis(e.target.value)}
+              className="flex-[1_1_14rem]"
+            />
+          </div>
+          <Field
+            label="Advice (comma-separated)"
+            value={formAdvice}
+            onChange={(e) => setFormAdvice(e.target.value)}
+          />
 
-      {/* Protocol Create / Edit Modal */}
-      {editorOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="tpl-modal-title"
-          className="fixed inset-0 z-50 bg-obsidian/40 flex items-center justify-center p-gutter-lg"
-        >
-          <form
-            onSubmit={(e) => void handleSaveTemplate(e)}
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md"
-          >
-            <div className="flex items-center justify-between">
-              <h2
-                id="tpl-modal-title"
-                className="font-headline text-headline-md text-light-on-surface"
-              >
-                {editingId ? 'Edit Protocol' : 'New Protocol'}
-              </h2>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setEditorOpen(false)}
-                className="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            {formError && (
-              <div
-                role="alert"
-                className="rounded border border-safety-red/30 bg-safety-red-bg px-gutter-md py-gutter-sm text-body-sm text-on-safety-red-bg"
-              >
-                {formError}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-              <label className="md:col-span-2 flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Protocol Name *
-                </span>
-                <input
-                  type="text"
-                  required
-                  maxLength={120}
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  placeholder="e.g. Viral Fever"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-md focus:outline-none focus:border-light-primary"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Specialty / Tag
-                </span>
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={formTag}
-                  onChange={(e) => setFormTag(e.target.value)}
-                  placeholder="General"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-md focus:outline-none focus:border-light-primary"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Chief Complaints (comma-separated)
-                </span>
-                <input
-                  type="text"
-                  value={formComplaints}
-                  onChange={(e) => setFormComplaints(e.target.value)}
-                  placeholder="Fever, Body ache"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm focus:outline-none focus:border-light-primary"
-                />
-              </label>
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Diagnosis (comma-separated)
-                </span>
-                <input
-                  type="text"
-                  value={formDiagnosis}
-                  onChange={(e) => setFormDiagnosis(e.target.value)}
-                  placeholder="Viral Fever"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm focus:outline-none focus:border-light-primary"
-                />
-              </label>
-            </div>
-
-            <label className="flex flex-col gap-1">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                Advice (comma-separated)
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4">
+              <span className="text-soma-sm text-soma-muted">
+                Medications (blank doses stay unset until resolved in consult)
               </span>
-              <input
-                type="text"
-                value={formAdvice}
-                onChange={(e) => setFormAdvice(e.target.value)}
-                placeholder="Steam & Hydration, Rest"
-                className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm focus:outline-none focus:border-light-primary"
-              />
-            </label>
-
-            <div className="flex flex-col gap-gutter-sm">
-              <div className="flex items-center justify-between">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Medications (blank doses stay unset until resolved in consult)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setFormMeds((prev) => [...prev, { ...EMPTY_MED_ROW }])}
-                  className="font-label text-label-sm text-light-primary hover:underline inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  Add Row
-                </button>
-              </div>
+              <WordAction onClick={() => setFormMeds((prev) => [...prev, { ...EMPTY_MED_ROW }])}>
+                Add Row
+              </WordAction>
+            </div>
+            <div className="flex flex-col gap-2">
               {formMeds.map((row, idx) => (
-                <div
-                  key={idx}
-                  className="grid grid-cols-1 md:grid-cols-12 gap-gutter-xs rounded border border-light-outline-variant p-gutter-sm bg-light-surface-container-low"
-                >
-                  <input
-                    type="text"
-                    value={row.brand}
-                    onChange={(e) =>
-                      setFormMeds((prev) =>
-                        prev.map((m, i) => (i === idx ? { ...m, brand: e.target.value } : m)),
-                      )
-                    }
-                    placeholder="Brand"
+                <div key={idx} className="flex flex-wrap items-end gap-3 bg-soma-wash p-3">
+                  <Field
+                    label="Brand"
                     aria-label={`Medication ${idx + 1} brand`}
-                    className="md:col-span-3 h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    value={row.brand}
+                    onChange={(e) => setMed(idx, { brand: e.target.value })}
+                    className="flex-[1_1_8rem]"
                   />
-                  <input
-                    type="text"
-                    value={row.generic_salt}
-                    onChange={(e) =>
-                      setFormMeds((prev) =>
-                        prev.map((m, i) =>
-                          i === idx ? { ...m, generic_salt: e.target.value } : m,
-                        ),
-                      )
-                    }
-                    placeholder="Salt (optional)"
+                  <Field
+                    label="Salt (optional)"
                     aria-label={`Medication ${idx + 1} salt`}
-                    className="md:col-span-3 h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    value={row.generic_salt}
+                    onChange={(e) => setMed(idx, { generic_salt: e.target.value })}
+                    className="flex-[1_1_8rem]"
                   />
-                  <input
-                    type="text"
-                    value={row.dose}
-                    onChange={(e) =>
-                      setFormMeds((prev) =>
-                        prev.map((m, i) => (i === idx ? { ...m, dose: e.target.value } : m)),
-                      )
-                    }
-                    placeholder="Dose"
+                  <Field
+                    label="Dose"
                     aria-label={`Medication ${idx + 1} dose`}
-                    className="md:col-span-2 h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    value={row.dose}
+                    onChange={(e) => setMed(idx, { dose: e.target.value })}
+                    className="flex-[1_1_6rem]"
                   />
-                  <input
-                    type="text"
-                    value={row.frequency}
-                    onChange={(e) =>
-                      setFormMeds((prev) =>
-                        prev.map((m, i) => (i === idx ? { ...m, frequency: e.target.value } : m)),
-                      )
-                    }
-                    placeholder="1-0-1 / OD"
+                  <Field
+                    label="Frequency (1-0-1, OD)"
                     aria-label={`Medication ${idx + 1} frequency`}
-                    className="md:col-span-2 h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm font-mono"
+                    value={row.frequency}
+                    onChange={(e) => setMed(idx, { frequency: e.target.value })}
+                    className="flex-[1_1_8rem]"
                   />
-                  <div className="md:col-span-2 flex items-center gap-1">
-                    <input
-                      type="number"
-                      min={1}
-                      max={365}
-                      value={row.duration_value}
-                      onChange={(e) =>
-                        setFormMeds((prev) =>
-                          prev.map((m, i) =>
-                            i === idx ? { ...m, duration_value: e.target.value } : m,
-                          ),
-                        )
-                      }
-                      placeholder="Days"
-                      aria-label={`Medication ${idx + 1} duration`}
-                      className="w-full h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm tabular-nums"
-                    />
-                    {formMeds.length > 1 && (
-                      <button
-                        type="button"
-                        aria-label={`Remove medication ${idx + 1}`}
-                        onClick={() => setFormMeds((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1 text-light-outline hover:text-safety-red shrink-0"
-                      >
-                        <X className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={row.instructions}
-                    onChange={(e) =>
-                      setFormMeds((prev) =>
-                        prev.map((m, i) =>
-                          i === idx ? { ...m, instructions: e.target.value } : m,
-                        ),
-                      )
-                    }
-                    placeholder="Instructions (e.g. After food)"
+                  <Field
+                    label={`Duration (${row.duration_unit})`}
+                    aria-label={`Medication ${idx + 1} duration`}
+                    value={row.duration_value}
+                    onChange={(e) => setMed(idx, { duration_value: e.target.value })}
+                    type="number"
+                    min={1}
+                    max={365}
+                    className="flex-[1_1_6rem]"
+                  />
+                  <Field
+                    label="Instructions (After food)"
                     aria-label={`Medication ${idx + 1} instructions`}
-                    className="md:col-span-12 h-9 px-2 rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    value={row.instructions}
+                    onChange={(e) => setMed(idx, { instructions: e.target.value })}
+                    className="flex-[3_1_14rem]"
                   />
+                  {formMeds.length > 1 && (
+                    <WordAction
+                      aria-label={`Remove medication ${idx + 1}`}
+                      onClick={() => setFormMeds((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      Remove
+                    </WordAction>
+                  )}
                 </div>
               ))}
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-              <label className="flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Follow-up (days)
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={formFollowUpDays}
-                  onChange={(e) => setFormFollowUpDays(e.target.value)}
-                  placeholder="Optional"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm tabular-nums"
-                />
-              </label>
-              <label className="md:col-span-2 flex flex-col gap-1">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  Follow-up Condition
-                </span>
-                <input
-                  type="text"
-                  maxLength={160}
-                  value={formFollowUpCondition}
-                  onChange={(e) => setFormFollowUpCondition(e.target.value)}
-                  placeholder="e.g. If fever persists"
-                  className="h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm"
-                />
-              </label>
-            </div>
-
-            <div className="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
-              <button
-                type="button"
-                onClick={() => setEditorOpen(false)}
-                className="min-h-[40px] px-gutter-md rounded border border-light-outline-variant font-label text-label-sm text-light-on-surface-variant hover:bg-light-surface-container"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-[40px] px-gutter-lg rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover disabled:opacity-50"
-              >
-                {saving ? 'Saving…' : editingId ? 'Save Changes' : 'Create Protocol'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* Add Medicine Modal */}
-      {drugModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="drug-modal-title"
-          className="fixed inset-0 z-50 bg-obsidian/40 flex items-center justify-center p-gutter-lg"
-        >
-          <div className="w-full max-w-lg max-h-[85vh] overflow-hidden bg-light-surface border border-light-outline-variant rounded-xl flex flex-col">
-            <div className="p-gutter-lg border-b border-light-outline-variant flex items-center justify-between">
-              <h2
-                id="drug-modal-title"
-                className="font-headline text-headline-md text-light-on-surface"
-              >
-                Add to My Top Medicines
-              </h2>
-              <button
-                type="button"
-                aria-label="Close drug picker"
-                onClick={() => setDrugModalOpen(false)}
-                className="p-1 rounded hover:bg-light-surface-container text-light-on-surface-variant"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="p-gutter-lg border-b border-light-outline-variant">
-              <input
-                type="search"
-                value={drugQuery}
-                onChange={(e) => setDrugQuery(e.target.value)}
-                placeholder="Search brand or generic salt…"
-                aria-label="Search drug master"
-                className="w-full h-10 px-3 rounded border border-light-outline-variant bg-light-surface text-body-sm focus:outline-none focus:border-light-primary"
-              />
-            </div>
-            <div className="overflow-y-auto divide-y divide-light-outline-variant max-h-80">
-              {searchingDrugs ? (
-                <p className="p-gutter-lg text-body-sm text-light-on-surface-variant">Searching…</p>
-              ) : drugResults.length === 0 ? (
-                <p className="p-gutter-lg text-body-sm text-light-on-surface-variant">
-                  No matching medicines found.
-                </p>
-              ) : (
-                drugResults.map((drug) => {
-                  const alreadyAdded = formularyDrugIds.has(drug.id);
-                  return (
-                    <div
-                      key={drug.id}
-                      className="p-gutter-md px-gutter-lg flex items-center justify-between gap-gutter-md"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-label text-label-lg text-light-on-surface truncate">
-                          {drug.brand_name}
-                        </div>
-                        <div className="font-body text-body-sm text-light-on-surface-variant truncate">
-                          {drug.generic_salt}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={alreadyAdded || busyId === drug.id}
-                        onClick={() => void handleAddDrug(drug.id)}
-                        className={
-                          alreadyAdded
-                            ? 'shrink-0 px-gutter-md py-1.5 rounded bg-light-surface-container text-light-on-surface-variant font-label text-label-sm'
-                            : 'shrink-0 px-gutter-md py-1.5 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover disabled:opacity-50'
-                        }
-                      >
-                        {alreadyAdded ? 'Added' : 'Add'}
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
           </div>
+
+          <div className="flex flex-wrap gap-4">
+            <Field
+              label="Follow-up (days)"
+              type="number"
+              min={1}
+              max={365}
+              value={formFollowUpDays}
+              onChange={(e) => setFormFollowUpDays(e.target.value)}
+              className="flex-[1_1_8rem]"
+            />
+            <Field
+              label="Follow-up condition"
+              maxLength={160}
+              value={formFollowUpCondition}
+              onChange={(e) => setFormFollowUpCondition(e.target.value)}
+              className="flex-[2_1_14rem]"
+            />
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={drugModalOpen}
+        title="Add to My Top Medicines"
+        onClose={() => setDrugModalOpen(false)}
+        actions={<WordAction onClick={() => setDrugModalOpen(false)}>Close</WordAction>}
+      >
+        <Field
+          type="search"
+          label="Search brand or generic salt"
+          value={drugQuery}
+          onChange={(e) => setDrugQuery(e.target.value)}
+        />
+        <div className="mt-2 max-h-80 overflow-y-auto">
+          {searchingDrugs ? (
+            <SkeletonRows rows={3} label="Searching" />
+          ) : drugResults.length === 0 ? (
+            <p className="py-3 text-soma-muted">No matching medicines found.</p>
+          ) : (
+            <ul>
+              {drugResults.map((drug) => {
+                const alreadyAdded = formularyDrugIds.has(drug.id);
+                return (
+                  <li
+                    key={drug.id}
+                    className="flex items-center justify-between gap-4 border-b border-soma-row py-2"
+                  >
+                    <div className="min-w-0">
+                      <strong className="block font-semibold">{drug.brand_name}</strong>
+                      <span className="block text-soma-sm text-soma-muted">
+                        {drug.generic_salt}
+                      </span>
+                    </div>
+                    <WordAction
+                      disabled={alreadyAdded || busyId === drug.id}
+                      aria-label={`${alreadyAdded ? 'Added' : 'Add'} ${drug.brand_name}`}
+                      onClick={() => void handleAddDrug(drug.id)}
+                    >
+                      {alreadyAdded ? 'Added' : 'Add'}
+                    </WordAction>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
-      )}
+      </Dialog>
     </div>
   );
 }
