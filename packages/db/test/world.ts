@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { encryptPatientDbUrl, importClinicDbKeys, type ClinicDbKeys } from '../src/crypto';
@@ -247,7 +248,7 @@ export async function makeClinic(
           VALUES (${c.patientId}, ${c.clinicId}, ${`+9190000${String(90000 + n).slice(-5)}`},
                   ${`Test Patient ${tag}`}, 30, 'other')`;
   await p`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-          VALUES (${c.clinicId}, ${c.patientId}, 'ambient_recording', true, '2026-12-v1', 'en', ${c.ownerId})`;
+          VALUES (${c.clinicId}, ${c.patientId}, 'ambient_recording', true, ${CONSENT_NOTICE_VERSION}, 'en', ${c.ownerId})`;
   await p`INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status)
           VALUES (${c.encounterId}, ${c.clinicId}, ${c.patientId}, ${c.doctorId}, 1, 'in_consult')`;
   await p`INSERT INTO prescriptions (id, clinic_id, encounter_id, version, status, structured_rx)

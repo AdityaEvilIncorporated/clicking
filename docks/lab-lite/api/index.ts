@@ -144,17 +144,15 @@ async function lockOrder(tx: Tx, clinicId: string, id: string): Promise<LockedOr
   return row;
 }
 
-/** The latest decision wins; no decision means no. */
+/** No decision means no, and so does an agreement to an older notice (patient migration 0027). */
 async function whatsappConsent(
   tx: Tx,
   clinicId: string,
   patientId: string,
 ): Promise<{ granted: boolean; language: 'en' | 'hi' }> {
   const [row] = await tx.execute<{ granted: boolean; language: 'en' | 'hi' }>(sql`
-    SELECT granted, language FROM consents
-     WHERE clinic_id = ${clinicId}::uuid AND patient_id = ${patientId}::uuid
-       AND purpose = 'whatsapp_rx'
-     ORDER BY recorded_at DESC, id DESC LIMIT 1`);
+    SELECT agreed AS granted, language
+      FROM app.latest_consent(${clinicId}::uuid, ${patientId}::uuid, 'whatsapp_rx')`);
   return row ?? { granted: false, language: 'en' };
 }
 

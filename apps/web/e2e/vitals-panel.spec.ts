@@ -189,7 +189,6 @@ async function mockApi(
           settings: {
             default_fee_inr: 500,
             token_prefix: 'A',
-            consent_notice_version: '2026-12-v1',
             require_ambient_consent: true,
           },
           doctors: [{ id: CLINIC, name: 'Dr. Test' }],

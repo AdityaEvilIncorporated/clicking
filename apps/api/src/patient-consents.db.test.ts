@@ -164,6 +164,24 @@ describe("consent on a patient's record", () => {
     expect((await consentsOf(a)).rows).toHaveLength(2);
   });
 
+  it('lets the consultation page offer recording only after a yes to the notice in use (T-138)', async () => {
+    const offered = async () => {
+      const res = await appFor(a).request(`/api/consult/${a.encounterId}`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { workspace: { ambient_consent_granted: boolean } };
+      return body.workspace.ambient_consent_granted;
+    };
+    expect(await offered()).toBe(true);
+    await s.patient`
+      INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by, recorded_at)
+      VALUES (${a.clinicId}, ${a.patientId}, 'ambient_recording', true, '2026-12-v1', 'en', ${a.ownerId}, clock_timestamp())`;
+    expect(await offered()).toBe(false);
+    expect((await answer(a, { granted: true })).status).toBe(201);
+    expect(await offered()).toBe(true);
+    expect((await answer(a, { granted: false })).status).toBe(201);
+    expect(await offered()).toBe(false);
+  });
+
   it('keeps clinics apart, also when their patients share a phone number', async () => {
     await s.patient`
       UPDATE patients SET phone = (SELECT phone FROM patients WHERE id = ${a.patientId})

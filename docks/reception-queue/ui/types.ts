@@ -72,7 +72,6 @@ export interface ReceptionStateDto {
   settings: {
     default_fee_inr: number;
     token_prefix: string;
-    consent_notice_version: string;
     require_ambient_consent: boolean;
   };
   doctors: DoctorOptionDto[];

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { expect, test, type Page } from '@playwright/test';
 
 const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
@@ -11,7 +12,7 @@ const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
 /** An answer on file, as the front desk search returns it. */
 const agreed = {
   granted: true,
-  notice_version: '2026-12-v1',
+  notice_version: CONSENT_NOTICE_VERSION,
   language: 'en',
   recorded_at: '2026-12-10T05:00:00+00:00',
 };
@@ -103,7 +104,6 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
             settings: {
               default_fee_inr: 500,
               token_prefix: 'A',
-              consent_notice_version: '2026-12-v1',
               require_ambient_consent: true,
             },
             doctors: [{ id: doctorId, name: 'Dr. Sharma' }],
@@ -274,7 +274,6 @@ const stateWith = (waiting: unknown[]) => ({
   settings: {
     default_fee_inr: 500,
     token_prefix: 'A',
-    consent_notice_version: '2026-12-v1',
     require_ambient_consent: true,
   },
   doctors: [],
@@ -436,7 +435,7 @@ test.describe('Front desk check-in form', () => {
     await pick(page);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Test Sunita Rao');
     await expect(page.getByLabel('Allergies')).toHaveValue('Penicillin');
-    const recording = page.getByRole('group', { name: /Voice scribe consent/ });
+    const recording = page.getByRole('group', { name: 'Record the visit?' });
     await recording.getByRole('radio', { name: 'Says no' }).click();
     await page.getByLabel('Phone or name').fill('9000000032');
     for (const label of ['Name', 'Age, sex', 'Allergies']) {
@@ -460,11 +459,11 @@ test.describe('Front desk check-in form', () => {
     await pick(page);
     await page.getByRole('radio', { name: 'हिन्दी' }).click();
     await expect(page.getByText('को सहमति दी')).toBeVisible();
-    const recording = page.getByRole('group', { name: /आवाज़ रिकॉर्डिंग सहमति/ });
+    const recording = page.getByRole('group', { name: 'रिकॉर्डिंग?' });
     await recording.getByRole('radio', { name: 'सहमत हैं' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(recording.getByRole('radio', { name: 'मना करते हैं' })).toBeChecked();
-    const whatsapp = page.getByRole('group', { name: /WhatsApp पर भेजें/ });
+    const whatsapp = page.getByRole('group', { name: 'WhatsApp?' });
     await whatsapp.getByRole('radio', { name: 'सहमत हैं' }).click();
     await page.getByRole('button', { name: 'चुनाव हटाएँ' }).last().click();
     await expect(whatsapp.getByRole('radio', { checked: true })).toHaveCount(0);
@@ -491,7 +490,7 @@ test.describe('Front desk check-in form', () => {
     await expect(
       page.getByText('Agreed to an older notice on 10 Dec 2026. Ask again.'),
     ).toBeVisible();
-    await expect(page.getByText(/recording stays disabled/)).toBeVisible();
+    await expect(page.getByText(/the consultation is not recorded/)).toBeVisible();
     if (process.env.SHOTS)
       await page.screenshot({ fullPage: true, path: `${process.env.SHOTS}/checkin-desk.png` });
   });

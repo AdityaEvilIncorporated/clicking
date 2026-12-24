@@ -9,6 +9,7 @@ import {
   PATIENT_SWEEPER_URL,
   type World,
 } from '@clinic-os/db/testing';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import type { AuthenticatedContext } from '@clinic-os/station/auth';
 import type { FetchLike } from '@clinic-os/station/integrations';
 import { runWhatsAppJob } from '@clinic-os/station/messaging';
@@ -76,7 +77,7 @@ beforeAll(async () => {
                   VALUES ('whatsapp', 'meta_cloud', '{"phoneNumberId":"12345"}'::jsonb, ${secret})`;
   await s.control`INSERT INTO clinic_whatsapp (clinic_id, enabled) VALUES (${w.a.clinicId}, true)`;
   await owner`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-              VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', true, 'v1', 'en', ${w.a.ownerId})`;
+              VALUES (${w.a.clinicId}, ${w.a.patientId}, 'whatsapp_rx', true, ${CONSENT_NOTICE_VERSION}, 'en', ${w.a.ownerId})`;
   await runJob();
 });
 beforeEach(async () => {

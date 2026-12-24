@@ -57,7 +57,7 @@ describe('reception-queue DB API end-to-end', () => {
           ambient_recording: false,
           whatsapp_rx: true,
           language: 'en',
-          notice_version: '2026-12-v1',
+          notice_version: CONSENT_NOTICE_VERSION,
         },
       }),
     });
@@ -89,7 +89,7 @@ describe('reception-queue DB API end-to-end', () => {
           ambient_recording: true,
           whatsapp_rx: true,
           language: 'hi',
-          notice_version: '2026-12-v1',
+          notice_version: CONSENT_NOTICE_VERSION,
         },
       }),
     });
@@ -236,7 +236,11 @@ describe('reception-queue DB API end-to-end', () => {
       };
       return {
         arrive: (who: object, consent: object) =>
-          post<{ patient_id: string }>('check-in', { ...who, consent }, 201),
+          post<{ patient_id: string }>(
+            'check-in',
+            { ...who, consent: { notice_version: CONSENT_NOTICE_VERSION, ...consent } },
+            201,
+          ),
         find: async (id: string) =>
           (
             await post<{ patients: { id: string; consents: Answers }[] }>(
@@ -316,6 +320,26 @@ describe('reception-queue DB API end-to-end', () => {
         granted: true,
         notice_version: '2025-01-v1',
       });
+    });
+
+    it('saves a yes from a page that did not say which notice it showed, but does not count it', async () => {
+      const a = api(w.a);
+      const { patient_id } = await a.arrive(newcomer('Test Consent Three'), {
+        ambient_recording: true,
+        notice_version: undefined,
+      });
+      expect(await a.mayRecord(patient_id)).toBe(false);
+      expect((await a.find(patient_id))?.ambient_recording).toMatchObject({
+        granted: true,
+        notice_version: 'not reported',
+      });
+    });
+
+    it('never names a notice version to the screen, which knows which words it shows', async () => {
+      const res = await appFor(w.a.clinicId, w.a.ownerId).request('/api/d/reception-queue/state');
+      const { settings } = (await res.json()) as { settings: Record<string, unknown> };
+      expect(settings).toHaveProperty('token_prefix');
+      expect(settings).not.toHaveProperty('consent_notice_version');
     });
 
     it('keeps two clinics apart when a patient of each has the same phone', async () => {

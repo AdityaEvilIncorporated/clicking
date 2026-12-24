@@ -7,8 +7,12 @@ import {
   refreshMirror,
   type World,
 } from '@clinic-os/db/testing';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
+import { createStaticEntitlements } from '@clinic-os/dock-sdk';
+import { createDockRouter, type DockVariables } from '@clinic-os/dock-sdk/server';
+import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ingestRxApprovedEvent } from '../api';
+import { api as dockApi, ingestRxApprovedEvent } from '../api';
 
 /*
  * Cross-clinic isolation and rx.approved idempotency for dk_followup_reminders_items (AGENTS A1.2).
@@ -73,7 +77,7 @@ beforeAll(async () => {
 
   await owner`
     INSERT INTO public.consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-    VALUES (${w.a.clinicId}, ${patientA}, 'whatsapp_rx', true, 'v1', 'hi', ${w.a.ownerId})`;
+    VALUES (${w.a.clinicId}, ${patientA}, 'whatsapp_rx', true, ${CONSENT_NOTICE_VERSION}, 'hi', ${w.a.ownerId})`;
 
   await owner.unsafe(
     `INSERT INTO public.${TABLE} (clinic_id, patient_id, due_date, language, status, channel, consent_granted)
@@ -247,6 +251,50 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
       'dismissed',
       'pending',
     ]);
+  });
+
+  it('does not count an agreement to an older notice, in the list or in new reminders (T-138)', async () => {
+    const dock = new Hono<{ Variables: DockVariables }>();
+    dock.use('*', async (c, next) => {
+      c.set('clinic', asA());
+      c.set('role', 'owner');
+      c.set('db', s.orm('patientApp') as unknown as NonNullable<DockVariables['db']>);
+      await next();
+    });
+    dock.route('/', createDockRouter(dockApi, createStaticEntitlements({ enabled: [DOCK] })));
+    const shown = async () => {
+      const res = await dock.request(`/queue?filter=all&patient_id=${patientA}`);
+      const { items } = (await res.json()) as { items: { consent_granted: boolean }[] };
+      expect(items.length).toBeGreaterThan(0);
+      return [...new Set(items.map((i) => i.consent_granted))];
+    };
+    const say = (version: string) => owner`
+      INSERT INTO public.consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by, recorded_at)
+      VALUES (${w.a.clinicId}, ${patientA}, 'whatsapp_rx', true, ${version}, 'hi', ${w.a.ownerId}, clock_timestamp())`;
+    expect(await shown()).toEqual([true]);
+    await say('2026-12-v1');
+    // Also where the reminder was made while the agreement still counted.
+    expect(await shown()).toEqual([false]);
+
+    const [visit] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status)
+      VALUES (${w.a.clinicId}, ${patientA}, ${w.a.ownerId}, 3, 'completed')
+      RETURNING id`;
+    await owner`
+      INSERT INTO public.prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
+      VALUES (${w.a.clinicId}, ${visit?.id ?? ''}, 1, 'approved',
+              '{"medications": [], "follow_up": {"after_days": 9}}'::jsonb, now(), ${w.a.ownerId})`;
+    await asRole(
+      app,
+      asA(),
+      (q) => q`SELECT public.dk_followup_reminders_ingest(${w.a.clinicId}::uuid)`,
+    );
+    const [made] = await owner`
+      SELECT consent_granted, language FROM public.dk_followup_reminders_items
+       WHERE encounter_id = ${visit?.id ?? ''}`;
+    expect(made).toEqual({ consent_granted: false, language: 'hi' });
+    await say(CONSENT_NOTICE_VERSION);
+    expect(await shown()).toEqual([true]);
   });
 
   it('closes again when the dock is switched off', async () => {
