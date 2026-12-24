@@ -20,9 +20,9 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 
 ## Order from 2026-12-24 (owner: large work first, then small)
 1. **Now, before anything new:** the ten faults of the two-account test: T-129 (separate accounts, real doctors to choose), T-134 (vitals, PDF, patient link), T-135 (one menu, clean front desk). Then T-131 ("500mg"), T-124, T-064 with T-084 (backups before any real data), T-122's last part (the scribe in one step). T-057, T-113, T-123, T-127, T-128, T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
-2. **Next large:** T-126 (invitation email, in T-129's thread), T-121, T-132 and T-133 (autopay and WhatsApp one click away, owner's wish), T-125, T-059. The server is live with made-up data.
-3. **Then:** T-087 with T-066, T-054, T-095 (after the lawyer), T-085.
-4. **Small, last:** T-124, T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
+2. **The scribe, for the first launch (D-052):** T-122's last part, T-125, T-138, T-136, T-095. Beside it, what the first two clinics need: T-126, T-116, T-121, T-059, then T-077.
+3. **Then:** T-133, T-087 with T-066, T-054, T-085, T-130.
+4. **Small, last:** T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 
 At most four build threads at once.
 
@@ -101,7 +101,9 @@ At most four build threads at once.
 | T-088 | Opus 5.6 | Prescription records: the approving doctor's own registration, PIN safety, override reasons | T-080, T-082 |
 | T-114 | Opus 5.6 | Registration details for each owner (before any clinic with two owners) | T-088, T-111 |
 | T-089, T-090 | Sonnet 5.6 | Alerts, support instructions for AI agents | T-087 |
-| T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033); first check whether the chosen model answers in Mumbai at all. Before the notice changes, apply its version rule in the four places STATUS names | T-065, T-067, T-070, T-093 |
+| T-138 | Opus 5.6 | The consent notice names Google, and an old agreement counts nowhere | T-093, T-134 |
+| T-136 | Opus 5.6 | No readable trace of a deleted recording | T-064, T-122 |
+| T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033, D-052) | T-125, T-138 |
 
 ## Step 3: polish and launch
 T-091 shared error codes on every screen, and patient search text out of the last addresses (Sonnet 5.6, runs alone), T-092 support desk (Sonnet 5.6), T-098 smooth under heavy use (Sonnet 5.6 measures, server fixes go to Opus 5.6), T-077 launch rehearsal (Opus 5.6), T-078 release v2.0.0 (HQ). The owner then deploys production (D-020).
