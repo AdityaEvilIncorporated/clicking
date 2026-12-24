@@ -98,7 +98,39 @@ const WORKSPACE = {
   missing: [],
   ambient_consent_granted: false,
   scribe_mode: 'dictation_or_manual',
-  history: [],
+  history: [
+    {
+      id: '00000000-0000-4000-8000-0000000000f1',
+      encounter_id: '00000000-0000-4000-8000-0000000000f2',
+      version: 1,
+      approved_at: '2026-12-01T09:00:00.000Z',
+      structured_rx: {
+        chief_complaints: [],
+        diagnosis: [],
+        medications: [
+          {
+            brand: 'Augmentin 625',
+            generic_salt: 'amoxicillin + clavulanic acid',
+            dose: '1 tablet',
+            frequency: 'BD',
+            duration: { value: 5, unit: 'days' },
+            route: 'oral',
+            instructions: null,
+            source_quote: null,
+            confidence: null,
+          },
+        ],
+        investigations: [],
+        advice: [],
+        prior_meds_mentioned_not_prescribed: [],
+        follow_up: null,
+        audio_quality: null,
+      },
+      safety_overrides: [
+        { code: 'ALLERGY', indexes: [0], subject: 'penicillin', reason: 'Tolerated last year' },
+      ],
+    },
+  ],
 };
 
 test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN gate & unlocked card', async ({
@@ -151,6 +183,12 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
           edit_diff: null,
           approved_at: '2026-12-20T09:35:00.000Z',
           approved_by: 'doc-1',
+          approver: {
+            name: 'Dr. Saved Approver',
+            qualifications: ['MBBS'],
+            council: 'Test Medical Council',
+            registration_number: 'TEST-77001',
+          },
         },
         safety_alerts: [],
         handoff: { encounter_id: ENCOUNTER_ID, prescription_id: RX_ID, version: 1 },
@@ -189,6 +227,15 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/consult/${ENCOUNTER_ID}`);
   await expect(page.getByRole('heading', { name: 'Test Ramesh Verma · 48M' })).toBeVisible();
+
+  // The history shows why a past safety warning was overridden (T-088).
+  await page.getByRole('tab', { name: /History/ }).click();
+  await expect(
+    page.getByText(
+      'Allergy warning (penicillin) overridden for Augmentin 625: Tolerated last year',
+    ),
+  ).toBeVisible();
+  await page.getByRole('tab', { name: 'Preview' }).click();
 
   await page.getByRole('button', { name: 'Approve, Print & Send' }).click();
   await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();

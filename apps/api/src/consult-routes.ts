@@ -3,7 +3,7 @@
 // clinic isolation. All clinical safety checks (allergy, max daily dose, duplicate salt, schedule,
 // paediatric weight) are 100% deterministic via @clinic-os/safety + curated DB tables (AGENTS A1.3).
 // Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
-import { withClinic, type Tx } from '@clinic-os/db/client';
+import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
 import { loadSafetyRules, matchDrug, recordFormularyUse, toSafetyMed } from '@clinic-os/db/drugs';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
@@ -32,13 +32,16 @@ import {
   DoctorProfileSchema,
   missingForApproval,
   RxApprovedPayloadSchema,
+  RxApproverSchema,
   RxDraftSchema,
   type Allergy,
   type ApprovableRx,
   type DoctorProfile,
   type EditDiff,
   type MissingRxField,
+  type RxApprover,
   type RxDraft,
+  type RxSafetyOverride,
   type Sex,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
@@ -359,6 +362,118 @@ export function findUnconfirmedUngrounded(
   return pending;
 }
 
+/** The invite form stores this when the owner leaves the registration number empty. */
+const PLACEHOLDER_REGISTRATION = 'PENDING-REG';
+
+export type ApproverResult =
+  { ok: true; approver: RxApprover } | { ok: false; code: string; error: string };
+
+export interface ApproverMember {
+  name: string | null;
+  role: string | null;
+  profile: unknown;
+}
+
+/** Reads a (possibly removed) member's name, role and doctor details from the control plane. */
+export async function readApproverMember(
+  controlDb: Db,
+  ctx: { userId: string; clinicId: string },
+  approverId: string,
+): Promise<ApproverMember> {
+  const row = await withClinic(controlDb, ctx, async (tx) => {
+    const [r] = await tx
+      .select({
+        name: users.full_name,
+        role: clinicMemberships.role,
+        profile: clinicMemberships.doctor_profile,
+      })
+      .from(clinicMemberships)
+      .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+      .where(
+        and(
+          eq(clinicMemberships.clinic_id, ctx.clinicId),
+          eq(clinicMemberships.user_id, approverId),
+        ),
+      )
+      .limit(1);
+    return r;
+  });
+  return row ?? { name: null, role: null, profile: null };
+}
+
+/**
+ * The clinic has ONE "owner doctor" profile, with no name on it, but may have several owners. It
+ * counts as this owner's only when nobody else ever saved it, which the append-only audit log shows.
+ */
+async function ownerProfileOf(
+  tx: Tx,
+  clinicId: string,
+  ownerId: string,
+): Promise<{ profile: unknown; shared: boolean }> {
+  const [settings] = await tx
+    .select({ profile: clinicSettings.owner_doctor_profile })
+    .from(clinicSettings)
+    .where(eq(clinicSettings.clinic_id, clinicId))
+    .limit(1);
+  if (!settings?.profile) return { profile: null, shared: false };
+  const savers = await tx
+    .selectDistinct({ id: auditLogs.actor_user_id })
+    .from(auditLogs)
+    .where(
+      and(
+        eq(auditLogs.clinic_id, clinicId),
+        sql`(${auditLogs.action} = 'clinic.created' OR (
+              ${auditLogs.action} = 'clinic.settings_updated'
+              AND 'doctor_profile' = ANY (string_to_array(${auditLogs.metadata} ->> 'sections', ','))))`,
+      ),
+    );
+  const onlyThisOwner = savers.length > 0 && savers.every((s) => s.id === ownerId);
+  return onlyThisOwner
+    ? { profile: settings.profile, shared: false }
+    : { profile: null, shared: true };
+}
+
+/**
+ * The details to print next to a prescription this person approves (or approved). Never falls back
+ * to another person's registration: anything missing or unclear is a refusal.
+ */
+export async function resolveApprover(
+  tx: Tx,
+  clinicId: string,
+  approverId: string,
+  member: ApproverMember,
+): Promise<ApproverResult> {
+  let profile = member.profile;
+  if (member.role === 'owner') {
+    const own = await ownerProfileOf(tx, clinicId, approverId);
+    if (own.shared) {
+      return {
+        ok: false,
+        code: 'APPROVER_DETAILS_UNCLEAR',
+        error:
+          'It is not clear which owner the registration number in Settings belongs to. Ask another owner to set the prescribing owner’s role to Doctor, with their own registration details.',
+      };
+    }
+    profile = own.profile;
+  }
+  const parsed = DoctorProfileSchema.safeParse(profile);
+  const approver = RxApproverSchema.safeParse({
+    name: member.name?.trim(),
+    qualifications: parsed.data?.qualifications,
+    council: parsed.data?.council,
+    registration_number: parsed.data?.registration_number,
+  });
+  if (!approver.success || approver.data.registration_number === PLACEHOLDER_REGISTRATION) {
+    return {
+      ok: false,
+      code: 'APPROVER_DETAILS_MISSING',
+      error:
+        'The prescribing doctor has no name, council or registration number saved. The clinic owner can add them in Settings.',
+    };
+  }
+  return { ok: true, approver: approver.data };
+}
+
 const DEFAULT_LETTERHEAD: LetterheadSettings = {
   mode: 'blank',
   paper_size: 'A4',
@@ -507,28 +622,13 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .where(eq(clinics.id, ctx.clinicId))
           .limit(1);
 
-        const [memberRow] = await tx
-          .select({
-            full_name: users.full_name,
-            role: clinicMemberships.role,
-            doctor_profile: clinicMemberships.doctor_profile,
-          })
-          .from(clinicMemberships)
-          .innerJoin(users, eq(clinicMemberships.user_id, users.id))
-          .where(
-            and(
-              eq(clinicMemberships.clinic_id, ctx.clinicId),
-              eq(clinicMemberships.user_id, ctx.userId),
-            ),
-          )
-          .limit(1);
-
         const scribeMode = await getScribeMode(tx, ctx.clinicId).catch(() => ({
           mode: 'dictation_or_manual' as const,
         }));
 
-        return { clinicRow, memberRow, scribeMode };
+        return { clinicRow, scribeMode };
       });
+      const viewer = await readApproverMember(dbs.control.db, ctx, ctx.userId);
 
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         let encounterId = rawEncounterId;
@@ -605,6 +705,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: prescriptions.version,
             structured_rx: prescriptions.structured_rx,
             approved_at: prescriptions.approved_at,
+            safety_overrides: prescriptions.safety_overrides,
           })
           .from(prescriptions)
           .innerJoin(encounters, eq(prescriptions.encounter_id, encounters.id))
@@ -637,8 +738,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           ctx.userId,
         );
 
-        const ownerProfileParsed = DoctorProfileSchema.safeParse(
-          controlInfo.memberRow?.doctor_profile ?? settingsRow?.owner_doctor_profile ?? null,
+        // The viewer's own details only: never the owner's registration under someone else's name.
+        const viewerProfileParsed = DoctorProfileSchema.safeParse(
+          viewer.role === 'owner'
+            ? (await ownerProfileOf(tx, ctx.clinicId, ctx.userId)).profile
+            : viewer.profile,
         );
 
         return {
@@ -665,9 +769,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             city: controlInfo.clinicRow?.city ?? null,
             state: controlInfo.clinicRow?.state ?? null,
             letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
-            doctor_name: controlInfo.memberRow?.full_name ?? 'Doctor',
-            doctor_profile: (ownerProfileParsed.success
-              ? ownerProfileParsed.data
+            doctor_name: viewer.name ?? 'Doctor',
+            doctor_profile: (viewerProfileParsed.success
+              ? viewerProfileParsed.data
               : null) as DoctorProfile | null,
           },
           prescription: latestRx
@@ -699,6 +803,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: h.version,
             structured_rx: h.structured_rx as RxDraft,
             approved_at: h.approved_at ?? null,
+            safety_overrides: h.safety_overrides ?? [],
           })),
         };
       });
@@ -973,6 +1078,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       }
       const signedRx = approvableParsed.data;
       const dbs = needDbs(c);
+      const member = await readApproverMember(dbs.control.db, ctx, ctx.userId);
 
       const outcome = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const [enc] = await tx
@@ -1035,8 +1141,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           },
           ctx.userId,
         );
-        const missingOverrides = safety.alerts
-          .filter((a) => a.severity === 'block')
+        const blockAlerts = safety.alerts.filter((a) => a.severity === 'block');
+        const missingOverrides = blockAlerts
           .map((a) => safetyAlertKey(a))
           .filter((k) => !body.overrides[k] || body.overrides[k].trim().length < 3);
 
@@ -1048,8 +1154,17 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           };
         }
 
+        // 4. The approving doctor's details are saved with the prescription (T-088).
+        const resolved = await resolveApprover(tx, ctx.clinicId, ctx.userId, member);
+        if (!resolved.ok) return { kind: 'no_approver' as const, refusal: resolved };
+
         const editDiff = computeRxEditDiff(baselineAiRx, signedRx);
-        const overrideCount = Object.keys(body.overrides).length;
+        const safetyOverrides = blockAlerts.map<RxSafetyOverride>((a) => ({
+          code: a.code,
+          indexes: a.indexes,
+          subject: a.allergen ?? a.salt ?? null,
+          reason: body.overrides[safetyAlertKey(a)] ?? '',
+        }));
         const approvedAt = new Date().toISOString();
 
         let approvedRow: typeof latest;
@@ -1063,6 +1178,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               edit_diff: editDiff,
               approved_at: approvedAt,
               approved_by: ctx.userId,
+              approver: resolved.approver,
+              safety_overrides: safetyOverrides,
             })
             .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
             .returning();
@@ -1081,6 +1198,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               edit_diff: editDiff,
               approved_at: approvedAt,
               approved_by: ctx.userId,
+              approver: resolved.approver,
+              safety_overrides: safetyOverrides,
             })
             .returning();
           approvedRow = inserted;
@@ -1134,7 +1253,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             encounter_id: encounterId,
             version: approvedRow.version,
             med_count: signedRx.medications.length,
-            override_count: overrideCount,
+            override_count: safetyOverrides.length,
             had_ai_draft: baselineAiRx !== null,
           },
         });
@@ -1149,6 +1268,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (outcome.kind === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      if (outcome.kind === 'no_approver') {
+        return fail(c, 409, outcome.refusal.code, outcome.refusal.error);
+      }
       if (outcome.kind === 'ungrounded') {
         return fail(
           c,
@@ -1195,6 +1317,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           edit_diff: outcome.editDiff,
           approved_at: outcome.prescription.approved_at ?? null,
           approved_by: outcome.prescription.approved_by,
+          approver: outcome.prescription.approver,
         },
         safety_alerts: outcome.alerts,
         handoff: {
