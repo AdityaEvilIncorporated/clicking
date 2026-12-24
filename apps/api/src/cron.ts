@@ -12,6 +12,7 @@ import {
   createPostgresAudioSweeper,
   type ObjectStorage,
 } from '@clinic-os/station/storage';
+import { runAutopayJob } from './autopay-job';
 import { withRequestDb, type WaitUntil } from './db';
 import type { Env } from './env';
 
@@ -75,6 +76,7 @@ export async function runScheduled(env: Env, ctx: WaitUntil | undefined, deps: S
   }
   const now = deps.now ?? Date.now;
   ctx?.waitUntil(runWhatsAppJob(env, now()));
+  ctx?.waitUntil(runAutopayJob(env, now())); // Clinics paying AnAtom, once an hour (T-113).
 
   try {
     const result = url

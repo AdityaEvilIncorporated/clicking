@@ -23,6 +23,7 @@ import {
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
+import { autopayConnection } from './autopay';
 import {
   failIntegration,
   handleIntegrationError,
@@ -140,6 +141,12 @@ export function registerIntegrationsRoutes(
       } catch {
         resolvedEntries.email = { provider_id: 'unconfigured', source: 'default' };
       }
+
+      const { state, provider } = await autopayConnection(c, control, env);
+      resolvedEntries.payments = {
+        provider_id: provider?.id ?? (state === 'live_off' ? 'cashfree' : 'unconfigured'),
+        source: state === 'none' ? 'default' : 'config',
+      };
 
       return c.json({
         ok: true,

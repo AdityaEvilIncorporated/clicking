@@ -4,6 +4,11 @@ import {
   deriveIntegrationsKey,
   type IntegrationCryptoKey,
 } from '@clinic-os/db/crypto';
+import {
+  createCashfreeAutopayProvider,
+  createFakeAutopayProvider,
+  type AutopayProvider,
+} from '../autopay';
 import { createScribeProvider } from '../ai/factory';
 import type { AiEnv } from '../ai/mode';
 import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
@@ -580,6 +585,50 @@ export class IntegrationRegistry {
       : null;
   }
 
+  /**
+   * The payment company for autopay (T-113). No connection saved = an error, never a stand-in.
+   * `liveVersion` is the version of the saved connection for which a Super Admin turned on real
+   * money (control 0018). Live keys without it are refused, and so are other keys saved later.
+   */
+  async resolveAutopayProvider(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    options: { liveVersion: number | null; fetch?: FetchLike },
+  ): Promise<{ provider: AutopayProvider; meta: ResolvedProviderMeta }> {
+    const dataMode = snapshot.data_mode;
+    const cfg = this.activeConfig(snapshot, 'payments');
+    if (!cfg) throw new IntegrationConfigError('No payment company is connected');
+    assertAllowedInMode('payments', cfg.provider_id, dataMode);
+    const meta: ResolvedProviderMeta = {
+      kind: 'payments',
+      providerId: cfg.provider_id,
+      source: 'config',
+      dataMode,
+    };
+    if (cfg.provider_id === 'fake') return { provider: createFakeAutopayProvider(), meta };
+    if (cfg.provider_id !== 'cashfree') {
+      throw new IntegrationConfigError(`Unknown payment provider: ${cfg.provider_id}`);
+    }
+    const live = cfg.settings.environment === 'live';
+    if (live && options.liveVersion !== cfg.version) {
+      throw new IntegrationModeError('Real money is off until a Super Admin turns it on');
+    }
+    if (!live && dataMode === 'real') {
+      throw new IntegrationModeError('Test payment keys are refused in real mode');
+    }
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    return {
+      provider: createCashfreeAutopayProvider({
+        live,
+        clientId: secrets.clientId ?? '',
+        clientSecret: secrets.clientSecret ?? '',
+        ...(secrets.webhookSecret ? { webhookSecret: secrets.webhookSecret } : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      }),
+      meta,
+    };
+  }
+
   async resolveEmailOtpProvider(
     env: IntegrationEnv,
     snapshot: RuntimeIntegrationsSnapshot,
@@ -916,6 +965,33 @@ export async function testProviderConnection(
         provider_id: providerId,
         latency_ms: Date.now() - started,
         detail: 'wa.me deep-link builder ready',
+      };
+    }
+
+    case 'payments': {
+      if (providerId === 'cashfree') {
+        // Asking for an approval that doesn't exist proves the keys and changes nothing.
+        const provider = createCashfreeAutopayProvider({
+          live: settings.environment === 'live',
+          clientId: secrets.clientId ?? '',
+          clientSecret: secrets.clientSecret ?? '',
+          fetch: doFetch,
+        });
+        try {
+          await provider.getMandate('soma-connection-test');
+        } catch {
+          throw new IntegrationConfigError('Cashfree did not accept these keys');
+        }
+      }
+      return {
+        ok: true,
+        kind,
+        provider_id: providerId,
+        latency_ms: Date.now() - started,
+        detail:
+          providerId === 'cashfree'
+            ? 'Cashfree accepted the keys. Nothing was charged.'
+            : 'Practice autopay is ready. No money moves.',
       };
     }
 

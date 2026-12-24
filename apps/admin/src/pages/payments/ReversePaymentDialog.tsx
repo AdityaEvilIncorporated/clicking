@@ -50,6 +50,9 @@ export function ReversePaymentDialog(props: ReversePaymentDialogProps) {
           {rupees(payment.amount_paise)} by {METHOD_WORDS[payment.method]} on{' '}
           {dayWords(payment.paid_on)}. It stays in the list, marked reversed.
         </p>
+        {payment.method === 'autopay' && (
+          <p>This does not send money back. Refund it in the payment company’s account first.</p>
+        )}
         <Field
           label="Why"
           required
