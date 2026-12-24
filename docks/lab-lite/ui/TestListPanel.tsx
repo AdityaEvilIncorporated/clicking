@@ -1,7 +1,8 @@
+import { Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import { useState, type FormEvent } from 'react';
 import { formatPaise, rupeesToPaise, type LabTest } from '../api/schemas';
 import { errorText, removeTest, saveTest } from './api-client';
-import { ErrorNote, FIELD, LINK_BUTTON, PRIMARY_BUTTON } from './shared';
+import { ErrorNote } from './shared';
 
 export interface TestListPanelProps {
   tests: LabTest[];
@@ -58,66 +59,57 @@ export function TestListPanel({ tests, sampleTypes, onChanged }: TestListPanelPr
   };
 
   const text = (key: 'name' | 'unit' | 'reference_range' | 'price', label: string, max: number) => (
-    <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
-      {label}
-      <input
-        required={key === 'name'}
-        maxLength={max}
-        inputMode={key === 'price' ? 'decimal' : 'text'}
-        value={draft[key]}
-        onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
-        className={FIELD}
-      />
-    </label>
+    <Field
+      label={label}
+      required={key === 'name'}
+      maxLength={max}
+      inputMode={key === 'price' ? 'decimal' : 'text'}
+      value={draft[key]}
+      onChange={(e) => setDraft((d) => ({ ...d, [key]: e.target.value }))}
+    />
   );
 
   return (
-    <div className="flex flex-col gap-gutter-xl max-w-3xl">
-      <form onSubmit={submit} className="flex flex-col gap-gutter-md">
-        <div className="grid sm:grid-cols-2 gap-gutter-md">
+    <div className="flex max-w-3xl flex-col gap-6 font-soma text-soma-md text-soma-ink">
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <div className="grid sm:grid-cols-2 gap-4">
           {text('name', 'Test name', 120)}
-          <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
-            Sample
-            <select
-              value={draft.sample_type}
-              onChange={(e) => setDraft((d) => ({ ...d, sample_type: e.target.value }))}
-              className={FIELD}
-            >
-              {[...new Set([...sampleTypes, draft.sample_type])].map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
+          <SelectField
+            label="Sample"
+            value={draft.sample_type}
+            onChange={(e) => setDraft((d) => ({ ...d, sample_type: e.target.value }))}
+          >
+            {[...new Set([...sampleTypes, draft.sample_type])].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </SelectField>
           {text('unit', 'Unit (optional)', 40)}
           {text('reference_range', 'Reference range, as you want it shown (optional)', 200)}
           {text('price', 'Price in ₹ (optional)', 10)}
         </div>
         <ErrorNote text={error} />
-        <div className="flex items-center gap-gutter-lg">
-          <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+        <div className="flex items-center gap-6">
+          <FilledButton type="submit" disabled={busy}>
             {editing ? 'Save test' : 'Add test'}
-          </button>
-          {editing && (
-            <button type="button" onClick={reset} className={LINK_BUTTON}>
-              Stop editing
-            </button>
-          )}
+          </FilledButton>
+          {editing && <WordAction onClick={reset}>Stop editing</WordAction>}
         </div>
       </form>
-      <ul className="divide-y divide-light-outline-variant">
+      <ul>
         {tests.map((t) => (
-          <li key={t.id} className="py-gutter-sm flex items-center justify-between gap-gutter-lg">
-            <span className="font-body text-body-md text-light-on-surface">
+          <li
+            key={t.id}
+            className="flex flex-wrap items-center justify-between gap-x-4 border-b border-soma-row py-1"
+          >
+            <span className="font-semibold">
               {t.name}
-              <span className="text-light-on-surface-variant">
+              <span className="font-normal text-soma-muted">
                 {` · ${t.sample_type} · ${formatPaise(t.price_paise)}`}
               </span>
             </span>
-            <span className="flex gap-gutter-lg shrink-0">
-              <button
-                type="button"
+            <span className="flex shrink-0 gap-5">
+              <WordAction
                 aria-label={`Edit ${t.name}`}
-                className={LINK_BUTTON}
                 onClick={() => {
                   setEditing(t.id);
                   setDraft({
@@ -130,16 +122,14 @@ export function TestListPanel({ tests, sampleTypes, onChanged }: TestListPanelPr
                 }}
               >
                 Edit
-              </button>
-              <button
-                type="button"
+              </WordAction>
+              <WordAction
                 aria-label={`Remove ${t.name}`}
                 disabled={busy}
-                className={LINK_BUTTON}
                 onClick={() => void run(() => removeTest(t.id), 'Could not remove the test.')}
               >
                 Remove
-              </button>
+              </WordAction>
             </span>
           </li>
         ))}

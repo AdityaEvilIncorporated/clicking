@@ -431,7 +431,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/patients');
     await expect(page.getByRole('heading', { name: 'Patients' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Test Patient Alpha · 48M' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Test Patient Alpha, 48 M' })).toBeVisible();
     await expect(page.getByText('Acute Viral Fever')).toBeVisible();
     await expect(page.getByText('Allergy: Penicillin')).toBeVisible();
 
@@ -445,11 +445,11 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.evaluate(() => {
       window.print = () => undefined;
     });
-    await page.getByRole('button', { name: 'Reprint' }).click();
+    await page.getByRole('button', { name: 'Print again' }).click();
     await expect(page.getByText('The prescribing doctor has no details')).toBeVisible();
     await expect(page.getByTestId('reprint-approver')).toHaveCount(0);
     approverKnown = true;
-    await page.getByRole('button', { name: 'Reprint' }).click();
+    await page.getByRole('button', { name: 'Print again' }).click();
     await expect(page.getByTestId('reprint-approver')).toHaveText(
       'Dr. Saved Approver, MBBS · Test Medical Council · Reg. No. TEST-77001',
     );

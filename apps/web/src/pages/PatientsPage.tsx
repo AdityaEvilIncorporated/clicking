@@ -1,17 +1,20 @@
 import { DockProvider, DockSlot } from '@clinic-os/dock-sdk/react';
 import type { Duration, RxApprover, Sex } from '@clinic-os/schemas';
-import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
 import {
-  Activity,
-  Download,
-  MoreHorizontal,
-  Plus,
-  Printer,
-  RotateCcw,
-  Trash2,
-  UserPlus,
-} from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+  Area,
+  FilledButton,
+  Field,
+  MessageLine,
+  PAGE_ROWS,
+  SelectField,
+  Skeleton,
+  SkeletonRows,
+  Tabs,
+  WordAction,
+  cn,
+  useShowMore,
+} from '@clinic-os/ui';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
@@ -23,6 +26,7 @@ import {
   exportPatientBundle,
   fetchEnabledDocks,
   fetchPatientDetail,
+  fetchPatientPage,
   fetchPatients,
   fetchRxApprover,
   type PatientDetailDto,
@@ -55,10 +59,19 @@ function formatDateIst(iso: string | null | undefined): string {
 
 function formatAgeSex(age: number | null, sex: Sex | null): string {
   const parts: string[] = [];
-  if (age !== null) parts.push(`${age}${sex ? sex[0]?.toUpperCase() : 'y'}`);
-  else if (sex) parts.push(sex[0]?.toUpperCase() ?? '');
-  return parts.join('');
+  if (age !== null) parts.push(`${age}`);
+  if (sex) parts.push(sex[0]?.toUpperCase() ?? '');
+  else if (age !== null) parts.push('y');
+  return parts.join(' ');
 }
+
+function patientTitle(p: { full_name: string; age_years: number | null; sex: Sex | null }): string {
+  const about = formatAgeSex(p.age_years, p.sex);
+  return about ? `${p.full_name}, ${about}` : p.full_name;
+}
+
+/** `fetchPatients` with text returns at most this many, best match first. */
+const SEARCH_LIMIT = 50;
 
 function formatDuration(d: Duration | null): string {
   if (!d) return '';
@@ -100,23 +113,187 @@ function VitalsSparkline({
     .join(' ');
 
   return (
-    <div className="border border-light-outline-variant rounded-lg p-gutter-sm bg-light-surface-container-low flex items-center justify-between gap-gutter-sm">
+    <div className="flex items-center justify-between gap-4 border-b border-soma-row py-2">
       <div>
-        <div className="font-label text-label-sm text-light-on-surface-variant">{label}</div>
-        <div className="font-mono text-label-lg text-light-on-surface tabular-nums">
+        <div className="text-soma-sm text-soma-muted">{label}</div>
+        <div className="font-semibold tabular-nums">
           {latest} {unit}
         </div>
       </div>
-      <svg viewBox="0 0 116 28" className="w-24 h-7 shrink-0" aria-hidden="true">
+      <svg viewBox="0 0 116 28" className="h-7 w-28 shrink-0 text-soma-pen" aria-hidden="true">
         <polyline
           fill="none"
-          stroke="#0F766E"
+          stroke="currentColor"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
           points={points}
         />
       </svg>
+    </div>
+  );
+}
+
+const HEAD = 'bg-soma-wash px-3 py-2 text-left text-soma-sm font-normal text-soma-muted';
+const CELL = 'border-b border-soma-row px-3 py-2 align-middle text-left font-normal';
+/** On a phone these columns move under the name, so the table never needs sideways swiping. */
+const WIDE_ONLY = 'hidden md:table-cell';
+
+interface PatientTableProps {
+  rows: readonly PatientSummary[];
+  activeId: string | null;
+  busy: boolean;
+  /** The server has older patients than the ones loaded. */
+  hasOlder: boolean;
+  onOlder: () => Promise<boolean>;
+  onSelect: (id: string) => void;
+  onQueue: (patient: PatientSummary) => void;
+}
+
+function PatientTable({
+  rows,
+  activeId,
+  busy,
+  hasOlder,
+  onOlder,
+  onSelect,
+  onQueue,
+}: PatientTableProps) {
+  const { shown, hasMore, showMore } = useShowMore(rows);
+  const [loading, setLoading] = useState(false);
+  const more = async () => {
+    if (hasMore) return showMore();
+    setLoading(true);
+    if (await onOlder()) showMore();
+    setLoading(false);
+  };
+  return (
+    <>
+      <table className="w-full border-separate border-spacing-0 tabular-nums">
+        <caption className="sr-only">Patients</caption>
+        <thead>
+          <tr>
+            <th scope="col" className={HEAD}>
+              Patient
+            </th>
+            <th scope="col" className={cn(HEAD, WIDE_ONLY)}>
+              Phone
+            </th>
+            <th scope="col" className={HEAD}>
+              Allergies
+            </th>
+            <th scope="col" className={cn(HEAD, WIDE_ONLY)}>
+              Last visit
+            </th>
+            <th scope="col" className={HEAD}>
+              <span className="sr-only">Action</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((p) => (
+            <tr
+              key={p.id}
+              onClick={() => onSelect(p.id)}
+              className={cn('cursor-pointer', p.id === activeId && 'bg-soma-band')}
+            >
+              <th scope="row" className={CELL}>
+                <button
+                  type="button"
+                  aria-current={p.id === activeId ? 'true' : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onSelect(p.id);
+                  }}
+                  className="min-h-[44px] text-left text-soma-lg font-semibold underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen md:min-h-0"
+                >
+                  {patientTitle(p)}
+                </button>
+                <span className="block text-soma-sm text-soma-muted md:hidden">
+                  {p.phone}
+                  <br />
+                  {formatDateIst(p.last_visit_at)}
+                </span>
+                {p.family_count > 1 ? (
+                  <span className="block text-soma-sm text-soma-muted">
+                    Family of {p.family_count}
+                  </span>
+                ) : null}
+              </th>
+              <td className={cn(CELL, WIDE_ONLY)}>{p.phone}</td>
+              <td className={CELL}>
+                {p.allergies.length > 0 ? (
+                  <strong className="font-semibold text-soma-red">
+                    {p.allergies.map((a) => a.substance).join(', ')}
+                  </strong>
+                ) : (
+                  'None recorded'
+                )}
+              </td>
+              <td className={cn(CELL, WIDE_ONLY)}>{formatDateIst(p.last_visit_at)}</td>
+              <td className={cn(CELL, 'text-right')}>
+                <WordAction
+                  disabled={busy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onQueue(p);
+                  }}
+                >
+                  Add to Queue
+                </WordAction>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {(hasMore || hasOlder) && (
+        <WordAction busy={loading} busyLabel="Loading" onClick={() => void more()}>
+          Show {PAGE_ROWS} more
+        </WordAction>
+      )}
+    </>
+  );
+}
+
+function VisitList({
+  prescriptions,
+  onRepeat,
+  onReprint,
+}: {
+  prescriptions: PatientDetailDto['prescriptions'];
+  onRepeat: (rxId: string) => void;
+  onReprint: (rxId: string) => void;
+}) {
+  const { shown, hasMore, showMore } = useShowMore(prescriptions);
+  return (
+    <div className="flex flex-col gap-3">
+      {shown.map((rx) => {
+        const diag =
+          rx.structured_rx.diagnosis?.[0]?.text ??
+          rx.structured_rx.chief_complaints?.[0]?.text ??
+          'OPD Consultation';
+        const medsSummary = rx.structured_rx.medications
+          .map((m) => {
+            const name = m.brand ?? m.generic_salt ?? 'Medicine';
+            const bits = [m.frequency, formatDuration(m.duration)].filter(Boolean).join(' · ');
+            return bits ? `${name} (${bits})` : name;
+          })
+          .join(', ');
+        return (
+          <article key={rx.id}>
+            <strong className="text-soma-lg font-semibold">{diag}</strong>{' '}
+            <span className="text-soma-sm tabular-nums text-soma-muted">
+              {formatDateIst(rx.approved_at ?? rx.created_at)}
+            </span>
+            <p>{medsSummary || 'Advice only'}</p>
+            <div className="flex gap-5 print:hidden">
+              <WordAction onClick={() => onRepeat(rx.id)}>Repeat Rx</WordAction>
+              <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+            </div>
+          </article>
+        );
+      })}
+      {hasMore && <WordAction onClick={showMore}>Show {PAGE_ROWS} more</WordAction>}
     </div>
   );
 }
@@ -136,6 +313,16 @@ export function PatientsPage({
   const [loadingList, setLoadingList] = useState(!initialData);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [results, setResults] = useState<PatientSummary[] | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [tab, setTab] = useState<'visits' | 'vitals' | 'more'>('visits');
+  const openedId = useRef(selectedPatientId);
+  /** Set when the person picks a patient, so a narrow screen can move to the chart. */
+  const showChart = useRef(false);
+  const chartName = useRef<HTMLHeadingElement>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
@@ -150,8 +337,7 @@ export function PatientsPage({
   const [newAllergy, setNewAllergy] = useState('');
   const [creating, setCreating] = useState(false);
 
-  // DPDP menu + print state
-  const [dpdpOpen, setDpdpOpen] = useState(false);
+  // DPDP + print state
   const [confirmErase, setConfirmErase] = useState(false);
   const [reprintRxId, setReprintRxId] = useState<string | null>(null);
   const [reprintApprover, setReprintApprover] = useState<RxApprover | null>(null);
@@ -197,23 +383,23 @@ export function PatientsPage({
     let cancelled = false;
     void (async () => {
       setLoadingList(true);
-      setErrorMsg(null);
+      setListError(null);
       try {
-        const [boot, rows, docks] = await Promise.all([
+        const [boot, page, docks] = await Promise.all([
           fetchClinicBootstrap().catch(() => null),
-          fetchPatients(),
+          fetchPatientPage(),
           enabledDocks ? Promise.resolve([...enabledDocks]) : fetchEnabledDocks(),
         ]);
         if (cancelled) return;
         if (boot?.clinic?.name) setClinicName(boot.clinic.name);
-        setPatientsList(rows);
+        setPatientsList(page.patients);
+        setCursor(page.next_cursor);
         setActiveDocks(docks.length > 0 ? docks : devEnabledDocks());
-        if (!selectedPatientId && rows[0]) {
-          setActiveId(rows[0].id);
-        }
+        const first = page.patients[0];
+        if (!openedId.current && first) setActiveId((current) => current ?? first.id);
       } catch (err) {
         if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : 'Unable to load patients');
+          setListError(err instanceof Error ? err.message : 'Unable to load patients');
         }
       } finally {
         if (!cancelled) setLoadingList(false);
@@ -222,7 +408,45 @@ export function PatientsPage({
     return () => {
       cancelled = true;
     };
-  }, [initialData, enabledDocks, selectedPatientId]);
+  }, [initialData, enabledDocks, retry]);
+
+  // The server searches all the clinic's patients, not only the ones loaded here.
+  const term = query.trim();
+  useEffect(() => {
+    setResults(null);
+    setSearchError(null);
+    if (!term) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      fetchPatients(term)
+        .then((rows) => {
+          if (!stale) setResults(rows);
+        })
+        .catch((err: unknown) => {
+          if (!stale) setSearchError(err instanceof Error ? err.message : 'Search did not work');
+        });
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [term, retry]);
+
+  const loadOlder = async (): Promise<boolean> => {
+    if (!cursor) return false;
+    try {
+      const page = await fetchPatientPage({ cursor });
+      setPatientsList((prev) => {
+        const have = new Set(prev.map((p) => p.id));
+        return [...prev, ...page.patients.filter((p) => !have.has(p.id))];
+      });
+      setCursor(page.next_cursor);
+      return true;
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to load patients');
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (initialData?.detail && activeId === initialData.detail.patient.id) return;
@@ -233,8 +457,9 @@ export function PatientsPage({
     let cancelled = false;
     void (async () => {
       setLoadingDetail(true);
-      setDpdpOpen(false);
+      setTab('visits');
       setConfirmErase(false);
+      setErrorMsg(null);
       try {
         const loaded = await fetchPatientDetail(activeId);
         if (!cancelled) setDetail(loaded);
@@ -251,15 +476,16 @@ export function PatientsPage({
     };
   }, [activeId, initialData]);
 
-  const filteredPatients = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return patientsList;
-    return patientsList.filter((p) =>
-      `${p.full_name} ${p.phone} ${p.abha_number ?? ''}`.toLowerCase().includes(needle),
-    );
-  }, [patientsList, query]);
+  useEffect(() => {
+    if (!showChart.current || loadingDetail || detail?.patient.id !== activeId) return;
+    showChart.current = false;
+    if (window.matchMedia('(max-width: 1023px)').matches) chartName.current?.focus();
+  }, [activeId, detail, loadingDetail]);
+
+  const rows = term ? results : patientsList;
 
   const selectPatient = (id: string) => {
+    showChart.current = true;
     setActiveId(id);
     if (onNavigate) onNavigate(`/patients/${id}`);
   };
@@ -279,6 +505,7 @@ export function PatientsPage({
           : [],
       });
       setPatientsList((prev) => [created, ...prev]);
+      setQuery('');
       setShowNewForm(false);
       setNewName('');
       setNewPhone('');
@@ -308,7 +535,6 @@ export function PatientsPage({
   };
 
   const handleExport = async (patientId: string) => {
-    setDpdpOpen(false);
     setBusyAction(true);
     try {
       const data = await exportPatientBundle(patientId);
@@ -333,22 +559,21 @@ export function PatientsPage({
     setBusyAction(true);
     try {
       const mode = await deleteOrErasePatient(patientId);
-      setDpdpOpen(false);
       setConfirmErase(false);
       if (mode === 'deleted') {
         setPatientsList((prev) => prev.filter((p) => p.id !== patientId));
+        setResults((prev) => prev?.filter((p) => p.id !== patientId) ?? null);
         setActiveId(null);
         setDetail(null);
         if (onNavigate) onNavigate('/patients');
         showToast('Patient record deleted (DPDP)');
       } else {
-        setPatientsList((prev) =>
-          prev.map((p) =>
-            p.id === patientId
-              ? { ...p, full_name: 'Erased Patient', phone: '+910000000000', allergies: [] }
-              : p,
-          ),
-        );
+        const blank = (p: PatientSummary) =>
+          p.id === patientId
+            ? { ...p, full_name: 'Erased Patient', phone: '+910000000000', allergies: [] }
+            : p;
+        setPatientsList((prev) => prev.map(blank));
+        setResults((prev) => prev?.map(blank) ?? null);
         const refreshed = await fetchPatientDetail(patientId);
         setDetail(refreshed);
         showToast('Patient PII erased (DPDP)');
@@ -367,449 +592,251 @@ export function PatientsPage({
 
   return (
     <ClinicChrome
+      look="soma"
       active="patients"
       clinicName={clinicName}
       offline={isOffline}
       {...(onNavigate ? { onNavigate } : {})}
-      headerRight={
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search name, +91 phone, ABHA..."
-          aria-label="Search patients"
-          className="w-72 h-9 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant font-body text-body-sm focus:border-light-primary focus:ring-1 focus:ring-light-primary"
-        />
-      }
     >
       <DockProvider docks={webDocks} enabled={activeDocks}>
-        <main className="flex-1 grid grid-cols-1 lg:grid-cols-[58fr_42fr] min-h-0">
-          {/* Left: Patients Directory */}
-          <section className="p-gutter-xl flex flex-col gap-gutter-lg border-r border-light-outline-variant print:hidden">
-            <div className="flex items-center justify-between gap-gutter-md">
-              <h1 className="font-headline text-headline-md text-light-on-surface">Patients</h1>
-              <button
-                type="button"
-                onClick={() => setShowNewForm((v) => !v)}
-                className="min-h-[40px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover inline-flex items-center gap-1.5 transition-colors duration-state-change"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                New Patient
-              </button>
+        <div className="flex flex-1 flex-col items-stretch lg:flex-row">
+          <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6 print:hidden">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+              <h1 className="mr-auto font-soma-head text-soma-title">Patients</h1>
+              <Field
+                type="search"
+                label="Search patients"
+                placeholder="Name, phone or ABHA number"
+                autoComplete="off"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full sm:w-64"
+              />
+              {!showNewForm && (
+                <FilledButton onClick={() => setShowNewForm(true)}>New patient</FilledButton>
+              )}
             </div>
 
-            {errorMsg ? (
-              <div
-                role="alert"
-                className="rounded-lg border border-safety-red/30 bg-safety-red-bg px-gutter-md py-gutter-sm text-on-safety-red-bg text-body-sm"
-              >
-                {errorMsg}
-              </div>
-            ) : null}
+            {errorMsg ? <MessageLine tone="danger" lead={errorMsg} /> : null}
 
             {showNewForm ? (
-              <form
-                onSubmit={handleCreatePatient}
-                className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-lg grid grid-cols-1 sm:grid-cols-2 gap-gutter-md"
-              >
-                <div className="sm:col-span-2 flex items-center justify-between">
-                  <span className="font-title text-title-md text-light-on-surface inline-flex items-center gap-1.5">
-                    <UserPlus className="w-4 h-4 text-light-primary" aria-hidden="true" />
-                    Register Patient
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewForm(false)}
-                    className="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface"
-                  >
-                    Cancel
-                  </button>
-                </div>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Full Name
-                  </span>
-                  <input
+              <Area aria-label="Register patient">
+                <form onSubmit={handleCreatePatient} className="grid gap-4 sm:grid-cols-2">
+                  <h2 className="text-soma-h2 font-semibold sm:col-span-2">Register patient</h2>
+                  <Field
+                    label="Full name"
                     required
+                    autoFocus
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
-                    placeholder="e.g. Ramesh Verma"
-                    className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm"
                   />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Mobile (+91)
-                  </span>
-                  <input
+                  <Field
+                    label="Mobile (+91)"
                     required
+                    type="tel"
                     value={newPhone}
                     onChange={(e) => setNewPhone(e.target.value)}
                     placeholder="+919000011223"
-                    className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface font-mono text-body-sm"
                   />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Age (yrs)
-                  </span>
-                  <input
+                  <Field
+                    label="Age (yrs)"
                     type="number"
                     min={0}
                     max={130}
                     value={newAge}
                     onChange={(e) => setNewAge(e.target.value)}
-                    placeholder="48"
-                    className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm tabular-nums"
                   />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Sex
-                  </span>
-                  <select
+                  <SelectField
+                    label="Sex"
                     value={newSex}
                     onChange={(e) => setNewSex(e.target.value as Sex | '')}
-                    className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm"
                   >
                     <option value="">Select...</option>
                     <option value="male">Male</option>
                     <option value="female">Female</option>
                     <option value="other">Other</option>
-                  </select>
-                </label>
-                <label className="sm:col-span-2 flex flex-col gap-1">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    Known Allergy (optional)
-                  </span>
-                  <input
+                  </SelectField>
+                  <Field
+                    label="Known allergy (optional)"
                     value={newAllergy}
                     onChange={(e) => setNewAllergy(e.target.value)}
-                    placeholder="e.g. Penicillin"
-                    className="h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface text-body-sm"
+                    className="sm:col-span-2"
                   />
-                </label>
-                <div className="sm:col-span-2 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={creating}
-                    className="min-h-[38px] px-gutter-md rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:bg-clinical-teal-hover disabled:opacity-60"
-                  >
-                    {creating ? 'Saving...' : 'Save Patient'}
-                  </button>
-                </div>
-              </form>
+                  <div className="flex justify-end gap-6 sm:col-span-2">
+                    <WordAction onClick={() => setShowNewForm(false)}>Cancel</WordAction>
+                    <FilledButton type="submit" busy={creating} busyLabel="Saving">
+                      Save patient
+                    </FilledButton>
+                  </div>
+                </form>
+              </Area>
             ) : null}
 
-            {loadingList ? (
-              <TableSkeleton
-                columns={[
-                  { label: 'Patient', widthClass: 'flex-1' },
-                  { label: 'Phone', widthClass: 'w-32' },
-                  { label: 'Allergies', widthClass: 'w-24' },
-                  { label: 'Last Visit', widthClass: 'w-24' },
-                  { label: 'Action', widthClass: 'w-28', align: 'right' },
-                ]}
-                rows={4}
-              />
-            ) : (
-              <div className="bg-light-surface border border-light-outline-variant rounded-lg overflow-hidden">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-light-outline-variant">
-                      <th className="py-gutter-md px-gutter-lg font-label text-label-sm text-light-on-surface-variant">
-                        Patient
-                      </th>
-                      <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">
-                        Phone
-                      </th>
-                      <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">
-                        Allergies
-                      </th>
-                      <th className="py-gutter-md px-gutter-md font-label text-label-sm text-light-on-surface-variant">
-                        Last Visit
-                      </th>
-                      <th className="py-gutter-md px-gutter-lg text-right font-label text-label-sm text-light-on-surface-variant">
-                        Action
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-light-outline-variant">
-                    {filteredPatients.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-gutter-xl px-gutter-lg text-center text-body-sm text-light-on-surface-variant"
-                        >
-                          No patients match your search.
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredPatients.map((p) => {
-                        const selected = p.id === activeId;
-                        const ageSex = formatAgeSex(p.age_years, p.sex);
-                        return (
-                          <tr
-                            key={p.id}
-                            onClick={() => selectPatient(p.id)}
-                            className={cn(
-                              'cursor-pointer transition-colors duration-state-change',
-                              selected
-                                ? 'bg-light-primary-container/30'
-                                : 'hover:bg-light-surface-container-low',
-                            )}
-                          >
-                            <td className="py-gutter-md px-gutter-lg">
-                              <div className="font-label text-label-lg text-light-on-surface">
-                                {p.full_name}
-                                {ageSex ? ` · ${ageSex}` : ''}
-                              </div>
-                              {p.family_count > 1 ? (
-                                <div className="font-body text-body-sm text-light-on-surface-variant">
-                                  Household ({p.family_count})
-                                </div>
-                              ) : null}
-                            </td>
-                            <td className="py-gutter-md px-gutter-md font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                              {p.phone}
-                            </td>
-                            <td className="py-gutter-md px-gutter-md">
-                              {p.allergies.length > 0 ? (
-                                <div className="flex flex-wrap gap-1">
-                                  {p.allergies.map((a) => (
-                                    <span
-                                      key={a.substance}
-                                      className="px-gutter-sm py-gutter-xs rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm"
-                                    >
-                                      {a.substance}
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                <span className="font-body text-body-sm text-light-on-surface-variant">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-gutter-md px-gutter-md font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                              {formatDateIst(p.last_visit_at)}
-                            </td>
-                            <td className="py-gutter-md px-gutter-lg text-right">
-                              <button
-                                type="button"
-                                disabled={busyAction}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleAddToQueue(p);
-                                }}
-                                className={cn(
-                                  'px-gutter-sm py-gutter-xs rounded border font-label text-label-sm transition-colors duration-state-change',
-                                  selected
-                                    ? 'border-light-primary text-light-primary hover:bg-light-primary-container'
-                                    : 'border-light-outline-variant text-light-on-surface hover:bg-light-surface-container',
-                                )}
-                              >
-                                Add to Queue
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-
-          {/* Right: Slide-Over Longitudinal Chart */}
-          <aside className="bg-light-surface p-gutter-xl flex flex-col gap-gutter-lg">
-            {loadingDetail ? (
-              <div className="text-body-sm text-light-on-surface-variant">
-                Loading patient chart...
-              </div>
-            ) : !detail ? (
-              <div className="flex-1 flex items-center justify-center text-center text-body-sm text-light-on-surface-variant">
-                Select a patient from the directory to open their chart.
-              </div>
+            {!term && listError ? (
+              <MessageLine tone="danger" lead={listError}>
+                <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
+              </MessageLine>
+            ) : term && searchError ? (
+              <MessageLine tone="danger" lead={searchError}>
+                <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
+              </MessageLine>
+            ) : loadingList || rows === null ? (
+              <SkeletonRows rows={6} label={term ? 'Searching patients' : 'Loading patients'} />
+            ) : rows.length === 0 ? (
+              <p role="status" className="text-soma-muted">
+                {term ? 'No patients match your search.' : 'No patients yet.'}
+              </p>
             ) : (
               <>
-                <div className="flex items-start justify-between border-b border-light-outline-variant pb-gutter-md relative">
-                  <div>
-                    <h2 className="font-headline text-headline-md text-light-on-surface">
-                      {detail.patient.full_name}
-                      {formatAgeSex(detail.patient.age_years, detail.patient.sex)
-                        ? ` · ${formatAgeSex(detail.patient.age_years, detail.patient.sex)}`
-                        : ''}
-                    </h2>
-                    <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                      {detail.patient.phone}
-                      {detail.patient.abha_number ? ` · ABHA: ${detail.patient.abha_number}` : ''}
-                    </p>
-                  </div>
+                <PatientTable
+                  key={term}
+                  rows={rows}
+                  activeId={activeId}
+                  busy={busyAction}
+                  hasOlder={!term && cursor !== null}
+                  onOlder={loadOlder}
+                  onSelect={selectPatient}
+                  onQueue={(p) => void handleAddToQueue(p)}
+                />
+                {term && rows.length >= SEARCH_LIMIT ? (
+                  <p role="status" className="text-soma-sm text-soma-muted">
+                    Showing the first {SEARCH_LIMIT}. Type more to narrow the list.
+                  </p>
+                ) : null}
+              </>
+            )}
+          </main>
 
-                  <div className="relative print:hidden">
-                    <button
-                      type="button"
-                      aria-label="DPDP options"
-                      aria-expanded={dpdpOpen}
-                      onClick={() => {
-                        setDpdpOpen((v) => !v);
-                        setConfirmErase(false);
-                      }}
-                      className="w-9 h-9 rounded border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"
-                    >
-                      <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-                    </button>
-
-                    {dpdpOpen ? (
-                      <div
-                        role="menu"
-                        className="absolute right-0 mt-1 w-56 bg-light-surface border border-light-outline-variant rounded-lg shadow-lg p-1.5 z-20 flex flex-col gap-1"
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => void handleExport(detail.patient.id)}
-                          className="w-full text-left px-gutter-sm py-gutter-sm rounded hover:bg-light-surface-container font-label text-label-sm text-light-on-surface inline-flex items-center gap-2"
-                        >
-                          <Download className="w-4 h-4 text-light-primary" aria-hidden="true" />
-                          Export Patient (DPDP)
-                        </button>
-                        {!confirmErase ? (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => setConfirmErase(true)}
-                            className="w-full text-left px-gutter-sm py-gutter-sm rounded hover:bg-safety-red-bg font-label text-label-sm text-safety-red inline-flex items-center gap-2"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                            Delete / Erase Patient
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled={busyAction}
-                            onClick={() => void handleDeleteOrErase(detail.patient.id)}
-                            className="w-full text-left px-gutter-sm py-gutter-sm rounded bg-safety-red text-on-safety-red font-label text-label-sm inline-flex items-center gap-2"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                            Confirm DPDP Erasure
-                          </button>
-                        )}
-                      </div>
+          <aside
+            aria-label="Patient chart"
+            className="flex min-w-0 flex-col gap-4 bg-soma-wash px-4 py-5 md:px-7 lg:w-[360px] lg:shrink-0"
+          >
+            {loadingDetail ? (
+              <div role="status" aria-label="Loading patient chart" className="flex flex-col gap-3">
+                <Skeleton width={200} height={28} />
+                <Skeleton width={140} />
+                <Skeleton />
+                <Skeleton />
+              </div>
+            ) : !detail ? (
+              <p className="text-soma-muted">
+                Select a patient from the directory to open their chart.
+              </p>
+            ) : (
+              <>
+                <div>
+                  <h2 ref={chartName} tabIndex={-1} className="font-soma-head text-soma-title">
+                    {patientTitle(detail.patient)}
+                  </h2>
+                  <p className="tabular-nums">
+                    {detail.patient.phone}
+                    {detail.patient.abha_number ? (
+                      <span className="block">ABHA {detail.patient.abha_number}</span>
                     ) : null}
-                  </div>
-                </div>
-
-                {/* Allergies & Family Chips */}
-                <div className="flex flex-wrap items-center gap-gutter-sm">
+                  </p>
                   {detail.patient.allergies.map((a) => (
-                    <span
-                      key={a.substance}
-                      className="px-gutter-sm py-gutter-xs rounded-full bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm"
-                    >
+                    <strong key={a.substance} className="block font-semibold text-soma-red">
                       {`Allergy: ${a.substance}`}
-                    </span>
-                  ))}
-                  {detail.familyMembers.map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() => selectPatient(f.id)}
-                      className="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-sm hover:bg-light-surface-container-high"
-                    >
-                      {f.full_name}
-                    </button>
+                    </strong>
                   ))}
                 </div>
 
-                {/* Vitals Sparklines */}
-                {bpSeries.length > 0 || pulseSeries.length > 0 || weightSeries.length > 0 ? (
-                  <div className="flex flex-col gap-gutter-sm">
-                    <h3 className="font-label text-label-sm text-light-on-surface-variant inline-flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-                      Vitals Trend
-                    </h3>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
-                      <VitalsSparkline label="Systolic BP" values={bpSeries} unit="mmHg" />
-                      <VitalsSparkline label="Pulse" values={pulseSeries} unit="bpm" />
-                      <VitalsSparkline label="Weight" values={weightSeries} unit="kg" />
-                    </div>
+                {detail.familyMembers.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-x-4 print:hidden">
+                    <span className="text-soma-sm text-soma-muted">Family</span>
+                    {detail.familyMembers.map((f) => (
+                      <WordAction key={f.id} onClick={() => selectPatient(f.id)}>
+                        {f.full_name}
+                      </WordAction>
+                    ))}
                   </div>
                 ) : null}
 
-                {/* Quiet Vertical Timeline of Approved Prescriptions */}
-                <div className="flex flex-col gap-gutter-md">
-                  <h3 className="font-label text-label-sm text-light-on-surface-variant">
-                    Visit Timeline
-                  </h3>
-
-                  {detail.prescriptions.length === 0 ? (
-                    <p className="font-body text-body-sm text-light-on-surface-variant">
-                      No approved prescriptions recorded yet.
-                    </p>
-                  ) : (
-                    detail.prescriptions.map((rx) => {
-                      const diag =
-                        rx.structured_rx.diagnosis?.[0]?.text ??
-                        rx.structured_rx.chief_complaints?.[0]?.text ??
-                        'OPD Consultation';
-                      const medsSummary = rx.structured_rx.medications
-                        .map((m) => {
-                          const name = m.brand ?? m.generic_salt ?? 'Medicine';
-                          const bits = [m.frequency, formatDuration(m.duration)]
-                            .filter(Boolean)
-                            .join(' · ');
-                          return bits ? `${name} (${bits})` : name;
-                        })
-                        .join(' · ');
-
-                      return (
-                        <article
-                          key={rx.id}
-                          className="border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm"
-                        >
-                          <div className="flex items-center justify-between gap-gutter-sm">
-                            <span className="font-label text-label-lg text-light-on-surface">
-                              {diag}
-                            </span>
-                            <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                              {formatDateIst(rx.approved_at ?? rx.created_at)}
-                            </span>
-                          </div>
-                          <p className="font-body text-body-sm text-light-on-surface-variant">
-                            {medsSummary || 'Advice only'}
-                          </p>
-                          <div className="flex items-center gap-gutter-md pt-gutter-xs print:hidden">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (onNavigate) onNavigate(`/consult?repeatRx=${rx.id}`);
-                                showToast('Prescription queued for repeat');
-                              }}
-                              className="font-label text-label-sm text-light-primary hover:underline inline-flex items-center gap-1"
+                <Tabs
+                  label="Patient record"
+                  value={tab}
+                  onChange={(next) => {
+                    setTab(next);
+                    setConfirmErase(false);
+                  }}
+                  tabs={[
+                    {
+                      id: 'visits',
+                      label: 'Visits',
+                      content:
+                        detail.prescriptions.length === 0 ? (
+                          <p className="text-soma-muted">No approved prescriptions recorded yet.</p>
+                        ) : (
+                          <VisitList
+                            key={detail.patient.id}
+                            prescriptions={detail.prescriptions}
+                            onRepeat={(rxId) => {
+                              if (onNavigate) onNavigate(`/consult?repeatRx=${rxId}`);
+                              showToast('Prescription queued for repeat');
+                            }}
+                            onReprint={(rxId) => void handleReprint(rxId)}
+                          />
+                        ),
+                    },
+                    {
+                      id: 'vitals',
+                      label: 'Vitals',
+                      content:
+                        bpSeries.length + pulseSeries.length + weightSeries.length === 0 ? (
+                          <p className="text-soma-muted">No vitals recorded yet.</p>
+                        ) : (
+                          <>
+                            <VitalsSparkline label="Upper BP" values={bpSeries} unit="mmHg" />
+                            <VitalsSparkline label="Pulse" values={pulseSeries} unit="bpm" />
+                            <VitalsSparkline label="Weight" values={weightSeries} unit="kg" />
+                          </>
+                        ),
+                    },
+                    {
+                      id: 'more',
+                      label: 'More',
+                      content: (
+                        <div className="flex flex-col items-start gap-2 print:hidden">
+                          <WordAction
+                            disabled={busyAction}
+                            onClick={() => void handleExport(detail.patient.id)}
+                          >
+                            Export this record
+                          </WordAction>
+                          {!confirmErase ? (
+                            <WordAction
+                              className="text-soma-red hover:text-soma-red"
+                              onClick={() => setConfirmErase(true)}
                             >
-                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                              Repeat Rx
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void handleReprint(rx.id)}
-                              className="font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center gap-1"
-                            >
-                              <Printer className="w-3.5 h-3.5" aria-hidden="true" />
-                              Reprint
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })
-                  )}
-                </div>
+                              Delete or erase this patient
+                            </WordAction>
+                          ) : (
+                            <>
+                              <p className="text-soma-red">
+                                This cannot be undone. A patient with records is erased: name and
+                                contact details are removed.
+                              </p>
+                              <div className="flex flex-wrap gap-6">
+                                <WordAction
+                                  disabled={busyAction}
+                                  className="text-soma-red hover:text-soma-red"
+                                  onClick={() => void handleDeleteOrErase(detail.patient.id)}
+                                >
+                                  Yes, delete or erase
+                                </WordAction>
+                                <WordAction onClick={() => setConfirmErase(false)}>
+                                  Keep this patient
+                                </WordAction>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ),
+                    },
+                  ]}
+                />
 
-                {/* Dock-contributed patient profile tabs (rendered via DockSlot only) */}
+                {/* What the clinic's add-ons show about this patient. */}
                 <DockSlot
                   key={detail.patient.id}
                   name="patient.profile.tab"
@@ -817,12 +844,12 @@ export function PatientsPage({
                 />
 
                 {reprintRx && reprintApprover ? (
-                  <div className="hidden print:block border-t border-light-outline-variant pt-gutter-md">
-                    <h4 className="font-title text-title-md">Prescription Reprint</h4>
-                    <p className="text-body-sm">
+                  <div className="hidden border-t border-soma-row pt-3 print:block">
+                    <h3 className="text-soma-h2 font-semibold">Prescription Reprint</h3>
+                    <p>
                       {detail.patient.full_name} · {detail.patient.phone}
                     </p>
-                    <ul className="mt-2 list-disc pl-5 text-body-sm">
+                    <ul className="mt-2 list-disc pl-5">
                       {reprintRx.structured_rx.medications.map((m, idx) => (
                         <li key={idx}>
                           {m.brand ?? m.generic_salt} — {m.dose} · {m.frequency} ·{' '}
@@ -830,7 +857,7 @@ export function PatientsPage({
                         </li>
                       ))}
                     </ul>
-                    <p className="mt-2 text-body-sm" data-testid="reprint-approver">
+                    <p className="mt-2" data-testid="reprint-approver">
                       {reprintApprover.name}, {reprintApprover.qualifications.join(', ')} ·{' '}
                       {reprintApprover.council} · Reg. No. {reprintApprover.registration_number}
                     </p>
@@ -839,16 +866,14 @@ export function PatientsPage({
               </>
             )}
           </aside>
-        </main>
+        </div>
       </DockProvider>
 
-      <div className="print:hidden">
-        <ClinicalToast
-          visible={toastMsg !== null}
-          message={toastMsg ?? ''}
-          onDismiss={() => setToastMsg(null)}
-        />
-      </div>
+      {toastMsg ? (
+        <div className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md print:hidden">
+          <MessageLine lead={toastMsg} />
+        </div>
+      ) : null}
     </ClinicChrome>
   );
 }

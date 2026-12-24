@@ -1,3 +1,4 @@
+import { Field, FilledButton, WordAction } from '@clinic-os/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { LabOrderDetail, LabOrderSummary } from '../api/schemas';
 import {
@@ -7,16 +8,18 @@ import {
   fetchTests,
   type TestList,
 } from './api-client';
-import { ErrorNote, FIELD, PRIMARY_BUTTON, STATUS_LABEL } from './shared';
+import { ErrorNote, STATUS_LABEL } from './shared';
 
 export interface OrderFormProps {
   encounterId: string;
   patientId?: string | null;
   onOrdered?: (order: LabOrderDetail) => void;
+  /** Inside another screen that already has its one filled button. */
+  plain?: boolean;
 }
 
 /** Pick tests and order them for one visit. Give it `key={encounterId}`. */
-export function OrderForm({ encounterId, patientId, onOrdered }: OrderFormProps) {
+export function OrderForm({ encounterId, patientId, onOrdered, plain = false }: OrderFormProps) {
   const [list, setList] = useState<TestList | null>(null);
   const [orders, setOrders] = useState<LabOrderSummary[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
@@ -63,31 +66,32 @@ export function OrderForm({ encounterId, patientId, onOrdered }: OrderFormProps)
   };
 
   if (!list && !error) return null;
+  const Submit = plain ? WordAction : FilledButton;
   return (
     <form
       data-lab-order-form=""
       aria-label="Order lab tests"
       onSubmit={(e) => void submit(e)}
-      className="flex flex-col gap-gutter-sm"
+      className="flex flex-col items-start gap-2 font-soma text-soma-md text-soma-ink"
     >
-      <span className="font-label text-label-lg text-light-on-surface">Lab tests</span>
+      <span className="font-semibold">Lab tests</span>
       {orders.map((o) => (
-        <p key={o.id} className="font-body text-body-sm text-light-on-surface-variant">
+        <p key={o.id} className="text-soma-sm text-soma-muted">
           {`${STATUS_LABEL[o.status]}: ${o.test_names.join(', ')}`}
         </p>
       ))}
       {list?.can.order && (
         <>
           {list.tests.length > 0 && (
-            <div className="max-h-48 overflow-y-auto flex flex-col">
+            <div className="flex max-h-48 w-full flex-col overflow-y-auto">
               {list.tests.map((t) => (
                 <label
                   key={t.id}
-                  className="flex items-center gap-gutter-sm min-h-[32px] font-body text-body-md text-light-on-surface"
+                  className="flex min-h-[44px] shrink-0 items-center gap-2 md:min-h-[32px]"
                 >
                   <input
                     type="checkbox"
-                    className="accent-clinical-teal"
+                    className="accent-soma-pen"
                     checked={picked.includes(t.id)}
                     onChange={(e) =>
                       setPicked((prev) =>
@@ -101,22 +105,22 @@ export function OrderForm({ encounterId, patientId, onOrdered }: OrderFormProps)
             </div>
           )}
           {!list.settings.own_test_list_only && (
-            <input
-              aria-label="Other test"
-              placeholder="Other test"
+            <Field
+              label="Other test"
               maxLength={120}
               value={other}
               onChange={(e) => setOther(e.target.value)}
-              className={FIELD}
+              className="w-full"
             />
           )}
-          <button
+          <Submit
             type="submit"
-            disabled={busy || (picked.length === 0 && !other.trim())}
-            className={PRIMARY_BUTTON}
+            busy={busy}
+            busyLabel="Ordering"
+            disabled={picked.length === 0 && !other.trim()}
           >
-            {busy ? 'Ordering…' : 'Order tests'}
-          </button>
+            Order tests
+          </Submit>
         </>
       )}
       <ErrorNote text={error} />
