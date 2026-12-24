@@ -109,7 +109,7 @@ test.describe('voice', () => {
   }) => {
     fakeServer(page);
     const finish = await hold(page, '**/api/d/ambient-scribe/**/finish');
-    const api = await open(page, { docks: VOICE, empty: true });
+    const api = await open(page, { docks: [...VOICE, 'templates-formulary'], empty: true });
     await expect(approveButton(page)).toBeEnabled(); // only the recording can block it here
 
     await page.getByRole('button', { name: 'Start Recording' }).click();
@@ -330,7 +330,7 @@ test.describe('sizes and colours', () => {
   ] as const) {
     test(`fits a ${name}, with readable colours`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await open(page, { docks: [...VOICE, 'vitals-panel'] });
+      await open(page, { docks: [...VOICE, 'vitals-panel', 'templates-formulary'] });
       await page.getByTitle('Edit vitals').click();
       await page.getByRole('button', { name: 'Templates' }).click();
       await page.getByRole('button', { name: 'Azee', exact: true }).click();
@@ -350,7 +350,7 @@ test.describe('sizes and colours', () => {
 });
 
 test('the whole visit works with the keyboard alone', async ({ page }) => {
-  const api = await open(page, { docks: ['quick-dictate'], empty: true });
+  const api = await open(page, { docks: ['quick-dictate', 'templates-formulary'], empty: true });
   const focused = () =>
     page.evaluate(() => {
       const el = document.activeElement;
@@ -452,4 +452,12 @@ test.describe('loading, empty, offline and error', () => {
     await page.getByRole('button', { name: 'Dismiss error' }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
+});
+
+test('Templates are offered only while the clinic has them switched on (T-056)', async ({
+  page,
+}) => {
+  await open(page, { docks: ['quick-dictate'], empty: true });
+  await expect(approveButton(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Templates' })).toHaveCount(0);
 });

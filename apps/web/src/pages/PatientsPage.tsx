@@ -38,6 +38,8 @@ export interface PatientsPageProps {
   selectedPatientId?: string | null;
   onNavigate?: (path: string) => void;
   enabledDocks?: readonly string[];
+  /** The app's current list, so a switch changes an open screen. */
+  liveDocks?: readonly string[] | null;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialData?: {
     clinicName?: string;
@@ -303,6 +305,7 @@ export function PatientsPage({
   selectedPatientId = null,
   onNavigate,
   enabledDocks,
+  liveDocks,
   initialData,
 }: PatientsPageProps) {
   const [clinicName, setClinicName] = useState(initialData?.clinicName ?? 'Clinic OS');
@@ -410,6 +413,10 @@ export function PatientsPage({
       cancelled = true;
     };
   }, [initialData, enabledDocks, retry]);
+
+  useEffect(() => {
+    if (liveDocks) setActiveDocks([...liveDocks]);
+  }, [liveDocks]);
 
   // The server searches all the clinic's patients, not only the ones loaded here.
   const term = query.trim();

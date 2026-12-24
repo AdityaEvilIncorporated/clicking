@@ -128,6 +128,16 @@ describe('lab-lite ui', () => {
     expect(out).toMatch(/disabled=""[^>]*>Tell patient on WhatsApp/);
   });
 
+  it('shows in words how far an automatic message got, and still offers sending by hand', async () => {
+    const shared = { status: 'shared' as const, result_version: 1, shared_version: 1 };
+    const failed = await panel(
+      withResult('4', false, { ...shared, delivery: { state: 'failed', reason: 'limit_reached' } }),
+    );
+    expect(failed).toContain('WhatsApp: Not sent: this month’s message limit is reached');
+    expect(failed).toContain('Send by hand');
+    expect(await panel(withResult('4', false, shared))).not.toContain('Send by hand');
+  });
+
   it('says when a shared result was corrected afterwards', async () => {
     const out = await panel(
       withResult('4', false, { status: 'shared', result_version: 2, shared_version: 1 }),

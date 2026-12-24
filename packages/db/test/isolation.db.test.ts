@@ -191,6 +191,30 @@ const PATIENT_TABLES: TableCase[] = [
     }),
     touch: 'language',
   },
+  {
+    table: 'whatsapp_messages',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'patient_id',
+        'kind',
+        'entity_id',
+        'language',
+        'idempotency_key',
+        'status',
+      ],
+      vals: [
+        x.b.clinicId,
+        x.b.patientId,
+        'rx_ready',
+        x.b.approvedPrescriptionId,
+        'en',
+        'intruder-key-0001',
+        'waiting',
+      ],
+    }),
+    touch: 'language',
+  },
 ];
 
 /** Control-plane tables with a clinic_id (D-024). */
@@ -310,12 +334,12 @@ const CONTROL_TABLES: TableCase[] = [
 
 /** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */
 const NO_APP_ACCESS = {
-  patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror'],
+  patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror', 'whatsapp_clinics'],
   control: ['clinic_sync_state'],
 };
 
 /** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
-const ADMIN_ONLY = ['clinic_payments'];
+const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp'];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(

@@ -73,6 +73,9 @@ export const ERROR_MESSAGES = {
   SWEEPER_DEFERRED: 'Audio cleanup: some recordings were left for the next run.',
   SWEEPER_AUDIT_FAILED: 'Audio cleanup: a deletion could not be written to the audit log.',
   SWEEPER_RUN_FAILED: 'Audio cleanup: the run failed and will retry in a minute.',
+
+  // Automatic WhatsApp messages (logs only)
+  WHATSAPP_RUN_FAILED: 'WhatsApp messages: the run failed and will retry in 5 minutes.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

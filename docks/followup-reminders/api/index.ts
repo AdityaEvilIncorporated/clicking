@@ -6,17 +6,11 @@ import {
   defineDockApi,
   requireRole,
   sql,
-  type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import type { OutboxEvent } from '@clinic-os/schemas';
-import {
-  createMetaCloudWhatsAppProvider,
-  createWaMeProvider,
-  WhatsAppError,
-  type WhatsAppProvider,
-} from '@clinic-os/station/integrations';
-import type { Context } from 'hono';
+import { createWaMeProvider } from '@clinic-os/station/integrations';
+import { addMessage, latestDeliveries, type EntityDelivery } from '@clinic-os/station/messaging';
 import { manifest, settings } from '../manifest';
 import {
   addDaysToIsoDate,
@@ -44,8 +38,6 @@ export type ClinicTxForClinic = <T>(
 ) => Promise<T>;
 
 export interface FollowupRemindersApiDeps {
-  /** Override WhatsApp transport resolution (defaults to env-based Meta Cloud or `wa.me`). */
-  resolveWhatsAppProvider?: (c: Context<DockEnv>) => Promise<WhatsAppProvider>;
   /** Override current clock for deterministic IST date boundary tests. */
   now?: () => Date;
   /** Default display name for reminder messages (non-PHI). */
@@ -95,22 +87,12 @@ interface ConsentLookupRow {
   language: ReminderLanguage;
 }
 
-function readEnvString(c: Context<DockEnv>, key: string): string {
-  const rawEnv = c.env as Record<string, unknown> | undefined;
-  const val = rawEnv?.[key];
-  return typeof val === 'string' ? val.trim() : '';
-}
-
-function defaultResolveWhatsAppProvider(c: Context<DockEnv>): Promise<WhatsAppProvider> {
-  const phoneNumberId = readEnvString(c, 'WA_PHONE_NUMBER_ID');
-  const accessToken = readEnvString(c, 'WA_ACCESS_TOKEN');
-  if (phoneNumberId && accessToken) {
-    return Promise.resolve(createMetaCloudWhatsAppProvider({ phoneNumberId, accessToken }));
-  }
-  return Promise.resolve(createWaMeProvider('91'));
-}
-
-function toQueueItem(row: ReminderDbRow, today: string, clinicName: string): ReminderQueueItem {
+function toQueueItem(
+  row: ReminderDbRow,
+  today: string,
+  clinicName: string,
+  message?: EntityDelivery,
+): ReminderQueueItem {
   const dueDate = String(row.due_date).slice(0, 10);
   const language: ReminderLanguage = row.language === 'hi' ? 'hi' : 'en';
   const isOverdue = row.status === 'pending' && dueDate < today;
@@ -129,6 +111,9 @@ function toQueueItem(row: ReminderDbRow, today: string, clinicName: string): Rem
     consent_granted: row.consent_granted,
     is_overdue: isOverdue,
     message_preview: buildReminderMessage({ language, dueDate, clinicName }),
+    // A message about an earlier date says nothing about this one.
+    delivery:
+      message?.details.date === dueDate ? { state: message.state, reason: message.reason } : null,
     sent_at: row.sent_at,
     sent_by: row.sent_by,
     created_at: row.created_at,
@@ -328,7 +313,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
       followUpDays: cfg.default_follow_up_days,
     };
   };
-  const resolveWa = deps.resolveWhatsAppProvider ?? defaultResolveWhatsAppProvider;
+  const deliveryFor = async (tx: Tx, id: string) =>
+    (await latestDeliveries(tx, 'followup_reminder', [id])).get(id);
   const nowFn = deps.now ?? (() => new Date());
 
   return defineDockApi(manifest, (r) => {
@@ -353,7 +339,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
       const filter = parsedFilter.data;
       const today = todayIstDate(nowFn());
 
-      const { counts, rows, config } = await clinicTx(c, async (tx) => {
+      const { counts, rows, config, deliveries } = await clinicTx(c, async (tx) => {
+        await tx.execute(sql`SELECT dk_followup_reminders_ingest(${ctx.clinicId}::uuid)`);
         const [agg] = await tx.execute<CountRow>(sql`
             SELECT count(*) FILTER (WHERE status = 'pending' AND due_date <= ${today}::date)::int AS due,
                    count(*) FILTER (WHERE status = 'pending' AND due_date > ${today}::date)::int AS upcoming,
@@ -426,7 +413,12 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         };
 
         const config = await configOf(tx, ctx.clinicId);
-        return { counts: computedCounts, rows: list, config };
+        const deliveries = await latestDeliveries(
+          tx,
+          'followup_reminder',
+          list.map((row) => row.id),
+        );
+        return { counts: computedCounts, rows: list, config, deliveries };
       });
 
       return c.json({
@@ -435,7 +427,9 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         filter,
         counts,
         default_due_date: addDaysToIsoDate(today, config.followUpDays),
-        items: rows.map((row) => toQueueItem(row, today, config.clinicName)),
+        items: rows.map((row) =>
+          toQueueItem(row, today, config.clinicName, deliveries.get(row.id)),
+        ),
       });
     });
 
@@ -590,33 +584,43 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         const message = buildReminderMessage({ language, dueDate, clinicName });
         const phone = lookup.patient_phone ?? '';
 
-        const provider = await resolveWa(c);
-        let channel: ReminderChannel = 'wa_me';
-        let waMeUrl: string | undefined;
-        let providerMessageId: string | undefined;
-
-        const useMetaCloud =
-          mode === 'meta_cloud' || (mode === 'auto' && provider.kind === 'meta_cloud');
-
-        if (useMetaCloud) {
-          if (provider.kind !== 'meta_cloud' || !provider.sendText) {
-            return c.json({ error: 'meta_cloud_not_configured' }, 503);
+        if (mode !== 'wa_me') {
+          // The sender takes it from here. The key is the one the automatic reminder has, so the
+          // patient gets one message about this date whoever asks first.
+          const added = await clinicTx(c, (tx) =>
+            addMessage(tx, {
+              kind: 'followup_reminder',
+              entityId: lookup.id,
+              patientId: lookup.patient_id,
+              language,
+              details: { date: dueDate },
+              key: `followup_reminder:${lookup.id}:${dueDate}`,
+            }),
+          );
+          if (added.outcome === 'ok' || added.outcome === 'already') {
+            const item = await clinicTx(c, async (tx) => {
+              const row = await fetchReminderRow(tx, ctx.clinicId, lookup.id);
+              return row && toQueueItem(row, today, clinicName, await deliveryFor(tx, lookup.id));
+            });
+            if (!item) return c.json({ error: 'reminder_not_found' }, 404);
+            return c.json({
+              ok: true,
+              item,
+              channel: 'meta_cloud',
+              language,
+              message_preview: message,
+            });
           }
-          try {
-            const sent = await provider.sendText(phone, message);
-            channel = 'meta_cloud';
-            providerMessageId = sent.messageId;
-          } catch (err) {
-            if (err instanceof WhatsAppError) {
-              return c.json({ error: 'whatsapp_dispatch_failed' }, 502);
-            }
-            return c.json({ error: 'whatsapp_dispatch_failed' }, 502);
+          if (added.outcome === 'no_consent') {
+            return c.json({ error: 'whatsapp_consent_required' }, 403);
           }
-        } else {
-          const waMeProvider = provider.kind === 'wa_me' ? provider : createWaMeProvider('91');
-          channel = 'wa_me';
-          waMeUrl = waMeProvider.createShareLink(phone, message);
+          if (added.outcome === 'opted_out') return c.json({ error: 'whatsapp_opted_out' }, 409);
+          if (added.outcome === 'unknown') return c.json({ error: 'may_have_arrived' }, 409);
+          if (mode === 'meta_cloud') return c.json({ error: 'meta_cloud_not_configured' }, 503);
+          // Automatic sending is off or used up for this month: by hand.
         }
+        const channel: ReminderChannel = 'wa_me';
+        const waMeUrl = createWaMeProvider('91').createShareLink(phone, message);
 
         const updated = await clinicTx(c, async (tx) => {
           const [row] = await tx.execute<{ id: string }>(sql`
@@ -662,8 +666,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           channel,
           language,
           message_preview: message,
-          ...(waMeUrl ? { wa_me_url: waMeUrl } : {}),
-          ...(providerMessageId ? { provider_message_id: providerMessageId } : {}),
+          wa_me_url: waMeUrl,
         });
       },
     );
@@ -715,11 +718,20 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           `);
 
         const row = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
-        return row ? { row, ...(await configOf(tx, ctx.clinicId)) } : null;
+        return row
+          ? {
+              row,
+              delivery: await deliveryFor(tx, row.id),
+              ...(await configOf(tx, ctx.clinicId)),
+            }
+          : null;
       });
 
       if (!updated) return c.json({ error: 'reminder_not_found' }, 404);
-      return c.json({ ok: true, item: toQueueItem(updated.row, today, updated.clinicName) });
+      return c.json({
+        ok: true,
+        item: toQueueItem(updated.row, today, updated.clinicName, updated.delivery),
+      });
     });
   });
 }

@@ -1,0 +1,7 @@
+// Test-only Worker for apps/web/e2e/scribe-live.spec.ts. Never deployed.
+{
+  "name": "clinic-os-api-scribe-live",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+}

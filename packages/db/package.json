@@ -11,6 +11,7 @@
     "./crypto": "./src/crypto.ts",
     "./schema": "./src/schema.ts",
     "./router": "./src/router.ts",
+    "./mirror": "./src/mirror.ts",
     "./drugs": "./src/drugs/index.ts"
   },
   "scripts": {

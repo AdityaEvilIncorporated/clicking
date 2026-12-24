@@ -1,3 +1,4 @@
+import type { Delivery } from '@clinic-os/station/messaging/delivery';
 import { z } from 'zod';
 
 export const IdParamSchema = z.uuid();
@@ -76,6 +77,8 @@ export interface ReminderQueueItem {
   consent_granted: boolean;
   is_overdue: boolean;
   message_preview: string;
+  /** The automatic message about this date, if there is one. */
+  delivery?: Delivery | null;
   sent_at: string | null;
   sent_by: string | null;
   created_at: string;
@@ -106,7 +109,6 @@ export interface DispatchResponse {
   language: ReminderLanguage;
   message_preview: string;
   wa_me_url?: string;
-  provider_message_id?: string;
 }
 
 /** Returns today's calendar date in Asia/Kolkata (IST) as `YYYY-MM-DD`. */
@@ -258,6 +260,10 @@ export function getReminderCopy(language: ReminderLanguage) {
       consentMissing: 'सहमति नहीं',
       sendWhatsApp: 'व्हाट्सऐप भेजें',
       generateWaMe: 'लिंक बनाएँ',
+      sendByHand: 'खुद भेजें',
+      queued: 'रिमाइंडर कुछ मिनट में भेजा जाएगा।',
+      optedOut: 'रोगी ने संदेश बंद करने को कहा है।',
+      mayHaveArrived: 'यह संदेश शायद पहुँच चुका है। ज़रूरत हो तो खुद भेजें।',
       markDone: 'पूर्ण करें',
       dismiss: 'छोड़ें',
       reschedule: 'तिथि बदलें',
@@ -282,6 +288,10 @@ export function getReminderCopy(language: ReminderLanguage) {
     consentMissing: 'No Consent',
     sendWhatsApp: 'Send WhatsApp',
     generateWaMe: 'Open wa.me',
+    sendByHand: 'Send by hand',
+    queued: 'The reminder goes out in a few minutes.',
+    optedOut: 'The patient asked for no more messages.',
+    mayHaveArrived: 'This message may already have arrived. Send it by hand if needed.',
     markDone: 'Mark Done',
     dismiss: 'Skip',
     reschedule: 'Reschedule',
