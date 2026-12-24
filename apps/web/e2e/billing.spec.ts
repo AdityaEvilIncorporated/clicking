@@ -396,6 +396,83 @@ test('billing: columns, totals and drawer add up, at desk, tablet, phone and 200
   }
 });
 
+test('billing: a new bill has no patient chosen, and a slow answer never replaces the day on screen', async ({
+  page,
+}) => {
+  const other = '2026-01-05';
+  const config = {
+    clinic_gstin: '',
+    default_gst_bps: 0,
+    upi_vpa: '',
+    upi_payee_name: '',
+    invoice_prefix: 'INV',
+    allow_refunds: true,
+  };
+  let posted = 0;
+  let answerToday = () => {};
+  const held = new Promise<void>((done) => {
+    answerToday = done;
+  });
+  let todayAnswered = false;
+  await page.route('**/api/d/billing/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'POST') {
+      posted += 1;
+      return route.fulfill({ status: 201, json: { ok: true } });
+    }
+    if (url.pathname.endsWith('/patients')) {
+      return route.fulfill({
+        json: {
+          ok: true,
+          patients: [{ id: PATIENT.id, full_name: PATIENT.name, phone: '+919820100001' }],
+        },
+      });
+    }
+    const date = url.searchParams.get('date');
+    if (date === today) await held;
+    const invoices =
+      date === today
+        ? [bill(1, 'Test Slow Today', 80_000, [['cash', 80_000]])]
+        : [bill(2, 'Test Other Day', 50_000, [['cash', 50_000]])];
+    await route.fulfill({
+      json: {
+        ok: true,
+        date,
+        clinic_name: 'Test Clinic',
+        config,
+        totals: calculateDayTotals([], []),
+        outstanding_paise: 0,
+        day_payments: [],
+        day_refunds: [],
+        day_close: null,
+        can_reopen_day: false,
+        invoices,
+      },
+    });
+    if (date === today) todayAnswered = true;
+  });
+
+  await page.goto('/billing?docks=billing');
+  await page.getByLabel('Invoice date').fill(other);
+  await expect(page.getByText('Test Other Day')).toBeVisible();
+  answerToday();
+  await expect.poll(() => todayAnswered).toBe(true);
+  await page.waitForTimeout(300);
+  await expect(page.getByText('Test Other Day')).toBeVisible();
+  await expect(page.getByText('Test Slow Today')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'New Invoice' }).click();
+  const patient = page.getByRole('dialog').getByLabel('Patient');
+  await expect(patient.locator('option')).toHaveCount(2);
+  await expect(patient).toHaveValue('');
+  await page.getByRole('button', { name: /^Issue / }).click();
+  await expect(page.getByText('Please select a patient')).toBeVisible();
+  expect(posted).toBe(0);
+  await patient.selectOption(PATIENT.id);
+  await page.getByRole('button', { name: /^Issue / }).click();
+  await expect.poll(() => posted).toBe(1);
+});
+
 test('billing: a failed load says so and offers to try again', async ({ page }) => {
   await page.route('**/api/d/billing/**', (route) => route.fulfill({ status: 500, json: {} }));
   await page.goto('/billing?docks=billing');

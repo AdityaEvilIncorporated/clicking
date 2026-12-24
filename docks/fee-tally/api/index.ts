@@ -182,7 +182,12 @@ async function lockVisitFee(tx: Tx, encounterId: string): Promise<void> {
 
 /** Port 5 (`payments.record`): a fee taken at the front desk is saved as the visit's tally entry. */
 export const visitPayments: VisitPayments = {
+  // One fee and one method per visit (README). A clinic that splits payments uses Billing.
+  takesSplit: false,
+
   async record(tx, input) {
+    if (input.payments.length > 1) return { error: 'split_needs_billing' };
+    const method: FeeStatus = input.payments[0]?.method ?? 'due';
     await lockVisitFee(tx, input.encounterId);
     const [now] = await tx.execute<{ fee_status: FeeStatus; amount_paise: number }>(sql`
       SELECT fee_status, amount_paise
@@ -190,7 +195,7 @@ export const visitPayments: VisitPayments = {
        WHERE clinic_id = ${input.clinicId}::uuid AND encounter_id = ${input.encounterId}::uuid
     `);
     const before = now?.fee_status ?? 'due';
-    if (before === input.method) return { error: null };
+    if (before === method) return { error: null };
     try {
       await tx.transaction((sp) =>
         upsertFeeTallyEntry(sp, {
@@ -198,7 +203,7 @@ export const visitPayments: VisitPayments = {
           encounterId: input.encounterId,
           patientId: input.patientId,
           actorUserId: input.userId,
-          feeStatus: input.method,
+          feeStatus: method,
           // Cash changed to UPI is the same money. Its amount is corrected on the Fee Tally screen.
           amountPaise: now && before !== 'due' ? now.amount_paise : input.amountPaise,
         }),
@@ -229,8 +234,8 @@ export const visitPayments: VisitPayments = {
     `);
     return rows.map((r) => ({
       encounterId: r.encounter_id,
-      method: r.fee_status,
       amountPaise: r.amount_paise,
+      payments: [{ method: r.fee_status, amountPaise: r.amount_paise }],
     }));
   },
 };

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
 
@@ -318,6 +318,135 @@ test.describe('Front desk refusals', () => {
     // Sent again from the same form: the same request id.
     expect(requestIds).toHaveLength(2);
     expect(requestIds[0]).toBe(requestIds[1]);
+  });
+});
+
+test.describe('Front desk check-in form', () => {
+  const penicillin = { substance: 'Penicillin', reaction: 'Rash', severity: 'severe' };
+  const patient = {
+    id: '00000000-0000-4000-9000-000000000031',
+    phone: '+919000000031',
+    full_name: 'Test Sunita Rao',
+    age_years: 58,
+    sex: 'female',
+    allergies: [penicillin],
+    ambient_consent_granted: null,
+    whatsapp_consent_granted: null,
+    consent_language: 'en',
+  };
+
+  /** Opens the front desk with one known patient. Returns the check-ins it sends. */
+  async function open(page: Page, takesSplit = true) {
+    const sent: Record<string, unknown>[] = [];
+    await page.route('**/api/d/reception-queue/**', async (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
+      if (path === '/state') {
+        return route.fulfill({ json: { ...stateWith([]), takes_split: takesSplit } });
+      }
+      if (path === '/patients/search') return route.fulfill({ json: { patients: [patient] } });
+      if (path === '/check-in') {
+        sent.push(route.request().postDataJSON() as Record<string, unknown>);
+        return route.fulfill({
+          status: 201,
+          json: {
+            ok: true,
+            encounter_id: 'e',
+            patient_id: patient.id,
+            token_number: sent.length,
+            fee_status: null,
+            payment_saved: true,
+            payment_error: null,
+          },
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+    });
+    await page.goto('/reception-queue?docks=reception-queue');
+    return sent;
+  }
+  const pick = async (page: Page) => {
+    await page.getByLabel('Phone or name').fill('9000000031');
+    await page.getByRole('radio', { name: 'Test, 58F' }).click();
+  };
+
+  test('a split says what is missing and sends both amounts, and untouched allergies stay out', async ({
+    page,
+  }, testInfo) => {
+    const sent = await open(page);
+    await pick(page);
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await expect(page.getByText('₹500 missing')).toBeVisible();
+    await page.getByLabel('Cash, ₹').fill('300');
+    await expect(page.getByText('₹200 missing')).toBeVisible();
+    await page.getByRole('button', { name: 'Give token' }).click();
+    expect(sent).toHaveLength(0);
+    for (const [name, width, height] of [
+      ['split-desk', 1366, 768],
+      ['split-tablet', 834, 1112],
+      ['split-phone', 390, 844],
+      ['split-zoom200', 683, 384],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBeLessThanOrEqual(0);
+      await testInfo.attach(name, {
+        body: await page.screenshot({
+          fullPage: true,
+          ...(process.env.SHOTS ? { path: `${process.env.SHOTS}/${name}.png` } : {}),
+        }),
+        contentType: 'image/png',
+      });
+    }
+    await page.getByLabel('UPI, ₹').fill('200');
+    await expect(page.getByText('missing')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-01 given.')).toBeVisible();
+    expect(sent[0]).toMatchObject({
+      patient_id: patient.id,
+      fee_status: 'split',
+      fee_amount_paise: 50_000,
+      fee_split: { cash_paise: 30_000, upi_paise: 20_000 },
+    });
+    expect(sent[0]).not.toHaveProperty('allergies');
+  });
+
+  test('a changed allergy list is sent whole, by name', async ({ page }) => {
+    const sent = await open(page);
+    await pick(page);
+    await page.getByLabel('Allergies').fill('Penicillin, Dust');
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-01 given.')).toBeVisible();
+    expect(sent[0]?.allergies).toEqual([
+      { substance: 'Penicillin', reaction: null, severity: null },
+      { substance: 'Dust', reaction: null, severity: null },
+    ]);
+  });
+
+  test('typing another phone clears everything that came from the picked patient', async ({
+    page,
+  }) => {
+    await open(page);
+    await pick(page);
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Test Sunita Rao');
+    await expect(page.getByLabel('Allergies')).toHaveValue('Penicillin');
+    const boxes = page.getByRole('checkbox');
+    await boxes.nth(0).check();
+    await boxes.nth(1).check();
+    await page.getByLabel('Phone or name').fill('9000000032');
+    for (const label of ['Name', 'Age, sex', 'Allergies']) {
+      await expect(page.getByLabel(label, { exact: true })).toHaveValue('');
+    }
+    await expect(boxes.nth(0)).not.toBeChecked();
+    await expect(boxes.nth(1)).not.toBeChecked();
+  });
+
+  test('Split is not offered where it cannot be saved', async ({ page }) => {
+    await open(page, false);
+    await expect(page.getByRole('radio', { name: 'Pay later' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Split' })).toHaveCount(0);
   });
 });
 
