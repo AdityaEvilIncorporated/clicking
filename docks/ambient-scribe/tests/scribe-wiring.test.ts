@@ -5,11 +5,12 @@ import {
   type DockEnv,
 } from '@clinic-os/dock-sdk/server';
 import type { RxDraft } from '@clinic-os/schemas';
-import { ScribeDraftSchema, type MasterDrug, type ScribeDraft } from '@clinic-os/scribe';
+import { joinWebm, ScribeDraftSchema, type MasterDrug, type ScribeDraft } from '@clinic-os/scribe';
 import { AiError, createScribeProvider, MockProvider, type FetchLike } from '@clinic-os/station/ai';
 import { IntegrationModeError } from '@clinic-os/station/integrations';
 import { createMemoryStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createAmbientScribeApi, defaultDeps } from '../api';
 import { createScribeExtractor } from '../api/extraction';
@@ -204,6 +205,103 @@ describe('ambient-scribe Station ports & @clinic-os/scribe wiring (T-034)', () =
     expect(await storage?.list(AUDIO_ROOT)).toEqual([]);
     expect(store.audit.at(-1)?.metadata.reason).toBe('extracted');
     expect(vertexFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends a long visit to the model as one recording, with no database step open', async () => {
+    const piece = (n: number) =>
+      new Uint8Array(
+        readFileSync(
+          new URL(`../../../packages/scribe/test/fixtures/piece-${n}.webm`, import.meta.url),
+        ),
+      );
+    const heard: Uint8Array[] = [];
+    const steps: string[] = [];
+    const mock = new MockProvider();
+    const store = createMemoryScribeStore({ drugs: SAMPLE_DRUGS });
+    store.encounters.add(`${CLINIC_A}/${ENC_A}`);
+    const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
+    const extractor = createScribeExtractor({
+      resolveProvider: () => ({
+        id: 'mock',
+        network: false,
+        transcribe: (audio, mime) => {
+          steps.push('model');
+          heard.push(audio.slice());
+          return mock.transcribe(audio, mime);
+        },
+        extract: (t) => {
+          steps.push('model');
+          return mock.extract(t);
+        },
+      }),
+      repo: {
+        ...repo,
+        withExtractionDeps: async (doctorId, fn) => {
+          steps.push('database opened');
+          const out = await repo.withExtractionDeps(doctorId, fn);
+          steps.push('database closed');
+          return out;
+        },
+      },
+    });
+    await extractor.extract({
+      clinicId: CLINIC_A,
+      encounterId: ENC_A,
+      sessionId: SESSION,
+      chunks: [0, 1, 2].map((seq) => ({ seq, bytes: piece(seq), mimeType: 'audio/webm' })),
+    });
+    expect(heard[0]).toEqual(joinWebm([piece(0), piece(1), piece(2)]));
+    expect(steps).toEqual(['model', 'model', 'database opened', 'database closed']);
+  });
+
+  describe('Finish asked again because the connection dropped (T-122)', () => {
+    const as = (app: Hono<DockEnv>) => ({ app }) as Parameters<typeof finish>[0];
+
+    it('gives the same draft without asking the model again', async () => {
+      const resolve = vi.fn(() => Promise.resolve(new MockProvider()));
+      const { app } = makeStationApp({ resolveAiProvider: resolve });
+      await putChunk(as(app), 0);
+      const first = await (await finish(as(app), [0])).json();
+      const again = await finish(as(app), [0]);
+      expect(again.status).toBe(200);
+      expect(await again.json()).toEqual(first);
+      expect(resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('says busy while the model is still thinking, so the browser waits', async () => {
+      let answer: (p: MockProvider) => void = () => undefined;
+      const { app } = makeStationApp({
+        resolveAiProvider: () => new Promise<MockProvider>((r) => (answer = r)),
+      });
+      await putChunk(as(app), 0);
+      const first = finish(as(app), [0]);
+      await vi.waitFor(async () => expect((await finish(as(app), [0])).status).toBe(504));
+      answer(new MockProvider());
+      expect((await first).status).toBe(200);
+    });
+
+    it('repeats a failure as the same failure', async () => {
+      const { app } = makeStationApp({
+        resolveAiProvider: () => Promise.reject(new Error('model down')),
+      });
+      await putChunk(as(app), 0);
+      expect((await finish(as(app), [0])).status).toBe(502);
+      const again = await finish(as(app), [0]);
+      expect([again.status, await again.json()]).toEqual([
+        502,
+        { error: 'extraction_failed', wiped: true },
+      ]);
+    });
+
+    it('never hands over an older draft of the same visit', async () => {
+      const { app, store } = makeStationApp({
+        resolveAiProvider: () => Promise.resolve(new MockProvider()),
+      });
+      await putChunk(as(app), 0);
+      await finish(as(app), [0]);
+      store.savedAt.set(`${CLINIC_A}/${ENC_A}`, 0);
+      expect((await finish(as(app), [0])).status).toBe(409);
+    });
   });
 
   it('skips saving version 1 when ai_draft_rx already exists on the encounter', async () => {

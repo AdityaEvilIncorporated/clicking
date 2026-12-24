@@ -56,8 +56,9 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function providers(fetch: FetchLike): ScribeProvider[] {
+  const sleep = () => Promise.resolve();
   return [
-    createScribeProvider(ENV, { fetch }),
+    createScribeProvider(ENV, { fetch, sleep }),
     createScribeProvider(ENV, { fetch, provider: 'azure_bedrock' }),
     createScribeProvider(
       {
@@ -65,7 +66,7 @@ function providers(fetch: FetchLike): ScribeProvider[] {
         GEMINI_DEV_SYNTHETIC_API_KEY: 'k',
         VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       },
-      { fetch },
+      { fetch, sleep },
     ),
   ];
 }

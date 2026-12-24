@@ -17,6 +17,7 @@ const vertex = (
     getAccessToken: () => Promise.resolve('t'),
     fetch,
     onUsage,
+    sleep: () => Promise.resolve(),
   });
 
 describe('parseDraftText', () => {
@@ -111,6 +112,54 @@ describe('VertexProvider', () => {
     await expect(
       vertex(fakeFetch(() => new Response('{"x":1}')).fetch).extract({ text: 'a' }),
     ).rejects.toThrow(/unexpected response shape/);
+  });
+});
+
+describe('a busy or careless model (T-122)', () => {
+  const draft = () => geminiText(JSON.stringify(MOCK_DRAFT));
+  const inTurn = (...answers: (() => Response)[]) => {
+    let n = 0;
+    return fakeFetch(() => (answers[n++] ?? answers.at(-1)!)());
+  };
+  const status = (s: number) => () => new Response('x', { status: s });
+
+  it.each([429, 500, 503])('asks again after HTTP %i', async (s) => {
+    const f = inTurn(status(s), status(s), draft);
+    await expect(vertex(f.fetch).extract({ text: 'a' })).resolves.toEqual(MOCK_DRAFT);
+    expect(f.calls).toHaveLength(3);
+  });
+
+  it('asks again when the connection drops, and gives up after three tries', async () => {
+    const down = fakeFetch(() => Promise.reject(new TypeError('fetch failed')));
+    await expect(vertex(down.fetch).extract({ text: 'a' })).rejects.toThrow(/connection failed/);
+    expect(down.calls).toHaveLength(3);
+  });
+
+  it.each([400, 403, 404])('does not repeat a question refused with HTTP %i', async (s) => {
+    const f = inTurn(status(s));
+    await expect(vertex(f.fetch).extract({ text: 'a' })).rejects.toThrow(`HTTP ${s}`);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('asks once more for a draft that does not fit, then fails', async () => {
+    const mended = inTurn(() => geminiText('{"medications":'), draft);
+    await expect(vertex(mended.fetch).extract({ text: 'a' })).resolves.toEqual(MOCK_DRAFT);
+    const broken = inTurn(() => geminiText('sorry'));
+    await expect(vertex(broken.fetch).extract({ text: 'a' })).rejects.toThrow(/not valid JSON/);
+    expect(broken.calls).toHaveLength(2);
+  });
+
+  it('refuses a transcript that was cut short: medicines said later would be missing', async () => {
+    const f = fakeFetch(() =>
+      json({
+        candidates: [
+          { content: { parts: [{ text: 'DOCTOR: Dolo' }] }, finishReason: 'MAX_TOKENS' },
+        ],
+      }),
+    );
+    await expect(vertex(f.fetch).transcribe(SYNTH_AUDIO, 'audio/webm')).rejects.toThrow(
+      /cut short/,
+    );
   });
 });
 

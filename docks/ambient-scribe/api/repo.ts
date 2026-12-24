@@ -10,7 +10,7 @@ import {
   type MasterDrug,
   type ScribeDraft,
 } from '@clinic-os/scribe';
-import { createDbDrugMatcher, saveAiDraft, ScribeDbError } from '@clinic-os/scribe/db';
+import { createDbDrugMatcher, loadAiDraft, saveAiDraft, ScribeDbError } from '@clinic-os/scribe/db';
 import type { Context } from 'hono';
 import { readVoiceConsent, type VoiceConsent } from './consent';
 import { BusyError, DB_WAIT_MS, isDbTimeout, withLimit, type Limit } from './limits';
@@ -51,6 +51,7 @@ export interface SessionRow {
   finishedAt: Date | null;
   discardedAt: Date | null;
   wipedAt: Date | null;
+  extraction: ExtractionState | null;
 }
 
 export interface EncounterContext {
@@ -105,6 +106,8 @@ export interface ScribeRepo {
     encounterId: string,
     draft: ScribeDraft,
   ): Promise<{ saved: boolean; prescriptionId?: string }>;
+  /** The scribe draft saved for this visit at or after `since`; null when there is none. */
+  savedDraft(encounterId: string, since: Date): Promise<ScribeDraft | null>;
   /** Runs fn with the session row locked; `create` inserts it first when missing. */
   withSession<T>(
     sessionId: string,
@@ -145,6 +148,7 @@ type Row = {
   finished_at: Date | string | null;
   discarded_at: Date | string | null;
   wiped_at: Date | string | null;
+  extraction: ExtractionState | null;
 };
 
 interface EncounterRow extends Record<string, unknown> {
@@ -192,6 +196,7 @@ function toSession(r: Row): SessionRow {
     finishedAt: dateOrNull(r.finished_at),
     discardedAt: dateOrNull(r.discarded_at),
     wipedAt: dateOrNull(r.wiped_at),
+    extraction: r.extraction,
   };
 }
 
@@ -200,7 +205,7 @@ const nextUploadTime = (row: SessionRow | null, now: number): number =>
   row ? Math.max(now, row.lastChunkAt.getTime() + 1) : now;
 
 const SESSION_COLS = sql.raw(
-  'id, clinic_id, encounter_id, started_at, last_chunk_at, last_seen_at, chunk_count, audio_bytes, object_key, finished_at, discarded_at, wiped_at',
+  'id, clinic_id, encounter_id, started_at, last_chunk_at, last_seen_at, chunk_count, audio_bytes, object_key, finished_at, discarded_at, wiped_at, extraction',
 );
 
 /** Below DB_WAIT_MS, so Postgres ends the wait and frees the connection before the timer does. */
@@ -284,7 +289,7 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
       return run(async (tx, limit) => {
         const matcher = createDbDrugMatcher(tx, { doctorId });
         const rules = await loadSafetyRules(tx);
-        // The AI call runs inside fn and takes longer; each query keeps its statement_timeout.
+        // Many small lookups can add up; each query keeps its statement_timeout.
         limit.stop();
         return fn({ matcher, rules });
       });
@@ -309,6 +314,15 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
         }
       });
     },
+
+    savedDraft: (encounterId, since) =>
+      run(async (tx) => {
+        const [row] = await tx.execute<{ id: string } & Record<string, unknown>>(sql`
+          SELECT id FROM prescriptions
+           WHERE encounter_id = ${encounterId}::uuid AND version = 1 AND ai_draft_rx IS NOT NULL
+             AND created_at >= ${since.toISOString()}::timestamptz`);
+        return row ? loadAiDraft(tx, encounterId) : null;
+      }),
 
     withSession(sessionId, opts, fn) {
       return run(async (tx) => {
@@ -422,16 +436,15 @@ export interface MemoryAuditRow {
 }
 
 export interface MemoryScribeStore {
-  sessions: Map<
-    string,
-    SessionRow & { extraction: ExtractionState | null; wipeReason: WipeReason | null }
-  >;
+  sessions: Map<string, SessionRow & { wipeReason: WipeReason | null }>;
   chunks: Map<string, Map<number, number>>;
   encounters: Set<string>;
   encounterContexts: Map<string, EncounterContext>;
   /** Latest voice consent per `<clinic>/<encounter>`; missing = never recorded (refused). */
   consents: Map<string, VoiceConsent>;
   prescriptions: Map<string, ScribeDraft>;
+  /** When each of `prescriptions` was saved. */
+  savedAt: Map<string, number>;
   drugs: MasterDrug[];
   rules: SafetyRules;
   audit: MemoryAuditRow[];
@@ -454,6 +467,7 @@ export function createMemoryScribeStore(
     encounterContexts: new Map(),
     consents: new Map(),
     prescriptions: new Map(),
+    savedAt: new Map(),
     drugs: opts.drugs ?? [],
     rules: opts.rules ?? NO_RULES,
     audit: [],
@@ -494,7 +508,13 @@ export function createMemoryScribeStore(
           const key = `${ctx.clinicId}/${encounterId}`;
           if (store.prescriptions.has(key)) return Promise.resolve({ saved: false });
           store.prescriptions.set(key, draft);
+          store.savedAt.set(key, store.now());
           return Promise.resolve({ saved: true, prescriptionId: encounterId });
+        },
+        savedDraft: (encounterId, since) => {
+          const key = `${ctx.clinicId}/${encounterId}`;
+          const fresh = (store.savedAt.get(key) ?? -1) >= since.getTime();
+          return Promise.resolve((fresh && store.prescriptions.get(key)) || null);
         },
         async withSession(sessionId, o, fn) {
           const prev = locks.get(sessionId) ?? Promise.resolve();
