@@ -11,6 +11,7 @@ import {
   meterPeriodStart,
   meterStatus,
   routeBelongsToDock,
+  samePayments,
 } from './index';
 import { baseManifest } from './test-fixtures';
 
@@ -18,6 +19,20 @@ const ctx = {
   userId: '00000000-0000-4000-8000-00000000d001',
   clinicId: '00000000-0000-4000-8000-00000000d0c1',
 };
+
+describe('samePayments', () => {
+  it('matches one method by method, and a split by both amounts', () => {
+    const cash = (amountPaise: number) => ({ method: 'cash' as const, amountPaise });
+    const upi = (amountPaise: number) => ({ method: 'upi' as const, amountPaise });
+    expect(samePayments([], [])).toBe(true);
+    expect(samePayments([cash(500)], [cash(400)])).toBe(true);
+    expect(samePayments([cash(500)], [upi(500)])).toBe(false);
+    expect(samePayments([upi(200), cash(300)], [cash(300), upi(200)])).toBe(true);
+    expect(samePayments([cash(200), upi(300)], [cash(300), upi(200)])).toBe(false);
+    expect(samePayments([cash(500)], [cash(300), upi(200)])).toBe(false);
+    expect(samePayments([cash(300), upi(200)], [cash(300)])).toBe(false);
+  });
+});
 
 describe('manifest helpers', () => {
   it('defineManifest accepts a valid manifest and freezes it', () => {

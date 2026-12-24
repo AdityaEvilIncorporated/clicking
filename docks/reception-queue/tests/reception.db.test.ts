@@ -100,9 +100,11 @@ describe('reception-queue DB API end-to-end', () => {
     };
 
     // Family lookup returns both members sharing +919820144120.
-    const searchRes = await clinicApp.request(
-      '/api/d/reception-queue/patients/search?q=9820144120',
-    );
+    const searchRes = await clinicApp.request('/api/d/reception-queue/patients/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ q: '9820144120' }),
+    });
     expect(searchRes.status).toBe(200);
     const searchJson = (await searchRes.json()) as { patients: { full_name: string }[] };
     expect(searchJson.patients.map((p) => p.full_name)).toEqual([
@@ -177,5 +179,33 @@ describe('reception-queue DB API end-to-end', () => {
       { method: 'POST' },
     );
     expect(printRes.status).toBe(200);
+  });
+
+  it('keeps the reaction and severity of allergies still listed when a patient comes back', async () => {
+    const app = appFor(w.b.clinicId, w.b.ownerId);
+    const penicillin = { substance: 'Penicillin', reaction: 'Rash', severity: 'severe' };
+    const dust = { substance: 'Dust', reaction: null, severity: null };
+    await s.patient`
+      UPDATE patients SET allergies = ${s.patient.json([penicillin])} WHERE id = ${w.b.patientId}`;
+    const comeBack = async (allergies?: object[]) => {
+      const res = await app.request('/api/d/reception-queue/check-in', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          patient_id: w.b.patientId,
+          consent: { ambient_recording: false },
+          ...(allergies ? { allergies } : {}),
+        }),
+      });
+      expect(res.status).toBe(201);
+      const [row] = await s.patient`SELECT allergies FROM patients WHERE id = ${w.b.patientId}`;
+      return row?.allergies as unknown;
+    };
+    expect(await comeBack()).toEqual([penicillin]);
+    expect(await comeBack([{ ...penicillin, reaction: null, severity: null }, dust])).toEqual([
+      penicillin,
+      dust,
+    ]);
+    expect(await comeBack([dust])).toEqual([dust]);
   });
 });

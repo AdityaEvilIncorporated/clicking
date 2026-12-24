@@ -368,6 +368,7 @@ export function ReceptionQueueDesk({
               searchInputRef={searchInputRef}
               doctors={state.doctors}
               defaultFeeInr={state.settings.default_fee_inr}
+              takesSplit={state.takes_split ?? false}
               noticeVersion={state.settings.consent_notice_version}
               searchQuery={searchQuery}
               familyMatches={familyMatches}

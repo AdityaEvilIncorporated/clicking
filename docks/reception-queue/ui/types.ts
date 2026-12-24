@@ -7,6 +7,8 @@ import type { Allergy, Sex, Vitals } from '@clinic-os/schemas';
 import type {} from '../manifest';
 
 export type FeeStatus = 'upi' | 'cash' | 'due';
+/** What can be chosen at check-in. `split` is part cash, part UPI. */
+export type CheckInPayment = FeeStatus | 'split';
 
 export interface PatientMatchDto {
   id: string;
@@ -76,6 +78,8 @@ export interface ReceptionStateDto {
   print_tray: PrintTrayItemDto[];
   /** QR check-ins nobody has confirmed. null or missing: the clinic has no QR check-in. */
   qr_checkins_waiting?: number | null;
+  /** The clinic's money dock can save one fee paid part in cash and part by UPI. */
+  takes_split?: boolean;
   stats: {
     total_waiting: number;
     in_cabin_count: number;
@@ -125,6 +129,37 @@ export function parseAgeSex(raw: string): { age_years: number | null; sex: Sex |
   const sex: Sex | null =
     code === 'M' ? 'male' : code === 'F' ? 'female' : code === 'O' ? 'other' : null;
   return { age_years, sex };
+}
+
+/** Allergy names as shown in the form's one field. */
+export const allergyNames = (allergies: readonly Allergy[]): string =>
+  allergies.map((a) => a.substance).join(', ');
+
+/**
+ * Reads the allergy field back into a list. Only the names are sent: the server keeps the reaction
+ * and severity on record. A known name with a comma in it stays one allergy.
+ */
+export function parseAllergies(text: string, known: readonly Allergy[]): Allergy[] {
+  const split = (s: string) =>
+    s
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  const words = split(text);
+  const names = known
+    .map((a) => ({ substance: a.substance, words: split(a.substance) }))
+    .sort((a, b) => b.words.length - a.words.length);
+  const found: Allergy[] = [];
+  for (let i = 0; i < words.length;) {
+    const name = names.find(
+      (n) =>
+        n.words.length > 0 &&
+        n.words.every((word, j) => word.toLowerCase() === words[i + j]?.toLowerCase()),
+    );
+    found.push({ substance: name?.substance ?? words[i] ?? '', reaction: null, severity: null });
+    i += name?.words.length ?? 1;
+  }
+  return found;
 }
 
 export function parseVitalsDraft(draft: {

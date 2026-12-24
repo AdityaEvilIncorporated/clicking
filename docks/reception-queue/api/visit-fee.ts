@@ -1,13 +1,15 @@
 import type { Tx } from '@clinic-os/db/client';
 import {
   enabledProviders,
+  samePayments,
   type DockEnv,
   type EnabledProvider,
   type VisitPayment,
+  type VisitPayments,
 } from '@clinic-os/dock-sdk/server';
 import { safeLog } from '@clinic-os/station/observability';
 import type { Context } from 'hono';
-import type { FeeStatus } from './schemas';
+import type { CheckInPayment, FeeSplit, FeeStatus } from './schemas';
 
 /*
  * The fee chosen at the front desk (T-115). While a money dock is on, a fee is only ever shown as
@@ -36,19 +38,65 @@ export async function savedFees(
   return fees;
 }
 
-/** Card and other are taken in Billing only. The front desk knows cash, UPI and due. */
+/** Cash, UPI or due. null: paid, but split or in another way (card and other are Billing only). */
 export const shownFeeStatus = (fee: VisitPayment | undefined): FeeStatus | null => {
   if (!fee) return 'due';
-  return fee.method === 'cash' || fee.method === 'upi' ? fee.method : null;
+  const [only, second] = fee.payments;
+  return !second && (only?.method === 'cash' || only?.method === 'upi') ? only.method : null;
 };
 
+type AskedPayments = Parameters<VisitPayments['record']>[1]['payments'];
+
+/** The payments that a choice at the front desk stands for. */
+export function askedPayments(
+  method: CheckInPayment,
+  amountPaise: number,
+  split?: FeeSplit,
+): AskedPayments {
+  if (method === 'due') return [];
+  if (method !== 'split') return [{ method, amountPaise }];
+  if (!split) throw new Error('split_without_amounts');
+  return [
+    { method: 'cash', amountPaise: split.cash_paise },
+    { method: 'upi', amountPaise: split.upi_paise },
+  ];
+}
+
 export interface FeeOutcome {
-  fee_status: FeeStatus;
+  /** null: paid by card, or by several methods. */
+  fee_status: FeeStatus | null;
   fee_amount_paise: number;
   /** null when there was nothing to save: the fee is due, or the clinic has no money dock. */
   payment_saved: boolean | null;
   /** Why the money dock did not save it, e.g. `day_closed`. */
   payment_error: string | null;
+}
+
+/** What to say about a fee, from what the clinic's money docks really have. */
+export function feeOutcome(
+  fee: VisitPayment | undefined,
+  asked: AskedPayments,
+  amountPaise: number,
+  error: string | null,
+): FeeOutcome {
+  const saved = samePayments(fee?.payments ?? [], asked);
+  return {
+    fee_status: shownFeeStatus(fee),
+    fee_amount_paise: fee?.amountPaise ?? amountPaise,
+    payment_saved: asked.length === 0 ? null : saved,
+    payment_error: error ?? (saved ? null : fee ? 'already_paid' : 'payment_not_saved'),
+  };
+}
+
+/** With no money dock on, the front desk's own note holds one method. */
+export function notedFee(asked: AskedPayments, amountPaise: number): FeeOutcome {
+  const split = asked.length > 1;
+  return {
+    fee_status: split ? 'due' : (asked[0]?.method ?? 'due'),
+    fee_amount_paise: amountPaise,
+    payment_saved: split ? false : null,
+    payment_error: split ? 'split_needs_billing' : null,
+  };
 }
 
 /**
@@ -65,8 +113,8 @@ export async function takeFee(
     encounterId: string;
     patientId: string;
     userId: string;
-    method: FeeStatus;
     amountPaise: number;
+    payments: AskedPayments;
   },
 ): Promise<{ outcome: FeeOutcome; count: () => Promise<void> }> {
   const [active] = docks;
@@ -91,27 +139,10 @@ export async function takeFee(
     }
   };
   if (!active) {
-    return {
-      outcome: {
-        fee_status: input.method,
-        fee_amount_paise: input.amountPaise,
-        payment_saved: null,
-        payment_error: null,
-      },
-      count,
-    };
+    return { outcome: notedFee(input.payments, input.amountPaise), count };
   }
   const fee = (await savedFees(tx, docks, input.clinicId, [input.encounterId])).get(
     input.encounterId,
   );
-  const saved = (fee?.method ?? 'due') === input.method;
-  return {
-    outcome: {
-      fee_status: shownFeeStatus(fee) ?? 'due',
-      fee_amount_paise: fee?.amountPaise ?? input.amountPaise,
-      payment_saved: input.method === 'due' ? null : saved,
-      payment_error: error ?? (saved ? null : 'already_paid'),
-    },
-    count,
-  };
+  return { outcome: feeOutcome(fee, input.payments, input.amountPaise, error), count };
 }

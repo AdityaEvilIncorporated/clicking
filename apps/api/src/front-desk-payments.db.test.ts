@@ -93,7 +93,7 @@ function call(clinic = a) {
 
 interface Visit extends Json {
   encounter_id: string;
-  fee_status: string;
+  fee_status: string | null;
   payment_saved: boolean | null;
   payment_error: string | null;
 }
@@ -219,6 +219,152 @@ describe('a fee taken at check-in', () => {
       expect([rows.tally.length, rows.billing.length]).toEqual(billing ? [0, 1] : [1, 0]);
     },
   );
+});
+
+describe('a fee paid part in cash and part by UPI at check-in (T-120)', () => {
+  const split = (cash_paise: number, extra: object = {}) =>
+    checkIn('split', { fee_split: { cash_paise, upi_paise: 40_000 - cash_paise }, ...extra });
+  const parts = (cash: number) => [
+    { method: 'cash', amount_paise: cash, by: a.ownerId },
+    { method: 'upi', amount_paise: 40_000 - cash, by: a.ownerId },
+  ];
+  const sorted = async (id: string) =>
+    (await savedRows(id)).billing.sort((x, y) => String(x.method).localeCompare(String(y.method)));
+
+  it('is one paid bill with two payments, and shows as paid on the queue', async () => {
+    await setDocks({ billing: true });
+    const res = await split(25_000);
+    expect(res).toMatchObject({
+      status: 201,
+      body: {
+        fee_status: null,
+        fee_amount_paise: 40_000,
+        payment_saved: true,
+        payment_error: null,
+      },
+    });
+    const id = res.body.encounter_id;
+    expect(await sorted(id)).toEqual(parts(25_000));
+    const bills = await s.patient`
+      SELECT status, total_paise, paid_paise FROM dk_billing_invoices WHERE encounter_id = ${id}`;
+    expect([...bills]).toEqual([{ status: 'paid', total_paise: 40_000, paid_paise: 40_000 }]);
+    expect(await shown(id)).toBeNull();
+    const { body } = await call()('d/reception-queue/state');
+    expect(body.takes_split).toBe(true);
+  });
+
+  it('saves nothing of it when it is refused', async () => {
+    await setDocks({ billing: true });
+    expect((await closeDay('billing')).status).toBe(201);
+    const res = await split(25_000);
+    expect(res).toMatchObject({
+      status: 201,
+      body: { fee_status: 'due', payment_saved: false, payment_error: 'day_closed' },
+    });
+    expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [] });
+    const [bills] = await s.patient`
+      SELECT count(*)::int AS n FROM dk_billing_invoices WHERE clinic_id = ${a.clinicId}`;
+    expect(bills?.n).toBe(0);
+  });
+
+  it('undoes the first payment and the bill when the second one fails', async () => {
+    await setDocks({ billing: true });
+    await s.patient.unsafe(`
+      CREATE FUNCTION public.test_refuse_upi() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'test'; END $$;
+      CREATE TRIGGER test_refuse_upi BEFORE INSERT ON dk_billing_payments
+        FOR EACH ROW WHEN (NEW.method = 'upi') EXECUTE FUNCTION public.test_refuse_upi()`);
+    try {
+      const res = await split(25_000);
+      expect(res).toMatchObject({
+        status: 201,
+        body: { fee_status: 'due', payment_saved: false, payment_error: 'payment_failed' },
+      });
+      expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [] });
+    } finally {
+      await s.patient.unsafe(`
+        DROP TRIGGER test_refuse_upi ON dk_billing_payments;
+        DROP FUNCTION public.test_refuse_upi()`);
+    }
+  });
+
+  it('is saved once when sent twice, and says so when the second one differs', async () => {
+    await setDocks({ billing: true });
+    const request_id = randomUUID();
+    const both = await Promise.all([split(25_000, { request_id }), split(25_000, { request_id })]);
+    for (const res of both) {
+      expect(res).toMatchObject({
+        status: 201,
+        body: { encounter_id: request_id, payment_saved: true, payment_error: null },
+      });
+    }
+    expect((await split(10_000, { request_id })).body).toMatchObject({
+      fee_status: null,
+      payment_saved: false,
+      payment_error: 'already_paid',
+    });
+    expect(await sorted(request_id)).toEqual(parts(25_000));
+  });
+
+  it.each([true, false])(
+    'is refused in words where only one method can be saved (Fee Tally on: %s)',
+    async (tally) => {
+      await setDocks({ 'fee-tally': tally });
+      const res = await split(25_000);
+      expect(res).toMatchObject({
+        status: 201,
+        body: { fee_status: 'due', payment_saved: false, payment_error: 'split_needs_billing' },
+      });
+      expect(await savedRows(res.body.encounter_id)).toEqual({ tally: [], billing: [] });
+      expect(await shown(res.body.encounter_id)).toBe('due');
+      const { body } = await call()('d/reception-queue/state');
+      expect(body.takes_split).toBe(false);
+    },
+  );
+
+  it('gives the same day, day close and collections as a split taken in Billing', async () => {
+    const figures = async (clinic: ClinicWorld, take: () => Promise<{ status: number }>) => {
+      await setDocks({ billing: true, 'fee-tally': false }, clinic);
+      expect((await take()).status).toBe(201);
+      const day = await call(clinic)<Json & { invoices: Json[] }>('d/billing/summary');
+      const close = await call(clinic)<{ day_close: Json }>('d/billing/day-close', {
+        date: today(),
+        opening_cash_paise: 10_000,
+        counted_cash_paise: 35_000,
+        seen_net_cash_paise: 25_000,
+      });
+      expect(close.status).toBe(201);
+      const owner = await call(clinic)('owner/overview');
+      const { expected_cash_paise, cash_received_paise, difference_paise } = close.body.day_close;
+      return {
+        totals: day.body.totals,
+        outstanding: day.body.outstanding_paise,
+        bills: day.body.invoices.map((i) => [i.status, i.total_paise, i.paid_paise, i.due_paise]),
+        close: { expected_cash_paise, cash_received_paise, difference_paise },
+        collections: owner.body.total_collections_paise,
+        byMethod: owner.body.collections_by_method_paise,
+      };
+    };
+    const desk = await figures(a, () => split(25_000));
+    const billing = await figures(w.b, () =>
+      call(w.b)('d/billing/invoices', {
+        patient_id: w.b.patientId,
+        line_items: [
+          { category: 'consultation', description: 'Consult', unit_price_paise: 40_000 },
+        ],
+        payments: [
+          { method: 'cash', amount_paise: 25_000 },
+          { method: 'upi', amount_paise: 15_000 },
+        ],
+      }),
+    );
+    expect(desk).toEqual(billing);
+    expect(desk).toMatchObject({
+      close: { expected_cash_paise: 35_000, difference_paise: 0 },
+      collections: 40_000,
+      byMethod: { cash: 25_000, upi: 15_000, card: 0, other: 0 },
+    });
+  });
 });
 
 describe('a fee changed on the waiting list', () => {
