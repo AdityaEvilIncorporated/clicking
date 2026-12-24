@@ -377,7 +377,8 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           ? LetterheadConfigSchema.parse(existing.letterhead)
           : DEFAULT_LETTERHEAD;
         // The form does not send the logo: only the logo routes set or clear it.
-        const { logo_url: _sent, ...sent } = input.letterhead ?? {};
+        const sent = { ...input.letterhead };
+        delete sent.logo_url;
         const nextLetterhead = input.letterhead
           ? LetterheadConfigSchema.parse({
               ...sent,

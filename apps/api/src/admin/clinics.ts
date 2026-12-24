@@ -206,7 +206,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           await tx.insert(clinicInvites).values({
             clinic_id: clinic.id,
             email: input.owner_email,
-            full_name: input.owner_name ?? input.owner_email.split('@')[0]!,
+            full_name: input.owner_name ?? input.owner_email.replace(/@.*$/, ''),
             role: 'owner',
             invited_by: userId,
           });

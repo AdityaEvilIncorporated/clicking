@@ -271,7 +271,7 @@ async function clinicInvite(): Promise<string> {
   });
   const [row] = await s.control<{ id: string }[]>`
     SELECT id FROM clinic_invites WHERE email = ${email}`;
-  return row!.id;
+  return (row as { id: string }).id;
 }
 
 /** A new active nurse of clinic A; returns the membership id. */
@@ -285,7 +285,7 @@ async function nurse(): Promise<string> {
   const [row] = await s.control<{ id: string }[]>`
     SELECT m.id FROM clinic_memberships m JOIN users u ON u.id = m.user_id
      WHERE u.email = ${person.browser.email} AND m.clinic_id = ${w.a.clinicId}`;
-  return row!.id;
+  return (row as { id: string }).id;
 }
 
 const ROUTES: Record<string, RouteCase> = {
@@ -994,7 +994,7 @@ describe('clinic setup from the admin', () => {
     // The only owner cannot be removed or lowered.
     const [member] = await s.control<{ id: string }[]>`
       SELECT id FROM clinic_memberships WHERE clinic_id = ${id}`;
-    const path = `/api/admin/clinics/${id}/staff/${member!.id}`;
+    const path = `/api/admin/clinics/${id}/staff/${(member as { id: string }).id}`;
     const removed = await boss.browser.call('DELETE', path);
     expect([removed.status, removed.body.code]).toEqual([409, 'LAST_OWNER']);
     expect((await boss.browser.call('PATCH', path, { role: 'nurse' })).status).toBe(409);
