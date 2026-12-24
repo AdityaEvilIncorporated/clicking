@@ -680,12 +680,21 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
       note('allergy', 'dose', 'schedule'),
     ]);
 
+    // T-128: "500 mg" of a one-salt 500 mg tablet is one tablet; what can't be added up is said.
+    await s.patient`UPDATE drugs_master SET dosage_form = 'tablet' WHERE brand_name = 'Qwxknown 500'`;
+    expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '500 mg'))).toEqual([]);
+    expect(await alertsOf(rxOf('Qwxknown 500', 'tknownsalt', '1500 mg'))).toMatchObject([
+      { code: 'MAX_DAILY_DOSE', severity: 'block', total_mg: 1500 },
+    ]);
+    const unclear = rxOf('Qwxknown 500', 'tknownsalt', 'as directed');
+    expect(await alertsOf(unclear)).toEqual([note('dose')]);
+
     // Approve asks for a reason for the allergy, as before, and for nothing because of the note.
     const approve = (rx: RxDraft) =>
       doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx, overrides: {} } });
     const refused = await approve(allergic);
     expect([refused.status, refused.body.code]).toEqual([409, 'SAFETY_OVERRIDE_REQUIRED']);
     expect(refused.body.missing_override_keys).toHaveLength(1);
-    for (const rx of [listed, open, typed]) expect((await approve(rx)).status).toBe(200);
+    for (const rx of [listed, open, typed, unclear]) expect((await approve(rx)).status).toBe(200);
   });
 });

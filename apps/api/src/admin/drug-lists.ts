@@ -77,6 +77,10 @@ function handleListError(c: C, err: unknown): Response {
     const text = `Nothing was saved. The medicine list has no substance with these names: ${names.join('; ')}`;
     return fail(c, 400, code, text);
   }
+  if (code === 'NOT_A_MAIN_SUBSTANCE') {
+    const text = `Nothing was saved. These are given as the main name of a medicine, but point to another one themselves: ${names.join('; ')}`;
+    return fail(c, 400, code, text);
+  }
   return fail(c, code === 'NOT_FOUND' ? 404 : 409, code, WORDS[code] ?? 'Nothing was saved');
 }
 

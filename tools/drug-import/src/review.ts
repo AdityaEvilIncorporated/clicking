@@ -14,6 +14,9 @@ export interface SheetRow {
   dose_reviewed: boolean | null;
   max_daily_mg: number | null;
   dose_source: string | null;
+  same_as: string | null;
+  same_as_source: string | null;
+  same_strength: boolean | null;
   pharmacist_name: string | null;
   signed_on: string | null;
 }
@@ -28,6 +31,9 @@ export interface SignedRow {
   dose_reviewed: boolean;
   max_daily_mg: number | null;
   dose_source: string | null;
+  same_as: string | null;
+  same_as_source: string | null;
+  same_strength: boolean | null;
 }
 
 const COLUMNS = [
@@ -40,6 +46,9 @@ const COLUMNS = [
   'allergy_source',
   'highest_daily_dose_mg',
   'dose_source',
+  'same_medicine_as',
+  'same_medicine_source',
+  'strengths_count_the_same',
   'signed',
   'signed_before',
 ] as const;
@@ -50,6 +59,9 @@ const HELP = [
   '# allergy_group: for example penicillins. Several with ; between them. none = no allergy group.',
   '# allergy_words: words a patient record may use for that group, for example penicillin; penicillins.',
   '# highest_daily_dose_mg: for an adult, in mg, digits only. none = no daily limit applies.',
+  '# same_medicine_as: only when this substance is the same medicine as another one in the list, for example',
+  '# amoxicillin in the row of amoxicillin trihydrate. Write the main name in the rows of the others only.',
+  '# strengths_count_the_same: yes if 1 mg of both counts the same towards the highest daily dose, else no.',
   '# An empty cell means not known: Soma then tells the doctor that it is not checked.',
   '# signed: write yes in every row you sign. Rows without yes are not used.',
 ];
@@ -84,6 +96,9 @@ export function writeReviewSheet(rows: readonly SheetRow[]): string {
       r.allergy_source ?? '',
       orNone(r.dose_reviewed === true, r.max_daily_mg === null ? '' : String(r.max_daily_mg)),
       r.dose_source ?? '',
+      r.same_as ?? '',
+      r.same_as_source ?? '',
+      r.same_strength == null ? '' : r.same_strength ? 'yes' : 'no',
       '',
       r.pharmacist_name && r.signed_on ? `${r.pharmacist_name}, ${r.signed_on}` : '',
     ]
@@ -114,6 +129,7 @@ export function readReviewSheet(text: string): {
   const signed: SignedRow[] = [];
   const problems: SheetProblem[] = [];
   const seen = new Set<string>();
+  const lines = new Map<string, number>();
   let unsigned = 0;
   for (const { line, fields } of parseCsv(
     body,
@@ -142,10 +158,24 @@ export function readReviewSheet(text: string): {
     if (dose !== '' && dose !== 'none' && !(/^\d+(\.\d+)?$/.test(dose) && Number(dose) > 0)) {
       bad('the highest daily dose must be a plain number of mg, or none');
     }
-    const source = (name: 'schedule_source' | 'allergy_source' | 'dose_source') => f(name) || null;
+    const sameAs = norm(f('same_medicine_as'));
+    const strengths = norm(f('strengths_count_the_same'));
+    if (sameAs === 'none')
+      bad('same medicine: write the name of the other substance, or leave it empty');
+    if (sameAs !== '' && sameAs === salt) bad('same medicine: this is the substance itself');
+    if (sameAs !== '' && !['yes', 'no'].includes(strengths)) {
+      bad('say yes or no: do the strengths count the same');
+    }
+    if (sameAs === '' && strengths !== '') bad('strengths without the name of the same medicine');
+    const source = (
+      name: 'schedule_source' | 'allergy_source' | 'dose_source' | 'same_medicine_source',
+    ) => f(name) || null;
     if (schedule !== '' && source('schedule_source') === null) bad('schedule has no source');
     if (groups !== null && source('allergy_source') === null) bad('allergy group has no source');
     if (dose !== '' && source('dose_source') === null) bad('highest daily dose has no source');
+    if (sameAs !== '' && source('same_medicine_source') === null)
+      bad('same medicine has no source');
+    lines.set(salt, line);
     signed.push({
       salt,
       schedule: schedule === '' ? null : (schedule as SignedRow['schedule']),
@@ -156,7 +186,20 @@ export function readReviewSheet(text: string): {
       dose_reviewed: dose !== '',
       max_daily_mg: dose === '' || dose === 'none' ? null : Number(dose),
       dose_source: source('dose_source'),
+      same_as: sameAs || null,
+      same_as_source: source('same_medicine_source'),
+      same_strength: sameAs === '' ? null : strengths === 'yes',
     });
+  }
+  for (const r of signed) {
+    const main = signed.find((m) => m.salt === r.same_as);
+    if (main?.same_as) {
+      problems.push({
+        line: lines.get(r.salt) ?? 0,
+        salt: r.salt,
+        problem: `${main.salt} itself points to ${main.same_as}: use one main name for all of them`,
+      });
+    }
   }
   return { signed, unsigned, problems };
 }
