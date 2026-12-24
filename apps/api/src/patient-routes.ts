@@ -18,6 +18,7 @@ import {
   type Sex,
 } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole, normalizeIndianPhone } from '@clinic-os/station/auth';
+import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -41,6 +42,32 @@ const CreatePatientSchema = z.strictObject({
 });
 
 const SearchPatientsSchema = z.strictObject({ q: z.string().trim().max(120) });
+
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}[ T][\d:.]+(?:Z|[+-][\d:]+)$/;
+
+/** Where a page ended: the last patient's creation time and id. Holds no patient details. */
+function encodeCursor(p: { created_at: string; id: string }): string {
+  return `${p.created_at}~${p.id}`;
+}
+
+const CursorSchema = z.string().transform((raw, issues) => {
+  const [createdAt = '', id = '', ...rest] = raw.split('~');
+  const valid =
+    CURSOR_TIME.test(createdAt) &&
+    !Number.isNaN(Date.parse(createdAt)) &&
+    UuidParamSchema.safeParse(id).success &&
+    rest.length === 0;
+  if (!valid) {
+    issues.addIssue('Invalid cursor');
+    return z.NEVER;
+  }
+  return { createdAt, id };
+});
+
+const ListPatientsSchema = z.object({
+  limit: z.coerce.number().int().min(1).max(200).default(200),
+  cursor: CursorSchema.optional(),
+});
 
 const AddToQueueSchema = z.strictObject({
   doctor_id: z.uuid().nullable().optional(),
@@ -104,55 +131,114 @@ export interface PatientSummaryDto {
   family_count: number;
 }
 
-/** The clinic's patients, newest first. `q` matches part of a name, phone or ABHA number. */
+type ClinicCtx = { userId: string; clinicId: string };
+type ClinicTx = Parameters<Parameters<ReturnType<typeof needClinicDb>['withClinic']>[1]>[0];
+
+/** Adds the last visit and how many of the clinic's patients share the phone number. */
+async function toSummaries(
+  tx: ClinicTx,
+  clinicId: string,
+  rows: (typeof patients.$inferSelect)[],
+): Promise<PatientSummaryDto[]> {
+  if (rows.length === 0) return [];
+  const visits = await tx
+    .select({
+      patient_id: encounters.patient_id,
+      last_visit_at: sql<string>`max(${encounters.created_at})::text`,
+    })
+    .from(encounters)
+    .where(
+      and(
+        eq(encounters.clinic_id, clinicId),
+        inArray(
+          encounters.patient_id,
+          rows.map((p) => p.id),
+        ),
+      ),
+    )
+    .groupBy(encounters.patient_id);
+  const families = await tx
+    .select({ phone: patients.phone, members: sql<number>`count(*)::int` })
+    .from(patients)
+    .where(
+      and(
+        eq(patients.clinic_id, clinicId),
+        inArray(patients.phone, [...new Set(rows.map((p) => p.phone))]),
+      ),
+    )
+    .groupBy(patients.phone);
+
+  const lastVisit = new Map(visits.map((v) => [v.patient_id, v.last_visit_at]));
+  const members = new Map(families.map((f) => [f.phone, f.members]));
+  return rows.map((p) => ({
+    id: p.id,
+    clinic_id: p.clinic_id,
+    phone: p.phone,
+    full_name: p.full_name,
+    age_years: p.age_years,
+    sex: p.sex,
+    weight_kg: p.weight_kg,
+    abha_number: p.abha_number,
+    allergies: parseAllergies(p.allergies),
+    created_at: p.created_at,
+    last_visit_at: lastVisit.get(p.id) ?? null,
+    family_count: members.get(p.phone) ?? 1,
+  }));
+}
+
+/** One page of the clinic's patients, newest first. `next_cursor` is null on the last page. */
 function listPatients(
   clinicDb: ReturnType<typeof needClinicDb>,
-  ctx: { userId: string; clinicId: string },
-  q = '',
-): Promise<PatientSummaryDto[]> {
+  ctx: ClinicCtx,
+  page: z.infer<typeof ListPatientsSchema>,
+): Promise<{ patients: PatientSummaryDto[]; next_cursor: string | null }> {
   return clinicDb.withClinic(ctx, async (tx) => {
+    const after = page.cursor;
     const rows = await tx
       .select()
       .from(patients)
-      .where(eq(patients.clinic_id, ctx.clinicId))
-      .orderBy(desc(patients.created_at))
-      .limit(200);
+      .where(
+        and(
+          eq(patients.clinic_id, ctx.clinicId),
+          after
+            ? sql`(${patients.created_at}, ${patients.id}) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(desc(patients.created_at), desc(patients.id))
+      .limit(page.limit + 1);
 
-    const visitRows = await tx
-      .select({
-        patient_id: encounters.patient_id,
-        last_visit_at: sql<string>`max(${encounters.created_at})::text`,
-      })
-      .from(encounters)
-      .where(eq(encounters.clinic_id, ctx.clinicId))
-      .groupBy(encounters.patient_id);
+    const shown = rows.slice(0, page.limit);
+    const last = shown.at(-1);
+    return {
+      patients: await toSummaries(tx, ctx.clinicId, shown),
+      next_cursor: rows.length > page.limit && last ? encodeCursor(last) : null,
+    };
+  });
+}
 
-    const lastVisitByPatient = new Map(visitRows.map((v) => [v.patient_id, v.last_visit_at]));
-    const familyCounts = new Map<string, number>();
-    for (const p of rows) {
-      familyCounts.set(p.phone, (familyCounts.get(p.phone) ?? 0) + 1);
-    }
-
-    const mapped: PatientSummaryDto[] = rows.map((p) => ({
-      id: p.id,
-      clinic_id: p.clinic_id,
-      phone: p.phone,
-      full_name: p.full_name,
-      age_years: p.age_years,
-      sex: p.sex,
-      weight_kg: p.weight_kg,
-      abha_number: p.abha_number,
-      allergies: parseAllergies(p.allergies),
-      created_at: p.created_at,
-      last_visit_at: lastVisitByPatient.get(p.id) ?? null,
-      family_count: familyCounts.get(p.phone) ?? 1,
-    }));
-
-    if (!q) return mapped;
-    return mapped.filter((p) => {
-      const hay = `${p.full_name} ${p.phone} ${p.abha_number ?? ''}`.toLowerCase();
-      return hay.includes(q);
-    });
+/** At most 50 patients from the whole clinic, best match first (patient migration 0018). */
+function searchPatients(
+  clinicDb: ReturnType<typeof needClinicDb>,
+  ctx: ClinicCtx,
+  q: string,
+): Promise<PatientSummaryDto[]> {
+  return clinicDb.withClinic(ctx, async (tx) => {
+    const hits = await tx.execute<{ patient_id: string }>(
+      sql`SELECT patient_id FROM app.search_patients(${q}) ORDER BY rank`,
+    );
+    const ids = hits.map((h) => h.patient_id);
+    if (ids.length === 0) return [];
+    const rows = await tx
+      .select()
+      .from(patients)
+      .where(and(eq(patients.clinic_id, ctx.clinicId), inArray(patients.id, ids)));
+    const byId = new Map(rows.map((p) => [p.id, p]));
+    return toSummaries(
+      tx,
+      ctx.clinicId,
+      ids.flatMap((id) => byId.get(id) ?? []),
+    );
   });
 }
 
@@ -165,7 +251,8 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
       const clinicDb = needClinicDb(c);
-      return c.json({ ok: true, patients: await listPatients(clinicDb, ctx) });
+      const page = ListPatientsSchema.parse(c.req.query());
+      return c.json({ ok: true, ...(await listPatients(clinicDb, ctx, page)) });
     } catch (err) {
       return handleError(c, err);
     }
@@ -178,7 +265,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       const clinicDb = needClinicDb(c);
       const raw: unknown = await c.req.json().catch(() => null);
       const { q } = SearchPatientsSchema.parse(raw);
-      return c.json({ ok: true, patients: await listPatients(clinicDb, ctx, q.toLowerCase()) });
+      return c.json({ ok: true, patients: await searchPatients(clinicDb, ctx, q) });
     } catch (err) {
       return handleError(c, err);
     }
@@ -322,26 +409,15 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)));
         if (!patient) return null;
 
-        const [maxRows] = await tx
-          .select({
-            maxToken: sql<number>`coalesce(max(${encounters.token_number}), 0)::int`,
-            maxPos: sql<number>`coalesce(max(${encounters.queue_position}) filter (where ${encounters.status} = 'waiting'), -1)::int`,
-          })
-          .from(encounters)
-          .where(eq(encounters.clinic_id, ctx.clinicId));
-
-        const nextToken = (maxRows?.maxToken ?? 0) + 1;
-        const nextPos = (maxRows?.maxPos ?? -1) + 1;
-
         const [encounter] = await tx
           .insert(encounters)
           .values({
             clinic_id: ctx.clinicId,
             patient_id: patient.id,
             doctor_id: input.doctor_id ?? null,
-            token_number: nextToken,
+            // The database gives the token and the place in the queue (patient migration 0019).
+            token_number: sql`DEFAULT`,
             status: 'waiting',
-            queue_position: nextPos,
             vitals: input.vitals ?? {},
           })
           .returning();
@@ -351,7 +427,12 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           clinic_id: ctx.clinicId,
           type: 'encounter.created',
           idempotency_key: `encounter-created-${encounter.id}`,
-          payload: { encounter_id: encounter.id, patient_id: patient.id, token_number: nextToken },
+          payload: {
+            encounter_id: encounter.id,
+            patient_id: patient.id,
+            doctor_id: encounter.doctor_id,
+            token_number: encounter.token_number,
+          },
         });
         await tx.insert(auditLogs).values({
           clinic_id: ctx.clinicId,
@@ -359,12 +440,16 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           action: 'encounter.queued',
           entity_type: 'encounter',
           entity_id: encounter.id,
-          metadata: { token_number: nextToken, source: 'patients_directory' },
+          metadata: { token_number: encounter.token_number, source: 'patients_directory' },
         });
         return encounter;
       });
 
       if (!result) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      await notifyClinic(c.env as RealtimeSelectionEnv | undefined, ctx.clinicId, {
+        type: 'queue.updated',
+        payload: {},
+      });
       return c.json({ ok: true, encounter: result }, 201);
     } catch (err) {
       return handleError(c, err);
