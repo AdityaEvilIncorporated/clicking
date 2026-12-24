@@ -23,7 +23,7 @@ import { inviteMailer, startInviteEmail, type InviteEmail } from '../invite-emai
 import { ChangeRoleSchema, InviteStaffSchema, staffRefusal } from '../settings-routes';
 import { writeAudit } from './audit';
 import { deliverFromAdmin } from './invite-email';
-import { evalRunSummary } from './eval-summary';
+import { evalRunSummary, scribeTestAllowed } from './eval-summary';
 import {
   currentPeriodStart,
   fail,
@@ -200,7 +200,8 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             };
           });
 
-        const recentEvals = evalRows.map(evalRunSummary);
+        const testAllowed = await scribeTestAllowed(tx);
+        const recentEvals = evalRows.map((run) => evalRunSummary(run, testAllowed));
         const scribeSetting = scribeRows[0] ?? null;
 
         return {

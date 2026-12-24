@@ -42,14 +42,14 @@ const PREFERRED_MIME_TYPES = [
   'audio/ogg',
 ];
 
-function pickMimeType(): string {
-  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-    return 'audio/webm';
-  }
+/** null: this browser can't record in a form the scribe reads. */
+function pickMimeType(): string | null {
+  if (typeof MediaRecorder === 'undefined') return null;
+  if (typeof MediaRecorder.isTypeSupported !== 'function') return 'audio/webm';
   for (const candidate of PREFERRED_MIME_TYPES) {
     if (MediaRecorder.isTypeSupported(candidate)) return candidate;
   }
-  return 'audio/webm';
+  return null;
 }
 
 export function errorMessageForCode(code: string): string {
@@ -59,7 +59,7 @@ export function errorMessageForCode(code: string): string {
     case 'mic_not_found':
       return 'No microphone detected on this device.';
     case 'unsupported_browser':
-      return 'Audio recording is unavailable in this browser.';
+      return 'This browser cannot record audio. Type the prescription instead.';
     case 'clip_too_long':
       return 'Clip exceeded 60 s limit. Record a shorter clip.';
     case 'clip_too_large':
@@ -248,10 +248,11 @@ export function QuickDictateButton({
 
   const startRecording = useCallback(async () => {
     if (disabled || !encounterId) return;
+    const mimeType = pickMimeType();
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices?.getUserMedia ||
-      typeof MediaRecorder === 'undefined'
+      mimeType === null
     ) {
       reportError('unsupported_browser');
       return;
@@ -267,7 +268,6 @@ export function QuickDictateButton({
       streamRef.current = stream;
       chunksRef.current = [];
 
-      const mimeType = pickMimeType();
       const recorder = new MediaRecorder(stream, {
         mimeType,
         audioBitsPerSecond: OPUS_BITRATE_BPS,

@@ -16,6 +16,9 @@ export type EvalDataset = (typeof EVAL_DATASETS)[number];
 /** Providers that may open the gate: real India-resident pipelines, never the mock. */
 export const GATE_PROVIDERS = ['vertex', 'azure_bedrock'] as const;
 
+/** On a marked test system a real model through `dev_synthetic` may open it too (control 0024). */
+export const TEST_GATE_PROVIDERS = ['gemini_dev', 'vertex', 'azure_bedrock'] as const;
+
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** The numbers an eval run stores (no transcripts, drafts or case text: no PHI). */
@@ -44,6 +47,8 @@ export type GateReason =
 export interface GateDecision {
   allowed: boolean;
   reason: GateReason;
+  /** Open for made-up speech only: the run did not go through the India pipeline. */
+  testOnly: boolean;
   drugF1: number | null;
   doseHallucinationRate: number | null;
 }
@@ -58,20 +63,36 @@ export function doseHallucinationRate(hallucinatedRows: number, predictedRows: n
   return predictedRows === 0 ? 0 : hallucinatedRows / predictedRows;
 }
 
-/** Same rule as the SQL trigger: may the live switch be on, given the clinic's latest run? */
-export function scribeGateDecision(latest: EvalRunMetrics | null): GateDecision {
+/**
+ * Same rule as the SQL trigger: may the live switch be on, given the clinic's latest run?
+ * `testAllowed`: the database is a marked test system in test-data mode (app.scribe_test_allowed).
+ */
+export function scribeGateDecision(
+  latest: EvalRunMetrics | null,
+  { testAllowed = false }: { testAllowed?: boolean } = {},
+): GateDecision {
   if (latest === null) {
-    return { allowed: false, reason: 'no_eval_run', drugF1: null, doseHallucinationRate: null };
+    return {
+      allowed: false,
+      reason: 'no_eval_run',
+      testOnly: false,
+      drugF1: null,
+      doseHallucinationRate: null,
+    };
   }
   const f1 = drugF1(latest.tp, latest.fp, latest.fn);
   const rate = doseHallucinationRate(latest.hallucinatedRows, latest.predictedRows);
-  const base = { drugF1: f1, doseHallucinationRate: rate };
+  const base = { testOnly: false, drugF1: f1, doseHallucinationRate: rate };
   if (latest.dataset !== 'owner_clips')
     return { allowed: false, reason: 'not_owner_clips', ...base };
-  if (
-    !(GATE_PROVIDERS as readonly string[]).includes(latest.provider) ||
-    latest.aiMode !== 'vertex_mumbai'
-  ) {
+  const india =
+    latest.aiMode === 'vertex_mumbai' &&
+    (GATE_PROVIDERS as readonly string[]).includes(latest.provider);
+  const test =
+    testAllowed &&
+    latest.aiMode === 'dev_synthetic' &&
+    (TEST_GATE_PROVIDERS as readonly string[]).includes(latest.provider);
+  if (!india && !test) {
     return { allowed: false, reason: 'provider_not_allowed', ...base };
   }
   if (!latest.reportSha256 || !SHA256_HEX.test(latest.reportSha256)) {
@@ -81,7 +102,7 @@ export function scribeGateDecision(latest: EvalRunMetrics | null): GateDecision 
     return { allowed: false, reason: 'hallucinated_doses', ...base };
   }
   if (f1 < SCRIBE_GATE.minDrugF1) return { allowed: false, reason: 'drug_f1_below_gate', ...base };
-  return { allowed: true, reason: 'ok', ...base };
+  return { allowed: true, reason: 'ok', ...base, testOnly: !india };
 }
 
 /** What the consult screen offers: ambient only when the gate is open and the switch is on. */
