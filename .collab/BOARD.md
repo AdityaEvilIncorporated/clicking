@@ -6,6 +6,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
+- T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
 - T-115: Cash paid out, payment at check-in, full collections
 - T-102: New look, patients and lab
 - T-106: New look, public and patient pages
@@ -19,7 +20,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 
 ## Blocked (not opened until what they need is merged)
 - T-103: T-115. T-100: T-115. T-105 with T-074: T-094, T-111
-- T-117: on hold until the API has been tried on the Mumbai server itself, which would avoid the $5 plan (owner asked, 2026-12-24)
+- T-117: on hold until T-118
 - T-116: the screen tasks. T-058: runs alone after T-116
 - T-064, T-084, T-059: T-063
 - T-072 with T-114: T-094, T-111. T-073: T-094. T-113 autopay: T-073
