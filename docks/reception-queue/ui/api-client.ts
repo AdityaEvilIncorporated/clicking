@@ -1,5 +1,5 @@
 import type { Allergy, Vitals } from '@clinic-os/schemas';
-import type { FeeStatus, PatientMatchDto, ReceptionStateDto } from './types';
+import type { CheckInPayment, FeeStatus, PatientMatchDto, ReceptionStateDto } from './types';
 
 const BASE = '/api/d/reception-queue';
 
@@ -41,9 +41,12 @@ export interface CheckInRequest {
   };
   doctor_id?: string | null;
   vitals?: Vitals;
+  /** A returning patient's whole list, only when it was changed. */
   allergies?: Allergy[];
-  fee_status: FeeStatus;
+  fee_status: CheckInPayment;
   fee_amount_paise: number;
+  /** Both parts, adding up to the fee. Only with `split`. */
+  fee_split?: { cash_paise: number; upi_paise: number };
   consent: {
     ambient_recording: boolean;
     whatsapp_rx: boolean;
@@ -56,7 +59,7 @@ export interface CheckInReply {
   encounter_id: string;
   patient_id: string;
   token_number: number;
-  /** What is really saved, which is not always what was chosen on the form. */
+  /** What is really saved, not always what was chosen. null: paid by card or by several methods. */
   fee_status?: FeeStatus | null;
   /** false: the money dock refused the payment. The check-in stays. */
   payment_saved?: boolean | null;

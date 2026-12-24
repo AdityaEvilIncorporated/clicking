@@ -54,8 +54,8 @@ describe('fee-tally DB end-to-end', () => {
           encounterId: w.a.encounterId,
           patientId: w.a.patientId,
           userId: w.a.ownerId,
-          method: 'upi',
           amountPaise: 50_000,
+          payments: [{ method: 'upi', amountPaise: 50_000 }],
         }),
     );
     expect(capRes).toEqual({ error: null, meter: 'entries_recorded' });

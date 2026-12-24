@@ -64,8 +64,6 @@ export function NewBillDialog({
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Until staff pick one, the first patient of the list is chosen.
-  const chosenId = patientId || (patients[0]?.id ?? '');
 
   const totals = useMemo(() => {
     const valid = draftLines.flatMap((line) => {
@@ -92,7 +90,7 @@ export function NewBillDialog({
     setDraftLines((prev) => prev.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   const save = async () => {
-    if (!chosenId) {
+    if (!patientId) {
       setError('Please select a patient');
       return;
     }
@@ -125,7 +123,7 @@ export function NewBillDialog({
     try {
       const gstinTrimmed = gstin.trim().toUpperCase();
       await createInvoice({
-        patient_id: chosenId,
+        patient_id: patientId,
         line_items: lineItems,
         invoice_date: date,
         ...(gstinTrimmed ? { clinic_gstin: gstinTrimmed } : { clinic_gstin: null }),
@@ -160,7 +158,7 @@ export function NewBillDialog({
       <div data-testid="invoice-builder-drawer" className="flex flex-col gap-4">
         <SelectField
           label="Patient"
-          value={chosenId}
+          value={patientId}
           onChange={(e) => setPatientId(e.target.value)}
         >
           <option value="">Select patient…</option>

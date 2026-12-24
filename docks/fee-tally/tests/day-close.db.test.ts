@@ -154,8 +154,8 @@ describe('one payment, one place', () => {
             encounterId: a.encounterId,
             patientId: a.patientId,
             userId: a.ownerId,
-            method: 'cash',
             amountPaise: 50_000,
+            payments: [{ method: 'cash', amountPaise: 50_000 }],
           }),
           // The refusal leaves the caller's transaction usable.
           saved: await visitPayments.saved(tx, a.clinicId, [a.encounterId]),

@@ -14,6 +14,7 @@ import { meterPeriodStart, type ClinicContext, type EntitlementSource } from '..
 
 interface Row extends Record<string, unknown> {
   enabled: boolean;
+  clinic_name: string | null;
   override_source: 'override' | 'trial' | null;
   override_expires: string | null;
   meter_limits: Record<string, number | null> | null;
@@ -23,11 +24,13 @@ const asIso = (v: unknown): string | null =>
   v === null || v === undefined ? null : new Date(v as string).toISOString();
 
 export function createDbEntitlements(db: Db): EntitlementSource {
+  const names = new Map<string, string | null>();
   return {
     async get(ctx: ClinicContext, manifest: DockManifest): Promise<Entitlement> {
       return withClinic(db, ctx, async (tx) => {
         const rows = await tx.execute<Row>(sql`
           SELECT app.has_dock(${ctx.clinicId}::uuid, ${manifest.id}) AS enabled,
+                 (SELECT cl.name FROM clinics cl WHERE cl.id = ${ctx.clinicId}::uuid) AS clinic_name,
                  o.source AS override_source,
                  o.expires_at AS override_expires,
                  (SELECT f.limits FROM app.clinic_deal_features(${ctx.clinicId}::uuid) f
@@ -37,6 +40,7 @@ export function createDbEntitlements(db: Db): EntitlementSource {
               ON o.clinic_id = ${ctx.clinicId}::uuid AND o.dock_id = ${manifest.id}
              AND (o.expires_at IS NULL OR o.expires_at > now())`);
         const row = rows[0];
+        names.set(ctx.clinicId, row?.clinic_name ?? null);
         const used = new Map<string, number>();
         if (manifest.meters.length > 0) {
           const usage = await tx.execute<{ meter_key: string; used: number }>(sql`
@@ -65,6 +69,8 @@ export function createDbEntitlements(db: Db): EntitlementSource {
         });
       });
     },
+
+    clinicName: (ctx) => names.get(ctx.clinicId) ?? null,
 
     async recordUsage(ctx, dockId, meterKey, amount) {
       if (!Number.isInteger(amount) || amount < 1) throw new RangeError('amount must be >= 1');
