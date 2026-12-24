@@ -5,25 +5,26 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 ## In progress
 - T-101: New look, consultation
 - T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
-- T-094: Each clinic's own price and features
+- T-102: New look, patients and lab
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
 - T-100: New look, front desk. It also sends `request_id` with a check-in, shows why a payment was refused (`payment_error`, not only "Fee due"), and shows card and split payments as paid (T-115 report)
 - T-103: New look, billing
-- T-102: New look, patients and lab
-- T-071: Content store
+- T-062: Website and legal pages, edited in the admin
+- T-105 with T-074: New look, admin; clinics and their owners
+- T-072 with T-114: Feature settings that are saved; registration details for each owner
+- T-073: Admin templates and payments
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is merged)
-- T-105 with T-074: T-094
 - T-117: on hold until T-118
 - T-116: the screen tasks. T-058: runs alone after T-116
 - T-064, T-084, T-059: T-063
-- T-072 with T-114: T-094. T-073: T-094. T-113 autopay: T-073
-- T-062: T-071 and the lawyer
+- T-113 autopay: T-073
+- Publishing the legal pages: the lawyer
 - T-098: T-063 and the new screens
 
 ## Done since v1.0.0 planning
@@ -39,6 +40,8 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-069: Admin split into one file per section (PR 76)
 - T-075: New look, foundation (PR 81)
 - T-070: Admin access levels and history (PR 89)
+- T-094: Each clinic's own price and features (PR 96)
+- T-071: Content store (PR 97)
 - T-115: Cash paid out, payment at check-in, full collections (PR 94)
 - T-111: New look, settings (PR 92)
 - T-106: New look, public and patient pages (PR 93)

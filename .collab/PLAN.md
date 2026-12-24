@@ -62,7 +62,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-116 | Sonnet 5.6 | One menu on every screen, and the last wording | T-100 to T-103, T-109, T-111 |
 | T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-116 |
 | T-099 | Opus 5.6 | Patient search that finds every patient | T-080 |
-| T-062 | Sonnet 5.6 | Public site and legal pages | T-071, T-075, lawyer |
+| T-062 | Sonnet 5.6 | Website and legal pages, edited in the admin (publishing the legal texts waits for the lawyer) | T-071, T-106 |
 | T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |
 | T-072 | Opus 5.6 | Feature settings that are saved (GSTIN, UPI ID, fees) | T-094 |
 | T-073 | Sonnet 5.6 | Admin: templates and payments | T-094 |

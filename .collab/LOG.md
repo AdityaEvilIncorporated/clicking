@@ -150,3 +150,6 @@
 2026-12-24 10:30 IST | CC | T-106, T-111 | public and patient pages without prices, and settings in the new look; reviewed and merged by HQ
 2026-12-24 10:30 IST | HQ | shared table | on a small screen each row becomes a block, so actions no longer need a sideways swipe; server scripts checked in CI
 2026-12-24 10:45 IST | CC | T-115 | cash paid out, payment at check-in saved, collections from both money docks (billing 0003, fee-tally 0003); reviewed and merged by HQ
+2026-12-24 11:00 IST | CC | T-094 | a deal per clinic replaces plan prices, features and limits; no GST wording until AnAtom has a GSTIN (control 0016); reviewed and merged by HQ
+2026-12-24 11:00 IST | CC | T-071 | content store, public content routes, legal texts loaded as drafts only (control 0015); reviewed and merged by HQ
+2026-12-24 11:00 IST | HQ | T-062 | task written: website and legal pages in the admin
