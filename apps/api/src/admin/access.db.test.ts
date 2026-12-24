@@ -206,6 +206,7 @@ interface RouteCase {
 
 const SUPER = ['super_admin'] as const;
 const WITH_SUPPORT = ['super_admin', 'support'] as const;
+const WITH_EDITOR = ['super_admin', 'editor'] as const;
 const ALL = ['super_admin', 'editor', 'support'] as const;
 
 const openRequest = async () =>
@@ -226,6 +227,15 @@ const pendingInvite = async (email = `t070-${randomUUID()}@example.test`, level 
   await s.control`INSERT INTO admin_invites (id, email, level, invited_by)
     VALUES (${id}, ${email}, ${level}, ${boss.id})`;
   return { id, email };
+};
+
+/** A draft headline, and the revision that publishes it. */
+const contentDraft = async () => {
+  const revision = randomUUID();
+  await s.control`INSERT INTO content_drafts (key, lang, value, revision)
+    VALUES ('home.headline', 'en', '{"text": "Made-up headline"}'::jsonb, ${revision})
+    ON CONFLICT (key, lang) DO UPDATE SET revision = EXCLUDED.revision`;
+  return revision;
 };
 
 const ROUTES: Record<string, RouteCase> = {
@@ -372,12 +382,46 @@ const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/history': { levels: SUPER },
   'GET /api/admin/history/export': { levels: SUPER },
   'GET /api/admin/safety': { levels: WITH_SUPPORT },
+  'GET /api/admin/content': { levels: WITH_EDITOR },
+  'GET /api/admin/content/:key': { levels: WITH_EDITOR },
+  'PUT /api/admin/content/:key/draft': {
+    levels: WITH_EDITOR,
+    change: async () => {
+      await s.control`DELETE FROM content_drafts WHERE key = 'home.headline'`;
+      return {
+        path: '/api/admin/content/home.headline/draft',
+        body: { lang: 'en', revision: null, value: { text: 'Made-up headline' } },
+        by: editor,
+      };
+    },
+  },
+  'POST /api/admin/content/:key/publish': {
+    levels: SUPER,
+    change: async () => ({
+      path: '/api/admin/content/home.headline/publish',
+      body: { lang: 'en', revision: await contentDraft() },
+    }),
+  },
+  'POST /api/admin/content/:key/restore': {
+    levels: SUPER,
+    change: async () => {
+      for (let i = 0; i < 2; i += 1) {
+        const body = { lang: 'en', revision: await contentDraft() };
+        await boss.browser.call('POST', '/api/admin/content/home.headline/publish', body);
+      }
+      return {
+        path: '/api/admin/content/home.headline/restore',
+        body: { lang: 'en', version: 1 },
+      };
+    },
+  },
 };
 
 const methodOf = (route: string) => route.split(' ')[0] ?? '';
 const examplePath = (route: string) =>
   (route.split(' ')[1] ?? '')
     .replace(/clinics\/:id/, () => `clinics/${w.a.clinicId}`)
+    .replace(/content\/:key/, 'content/home.headline')
     .replace(':dockId', 'billing')
     .replace(':kind', 'whatsapp')
     .replace(/:\w+/g, () => randomUUID());

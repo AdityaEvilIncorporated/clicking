@@ -391,6 +391,35 @@ export const adminInvites = pgTable('admin_invites', {
   accepted_at: tz('accepted_at'),
 });
 
+// ───────────── Content store (control 0015, T-071) ─────────────
+// What each key may hold is set in packages/station/src/content.
+
+export const contentDrafts = pgTable(
+  'content_drafts',
+  {
+    key: text('key').notNull(),
+    lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+    value: jsonb('value').$type<object>().notNull(),
+    revision: uuid('revision').notNull().defaultRandom(),
+    updated_by: uuid('updated_by').references(() => users.id),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.lang] })],
+);
+
+export const contentVersions = pgTable('content_versions', {
+  id: id(),
+  key: text('key').notNull(),
+  lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+  version: integer('version').notNull(),
+  value: jsonb('value').$type<object>().notNull(),
+  restored_from: integer('restored_from'),
+  published_by: uuid('published_by')
+    .notNull()
+    .references(() => users.id),
+  published_at: tz('published_at').notNull().defaultNow(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -418,4 +447,6 @@ export const controlTables = {
   platform_audit_events: platformAuditEvents,
   admin_staff: adminStaff,
   admin_invites: adminInvites,
+  content_drafts: contentDrafts,
+  content_versions: contentVersions,
 } as const;

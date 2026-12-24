@@ -11,6 +11,7 @@ import { registerClinicDocksRoutes } from './clinic-docks';
 import { registerClinicScribeRoutes } from './clinic-scribe';
 import { registerClinicSubscriptionRoutes } from './clinic-subscription';
 import { registerClinicsRoutes } from './clinics';
+import { registerContentRoutes } from './content';
 import { registerDataModeRoutes } from './data-mode';
 import { registerDrugsRoutes } from './drugs';
 import { registerHistoryRoutes } from './history';
@@ -49,6 +50,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerPeopleRoutes,
   registerHistoryRoutes,
   registerSafetyRoutes,
+  registerContentRoutes,
 ];
 
 export function registerAdminRoutes<
