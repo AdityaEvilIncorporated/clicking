@@ -1,0 +1,162 @@
+import type { SafetyAlert } from '@clinic-os/safety';
+import type { Duration, Route, RxDraftDrug } from '@clinic-os/schemas';
+import type { MedReview, ScribeDraft } from '@clinic-os/scribe';
+import { formatDurationLong, type DrugSearchMatchDto } from '../lib/consult-api';
+
+export interface Option {
+  value: string;
+  label: string;
+}
+
+export const DOSE_OPTIONS: readonly Option[] = [
+  '1 tablet',
+  '0.5 tablet',
+  '2 tablets',
+  '1 capsule',
+  '5 ml',
+  '10 ml',
+  '1 puff',
+].map((d) => ({ value: d, label: d }));
+
+export const FREQUENCY_OPTIONS: readonly Option[] = [
+  { value: '0-0-1', label: '0-0-1 (night)' },
+  { value: '1-0-1', label: '1-0-1' },
+  { value: '1-1-1', label: '1-1-1' },
+  { value: '1-0-0', label: '1-0-0 (morning)' },
+  { value: 'OD', label: 'OD (1 a day)' },
+  { value: 'BD', label: 'BD (2 a day)' },
+  { value: 'TDS', label: 'TDS (3 a day)' },
+  { value: 'SOS', label: 'SOS (if needed)' },
+];
+
+export const TIMING_OPTIONS: readonly Option[] = [
+  { value: 'after food', label: 'After food' },
+  { value: 'before food', label: 'Before food' },
+  { value: 'at bedtime', label: 'At bedtime' },
+  { value: 'empty stomach', label: 'Empty stomach' },
+  { value: 'with water', label: 'With water' },
+  { value: '', label: 'None' },
+];
+
+export const durationKey = (d: Duration): string =>
+  d === 'CONTINUE' ? 'CONTINUE' : `${d.value} ${d.unit}`;
+
+const DURATIONS: readonly Duration[] = [
+  ...[3, 5, 7, 14, 30].map((value): Duration => ({ value, unit: 'days' })),
+  'CONTINUE',
+];
+
+export const DURATION_OPTIONS: readonly Option[] = DURATIONS.map((d) => ({
+  value: durationKey(d),
+  label: formatDurationLong(d),
+}));
+
+export const durationFromKey = (key: string): Duration | null =>
+  DURATIONS.find((d) => durationKey(d) === key) ?? null;
+
+/** Keeps a value that is not in the list, such as one the doctor said, as its own choice. */
+export function withCurrent(options: readonly Option[], current: Option | null): readonly Option[] {
+  return !current || options.some((o) => o.value === current.value)
+    ? options
+    : [current, ...options];
+}
+
+export function medicineName(med: RxDraftDrug): string {
+  return med.brand ?? med.generic_salt ?? 'Medicine';
+}
+
+export function newMedicine(hit: DrugSearchMatchDto | string): RxDraftDrug {
+  const typed = typeof hit === 'string';
+  return {
+    brand: typed ? hit : formatBrandWithStrength(hit.brand_name, hit.strength),
+    generic_salt: typed ? null : hit.generic_salt,
+    dose: null,
+    frequency: null,
+    duration: null,
+    route: typed ? 'oral' : inferRoute(hit.dosage_form),
+    instructions: 'after food',
+    source_quote: null,
+    confidence: null,
+  };
+}
+
+function inferRoute(dosageForm: string | null): Route {
+  const f = (dosageForm ?? '').toLowerCase();
+  if (f.includes('cream') || f.includes('ointment') || f.includes('gel') || f.includes('lotion')) {
+    return 'topical';
+  }
+  if (f.includes('inhal') || f.includes('rotacap') || f.includes('neb')) return 'inhalation';
+  if (f.includes('nasal')) return 'nasal';
+  if (f.includes('eye') || f.includes('ophthalm')) return 'ophthalmic';
+  if (f.includes('ear') || f.includes('otic')) return 'otic';
+  if (f.includes('inject') || f.includes('iv')) return 'intravenous';
+  if (f.includes('im')) return 'intramuscular';
+  return 'oral';
+}
+
+export function findReviewForMed(
+  aiDraft: ScribeDraft | null,
+  med: RxDraftDrug,
+  index: number,
+): MedReview | null {
+  if (!aiDraft) return null;
+  const quote = (med.source_quote ?? '').trim().toLowerCase();
+  if (quote) {
+    const byQuote = aiDraft.rx.medications.findIndex(
+      (m) => (m.source_quote ?? '').trim().toLowerCase() === quote,
+    );
+    if (byQuote >= 0) return aiDraft.review[byQuote] ?? null;
+  }
+  const brand = (med.brand ?? '').trim().toLowerCase();
+  if (brand) {
+    const byBrand = aiDraft.rx.medications.findIndex(
+      (m) => (m.brand ?? '').trim().toLowerCase() === brand,
+    );
+    if (byBrand >= 0) return aiDraft.review[byBrand] ?? null;
+  }
+  if (index < aiDraft.review.length && aiDraft.rx.medications[index]) {
+    const orig = aiDraft.rx.medications[index];
+    if (
+      orig &&
+      (orig.brand ?? '').trim().toLowerCase() === brand &&
+      (orig.generic_salt ?? '').trim().toLowerCase() ===
+        (med.generic_salt ?? '').trim().toLowerCase()
+    ) {
+      return aiDraft.review[index] ?? null;
+    }
+  }
+  return null;
+}
+
+export function describeSafetyAlert(alert: SafetyAlert): string {
+  switch (alert.code) {
+    case 'ALLERGY':
+      return `Allergy alert: this matches the recorded ${alert.allergen ?? 'allergen'} allergy.`;
+    case 'MAX_DAILY_DOSE':
+      return `More than the daily maximum of ${alert.salt ?? 'salt'}${
+        alert.total_mg !== undefined && alert.limit_mg !== undefined
+          ? ` (${alert.total_mg} mg/day > ${alert.limit_mg} mg limit)`
+          : ''
+      }.`;
+    case 'DUPLICATE_SALT':
+      return `Duplicate medicine: ${alert.salt ?? 'the same salt'} is in more than one row.`;
+    case 'PEDIATRIC_WEIGHT_MISSING':
+      return 'Child: enter the weight under Vitals to check the dose limit.';
+    case 'SCHEDULE_H1':
+      return 'Schedule H1 medicine: enter it in the dispensary register.';
+    case 'SCHEDULE_X':
+      return 'Schedule X medicine: keep a duplicate copy of the prescription.';
+  }
+}
+
+export function formatBrandWithStrength(brandName: string, strength: string | null): string {
+  if (!strength) return brandName;
+  const normBrand = brandName.toLowerCase();
+  const normStrength = strength.toLowerCase().trim();
+  if (normBrand.includes(normStrength)) return brandName;
+  const digitsMatch = /^\d+(?:\.\d+)?/.exec(normStrength);
+  if (digitsMatch?.[0] && new RegExp(`\\b${digitsMatch[0]}\\b`).test(normBrand)) {
+    return brandName;
+  }
+  return `${brandName} ${strength}`.trim();
+}

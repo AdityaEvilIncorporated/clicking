@@ -1,11 +1,13 @@
 /*
  * Rotating MediaRecorder (T-020): Opus in WebM, ~24 kbps, mono, one recorder per 10-second
  * segment. Restarting the recorder per segment makes every chunk a standalone file, so a chunk
- * that VAD finds silent can be dropped without breaking the others. The gap between segments is
- * a few milliseconds.
+ * that VAD finds silent can be dropped without breaking the others. A new recorder needs a moment
+ * before it hears anything (up to 30 ms measured in Chromium), so two segments overlap by
+ * OVERLAP_MS: a sound at the join may be in both, never in neither.
  */
 
 export const CHUNK_MS = 10_000;
+export const OVERLAP_MS = 100;
 export const AUDIO_BITS_PER_SECOND = 24_000;
 export const PREFERRED_MIME = 'audio/webm;codecs=opus';
 
@@ -77,6 +79,8 @@ export function createRotatingRecorder(opts: {
     done: Promise<void>;
     timer: unknown;
   } | null = null;
+  /** The segment that goes on for OVERLAP_MS after the next one has started. */
+  let closing: { finish: () => void; done: Promise<void> } | null = null;
   let running = false;
 
   const begin = () => {
@@ -98,24 +102,35 @@ export function createRotatingRecorder(opts: {
     current = { rec, startedAt, done, timer };
   };
 
+  /** Ends everything now, oldest first, so the segments arrive in order. */
   const end = async () => {
+    const old = closing;
+    old?.finish();
     const c = current;
-    if (!c) return;
     current = null;
-    clearTimer(c.timer);
-    if (c.rec.state !== 'inactive') c.rec.stop();
-    await c.done;
+    if (c) {
+      clearTimer(c.timer);
+      if (c.rec.state !== 'inactive') c.rec.stop();
+    }
+    await Promise.all([old?.done, c?.done]);
   };
 
   const rotate = async () => {
+    // A second request within the overlap: the segment that just started is short enough.
+    if (closing) return closing.done;
     const c = current;
     if (!c || !running) return;
-    // Start the next segment first so the gap stays tiny, then close the old one.
-    current = null;
     clearTimer(c.timer);
     begin();
-    if (c.rec.state !== 'inactive') c.rec.stop();
+    const finish = () => {
+      clearTimer(timer);
+      if (c.rec.state !== 'inactive') c.rec.stop();
+    };
+    const timer = setTimer(finish, Math.min(OVERLAP_MS, chunkMs / 10));
+    const mine = { finish, done: c.done };
+    closing = mine;
     await c.done;
+    if (closing === mine) closing = null;
   };
 
   return {

@@ -1,5 +1,6 @@
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
+  collectCapabilities,
   createDbEntitlements,
   createStaticEntitlements,
   type DockEnv,
@@ -46,6 +47,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
+import { registerPublicContentRoutes, type PublicContentRouteOptions } from './content-routes';
 import { registerConsultRoutes } from './consult-routes';
 import { registerOwnerRoutes } from './owner-routes';
 import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
@@ -123,6 +125,8 @@ export interface CreateAppOptions {
   publicBook?: PublicBookRouteOptions;
   /** Optional public TV board route overrides for unit tests (T-044). */
   publicTv?: PublicTvRouteOptions;
+  /** Optional public content route overrides for tests (T-071). */
+  publicContent?: PublicContentRouteOptions;
 }
 
 /** The executionCtx when there is one (workerd); `app.request` in tests has none. */
@@ -216,6 +220,7 @@ async function resolveStorage(
 export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const docks = opts.docks ?? serverDocks;
+  const capabilities = collectCapabilities(docks);
   const registry =
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
@@ -224,6 +229,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   app.onError(handleUnexpectedError);
   app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
   app.get('/health', (c) => c.json({ ok: true }));
+  // Before the request databases and the session, so it also answers when those are down (T-071).
+  registerPublicContentRoutes(app, {
+    controlUrl: opts.databases?.controlUrl,
+    ...opts.publicContent,
+  });
 
   const inboxFor = (cfg: AuthConfig | null | undefined): TestOtpInbox | undefined => {
     if (cfg?.otpProvider !== 'test') return undefined;
@@ -521,6 +531,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     sub.use('*', async (c, next) => {
       if (clinic) c.set('clinic', clinic);
       if (role) c.set('role', role);
+      c.set('capabilities', capabilities);
       await next();
     });
     sub.route(

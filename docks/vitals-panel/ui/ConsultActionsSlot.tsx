@@ -1,5 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { Activity, Scale } from 'lucide-react';
+import { Field, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { formatBpReading, UuidParamSchema, type VitalsEntryRecord } from '../api/schemas';
 import {
@@ -131,64 +131,41 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
   const needsPediatricWeight = ageYears !== null && ageYears < 18 && effectiveWeight === null;
 
   return (
-    <div
-      data-vitals-consult-slot=""
-      className="border-t border-light-outline-variant mt-1 pt-gutter-sm px-gutter-sm pb-gutter-xs flex flex-col gap-gutter-xs"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-label text-label-sm text-light-on-surface inline-flex items-center gap-1.5">
-          <Activity className="w-3.5 h-3.5 text-clinical-teal" aria-hidden="true" />
-          Vitals Summary
-        </span>
-        {needsPediatricWeight && (
-          <span className="px-1.5 py-0.5 rounded bg-safety-amber-bg text-on-safety-amber-bg font-label text-label-sm">
-            Pediatric weight needed
-          </span>
-        )}
-      </div>
-
-      <p className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+    <div data-vitals-consult-slot="" className="font-soma text-soma-md text-soma-ink">
+      <h3 className="font-soma-head text-soma-h2">Vitals Summary</h3>
+      <p className="tabular-nums">
         {loading
-          ? 'Loading vitals…'
+          ? 'Loading vitals'
           : summaryBits.length > 0
             ? summaryBits.join(' · ')
             : 'No vitals recorded'}
       </p>
+      {needsPediatricWeight && (
+        <p className="font-semibold text-soma-amber">Pediatric weight needed</p>
+      )}
 
-      <form onSubmit={(e) => void handleWeightSync(e)} className="flex items-center gap-1.5 pt-0.5">
-        <label className="flex items-center gap-1 flex-1 min-w-0">
-          <Scale className="w-3.5 h-3.5 text-light-outline shrink-0" aria-hidden="true" />
-          <input
-            type="number"
-            step="0.1"
-            min={0.1}
-            max={400}
-            aria-label="Pediatric weight sync kg"
-            placeholder="Weight kg"
-            value={weightInput}
-            onChange={(e) => setWeightInput(e.target.value)}
-            className="w-full min-h-[30px] px-gutter-xs rounded border border-light-outline-variant bg-light-surface font-mono text-body-sm tabular-nums"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={syncing || !patientId}
-          className="min-h-[30px] px-gutter-sm rounded bg-clinical-teal hover:bg-clinical-teal-hover text-light-on-primary font-label text-label-sm disabled:opacity-50 shrink-0 transition-colors duration-state-change"
-        >
-          {syncing ? 'Syncing…' : 'Sync Weight'}
-        </button>
+      <form onSubmit={(e) => void handleWeightSync(e)} className="flex items-end gap-x-6">
+        <Field
+          label="Weight (kg)"
+          className="w-32"
+          type="number"
+          step="0.1"
+          min={0.1}
+          max={400}
+          value={weightInput}
+          onChange={(e) => setWeightInput(e.target.value)}
+        />
+        <WordAction type="submit" busy={syncing} busyLabel="Saving" disabled={!patientId}>
+          Sync Weight
+        </WordAction>
       </form>
 
       {errorMsg && (
-        <p role="alert" className="font-body text-body-sm text-safety-red">
+        <p role="alert" className="font-semibold text-soma-red">
           {errorMsg}
         </p>
       )}
-      {statusMsg && !errorMsg && (
-        <p role="status" className="font-body text-body-sm text-clinical-teal">
-          {statusMsg}
-        </p>
-      )}
+      {statusMsg && !errorMsg && <p role="status">{statusMsg}</p>}
     </div>
   );
 }

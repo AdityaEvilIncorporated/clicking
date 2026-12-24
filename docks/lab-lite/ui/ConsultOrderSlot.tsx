@@ -16,8 +16,13 @@ export default function ConsultOrderSlot(props: DockSlotProps = {}) {
   const encounterId = idProp(props.encounterId);
   // Keyed on the visit so ticked tests can never carry over to the next patient.
   return encounterId ? (
-    <div className="mt-gutter-xs p-gutter-sm bg-light-surface-container">
-      <OrderForm key={encounterId} encounterId={encounterId} patientId={idProp(props.patientId)} />
+    <div className="mt-1 bg-soma-wash p-3">
+      <OrderForm
+        plain
+        key={encounterId}
+        encounterId={encounterId}
+        patientId={idProp(props.patientId)}
+      />
     </div>
   ) : null;
 }

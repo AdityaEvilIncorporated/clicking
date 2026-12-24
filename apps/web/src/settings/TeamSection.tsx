@@ -1,0 +1,159 @@
+import { FilledButton, Table, WordAction, type TableColumn } from '@clinic-os/ui';
+import { useState } from 'react';
+import { revokeClinicInvite, type ClinicMemberDto } from '../lib/clinic-api';
+import { InviteForm, ROLE_OPTIONS } from './InviteForm';
+import { SectionTitle } from './SectionTitle';
+import { StaffDialog, type StaffAction } from './StaffDialog';
+import type { Settings } from './useSettings';
+
+interface Person {
+  key: string;
+  name: string;
+  email: string;
+  role: string;
+  status: 'Active' | 'Inactive' | 'Invited';
+  member?: ClinicMemberDto;
+  inviteId?: string;
+}
+
+const roleLabel = (role: string) => ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+
+export function TeamSection({
+  settings,
+  notify,
+}: {
+  settings: Settings;
+  notify: (message: string) => void;
+}) {
+  const { members, invites, canEdit, me } = settings;
+  const [inviting, setInviting] = useState(false);
+  const [action, setAction] = useState<StaffAction | null>(null);
+  const [opened, setOpened] = useState(0);
+
+  const activeOwners = members.filter((m) => m.active && m.role === 'owner').length;
+  // The server refuses these too; hiding them saves the owner a dead end.
+  const isLastOwner = (m: ClinicMemberDto) => m.role === 'owner' && activeOwners <= 1;
+
+  const open = (kind: StaffAction['kind'], member: ClinicMemberDto) => {
+    setOpened((n) => n + 1);
+    setAction({ kind, member });
+  };
+
+  const revoke = async (id: string) => {
+    settings.setError(null);
+    try {
+      await revokeClinicInvite(id);
+      settings.setInvites((prev) => prev.filter((i) => i.id !== id));
+      notify('Invitation revoked');
+    } catch (err) {
+      settings.setError(err instanceof Error ? err.message : 'Could not revoke invitation');
+    }
+  };
+
+  const people: Person[] = [
+    ...members.map((m): Person => ({
+      key: m.id,
+      name: m.full_name,
+      email: m.email,
+      role: m.role,
+      status: m.active ? 'Active' : 'Inactive',
+      member: m,
+    })),
+    ...invites.map((i): Person => ({
+      key: i.id,
+      name: i.full_name,
+      email: i.email,
+      role: i.role,
+      status: 'Invited',
+      inviteId: i.id,
+    })),
+  ];
+
+  const columns: TableColumn<Person>[] = [
+    {
+      id: 'name',
+      header: 'Name',
+      cell: (p) => <strong className="font-semibold">{p.name}</strong>,
+    },
+    { id: 'email', header: 'Email', cell: (p) => p.email },
+    { id: 'role', header: 'Role', cell: (p) => roleLabel(p.role) },
+    {
+      id: 'status',
+      header: 'Status',
+      cell: (p) =>
+        p.status === 'Invited' ? <span className="text-soma-amber">Invited</span> : p.status,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      numeric: true,
+      cell: ({ member, inviteId, name }) => {
+        if (!canEdit) return null;
+        if (inviteId) {
+          return (
+            <WordAction
+              aria-label={`Revoke invite for ${name}`}
+              onClick={() => void revoke(inviteId)}
+            >
+              Revoke
+            </WordAction>
+          );
+        }
+        if (!member || !member.active || isLastOwner(member)) return null;
+        return (
+          <span className="inline-flex gap-5">
+            <WordAction
+              aria-label={`Change role for ${member.full_name}`}
+              onClick={() => open('role', member)}
+            >
+              Change role
+            </WordAction>
+            {member.user_id !== me?.id ? (
+              <WordAction
+                aria-label={`Remove ${member.full_name}`}
+                onClick={() => open('remove', member)}
+              >
+                Remove
+              </WordAction>
+            ) : null}
+          </span>
+        );
+      },
+    },
+  ];
+
+  return (
+    <section id="set-team" className="flex flex-col gap-4">
+      <SectionTitle>Team</SectionTitle>
+      {canEdit ? (
+        inviting ? (
+          <InviteForm settings={settings} notify={notify} onClose={() => setInviting(false)} />
+        ) : (
+          <div>
+            <FilledButton onClick={() => setInviting(true)}>Invite someone</FilledButton>
+          </div>
+        )
+      ) : (
+        <p className="text-soma-muted">Only the clinic owner can change the team.</p>
+      )}
+      {people.length === 0 ? (
+        <p className="text-soma-muted">No one has been added yet.</p>
+      ) : (
+        <Table
+          caption="Team"
+          columns={columns}
+          rows={people}
+          rowKey={(p) => p.key}
+          minWidth={640}
+        />
+      )}
+      <StaffDialog
+        key={opened}
+        action={action}
+        settings={settings}
+        notify={notify}
+        onClose={() => setAction(null)}
+      />
+    </section>
+  );
+}

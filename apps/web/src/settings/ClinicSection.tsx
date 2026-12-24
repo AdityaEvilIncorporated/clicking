@@ -1,0 +1,58 @@
+import { Field, SelectField } from '@clinic-os/ui';
+import { SaveButton } from './SaveButton';
+import { SectionTitle } from './SectionTitle';
+import type { Settings, SettingsForm } from './useSettings';
+
+export function ClinicSection({ settings }: { settings: Settings }) {
+  const { form, set, canEdit, dataRegion } = settings;
+  return (
+    <section id="set-clinic" className="flex max-w-2xl flex-col gap-4">
+      <SectionTitle>Clinic</SectionTitle>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+        <Field
+          label="Clinic name"
+          value={form.clinicName}
+          disabled={!canEdit}
+          onChange={(e) => set('clinicName', e.target.value)}
+        />
+        <SelectField
+          label="Practice type"
+          value={form.practiceType}
+          disabled={!canEdit}
+          onChange={(e) => set('practiceType', e.target.value as SettingsForm['practiceType'])}
+        >
+          <option value="solo">Solo practice</option>
+          <option value="polyclinic">Polyclinic (2 to 5 doctors)</option>
+          <option value="specialty">Speciality clinic</option>
+        </SelectField>
+        <Field
+          label="City"
+          value={form.city}
+          disabled={!canEdit}
+          onChange={(e) => set('city', e.target.value)}
+        />
+        <Field
+          label="State"
+          value={form.stateName}
+          disabled={!canEdit}
+          onChange={(e) => set('stateName', e.target.value)}
+        />
+        <Field
+          label="Phone printed on prescriptions (+91)"
+          value={form.phone}
+          disabled={!canEdit}
+          inputMode="tel"
+          placeholder="+919820144120"
+          onChange={(e) => set('phone', e.target.value)}
+        />
+        <div>
+          <span className="block text-soma-sm text-soma-muted">Records are stored in</span>
+          <span className="block py-2 text-soma-lg">India ({dataRegion})</span>
+        </div>
+      </div>
+      <div>
+        <SaveButton settings={settings} />
+      </div>
+    </section>
+  );
+}

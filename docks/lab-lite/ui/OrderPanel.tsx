@@ -1,3 +1,4 @@
+import { Field, FilledButton, WordAction } from '@clinic-os/ui';
 import { useState, type FormEvent } from 'react';
 import type { LabOrderDetail, LabPermissions, LabResultVersion } from '../api/schemas';
 import {
@@ -8,15 +9,7 @@ import {
   saveResults,
   shareOrder,
 } from './api-client';
-import {
-  ErrorNote,
-  FIELD,
-  formatWhen,
-  LINK_BUTTON,
-  patientLabel,
-  PRIMARY_BUTTON,
-  STATUS_LABEL,
-} from './shared';
+import { ErrorNote, formatWhen, patientLabel, STATUS_LABEL } from './shared';
 
 export interface OrderPanelProps {
   order: LabOrderDetail;
@@ -64,14 +57,16 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
   const hasResult = order.status === 'resulted' || order.status === 'shared';
   const newerThanShared =
     order.shared_version !== null && order.shared_version < order.result_version;
+  const Share = order.status === 'resulted' || newerThanShared ? FilledButton : WordAction;
 
   return (
-    <section aria-label="Lab order" className="flex flex-col gap-gutter-lg">
+    <section
+      aria-label="Lab order"
+      className="flex flex-col gap-4 font-soma text-soma-md text-soma-ink"
+    >
       <header>
-        <h2 className="font-headline text-headline-md text-light-on-surface">
-          {patientLabel(order)}
-        </h2>
-        <p className="font-body text-body-md text-light-on-surface-variant">
+        <h2 className="font-soma-head text-soma-h2 font-bold">{patientLabel(order)}</h2>
+        <p className="text-soma-muted">
           {`Order ${order.order_number} · ${STATUS_LABEL[order.status]} · ordered ${formatWhen(order.ordered_at)}`}
         </p>
       </header>
@@ -90,54 +85,41 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
       ) : current ? (
         <ResultView order={order} result={current} />
       ) : (
-        <ul className="flex flex-col gap-gutter-xs font-body text-body-md text-light-on-surface">
+        <ul className="flex flex-col gap-1 text-soma-ink">
           {order.items.map((i) => (
             <li key={i.id}>
               {i.test_name}
-              <span className="text-light-on-surface-variant">{` · ${i.sample_type}`}</span>
+              <span className="text-soma-muted">{` · ${i.sample_type}`}</span>
             </li>
           ))}
         </ul>
       )}
 
-      {order.cancel_reason && (
-        <p className="font-body text-body-md text-light-on-surface">{`Reason: ${order.cancel_reason}`}</p>
-      )}
+      {order.cancel_reason && <p className="text-soma-ink">{`Reason: ${order.cancel_reason}`}</p>}
       <ErrorNote text={error} />
 
       {!entering && (
-        <div className="flex flex-wrap items-center gap-gutter-lg">
+        <div className="flex flex-wrap items-center gap-4">
           {order.status === 'ordered' && can.record && (
-            <button
-              type="button"
+            <FilledButton
               disabled={busy}
-              className={PRIMARY_BUTTON}
               onClick={() => void run(() => collectOrder(order.id), 'Could not save. Try again.')}
             >
               Mark sample collected
-            </button>
+            </FilledButton>
           )}
           {hasResult && can.share && (
-            <button
-              type="button"
-              disabled={busy || !order.whatsapp_consent}
-              className={
-                order.status === 'resulted' || newerThanShared ? PRIMARY_BUTTON : LINK_BUTTON
-              }
-              onClick={() => void share()}
-            >
+            <Share disabled={busy || !order.whatsapp_consent} onClick={() => void share()}>
               {order.status === 'shared' ? 'Tell patient again' : 'Tell patient on WhatsApp'}
-            </button>
+            </Share>
           )}
           {hasResult && can.record && (
-            <button type="button" className={LINK_BUTTON} onClick={() => setCorrecting(true)}>
-              Correct result
-            </button>
+            <WordAction onClick={() => setCorrecting(true)}>Correct result</WordAction>
           )}
         </div>
       )}
       {hasResult && can.share && !entering && (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
+        <p className="text-soma-sm text-soma-muted">
           {!order.whatsapp_consent
             ? 'The patient has not agreed to WhatsApp messages.'
             : newerThanShared
@@ -150,7 +132,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
                 href={waUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-clinical-teal underline"
+                className="text-soma-pen underline"
               >
                 Open WhatsApp
               </a>
@@ -163,45 +145,39 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
         <div>
           {cancelling ? (
             <form
-              className="flex flex-col gap-gutter-sm"
+              className="flex flex-col gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 void run(() => cancelOrder(order.id, reason.trim()), 'Could not cancel.');
               }}
             >
-              <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
-                Why is it cancelled?
-                <input
-                  required
-                  maxLength={240}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  className={FIELD}
-                />
-              </label>
-              <div className="flex gap-gutter-lg">
-                <button type="submit" disabled={busy || !reason.trim()} className={LINK_BUTTON}>
+              <Field
+                label="Why is it cancelled?"
+                required
+                autoFocus
+                maxLength={240}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <div className="flex gap-6">
+                <WordAction type="submit" disabled={busy || !reason.trim()}>
                   Cancel this order
-                </button>
-                <button type="button" className={LINK_BUTTON} onClick={() => setCancelling(false)}>
-                  Keep it
-                </button>
+                </WordAction>
+                <WordAction onClick={() => setCancelling(false)}>Keep it</WordAction>
               </div>
             </form>
           ) : (
-            <button type="button" className={LINK_BUTTON} onClick={() => setCancelling(true)}>
-              Cancel order
-            </button>
+            <WordAction onClick={() => setCancelling(true)}>Cancel order</WordAction>
           )}
         </div>
       )}
 
       {order.results.length > 1 && !entering && (
         <details>
-          <summary className="cursor-pointer font-label text-label-lg text-clinical-teal">
+          <summary className="min-h-[44px] cursor-pointer font-semibold text-soma-pen md:min-h-[40px]">
             Earlier versions
           </summary>
-          <div className="flex flex-col gap-gutter-lg pt-gutter-md">
+          <div className="flex flex-col gap-4 pt-3">
             {order.results.slice(1).map((r) => (
               <ResultView key={r.version} order={order} result={r} />
             ))}
@@ -215,13 +191,13 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
 /** Shows what staff typed. The range is the clinic's own text; no code compares the two. */
 function ResultView({ order, result }: { order: LabOrderDetail; result: LabResultVersion }) {
   return (
-    <div className="flex flex-col gap-gutter-sm font-body text-body-md text-light-on-surface">
-      <dl className="flex flex-col gap-gutter-sm">
+    <div className="flex flex-col gap-2 text-soma-ink">
+      <dl className="flex flex-col gap-2">
         {order.items.map((item) => {
           const v = result.values.find((x) => x.item_id === item.id);
           return (
             <div key={item.id}>
-              <dt className="text-light-on-surface-variant">{item.test_name}</dt>
+              <dt className="text-soma-muted">{item.test_name}</dt>
               <dd>
                 {v ? (
                   <>
@@ -232,7 +208,7 @@ function ResultView({ order, result }: { order: LabOrderDetail; result: LabResul
                   'See report file'
                 )}
                 {item.reference_range && (
-                  <span className="block text-body-sm text-light-on-surface-variant">
+                  <span className="block text-soma-sm text-soma-muted">
                     {`Reference: ${item.reference_range}`}
                   </span>
                 )}
@@ -242,14 +218,11 @@ function ResultView({ order, result }: { order: LabOrderDetail; result: LabResul
         })}
       </dl>
       {result.file && (
-        <a
-          href={fileUrl(order.id, result.file.id)}
-          className="text-clinical-teal underline self-start"
-        >
+        <a href={fileUrl(order.id, result.file.id)} className="text-soma-pen underline self-start">
           Download report
         </a>
       )}
-      <p className="text-body-sm text-light-on-surface-variant">
+      <p className="text-soma-sm text-soma-muted">
         {`${result.version > 1 ? 'Corrected' : 'Entered'} ${formatWhen(result.entered_at)}`}
       </p>
     </div>
@@ -295,25 +268,22 @@ function ResultForm({ order, current, busy, onSave, onStop }: ResultFormProps) {
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-gutter-lg">
+    <form onSubmit={submit} className="flex flex-col gap-4">
       {order.items.map((item) => (
-        <div key={item.id} className="flex flex-col gap-gutter-xs">
-          <label className="flex flex-col gap-gutter-xs font-label text-label-lg text-light-on-surface">
-            {item.unit ? `${item.test_name} (${item.unit})` : item.test_name}
-            <input
-              maxLength={500}
-              autoComplete="off"
-              value={values[item.id] ?? ''}
-              onChange={(e) => setValues((p) => ({ ...p, [item.id]: e.target.value }))}
-              className={FIELD}
-            />
-          </label>
-          <div className="flex items-center justify-between gap-gutter-md font-body text-body-sm text-light-on-surface-variant">
+        <div key={item.id} className="flex flex-col gap-1">
+          <Field
+            label={item.unit ? `${item.test_name} (${item.unit})` : item.test_name}
+            maxLength={500}
+            autoComplete="off"
+            value={values[item.id] ?? ''}
+            onChange={(e) => setValues((p) => ({ ...p, [item.id]: e.target.value }))}
+          />
+          <div className="flex items-center justify-between gap-3 text-soma-sm text-soma-muted">
             <span>{item.reference_range ? `Reference: ${item.reference_range}` : ''}</span>
-            <label className="flex items-center gap-gutter-sm shrink-0">
+            <label className="flex min-h-[44px] shrink-0 items-center gap-2 md:min-h-[32px]">
               <input
                 type="checkbox"
-                className="accent-clinical-teal"
+                className="accent-soma-pen"
                 aria-label={`Mark ${item.test_name} abnormal`}
                 disabled={!values[item.id]?.trim()}
                 checked={abnormal[item.id] ?? false}
@@ -324,41 +294,33 @@ function ResultForm({ order, current, busy, onSave, onStop }: ResultFormProps) {
           </div>
         </div>
       ))}
-      <label className="flex flex-col gap-gutter-xs font-label text-label-lg text-light-on-surface">
+      <label className="flex flex-col gap-1 text-soma-ink">
         {current?.file ? 'Replace the report file' : 'Report file (PDF, PNG or JPEG, up to 5 MB)'}
         <input
           type="file"
           accept="application/pdf,image/png,image/jpeg"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          className="font-body text-body-md"
+          className="text-soma-md"
         />
       </label>
       {current?.file && !file && (
-        <label className="flex items-center gap-gutter-sm font-body text-body-md text-light-on-surface">
+        <label className="flex items-center gap-2 text-soma-ink">
           <input
             type="checkbox"
-            className="accent-clinical-teal"
+            className="accent-soma-pen"
             checked={keepFile}
             onChange={(e) => setKeepFile(e.target.checked)}
           />
           Keep the current report file
         </label>
       )}
-      <div className="flex items-center gap-gutter-lg">
-        <button type="submit" disabled={busy || !complete} className={PRIMARY_BUTTON}>
-          {busy ? 'Saving…' : current ? 'Save correction' : 'Save result'}
-        </button>
-        {onStop && (
-          <button type="button" className={LINK_BUTTON} onClick={onStop}>
-            Stop
-          </button>
-        )}
+      <div className="flex items-center gap-4">
+        <FilledButton type="submit" busy={busy} busyLabel="Saving" disabled={!complete}>
+          {current ? 'Save correction' : 'Save result'}
+        </FilledButton>
+        {onStop && <WordAction onClick={onStop}>Stop</WordAction>}
       </div>
-      {current && (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          The earlier version is kept.
-        </p>
-      )}
+      {current && <p className="text-soma-sm text-soma-muted">The earlier version is kept.</p>}
     </form>
   );
 }

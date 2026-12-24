@@ -39,10 +39,12 @@ export function DayClosePanel({
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
 
-  const cashPaise = summary.totals.cash_paise;
+  const paidOut = summary.cash_paid_out_paise ?? 0;
+  // What the day's money added to the drawer.
+  const drawerPaise = summary.totals.cash_paise - paidOut;
   const openingPaise = parseRupeesToPaise(opening);
   const countedPaise = parseRupeesToPaise(counted);
-  const expected = openingPaise === null ? null : openingPaise + cashPaise;
+  const expected = openingPaise === null ? null : openingPaise + drawerPaise;
   const difference = expected === null || countedPaise === null ? null : countedPaise - expected;
   const closed = summary.day_close;
 
@@ -55,6 +57,7 @@ export function DayClosePanel({
         <h2 className="font-title text-title-md text-light-on-surface">Cash count</h2>
         <Line label="Opening cash" paise={closed.opening_cash_paise} />
         <Line label="Cash received" paise={closed.cash_received_paise} />
+        <Line label="Cash paid out" paise={closed.cash_paid_out_paise ?? 0} />
         <Line label="Expected cash" paise={closed.expected_cash_paise} />
         <Line label="Counted cash" paise={closed.counted_cash_paise} />
         <Line label="Difference" paise={closed.difference_paise} testId="closed-difference" />
@@ -99,7 +102,7 @@ export function DayClosePanel({
         onClose({
           opening_cash_paise: openingPaise,
           counted_cash_paise: countedPaise,
-          seen_cash_paise: cashPaise,
+          seen_cash_paise: drawerPaise,
           note: note.trim() || null,
         });
       }}
@@ -127,6 +130,7 @@ export function DayClosePanel({
           />
         </label>
       </div>
+      <Line label="Cash paid out" paise={paidOut} testId="cash-paid-out" />
       {expected === null ? null : (
         <Line label="Expected cash" paise={expected} testId="expected-cash" />
       )}

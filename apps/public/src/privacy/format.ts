@@ -41,7 +41,7 @@ export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
       },
     ],
     printNotice: 'Print Desk Notice',
-    footerBrand: 'Powered by Clinic OS',
+    footerBrand: 'Soma by AnAtom',
     languageLabel: 'Privacy notice language',
   },
   hi: {
@@ -66,7 +66,7 @@ export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
       },
     ],
     printNotice: 'डेस्क सूचना प्रिंट करें',
-    footerBrand: 'क्लिनिक OS द्वारा संचालित',
+    footerBrand: 'Soma by AnAtom',
     languageLabel: 'गोपनीयता सूचना की भाषा',
   },
 };

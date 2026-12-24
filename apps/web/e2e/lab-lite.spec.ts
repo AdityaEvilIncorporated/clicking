@@ -199,7 +199,7 @@ test('a lab order goes from the consultation to telling the patient', async ({ p
   });
 
   await page.goto('/lab-lite');
-  await page.getByRole('button', { name: 'To collect, 1' }).click();
+  await page.getByRole('tab', { name: 'To collect, 1' }).click();
   await page.getByRole('button', { name: 'Collect sample, order 1' }).click();
   const panel = page.getByRole('region', { name: 'Lab order' });
   await panel.getByRole('button', { name: 'Mark sample collected' }).click();
@@ -215,7 +215,7 @@ test('a lab order goes from the consultation to telling the patient', async ({ p
   await panel.getByRole('button', { name: 'Tell patient on WhatsApp' }).click();
   await popup;
   await expect(panel.getByText('Shared', { exact: false }).first()).toBeVisible();
-  await page.getByRole('button', { name: 'All, 1' }).click();
+  await page.getByRole('tab', { name: 'All, 1' }).click();
   await expect(page.getByRole('row', { name: /Test Asha/ })).toContainText('Shared');
 
   await page.goto(`/patients/${PATIENT}`);

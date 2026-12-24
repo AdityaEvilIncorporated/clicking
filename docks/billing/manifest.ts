@@ -1,11 +1,17 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
+
+declare module '@clinic-os/dock-sdk' {
+  interface CapabilityMap {
+    'payments.bill': VisitPayments;
+  }
+}
 
 // The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
 // (AGENTS A1.1). tools/manifest-lint checks it in CI.
 // Note (L-053): manifest.name avoids `&`, `<`, `>`.
-// Note: `fee-tally` already provides capability `payments.record`; `billing` keeps `provides: []`
-// and communicates via `invoice.paid` on `event_outbox` so capability uniqueness holds.
+// Note: a capability name has one provider, so billing offers the front desk `payments.bill` and
+// fee-tally offers `payments.record`. The front desk uses billing's when both are on.
 export const manifest = defineManifest({
   id: 'billing',
   name: 'Billing and Invoices',
@@ -16,7 +22,7 @@ export const manifest = defineManifest({
   routes: [{ path: '/billing', title: 'Billing and Invoices' }],
   sidebar: [{ label: 'Billing and Invoices', path: '/billing', icon: 'receipt' }],
   slots: [],
-  capabilities: { provides: [], requires: [] },
+  capabilities: { provides: ['payments.bill'], requires: [] },
   events: { emits: ['invoice.paid'], consumes: ['encounter.created', 'invoice.paid'] },
   tables: [
     'dk_billing_invoices',
@@ -24,6 +30,7 @@ export const manifest = defineManifest({
     'dk_billing_payments',
     'dk_billing_refunds',
     'dk_billing_day_closes',
+    'dk_billing_cash_outs',
   ],
   meters: [{ key: 'invoices_issued', label: 'Invoices issued', unit: 'invoices' }],
 });

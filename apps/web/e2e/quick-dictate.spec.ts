@@ -430,9 +430,7 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await expect(page.getByRole('heading', { name: 'Test Meera Nair · 52F' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
 
-    // Trigger Repeat Last Rx via ••• menu
-    await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('button', { name: 'Repeat Last Rx' }).click();
+    await page.getByRole('button', { name: 'Repeat last' }).click();
 
     expect(api.getRepeatApiCalled()).toBe(1);
 

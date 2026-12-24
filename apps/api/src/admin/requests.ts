@@ -1,13 +1,7 @@
 // Dock requests inbox and decisions (Stitch B4).
 import { withUser } from '@clinic-os/db/client';
-import {
-  clinicDockOverrides,
-  clinics,
-  clinicSubscriptions,
-  dockRequests,
-  docks,
-  plans,
-} from '@clinic-os/db/schema';
+import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
+import { clinicDockOverrides, clinics, dockRequests, docks } from '@clinic-os/db/schema';
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -41,27 +35,23 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
           .select({ id: clinics.id, name: clinics.name, city: clinics.city })
           .from(clinics);
         const dockRows = await tx.select().from(docks);
-        const subRows = await tx.select().from(clinicSubscriptions);
-        const planRows = await tx.select().from(plans);
+        const deals = await currentDeals(tx);
 
         const clinicById = new Map(clinicRows.map((cl) => [cl.id, cl]));
         const dockById = new Map(dockRows.map((d) => [d.id, d]));
-        const planById = new Map(planRows.map((p) => [p.id, p]));
-        const subByClinic = new Map(subRows.map((s) => [s.clinic_id, s]));
 
         const mapped = reqRows.map((q) => {
           const cl = clinicById.get(q.clinic_id);
           const dk = dockById.get(q.dock_id);
-          const sub = subByClinic.get(q.clinic_id);
-          const plan = sub ? planById.get(sub.plan_id) : undefined;
+          const deal = deals.get(q.clinic_id);
           return {
             ...q,
             clinic_name: cl?.name ?? 'Clinic',
             clinic_city: cl?.city ?? null,
             dock_name: dk?.name ?? q.dock_id,
             dock_tier: dk?.tier ?? 'v1',
-            plan_name: plan?.name ?? 'No plan',
-            monthly_price_paise: plan?.monthly_price_paise ?? 0,
+            plan_name: deal?.name ?? 'No plan',
+            monthly_price_paise: deal ? dealMonthlyPaise(deal) : 0,
           };
         });
 

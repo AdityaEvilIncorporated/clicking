@@ -223,7 +223,7 @@ test('a weight synced in the consult is kept when the vitals popover is saved', 
   const calls = await mockApi(page);
   await page.goto(`/consult/${ENCOUNTER}`);
   await page.getByRole('button', { name: /more/i }).first().click();
-  const weight = page.getByLabel('Pediatric weight sync kg');
+  const weight = page.locator('[data-vitals-consult-slot]').getByLabel('Weight (kg)');
   await expect(weight).toHaveValue('18');
   const checksBefore = calls.safetyChecks;
   await weight.fill('12');
@@ -293,7 +293,7 @@ for (const [via, held] of [
     // Patient A: start a save whose response is held back.
     if (via === 'Sync Weight') {
       await page.getByRole('button', { name: /more/i }).first().click();
-      await page.getByLabel('Pediatric weight sync kg').fill('12');
+      await page.locator('[data-vitals-consult-slot]').getByLabel('Weight (kg)').fill('12');
       await page.getByRole('button', { name: 'Sync Weight' }).click();
     } else {
       await page.getByTitle('Edit vitals').click();
