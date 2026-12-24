@@ -5,6 +5,7 @@ import type { Hono } from 'hono';
 import type { Env } from '../env';
 import { registerAccessRoutes } from './access';
 import { registerAiOpsRoutes } from './ai-ops';
+import { registerAutopayRoutes } from './autopay';
 import { registerCatalogRoutes } from './catalog';
 import { registerClinicDetailRoutes } from './clinic-detail';
 import { registerClinicDocksRoutes } from './clinic-docks';
@@ -47,6 +48,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerRequestsRoutes,
   registerCatalogRoutes,
   registerPaymentsRoutes,
+  registerAutopayRoutes,
   registerDrugsRoutes,
   registerAiOpsRoutes,
   registerAccessRoutes,

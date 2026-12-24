@@ -481,7 +481,14 @@ export const clinicInvites = pgTable('clinic_invites', {
 
 // ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
 
-export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email', 'payments'] as const;
+export const PROVIDER_KINDS = [
+  'ai',
+  'storage',
+  'realtime',
+  'whatsapp',
+  'email',
+  'payments',
+] as const;
 export const SYSTEM_DATA_MODES = ['synthetic', 'real'] as const;
 
 export const providerConfigs = pgTable('provider_configs', {

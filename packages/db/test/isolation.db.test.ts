@@ -281,7 +281,15 @@ const CONTROL_TABLES: TableCase[] = [
   {
     table: 'clinic_autopay_charges',
     insertB: (x) => ({
-      cols: ['clinic_id', 'autopay_id', 'period_from', 'period_to', 'charge_on', 'amount_paise', 'status'],
+      cols: [
+        'clinic_id',
+        'autopay_id',
+        'period_from',
+        'period_to',
+        'charge_on',
+        'amount_paise',
+        'status',
+      ],
       vals: [x.b.clinicId, randomUUID(), '2026-12-01', '2027-01-01', '2026-12-01', 100, 'planned'],
     }),
     touch: 'amount_paise',

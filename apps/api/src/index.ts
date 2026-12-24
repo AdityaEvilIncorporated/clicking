@@ -49,6 +49,7 @@ import {
 } from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
+import { registerAutopayPublicRoutes } from './autopay-webhook-routes';
 import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
@@ -520,6 +521,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
   });
   registerWhatsAppRoutes(app, { getEnv: (c) => buildIntegrationEnv(opts, c.env as Env) });
+  registerAutopayPublicRoutes(app, {
+    getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
+    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  });
   registerPublicCheckinRoutes(app, {
     publishClinicEvent,
     ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),

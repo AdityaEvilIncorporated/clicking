@@ -13,7 +13,10 @@ interface FakeCharge extends ChargeState {
 
 /** What the stand-in company knows. Tests change it to play the clinic and the bank. */
 export interface FakeCompany {
-  mandates: Map<string, { state: MandateState; maxPaise: number; charges: Map<string, FakeCharge> }>;
+  mandates: Map<
+    string,
+    { state: MandateState; maxPaise: number; charges: Map<string, FakeCharge> }
+  >;
   /** Today at the company, YYYY-MM-DD in India. Charges run when their day has come. */
   today: () => string;
   /** false: approvals wait until a test sets the state. */

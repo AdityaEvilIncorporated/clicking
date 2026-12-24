@@ -15,6 +15,7 @@
     "./integrations": "./src/integrations/index.ts",
     "./messaging": "./src/messaging/index.ts",
     "./messaging/delivery": "./src/messaging/delivery.ts",
+    "./autopay": "./src/autopay/index.ts",
     "./content": "./src/content/index.ts",
     "./observability": "./src/observability/index.ts"
   },

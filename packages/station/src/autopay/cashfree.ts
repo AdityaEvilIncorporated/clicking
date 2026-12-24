@@ -128,7 +128,9 @@ export function createCashfreeAutopayProvider(options: CashfreeOptions): Autopay
 
   const at = (ref: string) => `/${encodeURIComponent(ref)}`;
   const checkoutOf = (subscription: unknown): ApprovalStep => {
-    const session = text((subscription as { subscription_session_id?: unknown })?.subscription_session_id);
+    const session = text(
+      (subscription as { subscription_session_id?: unknown })?.subscription_session_id,
+    );
     if (!session) throw new AutopayError('unavailable');
     return { kind: 'checkout', session };
   };
@@ -171,7 +173,8 @@ export function createCashfreeAutopayProvider(options: CashfreeOptions): Autopay
     async getMandate(ref) {
       const found = await call('GET', at(ref));
       if (found === null) return 'missing';
-      const state = MANDATE_STATES[text((found as { subscription_status?: unknown }).subscription_status)];
+      const state =
+        MANDATE_STATES[text((found as { subscription_status?: unknown }).subscription_status)];
       if (!state) throw new AutopayError('unavailable');
       return state;
     },
@@ -223,9 +226,13 @@ export function createCashfreeAutopayProvider(options: CashfreeOptions): Autopay
       if (!signed) return null;
       try {
         const { data } = JSON.parse(raw) as {
-          data?: { subscription_id?: unknown; subscription_details?: { subscription_id?: unknown } };
+          data?: {
+            subscription_id?: unknown;
+            subscription_details?: { subscription_id?: unknown };
+          };
         };
-        const ref = text(data?.subscription_id) || text(data?.subscription_details?.subscription_id);
+        const ref =
+          text(data?.subscription_id) || text(data?.subscription_details?.subscription_id);
         return { ref };
       } catch {
         return null;

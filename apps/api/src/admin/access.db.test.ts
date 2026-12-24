@@ -254,6 +254,30 @@ const payment = () => ({
   note: null,
 });
 
+/** Autopay through the stand-in payment company (T-113). */
+const practiceAutopay = () =>
+  boss.browser.call('PUT', '/api/admin/integrations/payments', {
+    provider_id: 'fake',
+    settings: {},
+    secrets: {},
+  });
+const autopayTerms = () => ({
+  amount_paise: 100000,
+  max_paise: 150000,
+  billing_period: 'monthly',
+  first_charge_on: '2099-01-01',
+  ends_on: null,
+});
+const approvedAutopay = async () => {
+  await practiceAutopay();
+  const [clinicId, id] = [await spareClinic(), randomUUID()];
+  await s.control`INSERT INTO clinic_autopays (id, clinic_id, provider, live, amount_paise, max_paise,
+      billing_period, first_charge_on, status, mandate_ref, approved_at)
+    VALUES (${id}, ${clinicId}, 'fake', false, 100000, 150000, 'monthly', '2099-01-01', 'active',
+            ${`soma-${randomUUID()}`}, now())`;
+  return { clinicId, id };
+};
+
 const spareClinic = async () => {
   const id = randomUUID();
   await s.control`INSERT INTO clinics (id, name, slug, data_region)
@@ -473,6 +497,46 @@ const ROUTES: Record<string, RouteCase> = {
       const base = `/api/admin/clinics/${w.a.clinicId}/payments`;
       await boss.browser.call('POST', base, body);
       return { path: `${base}/${body.id}/reverse`, body: { reason: 'Test wrong entry' } };
+    },
+  },
+  'GET /api/admin/autopay': { levels: SUPER },
+  'POST /api/admin/autopay/live': {
+    levels: SUPER,
+    change: async () => {
+      // Made-up bytes in place of saved keys: they are never opened here.
+      await s.control`INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc)
+        VALUES ('payments', 'cashfree', true, '{"environment": "live"}', 'v1.made.up')
+        ON CONFLICT (kind) DO UPDATE SET provider_id = 'cashfree', enabled = true,
+          settings = EXCLUDED.settings, secret_enc = EXCLUDED.secret_enc`;
+      return { path: '/api/admin/autopay/live', body: { live: true, confirm: true } };
+    },
+  },
+  'GET /api/admin/clinics/:id/autopay': { levels: SUPER },
+  'POST /api/admin/clinics/:id/autopay': {
+    levels: SUPER,
+    change: async () => {
+      await practiceAutopay();
+      return { path: `/api/admin/clinics/${w.a.clinicId}/autopay`, body: autopayTerms() };
+    },
+  },
+  'PUT /api/admin/clinics/:id/autopay/:autopayId': {
+    levels: SUPER,
+    change: async () => {
+      const { clinicId, id } = await approvedAutopay();
+      return {
+        path: `/api/admin/clinics/${clinicId}/autopay/${id}`,
+        body: { amount_paise: 90000 },
+      };
+    },
+  },
+  'POST /api/admin/clinics/:id/autopay/:autopayId/status': {
+    levels: SUPER,
+    change: async () => {
+      const { clinicId, id } = await approvedAutopay();
+      return {
+        path: `/api/admin/clinics/${clinicId}/autopay/${id}/status`,
+        body: { action: 'pause' },
+      };
     },
   },
   'GET /api/admin/system/drugs': { levels: SUPER },

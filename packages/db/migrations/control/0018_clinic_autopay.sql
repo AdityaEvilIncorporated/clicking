@@ -4,7 +4,7 @@
 --                               except the amount, and only up to the highest one the clinic
 --                               approved. Other terms are a new row that needs a new approval; the
 --                               old row stays in use until then.
---   clinic_autopay_charges      one row per clinic and period, ever. This is what stops a second
+--   clinic_autopay_charges      one charge per clinic and period, ever. This is what stops a second
 --                               charge, also when two jobs run at once.
 --   clinic_autopay_differences  what the daily check found. Rewritten by every check.
 --   autopay_live                a Super Admin's yes to real money, for one saved connection.
@@ -63,10 +63,11 @@ CREATE TABLE clinic_autopay_charges (
   payment_id    uuid UNIQUE REFERENCES clinic_payments (id),
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (clinic_id, period_from),
   CHECK (period_to > period_from),
   CHECK ((status = 'paid') = (payment_id IS NOT NULL))
 );
+CREATE UNIQUE INDEX clinic_autopay_charges_once ON clinic_autopay_charges (clinic_id, period_from)
+  WHERE status <> 'skipped';
 CREATE INDEX clinic_autopay_charges_autopay ON clinic_autopay_charges (autopay_id);
 
 CREATE TABLE clinic_autopay_differences (
@@ -176,6 +177,8 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM public.clinic_autopay_charges c
               WHERE c.clinic_id = NEW.clinic_id
+                -- A period that needed nothing does not stand in the way of later terms.
+                AND (c.status <> 'skipped' OR c.autopay_id = NEW.autopay_id)
                 AND c.period_from < NEW.period_to AND NEW.period_from < c.period_to) THEN
     RAISE EXCEPTION 'this period already has its charge' USING ERRCODE = 'unique_violation';
   END IF;
@@ -210,7 +213,8 @@ AS $$
     'periods', coalesce((SELECT jsonb_agg(jsonb_build_object(
                                   'from', c.period_from, 'to', c.period_to,
                                   'open_paise', CASE WHEN c.status IN ('planned', 'scheduled') THEN c.amount_paise ELSE 0 END))
-                           FROM public.clinic_autopay_charges c WHERE c.clinic_id = a.clinic_id), '[]'::jsonb),
+                           FROM public.clinic_autopay_charges c
+                          WHERE c.clinic_id = a.clinic_id AND (c.status <> 'skipped' OR c.autopay_id = a.id)), '[]'::jsonb),
     'deals', coalesce((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.version DESC)
                          FROM public.clinic_deals d WHERE d.clinic_id = a.clinic_id), '[]'::jsonb),
     'subscription', (SELECT jsonb_build_object('status', s.status, 'ends_at', s.ends_at)
@@ -235,7 +239,9 @@ AS $$
     'items', coalesce((SELECT jsonb_agg(app.autopay_item(a.id) ORDER BY a.created_at)
                          FROM public.clinic_autopays a
                         WHERE a.mandate_ref IS NOT NULL
-                          AND (a.status <> 'ended' OR a.provider_closed_at IS NULL)), '[]'::jsonb))
+                          AND (a.status <> 'ended' OR a.provider_closed_at IS NULL
+                               OR EXISTS (SELECT 1 FROM public.clinic_autopay_charges c
+                                           WHERE c.autopay_id = a.id AND c.status IN ('planned', 'scheduled')))), '[]'::jsonb))
 $$;
 
 CREATE FUNCTION app.autopay_by_ref(p_ref text) RETURNS jsonb
