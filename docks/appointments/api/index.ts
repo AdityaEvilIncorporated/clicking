@@ -8,6 +8,7 @@ import {
   sql,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { latestDeliveries } from '@clinic-os/station/messaging';
 import {
   notifyClinic,
   type RealtimeEventInput,
@@ -178,7 +179,12 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         `);
 
         const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
-        return { slotRows, bookingRows, config };
+        const messages = await latestDeliveries(
+          tx,
+          'appointment_reminder',
+          bookingRows.map((b) => b.id),
+        );
+        return { slotRows, bookingRows, config, messages };
       });
 
       const doctorMap = new Map<string, { id: string; name: string; specialty: string | null }>();
@@ -200,7 +206,16 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         ? data.slotRows.filter((s) => s.doctor_id === doctorId)
         : data.slotRows;
 
-      const bookings = data.bookingRows.map((b) => serializeBooking(b, doctorNameById));
+      const bookings = data.bookingRows.map((b) => {
+        const booking = serializeBooking(b, doctorNameById);
+        const m = data.messages.get(b.id);
+        // A message about an earlier date or time says nothing about this one.
+        const current = m?.details.date === booking.slotDate && m.details.time === booking.slotTime;
+        return {
+          ...booking,
+          reminder: m && current ? { state: m.state, reason: m.reason } : null,
+        };
+      });
       const bookedKey = new Map<string, (typeof bookings)[number]>();
       for (const b of bookings) {
         if (b.status === 'booked' || b.status === 'checked_in' || b.status === 'completed') {

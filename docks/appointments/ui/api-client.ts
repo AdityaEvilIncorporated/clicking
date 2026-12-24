@@ -1,3 +1,4 @@
+import type { Delivery } from '@clinic-os/station/messaging/delivery';
 export type AppointmentStatus = 'booked' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
 
 export interface AppointmentDoctor {
@@ -23,6 +24,8 @@ export interface AppointmentBooking {
   reason: string | null;
   source: 'clinic' | 'public_web';
   reminderSentAt: string | null;
+  /** The automatic reminder for this date and time, if there is one. */
+  reminder?: Delivery | null;
   whatsappUrl: string;
   createdAt: string;
   updatedAt: string;

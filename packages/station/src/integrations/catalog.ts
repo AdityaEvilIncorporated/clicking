@@ -1,6 +1,7 @@
 import { maskSecretValue } from '@clinic-os/db/crypto';
 import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
+import { DEFAULT_GRAPH_VERSION } from './whatsapp';
 
 export const INTEGRATION_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
 export const IntegrationKindSchema = z.enum(INTEGRATION_KINDS);
@@ -431,11 +432,24 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
   },
   {
     kind: 'whatsapp',
+    providerId: 'fake',
+    label: 'Practice sending (nothing leaves Soma)',
+    description: 'Marks every message as sent without sending it. For trying the screens.',
+    residency: 'synthetic_only',
+    allowedInRealMode: false,
+    settingsSchema: z.object({}),
+    secretsSchema: z.object({}),
+    fields: [],
+  },
+  {
+    kind: 'whatsapp',
     providerId: 'meta_cloud',
-    label: 'Meta WhatsApp Cloud API',
-    description: 'Direct Meta Graph API delivery for approved Rx cards and clinic OTP.',
-    residency: 'india',
-    allowedInRealMode: true,
+    label: 'WhatsApp Business (Meta)',
+    description:
+      'Sends by itself from AnAtom’s number. Test numbers only for now: Meta may handle a message outside India for up to an hour, so real patients wait for the privacy policy and the lawyer’s check.',
+    // T-053: becomes 'india' and true once that check is done and India storage is on at Meta.
+    residency: 'synthetic_only',
+    allowedInRealMode: false,
     settingsSchema: z.object({
       phoneNumberId: z
         .string()
@@ -444,36 +458,65 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
       apiVersion: z
         .string()
         .trim()
-        .regex(/^v[0-9]+\.[0-9]+$/, 'Format: v21.0')
-        .default('v21.0'),
+        .regex(/^v[0-9]+\.[0-9]+$/, `Format: ${DEFAULT_GRAPH_VERSION}`)
+        .default(DEFAULT_GRAPH_VERSION),
     }),
     secretsSchema: z.object({
       accessToken: nonEmpty('Meta Permanent Access Token'),
+      appSecret: z.string().optional(),
+      webhookVerifyToken: z.string().min(16, 'Use at least 16 characters').optional(),
+      testNumbers: z.string().optional(),
     }),
     fields: [
       {
         name: 'phoneNumberId',
-        label: 'Phone Number ID',
+        label: 'Phone number ID',
         type: 'text',
         required: true,
         secret: false,
         placeholder: '123456789012345',
+        helpText: 'In Meta: WhatsApp > API setup. It is not the phone number itself.',
       },
       {
         name: 'apiVersion',
-        label: 'Graph API Version',
+        label: 'Graph API version',
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'v21.0',
-        placeholder: 'v21.0',
+        defaultValue: DEFAULT_GRAPH_VERSION,
+        placeholder: DEFAULT_GRAPH_VERSION,
       },
       {
         name: 'accessToken',
-        label: 'System User Access Token',
+        label: 'System user access token',
         type: 'password',
         required: true,
         secret: true,
+      },
+      {
+        name: 'appSecret',
+        label: 'App secret',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'In Meta: App settings > Basic. Needed for STOP replies and delivery status.',
+      },
+      {
+        name: 'webhookVerifyToken',
+        label: 'Webhook verify token',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'Make up at least 16 characters and type the same ones in Meta’s webhook page.',
+      },
+      {
+        name: 'testNumbers',
+        label: 'Test numbers',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText:
+          'Your own numbers, separated by commas. With test data, nobody else gets a message.',
       },
     ],
   },
