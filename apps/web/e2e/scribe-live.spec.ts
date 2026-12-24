@@ -283,7 +283,7 @@ test('record, draft, a dose nobody said, approve, print', async ({ page }) => {
 
   if (LIVE) {
     // SCRIBE_LIVE_WAV must be a visit where the doctor gives Dolo 650 without saying how much.
-    console.log('Google answered:', timings.map((t) => `${t.status} in ${t.ms} ms`).join(', '));
+    console.warn('Google answered:', timings.map((t) => `${t.status} in ${t.ms} ms`).join(', '));
   } else {
     // Google got the whole visit: decoded here by the browser, not only the first pieces.
     expect(await secondsHeard(page)).toBeGreaterThan(seconds - 0.2);
