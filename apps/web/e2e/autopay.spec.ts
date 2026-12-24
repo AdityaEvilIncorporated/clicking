@@ -100,7 +100,7 @@ test('shows the exact terms and goes to the payment company to approve', async (
   expect(sent).toEqual([]);
   await dialog.getByLabel(/Your mobile number/).fill('+91 90000 00000');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Payment company')).toBeVisible();
+  await expect(page.getByText('Payment company', { exact: true })).toBeVisible();
   expect(sent).toEqual([
     { path: '/api/owner/autopay/approve', body: { autopay_id: TERMS.id, phone: '9000000000' } },
   ]);
