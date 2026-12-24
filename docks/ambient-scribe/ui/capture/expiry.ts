@@ -7,7 +7,7 @@ import type { ScribeTransport } from './transport';
  *  - tombstones of discarded sessions (and tells the server to wipe, until it confirms);
  *  - sessions finished ≥ FINISH_UPLOAD_WINDOW_MS ago (their upload window is over);
  *  - unfinished sessions with no activity for ABANDONED_MS: the server's sweeper wipes such a
- *    session 4 min after its last contact, so their buffered chunks could never be used.
+ *    session 3.5 min after its last contact, so their buffered chunks could never be used.
  */
 
 export const FINISH_UPLOAD_WINDOW_MS = 5 * 60_000;

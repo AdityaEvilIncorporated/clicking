@@ -70,7 +70,13 @@ describe('safe logger (T-080)', () => {
   it('writes one JSON line', () => {
     const lines = captureLogs();
     safeLog('warn', { code: 'SWEEPER_DEFERRED' });
-    expect(lines).toEqual([{ level: 'warn', code: 'SWEEPER_DEFERRED' }]);
+    safeLog('error', { code: 'SWEEPER_AUDIO_LATE', count: 2 });
+    safeLog('error', { code: 'SWEEPER_AUDIO_LATE', count: 9000000001 }); // could be a phone number
+    expect(lines).toEqual([
+      { level: 'warn', code: 'SWEEPER_DEFERRED' },
+      { level: 'error', code: 'SWEEPER_AUDIO_LATE', count: 2 },
+      { level: 'error', code: 'SWEEPER_AUDIO_LATE' },
+    ]);
   });
 });
 

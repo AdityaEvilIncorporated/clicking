@@ -1,7 +1,7 @@
 import { isErrorCode, SUPPORT_REF_PATTERN, type ErrorCode } from '@clinic-os/schemas';
 
 /*
- * The only logger the API may use (T-080, AGENTS A1.3). It writes six named fields and drops
+ * The only logger the API may use (T-080, AGENTS A1.3). It writes seven named fields and drops
  * everything else. Each value must also have the expected shape, so a name, a phone number, a
  * token or a raw address put in the wrong field is dropped too.
  */
@@ -13,6 +13,8 @@ export interface SafeLogFields {
   clinic_id?: string | undefined;
   status?: number | undefined;
   duration_ms?: number | undefined;
+  /** How many things the code is about. Never an id. */
+  count?: number | undefined;
 }
 
 export type LogLevel = 'warn' | 'error';
@@ -39,6 +41,7 @@ const ALLOWED: Record<keyof SafeLogFields, (value: unknown) => boolean> = {
   clinic_id: (v) => typeof v === 'string' && UUID.test(v),
   status: (v) => Number.isInteger(v) && (v as number) >= 100 && (v as number) <= 599,
   duration_ms: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 86_400_000,
+  count: (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) < 100_000,
 };
 
 /** The allowed fields of `input` whose values have the expected shape. */
