@@ -11,6 +11,20 @@ export {
   type DockSettingsSchema,
 } from './manifest';
 export {
+  consultationFeeSetting,
+  describeSettings,
+  lockedSetting,
+  resolveSettings,
+  setting,
+  settingAccess,
+  settingAddress,
+  SHARED_SETTINGS,
+  tokenPrefixSetting,
+  type SettingField,
+  type SettingInfo,
+  type StoredSetting,
+} from './settings';
+export {
   createStaticEntitlements,
   enabledDockIds,
   meterPeriodStart,

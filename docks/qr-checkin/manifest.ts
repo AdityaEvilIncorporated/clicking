@@ -1,4 +1,4 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, setting, tokenPrefixSetting } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 // The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
@@ -22,12 +22,18 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    token_prefix: z.string().min(1).max(3).default('A'),
+    token_prefix: tokenPrefixSetting(),
     default_language: z.enum(['en', 'hi']).default('en'),
-    symptom_chips: z
-      .array(z.string().min(1).max(40))
-      .min(1)
-      .max(6)
-      .default(['Fever', 'Cough / Cold', 'Follow-up']),
+    symptom_chips: setting(
+      z
+        .array(z.string().trim().min(1).max(40))
+        .min(1)
+        .max(6)
+        .default(['Fever', 'Cough / Cold', 'Follow-up']),
+      {
+        label: 'Symptoms patients can pick',
+        help: 'Up to six, separated by commas.',
+      },
+    ),
   }),
 );

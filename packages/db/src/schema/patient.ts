@@ -255,10 +255,39 @@ export const clinicSettings = pgTable('clinic_settings', {
     .$type<LetterheadSettings>()
     .notNull()
     .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  /** Retired by patient 0021. See ownerRegistrations. */
   owner_doctor_profile: jsonb('owner_doctor_profile'),
   settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
   updated_at: updatedAt(),
 });
+
+// ───────────── Feature settings, and each owner's registration (patient 0021) ─────────────
+
+/** Read through clinicSettings() from @clinic-os/dock-sdk/server, which checks every value. */
+export const dockSettings = pgTable(
+  'dock_settings',
+  {
+    clinic_id: clinicId(),
+    dock_id: text('dock_id').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updated_by: uuid('updated_by').notNull(),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.dock_id, t.key] })],
+);
+
+/** An owner's own DoctorProfile. A doctor's is on their membership in the control plane. */
+export const ownerRegistrations = pgTable(
+  'owner_registrations',
+  {
+    clinic_id: clinicId(),
+    user_id: uuid('user_id').notNull(),
+    doctor_profile: jsonb('doctor_profile').notNull(),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.user_id] })],
+);
 
 // ───────────── Object storage (patient 0010, T-029) ─────────────
 // AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
@@ -339,6 +368,8 @@ export const patientTables = {
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
   clinic_settings: clinicSettings,
+  dock_settings: dockSettings,
+  owner_registrations: ownerRegistrations,
   storage_objects: storageObjects,
   storage_transient: storageTransient,
   rx_share_tokens: rxShareTokens,

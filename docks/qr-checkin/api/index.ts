@@ -1,4 +1,5 @@
 import {
+  clinicSettings,
   clinicTx,
   defineDockApi,
   publish,
@@ -86,10 +87,12 @@ function notifyFrontDesk(c: Context<DockEnv>, clinicId: string): Promise<void> {
 export const api = defineDockApi(manifest, (r) => {
   r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-  r.get('/qr-info', requireRole(...STAFF_ROLES), (c) => {
+  r.get('/qr-info', requireRole(...STAFF_ROLES), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-    const parsedSettings = settings.parse({});
+    const config = await clinicTx(c, (tx) =>
+      clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+    );
     return c.json({
       ok: true,
       dock: manifest.id,
@@ -97,16 +100,18 @@ export const api = defineDockApi(manifest, (r) => {
       checkinBaseUrl: checkinBaseUrl(
         (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
       ),
-      settings: parsedSettings,
+      settings: config,
     });
   });
 
   // Today's (IST) check-ins, the ones still waiting for reception first.
   r.get('/submissions', requireRole(...STAFF_ROLES), async (c) => {
-    const parsedSettings = settings.parse({});
+    const ctx = c.get('clinic');
+    if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-    const rows = await clinicTx(c, (tx) =>
-      tx.execute<SubmissionRow>(sql`
+    const { rows, config } = await clinicTx(c, async (tx) => ({
+      config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+      rows: await tx.execute<SubmissionRow>(sql`
         SELECT s.id,
                s.status,
                s.full_name,
@@ -133,7 +138,7 @@ export const api = defineDockApi(manifest, (r) => {
                   s.checked_in_at DESC
          LIMIT 100
       `),
-    );
+    }));
 
     return c.json({
       ok: true,
@@ -152,7 +157,7 @@ export const api = defineDockApi(manifest, (r) => {
         queueToken:
           row.queue_token_number === null
             ? null
-            : formatQueueToken(parsedSettings.token_prefix, row.queue_token_number),
+            : formatQueueToken(config.token_prefix, row.queue_token_number),
         patientId: row.patient_id,
         patientName: row.patient_name,
         encounterId: row.encounter_id,
@@ -298,7 +303,12 @@ export const api = defineDockApi(manifest, (r) => {
                   consents_recorded: purposes,
                 })}::text::jsonb)
       `);
-      return { encounterId: encounter.id, patientId: patient.id, tokenNumber };
+      const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
+      return {
+        encounterId: encounter.id,
+        patientId: patient.id,
+        queueToken: formatQueueToken(config.token_prefix, tokenNumber),
+      };
     });
 
     if ('error' in result) {
@@ -316,7 +326,7 @@ export const api = defineDockApi(manifest, (r) => {
         ok: true,
         encounterId: result.encounterId,
         patientId: result.patientId,
-        queueToken: formatQueueToken(settings.parse({}).token_prefix, result.tokenNumber),
+        queueToken: result.queueToken,
       },
       201,
     );

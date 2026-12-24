@@ -101,7 +101,15 @@ export function TeamSection({
         }
         if (!member || !member.active || isLastOwner(member)) return null;
         return (
-          <span className="inline-flex gap-5">
+          <span className="inline-flex flex-wrap justify-end gap-x-5">
+            {member.role === 'doctor' ? (
+              <WordAction
+                aria-label={`Edit details of ${member.full_name}`}
+                onClick={() => open('details', member)}
+              >
+                Edit details
+              </WordAction>
+            ) : null}
             <WordAction
               aria-label={`Change role for ${member.full_name}`}
               onClick={() => open('role', member)}

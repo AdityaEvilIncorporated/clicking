@@ -270,7 +270,7 @@ export async function saveSettings(payload: {
   practice_type?: 'solo' | 'polyclinic' | 'specialty';
   phone?: string | null;
   letterhead?: LetterheadConfig;
-  owner_doctor_profile?: DoctorProfile | null;
+  owner_doctor_profile?: DoctorProfile;
   doctor_full_name?: string;
 }): Promise<SettingsResponseDto['settings']> {
   const res = await fetch('/api/settings', {
@@ -347,6 +347,61 @@ export async function changeStaffRole(
   });
   const body = await readJson<{ ok: boolean; error?: string }>(res);
   assertOk(res, body, 'Could not change the role');
+}
+
+/** Corrects a doctor's registration details; their role and signature stay as they are (T-114). */
+export async function changeDoctorDetails(
+  memberId: string,
+  details: Omit<DoctorProfile, 'signature_url'>,
+): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}/doctor`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(details),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not save the details');
+}
+
+export interface FeatureSettingDto {
+  dock_id: string;
+  key: string;
+  label: string;
+  help?: string;
+  warning?: { on: boolean; title: string; text: string; accept: string };
+  kind: 'switch' | 'number' | 'choice' | 'list' | 'text';
+  options?: string[];
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  value: unknown;
+}
+
+export interface FeatureSettingsDto {
+  can_edit: boolean;
+  groups: { id: string; name: string; fields: FeatureSettingDto[] }[];
+}
+
+export async function fetchFeatureSettings(): Promise<FeatureSettingsDto> {
+  const res = await fetch('/api/settings/features', { credentials: 'include' });
+  const body = await readJson<FeatureSettingsDto & { ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not load feature settings');
+  return body;
+}
+
+export async function saveFeatureSettings(
+  changes: { dock_id: string; key: string; value: unknown }[],
+): Promise<FeatureSettingsDto> {
+  const res = await fetch('/api/settings/features', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ changes }),
+  });
+  const body = await readJson<FeatureSettingsDto & { ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not save settings');
+  return body;
 }
 
 export async function removeStaffMember(memberId: string): Promise<void> {

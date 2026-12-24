@@ -1,4 +1,9 @@
-import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
+import {
+  defineManifest,
+  defineSettings,
+  consultationFeeSetting,
+  type VisitPayments,
+} from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
@@ -27,7 +32,7 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    default_consult_fee_inr: z.number().int().min(0).max(50000).default(500),
+    default_consult_fee_inr: consultationFeeSetting(),
     allow_custom_amount: z.boolean().default(true),
     require_upi_ref: z.boolean().default(false),
   }),

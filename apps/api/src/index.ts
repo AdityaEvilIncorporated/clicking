@@ -61,6 +61,7 @@ import {
 } from './checkin-public-routes';
 import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
+import { registerFeatureSettingsRoutes } from './feature-settings-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
 import {
   registerPublicTvRoutes,
@@ -449,6 +450,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     ...opts.publicTv,
   });
   registerSettingsRoutes(app);
+  registerFeatureSettingsRoutes(app, docks);
   registerOwnerRoutes(app);
   registerAdminRoutes(app, {
     publishClinicEvent,

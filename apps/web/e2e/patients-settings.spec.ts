@@ -415,6 +415,19 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
         return;
       }
 
+      const corrected = members.find(
+        (m) => path === `/api/settings/staff/members/${m.id}/doctor` && method === 'PUT',
+      );
+      if (corrected) {
+        Object.assign(corrected, { doctor_profile: route.request().postDataJSON() });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, id: corrected.id }),
+        });
+        return;
+      }
+
       if (path === '/api/audit-logs' && method === 'GET') {
         await route.fulfill({
           status: 200,
@@ -519,6 +532,21 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     expect(members[1]).toMatchObject({
       role: 'doctor',
       doctor_profile: { registration_number: 'TEST-10293', qualifications: ['MBBS', 'MD'] },
+    });
+
+    // Correct the doctor's details without changing the role (T-114)
+    await page.getByRole('button', { name: 'Edit details of Test Staff Two' }).click();
+    await expect(dialog.getByLabel('Registration number')).toHaveValue('TEST-10293');
+    await dialog.getByLabel('Registration number').fill('');
+    await dialog.getByRole('button', { name: 'Save details' }).click();
+    await expect(dialog).toBeVisible(); // a registration number is required
+    await dialog.getByLabel('Registration number').fill('TEST-10294');
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-doctor-details.png') });
+    await dialog.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Doctor details saved')).toBeVisible();
+    expect(members[1]).toMatchObject({
+      role: 'doctor',
+      doctor_profile: { registration_number: 'TEST-10294', council: 'Test Medical Council' },
     });
 
     // Remove: asks first, and Cancel or Escape changes nothing

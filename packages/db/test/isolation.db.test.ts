@@ -149,6 +149,22 @@ const PATIENT_TABLES: TableCase[] = [
     touch: 'practice_type',
   },
   {
+    table: 'dock_settings',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'dock_id', 'key', 'value', 'updated_by'],
+      vals: [x.b.clinicId, 'billing', 'upi_vpa', { intruder: true }, x.a.ownerId],
+    }),
+    touch: 'value',
+  },
+  {
+    table: 'owner_registrations',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'user_id', 'doctor_profile'],
+      vals: [x.b.clinicId, x.a.ownerId, {}],
+    }),
+    touch: 'doctor_profile',
+  },
+  {
     table: 'rx_share_tokens',
     insertB: (x) => ({
       cols: [

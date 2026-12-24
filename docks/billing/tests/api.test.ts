@@ -30,14 +30,22 @@ function appWith(
     signedIn?: boolean;
     role?: 'owner' | 'receptionist' | 'doctor' | 'nurse';
     customApi?: ReturnType<typeof createBillingApi>;
+    /** A database in which nothing is saved. */
+    emptyDb?: boolean;
   } = {},
 ) {
-  const { signedIn = true, role = 'receptionist', customApi = api } = options;
+  const { signedIn = true, role = 'receptionist', customApi = api, emptyDb = false } = options;
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     if (signedIn) {
       c.set('clinic', ctx);
       c.set('role', role);
+    }
+    if (emptyDb) {
+      const tx = { execute: () => Promise.resolve([]) };
+      c.set('clinicDb', {
+        withClinic: (_ctx: unknown, fn: (t: unknown) => unknown) => fn(tx),
+      } as never);
     }
     await next();
   });
@@ -297,7 +305,11 @@ describe('billing api guards & validation', () => {
 
     // Disabled refunds setting returns 403 even for owner.
     const noRefundsApi = createBillingApi({ settings: { allow_refunds: false } });
-    const ownerNoRefund = appWith(['billing'], { role: 'owner', customApi: noRefundsApi });
+    const ownerNoRefund = appWith(['billing'], {
+      role: 'owner',
+      customApi: noRefundsApi,
+      emptyDb: true,
+    });
     expect(
       (
         await ownerNoRefund.request(

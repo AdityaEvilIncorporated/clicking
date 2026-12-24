@@ -1,5 +1,6 @@
 import {
   checkMeter,
+  clinicSettings,
   clinicTx,
   defineDockApi,
   requireRole,
@@ -53,8 +54,9 @@ export const api = defineDockApi(manifest, (r) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-    const rows = await clinicTx(c, (tx) =>
-      tx.execute<DeviceRow>(sql`
+    const { rows, config } = await clinicTx(c, async (tx) => ({
+      config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+      rows: await tx.execute<DeviceRow>(sql`
         SELECT id,
                device_code,
                label,
@@ -70,11 +72,17 @@ export const api = defineDockApi(manifest, (r) => {
          ORDER BY created_at DESC
          LIMIT 50
       `),
-    );
+    }));
 
     return c.json({
       ok: true,
       devices: rows.map(serializeDevice),
+      // What the form for a new screen starts with.
+      newScreen: {
+        cabinLabel: config.default_cabin_label,
+        showPatientName: config.default_show_patient_name,
+        showQrFooter: config.default_show_qr_footer,
+      },
     });
   });
 
@@ -92,16 +100,16 @@ export const api = defineDockApi(manifest, (r) => {
         return c.json({ ok: false, error: 'invalid_body' }, 400);
       }
 
-      const defaults = settings.parse({});
       const deviceCode = generateDeviceCode(ctx.clinicId);
-      const cabinLabel = parsed.data.cabinLabel ?? defaults.default_cabin_label;
       const clinicName = parsed.data.clinicName ?? 'Clinic';
       const clinicSlug = parsed.data.clinicSlug ?? null;
       const doctorDisplay = parsed.data.doctorDisplay ?? null;
-      const showPatientName = parsed.data.showPatientName ?? defaults.default_show_patient_name;
-      const showQrFooter = parsed.data.showQrFooter ?? defaults.default_show_qr_footer;
 
       const created = await clinicTx(c, async (tx) => {
+        const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
+        const cabinLabel = parsed.data.cabinLabel ?? config.default_cabin_label;
+        const showPatientName = parsed.data.showPatientName ?? config.default_show_patient_name;
+        const showQrFooter = parsed.data.showQrFooter ?? config.default_show_qr_footer;
         const rows = await tx.execute<DeviceRow>(sql`
         INSERT INTO dk_tv_board_devices (
           clinic_id,

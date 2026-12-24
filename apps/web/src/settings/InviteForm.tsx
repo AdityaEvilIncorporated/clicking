@@ -2,6 +2,7 @@ import type { Role } from '@clinic-os/schemas';
 import { Area, Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import { useState, type FormEvent } from 'react';
 import { inviteClinicStaff } from '../lib/clinic-api';
+import { DoctorDetailsFields, NO_DETAILS, profileFrom } from './doctorDetails';
 import type { Settings } from './useSettings';
 
 export const ROLE_OPTIONS: readonly { value: Role; label: string }[] = [
@@ -23,8 +24,7 @@ export function InviteForm({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('receptionist');
-  const [reg, setReg] = useState('');
-  const [council, setCouncil] = useState('State Medical Council');
+  const [details, setDetails] = useState(NO_DETAILS);
   const [inviting, setInviting] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -36,20 +36,11 @@ export function InviteForm({
         email: email.trim(),
         full_name: name.trim(),
         role,
-        doctor_profile:
-          role === 'doctor'
-            ? {
-                registration_number: reg.trim() || 'PENDING-REG',
-                council: council.trim() || 'State Medical Council',
-                qualifications: ['MBBS'],
-                specialty: null,
-                signature_url: null,
-              }
-            : null,
+        doctor_profile: role === 'doctor' ? { ...profileFrom(details), signature_url: null } : null,
       });
       setName('');
       setEmail('');
-      setReg('');
+      setDetails(NO_DETAILS);
       await settings.reload().catch(() => settings.retry());
       notify(res.outcome === 'member' ? 'Staff member added' : 'Staff invitation sent');
     } catch (err) {
@@ -87,23 +78,7 @@ export function InviteForm({
               </option>
             ))}
           </SelectField>
-          {role === 'doctor' ? (
-            <>
-              <Field
-                label="NMC registration number"
-                required
-                value={reg}
-                placeholder="KMC-10293"
-                onChange={(e) => setReg(e.target.value)}
-              />
-              <Field
-                label="Medical council"
-                required
-                value={council}
-                onChange={(e) => setCouncil(e.target.value)}
-              />
-            </>
-          ) : null}
+          {role === 'doctor' ? <DoctorDetailsFields value={details} onChange={setDetails} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-6">
           <FilledButton type="submit" busy={inviting} busyLabel="Sending">

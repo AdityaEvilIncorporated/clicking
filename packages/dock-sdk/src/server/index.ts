@@ -3,6 +3,7 @@
 export * from '../index';
 export { collectCapabilities, enabledProviders, type EnabledProvider } from './capabilities';
 export { createDbEntitlements } from './db-entitlements';
+export { clinicSettings } from './settings';
 /** Drizzle's SQL template tag, re-exported so docks don't each pin drizzle-orm. */
 export { sql } from 'drizzle-orm';
 export {

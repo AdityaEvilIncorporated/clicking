@@ -1,4 +1,5 @@
-import { sql, type VisitPayments } from '@clinic-os/dock-sdk/server';
+import { clinicSettings, sql, type VisitPayments } from '@clinic-os/dock-sdk/server';
+import { manifest, settings } from '../manifest';
 import { issueBill, lockBillNumbers } from './bills';
 import { refusalCode } from './money';
 import { calculateInvoiceTotals, todayIstDate, type InvoiceStatus } from './schemas';
@@ -15,7 +16,7 @@ interface FeeBill {
   method: string | null;
 }
 
-export const visitPayments = (invoicePrefix: string): VisitPayments => ({
+export const visitPayments: VisitPayments = {
   async record(tx, input) {
     const { clinicId, encounterId, method, amountPaise } = input;
     const today = todayIstDate();
@@ -44,6 +45,12 @@ export const visitPayments = (invoicePrefix: string): VisitPayments => ({
     if (bills.length > 0) return { error: 'bill_open' };
     if (amountPaise <= 0) return { error: 'no_amount' };
 
+    const { invoice_prefix: invoicePrefix } = await clinicSettings(
+      tx,
+      clinicId,
+      manifest.id,
+      settings,
+    );
     try {
       await tx.transaction((sp) =>
         issueBill(sp, {
@@ -107,4 +114,4 @@ export const visitPayments = (invoicePrefix: string): VisitPayments => ({
       amountPaise: r.amount_paise,
     }));
   },
-});
+};

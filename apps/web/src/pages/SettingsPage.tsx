@@ -8,6 +8,7 @@ import { ClinicSection } from '../settings/ClinicSection';
 import { ConsentSection } from '../settings/ConsentSection';
 import { DoctorSection } from '../settings/DoctorSection';
 import { FeaturesSection } from '../settings/FeaturesSection';
+import { FeatureSettingsSection } from '../settings/FeatureSettingsSection';
 import { LetterheadSection } from '../settings/LetterheadSection';
 import { PrivacySection } from '../settings/PrivacySection';
 import { TeamSection } from '../settings/TeamSection';
@@ -62,6 +63,9 @@ export function SettingsPage({
     // Features and plan loads by itself, so it does not wait for the settings form.
     if (tab === 'features') {
       return <FeaturesSection initialPlan={initialPlan} notify={setToast} onNavigate={go} />;
+    }
+    if (tab === 'feature-settings') {
+      return <FeatureSettingsSection offline={offline} notify={setToast} />;
     }
     if (loading) return <SkeletonRows label="Loading settings" />;
     // Never show a form of defaults after a failed read: saving it would overwrite the clinic's.

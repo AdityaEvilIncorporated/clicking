@@ -39,11 +39,24 @@ export async function fetchClinicDisplaySummary(): Promise<ClinicDisplaySummary 
   }
 }
 
-export async function fetchTvDevices(): Promise<TvDeviceItem[]> {
+/** What the form for a new screen starts with: the clinic's own settings. */
+export interface NewScreenDefaults {
+  cabinLabel: string;
+  showPatientName: boolean;
+  showQrFooter: boolean;
+}
+
+export async function fetchTvDevices(): Promise<{
+  devices: TvDeviceItem[];
+  newScreen: NewScreenDefaults | null;
+}> {
   const res = await fetch('/api/d/tv-board/devices', { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to load paired TV screens');
-  const body = (await res.json()) as { devices?: TvDeviceItem[] };
-  return body.devices ?? [];
+  const body = (await res.json()) as {
+    devices?: TvDeviceItem[];
+    newScreen?: NewScreenDefaults;
+  };
+  return { devices: body.devices ?? [], newScreen: body.newScreen ?? null };
 }
 
 export async function createTvDevice(input: {

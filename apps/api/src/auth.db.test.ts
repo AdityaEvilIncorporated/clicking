@@ -207,11 +207,11 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     expect(members.map((r) => r.role)).toEqual(['owner']);
 
     const [st] = await s.patient`
-      SELECT practice_type, phone, letterhead, owner_doctor_profile,
-             jsonb_typeof(letterhead) AS lt FROM clinic_settings WHERE clinic_id = ${clinicId}`;
+      SELECT practice_type, phone, letterhead, doctor_profile, jsonb_typeof(letterhead) AS lt
+        FROM clinic_settings JOIN owner_registrations USING (clinic_id) WHERE clinic_id = ${clinicId}`;
     expect(st?.lt).toBe('object'); // L-024: not a double-encoded string
     expect(st?.letterhead).toMatchObject({ mode: 'preprinted', top_margin_mm: 40 });
-    expect(st?.owner_doctor_profile).toMatchObject({ registration_number: 'TEST-12345' });
+    expect(st?.doctor_profile).toMatchObject({ registration_number: 'TEST-12345' });
     const audit = await s.patient`
       SELECT action, metadata FROM audit_logs WHERE clinic_id = ${clinicId}`;
     expect(audit).toHaveLength(1);

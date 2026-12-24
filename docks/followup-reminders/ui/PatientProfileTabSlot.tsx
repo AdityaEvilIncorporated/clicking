@@ -33,7 +33,9 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const [urlPatientId] = useState<string>(() => resolvePatientIdFromUrl());
   const patientId = propPatientId || urlPatientId;
   const [items, setItems] = useState<ReminderQueueItem[]>(initialItems ?? []);
-  const [dueDate, setDueDate] = useState<string>(() => addDaysToIsoDate(todayIstDate(), 7));
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const [startDate, setStartDate] = useState<string>(() => addDaysToIsoDate(todayIstDate(), 7));
+  const dueDate = pickedDate ?? startDate;
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -44,6 +46,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
         ...(fetcher ? { fetcher } : {}),
       });
       setItems(res.items);
+      if (res.default_due_date) setStartDate(res.default_due_date);
     } catch {
       // Quiet inside profile tab.
     }
@@ -85,7 +88,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
               type="date"
               aria-label="Next follow-up date"
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
+              onChange={(e) => setPickedDate(e.target.value)}
               className="min-h-[32px] px-2 rounded border border-light-outline-variant bg-light-surface font-mono text-mono-sm tabular-nums"
             />
             <button

@@ -254,6 +254,11 @@ export async function makeClinic(
           VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
   await p`INSERT INTO clinic_settings (clinic_id, practice_type, phone)
           VALUES (${c.clinicId}, 'solo', ${`+9180000${String(90000 + n).slice(-5)}`})`;
+  // Patient 0021: a changed setting that no dock defines, and the details of an owner who has left.
+  await p`INSERT INTO dock_settings (clinic_id, dock_id, key, value, updated_by)
+          VALUES (${c.clinicId}, 'hello-dock', 'removed_setting', 'true', ${c.ownerId})`;
+  await p`INSERT INTO owner_registrations (clinic_id, user_id, doctor_profile)
+          VALUES (${c.clinicId}, ${randomUUID()}, '{}')`;
   // T-029 object storage: one durable file and one raw-audio object (well-formed fake ciphertext:
   // version byte 1, then IV + body + tag of zeros; the DB never sees a real key).
   for (const [table, dir] of [

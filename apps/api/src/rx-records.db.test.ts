@@ -218,7 +218,7 @@ describe('approver details saved with the prescription (T-088)', () => {
     }
   });
 
-  it('an owner needs their own details to approve, and two owners never share one registration', async () => {
+  it('two owners approve, each with their own details, never with the details of the other (T-114)', async () => {
     const owner = await signedIn('owner', w.a.ownerId);
     const without = await approve(owner, w.a);
     expect(without.status).toBe(409);
@@ -232,7 +232,7 @@ describe('approver details saved with the prescription (T-088)', () => {
       registration_number: 'OWNER-11111',
     });
 
-    // The doctor becomes a co-owner. The one profile in Settings is not theirs.
+    // The doctor becomes a co-owner. They have not entered their own details yet.
     const promoted = await owner.call(
       `/api/settings/staff/members/${await membershipOf(w.a, w.a.doctorId)}`,
       { method: 'PATCH', body: { role: 'owner', doctor_profile: null } },
@@ -241,10 +241,36 @@ describe('approver details saved with the prescription (T-088)', () => {
     const coOwner = await signedIn('doctor', w.a.doctorId);
     const refused = await approve(coOwner, w.a);
     expect(refused.status).toBe(409);
-    expect(refused.body.code).toBe('APPROVER_DETAILS_UNCLEAR');
+    expect(refused.body.code).toBe('APPROVER_DETAILS_MISSING');
+    expect(JSON.stringify(refused.body)).not.toContain('OWNER-11111');
+    expect((await coOwner.call('/api/settings')).body.settings.owner_doctor_profile).toBeNull();
     const workspace = await coOwner.call(`/api/consult/${w.a.encounterId}`);
     expect(workspace.body.workspace.clinic.doctor_profile).toBeNull();
-    expect((await approve(owner, w.a)).status).toBe(200);
+
+    const own = { ...OWNER_PROFILE, registration_number: 'OWNER-22222', council: 'Test Council 2' };
+    expect(
+      (
+        await coOwner.call('/api/settings', {
+          method: 'PUT',
+          body: { owner_doctor_profile: own },
+        })
+      ).status,
+    ).toBe(200);
+    const second = await approve(coOwner, w.a);
+    expect(second.status).toBe(200);
+    expect(second.body.prescription.approver).toMatchObject({
+      name: 'Test Doctor',
+      council: 'Test Council 2',
+      registration_number: 'OWNER-22222',
+    });
+    // The first owner's details did not change, and each prescription keeps its own approver.
+    const third = await approve(owner, w.a);
+    expect(third.status).toBe(200);
+    expect(third.body.prescription.approver.registration_number).toBe('OWNER-11111');
+    const secondId = second.body.prescription.id as string;
+    expect((await approverOf(owner, secondId)).body.approver.registration_number).toBe(
+      'OWNER-22222',
+    );
   });
 
   it('refuses approval on the placeholder registration number', async () => {

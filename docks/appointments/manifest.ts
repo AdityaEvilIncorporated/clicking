@@ -1,4 +1,4 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, setting, tokenPrefixSetting } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 // The single source of truth for this dock's routes, sidebar, slots, events, tables and meters
@@ -21,9 +21,12 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    default_duration_mins: z.number().int().min(5).max(120).default(15),
+    default_duration_mins: setting(z.number().int().min(5).max(120).default(15), {
+      label: 'Appointment length, minutes',
+      help: 'For appointments the front desk books.',
+    }),
     booking_horizon_days: z.number().int().min(1).max(30).default(7),
     default_doctor_name: z.string().min(1).max(120).default('Duty Doctor'),
-    token_prefix: z.string().min(1).max(3).default('A'),
+    token_prefix: tokenPrefixSetting(),
   }),
 );
