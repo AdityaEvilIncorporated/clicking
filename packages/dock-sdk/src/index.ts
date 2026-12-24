@@ -22,7 +22,10 @@ export {
 } from './entitlements';
 export {
   createCapabilityRegistry,
+  type CapabilityImpl,
   type CapabilityMap,
   type CapabilityRegistry,
+  type VisitPayment,
+  type VisitPayments,
 } from './capability';
 export type { DockManifest, Entitlement } from '@clinic-os/schemas';

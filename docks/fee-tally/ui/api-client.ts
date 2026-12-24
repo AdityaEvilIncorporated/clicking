@@ -1,4 +1,4 @@
-import type { DayCloseInput } from '../api/schemas';
+import type { CashOutInput, DayCloseInput } from '../api/schemas';
 import type { DaySummaryDto, RecordFeePayload } from './types';
 
 const BASE = '/api/d/fee-tally';
@@ -30,6 +30,20 @@ export function recordFeeEntry(payload: RecordFeePayload): Promise<{ ok: true }>
   });
 }
 
+export function recordCashOut(payload: CashOutInput): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/cash-outs', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelCashOut(id: string, reason: string): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>(`/cash-outs/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+}
+
 export function closeDayTally(payload: DayCloseInput): Promise<{ ok: true }> {
   return requestJson<{ ok: true }>('/day-close', {
     method: 'POST',
@@ -46,13 +60,15 @@ export function reopenDayTally(date: string, reason: string): Promise<{ ok: true
 
 const MESSAGES: Record<string, string> = {
   day_closed: 'This day is closed. An owner can reopen it.',
-  day_changed: 'A cash fee was added or changed while you were counting. Check the new total.',
+  day_changed: 'A cash fee or cash paid out changed while you were counting. Check the new total.',
   day_not_closed: 'This day is already open.',
   day_not_started: 'This day has not started yet.',
   note_required: 'The count differs from the expected cash. Write a note to say why.',
   fee_changed: 'Someone else changed this visit’s fee. Check it below.',
   payments_taken_in_billing: 'Payments are taken in Billing.',
   visit_paid_in_billing: 'This visit is already paid in Billing.',
+  already_cancelled: 'This entry is already cancelled.',
+  id_already_used: 'This entry was not saved. Type it again.',
   role_not_allowed: 'Your role can’t do this.',
 };
 

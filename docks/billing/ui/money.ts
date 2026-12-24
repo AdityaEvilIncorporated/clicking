@@ -84,7 +84,7 @@ export function readPaymentDraft(draft: PaymentDraft, duePaise: number): ReadPay
 
 const MESSAGES: Record<string, string> = {
   day_closed: 'This day is closed. An owner can reopen it.',
-  day_changed: 'Cash was taken or refunded while you were counting. Check the new total.',
+  day_changed: 'Cash was taken, refunded or paid out while you were counting. Check the new total.',
   day_not_closed: 'This day is already open.',
   day_not_started: 'This day has not started yet.',
   note_required: 'The count differs from the expected cash. Write a note to say why.',
@@ -95,6 +95,8 @@ const MESSAGES: Record<string, string> = {
   refund_exceeds_paid: 'The refund is more than what was paid.',
   visit_paid_in_fee_tally:
     'The fee for this visit was already taken in Fee Tally. Bill it here only if it is for something else.',
+  already_cancelled: 'This entry is already cancelled.',
+  id_already_used: 'This entry was not saved. Type it again.',
   role_not_allowed: 'Your role can’t do this.',
 };
 

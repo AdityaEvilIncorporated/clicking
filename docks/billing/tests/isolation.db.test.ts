@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  * - dk_billing_payments
  * - dk_billing_refunds
  * - dk_billing_day_closes
+ * - dk_billing_cash_outs
  */
 
 const DOCK = 'billing';
@@ -24,6 +25,7 @@ const TABLES = [
   'dk_billing_payments',
   'dk_billing_refunds',
   'dk_billing_day_closes',
+  'dk_billing_cash_outs',
 ] as const;
 const s = openStack();
 const owner = s.patient;
@@ -88,6 +90,9 @@ beforeAll(async () => {
         expected_cash_paise, counted_cash_paise, difference_paise, closed_by
       )
       VALUES (${c.clinicId}, '2026-12-01', 1000, 0, 0, 1000, 1000, 0, ${c.ownerId})`;
+    await owner`
+      INSERT INTO public.dk_billing_cash_outs (clinic_id, amount_paise, purpose, paid_by)
+      VALUES (${c.clinicId}, 100, 'Printer paper', ${c.ownerId})`;
   }
 });
 
@@ -232,6 +237,33 @@ describe('billing dock tables isolation', () => {
       expect(r.code).toBe('42501');
     }
     expect(res.moveInvToB.code).toBe('42501');
+  });
+
+  it('isolates cash paid out, and lets the app only cancel its own entries', async () => {
+    const [t] = await owner`
+      SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'dk_billing_cash_outs'`;
+    expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
+    const cancel = `UPDATE public.dk_billing_cash_outs
+        SET cancelled_at = now(), cancelled_by = $2, cancel_reason = 'x' WHERE clinic_id = $1`;
+    const res = await asRole(app, asA(), async (q) => ({
+      rows: await q.unsafe('SELECT clinic_id FROM public.dk_billing_cash_outs'),
+      insB: await attempt(
+        q,
+        `INSERT INTO public.dk_billing_cash_outs (clinic_id, amount_paise, purpose, paid_by)
+         VALUES ($1, 100, 'Hack', $2)`,
+        [w.b.clinicId, w.a.ownerId],
+      ),
+      cancelB: await attempt(q, cancel, [w.b.clinicId, w.a.ownerId]),
+      cancelA: await attempt(q, cancel, [w.a.clinicId, w.a.ownerId]),
+      edit: await attempt(q, 'UPDATE public.dk_billing_cash_outs SET amount_paise = 1'),
+      del: await attempt(q, 'DELETE FROM public.dk_billing_cash_outs'),
+    }));
+    expect(res.rows.map((r) => r.clinic_id)).toEqual([w.a.clinicId]);
+    expect(res.insB.code).toBe('42501');
+    expect(res.cancelB).toMatchObject({ ok: true, count: 0 });
+    expect(res.cancelA).toMatchObject({ ok: true, count: 1 });
+    expect(res.edit.code).toBe('42501');
+    expect(res.del.code).toBe('42501');
   });
 
   it('closes every table again when the billing dock is switched off', async () => {

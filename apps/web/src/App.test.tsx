@@ -175,7 +175,7 @@ describe('web App', () => {
     expect(html).toContain('Repeat Rx');
   });
 
-  it('renders /settings letterhead calibrator and audit log matching Stitch a11', () => {
+  it('renders the /settings letterhead and activity log sections', () => {
     const baseSettings = {
       ok: true as const,
       role: 'owner' as const,
@@ -206,9 +206,9 @@ describe('web App', () => {
     const letterheadHtml = renderToString(
       <SettingsPage initialState={{ settings: baseSettings }} />,
     );
-    expect(letterheadHtml).toContain('Letterhead Calibrator');
+    expect(letterheadHtml).toContain('Letterhead');
     expect(letterheadHtml).toContain('42 mm');
-    expect(letterheadHtml).toContain('Test Print');
+    expect(letterheadHtml).toContain('Test print');
 
     const auditHtml = renderToString(
       <SettingsPage
@@ -231,7 +231,7 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(auditHtml).toContain('Audit Log');
+    expect(auditHtml).toContain('Activity log');
     expect(auditHtml).toContain('clinic.settings_updated');
     expect(auditHtml).toContain('Test Owner A');
   });
@@ -727,23 +727,22 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(docksHtml).toContain('Test Clinic Alpha · Docks &amp; Plan');
-    expect(docksHtml).toContain('Growth Clinic · ₹2,499 / mo');
+    expect(docksHtml).toContain('Features and plan');
+    expect(docksHtml).toContain('Test Clinic Alpha');
+    expect(docksHtml).toContain('Growth Clinic, ₹2,499 a month');
     expect(docksHtml).toContain('AI Scribe');
-    expect(docksHtml).toContain('240 / 600');
-    expect(docksHtml).toContain('820 / 1,000');
-    expect(docksHtml).toContain('Feature Docks (3)');
-    expect(docksHtml).toContain('My Requests (1)');
-    expect(docksHtml).toContain('Active');
-    expect(docksHtml).toContain('7d Trial');
-    expect(docksHtml).toContain('Request Permanent Access');
-    expect(docksHtml).toContain('Request Feature');
+    expect(docksHtml).toContain('240 of 600 used');
+    expect(docksHtml).toContain('820 of 1,000 used');
+    expect(docksHtml).toContain('Your requests');
+    expect(docksHtml).toContain('Trial, 7 days left');
+    expect(docksHtml).toContain('Ask to keep it');
+    expect(docksHtml).toContain('Ask for this');
     expect(docksHtml).not.toContain('material-symbols-outlined');
     expect(docksHtml).not.toContain('slot:');
 
     // Router checks for /overview, /docks, and /templates alias
     expect(renderToString(<App initialPath="/overview" />)).toContain('Features and plan');
-    expect(renderToString(<App initialPath="/docks" />)).toContain('Docks &amp; Plan');
+    expect(renderToString(<App initialPath="/docks" />)).toContain('Features and plan');
     const templatesRoute = renderToString(<App initialPath="/templates" enabledDocks={[]} />);
     expect(templatesRoute).toContain('Templates and formulary is not active');
   });

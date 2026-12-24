@@ -86,7 +86,7 @@ export const DayCloseInputSchema = z.strictObject({
   date: DateParamSchema,
   opening_cash_paise: z.number().int().min(0).max(MAX_PG_INT32),
   counted_cash_paise: z.number().int().min(0).max(MAX_PG_INT32),
-  /** Cash received minus cash refunded that staff saw. If it has changed, the day is not closed. */
+  /** Cash received minus refunded and paid out, as staff saw it. If it has changed, the day stays open. */
   seen_net_cash_paise: z.number().int(),
   note: z.string().trim().max(240).nullable().optional(),
 });
@@ -97,6 +97,19 @@ export const DayReopenInputSchema = z.strictObject({
   reason: z.string().trim().min(1).max(240),
 });
 export type DayReopenInput = z.infer<typeof DayReopenInputSchema>;
+
+export const CashOutInputSchema = z.strictObject({
+  /** Made by the screen. Sending the same entry twice records it once. */
+  id: z.uuid(),
+  /** What the cash was for. */
+  purpose: z.string().trim().min(1).max(160),
+  amount_paise: z.number().int().positive().max(50_000_000),
+});
+export type CashOutInput = z.infer<typeof CashOutInputSchema>;
+
+export const CancelCashOutInputSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(240),
+});
 
 export const RefundInvoiceInputSchema = z.strictObject({
   amount_paise: z.number().int().positive().max(50_000_000),

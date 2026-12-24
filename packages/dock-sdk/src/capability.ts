@@ -1,3 +1,4 @@
+import type { Tx } from '@clinic-os/db/client';
 import type { DockManifest } from '@clinic-os/schemas';
 
 /*
@@ -15,16 +16,53 @@ import type { DockManifest } from '@clinic-os/schemas';
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface CapabilityMap {}
 
-type Impl<N extends string> = N extends keyof CapabilityMap ? CapabilityMap[N] : unknown;
+/** Money taken for a visit's fee. */
+export interface VisitPayment {
+  encounterId: string;
+  method: 'cash' | 'upi' | 'card' | 'other';
+  amountPaise: number;
+}
+
+/**
+ * What a money dock offers the front desk (T-115). Each money dock provides this under its own
+ * capability name; the caller uses the first one the clinic has on. Both functions run in the
+ * caller's transaction.
+ */
+export interface VisitPayments {
+  /**
+   * Saves the fee as paid, or as due again. Asking twice saves it once. A refusal undoes only its
+   * own writes and returns a code, so the caller's transaction can go on.
+   */
+  record(
+    tx: Tx,
+    input: {
+      clinicId: string;
+      encounterId: string;
+      patientId: string;
+      userId: string;
+      method: 'cash' | 'upi' | 'due';
+      amountPaise: number;
+    },
+  ): Promise<{
+    error: string | null;
+    /** The provider's meter to count, if a row was added. */ meter?: string;
+  }>;
+  /** The fees saved as paid, for these visits. A visit that is still due is left out. */
+  saved(tx: Tx, clinicId: string, encounterIds: readonly string[]): Promise<VisitPayment[]>;
+}
+
+export type CapabilityImpl<N extends string> = N extends keyof CapabilityMap
+  ? CapabilityMap[N]
+  : unknown;
 
 export interface CapabilityRegistry {
   /** Registers `impl` as dock `dockId`'s provider of `name`. */
-  provide<N extends string>(dockId: string, name: N, impl: Impl<N>): void;
+  provide<N extends string>(dockId: string, name: N, impl: CapabilityImpl<N>): void;
   /**
    * Resolves `name` among the enabled docks. Returns null when no enabled dock provides it, so the
    * caller degrades gracefully (e.g. hides the "Record payment" button).
    */
-  resolve<N extends string>(name: N, enabledDocks: ReadonlySet<string>): Impl<N> | null;
+  resolve<N extends string>(name: N, enabledDocks: ReadonlySet<string>): CapabilityImpl<N> | null;
   /** Which dock provides `name`, if any (enabled or not). */
   providerOf(name: string): string | null;
 }
@@ -58,7 +96,7 @@ export function createCapabilityRegistry(manifests: readonly DockManifest[]): Ca
     resolve(name, enabledDocks) {
       const dock = declared.get(name);
       if (!dock || !enabledDocks.has(dock) || !impls.has(name)) return null;
-      return impls.get(name) as Impl<typeof name>;
+      return impls.get(name) as CapabilityImpl<typeof name>;
     },
     providerOf(name) {
       return declared.get(name) ?? null;

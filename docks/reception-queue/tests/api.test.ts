@@ -8,7 +8,7 @@ import {
 import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import { createMemoryRealtime } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { api, createReceptionApi, createReceptionSubscriptions } from '../api';
 import { formatTokenLabel, isRecordingConsentGranted, normalizePatientPhone } from '../api/schemas';
@@ -96,7 +96,7 @@ describe('reception-queue helpers & consent gate', () => {
       tables: [],
       meters: [],
     });
-    const spy = vi.fn(async () => ({ recorded: true, receiptId: 'rcpt-1' }));
+    const spy = { record: async () => ({ error: null }), saved: async () => [] };
     expect(
       resolvePaymentCapability([manifest, feeManifest], new Set(['reception-queue']), spy),
     ).toBeNull();
@@ -105,16 +105,7 @@ describe('reception-queue helpers & consent gate', () => {
       new Set(['reception-queue', 'fee-tally']),
       spy,
     );
-    expect(fn).not.toBeNull();
-    const out = await fn?.({
-      clinicId: ctx.clinicId,
-      encounterId: 'e1',
-      patientId: 'p1',
-      method: 'upi',
-      amountPaise: 50000,
-    });
-    expect(out).toEqual({ recorded: true, receiptId: 'rcpt-1' });
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(fn).toBe(spy);
 
     // Unused helper check to ensure settings/registry compile cleanly.
     expect(createCapabilityRegistry([manifest]).providerOf('payments.record')).toBeNull();

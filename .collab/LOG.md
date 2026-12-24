@@ -147,3 +147,6 @@
 2026-12-24 06:05 IST | CC | T-104, T-107, T-109 | sign-in, overview and TV setup, desk QR that scans, appointments, templates and reminders in the new look; reviewed and merged by HQ
 2026-12-24 06:15 IST | CC | T-070 | three admin levels, team, history and safety pages (control 0014); reviewed and merged by HQ
 2026-12-24 06:25 IST | CC | T-063 | server setup scripts, Hyperdrive bindings, preview proxy and load test, all on a local copy; reviewed and merged by HQ
+2026-12-24 10:30 IST | CC | T-106, T-111 | public and patient pages without prices, and settings in the new look; reviewed and merged by HQ
+2026-12-24 10:30 IST | HQ | shared table | on a small screen each row becomes a block, so actions no longer need a sideways swipe; server scripts checked in CI
+2026-12-24 10:45 IST | CC | T-115 | cash paid out, payment at check-in saved, collections from both money docks (billing 0003, fee-tally 0003); reviewed and merged by HQ

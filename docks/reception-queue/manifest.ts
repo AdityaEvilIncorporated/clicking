@@ -1,15 +1,10 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import { defineManifest, defineSettings, type VisitPayments } from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
   interface CapabilityMap {
-    'payments.record': (input: {
-      clinicId: string;
-      encounterId: string;
-      patientId: string;
-      method: 'cash' | 'upi' | 'due';
-      amountPaise: number;
-    }) => Promise<{ recorded: boolean; receiptId?: string }>;
+    'payments.bill': VisitPayments;
+    'payments.record': VisitPayments;
   }
 }
 
@@ -25,7 +20,7 @@ export const manifest = defineManifest({
   routes: [{ path: '/reception-queue', title: 'Front Desk' }],
   sidebar: [{ label: 'Front Desk', path: '/reception-queue', icon: 'clipboard-list' }],
   slots: [],
-  capabilities: { provides: [], requires: ['payments.record'] },
+  capabilities: { provides: [], requires: ['payments.bill', 'payments.record'] },
   events: { emits: ['encounter.created'], consumes: ['rx.approved'] },
   tables: ['dk_reception_queue_checkins', 'dk_reception_queue_print_tray'],
   meters: [{ key: 'tokens_issued', label: 'Tokens issued', unit: 'tokens' }],

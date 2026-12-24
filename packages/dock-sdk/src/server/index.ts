@@ -1,6 +1,7 @@
 // Server-side dock SDK: Hono middleware (port 3), DB entitlements, event_outbox (port 1).
 // Never import this from browser code: it pulls in postgres.js.
 export * from '../index';
+export { collectCapabilities, enabledProviders, type EnabledProvider } from './capabilities';
 export { createDbEntitlements } from './db-entitlements';
 /** Drizzle's SQL template tag, re-exported so docks don't each pin drizzle-orm. */
 export { sql } from 'drizzle-orm';

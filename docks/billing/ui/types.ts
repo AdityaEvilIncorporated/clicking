@@ -54,12 +54,24 @@ interface BillRefDto {
   patient_name: string;
 }
 
+export interface CashOutDto {
+  id: string;
+  amount_paise: number;
+  purpose: string;
+  paid_by: string;
+  paid_at: string;
+  cancelled_by: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+}
+
 export interface BillingDayCloseDto {
   id: string;
   business_date: string;
   opening_cash_paise: number;
   cash_received_paise: number;
   cash_refunded_paise: number;
+  cash_paid_out_paise?: number;
   expected_cash_paise: number;
   counted_cash_paise: number;
   difference_paise: number;
@@ -108,6 +120,10 @@ export interface BillingSummaryDto {
   outstanding_paise: number;
   day_payments: (BillingPaymentDto & BillRefDto)[];
   day_refunds: (BillingRefundDto & BillRefDto)[];
+  /** Cash paid out on this day, cancelled entries included. */
+  cash_outs?: CashOutDto[];
+  /** Their sum without the cancelled ones. */
+  cash_paid_out_paise?: number;
   day_close: BillingDayCloseDto | null;
   can_reopen_day: boolean;
   invoices: BillingInvoiceDto[];

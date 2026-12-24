@@ -6,7 +6,7 @@ import { buildWorld, openStack, refreshMirror, type ClinicWorld } from '@clinic-
 import { createDbEntitlements, createDockRouter, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { Hono } from 'hono';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { api, createPaymentsRecordCapability } from '../api';
+import { api, visitPayments } from '../api';
 import { todayIstDate } from '../api/schemas';
 
 /* T-097: the cash day close, one payment in one place, and two people at one visit. */
@@ -144,18 +144,24 @@ describe('one payment, one place', () => {
       status: 409,
       body: { error: 'payments_taken_in_billing' },
     });
-    const record = createPaymentsRecordCapability((clinicId, fn) =>
-      withClinic(s.orm('patientApp'), { clinicId, userId: a.ownerId }, fn),
-    );
     expect(
-      await record({
-        clinicId: a.clinicId,
-        encounterId: a.encounterId,
-        patientId: a.patientId,
-        method: 'cash',
-        amountPaise: 50_000,
-      }),
-    ).toEqual({ recorded: false });
+      await withClinic(
+        s.orm('patientApp'),
+        { clinicId: a.clinicId, userId: a.ownerId },
+        async (tx) => ({
+          result: await visitPayments.record(tx, {
+            clinicId: a.clinicId,
+            encounterId: a.encounterId,
+            patientId: a.patientId,
+            userId: a.ownerId,
+            method: 'cash',
+            amountPaise: 50_000,
+          }),
+          // The refusal leaves the caller's transaction usable.
+          saved: await visitPayments.saved(tx, a.clinicId, [a.encounterId]),
+        }),
+      ),
+    ).toEqual({ result: { error: 'payments_taken_in_billing' }, saved: [] });
     const sum = await summary();
     expect(sum.billing_active).toBe(true);
     expect(sum.unpaid).toEqual([]);

@@ -11,12 +11,15 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { formatInrFromPaise, parseRupeesToPaise, todayIstDate } from '../api/schemas';
 import {
+  cancelCashOut,
   closeDayTally,
   errorText,
   fetchDaySummary,
+  recordCashOut,
   recordFeeEntry,
   reopenDayTally,
 } from './api-client';
+import { CashOutPanel } from './CashOutPanel';
 import { DayClosePanel } from './DayClosePanel';
 import { FeeTallySkeleton } from './Skeleton';
 import type { DaySummaryDto, FeeStatus } from './types';
@@ -166,16 +169,19 @@ export function FeeTallyPage({
     }
   };
 
-  const handleDay = async (save: () => Promise<unknown>, done: string) => {
+  /** Returns whether it was saved. */
+  const handleDay = async (save: () => Promise<unknown>, done: string): Promise<boolean> => {
     setSavingDay(true);
     setErrorMsg(null);
     try {
       await save();
       await loadSummary(selectedDate);
       showToast(done);
+      return true;
     } catch (err) {
       await loadSummary(selectedDate);
       setErrorMsg(errorText(err, 'This was not saved. Try again.'));
+      return false;
     } finally {
       setSavingDay(false);
     }
@@ -611,6 +617,16 @@ export function FeeTallyPage({
             )}
           </section>
         </div>
+
+        <CashOutPanel
+          key={`cash-out-${summary.date}`}
+          entries={summary.cash_outs ?? []}
+          canEdit={!summary.day_close}
+          canAdd={summary.date === todayIstDate() && !summary.billing_active}
+          busy={savingDay}
+          onAdd={(input) => handleDay(() => recordCashOut(input), 'Cash paid out recorded')}
+          onCancel={(id, reason) => handleDay(() => cancelCashOut(id, reason), 'Entry cancelled')}
+        />
 
         <DayClosePanel
           key={`${summary.date}-${summary.day_close?.id ?? 'open'}`}
