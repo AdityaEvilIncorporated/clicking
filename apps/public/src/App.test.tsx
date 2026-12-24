@@ -148,8 +148,8 @@ describe('public App C1 home & C5 privacy card (T-038)', () => {
     );
     expect(html).toContain('Arogya Care Clinic');
     expect(html).toContain('Patient Privacy Promise');
-    expect(html).toContain('Consultation audio is automatically deleted within 5 minutes.');
-    expect(html).toContain('All health records stay encrypted in India (Mumbai).');
+    expect(html).toContain(CONSENT_NOTICES.en.ambient_recording);
+    expect(html).toContain('Your health records are stored encrypted in Mumbai, India.');
     expect(html).not.toContain('रोगी गोपनीयता आश्वासन');
     expect(html).not.toContain('परामर्श ऑडियो 5 मिनट');
   });
@@ -160,10 +160,10 @@ describe('public App C1 home & C5 privacy card (T-038)', () => {
     );
     expect(html).toContain('Arogya Care Clinic');
     expect(html).toContain('रोगी गोपनीयता आश्वासन');
-    expect(html).toContain('परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।');
-    expect(html).toContain('सभी स्वास्थ्य रिकॉर्ड भारत (मुंबई) में एन्क्रिप्टेड और सुरक्षित रहते हैं।');
+    expect(html).toContain(CONSENT_NOTICES.hi.ambient_recording);
+    expect(html).toContain('आपके स्वास्थ्य रिकॉर्ड मुंबई, भारत में एन्क्रिप्ट करके रखे जाते हैं।');
     expect(html).not.toContain('Patient Privacy Promise');
-    expect(html).not.toContain('Consultation audio is automatically deleted within 5 minutes.');
+    expect(html).not.toContain(CONSENT_NOTICES.en.ambient_recording);
   });
 });
 

@@ -1,7 +1,7 @@
-import type { Language } from '@clinic-os/schemas';
+import { CONSENT_NOTICES, type Language } from '@clinic-os/schemas';
 
 export interface PrivacyPoint {
-  id: 'audio' | 'residency' | 'doctor' | 'rights';
+  id: 'audio' | 'whatsapp' | 'residency' | 'doctor' | 'rights';
   text: string;
 }
 
@@ -15,6 +15,7 @@ export interface PrivacyCopy {
 }
 
 /**
+ * The recording and WhatsApp words are the consent notice itself, so this page can't say less (T-138).
  * Strictly single-language DPDP-aligned clinic privacy copy.
  * Never render both languages simultaneously on the card.
  */
@@ -25,11 +26,15 @@ export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
     points: [
       {
         id: 'audio',
-        text: 'Consultation audio is automatically deleted within 5 minutes.',
+        text: `${CONSENT_NOTICES.en.ambient_recording} ${CONSENT_NOTICES.en.without_recording}`,
+      },
+      {
+        id: 'whatsapp',
+        text: CONSENT_NOTICES.en.whatsapp_rx,
       },
       {
         id: 'residency',
-        text: 'All health records stay encrypted in India (Mumbai).',
+        text: 'Your health records are stored encrypted in Mumbai, India.',
       },
       {
         id: 'doctor',
@@ -50,11 +55,15 @@ export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
     points: [
       {
         id: 'audio',
-        text: 'परामर्श ऑडियो 5 मिनट के भीतर स्वतः हटा दिया जाता है।',
+        text: `${CONSENT_NOTICES.hi.ambient_recording} ${CONSENT_NOTICES.hi.without_recording}`,
+      },
+      {
+        id: 'whatsapp',
+        text: CONSENT_NOTICES.hi.whatsapp_rx,
       },
       {
         id: 'residency',
-        text: 'सभी स्वास्थ्य रिकॉर्ड भारत (मुंबई) में एन्क्रिप्टेड और सुरक्षित रहते हैं।',
+        text: 'आपके स्वास्थ्य रिकॉर्ड मुंबई, भारत में एन्क्रिप्ट करके रखे जाते हैं।',
       },
       {
         id: 'doctor',
