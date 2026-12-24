@@ -1,4 +1,10 @@
-import { defineManifest, defineSettings, setting, type VisitPayments } from '@clinic-os/dock-sdk';
+import {
+  defineManifest,
+  defineSettings,
+  setting,
+  tokenPrefixSetting,
+  type VisitPayments,
+} from '@clinic-os/dock-sdk';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
@@ -76,6 +82,7 @@ export const settings = defineSettings(
         .default('INV'),
       { label: 'Letters before a bill number', help: 'Used for new bills only.' },
     ),
+    token_prefix: tokenPrefixSetting(),
     allow_refunds: setting(z.boolean().default(true), { label: 'Allow refunds' }),
   }),
 );

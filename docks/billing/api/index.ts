@@ -370,6 +370,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         outstandingPaise += duePaise;
         return {
           ...inv,
+          token_prefix: data.cfg.token_prefix,
           due_paise: duePaise,
           remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
           upi_uri: upiUriFor(data.cfg, inv.invoice_number, duePaise),

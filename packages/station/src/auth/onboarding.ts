@@ -9,7 +9,14 @@ import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { withClinic, withUser, type Db } from '@clinic-os/db/client';
 import type { ClinicDbRouter } from '@clinic-os/db/router';
-import { auditLogs, clinics, clinicSettings, encounters, ownerRegistrations, users } from '@clinic-os/db/schema';
+import {
+  auditLogs,
+  clinics,
+  clinicSettings,
+  encounters,
+  ownerRegistrations,
+  users,
+} from '@clinic-os/db/schema';
 import { DoctorProfileSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 
 export const LetterheadConfigSchema = z.strictObject({

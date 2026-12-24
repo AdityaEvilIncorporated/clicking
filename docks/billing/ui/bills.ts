@@ -29,5 +29,5 @@ export function itemsSummary(invoice: BillingInvoiceDto): string {
 }
 
 export function tokenLabel(invoice: BillingInvoiceDto): string {
-  return invoice.token_number ? `A-${invoice.token_number}` : '';
+  return invoice.token_number ? `${invoice.token_prefix ?? 'A'}-${invoice.token_number}` : '';
 }

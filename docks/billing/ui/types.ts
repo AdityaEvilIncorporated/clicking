@@ -87,6 +87,8 @@ export interface BillingInvoiceDto {
   patient_name: string;
   patient_phone: string;
   token_number: number | null;
+  /** The clinic's own letters before a token number. */
+  token_prefix?: string;
   invoice_number: string;
   invoice_date: string;
   seq_number: number;

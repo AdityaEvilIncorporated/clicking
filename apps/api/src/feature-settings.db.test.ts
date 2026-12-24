@@ -196,6 +196,7 @@ describe('feature settings (T-072)', () => {
       invoice_prefix: 'AAA',
       upi_vpa: 'clinic-a@testupi',
       upi_payee_name: 'clinic-a@testupi',
+      token_prefix: 'C',
     });
     expect(await configOf(ownerB)).toMatchObject({ invoice_prefix: 'BBB', upi_vpa: '' });
 
