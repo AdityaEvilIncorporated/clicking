@@ -20,7 +20,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 
 ## Order from 2026-12-24 (owner: large work first, then small)
 1. **Now:** T-057 medicine list, T-113 autopay, T-123 old records, T-127 abandoned recordings. T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
-2. **Next large:** T-126 invitation email. As soon as the owner's server steps are done: T-063 on the real server, T-121, T-064 with T-084, T-059.
+2. **Next large:** T-064 with T-084 (backups before any real data), T-121, T-126 invitation email, T-059. The server is live with made-up data.
 3. **Then:** T-125 (after the live score), T-087 with T-066, T-054, T-095 (after the lawyer), T-085.
 4. **Small, last:** T-124, T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 

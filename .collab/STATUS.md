@@ -110,15 +110,15 @@ updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; m
 
 ## Known broken right now
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
-- Production was never deployed, and its sites have no `/api` proxy yet. The preview has one and can use the Mumbai server (T-063), proven on a local copy only: the real server is not set up.
-- One busy clinic goes over Cloudflare's free query limit. The API on the Mumbai server avoids that at no cost (T-118, local copy only). There a long rush at about five times the average load makes screens slow (T-117). Not in use: T-121.
+- Production was never deployed, and its sites have no `/api` proxy yet. The preview uses the Mumbai server since 2026-12-24 (`dev` at 43af623, made-up data only): tunnel, API, tables and the deploy's own checks pass. Not tried on it yet: a whole visit, the load, a backup with a restore (T-064, T-121).
+- One busy clinic goes over Cloudflare's free query limit. The API on the Mumbai server avoids that at no cost (T-118). There a long rush at about five times the average load makes screens slow (T-117). To be measured on the real server: T-121.
 - Website and legal pages are edited in the admin, and the public site shows what is published (T-062).
 - A clinic's owner can save its GSTIN, UPI ID, fee, token letters and other feature settings (T-072). Consent settings are locked. Names on the TV stay off unless an owner accepts a warning. Deploy control 0019 and patient 0021 before the new API, and save no settings in between.
 - Each owner has their own registration details, so a clinic with two owners can approve (T-114). Clinics where two people had saved the old shared profile must enter theirs again.
 - Templates can be edited, copied and retired; payments and dues for each clinic follow from its deal (T-073, control 0017 before the new API). Periods are paid in advance, as in section 6 of the terms draft. Check an existing clinic's start date before trusting "overdue".
 - GitHub's checks run again since 2026-12-24 12:29 IST, and `dev` at `7ae4ea6` passed all of them. They run once per finished pull request (L-088). The preview deploy is started by hand.
 - The scheduled "Keepalive" and database backup runs fail. Keepalive's `CONTROL_DATABASE_URL` or `DEFAULT_PATIENT_DATABASE_URL` secret has a stray quote before `require`. They point at the old hosting, which holds no real data; T-064 replaces them.
-- The scheduled database backup and keep-alive workflows fail (T-064).
+- The first Super Admin of a server is made with `infra/server/first-admin.sh`, by the owner. It works until a real one has signed in.
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).
 - The scribe's whole path, microphone to print, passes in a browser on the real API and both databases (T-122), with a stand-in for Google. Google's real answers and accuracy are not proven: the owner's key is not saved yet. No clinic can record until its gate passes, the test site included (T-125).

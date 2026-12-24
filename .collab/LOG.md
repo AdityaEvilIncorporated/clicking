@@ -179,3 +179,5 @@
 2026-12-24 16:25 IST | CC | T-093 | consent saved as answers, shown and withdrawn on the patient's record; reviewed and merged by HQ
 2026-12-24 16:30 IST | CC | T-117 | 21.6 database messages a call instead of 54; both screens under 1 s at twice the average load; reviewed and merged by HQ
 2026-12-24 16:30 IST | HQ | T-127 | task written: abandoned recordings, load script, slow row rule; control 0026
+2026-12-24 20:30 IST | Owner | server | Mumbai server live with made-up data: tunnel, tables, API, preview sites, Brevo emails
+2026-12-24 20:30 IST | HQ | T-064, T-121 | task files: backups and audio cleanup proven first, then load and sign-in on the real server; first-admin.sh added

@@ -433,3 +433,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-100 One message, one transaction (T-117)
 → `readTogether` writes values into the text. Pass only checked uuids and constants from the code, never something a person typed.
+
+### L-101 A crash loop always looks young
+→ A service that restarts has a new start time, so "started a moment ago" hides a wrong token for ever. Judge by the age of the setting (the token file), as `infra/server/check.sh` does.
+
+### L-102 Browser frame times are multiples of 16.68 ms
+→ Six frames read 100.1, so a limit of exactly 100 fails now and then. Set limits between two frame counts.
