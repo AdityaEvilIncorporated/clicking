@@ -51,14 +51,23 @@ export function ConsultEmpty({
   onFrontDesk,
   queueButton,
   queuePanel,
-}: StateProps & { onFrontDesk: () => void }) {
+}: StateProps & {
+  /** Left out where this person does not work at the front desk. */
+  onFrontDesk?: (() => void) | undefined;
+}) {
   return (
     <>
       <Band queueButton={queueButton}>{null}</Band>
       {queuePanel}
       <Notice title="No patient in consultation">
-        <p>Choose a patient from the queue, or give a token at the front desk.</p>
-        <FilledButton onClick={onFrontDesk}>Open front desk</FilledButton>
+        {onFrontDesk ? (
+          <>
+            <p>Choose a patient from the queue, or give a token at the front desk.</p>
+            <FilledButton onClick={onFrontDesk}>Open front desk</FilledButton>
+          </>
+        ) : (
+          <p>Patients appear here once the front desk adds them.</p>
+        )}
       </Notice>
     </>
   );

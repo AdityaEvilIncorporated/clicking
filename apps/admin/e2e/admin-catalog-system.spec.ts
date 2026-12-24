@@ -382,5 +382,5 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
   // System Health & Audit tab
   await page.getByRole('tab', { name: 'Health' }).click();
   await expect(page.getByText('History entries')).toBeVisible();
-  await expect(page.getByText('plan.dock_updated')).toBeVisible();
+  await expect(page.getByText('plan dock updated')).toBeVisible();
 });

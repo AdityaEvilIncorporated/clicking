@@ -474,7 +474,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     expect(store.audit.map((a) => a.metadata.reason)).toEqual(['extracted']);
 
     // ── 3. Resolve unspoken null dose -> Approve, Print & Send -> Client PDF -> Neutral wa.me ──
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.getByText('1 missing dose')).toBeVisible();
 

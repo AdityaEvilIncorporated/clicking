@@ -670,7 +670,7 @@ export class IntegrationRegistry {
           provider: new ZeptoMailEmailOtpProvider({
             apiKey: secrets.apiKey ?? '',
             fromEmail: val(cfg.settings.fromEmail),
-            fromName: val(cfg.settings.fromName) || 'Clinic OS',
+            fromName: val(cfg.settings.fromName) || 'Soma',
             apiEndpoint: val(cfg.settings.apiEndpoint) || 'https://api.zeptomail.in/v1.1/email',
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
@@ -683,7 +683,7 @@ export class IntegrationRegistry {
           provider: new BrevoEmailOtpProvider({
             apiKey: secrets.apiKey ?? '',
             fromEmail: val(cfg.settings.fromEmail),
-            fromName: val(cfg.settings.fromName) || 'Clinic OS',
+            fromName: val(cfg.settings.fromName) || 'Soma',
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
           meta: { kind: 'email', providerId: 'brevo', source: 'config', dataMode },
@@ -705,7 +705,7 @@ export class IntegrationRegistry {
         provider: new BrevoEmailOtpProvider({
           apiKey: val(env.BREVO_API_KEY),
           fromEmail: val(env.BREVO_FROM_EMAIL),
-          fromName: val(env.BREVO_FROM_NAME) || 'Clinic OS',
+          fromName: val(env.BREVO_FROM_NAME) || 'Soma',
           ...(options.fetch ? { fetch: options.fetch } : {}),
         }),
         meta: { kind: 'email', providerId: 'brevo', source: 'env', dataMode },
@@ -958,7 +958,7 @@ export async function testProviderConnection(
         };
       }
       const wa = createWaMeProvider(val(settings.defaultCountryCode) || '91');
-      const link = wa.createShareLink('+919000000000', 'Clinic OS probe');
+      const link = wa.createShareLink('+919000000000', 'Soma probe');
       return {
         ok: link.startsWith('https://wa.me/'),
         kind,

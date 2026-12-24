@@ -293,6 +293,7 @@ function Pages({
         <ConsultPage
           encounterId={seg ?? queryEnc}
           onNavigate={navigate}
+          atFrontDesk={clinicRole !== 'doctor' || doctorsFrontDesk}
           {...(consultDocks ? { enabledDocks: consultDocks } : {})}
         />
       );

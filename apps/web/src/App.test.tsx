@@ -522,7 +522,7 @@ describe('web App', () => {
     expect(blockedHtml).toMatch(
       /<button[^>]*disabled=""[^>]*data-state="blocked"[^>]*>|data-state="blocked"[^>]*disabled=""/,
     );
-    expect(blockedHtml).toContain('<span>Approve, Print &amp; Send</span>');
+    expect(blockedHtml).toContain('<span>Approve</span>');
     expect(blockedHtml).not.toContain('Verified');
     expect(blockedHtml).not.toContain('material-symbols-outlined');
     expect(blockedHtml).not.toContain('slot:');
@@ -557,7 +557,7 @@ describe('web App', () => {
     expect(readyHtml).toContain('data-letterhead-mode="preprinted"');
     expect(readyHtml).not.toContain('data-approve-blocker');
     expect(readyHtml).toContain('data-state="ready"');
-    expect(readyHtml).toContain('<span>Approve, Print &amp; Send</span>');
+    expect(readyHtml).toContain('<span>Approve</span>');
     expect(readyHtml).not.toMatch(/<button[^>]*disabled=""[^>]*data-state="ready"/);
 
     // Scribe eval gate closed (`dictation_or_manual`) hides Start Recording even when ambient-scribe dock is enabled

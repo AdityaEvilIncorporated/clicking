@@ -141,7 +141,7 @@ describe('@clinic-os/ui motion & states components', () => {
 
   it('renders zero-CLS skeletons (AppBootLoader, QueueSkeleton, TableSkeleton, AdminKpiSkeleton)', () => {
     const bootHtml = renderToString(<AppBootLoader fullScreen={false} />);
-    expect(bootHtml).toContain('Clinic OS');
+    expect(bootHtml).toContain('Soma');
     expect(bootHtml).toContain('bg-clinical-teal');
 
     const queueHtml = renderToString(<QueueSkeleton rows={4} />);
