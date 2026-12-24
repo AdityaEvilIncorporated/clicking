@@ -33,7 +33,8 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-097 | Opus 5.6 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
 | T-063 | Opus 5.6 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
 | T-118 | Opus 5.6 | Try the API on the Mumbai server, to avoid the $5 plan | T-063 |
-| T-117 | Opus 5.6 | Fewer database queries per call, before the first clinic | T-070, T-118 |
+| T-117 | Opus 5.6 | Less database and processor work per call, before the first clinic | T-070, T-118; after T-072 and T-120 |
+| T-121 | Opus 5.6 | Use the API on the Mumbai server instead of the $5 plan | T-063 on the real server, T-118, the owner's yes |
 | T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
 | T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
 | T-084 | Opus 5.6 | Audio cleanup proven when deployed | T-063 |
@@ -41,7 +42,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-070 | Opus 5.6 | Admin access levels and audit | T-069 |
 | T-071 | Opus 5.6 | Content store for editable text | T-069 |
 | T-094 | Opus 5.6 | Each clinic's own price and features | T-070 |
-| T-093 | Sonnet 5.6 | Consent and withdrawal screens | T-065 |
+| T-093 | Opus 5.6 | Consent and withdrawal screens | T-065, T-100, T-120 |
 
 ## Step 2: complete product
 | Task | Model | What | Needs |
@@ -56,6 +57,7 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-102 | Sonnet 5.6 | New look: patients and lab | T-075, T-051, T-099 |
 | T-109 | Sonnet 5.6 | New look: appointments, templates, reminders | T-075 |
 | T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-115 |
+| T-120 | Opus 5.6 | Front desk: cash and UPI together, allergies kept whole | T-100, T-103; not beside T-072 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
 | T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |

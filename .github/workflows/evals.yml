@@ -5,6 +5,7 @@ name: Scribe evals
 on:
   pull_request:
     branches: [dev, main]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'evals/**'
       - 'packages/schemas/**'
@@ -16,18 +17,7 @@ on:
       - 'docks/*scribe*/**'
       - 'pnpm-lock.yaml'
       - '.github/workflows/evals.yml'
-  push:
-    branches: [dev]
-    paths:
-      - 'evals/**'
-      - 'packages/schemas/**'
-      - 'packages/station/src/scribe/**'
-      - 'packages/station/src/ai/**'
-      - 'packages/scribe/**'
-      - 'packages/safety/**'
-      - 'apps/api/src/scribe/**'
-      - 'docks/*scribe*/**'
-      - '.github/workflows/evals.yml'
+  workflow_dispatch:
 
 concurrency:
   group: evals-${{ github.ref }}
@@ -42,6 +32,7 @@ env:
 
 jobs:
   evals:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

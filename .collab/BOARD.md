@@ -3,23 +3,21 @@
 Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and model for each task: `PLAN.md`.
 
 ## In progress
-- T-118: Try the API on the Mumbai server, to avoid the $5 plan (owner asked)
-- T-103: New look, billing
-- T-100: New look, front desk. It also sends `request_id` with a check-in, shows why a payment was refused (`payment_error`, not only "Fee due"), and shows card and split payments as paid (T-115 report)
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
-- T-119: Keep the reason for a duplicate medicine (safety record, so it goes first)
-- T-062: Website and legal pages, edited in the admin
-- T-105 with T-074: New look, admin; clinics and their owners
-- T-072 with T-114: Feature settings that are saved; registration details for each owner
-- T-073: Admin templates and payments
+- T-105 with T-074: New look, admin; clinics and their owners (after T-072 and T-073, same files)
+- T-120: Cash and UPI together at check-in, allergies kept whole (after T-072, same files)
 
 ## Review
-- (none)
+- T-100: New look, front desk (PR 101). One speed test is too slow on GitHub's machine
+- T-073: Admin templates and payments (PR 106). A renewal must not count old payments again
+- T-072 with T-114: Feature settings; registration details for each owner (PR 107)
 
 ## Blocked (not opened until what they need is merged)
-- T-117: on hold until T-118
+- T-117: T-072 and T-120 (same files). Before the first clinic
+- T-121 (use the API on the server): T-063's run on the real server, and the owner's yes
+- T-093 consent screens: T-120
 - T-116: the screen tasks. T-058: runs alone after T-116
 - T-064, T-084, T-059: T-063
 - T-113 autopay: T-073
@@ -39,8 +37,12 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-069: Admin split into one file per section (PR 76)
 - T-075: New look, foundation (PR 81)
 - T-070: Admin access levels and history (PR 89)
+- T-118: The API on the Mumbai server, tested on a local copy (PR 105)
+- T-062: Website and legal pages, edited in the admin (PR 104)
 - T-101: New look, consultation (PR 98)
 - T-102: New look, patients and lab (PR 99)
+- T-119: The reason for a duplicate medicine is required and saved (PR 103)
+- T-103: New look, billing (PR 102)
 - T-094: Each clinic's own price and features (PR 96)
 - T-071: Content store (PR 97)
 - T-115: Cash paid out, payment at check-in, full collections (PR 94)

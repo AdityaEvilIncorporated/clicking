@@ -156,3 +156,9 @@
 2026-12-24 11:10 IST | CC | T-101 | consultation in the new look, page split into small files, real microphone level, audio pieces overlap; reviewed and merged by HQ
 2026-12-24 11:10 IST | HQ | T-119 | task written: the reason for a duplicate medicine is required and saved by the server (D-044)
 2026-12-24 11:15 IST | CC | T-102 | patients and lab in the new look, search over all patients; reviewed and merged by HQ
+2026-12-24 11:25 IST | CC | T-103 | billing and cash drawer in the new look; reviewed and merged by HQ
+2026-12-24 11:25 IST | HQ | T-120, T-093 | tasks written: split payment and allergy details at check-in; consent and withdrawal
+2026-12-24 11:30 IST | CC | T-119 | reason for a duplicate medicine required and saved by the server; draft mark on unapproved paper; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-062 | website and legal pages in the admin, public site shows what is published; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-118 | API on the Mumbai server, measured on a local copy; reviewed and merged by HQ, not in use
+2026-12-24 11:19 IST | HQ | L-088 | GitHub minutes ran out; tests run once per finished pull request, preview deploy by hand; T-121 written

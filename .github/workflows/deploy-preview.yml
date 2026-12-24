@@ -6,10 +6,9 @@ name: Deploy preview
 #     GitHub has no route to it, so the owner runs infra/server/migrate.sh after a schema change;
 #   - otherwise PREVIEW_DATABASE_URL (Aiven Free PG18), migrated and seeded here.
 # Skips cleanly with a ::notice:: when required bootstrap secrets are missing (never red CI).
+# Started by hand (L-088): it cost minutes on every merge while the preview was not set up yet.
 
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
 
 concurrency:

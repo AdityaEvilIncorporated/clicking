@@ -1,6 +1,6 @@
 # Deployment Guide (Owner One-Pager)
 
-Preview deploys run automatically on every push to `dev` (synthetic data only).
+Preview deploys are started by hand: **Actions → Deploy preview → Run workflow**, on `dev` (synthetic data only). This saves GitHub minutes.
 **Production deploys are owner-only** (`AGENTS.md` B §3b, `D-020`): only `AdityaEvilIncorporated` can trigger `.github/workflows/deploy-production.yml` from a `v*` release tag on `main`.
 
 ---
@@ -24,7 +24,7 @@ In **Cloudflare Dashboard → My Profile → API Tokens → Create Token**:
 
 ## 2. GitHub Secrets Checklist
 
-### Preview (`deploy-preview.yml` — runs on push to `dev`)
+### Preview (`deploy-preview.yml` — started by hand on `dev`)
 Required (workflow skips cleanly with a `::notice::` if any is missing):
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`

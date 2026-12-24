@@ -1,10 +1,13 @@
 name: CI
 
+# Minutes are limited (L-088): one full run when a pull request is ready, none for drafts, for
+# board and document changes, or again after the merge into dev. Run it by hand on dev if needed.
 on:
   pull_request:
     branches: [dev, main]
-  push:
-    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['.collab/**', 'docs/**', 'designs/**']
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,6 +23,7 @@ env:
 
 jobs:
   checks:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -74,6 +78,7 @@ jobs:
   # Local Postgres 16 + Redis (+ Upstash-style REST proxy) from docker-compose.dev.yml, the DB/RLS
   # tests (T-005; incl. withClinic inside workerd, T-015) and the backup scripts' round trip.
   dev-services:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -130,7 +135,7 @@ jobs:
         run: >
           docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning common.sh setup.sh start.sh migrate.sh migration-login.sh backup.sh
-          check.sh cloudflare.sh
+          check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
 
       # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
       # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
