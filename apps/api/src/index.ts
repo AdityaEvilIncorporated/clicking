@@ -1,14 +1,13 @@
-import { ClinicDbError } from '@clinic-os/db/router';
+import { ClinicDbError, clinicRouteQuery, type CallDbRouter } from '@clinic-os/db/router';
 import {
   collectCapabilities,
-  createDbEntitlements,
   createStaticEntitlements,
   type DockEnv,
   type DockServerModule,
   type DockVariables,
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
-import { createDb, withClinic, type Tx } from '@clinic-os/db/client';
+import { createDb, planRead, withClinic, type DbHandle, type Tx } from '@clinic-os/db/client';
 import { getScribeMode } from '@clinic-os/scribe/db';
 import {
   createClinicAuth,
@@ -18,6 +17,7 @@ import {
   UnconfiguredEmailOtpProvider,
   type ClinicAuth,
   type EmailOtpProvider,
+  type SessionReads,
 } from '@clinic-os/station/auth';
 import {
   DEFAULT_SNAPSHOT,
@@ -41,7 +41,12 @@ import {
   createPostgresStorage,
   type ObjectStorage,
 } from '@clinic-os/station/storage';
-import { createDockApi } from '@clinic-os/station/server';
+import {
+  createCallEntitlements,
+  createDockApi,
+  entitlementsQuery,
+  toEntitlements,
+} from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
@@ -82,7 +87,36 @@ import { registerWhatsAppRoutes } from './whatsapp-webhook-routes';
 //   3. auth/onboarding routes, then the dock routes (requireDock + clinicTx via the router).
 
 export interface ApiVariables
-  extends DockVariables, AuthRouteVariables, SettingsRouteVariables, IntegrationRouteVariables {}
+  extends DockVariables, AuthRouteVariables, SettingsRouteVariables, IntegrationRouteVariables {
+  /** This call's own view of the patient DB router, when it may reuse what it read (T-117). */
+  callDb?: CallDbRouter;
+  /** What was read together with the session, for the clinic in c.var.clinic. */
+  readAhead?: ReadAhead;
+}
+
+interface ReadAhead {
+  userId: string;
+  clinicId: string;
+  entitlements: ReturnType<typeof toEntitlements>;
+  scribeLive?: boolean;
+}
+
+/**
+ * Objects that a server with long-lived connections keeps between calls (T-117, node-dbs.ts).
+ * Workers can't: a socket belongs to one request. Nothing about a person, a clinic or a patient
+ * may be in here.
+ */
+export interface SharedObjects {
+  withDbs: typeof withRequestDbs;
+  /** Better Auth's own connections. The caller never closes them. */
+  authDb(url: string): DbHandle;
+  /** Kept until the provider settings change. */
+  forSettings(snapshot: RuntimeIntegrationsSnapshot): {
+    auth?: { auth: ClinicAuth; emailOtpConfigured: boolean };
+    /** Google Storage only. The Postgres fallback belongs to one clinic. */
+    storage?: ObjectStorage;
+  };
+}
 export interface ApiEnv {
   Bindings: Env;
   Variables: ApiVariables;
@@ -102,6 +136,8 @@ export interface CreateAppOptions {
     /** Control plane as clinic_auth (T-009). */
     authUrl?: string;
   };
+  /** Only on our own server (node.ts). Default: everything is made for one call. */
+  shared?: SharedObjects;
   /** Optional realtime broker override for tests (T-016). */
   realtime?: RealtimeBroker;
   /** Auth bindings (tests). Default: the Worker's env. */
@@ -215,6 +251,24 @@ async function resolveStorage(
   }
 }
 
+const scribeIsLive = async (tx: Tx, clinicId: string): Promise<boolean> =>
+  (await getScribeMode(tx, clinicId)).mode === 'ambient';
+
+const DOCK_PATH = /^\/api\/d\/([a-z0-9-]+)(?:\/|$)/;
+
+/**
+ * May this call read the clinic's route once and reuse it? Not when it can change members or
+ * features: the patient DB must then get the new state from the next check, as it always did.
+ */
+function readsRouteOnce(method: string, path: string): boolean {
+  return (
+    method === 'GET' || DOCK_PATH.test(path) || /^\/api\/(consult|patients|rx|drugs)\//.test(path)
+  );
+}
+
+/** Calls that open the clinic's patient DB nearly always. Others read the route when they do. */
+const OPENS_PATIENT_DB = /^\/api\/(d|consult|patients|rx|drugs|clinic|owner|settings)(\/|$)/;
+
 /**
  * Builds the API. Dock routes run on a per-request sub-app. Without a control-plane URL every
  * dock is off (entitlements fail closed) and nobody is signed in.
@@ -223,6 +277,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const app = new Hono<ApiEnv>();
   const docks = opts.docks ?? serverDocks;
   const capabilities = collectCapabilities(docks);
+  const openDbs = opts.shared?.withDbs ?? withRequestDbs;
   const registry =
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
@@ -282,15 +337,31 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       return next();
     }
     const ctx = waitUntilOf(c);
-    return withRequestDbs(urls, ctx, async (dbs: RequestDbs) => {
-      c.set('dbs', dbs);
+    return openDbs(urls, ctx, async (dbs: RequestDbs) => {
+      if (readsRouteOnce(c.req.method, c.req.path)) {
+        const callDb = dbs.clinicDb.forCall();
+        c.set('callDb', callDb);
+        c.set('dbs', { ...dbs, clinicDb: callDb });
+      } else {
+        c.set('dbs', dbs);
+      }
       const snapshot = await registry.getSnapshot(() => loadRuntimeSnapshot(dbs.control.db));
       c.set('integrationsSnapshot', snapshot);
-      c.set('storage', await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
+      const kept = opts.shared?.forSettings(snapshot);
+      const storage =
+        kept?.storage ??
+        (await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
+      if (kept && storage?.kind === 'gcs') kept.storage = storage;
+      c.set('storage', storage);
       const authUrl = authUrlOf(opts, c.env).AUTH_DATABASE_URL;
       if (!cfg || !authUrl) return next();
+      if (kept?.auth) {
+        c.set('emailOtpConfigured', kept.auth.emailOtpConfigured);
+        c.set('betterAuth', kept.auth.auth);
+        return next();
+      }
       // postgres.js connects lazily: a request that never touches auth opens no socket.
-      const authHandle = createDb(authUrl, { max: 1 });
+      const authHandle = opts.shared?.authDb(authUrl) ?? createDb(authUrl, { max: 1 });
       try {
         const rateLimitStorage =
           opts.rateLimit?.storage ??
@@ -322,14 +393,58 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           disableRateLimit,
         });
         c.set('betterAuth', auth);
+        if (kept) kept.auth = { auth, emailOtpConfigured: emailOtpProvider.isConfigured() };
         await next();
       } finally {
-        const closing = authHandle.sql.end({ timeout: 5 });
-        if (ctx) ctx.waitUntil(closing);
+        const closing = opts.shared ? undefined : authHandle.sql.end({ timeout: 5 });
+        if (ctx && closing) ctx.waitUntil(closing);
         else await closing;
       }
     });
   });
+
+  /**
+   * What a call needs from the control plane besides the session, sent in the same message
+   * (T-117). Everything here is read again by the next call.
+   */
+  const readAhead = (c: import('hono').Context<ApiEnv>): SessionReads | undefined => {
+    const { path } = c.req;
+    const dockId = DOCK_PATH.exec(path)?.[1];
+    const wanted = docks.filter((d) => path === '/api/docks' || d.manifest.id === dockId);
+    const manifests = opts.entitlements ? [] : wanted.map((d) => d.manifest);
+    const callDb = OPENS_PATIENT_DB.test(path) ? c.get('callDb') : undefined;
+    if (manifests.length === 0 && !callDb) return undefined;
+    // The recording dock asks for its gate on every call that carries voice.
+    const wantsGate = manifests.length > 0 && dockId === 'ambient-scribe';
+    let gate: Awaited<ReturnType<typeof planRead<boolean>>> | undefined;
+    return {
+      async queries({ clinicId }) {
+        if (wantsGate) gate = await planRead((tx) => scribeIsLive(tx, clinicId));
+        return [
+          ...(callDb ? [clinicRouteQuery(clinicId)] : []),
+          ...(manifests.length > 0
+            ? [
+                entitlementsQuery(
+                  clinicId,
+                  manifests.map((m) => m.id),
+                ),
+              ]
+            : []),
+          ...(gate?.queries ?? []),
+        ];
+      },
+      async use(ctx, rows) {
+        const left = [...rows];
+        if (callDb) callDb.know(ctx, left.shift()?.[0]);
+        if (manifests.length === 0) return;
+        c.set('readAhead', {
+          ...ctx,
+          entitlements: toEntitlements(ctx.clinicId, manifests, left.shift() ?? []),
+          ...(gate ? { scribeLive: await gate.finish(left) } : {}),
+        });
+      },
+    };
+  };
 
   // 2. Session → c.var.session / clinic / role.
   app.use(
@@ -338,6 +453,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       (sessionMiddleware({
         getAuth: (c) => c.get('betterAuth') as ClinicAuth | undefined,
         getControl: (c) => (c.get('dbs') as RequestDbs | undefined)?.control.db,
+        alongside: (c) => readAhead(c as unknown as import('hono').Context<ApiEnv>),
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
 
@@ -346,7 +462,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const clinic = c.get('clinic');
     const dbs = c.get('dbs');
     const encKey = opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY;
-    if (!opts.storage && clinic && dbs && encKey) {
+    if (!opts.storage && clinic && dbs && encKey && c.get('storage')?.kind !== 'gcs') {
       const snapshot = c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
       const integrationEnv = buildIntegrationEnv(opts, c.env);
       const cfg = c.get('authConfig');
@@ -448,9 +564,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       if (!urls.control || !urls.defaultPatient || !urls.encryptionKey) {
         return null;
       }
-      return withRequestDbs(urls, undefined, (freshDbs) =>
-        resolveTvBoardWithDbs(freshDbs, deviceCode),
-      );
+      return openDbs(urls, undefined, (freshDbs) => resolveTvBoardWithDbs(freshDbs, deviceCode));
     },
     ...opts.publicTv,
   });
@@ -503,7 +617,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const snapshot = c.get('integrationsSnapshot') ?? DEFAULT_SNAPSHOT;
     const postgresStore = hasPostgres
       ? createDbOutboxStore((clinicId, fn) =>
-          withRequestDbs(urls, undefined, ({ clinicDb }) =>
+          openDbs(urls, undefined, ({ clinicDb }) =>
             clinicDb.withClinic({ userId: clinic.userId, clinicId }, fn),
           ),
         )
@@ -522,7 +636,15 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   });
 
   // 4. Docks.
+  /** Setting up every dock's routes takes longer than answering: a call gets only its own dock. */
+  const docksFor = (path: string): readonly DockServerModule[] => {
+    if (path === '/api/docks')
+      return docks.map(({ manifest, settings }) => ({ manifest, settings }));
+    const id = DOCK_PATH.exec(path)?.[1];
+    return id ? docks.filter((d) => d.manifest.id === id) : docks;
+  };
   const dockApp = (
+    path: string,
     clinic: DockVariables['clinic'],
     role: DockVariables['role'],
     entitlements: EntitlementSource,
@@ -544,7 +666,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     sub.route(
       '/',
       createDockApi({
-        docks,
+        docks: docksFor(path),
         entitlements,
         ...(storage !== undefined ? { storage } : {}),
         ...(resolveAiProvider ? { resolveAiProvider } : {}),
@@ -556,6 +678,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   };
 
   app.all('/api/*', async (c) => {
+    const { path } = c.req;
     const clinic = c.get('clinic');
     const role = c.get('role');
     const storage = c.get('storage') ?? null;
@@ -573,12 +696,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const forward = (sub: Hono<DockEnv>) =>
       sub.fetch(c.req.raw, c.env, ctx as unknown as Parameters<Hono['fetch']>[2]);
     if (opts.entitlements) {
-      return forward(dockApp(clinic, role, opts.entitlements, storage, resolveAiProvider));
+      return forward(dockApp(path, clinic, role, opts.entitlements, storage, resolveAiProvider));
     }
     const dbs = c.get('dbs');
     if (!dbs) {
       return forward(
         dockApp(
+          path,
           clinic,
           role,
           createStaticEntitlements({ enabled: [] }),
@@ -587,17 +711,28 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ),
       );
     }
+    const found = c.get('readAhead');
+    const known =
+      found && found.userId === clinic?.userId && found.clinicId === clinic.clinicId
+        ? {
+            ...found,
+            clinicName:
+              c.get('session')?.memberships.find((m) => m.clinic_id === found.clinicId)
+                ?.clinic_name ?? null,
+          }
+        : undefined;
     // Same rule as the consult screen, on this request's control connection (T-112).
     const scribeLive = clinic
       ? async () =>
-          (await withClinic(dbs.control.db, clinic, (tx) => getScribeMode(tx, clinic.clinicId)))
-            .mode === 'ambient'
+          known?.scribeLive ??
+          (await withClinic(dbs.control.db, clinic, (tx) => scribeIsLive(tx, clinic.clinicId)))
       : undefined;
     return forward(
       dockApp(
+        path,
         clinic,
         role,
-        createDbEntitlements(dbs.control.db),
+        createCallEntitlements(dbs.control.db, known),
         storage,
         resolveAiProvider,
         dbs.clinicDb,

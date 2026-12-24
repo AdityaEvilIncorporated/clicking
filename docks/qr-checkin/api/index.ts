@@ -9,6 +9,7 @@ import {
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
+import { AskedConsentSchema, type AskedConsent, type ConsentAnswer } from '@clinic-os/schemas';
 import type { Context } from 'hono';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
@@ -66,10 +67,20 @@ interface CandidateRow {
   sex: Sex | null;
   phone: string;
   same_phone: boolean;
+  consents: Record<AskedConsent, ConsentAnswer | null>;
 }
 
 const STAFF_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const UUID_SCHEMA = z.uuid();
+
+/** SQL value: patient p's latest answer as a ConsentAnswer, or NULL. On a tie the refusal wins. */
+const latestAnswer = (purpose: AskedConsent) => sql`(
+  SELECT jsonb_build_object('granted', k.granted, 'notice_version', k.notice_version,
+                            'language', k.language, 'recorded_at', k.recorded_at)
+    FROM consents k
+   WHERE k.clinic_id = p.clinic_id AND k.patient_id = p.id AND k.purpose = ${purpose}
+   ORDER BY k.recorded_at DESC, k.granted ASC
+   LIMIT 1)`;
 
 /** Escapes LIKE wildcards so a search for "%" doesn't list every patient. */
 function likePattern(q: string): string {
@@ -178,7 +189,11 @@ export const api = defineDockApi(manifest, (r) => {
 
     const rows = await clinicTx(c, (tx) =>
       tx.execute<CandidateRow>(sql`
-        SELECT p.id, p.full_name, p.age_years, p.sex, p.phone, (p.phone = s.phone) AS same_phone
+        SELECT p.id, p.full_name, p.age_years, p.sex, p.phone, (p.phone = s.phone) AS same_phone,
+               jsonb_build_object(
+                 'ambient_recording', ${latestAnswer('ambient_recording')},
+                 'whatsapp_rx', ${latestAnswer('whatsapp_rx')}
+               ) AS consents
           FROM dk_qr_checkin_submissions s
           JOIN patients p
             ON p.clinic_id = s.clinic_id
@@ -200,6 +215,7 @@ export const api = defineDockApi(manifest, (r) => {
         sex: row.sex,
         maskedPhone: maskPhoneLast4(row.phone),
         samePhone: row.same_phone,
+        consents: row.consents,
       })),
     });
   });
@@ -227,8 +243,8 @@ export const api = defineDockApi(manifest, (r) => {
       if (!pending) return { error: 'not_found' as const };
       if (pending.status !== 'unverified') return { error: 'already_handled' as const };
       if (
-        (input.consentWhatsapp && !pending.consent_whatsapp) ||
-        (input.consentAmbient && !pending.consent_ambient)
+        (input.consents.whatsapp_rx && !pending.consent_whatsapp) ||
+        (input.consents.ambient_recording && !pending.consent_ambient)
       ) {
         return { error: 'consent_not_requested' as const };
       }
@@ -246,16 +262,13 @@ export const api = defineDockApi(manifest, (r) => {
           `);
       if (!patient) return { error: 'patient_not_found' as const };
 
-      // Only confirmed requests are written. An unticked box is not a withdrawal, so it never
-      // overrides a consent the patient already has on record.
-      const purposes = [
-        ...(input.consentWhatsapp ? ['whatsapp_rx'] : []),
-        ...(input.consentAmbient ? ['ambient_recording'] : []),
-      ];
-      for (const purpose of purposes) {
+      // One new row for each question the patient answered at the desk. No answer writes nothing, so
+      // it never overrides what the patient said before.
+      const answered = AskedConsentSchema.options.filter((p) => input.consents[p] !== null);
+      for (const purpose of answered) {
         await tx.execute(sql`
           INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-          VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, ${purpose}, true,
+          VALUES (${ctx.clinicId}::uuid, ${patient.id}::uuid, ${purpose}, ${input.consents[purpose]},
                   ${pending.notice_version}, ${pending.language}, ${ctx.userId}::uuid)
         `);
       }
@@ -300,7 +313,7 @@ export const api = defineDockApi(manifest, (r) => {
                 ${JSON.stringify({
                   encounter_id: encounter.id,
                   matched_existing: input.patientId !== null,
-                  consents_recorded: purposes,
+                  consents_recorded: answered,
                 })}::text::jsonb)
       `);
       const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);

@@ -3,7 +3,7 @@ import {
   type CapabilityMap,
   type DockManifest,
 } from '@clinic-os/dock-sdk';
-import type { Allergy, Sex, Vitals } from '@clinic-os/schemas';
+import type { Allergy, AskedConsent, ConsentAnswer, Sex, Vitals } from '@clinic-os/schemas';
 import type {} from '../manifest';
 
 export type FeeStatus = 'upi' | 'cash' | 'due';
@@ -17,9 +17,8 @@ export interface PatientMatchDto {
   age_years: number | null;
   sex: Sex | null;
   allergies: Allergy[];
-  ambient_consent_granted: boolean | null;
-  whatsapp_consent_granted: boolean | null;
-  consent_language: 'en' | 'hi' | null;
+  /** The latest answer to each question; null when it was never answered. */
+  consents?: Partial<Record<AskedConsent, ConsentAnswer | null>>;
 }
 
 export interface QueueItemDto {
@@ -86,26 +85,6 @@ export interface ReceptionStateDto {
     avg_wait_minutes: number;
   };
 }
-
-export const CONSENT_NOTICES: Record<
-  'en' | 'hi',
-  {
-    ambientLabel: string;
-    whatsappLabel: string;
-    retentionNote: string;
-  }
-> = {
-  en: {
-    ambientLabel: 'Voice scribe consent (DPDP · audio deleted within 5 minutes)',
-    whatsappLabel: 'Send approved prescription on WhatsApp',
-    retentionNote: 'Consult recording stays disabled unless consent is granted.',
-  },
-  hi: {
-    ambientLabel: 'आवाज़ रिकॉर्डिंग सहमति (DPDP · ऑडियो 5 मिनट में हटा दिया जाएगा)',
-    whatsappLabel: 'स्वीकृत पर्चा WhatsApp पर भेजें',
-    retentionNote: 'सहमति के बिना परामर्श ऑडियो रिकॉर्डिंग बंद रहेगी।',
-  },
-};
 
 export function formatToken(tokenNumber: number, prefix = 'A'): string {
   return `${prefix}-${String(tokenNumber).padStart(2, '0')}`;

@@ -1,4 +1,4 @@
-import { DockProvider, DockSlot } from '@clinic-os/dock-sdk/react';
+import { DockProvider, DockSlot, hasPastRecords, PastRecords } from '@clinic-os/dock-sdk/react';
 import type { Duration, RxApprover, Sex } from '@clinic-os/schemas';
 import {
   Area,
@@ -16,6 +16,7 @@ import {
 } from '@clinic-os/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ClinicChrome } from '../components/ClinicChrome';
+import { PatientConsents } from '../components/PatientConsents';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
 import { fetchClinicBootstrap } from '../lib/auth-client';
@@ -321,7 +322,7 @@ export function PatientsPage({
   const [searchError, setSearchError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const [tab, setTab] = useState<'visits' | 'vitals' | 'more'>('visits');
+  const [tab, setTab] = useState<'visits' | 'vitals' | 'past' | 'consent' | 'more'>('visits');
   const openedId = useRef(selectedPatientId);
   /** Set when the person picks a patient, so a narrow screen can move to the chart. */
   const showChart = useRef(false);
@@ -330,6 +331,8 @@ export function PatientsPage({
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
   const [activeDocks, setActiveDocks] = useState<string[]>([...(enabledDocks ?? [])]);
+  /** Until the clinic's features are loaded, "not on" doesn't mean "switched off". */
+  const [docksKnown, setDocksKnown] = useState(enabledDocks !== undefined);
 
   // New patient modal state
   const [showNewForm, setShowNewForm] = useState(false);
@@ -398,6 +401,7 @@ export function PatientsPage({
         setPatientsList(page.patients);
         setCursor(page.next_cursor);
         setActiveDocks(docks.length > 0 ? docks : devEnabledDocks());
+        setDocksKnown(true);
         const first = page.patients[0];
         if (!openedId.current && first) setActiveId((current) => current ?? first.id);
       } catch (err) {
@@ -414,7 +418,9 @@ export function PatientsPage({
   }, [initialData, enabledDocks, retry]);
 
   useEffect(() => {
-    if (liveDocks) setActiveDocks([...liveDocks]);
+    if (!liveDocks) return;
+    setActiveDocks([...liveDocks]);
+    setDocksKnown(true);
   }, [liveDocks]);
 
   // The server searches all the clinic's patients, not only the ones loaded here.
@@ -761,6 +767,8 @@ export function PatientsPage({
 
                 <Tabs
                   label="Patient record"
+                  // Five names can be wider than this panel: none may be cut off.
+                  className="[&>[role=tablist]]:flex-wrap"
                   value={tab}
                   onChange={(next) => {
                     setTab(next);
@@ -798,6 +806,38 @@ export function PatientsPage({
                             <VitalsSparkline label="Weight" values={weightSeries} unit="kg" />
                           </>
                         ),
+                    },
+                    // Nobody loses sight of what was recorded with a feature that is off now.
+                    ...(docksKnown && hasPastRecords(webDocks, activeDocks)
+                      ? [
+                          {
+                            id: 'past' as const,
+                            label: 'Past records',
+                            content: (
+                              <div className="flex flex-col gap-5">
+                                <p className="text-soma-sm text-soma-muted">
+                                  From features that are switched off. You can read these, not
+                                  change them.
+                                </p>
+                                <PastRecords
+                                  key={detail.patient.id}
+                                  patientId={detail.patient.id}
+                                />
+                              </div>
+                            ),
+                          },
+                        ]
+                      : []),
+                    {
+                      id: 'consent',
+                      label: 'Consent',
+                      content: (
+                        <PatientConsents
+                          key={detail.patient.id}
+                          patientId={detail.patient.id}
+                          offline={isOffline}
+                        />
+                      ),
                     },
                     {
                       id: 'more',

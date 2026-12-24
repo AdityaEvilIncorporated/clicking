@@ -13,6 +13,7 @@ export const ui = defineDockUi(manifest, {
     },
   },
   slots: {},
+  pastRecords: () => import('./PastBills'),
   Locked,
   Skeleton,
 });

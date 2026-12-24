@@ -19,6 +19,14 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'payment.reversed': { label: 'Reversed a payment', groups: ['prices', 'clinics'] },
   'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
+  'clinic.updated': { label: 'Changed a clinic’s details', groups: ['clinics'] },
+  'clinic.staff_invited': { label: 'Invited clinic staff', groups: ['people', 'clinics'] },
+  'clinic.staff_invite_revoked': {
+    label: 'Cancelled a clinic invitation',
+    groups: ['people', 'clinics'],
+  },
+  'clinic.staff_role_changed': { label: 'Changed a staff role', groups: ['people', 'clinics'] },
+  'clinic.staff_removed': { label: 'Removed clinic staff', groups: ['people', 'clinics'] },
   'clinic.subscription_updated': {
     label: 'Changed a clinic’s status',
     groups: ['prices', 'clinics'],
@@ -52,12 +60,35 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed between test and real data',
     groups: ['connections'],
   },
+  // Written by infra/server/first-admin.sh, not by the API.
+  'admin.first_super_admin': { label: 'Became the first Super Admin', groups: ['people'] },
   'admin.invited': { label: 'Invited someone to the admin', groups: ['people'] },
   'admin.invite_cancelled': { label: 'Cancelled an invitation', groups: ['people'] },
   'admin.invite_accepted': { label: 'Joined the admin', groups: ['people'] },
   'admin.level_changed': { label: 'Changed what someone can do', groups: ['people'] },
   'admin.authenticator_reset': { label: 'Reset an authenticator', groups: ['people'] },
   'admin.removed': { label: 'Removed someone from the admin', groups: ['people'] },
+  'medicines.upload_started': {
+    label: 'Started uploading a medicine list',
+    groups: ['connections'],
+  },
+  'medicines.part_uploaded': {
+    label: 'Uploaded part of a medicine list',
+    groups: ['connections'],
+  },
+  'medicines.uploaded': { label: 'Uploaded a medicine list', groups: ['connections'] },
+  'medicines.upload_discarded': {
+    label: 'Discarded an uploaded medicine list',
+    groups: ['connections'],
+  },
+  'medicines.list_activated': {
+    label: 'Changed which medicine list is live',
+    groups: ['connections'],
+  },
+  'medicines.review_saved': {
+    label: 'Saved a pharmacist’s signed sheet',
+    groups: ['connections'],
+  },
   'content.draft_saved': { label: 'Saved a draft text', groups: ['website'] },
   'content.published': { label: 'Published a text', groups: ['website'] },
   'content.restored': { label: 'Brought back an earlier text', groups: ['website'] },

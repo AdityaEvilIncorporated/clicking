@@ -67,6 +67,7 @@ export const SafetyAlertSchema = z.strictObject({
     'MAX_DAILY_DOSE',
     'DUPLICATE_SALT',
     'PEDIATRIC_WEIGHT_MISSING',
+    'NOT_CHECKED',
     'SCHEDULE_H1',
     'SCHEDULE_X',
   ]),
@@ -77,6 +78,7 @@ export const SafetyAlertSchema = z.strictObject({
   allergen: z.string().optional(),
   total_mg: z.number().optional(),
   limit_mg: z.number().optional(),
+  not_checked: z.array(z.enum(['allergy', 'dose', 'schedule'])).optional(),
 });
 
 export const ScribeDraftSchema = z

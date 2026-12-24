@@ -64,6 +64,17 @@ interface InvoiceRow {
   paid_at: string | null;
 }
 
+interface PatientBillRow {
+  [key: string]: unknown;
+  id: string;
+  invoice_number: string;
+  invoice_date: string;
+  status: InvoiceStatus;
+  total_paise: number;
+  paid_paise: number;
+  refunded_paise: number;
+}
+
 interface RefundRow {
   [key: string]: unknown;
   id: string;
@@ -180,7 +191,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         })
       : null;
 
-  return defineDockApi(manifest, (r) => {
+  const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
     r.get('/patients', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
@@ -402,6 +413,29 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         day_close: data.closeRow ? dayCloseDto(data.closeRow) : null,
         can_reopen_day: c.get('role') === 'owner',
         invoices,
+      });
+    });
+
+    // One patient's bills. It also answers while the dock is off (readableWhenOff).
+    r.get('/patients/:id/invoices', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+      const id = UuidParamSchema.safeParse(c.req.param('id'));
+      if (!id.success) return c.json({ error: 'invalid_patient_id' }, 400);
+
+      const rows = await clinicTx(c, (tx) =>
+        tx.execute<PatientBillRow>(sql`
+          SELECT id, invoice_number, invoice_date::text AS invoice_date, status,
+                 total_paise, paid_paise, refunded_paise
+            FROM dk_billing_invoices
+           WHERE clinic_id = ${ctx.clinicId}::uuid
+             AND patient_id = ${id.data}::uuid
+           ORDER BY invoice_date DESC, seq_number DESC
+        `),
+      );
+      return c.json({
+        ok: true,
+        invoices: rows.map((bill) => ({ ...bill, due_paise: amountDuePaise(bill) })),
       });
     });
 
@@ -835,15 +869,17 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       const { cfg } = data;
       const duePaise = amountDuePaise(data.invoice);
+      // An old bill of a switched-off dock can be read and printed, but takes no payment.
+      const upiVpa = c.get('entitlement')?.enabled ? cfg.upi_vpa : '';
 
       return c.json({
         ok: true,
         receipt: {
           clinic_name: clinicNameOf(c),
           clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
-          upi_vpa: cfg.upi_vpa || null,
+          upi_vpa: upiVpa || null,
           upi_payee_name: cfg.upi_payee_name,
-          upi_uri: upiUriFor(cfg, data.invoice.invoice_number, duePaise),
+          upi_uri: upiUriFor({ ...cfg, upi_vpa: upiVpa }, data.invoice.invoice_number, duePaise),
           invoice: {
             ...data.invoice,
             due_paise: duePaise,
@@ -858,6 +894,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         },
       });
     });
+  };
+  return defineDockApi(manifest, build, {
+    readableWhenOff: ['/patients/:id/invoices', '/invoices/:id/receipt'],
   });
 }
 

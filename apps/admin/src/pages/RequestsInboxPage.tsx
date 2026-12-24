@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
-import { CheckCircle2 } from 'lucide-react';
+import { Choice, cn, Field, FilledButton, LongList, SkeletonRows, WordAction } from '@clinic-os/ui';
+import { Problem, Saved } from '../components/bits';
+import { SomaPage } from '../components/SomaPage';
 import { useAdminLevel } from '../lib/admin-level';
 import { toPaise } from './payments/words';
 import {
@@ -85,9 +86,7 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
     setError(null);
     try {
       await resolveAdminRequest(requestId, { decision, trial_days: 14, ...paid });
-      setToast(
-        decision === 'decline' ? 'Request declined' : 'Dock enabled live for clinic via SSE',
-      );
+      setToast(decision === 'decline' ? 'Request declined' : 'Switched on for the clinic');
       await refresh();
       onResolved?.();
     } catch (err) {
@@ -98,193 +97,106 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
   }
 
   return (
-    <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-screen">
-      <ClinicalToast
-        visible={Boolean(toast)}
-        message={toast ?? ''}
-        position="fixed"
-        onDismiss={() => setToast(null)}
+    <SomaPage title="Requests">
+      <Saved text={toast} onClose={() => setToast(null)} />
+      <Problem text={error} onRetry={() => void refresh()} />
+      <Choice
+        label="Show"
+        value={statusTab}
+        onChange={setStatusTab}
+        options={[
+          { value: 'open', label: `New (${counts.open})` },
+          { value: 'approved', label: `Approved (${counts.approved})` },
+          { value: 'declined', label: `Declined (${counts.declined})` },
+          { value: 'all', label: 'All' },
+        ]}
       />
 
-      {/* Left List */}
-      <section className="lg:col-span-5 bg-light-surface border-r border-light-outline-variant flex flex-col">
-        <div className="p-gutter-md border-b border-light-outline-variant flex flex-wrap items-center gap-gutter-xs">
-          {(
-            [
-              { key: 'open', label: `New (${counts.open})` },
-              { key: 'approved', label: `Approved (${counts.approved})` },
-              { key: 'declined', label: `Declined (${counts.declined})` },
-              { key: 'all', label: 'All' },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setStatusTab(t.key)}
-              className={cn(
-                'px-gutter-sm py-gutter-xs rounded font-label text-label-sm transition-colors duration-state-change',
-                statusTab === t.key
-                  ? 'bg-light-primary-container text-light-on-primary-container'
-                  : 'text-light-on-surface-variant hover:bg-light-surface-container',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {loading ? (
-          <div className="p-gutter-md">
-            <TableSkeleton rows={4} />
-          </div>
-        ) : visible.length === 0 ? (
-          <div className="p-gutter-xl flex flex-col items-center gap-gutter-xs text-center">
-            <CheckCircle2 className="w-6 h-6 text-safety-green" aria-hidden="true" />
-            <p className="font-label text-label-sm text-light-on-surface">No requests here</p>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Nothing in this status queue.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-light-outline-variant">
-            {visible.map((req) => {
-              const active = selected?.id === req.id;
-              return (
+      {loading ? (
+        <SkeletonRows label="Loading the requests" rows={4} />
+      ) : !selected ? (
+        <p className="text-soma-muted">No requests here.</p>
+      ) : (
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          <section aria-label="Requests list" className="bg-soma-wash p-2 lg:w-80 lg:shrink-0">
+            <LongList
+              label="Feature requests"
+              items={visible}
+              itemKey={(r) => r.id}
+              renderItem={(req) => (
                 <button
-                  key={req.id}
                   type="button"
+                  aria-current={selected.id === req.id ? 'true' : undefined}
                   onClick={() => setSelectedId(req.id)}
                   className={cn(
-                    'w-full text-left p-gutter-lg transition-colors duration-state-change',
-                    active
-                      ? 'bg-light-primary-container/25'
-                      : 'hover:bg-light-surface-container-low',
+                    'w-full py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen',
+                    selected.id === req.id && 'font-bold text-soma-pen',
                   )}
                 >
-                  <div className="flex items-center justify-between gap-gutter-sm">
-                    <p className="font-label text-label-lg text-light-on-surface">
-                      {req.clinic_name} · {req.dock_name}
-                    </p>
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
-                      {req.dock_tier}
-                    </span>
-                  </div>
-                  <p className="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">
-                    {req.note || 'Requested from clinic Docks & Plan'}
-                  </p>
+                  {req.clinic_name}: {req.dock_name}
                 </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              )}
+            />
+          </section>
 
-      {/* Right Detail & 1-Click Decisions */}
-      <section className="lg:col-span-7 p-gutter-xl flex flex-col gap-gutter-xl">
-        {error && (
-          <div
-            role="alert"
-            className="px-gutter-md py-gutter-sm rounded-lg bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm"
-          >
-            {error}
-          </div>
-        )}
-
-        {selected ? (
-          <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg shadow-card">
-            <div className="flex items-start justify-between gap-gutter-md">
-              <div>
-                <h1 className="font-headline text-headline-md text-light-on-surface">
-                  {`${selected.dock_name} Request`}
-                </h1>
-                <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                  {selected.clinic_name} · {selected.plan_name} (
-                  {formatInrPaise(selected.monthly_price_paise)}/mo)
-                </p>
-              </div>
-              <span
-                className={cn(
-                  'px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm',
-                  selected.status === 'open'
-                    ? 'bg-safety-amber-bg text-on-safety-amber-bg'
+          <section aria-label="Request" className="flex min-w-0 flex-1 flex-col gap-4">
+            <div className="bg-soma-band px-4 py-3">
+              <h2 className="text-soma-h2 font-semibold">{`${selected.dock_name} Request`}</h2>
+              <p className="tabular-nums">
+                {selected.clinic_name}, {selected.plan_name} (
+                {formatInrPaise(selected.monthly_price_paise)}/mo).{' '}
+                <strong className="font-semibold">
+                  {selected.status === 'open'
+                    ? 'New'
                     : selected.status === 'approved'
-                      ? 'bg-safety-green-bg text-on-safety-green-bg'
-                      : 'bg-safety-red-bg text-on-safety-red-bg',
-                )}
-              >
-                {selected.status === 'open'
-                  ? 'New'
-                  : selected.status === 'approved'
-                    ? 'Approved'
-                    : 'Declined'}
-              </span>
+                      ? 'Approved'
+                      : 'Declined'}
+                </strong>
+              </p>
             </div>
-
-            <div className="p-gutter-md rounded-lg bg-light-surface-container-low border border-light-outline-variant">
-              <p className="font-label text-label-sm text-light-on-surface-variant mb-gutter-xs">
-                Doctor Note
-              </p>
-              <p className="font-body text-body-md text-light-on-surface">
-                {selected.note || 'No custom note attached.'}
-              </p>
+            <div>
+              <p className="text-soma-sm text-soma-muted">Note from the clinic</p>
+              <p>{selected.note || 'No note.'}</p>
             </div>
 
             {selected.status === 'open' && (
-              <div className="flex flex-wrap items-center gap-gutter-sm pt-gutter-sm">
+              <div className="flex flex-wrap items-end gap-6">
                 {canApprove && (
                   <>
-                    <button
-                      type="button"
+                    <FilledButton
                       disabled={busy}
                       onClick={() => void decide(selected.id, 'approve_included')}
-                      className="min-h-[44px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg disabled:opacity-60"
                     >
                       Approve Included
-                    </button>
-                    <button
-                      type="button"
+                    </FilledButton>
+                    <WordAction
                       disabled={busy}
                       onClick={() => void decide(selected.id, 'grant_trial')}
-                      className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
                     >
                       Grant 14-Day Trial
-                    </button>
-                    <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
-                      Agreed add-on price a {PERIOD[selected.billing_period ?? 'monthly']}, ₹
-                      <input
-                        inputMode="decimal"
-                        value={price}
-                        onChange={(e) => setPrice(e.target.value)}
-                        className="min-h-[44px] w-40 px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-md text-light-on-surface"
-                      />
-                    </label>
-                    <button
-                      type="button"
+                    </WordAction>
+                    <Field
+                      label={`Agreed add-on price a ${PERIOD[selected.billing_period ?? 'monthly']}, ₹`}
+                      inputMode="decimal"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                    />
+                    <WordAction
                       disabled={busy}
                       onClick={() => void decide(selected.id, 'approve_paid')}
-                      className="min-h-[44px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container disabled:opacity-60"
                     >
                       Approve as Paid Add-on
-                    </button>
+                    </WordAction>
                   </>
                 )}
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void decide(selected.id, 'decline')}
-                  className="min-h-[44px] px-gutter-md rounded-lg text-safety-red font-label text-label-sm hover:bg-safety-red-bg disabled:opacity-60"
-                >
+                <WordAction disabled={busy} onClick={() => void decide(selected.id, 'decline')}>
                   Decline
-                </button>
+                </WordAction>
               </div>
             )}
-          </div>
-        ) : (
-          <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl text-center font-body text-body-sm text-light-on-surface-variant">
-            Select a dock request from the left queue to inspect and resolve it.
-          </div>
-        )}
-      </section>
-    </div>
+          </section>
+        </div>
+      )}
+    </SomaPage>
   );
 }

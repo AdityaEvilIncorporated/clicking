@@ -1,4 +1,5 @@
 import { DockSlot } from '@clinic-os/dock-sdk/react';
+import { RxDraftSchema } from '@clinic-os/schemas';
 import { cn, WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { CONSULT_TEMPLATES } from '../../consult/presets';
@@ -36,6 +37,13 @@ export function ActionRow({
   const encounterId = workspace.encounter.id;
   const ambient = workspace.scribe_mode === 'ambient';
   const busy = recording !== 'idle' || dictating !== 'idle';
+  /** One of the clinic's own templates. It is added to the draft like a ready-made one. */
+  const applySaved = (raw: unknown, meta: { templateId: string; templateName: string }) => {
+    const rx = RxDraftSchema.safeParse(raw);
+    if (!rx.success) return;
+    setOpen(null);
+    draft.applyTemplate({ id: meta.templateId, label: meta.templateName, rx: rx.data });
+  };
   const toggle = (id: 'templates' | 'more') => setOpen(open === id ? null : id);
 
   return (
@@ -106,7 +114,14 @@ export function ActionRow({
       )}
 
       {hasTemplates && open === 'templates' && !busy && (
-        <Panel id="consult-templates" label="Templates" onClose={() => setOpen(null)}>
+        <Panel
+          id="consult-templates"
+          label="Templates"
+          onClose={() => setOpen(null)}
+          className="flex flex-col gap-1"
+        >
+          <DockSlot name="consult.templates" props={{ onApplyTemplate: applySaved }} />
+          <h3 className="mt-2 text-soma-sm text-soma-muted">Ready-made</h3>
           <div className="flex flex-wrap gap-x-8">
             {CONSULT_TEMPLATES.map((tpl) => (
               <WordAction

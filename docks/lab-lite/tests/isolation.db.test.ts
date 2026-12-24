@@ -21,11 +21,14 @@ const TABLES = [
   'dk_lab_lite_order_items',
   'dk_lab_lite_results',
 ] as const;
+/** Readable, never writable, while the dock is off (T-123). The clinic's test list is not. */
+const RECORDS: readonly string[] = TABLES.filter((t) => t !== 'dk_lab_lite_tests');
 const s = openStack();
 const owner = s.patient;
 const app = s.patientApp;
 let w: World;
-let rowsB: { test: string; order: string; item: string };
+let rowsA: { test: string; order: string; item: string };
+let rowsB: typeof rowsA;
 
 /** One row per table for a clinic, with a finished result. */
 async function fill(c: ClinicWorld) {
@@ -57,7 +60,7 @@ async function fill(c: ClinicWorld) {
 
 beforeAll(async () => {
   w = await buildWorld(s);
-  await fill(w.a);
+  rowsA = await fill(w.a);
   rowsB = await fill(w.b);
 });
 afterAll(async () => {
@@ -93,28 +96,46 @@ const insertsFor = (c: ClinicWorld, r: typeof rowsB): [string, unknown[]][] => [
   ],
 ];
 
+/** While the dock is off: the own clinic's records can be read, and no row can be written. */
+async function expectReadOnly() {
+  for (const table of TABLES) {
+    expect([table, await clinicsSeen(table)]).toEqual([
+      table,
+      RECORDS.includes(table) ? [w.a.clinicId] : [],
+    ]);
+  }
+  await asRole(app, asA(), async (q) => {
+    for (const [text, params] of [...insertsFor(w.a, rowsA), ...insertsFor(w.b, rowsB)]) {
+      expect([text, (await attempt(q, text, params)).code]).toEqual([text, '42501']);
+    }
+    const cancel = await attempt(q, `UPDATE dk_lab_lite_orders SET cancel_reason = 'x'`);
+    expect(cancel).toEqual({ ok: true, count: 0 });
+    for (const table of TABLES) {
+      expect((await attempt(q, `DELETE FROM ${table}`)).code).toBe('42501');
+    }
+    expect((await attempt(q, `UPDATE dk_lab_lite_results SET value = '9'`)).code).toBe('42501');
+    expect((await attempt(q, `UPDATE dk_lab_lite_order_items SET unit = 'x'`)).code).toBe('42501');
+  });
+}
+
 describe('lab-lite tables isolation', () => {
-  it('forces row security with only the dock_isolation and migration_owner policies', async () => {
+  it('forces row security with only the dock_isolation, migration_owner and old records policies', async () => {
     for (const table of TABLES) {
       const [t] =
         await owner`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = ${table}`;
       expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
       const policies = await owner<{ policyname: string }[]>`
         SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
-      expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+      expect(policies.map((p) => p.policyname)).toEqual([
+        'dock_isolation',
+        'migration_owner',
+        ...(RECORDS.includes(table) ? ['old_records_read'] : []),
+      ]);
     }
   });
 
-  it('is closed while the clinic lacks the dock', async () => {
-    for (const table of TABLES) expect(await clinicsSeen(table)).toEqual([]);
-    const ins = await asRole(app, asA(), (q) =>
-      attempt(
-        q,
-        `INSERT INTO dk_lab_lite_tests (clinic_id, name, sample_type) VALUES ($1, 'x', 'Blood')`,
-        [w.a.clinicId],
-      ),
-    );
-    expect(ins.code).toBe('42501');
+  it('shows old orders and results, and takes nothing new, while the clinic lacks the dock', async () => {
+    await expectReadOnly();
   });
 
   it('shows and accepts only the own clinic’s rows once the dock is on', async () => {
@@ -153,10 +174,10 @@ describe('lab-lite tables isolation', () => {
     });
   });
 
-  it('closes again when the dock is switched off', async () => {
+  it('closes for writing again when the dock is switched off', async () => {
     await s.control`UPDATE clinic_dock_overrides SET enabled = false
                      WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);
-    for (const table of TABLES) expect(await clinicsSeen(table)).toEqual([]);
+    await expectReadOnly();
   });
 });

@@ -60,6 +60,7 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
       manufacturer: 'Synthetic Pharma',
       schedule: null,
       source: 'brand_csv',
+      schedule_confirmed: true,
       aliases: ['dolo', 'dolo saadhe che sau'],
     },
     {
@@ -71,6 +72,7 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
       manufacturer: 'Synthetic Pharma',
       schedule: 'H1',
       source: 'brand_csv',
+      schedule_confirmed: true,
       aliases: ['azee', 'azithro'],
     },
   ];
@@ -311,15 +313,17 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
       });
     }
 
+    if (path === '/api/admin/system/drugs/lists' && method === 'GET') {
+      return route.fulfill({ status: 200, json: { ok: true, lists: [] } });
+    }
+
     return route.fulfill({ status: 404, body: '{}' });
   });
 
   // Navigate to /catalog (Stitch b5)
   await page.goto('/');
-  await page.getByRole('link', { name: 'Plans & Docks' }).click();
-  await expect(
-    page.getByRole('heading', { name: 'Plans, Catalog & Entitlement Matrix' }),
-  ).toBeVisible();
+  await page.getByRole('link', { name: 'Plans and features' }).click();
+  await expect(page.getByRole('heading', { name: 'Plans and features' })).toBeVisible();
 
   // Toggle Reception Queue ON inside Starter plan.
   const cell = page.getByTestId('matrix-cell-starter-reception-queue');
@@ -347,26 +351,26 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
   });
 
   // Check Plans Builder tab and Dock Catalog tab with tier badges.
-  await page.getByRole('button', { name: 'Plans Builder' }).click();
+  await page.getByRole('tab', { name: 'Plans', exact: true }).click();
   await expect(page.getByTestId('catalog-plans-builder')).toContainText('Pro Plus');
   await expect(page.getByTestId('catalog-plans-builder')).toContainText('₹3,499 / mo');
 
-  await page.getByRole('button', { name: 'Dock Catalog & Rollout' }).click();
+  await page.getByRole('tab', { name: 'All features' }).click();
   await expect(page.getByTestId('catalog-docks-overview')).toContainText('MVP');
   await expect(page.getByTestId('catalog-docks-overview')).toContainText('V2');
 
   // Navigate to /system (Stitch b6)
-  await page.getByRole('link', { name: 'System & AI' }).click();
-  await expect(page.getByRole('heading', { name: 'System, AI Ops & Integrations' })).toBeVisible();
+  await page.getByRole('link', { name: 'AI and connections' }).click();
+  await expect(page.getByRole('heading', { name: 'AI and connections' })).toBeVisible();
 
   // AI Operations tab
-  await page.getByRole('button', { name: 'AI Operations' }).click();
+  await page.getByRole('tab', { name: 'Voice tests' }).click();
   await expect(page.getByTestId('ai-ops-runs')).toContainText('Test Clinic Alpha');
   await expect(page.getByTestId('ai-ops-runs')).toContainText('96.0%');
   await expect(page.getByTestId('ai-ops-runs')).toContainText('Pass');
 
   // Indian Drug Master tab: stats + search + schedule filter
-  await page.getByRole('button', { name: 'Indian Drug Master' }).click();
+  await page.getByRole('tab', { name: 'Medicines' }).click();
   const drugPanel = page.getByTestId('drug-master-panel');
   await expect(drugPanel).toContainText('Dolo 650');
   await expect(drugPanel).toContainText('Azee 500');
@@ -376,8 +380,7 @@ test('T-039: /catalog Plans x Docks matrix + Create Plan (INR -> paise) + /syste
   await expect(drugPanel).not.toContainText('Dolo 650');
 
   // System Health & Audit tab
-  await page.getByRole('button', { name: 'System Health & Audit' }).click();
-  await expect(page.getByText('Realtime & Outbox')).toBeVisible();
-  await expect(page.getByText('Storage & Residency')).toBeVisible();
+  await page.getByRole('tab', { name: 'Health' }).click();
+  await expect(page.getByText('History entries')).toBeVisible();
   await expect(page.getByText('plan.dock_updated')).toBeVisible();
 });

@@ -62,6 +62,7 @@ export {
   requestedClinicId,
   type AuthErrorCode,
   type AuthenticatedContext,
+  type SessionReads,
   type WorkspaceMembership,
 } from './session';
 export {

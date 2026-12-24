@@ -4,6 +4,7 @@ import {
   defineDockApi,
   requireRole,
   sql,
+  type DockApi,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { manifest } from '../manifest';
@@ -72,7 +73,7 @@ function mapVitalsRow(row: RawVitalsRow): VitalsEntryRecord {
 }
 
 export function createVitalsPanelApi() {
-  return defineDockApi(manifest, (r) => {
+  const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
     r.get('/recent', requireRole('owner', 'doctor', 'nurse', 'receptionist'), async (c) => {
@@ -377,7 +378,8 @@ export function createVitalsPanelApi() {
         );
       },
     );
-  });
+  };
+  return defineDockApi(manifest, build, { readableWhenOff: ['/patients/:patientId/entries'] });
 }
 
 export const api = createVitalsPanelApi();

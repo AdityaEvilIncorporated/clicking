@@ -3,6 +3,7 @@ import { withUser } from '@clinic-os/db/client';
 import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
   clinicDockOverrides,
+  clinicInvites,
   clinicMemberships,
   clinics,
   clinicScribeSettings,
@@ -14,8 +15,11 @@ import {
   usageMeters,
   users,
 } from '@clinic-os/db/schema';
-import { assertAdmin } from '@clinic-os/station/auth';
-import { and, desc, eq } from 'drizzle-orm';
+import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { ChangeRoleSchema, InviteStaffSchema, staffRefusal } from '../settings-routes';
+import { writeAudit } from './audit';
 import { evalRunSummary } from './eval-summary';
 import {
   currentPeriodStart,
@@ -24,7 +28,29 @@ import {
   needControlDb,
   UuidSchema,
   type AdminRouter,
+  type C,
 } from './shared';
+
+/** The clinic's own phone is not here: it lives with the clinic's records (Settings). */
+const EditClinicSchema = z.strictObject({
+  name: z.string().trim().min(1).max(120),
+  city: z.string().trim().min(1).max(80).nullable(),
+  address: z.string().trim().min(1).max(240).nullable(),
+  slug: z
+    .string()
+    .trim()
+    .min(3)
+    .max(60)
+    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+});
+
+/** A refusal from the database's staff rules, in words; anything else goes to handleError. */
+function staffError(c: C, err: unknown): Response {
+  const refusal = staffRefusal(err);
+  // Only the last-owner rule can apply here: the rest need the clinic's own owner to act.
+  if (refusal?.[1] === 'LAST_OWNER') return fail(c, 409, refusal[1], refusal[2]);
+  return handleError(c, err);
+}
 
 export function registerClinicDetailRoutes(r: AdminRouter): void {
   r.get('/api/admin/clinics/:id', async (c) => {
@@ -43,6 +69,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             slug: clinics.slug,
             city: clinics.city,
             state: clinics.state,
+            address: clinics.address,
             timezone: clinics.timezone,
             data_region: clinics.data_region,
             created_at: clinics.created_at,
@@ -115,6 +142,18 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             .limit(5),
           currentDeals(tx, [clinicId.data]),
         ]);
+        const invites = await tx
+          .select({
+            id: clinicInvites.id,
+            email: clinicInvites.email,
+            full_name: clinicInvites.full_name,
+            role: clinicInvites.role,
+            status: clinicInvites.status,
+            created_at: clinicInvites.created_at,
+          })
+          .from(clinicInvites)
+          .where(eq(clinicInvites.clinic_id, clinicId.data))
+          .orderBy(desc(clinicInvites.created_at));
 
         const sub = subRows[0] ?? null;
         const deal = deals.get(clinicId.data) ?? null;
@@ -165,6 +204,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
           plans: allPlans,
           docks: switchboard,
           members: memberRows,
+          invites,
           requests: reqRows,
           scribe: {
             live: scribeSetting?.live ?? false,
@@ -181,5 +221,241 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
     } catch (err) {
       return handleError(c, err);
     }
+  });
+
+  r.patch('/api/admin/clinics/:id', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      if (!clinicId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
+      const input = EditClinicSchema.parse(await c.req.json().catch(() => ({})));
+
+      const found = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const [before] = await tx
+          .select({
+            name: clinics.name,
+            city: clinics.city,
+            address: clinics.address,
+            slug: clinics.slug,
+          })
+          .from(clinics)
+          .where(eq(clinics.id, clinicId.data));
+        if (!before) return false;
+        await tx.update(clinics).set(input).where(eq(clinics.id, clinicId.data));
+        // The address is free text, so History only says that it changed.
+        const addressChanged = before.address !== input.address;
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.updated',
+          target: `clinic:${clinicId.data}`,
+          before: { name: before.name, city: before.city, web_address: before.slug },
+          after: {
+            name: input.name,
+            city: input.city,
+            web_address: input.slug,
+            ...(addressChanged ? { address: 'changed' } : {}),
+          },
+        });
+        return true;
+      });
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Clinic not found');
+      return c.json({ ok: true });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/admin/clinics/:id/staff', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      if (!clinicId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
+      const input = InviteStaffSchema.parse(await c.req.json().catch(() => ({})));
+
+      const outcome = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const [user] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, input.email))
+          .limit(1);
+        const profile = input.doctor_profile;
+        if (user) {
+          await tx
+            .insert(clinicMemberships)
+            .values({
+              clinic_id: clinicId.data,
+              user_id: user.id,
+              role: input.role,
+              doctor_profile: profile,
+              active: true,
+            })
+            .onConflictDoUpdate({
+              target: [clinicMemberships.clinic_id, clinicMemberships.user_id],
+              set: { role: input.role, doctor_profile: profile, active: true },
+            });
+          await tx
+            .update(clinicInvites)
+            .set({ status: 'accepted', accepted_at: sql`now()` })
+            .where(
+              and(
+                eq(clinicInvites.clinic_id, clinicId.data),
+                eq(clinicInvites.email, input.email),
+                eq(clinicInvites.status, 'pending'),
+              ),
+            );
+        } else {
+          const invite = {
+            full_name: input.full_name,
+            role: input.role,
+            doctor_profile: profile,
+            invited_by: userId,
+          };
+          await tx
+            .insert(clinicInvites)
+            .values({ clinic_id: clinicId.data, email: input.email, ...invite })
+            .onConflictDoUpdate({
+              target: [clinicInvites.clinic_id, clinicInvites.email],
+              targetWhere: sql`status = 'pending'`,
+              set: invite,
+            });
+        }
+        const result = user ? 'member' : 'invited';
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.staff_invited',
+          target: `clinic:${clinicId.data}`,
+          before: null,
+          after: { role: input.role, outcome: result },
+        });
+        return result;
+      });
+      return c.json({ ok: true, outcome }, 201);
+    } catch (err) {
+      return staffError(c, err);
+    }
+  });
+
+  r.delete('/api/admin/clinics/:id/invites/:inviteId', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      const inviteId = UuidSchema.safeParse(c.req.param('inviteId'));
+      if (!clinicId.success || !inviteId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
+      }
+      const revoked = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const [row] = await tx
+          .update(clinicInvites)
+          .set({ status: 'revoked' })
+          .where(
+            and(
+              eq(clinicInvites.id, inviteId.data),
+              eq(clinicInvites.clinic_id, clinicId.data),
+              eq(clinicInvites.status, 'pending'),
+            ),
+          )
+          .returning({ role: clinicInvites.role });
+        if (!row) return false;
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.staff_invite_revoked',
+          target: `clinic:${clinicId.data}`,
+          before: { role: row.role },
+          after: null,
+        });
+        return true;
+      });
+      if (!revoked) return fail(c, 404, 'NOT_FOUND', 'Pending invite not found');
+      return c.json({ ok: true });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.patch('/api/admin/clinics/:id/staff/:memberId', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      const memberId = UuidSchema.safeParse(c.req.param('memberId'));
+      if (!clinicId.success || !memberId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
+      }
+      const input = ChangeRoleSchema.parse(await c.req.json().catch(() => ({})));
+      const found = await changeMember(
+        needControlDb(c),
+        userId,
+        clinicId.data,
+        memberId.data,
+        input,
+      );
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true });
+    } catch (err) {
+      return staffError(c, err);
+    }
+  });
+
+  r.delete('/api/admin/clinics/:id/staff/:memberId', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      const memberId = UuidSchema.safeParse(c.req.param('memberId'));
+      if (!clinicId.success || !memberId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid id');
+      }
+      const found = await changeMember(
+        needControlDb(c),
+        userId,
+        clinicId.data,
+        memberId.data,
+        null,
+      );
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true });
+    } catch (err) {
+      return staffError(c, err);
+    }
+  });
+}
+
+/**
+ * Changes a role, or removes (null). The row stays, inactive, so past prescriptions still find
+ * the doctor's name. The database refuses to leave a clinic without an owner (control 0013).
+ */
+async function changeMember(
+  db: ReturnType<typeof needControlDb>,
+  userId: string,
+  clinicId: string,
+  membershipId: string,
+  change: z.infer<typeof ChangeRoleSchema> | null,
+): Promise<boolean> {
+  return withUser(db, { userId }, async (tx) => {
+    const mine = and(
+      eq(clinicMemberships.id, membershipId),
+      eq(clinicMemberships.clinic_id, clinicId),
+      eq(clinicMemberships.active, true),
+    );
+    const [member] = await tx
+      .select({ role: clinicMemberships.role })
+      .from(clinicMemberships)
+      .where(mine)
+      .for('update');
+    if (!member) return false;
+    if (change && change.role === member.role) return true;
+    await tx
+      .update(clinicMemberships)
+      .set(
+        change ? { role: change.role, doctor_profile: change.doctor_profile } : { active: false },
+      )
+      .where(mine);
+    await writeAudit(tx, {
+      actorId: userId,
+      action: change ? 'clinic.staff_role_changed' : 'clinic.staff_removed',
+      target: `clinic:${clinicId}`,
+      before: { role: member.role },
+      after: change ? { role: change.role } : null,
+      details: { membership_id: membershipId },
+    });
+    return true;
   });
 }

@@ -1,0 +1,6 @@
+Drug Form Id	Drug Form Name
+901	Conventional release oral tablet
+902	Oral suspension
+903	Cutaneous cream
+904	Oral capsule
+905	Powder for solution for injection

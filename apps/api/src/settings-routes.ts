@@ -54,6 +54,7 @@ const UpdateSettingsSchema = z.strictObject({
       name: z.string().trim().min(1).max(120),
       city: z.string().trim().min(1).max(80).nullable(),
       state: z.string().trim().min(1).max(80).nullable(),
+      address: z.string().trim().min(1).max(240).nullable().optional(),
     })
     .optional(),
   practice_type: z.enum(['solo', 'polyclinic', 'specialty']).optional(),
@@ -69,7 +70,7 @@ const UpdateSettingsSchema = z.strictObject({
   doctor_full_name: z.string().trim().min(1).max(120).optional(),
 });
 
-const InviteStaffSchema = z
+export const InviteStaffSchema = z
   .strictObject({
     email: z.email().transform((s) => s.trim().toLowerCase()),
     full_name: z.string().trim().min(1, 'Staff name is required').max(120),
@@ -85,7 +86,7 @@ const InviteStaffSchema = z
     path: ['doctor_profile'],
   });
 
-const ChangeRoleSchema = z
+export const ChangeRoleSchema = z
   .strictObject({
     role: RoleSchema,
     doctor_profile: DoctorDetailsSchema.nullable().default(null),
@@ -125,7 +126,7 @@ const STAFF_REFUSALS: Record<string, readonly [403 | 409, string, string]> = {
   not_owner: [403, 'FORBIDDEN', 'Only a clinic owner can manage staff'],
 };
 
-function staffRefusal(err: unknown) {
+export function staffRefusal(err: unknown) {
   // Drizzle wraps the Postgres error as `cause` (L-044).
   const hint = (err as { cause?: { hint?: unknown } } | null)?.cause?.hint;
   return typeof hint === 'string' && Object.hasOwn(STAFF_REFUSALS, hint)
@@ -249,6 +250,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             slug: clinics.slug,
             city: clinics.city,
             state: clinics.state,
+            address: clinics.address,
             data_region: clinics.data_region,
           })
           .from(clinics)
@@ -350,6 +352,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
                 name: input.clinic.name,
                 city: input.clinic.city,
                 state: input.clinic.state,
+                ...(input.clinic.address !== undefined ? { address: input.clinic.address } : {}),
               })
               .where(eq(clinics.id, ctx.clinicId));
           }
@@ -370,11 +373,19 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
         const nextPracticeType = input.practice_type ?? existing?.practice_type ?? 'solo';
         const nextPhone = input.phone !== undefined ? input.phone : (existing?.phone ?? null);
+        const current = existing?.letterhead
+          ? LetterheadConfigSchema.parse(existing.letterhead)
+          : DEFAULT_LETTERHEAD;
+        // The form does not send the logo: only the logo routes set or clear it.
+        const sent = { ...input.letterhead };
+        delete sent.logo_url;
         const nextLetterhead = input.letterhead
-          ? LetterheadConfigSchema.parse(input.letterhead)
-          : existing?.letterhead
-            ? LetterheadConfigSchema.parse(existing.letterhead)
-            : DEFAULT_LETTERHEAD;
+          ? LetterheadConfigSchema.parse({
+              ...sent,
+              opening_hours: input.letterhead.opening_hours ?? current.opening_hours,
+              logo_url: current.logo_url,
+            })
+          : current;
 
         if (input.owner_doctor_profile) {
           await tx
@@ -543,6 +554,98 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const obj = await storage.get(key);
       if (!obj) return fail(c, 404, 'NOT_FOUND', 'Signature not found');
 
+      return new Response(new Uint8Array(obj.body), {
+        status: 200,
+        headers: {
+          'content-type': obj.contentType,
+          'cache-control': 'private, max-age=300',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  /** Saves or clears the logo's address in the letterhead. */
+  async function setLogo(c: C, ctx: ClinicContext, logoUrl: string | null) {
+    await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(clinicSettings)
+        .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+      const letterhead = LetterheadConfigSchema.parse({
+        ...(existing?.letterhead ?? DEFAULT_LETTERHEAD),
+        logo_url: logoUrl,
+      });
+      await tx
+        .insert(clinicSettings)
+        .values({ clinic_id: ctx.clinicId, letterhead })
+        .onConflictDoUpdate({
+          target: clinicSettings.clinic_id,
+          set: { letterhead, updated_at: sql`now()` },
+        });
+      await tx.insert(auditLogs).values({
+        clinic_id: ctx.clinicId,
+        actor_user_id: ctx.userId,
+        action: 'clinic.settings_updated',
+        entity_type: 'clinic',
+        entity_id: ctx.clinicId,
+        metadata: { sections: 'logo' },
+      });
+    });
+  }
+
+  r.post('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+      const mime = (c.req.header('content-type') ?? '').split(';')[0]?.trim() ?? '';
+      const ext = ALLOWED_SIGNATURE_MIME[mime];
+      if (!ext) return fail(c, 400, 'VALIDATION_ERROR', 'Logo must be PNG, JPEG, or WebP');
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      if (bytes.byteLength === 0) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Logo file cannot be empty');
+      }
+      if (bytes.byteLength > MAX_SIGNATURE_BYTES) {
+        return fail(c, 413, 'FILE_TOO_LARGE', 'Logo image must be 512 KB or smaller');
+      }
+      const key = `clinics/${ctx.clinicId}/logos/${crypto.randomUUID()}.${ext}`;
+      const meta = await storage.put(key, bytes, { contentType: mime });
+      const logoUrl = `/api/settings/logo?key=${encodeURIComponent(meta.key)}`;
+      await setLogo(c, ctx, logoUrl);
+      return c.json({ ok: true, logo_url: logoUrl }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.delete('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      await setLogo(c, ctx, null);
+      return c.json({ ok: true });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+      const key = c.req.query('key') ?? '';
+      if (!key.startsWith(`clinics/${ctx.clinicId}/logos/`)) {
+        return fail(c, 403, 'FORBIDDEN', 'You do not have access to this logo');
+      }
+      const obj = await storage.get(key);
+      if (!obj) return fail(c, 404, 'NOT_FOUND', 'Logo not found');
       return new Response(new Uint8Array(obj.body), {
         status: 200,
         headers: {

@@ -131,6 +131,19 @@ export interface BillingSummaryDto {
   invoices: BillingInvoiceDto[];
 }
 
+/** One line in a patient's list of bills. */
+export type PatientBillDto = Pick<
+  BillingInvoiceDto,
+  | 'id'
+  | 'invoice_number'
+  | 'invoice_date'
+  | 'status'
+  | 'total_paise'
+  | 'paid_paise'
+  | 'refunded_paise'
+  | 'due_paise'
+>;
+
 export interface BillingPatientOptionDto {
   id: string;
   full_name: string;

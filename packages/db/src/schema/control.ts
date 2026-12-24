@@ -123,6 +123,7 @@ export const clinics = pgTable('clinics', {
   slug: text('slug').notNull().unique(),
   city: text('city'),
   state: text('state'),
+  address: text('address'),
   timezone: text('timezone', { enum: ['Asia/Kolkata'] })
     .notNull()
     .default('Asia/Kolkata'),

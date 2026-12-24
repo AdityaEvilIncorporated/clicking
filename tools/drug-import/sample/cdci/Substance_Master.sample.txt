@@ -1,0 +1,8 @@
+Substance Id	Substance Name	Active
+900101	Madeupamol (substance)	1
+900102	Samplicillin (substance)	1
+900103	Examplavulanic acid (substance)	1
+900104	Testoprazole (substance)	1
+900105	Fakesteroid (substance)	1
+900106	Mocktamin B12 (substance)	1
+900107	Oldazine (substance)	0

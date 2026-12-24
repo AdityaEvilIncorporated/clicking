@@ -100,9 +100,7 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
                 age_years: 62,
                 sex: 'male',
                 allergies: [],
-                ambient_consent_granted: true,
-                whatsapp_consent_granted: true,
-                consent_language: 'en',
+                consents: { ambient_recording: null, whatsapp_rx: null },
               },
             ]
           : [];

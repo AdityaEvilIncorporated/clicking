@@ -91,6 +91,24 @@ export interface AdminDealInput extends Omit<
   notes: string | null;
 }
 
+export type ClinicRole = 'owner' | 'doctor' | 'receptionist' | 'nurse';
+
+export interface ClinicInvite {
+  id: string;
+  email: string;
+  full_name: string;
+  role: ClinicRole;
+  status: 'pending' | 'accepted' | 'revoked';
+  created_at: string;
+}
+
+export interface DoctorDetails {
+  registration_number: string;
+  council: string;
+  qualifications: string[];
+  specialty: string;
+}
+
 export interface AdminClinicDetail {
   ok: true;
   clinic: {
@@ -99,6 +117,7 @@ export interface AdminClinicDetail {
     slug: string;
     city: string | null;
     state: string | null;
+    address: string | null;
     timezone: string;
     data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
     created_at: string;
@@ -121,6 +140,7 @@ export interface AdminClinicDetail {
     full_name: string;
     email: string;
   }>;
+  invites: ClinicInvite[];
   requests: Array<{
     id: string;
     dock_id: string;
@@ -148,6 +168,7 @@ export function onboardAdminClinic(input: {
   state?: string | null;
   data_region?: 'ap-mumbai-1' | 'ap-hyderabad-1';
   owner_email: string;
+  owner_name?: string;
   plan_id?: string;
   starting_docks?: string[];
 }): Promise<{ ok: true; clinic: { id: string; name: string }; enabled_docks: string[] }> {
@@ -208,5 +229,53 @@ export function saveClinicDeal(
   return requestJson(`/api/admin/clinics/${encodeURIComponent(clinicId)}/deals`, {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+}
+
+const clinicPath = (clinicId: string, rest = '') =>
+  `/api/admin/clinics/${encodeURIComponent(clinicId)}${rest}`;
+
+export function updateClinic(
+  clinicId: string,
+  body: { name: string; city: string | null; address: string | null; slug: string },
+): Promise<{ ok: true }> {
+  return requestJson(clinicPath(clinicId), { method: 'PATCH', body: JSON.stringify(body) });
+}
+
+export function inviteClinicStaff(
+  clinicId: string,
+  body: {
+    email: string;
+    full_name: string;
+    role: ClinicRole;
+    doctor_profile: DoctorDetails | null;
+  },
+): Promise<{ ok: true; outcome: 'member' | 'invited' }> {
+  return requestJson(clinicPath(clinicId, '/staff'), {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export function cancelClinicInvite(clinicId: string, inviteId: string): Promise<{ ok: true }> {
+  return requestJson(clinicPath(clinicId, `/invites/${encodeURIComponent(inviteId)}`), {
+    method: 'DELETE',
+  });
+}
+
+export function changeClinicStaffRole(
+  clinicId: string,
+  memberId: string,
+  body: { role: ClinicRole; doctor_profile: DoctorDetails | null },
+): Promise<{ ok: true }> {
+  return requestJson(clinicPath(clinicId, `/staff/${encodeURIComponent(memberId)}`), {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function removeClinicStaff(clinicId: string, memberId: string): Promise<{ ok: true }> {
+  return requestJson(clinicPath(clinicId, `/staff/${encodeURIComponent(memberId)}`), {
+    method: 'DELETE',
   });
 }

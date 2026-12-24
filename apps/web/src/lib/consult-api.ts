@@ -47,6 +47,8 @@ export interface ConsultLetterheadDto {
   top_margin_mm: number;
   bottom_margin_mm: number;
   left_margin_mm?: number;
+  opening_hours?: string;
+  logo_url?: string | null;
 }
 
 export interface ConsultHistoryItemDto {
@@ -80,6 +82,7 @@ export interface ConsultWorkspaceDto {
   clinic: {
     id: string;
     name: string;
+    address?: string | null;
     city: string | null;
     state: string | null;
     letterhead: ConsultLetterheadDto;
