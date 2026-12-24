@@ -439,11 +439,13 @@ describe('T-070: admin levels, Team, History and Safety', () => {
       'catalog',
       'system',
       'team',
+      'website',
+      'legal',
       'history',
       'safety',
     ]);
     expect(keys('support')).toEqual(['clinics', 'requests', 'safety']);
-    expect(keys('editor')).toEqual([]);
+    expect(keys('editor')).toEqual(['website', 'legal']);
   });
 
   it('opens nothing by address that the level may not see', () => {
@@ -461,7 +463,7 @@ describe('T-070: admin levels, Team, History and Safety', () => {
     const editor = renderToString(
       <App initialAuthState="authenticated" initialLevel="editor" initialPath="/clinics" />,
     );
-    expect(editor).toContain('Nothing to edit yet');
+    expect(editor).toContain('Words, contact details and logo');
     expect(editor).not.toContain('Clinics Directory');
   });
 

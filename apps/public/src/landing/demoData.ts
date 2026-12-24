@@ -80,7 +80,14 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
   },
 ] as const;
 
-/** No number is built in: WhatsApp asks who to send it to. */
-export const WHATSAPP_DEMO_HREF = `https://wa.me/?text=${encodeURIComponent(
-  "Hi Soma team, I'd like a demo and pricing for my clinic.",
-)}`;
+const DEMO_MESSAGE = encodeURIComponent("Hi Soma team, I'd like a demo and pricing for my clinic.");
+
+/**
+ * No number is built in: until one is published, WhatsApp asks who to send it to. wa.me needs the
+ * country code, so a ten-digit Indian number gets 91.
+ */
+export function whatsappDemoHref(phone: string | null): string {
+  let digits = (phone ?? '').replace(/\D/g, '').replace(/^0+/, '');
+  if (digits.length === 10 && !phone?.trim().startsWith('+')) digits = `91${digits}`;
+  return `https://wa.me/${digits}?text=${DEMO_MESSAGE}`;
+}
