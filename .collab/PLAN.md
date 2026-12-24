@@ -19,10 +19,10 @@ Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archiv
 Every task passes the same tests and the same Opus review, whichever model wrote it. A task that fails its checks comes back to HQ, who splits it, writes it more clearly or gives it another model. Nothing switches model by itself. A Sonnet or Haiku task that turns out to need a change to safety, privacy, access, the database or money stops and reports it.
 
 ## Order from 2026-12-24 (owner: large work first, then small)
-1. **Now:** T-122 AI scribe, T-053 WhatsApp, T-074 with T-105 (clinics, owners, new admin look), T-117. T-056 (feature switches) is done.
-2. **Next large:** T-093, T-113 autopay, T-123. As soon as the owner's server steps are done: T-063 on the real server, T-121, T-064 with T-084, T-059.
+1. **Now:** T-122 AI scribe, T-093 consent screens, T-074 with T-105 (clinics, owners, new admin look), T-117. T-056 (feature switches) and T-053 (WhatsApp, off by default) are done.
+2. **Next large:** T-113 autopay, T-123. As soon as the owner's server steps are done: T-063 on the real server, T-121, T-064 with T-084, T-059.
 3. **Then:** T-087 with T-066, T-057 medicine list, T-054, T-095 (after the lawyer), T-085.
-4. **Small, last:** T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
+4. **Small, last:** T-124, T-116, T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 
 At most four build threads at once.
 
@@ -81,6 +81,7 @@ At most four build threads at once.
 | T-053 | Opus 5.6 | WhatsApp for clinics, sent by itself | T-065, T-072 |
 | T-056 | with T-105 | Switch any feature on or off for a clinic | T-094, T-072 |
 | T-123 | Opus 5.6 | Old records stay readable when a feature is off | T-056, T-120, T-122, T-053 |
+| T-124 | Sonnet 5.6 | WhatsApp switch and message state on screen | T-053, T-105 |
 | T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094, T-105 |
 | T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
 | T-057, T-060 | Opus 5.6 / Sonnet 5.6 | Medicine list upload, operations screen | T-070 |

@@ -415,3 +415,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-094 A switch in the control database does not reach public pages by itself (T-056)
 → The patient database's feature list is refreshed only by a signed-in clinic request. Send it as part of the change (`apps/api/src/admin/push-switches.ts`), and save nothing if it can't be sent.
+
+### L-095 A dock's `subscriptions` never run in production (T-053)
+→ Nothing delivers `event_outbox` there, so the follow-up list stayed empty while its tests passed. Read the source tables, or build the delivery first.

@@ -121,6 +121,9 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).
+- Automatic WhatsApp messages (T-053) are built and off for every clinic. Only listed test numbers can get one, and Meta is refused in real mode, because Meta may handle a message outside India for up to an hour. The screens to turn it on come with T-124. Never tried with a real Meta account.
+- The follow-up list now fills itself from approved prescriptions. It looks through a year of them each time the list opens, which may get slow at a busy clinic (check in T-121 on the real server).
+- Nothing delivers `event_outbox` events in production, so a dock's `subscriptions` never run there. Nothing needed today depends on one: the API tells open screens directly.
 - If the front desk edits a returning patient's allergies while a doctor adds one, the added one is lost (T-093 fixes it). Cash and UPI together at check-in needs the Billing feature; Fee Tally holds one method per visit. If Fee Tally is switched off after taking fees, those payments leave the owner overview until it is on again.
 - In a clinic with two owners, once both have saved Settings neither can approve prescriptions (T-114).
 - Events published to the outbox have no running dispatcher (T-066).
