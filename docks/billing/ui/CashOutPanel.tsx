@@ -1,12 +1,7 @@
+import { Field, WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { formatInrFromPaise, parseRupeesToPaise, type CashOutInput } from '../api/schemas';
 import type { CashOutDto } from './types';
-
-const INPUT =
-  'h-9 w-full px-2.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface text-body-sm';
-const LABEL = 'flex flex-col gap-1 font-label text-label-sm text-light-on-surface-variant';
-const BUTTON =
-  'h-9 px-3 rounded border border-light-outline-variant font-label text-label-sm whitespace-nowrap disabled:opacity-50';
 
 /** Cash that left the drawer today, for example for printer paper. */
 export function CashOutPanel({
@@ -54,68 +49,53 @@ export function CashOutPanel({
   };
 
   return (
-    <section
-      aria-label="Cash paid out"
-      className="max-w-2xl rounded-lg border border-light-outline-variant bg-light-surface p-gutter-md flex flex-col gap-gutter-sm"
-    >
-      <h2 className="font-title text-title-md text-light-on-surface">Cash paid out</h2>
+    <section aria-label="Cash paid out" className="flex flex-col gap-2">
+      <h2 className="text-soma-h2 font-semibold">Cash paid out</h2>
       {entries.length === 0 ? (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          No cash was paid out on this day.
-        </p>
+        <p className="text-soma-muted">No cash was paid out on this day.</p>
       ) : (
-        <ul className="flex flex-col gap-gutter-sm">
+        <ul>
           {entries.map((entry) => (
-            <li key={entry.id} className="flex flex-col gap-2 font-body text-body-sm">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span>
+            <li key={entry.id} className="border-b border-soma-row py-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-4">
+                <span className="min-w-0 break-words">
                   {entry.purpose}
                   {entry.cancelled_at ? ` (cancelled: ${entry.cancel_reason ?? ''})` : ''}
                 </span>
-                <span className="flex items-center gap-gutter-sm">
-                  <span
-                    className={`font-mono tabular-nums ${entry.cancelled_at ? 'line-through' : ''}`}
-                  >
+                <span className="ml-auto flex items-center gap-4">
+                  <span className={`tabular-nums ${entry.cancelled_at ? 'line-through' : ''}`}>
                     {formatInrFromPaise(entry.amount_paise)}
                   </span>
                   {canEdit && !entry.cancelled_at && cancelling !== entry.id ? (
-                    <button
-                      type="button"
+                    <WordAction
                       aria-label={`Cancel ${entry.purpose}`}
                       onClick={() => {
                         setCancelling(entry.id);
                         setReason('');
                       }}
-                      className={`${BUTTON} print:hidden`}
+                      className="print:hidden"
                     >
                       Cancel
-                    </button>
+                    </WordAction>
                   ) : null}
                 </span>
               </div>
               {canEdit && cancelling === entry.id && !entry.cancelled_at ? (
-                <div className="flex items-end gap-2 print:hidden">
-                  <label className={`${LABEL} flex-1`}>
-                    Why is it cancelled?
-                    <input
-                      type="text"
-                      maxLength={240}
-                      value={reason}
-                      onChange={(e) => setReason(e.target.value)}
-                      className={INPUT}
-                    />
-                  </label>
-                  <button
-                    type="button"
+                <div className="flex flex-wrap items-end gap-4 print:hidden">
+                  <Field
+                    label="Why is it cancelled?"
+                    className="min-w-[12rem] flex-1"
+                    maxLength={240}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                  <WordAction
                     disabled={busy || !reason.trim()}
                     onClick={() => void cancel(entry.id)}
-                    className={BUTTON}
                   >
                     Cancel entry
-                  </button>
-                  <button type="button" onClick={() => setCancelling(null)} className={BUTTON}>
-                    Keep it
-                  </button>
+                  </WordAction>
+                  <WordAction onClick={() => setCancelling(null)}>Keep it</WordAction>
                 </div>
               ) : null}
             </li>
@@ -125,41 +105,35 @@ export function CashOutPanel({
       {canEdit && canAdd ? (
         <form
           aria-label="Record cash paid out"
-          className="flex flex-wrap items-end gap-2 print:hidden"
+          className="flex flex-wrap items-end gap-x-6 gap-y-2 print:hidden"
           onSubmit={(e) => {
             e.preventDefault();
             void add();
           }}
         >
-          <label className={`${LABEL} flex-1 min-w-[160px]`}>
-            What was it for?
-            <input
-              type="text"
-              maxLength={160}
-              value={purpose}
-              onChange={(e) => {
-                setPurpose(e.target.value);
-                setId(null);
-              }}
-              className={INPUT}
-            />
-          </label>
-          <label className={`${LABEL} w-28`}>
-            Amount (₹)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                setId(null);
-              }}
-              className={`${INPUT} font-mono tabular-nums`}
-            />
-          </label>
-          <button type="submit" disabled={busy || !ready} className={BUTTON}>
+          <Field
+            label="What was it for?"
+            className="min-w-[10rem] flex-[2]"
+            maxLength={160}
+            value={purpose}
+            onChange={(e) => {
+              setPurpose(e.target.value);
+              setId(null);
+            }}
+          />
+          <Field
+            label="Amount (₹)"
+            className="min-w-[7rem] flex-1"
+            inputMode="decimal"
+            value={amount}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              setId(null);
+            }}
+          />
+          <WordAction type="submit" disabled={busy || !ready}>
             Record
-          </button>
+          </WordAction>
         </form>
       ) : null}
     </section>
