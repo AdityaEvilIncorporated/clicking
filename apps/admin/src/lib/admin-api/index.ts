@@ -10,6 +10,7 @@ export * from './drugs';
 export * from './history';
 export * from './integrations';
 export * from './overview';
+export * from './payments';
 export * from './people';
 export * from './requests';
 export * from './safety';

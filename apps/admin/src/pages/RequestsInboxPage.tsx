@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ClinicalToast, TableSkeleton, cn } from '@clinic-os/ui';
 import { CheckCircle2 } from 'lucide-react';
 import { useAdminLevel } from '../lib/admin-level';
+import { toPaise } from './payments/words';
 import {
   formatInrPaise,
   listAdminRequests,
@@ -14,6 +15,8 @@ export interface RequestsInboxPageProps {
   onResolved?: () => void;
 }
 
+const PERIOD = { monthly: 'month', quarterly: 'quarter', yearly: 'year' } as const;
+
 type StatusTab = 'open' | 'approved' | 'declined' | 'all';
 
 export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInboxPageProps) {
@@ -23,6 +26,7 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
   const [selectedId, setSelectedId] = useState<string | null>(initialRequests?.[0]?.id ?? null);
   const [loading, setLoading] = useState(!initialRequests);
   const [busy, setBusy] = useState(false);
+  const [price, setPrice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -56,14 +60,31 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
   const visible = statusTab === 'all' ? requests : requests.filter((r) => r.status === statusTab);
   const selected = visible.find((r) => r.id === selectedId) ?? visible[0] ?? null;
 
+  // A price typed for one request must never be sent with another.
+  useEffect(() => setPrice(''), [selected?.id]);
+
   async function decide(
     requestId: string,
     decision: 'approve_included' | 'grant_trial' | 'approve_paid' | 'decline',
   ) {
+    const period = selected?.billing_period;
+    let paid = {};
+    if (decision === 'approve_paid') {
+      const paise = toPaise(price);
+      if (paise === null || !period) {
+        setError(
+          period
+            ? 'Enter the agreed add-on price in rupees.'
+            : 'This clinic has no deal yet. Save one on its page first.',
+        );
+        return;
+      }
+      paid = { addon_price_paise: paise, billing_period: period };
+    }
     setBusy(true);
     setError(null);
     try {
-      await resolveAdminRequest(requestId, { decision, trial_days: 14 });
+      await resolveAdminRequest(requestId, { decision, trial_days: 14, ...paid });
       setToast(
         decision === 'decline' ? 'Request declined' : 'Dock enabled live for clinic via SSE',
       );
@@ -228,6 +249,15 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
                     >
                       Grant 14-Day Trial
                     </button>
+                    <label className="flex flex-col gap-gutter-xs font-label text-label-sm text-light-on-surface-variant">
+                      Agreed add-on price a {PERIOD[selected.billing_period ?? 'monthly']}, ₹
+                      <input
+                        inputMode="decimal"
+                        value={price}
+                        onChange={(e) => setPrice(e.target.value)}
+                        className="min-h-[44px] w-40 px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-md text-light-on-surface"
+                      />
+                    </label>
                     <button
                       type="button"
                       disabled={busy}

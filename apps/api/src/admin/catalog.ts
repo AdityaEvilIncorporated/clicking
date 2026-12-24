@@ -29,6 +29,16 @@ const CreatePlanSchema = z.strictObject({
   dock_ids: z.array(DockIdSchema).max(40).default([]),
 });
 
+const UpdatePlanSchema = CreatePlanSchema.pick({ name: true, monthly_price_paise: true }).extend({
+  /** false = retired: no longer offered for a new deal. Nothing else changes. */
+  active: z.boolean(),
+});
+
+const CopyPlanSchema = CreatePlanSchema.pick({ key: true, name: true });
+
+/** Sign-up starts every new clinic from this template (control 0006). */
+const SIGN_UP_PLAN = 'mvp_pilot';
+
 const PlanDockToggleSchema = z.strictObject({
   enabled: z.boolean(),
   meter_limits: z.record(z.string(), z.number().int().min(0).nullable()).optional(),
@@ -167,6 +177,95 @@ export function registerCatalogRoutes(r: AdminRouter): void {
       });
 
       return c.json({ ok: true, plan: created }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.put('/api/admin/plans/:planId', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const planId = UuidSchema.safeParse(c.req.param('planId'));
+      if (!planId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid plan id');
+      const control = needControlDb(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = UpdatePlanSchema.parse(raw);
+
+      const result = await withUser(control, { userId }, async (tx) => {
+        const ofPlan = eq(plans.id, planId.data);
+        const [plan] = await tx.select().from(plans).where(ofPlan).for('update');
+        if (!plan) return 'not_found' as const;
+        if (!input.active && plan.key === SIGN_UP_PLAN) return 'sign_up' as const;
+        await tx.update(plans).set(input).where(ofPlan);
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'plan.updated',
+          target: `plan:${plan.key}`,
+          before: {
+            name: plan.name,
+            monthly_price_paise: plan.monthly_price_paise,
+            active: plan.active,
+          },
+          after: input,
+          details: { plan_id: plan.id },
+        });
+        return 'done' as const;
+      });
+
+      if (result === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Plan not found');
+      if (result === 'sign_up') {
+        return fail(
+          c,
+          409,
+          'SIGN_UP_PLAN',
+          'New sign-ups start from this template, so it cannot be retired.',
+        );
+      }
+      return c.json({ ok: true });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/admin/plans/:planId/copy', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const planId = UuidSchema.safeParse(c.req.param('planId'));
+      if (!planId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid plan id');
+      const control = needControlDb(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = CopyPlanSchema.parse(raw);
+
+      const copied = await withUser(control, { userId }, async (tx) => {
+        const [source] = await tx.select().from(plans).where(eq(plans.id, planId.data));
+        if (!source) return false;
+        const [plan] = await tx
+          .insert(plans)
+          .values({ ...input, monthly_price_paise: source.monthly_price_paise, active: true })
+          .returning();
+        if (!plan) throw new Error('plan insert returned no row');
+        const features = await tx.select().from(planDocks).where(eq(planDocks.plan_id, source.id));
+        if (features.length > 0) {
+          await tx.insert(planDocks).values(features.map((f) => ({ ...f, plan_id: plan.id })));
+        }
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'plan.copied',
+          target: `plan:${plan.key}`,
+          before: null,
+          after: {
+            name: plan.name,
+            monthly_price_paise: plan.monthly_price_paise,
+            active: plan.active,
+            features: features.map((f) => f.dock_id).sort(),
+          },
+          details: { plan_id: plan.id, copied_from: source.id },
+        });
+        return true;
+      });
+
+      if (!copied) return fail(c, 404, 'NOT_FOUND', 'Plan not found');
+      return c.json({ ok: true }, 201);
     } catch (err) {
       return handleError(c, err);
     }

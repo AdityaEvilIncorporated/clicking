@@ -1,7 +1,15 @@
 // Dock requests inbox and decisions (Stitch B4).
-import { withUser } from '@clinic-os/db/client';
+import { withUser, type Tx } from '@clinic-os/db/client';
 import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
-import { clinicDockOverrides, clinics, dockRequests, docks } from '@clinic-os/db/schema';
+import {
+  clinicDealNotes,
+  clinicDeals,
+  clinicDockOverrides,
+  clinics,
+  DEAL_BILLING_PERIODS,
+  dockRequests,
+  docks,
+} from '@clinic-os/db/schema';
 import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -20,7 +28,73 @@ const ResolveRequestSchema = z.strictObject({
   decision: z.enum(['approve_included', 'grant_trial', 'approve_paid', 'decline']),
   trial_days: z.number().int().min(1).max(90).default(14),
   reason: z.string().trim().max(240).nullable().optional(),
+  /** Paid add-on only: the agreed price per billing period, and the period the admin was shown. */
+  addon_price_paise: z.number().int().min(1).max(1_000_000_000).optional(),
+  billing_period: z.enum(DEAL_BILLING_PERIODS).optional(),
 });
+
+/**
+ * Writes an add-on price into the clinic's deal as a new version that starts now. Everything else,
+ * the private notes included, is carried over. Refused when a change is already waiting to start,
+ * because a new version would replace it.
+ */
+async function addPaidFeature(
+  tx: Tx,
+  userId: string,
+  clinicId: string,
+  dockId: string,
+  pricePaise: number,
+  billingPeriod: string,
+) {
+  // The same lock as saving a deal, so two changes cannot use one version number.
+  await tx.select({ id: clinics.id }).from(clinics).where(eq(clinics.id, clinicId)).for('update');
+  const [newest] = await tx
+    .select()
+    .from(clinicDeals)
+    .where(eq(clinicDeals.clinic_id, clinicId))
+    .orderBy(desc(clinicDeals.version))
+    .limit(1);
+  if (!newest) return { error: 'no_deal' as const };
+  if (new Date(newest.effective_from).getTime() > Date.now()) return { error: 'planned' as const };
+  if (newest.billing_period !== billingPeriod) return { error: 'deal_changed' as const };
+
+  const [notes] = await tx
+    .select({ notes: clinicDealNotes.notes })
+    .from(clinicDealNotes)
+    .where(eq(clinicDealNotes.deal_id, newest.id));
+  const old = newest.features[dockId];
+  const [deal] = await tx
+    .insert(clinicDeals)
+    .values({
+      ...newest,
+      // The new row gets its own id and times.
+      id: undefined,
+      created_at: undefined,
+      effective_from: undefined,
+      version: newest.version + 1,
+      features: {
+        ...newest.features,
+        [dockId]: { limits: old?.limits ?? {}, addon_price_paise: pricePaise },
+      },
+      created_by: userId,
+    })
+    .returning({ id: clinicDeals.id, version: clinicDeals.version });
+  if (!deal) throw new Error('deal insert returned no row');
+  if (notes) await tx.insert(clinicDealNotes).values({ deal_id: deal.id, notes: notes.notes });
+  return {
+    before: { deal_version: newest.version, addon_price_paise: old?.addon_price_paise ?? null },
+    after: { deal_version: deal.version, addon_price_paise: pricePaise },
+  };
+}
+
+const DEAL_PROBLEMS = {
+  no_deal: ['NO_DEAL', 'This clinic has no deal yet. Save one on its page first.'],
+  planned: [
+    'DEAL_PLANNED',
+    'A change to this deal is waiting to start. Add the price on the clinic’s deal page.',
+  ],
+  deal_changed: ['DEAL_CHANGED', 'This deal changed. Reload the page and check the price.'],
+} as const;
 
 export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): void {
   r.get('/api/admin/requests', async (c) => {
@@ -52,6 +126,7 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
             dock_tier: dk?.tier ?? 'v1',
             plan_name: deal?.name ?? 'No plan',
             monthly_price_paise: deal ? dealMonthlyPaise(deal) : 0,
+            billing_period: deal?.billing_period ?? null,
           };
         });
 
@@ -76,6 +151,13 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = ResolveRequestSchema.parse(raw);
       if (input.decision !== 'decline') assertSuperAdmin(c.get('session') ?? null);
+      const paid =
+        input.decision === 'approve_paid'
+          ? { price: input.addon_price_paise, period: input.billing_period }
+          : null;
+      if (paid && (paid.price === undefined || paid.period === undefined)) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Enter the agreed add-on price');
+      }
 
       const resolved = await withUser(control, { userId }, async (tx) => {
         const ofRequest = eq(dockRequests.id, reqId.data);
@@ -87,6 +169,20 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
         // The database lets Support lock and change open requests only.
         const [reqRow] = await tx.select().from(dockRequests).where(ofRequest).for('update');
         if (!reqRow) return { error: 'already_answered' as const };
+        // A price is written once: an answered request cannot be approved as paid again.
+        if (paid && reqRow.status !== 'open') return { error: 'already_answered' as const };
+        const priced =
+          paid?.price !== undefined && paid.period !== undefined
+            ? await addPaidFeature(
+                tx,
+                userId,
+                reqRow.clinic_id,
+                reqRow.dock_id,
+                paid.price,
+                paid.period,
+              )
+            : null;
+        if (priced && 'error' in priced) return { error: priced.error };
 
         const nextStatus = input.decision === 'decline' ? 'declined' : 'approved';
         const [updated] = await tx
@@ -127,9 +223,10 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
           actorId: userId,
           action: input.decision === 'decline' ? 'request.declined' : 'request.approved',
           target: `clinic:${reqRow.clinic_id}`,
-          before: { status: reqRow.status },
+          before: { status: reqRow.status, ...priced?.before },
           after: {
             status: nextStatus,
+            ...priced?.after,
             ...(input.decision === 'decline' ? {} : { decision: input.decision }),
             ...(input.decision === 'grant_trial' ? { trial_days: input.trial_days } : {}),
           },
@@ -146,8 +243,12 @@ export function registerRequestsRoutes(r: AdminRouter, { emit }: AdminDeps): voi
       });
 
       if (!resolved) return fail(c, 404, 'NOT_FOUND', 'Dock request not found');
-      if ('error' in resolved) {
-        return fail(c, 409, 'ALREADY_ANSWERED', 'This request was already answered');
+      if (resolved.error !== undefined) {
+        if (resolved.error === 'already_answered') {
+          return fail(c, 409, 'ALREADY_ANSWERED', 'This request was already answered');
+        }
+        const [code, message] = DEAL_PROBLEMS[resolved.error];
+        return fail(c, 409, code, message);
       }
 
       if (input.decision !== 'decline') {

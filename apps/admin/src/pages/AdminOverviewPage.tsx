@@ -7,6 +7,7 @@ import {
   resolveAdminRequest,
   type AdminOverviewResponse,
 } from '../lib/admin-api';
+import { dayWords, rupees } from './payments/words';
 
 export interface AdminOverviewPageProps {
   initialData?: AdminOverviewResponse;
@@ -163,6 +164,48 @@ export function AdminOverviewPage({
               </span>
             </div>
           </section>
+
+          {data.dues && data.dues.length > 0 && (
+            <section
+              aria-label="Payments due"
+              className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-sm tabular-nums shadow-card"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-title text-title-md text-light-on-surface">
+                  Unpaid and due soon
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/payments')}
+                  className="font-label text-label-sm text-clinical-teal hover:text-clinical-teal-hover"
+                >
+                  Payments →
+                </button>
+              </div>
+              <ul className="divide-y divide-light-outline-variant">
+                {data.dues.map((due) => (
+                  <li key={due.clinic_id}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/payments/${due.clinic_id}`)}
+                      className="w-full min-h-[44px] py-gutter-sm text-left flex flex-wrap justify-between gap-gutter-sm"
+                    >
+                      <span className="font-label text-label-lg text-light-on-surface">
+                        {due.clinic_name}
+                      </span>
+                      <span className="font-body text-body-sm text-light-on-surface-variant">
+                        {due.overdue_since &&
+                          `${rupees(due.overdue_paise)} overdue since ${dayWords(due.overdue_since)}. `}
+                        {due.due_soon &&
+                          due.next_due_on &&
+                          `${rupees(due.next_due_paise)} due on ${dayWords(due.next_due_on)}.`}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
             <div className="lg:col-span-7 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-card">

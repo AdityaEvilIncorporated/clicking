@@ -58,3 +58,23 @@ export function togglePlanDock(
     { method: 'PUT', body: JSON.stringify(body) },
   );
 }
+
+export function updateAdminPlan(
+  planId: string,
+  body: { name: string; monthly_price_paise: number; active: boolean },
+): Promise<{ ok: true }> {
+  return requestJson(`/api/admin/plans/${encodeURIComponent(planId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+export function copyAdminPlan(
+  planId: string,
+  body: { key: string; name: string },
+): Promise<{ ok: true }> {
+  return requestJson(`/api/admin/plans/${encodeURIComponent(planId)}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}

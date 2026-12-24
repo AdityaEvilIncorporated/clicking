@@ -11,6 +11,7 @@ export interface AdminDockRequestItem {
   dock_tier: string;
   plan_name: string;
   monthly_price_paise: number;
+  billing_period?: 'monthly' | 'quarterly' | 'yearly' | null;
   requested_by: string;
   note: string | null;
   status: 'open' | 'approved' | 'declined';
@@ -32,6 +33,8 @@ export function resolveAdminRequest(
     decision: 'approve_included' | 'grant_trial' | 'approve_paid' | 'decline';
     trial_days?: number;
     reason?: string | null;
+    addon_price_paise?: number;
+    billing_period?: 'monthly' | 'quarterly' | 'yearly';
   },
 ): Promise<{ ok: true; enabled_docks: string[] }> {
   return requestJson(`/api/admin/requests/${encodeURIComponent(requestId)}/resolve`, {

@@ -5,12 +5,14 @@ import {
   formatInrPaise,
   getAdminCatalog,
   togglePlanDock,
+  updateAdminPlan,
   type AdminCatalogDock,
   type AdminCatalogPlan,
   type AdminCatalogResponse,
 } from '../../lib/admin-api';
 import { CreatePlanModal } from './CreatePlanModal';
 import { DocksTab } from './DocksTab';
+import { EditPlanModal } from './EditPlanModal';
 import { MatrixTab } from './MatrixTab';
 import { PlansTab } from './PlansTab';
 import { useCreatePlan } from './use-create-plan';
@@ -28,6 +30,9 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busyCell, setBusyCell] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ plan: AdminCatalogPlan; mode: 'edit' | 'copy' } | null>(
+    null,
+  );
 
   const createPlan = useCreatePlan(data?.docks, (plan) => {
     setData((prev) => {
@@ -61,6 +66,21 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
   useEffect(() => {
     if (!initialData) void refresh();
   }, [initialData]);
+
+  async function onRetire(plan: AdminCatalogPlan) {
+    setError(null);
+    try {
+      await updateAdminPlan(plan.id, {
+        name: plan.name,
+        monthly_price_paise: plan.monthly_price_paise,
+        active: !plan.active,
+      });
+      setToast(`${plan.name} ${plan.active ? 'retired' : 'in use again'}`);
+      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update the template');
+    }
+  }
 
   async function onToggleCell(plan: AdminCatalogPlan, dock: AdminCatalogDock) {
     const cellKey = `${plan.id}:${dock.id}`;
@@ -104,7 +124,8 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
             Plans, Catalog &amp; Entitlement Matrix
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant">
-            Click any matrix cell to toggle a dock in a plan live across subscribed clinics.
+            Plans are starting templates. Changing, copying or retiring one does not change existing
+            clinics.
           </p>
         </div>
 
@@ -162,10 +183,30 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
           {tab === 'matrix' && (
             <MatrixTab data={data} busyCell={busyCell} onToggleCell={onToggleCell} />
           )}
-          {tab === 'plans' && <PlansTab data={data} openCreateModal={openCreateModal} />}
+          {tab === 'plans' && (
+            <PlansTab
+              data={data}
+              openCreateModal={openCreateModal}
+              onEdit={(plan) => setEditing({ plan, mode: 'edit' })}
+              onCopy={(plan) => setEditing({ plan, mode: 'copy' })}
+              onRetire={(plan) => void onRetire(plan)}
+            />
+          )}
           {tab === 'docks' && <DocksTab data={data} />}
         </>
       ) : null}
+
+      {editing && (
+        <EditPlanModal
+          {...editing}
+          onClose={() => setEditing(null)}
+          onDone={(message) => {
+            setEditing(null);
+            setToast(message);
+            void refresh();
+          }}
+        />
+      )}
 
       {createOpen && <CreatePlanModal data={data} form={createPlan} />}
     </div>
