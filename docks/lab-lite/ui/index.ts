@@ -11,6 +11,7 @@ export const ui = defineDockUi(manifest, {
     'consult.actions': () => import('./ConsultOrderSlot'),
     'patient.profile.tab': () => import('./PatientOrdersSlot'),
   },
+  pastRecords: () => import('./PastLabResults'),
   Locked,
   Skeleton,
 });

@@ -102,7 +102,7 @@ describe('templates-formulary ui', () => {
       </DockProvider>,
     );
     expect(enabledHtml).toContain('data-consult-templates-slot');
-    expect(enabledHtml).toContain('Templates');
+    expect(enabledHtml).toContain('Your saved templates');
     expect(enabledHtml).not.toContain('slot:');
 
     const disabledHtml = await renderNode(
