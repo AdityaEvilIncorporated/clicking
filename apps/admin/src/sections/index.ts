@@ -1,10 +1,14 @@
 // The one menu list. It drives both the sidebar and the routes, in this order.
 // To add a section: write one file in this folder, then add it to ADMIN_SECTIONS.
+import type { AdminLevel } from '../lib/admin-api';
 import { catalogSection } from './catalog';
 import { clinicsSection } from './clinics';
+import { historySection } from './history';
 import { overviewSection } from './overview';
 import { requestsSection } from './requests';
+import { safetySection } from './safety';
 import { systemSection } from './system';
+import { teamSection } from './team';
 import type { AdminSection } from './types';
 
 export const ADMIN_SECTIONS: readonly AdminSection[] = [
@@ -13,12 +17,20 @@ export const ADMIN_SECTIONS: readonly AdminSection[] = [
   requestsSection,
   catalogSection,
   systemSection,
+  teamSection,
+  historySection,
+  safetySection,
 ];
 
-/** Finds the section that owns a path. Unknown paths show the overview. */
-export function sectionForPath(pathname: string): AdminSection {
-  return (
-    ADMIN_SECTIONS.find((s) => s !== overviewSection && pathname.startsWith(s.path)) ??
-    overviewSection
-  );
+export function sectionsFor(level: AdminLevel): AdminSection[] {
+  return ADMIN_SECTIONS.filter((s) => s.levels.includes(level));
+}
+
+/**
+ * Finds the section that owns a path, among those the level may see. Any other path shows the
+ * first one. undefined = this level has no section yet.
+ */
+export function sectionForPath(pathname: string, level: AdminLevel): AdminSection | undefined {
+  const mine = sectionsFor(level);
+  return mine.find((s) => s !== overviewSection && pathname.startsWith(s.path)) ?? mine[0];
 }

@@ -236,27 +236,28 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
     // 1. /overview (Stitch a9)
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/overview');
-    await expect(page.getByRole('heading', { name: 'Clinic Performance' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
     await expect(page.getByText('312', { exact: true })).toBeVisible();
     await expect(page.getByText('₹1,84,200', { exact: true })).toBeVisible();
-    await expect(page.getByText('76% UPI · 24% Cash', { exact: true })).toBeVisible();
+    await expect(page.getByText('76%', { exact: true })).toBeVisible();
+    await expect(page.getByText('24%', { exact: true })).toBeVisible();
     await expect(page.getByText('11 min', { exact: true })).toBeVisible();
     await expect(page.getByText('84%', { exact: true })).toBeVisible();
     await expect(page.getByText('Acute Viral Fever')).toBeVisible();
 
-    const digestCheckbox = page.getByLabel('9 PM WhatsApp Daily Digest');
-    await expect(digestCheckbox).not.toBeChecked();
-    await digestCheckbox.check();
-    await expect(digestCheckbox).toBeChecked();
-    await expect(page.getByText('9 PM WhatsApp digest enabled')).toBeVisible();
+    const digest = page.getByRole('switch', { name: 'Nightly summary on WhatsApp at 9' });
+    await expect(digest).not.toBeChecked();
+    await digest.click();
+    await expect(digest).toBeChecked();
+    await expect(page.getByText('Nightly summary is on.')).toBeVisible();
     expect(digestEnabled).toBe(true);
 
     await page.screenshot({ path: testInfo.outputPath('a9-owner-overview.png') });
 
     // Navigate via Owner Rail to /docks (Stitch a10)
     await page
-      .getByRole('navigation', { name: 'Owner navigation' })
-      .getByTitle('Docks & Plan')
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Features and plan' })
       .click();
     await expect(page.getByText('Growth Clinic, ₹2,499 a month')).toBeVisible();
     await expect(page.getByText('240 of 600 used')).toBeVisible();

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AppBootLoader } from '@clinic-os/ui';
 import { AdminSidebar } from './components/AdminSidebar';
-import { ApiClientError, getAdminWhoAmI, signOutAdmin } from './lib/admin-api';
+import { SomaPage } from './components/SomaPage';
+import { ApiClientError, loadAdminLevel, signOutAdmin, type AdminLevel } from './lib/admin-api';
+import { AdminLevelProvider } from './lib/admin-level';
 import { AdminLoginPage, type LoginPhase } from './pages/AdminLoginPage';
 import { sectionForPath } from './sections';
 import type { AdminInitialData } from './sections/types';
@@ -11,12 +13,14 @@ export interface AppProps extends AdminInitialData {
   /** Skip session probe (tests/SSR). */
   initialAuthState?: 'loading' | 'authenticated' | 'unauthenticated';
   initialLoginPhase?: LoginPhase;
+  initialLevel?: AdminLevel;
 }
 
 export function App({
   initialPath,
   initialAuthState,
   initialLoginPhase = 'email',
+  initialLevel = 'super_admin',
   ...initial
 }: AppProps = {}) {
   const [pathname, setPathname] = useState<string>(
@@ -26,6 +30,7 @@ export function App({
     initialAuthState ?? (typeof window === 'undefined' ? 'unauthenticated' : 'loading'),
   );
   const [loginPhase, setLoginPhase] = useState<LoginPhase>(initialLoginPhase);
+  const [level, setLevel] = useState<AdminLevel>(initialLevel);
   const [onboardOpen, setOnboardOpen] = useState(false);
 
   useEffect(() => {
@@ -38,9 +43,11 @@ export function App({
   useEffect(() => {
     if (initialAuthState || typeof window === 'undefined') return;
     let cancelled = false;
-    void getAdminWhoAmI()
-      .then(() => {
-        if (!cancelled) setAuthState('authenticated');
+    void loadAdminLevel()
+      .then((found) => {
+        if (cancelled) return;
+        setLevel(found);
+        setAuthState('authenticated');
       })
       .catch((err) => {
         if (cancelled) return;
@@ -68,7 +75,7 @@ export function App({
   if (authState === 'loading') {
     return (
       <div className="min-h-screen bg-dark-background flex items-center justify-center p-gutter-xl">
-        <AppBootLoader label="Verifying Super Admin session" />
+        <AppBootLoader label="Checking your sign-in" />
       </div>
     );
   }
@@ -77,7 +84,8 @@ export function App({
     return (
       <AdminLoginPage
         initialPhase={loginPhase}
-        onAuthenticated={() => {
+        onAuthenticated={(found) => {
+          setLevel(found);
           setAuthState('authenticated');
           if (pathname === '/login') navigate('/');
         }}
@@ -85,29 +93,40 @@ export function App({
     );
   }
 
-  const section = sectionForPath(pathname);
+  const section = sectionForPath(pathname, level);
 
   return (
-    <div className="min-h-screen bg-light-background text-light-on-background flex">
-      <AdminSidebar
-        active={section.key}
-        initial={initial}
-        onNavigate={(p) => {
-          setOnboardOpen(false);
-          navigate(p);
-        }}
-        onSignOut={() => {
-          void signOutAdmin().then(() => {
-            setLoginPhase('email');
-            setAuthState('unauthenticated');
-            navigate('/login');
-          });
-        }}
-      />
+    <AdminLevelProvider value={level}>
+      <div className="min-h-screen bg-light-background text-light-on-background flex">
+        <AdminSidebar
+          active={section?.key}
+          initial={initial}
+          onNavigate={(p) => {
+            setOnboardOpen(false);
+            navigate(p);
+          }}
+          onSignOut={() => {
+            void signOutAdmin().then(() => {
+              setLoginPhase('email');
+              setAuthState('unauthenticated');
+              navigate('/login');
+            });
+          }}
+        />
 
-      <main className="flex-1 flex flex-col min-w-0">
-        {section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })}
-      </main>
-    </div>
+        <main className="flex-1 flex flex-col min-w-0">
+          {section ? (
+            section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })
+          ) : (
+            <SomaPage
+              title="Nothing to edit yet"
+              intro="Texts and branding will open here for editors."
+            >
+              {null}
+            </SomaPage>
+          )}
+        </main>
+      </div>
+    </AdminLevelProvider>
   );
 }

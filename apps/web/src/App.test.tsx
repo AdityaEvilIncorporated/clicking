@@ -15,24 +15,31 @@ import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 describe('web App', () => {
-  it('renders the hello heading on /', () => {
-    expect(renderToString(<App />)).toContain('Hello from web');
+  it('shows the opening screen on / while the role is looked up', () => {
+    expect(renderToString(<App />)).toContain('Opening Soma');
+  });
+
+  it('keeps the sample dock away from a clinic', () => {
+    const html = renderToString(
+      <App initialPath="/hello-dock" devMode={false} enabledDocks={['hello-dock']} />,
+    );
+    expect(html).toContain('Opening Soma');
+    expect(html).not.toContain('Hello dock');
   });
 
   it('renders the /login and /onboarding flows matching Stitch a1', () => {
     const loginHtml = renderToString(<AuthOnboardingPage initialStep={0} skipSessionCheck />);
-    expect(loginHtml).toContain('Calm, 60-second clinic setup.');
     expect(loginHtml).toContain('Sign in');
-    expect(loginHtml).toContain('6-Digit Verification Code');
+    expect(loginHtml).toContain('6-digit code from the email');
 
     const step1Html = renderToString(<AuthOnboardingPage initialStep={1} skipSessionCheck />);
-    expect(step1Html).toContain('Tell us about your clinic');
-    expect(step1Html).toContain('Practice Type');
+    expect(step1Html).toContain('Your clinic');
+    expect(step1Html).toContain('Records are kept in');
 
     const step3Html = renderToString(<AuthOnboardingPage initialStep={3} skipSessionCheck />);
-    expect(step3Html).toContain('Your prescription stationery');
-    expect(step3Html).toContain('Dolo 650 Tab');
-    expect(step3Html).toContain('Open My Clinic');
+    expect(step3Html).toContain('Your letterhead');
+    expect(step3Html).toContain('Dolo 650');
+    expect(step3Html).toContain('Open my clinic');
   });
 
   it('renders /reception with empty queue state', () => {
@@ -253,7 +260,7 @@ describe('web App', () => {
 
     const prodHtml = renderToString(<App initialPath="/dev/recorder" devMode={false} />);
     expect(prodHtml).not.toContain('T-012 Hinglish Role-Play Recorder');
-    expect(prodHtml).toContain('Hello from web');
+    expect(prodHtml).toContain('Opening Soma');
 
     expect(ROLEPLAY_SCENARIOS).toHaveLength(10);
     for (const sc of ROLEPLAY_SCENARIOS) {
@@ -615,17 +622,17 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(overviewHtml).toContain('Test Clinic Alpha · Owner Overview');
-    expect(overviewHtml).toContain('Clinic Performance');
-    expect(overviewHtml).toContain('9 PM WhatsApp Daily Digest');
-    expect(overviewHtml).toContain('Patients Seen');
+    expect(overviewHtml).toContain('Test Clinic Alpha');
+    expect(overviewHtml).toContain('Last 7 days');
+    expect(overviewHtml).toContain('Nightly summary on WhatsApp at 9');
+    expect(overviewHtml).toContain('Patients each day');
     expect(overviewHtml).toContain('312');
     expect(overviewHtml).toContain('₹1,84,200');
-    expect(overviewHtml).toContain('76% UPI · 24% Cash');
+    expect(overviewHtml).toContain('76%');
     expect(overviewHtml).toContain('11 min');
     expect(overviewHtml).toContain('84%');
-    expect(overviewHtml).toContain('Daily Patient Volume');
-    expect(overviewHtml).toContain('Top Diagnoses');
+    expect(overviewHtml).toContain('Paid by UPI');
+    expect(overviewHtml).toContain('Most common diagnoses');
     expect(overviewHtml).toContain('Acute Viral Fever');
     expect(overviewHtml).toContain('tabular-nums');
     expect(overviewHtml).not.toContain('material-symbols-outlined');
@@ -734,7 +741,7 @@ describe('web App', () => {
     expect(docksHtml).not.toContain('slot:');
 
     // Router checks for /overview, /docks, and /templates alias
-    expect(renderToString(<App initialPath="/overview" />)).toContain('Owner Overview');
+    expect(renderToString(<App initialPath="/overview" />)).toContain('Features and plan');
     expect(renderToString(<App initialPath="/docks" />)).toContain('Features and plan');
     const templatesRoute = renderToString(<App initialPath="/templates" enabledDocks={[]} />);
     expect(templatesRoute).toContain('Templates and formulary is not active');

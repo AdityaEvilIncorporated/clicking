@@ -4,6 +4,7 @@ import { clinicScribeSettings, scribeEvalRuns } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import { evalRunSummary } from './eval-summary';
 import {
   fail,
@@ -46,6 +47,12 @@ export function registerClinicScribeRoutes(r: AdminRouter, { emit }: AdminDeps):
           }
         }
 
+        const [before] = await tx
+          .select({ live: clinicScribeSettings.live })
+          .from(clinicScribeSettings)
+          .where(eq(clinicScribeSettings.clinic_id, clinicId.data))
+          .for('update');
+
         const [row] = await tx
           .insert(clinicScribeSettings)
           .values({
@@ -65,6 +72,14 @@ export function registerClinicScribeRoutes(r: AdminRouter, { emit }: AdminDeps):
           })
           .returning();
 
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'clinic.scribe_updated',
+          target: `clinic:${clinicId.data}`,
+          before: { live: before?.live ?? false },
+          after: { live: input.live },
+          details: { eval_run_id: latest?.id ?? null },
+        });
         return { row };
       });
 

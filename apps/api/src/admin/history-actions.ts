@@ -1,0 +1,45 @@
+// Plain words for each recorded action, and the filter it belongs to (T-070).
+// A new audited action gets one line here. Without it, History shows the raw action name.
+
+export const HISTORY_GROUPS = ['prices', 'features', 'clinics', 'connections', 'people'] as const;
+export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
+
+export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly HistoryGroup[] }> = {
+  'plan.created': { label: 'Added a plan', groups: ['prices'] },
+  'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
+  'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
+  'clinic.subscription_updated': {
+    label: 'Changed a clinic’s plan',
+    groups: ['prices', 'clinics'],
+  },
+  'clinic.dock_updated': {
+    label: 'Changed a feature for a clinic',
+    groups: ['features', 'clinics'],
+  },
+  'clinic.scribe_updated': {
+    label: 'Changed voice for a clinic',
+    groups: ['features', 'clinics'],
+  },
+  'dock_request.created': { label: 'Asked for a feature', groups: ['features', 'clinics'] },
+  'request.approved': { label: 'Approved a request', groups: ['features', 'clinics'] },
+  'request.declined': { label: 'Declined a request', groups: ['features', 'clinics'] },
+  'integration.saved': { label: 'Changed a connection', groups: ['connections'] },
+  'integration.tested': { label: 'Tested a connection', groups: ['connections'] },
+  'integration.disabled': { label: 'Turned a connection off', groups: ['connections'] },
+  'system.data_mode_changed': {
+    label: 'Changed between test and real data',
+    groups: ['connections'],
+  },
+  'admin.invited': { label: 'Invited someone to the admin', groups: ['people'] },
+  'admin.invite_cancelled': { label: 'Cancelled an invitation', groups: ['people'] },
+  'admin.invite_accepted': { label: 'Joined the admin', groups: ['people'] },
+  'admin.level_changed': { label: 'Changed what someone can do', groups: ['people'] },
+  'admin.authenticator_reset': { label: 'Reset an authenticator', groups: ['people'] },
+  'admin.removed': { label: 'Removed someone from the admin', groups: ['people'] },
+};
+
+export function actionsInGroup(group: HistoryGroup): string[] {
+  return Object.entries(HISTORY_ACTIONS)
+    .filter(([, a]) => a.groups.includes(group))
+    .map(([action]) => action);
+}

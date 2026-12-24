@@ -1,20 +1,22 @@
 import { LogOut } from 'lucide-react';
 import { cn } from '@clinic-os/ui';
-import { ADMIN_SECTIONS } from '../sections';
+import { LEVEL_WORDS, useAdminLevel } from '../lib/admin-level';
+import { sectionsFor } from '../sections';
 import type { AdminInitialData } from '../sections/types';
 
 export interface AdminSidebarProps {
   /** Key of the open section. */
-  active: string;
+  active: string | undefined;
   initial: AdminInitialData;
   onNavigate: (path: string) => void;
   onSignOut: () => void;
 }
 
 export function AdminSidebar({ active, initial, onNavigate, onSignOut }: AdminSidebarProps) {
+  const level = useAdminLevel();
   return (
     <aside
-      aria-label="Super Admin navigation"
+      aria-label="Admin navigation"
       className="w-56 bg-obsidian text-dark-on-surface border-r border-dark-surface flex flex-col justify-between p-gutter-md shrink-0 min-h-screen"
     >
       <div className="flex flex-col gap-gutter-xl">
@@ -24,12 +26,12 @@ export function AdminSidebar({ active, initial, onNavigate, onSignOut }: AdminSi
           </div>
           <div>
             <p className="font-title text-label-lg text-dark-on-surface">Clinic OS</p>
-            <p className="font-mono text-mono-sm text-dark-outline">Super Admin</p>
+            <p className="font-mono text-mono-sm text-dark-outline">{LEVEL_WORDS[level].name}</p>
           </div>
         </div>
 
         <nav className="flex flex-col gap-gutter-xs">
-          {ADMIN_SECTIONS.map((item) => {
+          {sectionsFor(level).map((item) => {
             const Icon = item.icon;
             const current = active === item.key;
             const badge = item.badge?.(initial) ?? 0;

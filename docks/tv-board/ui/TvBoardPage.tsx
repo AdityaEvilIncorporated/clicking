@@ -1,15 +1,12 @@
 import {
-  Check,
-  Copy,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Plus,
-  QrCode,
-  Shield,
-  Trash2,
-  Tv,
-} from 'lucide-react';
+  Field,
+  FilledButton,
+  MessageLine,
+  OfflineMessage,
+  OnOff,
+  SkeletonRows,
+  WordAction,
+} from '@clinic-os/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   createTvDevice,
@@ -29,6 +26,11 @@ export default function TvBoardPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
 
   const [label, setLabel] = useState('Main Waiting TV');
   const [cabinLabel, setCabinLabel] = useState('Cabin 1');
@@ -36,7 +38,19 @@ export default function TvBoardPage() {
   const [showQrFooter, setShowQrFooter] = useState(true);
 
   useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
     let active = true;
+    setLoading(true);
+    setLoadFailed(false);
     void (async () => {
       try {
         const [list, summary] = await Promise.all([fetchTvDevices(), fetchClinicDisplaySummary()]);
@@ -44,7 +58,7 @@ export default function TvBoardPage() {
         setDevices(list);
         setClinicMeta(summary);
       } catch {
-        // Keep calm empty state when API is unavailable during SSR
+        if (active) setLoadFailed(true);
       } finally {
         if (active) setLoading(false);
       }
@@ -52,7 +66,7 @@ export default function TvBoardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   async function onPairSubmit(e: FormEvent) {
     e.preventDefault();
@@ -126,236 +140,116 @@ export default function TvBoardPage() {
   }
 
   return (
-    <section
-      data-dock-page="tv-board"
-      className="min-h-full bg-light-background text-light-on-background p-gutter-xl flex flex-col gap-gutter-xl"
-    >
-      <header className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-lg">
-        <div className="flex items-center gap-gutter-md">
-          <div className="w-10 h-10 rounded-lg bg-light-primary-container text-light-on-primary-container flex items-center justify-center">
-            <Tv className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="font-headline text-headline-md text-light-on-surface">
-              Waiting Room TV
-            </h1>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Pair a waiting-room screen to stream live OPD tokens without exposing phone numbers or
-              clinical notes.
-            </p>
-          </div>
+    <section data-dock-page="tv-board" className="font-soma text-soma-md text-soma-ink">
+      <OfflineMessage offline={offline} />
+      <div className="flex flex-col gap-6 p-6">
+        <div>
+          <h1 className="font-soma-head text-[28px] font-bold leading-tight">Waiting Room TV</h1>
+          <p className="text-soma-muted">
+            Show token numbers on a waiting-room screen. Phone numbers and clinical notes are never
+            shown.
+          </p>
         </div>
-        <span className="inline-flex items-center gap-gutter-xs rounded-full bg-light-surface-container px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface-variant">
-          <Shield className="w-3.5 h-3.5 text-light-primary" aria-hidden="true" />
-          Privacy-first display
-        </span>
-      </header>
+        {error && <MessageLine tone="danger" lead={error} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
-        <form
-          onSubmit={onPairSubmit}
-          className="lg:col-span-4 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md h-fit"
-        >
-          <h2 className="font-title text-title-md text-light-on-surface">Pair New TV Screen</h2>
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Screen Label
-            </span>
-            <input
-              type="text"
+        <div className="flex flex-wrap items-start gap-8">
+          <form
+            onSubmit={onPairSubmit}
+            className="flex min-w-0 flex-[1_1_280px] flex-col gap-3 bg-soma-wash p-5 md:max-w-sm"
+          >
+            <h2 className="text-soma-h2 font-semibold">Pair New TV Screen</h2>
+            <Field
+              label="Screen name"
               required
               maxLength={80}
               value={label}
               onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g. Ground Floor Waiting TV"
-              className="rounded-lg border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
             />
-          </label>
-
-          <label className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              Cabin Label
-            </span>
-            <input
-              type="text"
+            <Field
+              label="Cabin name"
               maxLength={60}
               value={cabinLabel}
               onChange={(e) => setCabinLabel(e.target.value)}
-              placeholder="Cabin 1"
-              className="rounded-lg border border-light-outline-variant bg-light-surface px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface focus:outline-none focus:border-light-primary"
             />
-          </label>
-
-          <label className="flex items-start gap-gutter-sm rounded-lg border border-light-outline-variant p-gutter-md cursor-pointer">
-            <input
-              type="checkbox"
+            <OnOff
+              label="Show patient first name"
               checked={showPatientName}
-              onChange={(e) => setShowPatientName(e.target.checked)}
-              className="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary"
+              onChange={setShowPatientName}
             />
-            <span className="flex flex-col">
-              <span className="font-label text-label-sm text-light-on-surface">
-                Show patient first name
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant">
-                Off by default — shows token number only unless enabled.
-              </span>
-            </span>
-          </label>
-
-          <label className="flex items-start gap-gutter-sm rounded-lg border border-light-outline-variant p-gutter-md cursor-pointer">
-            <input
-              type="checkbox"
+            <OnOff
+              label="Show QR check-in footer"
               checked={showQrFooter}
-              onChange={(e) => setShowQrFooter(e.target.checked)}
-              className="mt-0.5 rounded border-light-outline text-light-primary focus:ring-light-primary"
+              onChange={setShowQrFooter}
             />
-            <span className="flex flex-col">
-              <span className="font-label text-label-sm text-light-on-surface">
-                Show QR check-in footer
-              </span>
-              <span className="font-body text-body-sm text-light-on-surface-variant">
-                Guides walk-in patients to scan the desk QR check-in link.
-              </span>
-            </span>
-          </label>
+            <FilledButton type="submit" disabled={!label.trim()} busy={saving} busyLabel="Pairing">
+              Pair TV screen
+            </FilledButton>
+          </form>
 
-          {error ? (
-            <p className="rounded-lg bg-safety-red-bg text-on-safety-red-bg px-gutter-md py-gutter-sm font-body text-body-sm">
-              {error}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={saving || !label.trim()}
-            className="inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary hover:bg-clinical-teal-hover text-light-on-primary px-gutter-lg py-gutter-sm font-label text-label-lg transition-colors duration-state-change disabled:opacity-50"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            {saving ? 'Pairing…' : 'Pair TV Screen'}
-          </button>
-        </form>
-
-        <div className="lg:col-span-8 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md">
-          <div className="flex items-center justify-between">
-            <h2 className="font-title text-title-md text-light-on-surface">
-              Paired TV Screens ({devices.length})
-            </h2>
+          <div className="min-w-0 flex-[999_1_360px]">
+            <h2 className="text-soma-h2 font-semibold">Paired screens</h2>
             {loading ? (
-              <span className="font-body text-body-sm text-light-on-surface-variant">Loading…</span>
-            ) : null}
-          </div>
-
-          {devices.length === 0 && !loading ? (
-            <div className="rounded-lg border border-dashed border-light-outline-variant p-section text-center text-light-on-surface-variant font-body text-body-md">
-              No waiting-room TV screens paired yet. Pair a screen to generate its private TV URL.
-            </div>
-          ) : (
-            <ul className="divide-y divide-light-outline-variant">
-              {devices.map((device) => (
-                <li
-                  key={device.id}
-                  className="py-gutter-lg flex flex-col gap-gutter-md first:pt-0 last:pb-0"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-gutter-md">
-                    <div>
-                      <div className="flex items-center gap-gutter-sm">
-                        <h3 className="font-title text-title-md text-light-on-surface">
-                          {device.label}
-                        </h3>
-                        <span className="rounded bg-light-surface-container px-gutter-sm py-0.5 font-mono text-mono-sm text-light-on-surface-variant">
-                          {device.cabinLabel}
-                        </span>
-                      </div>
-                      <p className="mt-1 font-mono text-mono-sm text-light-on-surface-variant break-all">
-                        {device.publicPath}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-gutter-sm">
-                      <button
-                        type="button"
-                        onClick={() => void copyUrl(device)}
-                        className="inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
-                      >
-                        {copiedCode === device.deviceCode ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-safety-green" aria-hidden="true" />
-                            Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                            Copy URL
-                          </>
-                        )}
-                      </button>
-
+              <SkeletonRows rows={2} label="Loading paired screens" />
+            ) : loadFailed ? (
+              <div>
+                <MessageLine tone="danger" lead="Could not load the paired screens." />
+                <WordAction onClick={() => setAttempt((n) => n + 1)}>Try again</WordAction>
+              </div>
+            ) : devices.length === 0 ? (
+              <p className="py-3 text-soma-muted">
+                No screens yet. Pair one to get its private address.
+              </p>
+            ) : (
+              <ul>
+                {devices.map((device) => (
+                  <li key={device.id} className="border-b border-soma-row py-3">
+                    <h3 className="font-semibold">
+                      {device.label}{' '}
+                      <span className="font-normal text-soma-muted">{device.cabinLabel}</span>
+                    </h3>
+                    <p className="break-all text-soma-sm text-soma-muted">
+                      {device.publicPath}.{' '}
+                      {device.lastSeenAt ? 'Has been opened.' : 'Not opened yet.'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-x-6">
+                      <WordAction onClick={() => void copyUrl(device)}>
+                        {copiedCode === device.deviceCode ? 'Copied' : 'Copy address'}
+                      </WordAction>
                       <a
                         href={device.publicPath}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-light-primary hover:bg-light-primary-container transition-colors duration-state-change"
+                        className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen md:min-h-[40px]"
                       >
-                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                        Open TV View
+                        Open TV view
                       </a>
-
-                      <button
-                        type="button"
+                      <WordAction
                         disabled={busyId === device.id}
+                        aria-label={`Remove ${device.label}`}
                         onClick={() => void onRevoke(device.id)}
-                        className="inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-safety-red hover:bg-safety-red-bg transition-colors duration-state-change disabled:opacity-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        Revoke
-                      </button>
+                        Remove
+                      </WordAction>
                     </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-gutter-md">
-                    <button
-                      type="button"
-                      disabled={busyId === device.id}
-                      onClick={() =>
-                        void onToggle(device, { showPatientName: !device.showPatientName })
-                      }
-                      aria-pressed={device.showPatientName}
-                      className="inline-flex items-center gap-gutter-xs rounded-full border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
-                    >
-                      {device.showPatientName ? (
-                        <Eye className="w-3.5 h-3.5 text-light-primary" aria-hidden="true" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5 text-light-outline" aria-hidden="true" />
-                      )}
-                      {device.showPatientName ? 'First Name: Visible' : 'First Name: Hidden'}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={busyId === device.id}
-                      onClick={() => void onToggle(device, { showQrFooter: !device.showQrFooter })}
-                      aria-pressed={device.showQrFooter}
-                      className="inline-flex items-center gap-gutter-xs rounded-full border border-light-outline-variant px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change"
-                    >
-                      <QrCode
-                        className={`w-3.5 h-3.5 ${device.showQrFooter ? 'text-light-primary' : 'text-light-outline'}`}
-                        aria-hidden="true"
+                    <div className="flex max-w-sm flex-col">
+                      <OnOff
+                        label="First name on screen"
+                        checked={device.showPatientName}
+                        disabled={busyId === device.id}
+                        onChange={(next) => void onToggle(device, { showPatientName: next })}
                       />
-                      {device.showQrFooter ? 'QR Footer: On' : 'QR Footer: Off'}
-                    </button>
-
-                    <span className="font-mono text-mono-sm text-light-on-surface-variant ml-auto">
-                      {device.lastSeenAt
-                        ? 'Live heartbeat recorded'
-                        : 'Awaiting first display open'}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+                      <OnOff
+                        label="QR footer"
+                        checked={device.showQrFooter}
+                        disabled={busyId === device.id}
+                        onChange={(next) => void onToggle(device, { showQrFooter: next })}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </div>
     </section>

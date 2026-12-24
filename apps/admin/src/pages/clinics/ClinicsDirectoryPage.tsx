@@ -7,6 +7,7 @@ import {
   type AdminClinicListItem,
   type AdminPlan,
 } from '../../lib/admin-api';
+import { useAdminLevel } from '../../lib/admin-level';
 import { OnboardDrawer } from './OnboardDrawer';
 
 export interface ClinicsDirectoryPageProps {
@@ -37,6 +38,7 @@ export function ClinicsDirectoryPage({
   initialOnboardOpen = false,
   onNavigate,
 }: ClinicsDirectoryPageProps) {
+  const canChange = useAdminLevel() === 'super_admin';
   const [clinics, setClinics] = useState<AdminClinicListItem[]>(initialClinics ?? []);
   const [loading, setLoading] = useState(!initialClinics);
   const [error, setError] = useState<string | null>(null);
@@ -86,17 +88,19 @@ export function ClinicsDirectoryPage({
             Clinics Directory
           </h1>
           <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-            {clinics.length} clinics · {formatInrPaise(totalMrrPaise)} MRR
+            {clinics.length} clinics{canChange && ` · ${formatInrPaise(totalMrrPaise)} MRR`}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm inline-flex items-center gap-gutter-xs transition-colors duration-state-change"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          <span>Onboard Clinic</span>
-        </button>
+        {canChange && (
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(true)}
+            className="min-h-[40px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm inline-flex items-center gap-gutter-xs transition-colors duration-state-change"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Onboard Clinic</span>
+          </button>
+        )}
       </header>
 
       {error && (

@@ -9,6 +9,7 @@ import {
   updateClinicSubscription,
   type AdminClinicDetail,
 } from '../../lib/admin-api';
+import { useAdminLevel } from '../../lib/admin-level';
 import { BillingTab, type SubscriptionStatus } from './BillingTab';
 import { SafetyTab } from './SafetyTab';
 import { SwitchboardTab } from './SwitchboardTab';
@@ -23,6 +24,7 @@ export interface ClinicDetailPageProps {
 type DetailTab = 'switchboard' | 'billing' | 'team' | 'safety';
 
 export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: ClinicDetailPageProps) {
+  const canChange = useAdminLevel() === 'super_admin';
   const [detail, setDetail] = useState<AdminClinicDetail | null>(initialDetail ?? null);
   const [loading, setLoading] = useState(!initialDetail);
   const [tab, setTab] = useState<DetailTab>('switchboard');
@@ -218,27 +220,34 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
         ))}
       </div>
 
-      {tab === 'switchboard' && (
-        <SwitchboardTab
-          detail={detail}
-          busyDock={busyDock}
-          busyScribe={busyScribe}
-          toggleDock={toggleDock}
-          toggleScribeLive={toggleScribeLive}
-        />
+      {!canChange && (
+        <p className="font-body text-body-sm text-light-on-surface-variant">
+          You can look at this clinic. Only a Super Admin can change it.
+        </p>
       )}
-      {tab === 'billing' && (
-        <BillingTab
-          detail={detail}
-          planId={planId}
-          setPlanId={setPlanId}
-          subStatus={subStatus}
-          setSubStatus={setSubStatus}
-          saveSubscription={saveSubscription}
-        />
-      )}
-      {tab === 'team' && <TeamTab detail={detail} />}
-      {tab === 'safety' && <SafetyTab detail={detail} />}
+      <fieldset disabled={!canChange} className="contents">
+        {tab === 'switchboard' && (
+          <SwitchboardTab
+            detail={detail}
+            busyDock={busyDock}
+            busyScribe={busyScribe}
+            toggleDock={toggleDock}
+            toggleScribeLive={toggleScribeLive}
+          />
+        )}
+        {tab === 'billing' && (
+          <BillingTab
+            detail={detail}
+            planId={planId}
+            setPlanId={setPlanId}
+            subStatus={subStatus}
+            setSubStatus={setSubStatus}
+            saveSubscription={saveSubscription}
+          />
+        )}
+        {tab === 'team' && <TeamTab detail={detail} />}
+        {tab === 'safety' && <SafetyTab detail={detail} />}
+      </fieldset>
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import { describeChange } from './pages/history/describe-change';
+import { sectionsFor } from './sections';
 import type {
   AdminAiOpsResponse,
   AdminCatalogResponse,
@@ -403,5 +405,138 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('System Health &amp; Audit');
     expect(html).toContain('Data Mode &amp; India Residency Gate');
     expect(html).not.toContain('material-symbols-outlined');
+  });
+});
+
+describe('T-070: admin levels, Team, History and Safety', () => {
+  it('shows each level only its own menu', () => {
+    const keys = (level: 'super_admin' | 'editor' | 'support') =>
+      sectionsFor(level).map((s) => s.key);
+    expect(keys('super_admin')).toEqual([
+      'overview',
+      'clinics',
+      'requests',
+      'catalog',
+      'system',
+      'team',
+      'history',
+      'safety',
+    ]);
+    expect(keys('support')).toEqual(['clinics', 'requests', 'safety']);
+    expect(keys('editor')).toEqual([]);
+  });
+
+  it('opens nothing by address that the level may not see', () => {
+    const support = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/system"
+        initialClinics={CLINICS}
+      />,
+    );
+    expect(support).toContain('Clinics Directory');
+    expect(support).not.toContain('Onboard Clinic');
+    expect(support).not.toContain('Integrations');
+    const editor = renderToString(
+      <App initialAuthState="authenticated" initialLevel="editor" initialPath="/clinics" />,
+    );
+    expect(editor).toContain('Nothing to edit yet');
+    expect(editor).not.toContain('Clinics Directory');
+  });
+
+  it('lets Support look at a clinic and decline a request, and nothing more', () => {
+    const detail = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/clinics/clinic-1"
+        initialClinicDetail={DETAIL}
+      />,
+    );
+    expect(detail).toContain('<fieldset disabled=""');
+    const inbox = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/requests"
+        initialRequests={REQUESTS}
+      />,
+    );
+    expect(inbox).toContain('Decline');
+    expect(inbox).not.toContain('Approve Included');
+    expect(inbox).not.toContain('Grant 14-Day Trial');
+  });
+
+  it('Team lists people, what they can do and open invitations', () => {
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/team"
+        initialPeople={{
+          ok: true,
+          people: [
+            {
+              user_id: 'u1',
+              name: 'Test Founder',
+              email: 'founder@example.test',
+              level: 'super_admin',
+              two_factor_enabled: true,
+              is_you: true,
+            },
+          ],
+          invites: [
+            {
+              id: 'i1',
+              email: 'helper@example.test',
+              level: 'support',
+              expires_at: '2026-12-31T00:00:00Z',
+              expired: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Invite someone');
+    expect(html).toContain('Test Founder');
+    expect(html).toContain('Everything except the safety locks');
+    expect(html).toContain('helper@example.test');
+  });
+
+  it('Safety shows the state of each lock and has nothing to switch', () => {
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/safety"
+        initialSafety={{
+          ok: true,
+          locks: [
+            { key: 'a', title: 'History cannot be changed', state: 'on', detail: 'Test' },
+            { key: 'b', title: 'Recordings are deleted', state: 'problem', detail: 'Test' },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Needs fixing');
+    const main = html.slice(html.indexOf('<main'));
+    expect(main).not.toMatch(/<(button|input|select)/);
+  });
+
+  it('History says old and new values in plain words', () => {
+    expect(
+      describeChange(
+        { plan: 'Growth', status: 'active', ends_at: null },
+        { plan: 'Growth', status: 'past_due', ends_at: null },
+      ),
+    ).toEqual(['Status: active to past due']);
+    expect(describeChange(null, { monthly_price_paise: 149900, active: true })).toEqual([
+      'Price a month: ₹1,499',
+      'Active: on',
+    ]);
+    expect(describeChange({ level: 'editor' }, null)).toEqual(['Level: was Editor']);
+    expect(describeChange({ enabled: true }, { enabled: true })).toEqual([]);
+    expect(describeChange({ settings: {} }, { settings: {}, keys: { apiKey: 'changed' } })).toEqual(
+      ['Keys: ApiKey changed'],
+    );
   });
 });

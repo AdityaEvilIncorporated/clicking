@@ -1,9 +1,10 @@
 // Switch between synthetic and real data mode (T-028, D-031).
 import { withUser } from '@clinic-os/db/client';
-import { platformAuditEvents, providerConfigs, systemSettings } from '@clinic-os/db/schema';
+import { providerConfigs, systemSettings } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { writeAudit } from './audit';
 import {
   failIntegration,
   handleIntegrationError,
@@ -40,6 +41,12 @@ export function registerDataModeRoutes(r: IntegrationRouter, opts: IntegrationRo
           }
         }
 
+        const [before] = await tx
+          .select({ data_mode: systemSettings.data_mode })
+          .from(systemSettings)
+          .where(eq(systemSettings.id, 1))
+          .for('update');
+
         const [updated] = await tx
           .insert(systemSettings)
           .values({
@@ -67,14 +74,13 @@ export function registerDataModeRoutes(r: IntegrationRouter, opts: IntegrationRo
           })
           .returning();
 
-        await tx.insert(platformAuditEvents).values({
-          actor_user_id: userId,
+        await writeAudit(tx, {
+          actorId: userId,
           action: 'system.data_mode_changed',
           target: 'system:data_mode',
-          metadata: {
-            data_mode: input.data_mode,
-            confirmed: Boolean(input.confirm_pilot_and_consent),
-          },
+          before: { data_mode: before?.data_mode ?? 'synthetic' },
+          after: { data_mode: input.data_mode },
+          details: { confirmed: Boolean(input.confirm_pilot_and_consent) },
         });
 
         return { settings: updated };

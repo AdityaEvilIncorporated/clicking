@@ -7,6 +7,7 @@ export const systemSection: AdminSection = {
   label: 'System & AI',
   path: '/system',
   icon: SlidersHorizontal,
+  levels: ['super_admin'],
   render: ({ initial }) => (
     <SystemPage
       {...(initial.initialIntegrations ? { initialData: initial.initialIntegrations } : {})}
