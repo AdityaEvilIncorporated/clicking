@@ -15,10 +15,17 @@ export interface RxPaperProps {
   workspace: ConsultWorkspaceDto;
   rx: RxDraft;
   lang: PreviewLanguage;
+  /** True only while `rx` is exactly what was approved. Left out, the paper prints as a draft. */
+  approved?: boolean;
 }
 
+const DRAFT_MARK: Readonly<Record<PreviewLanguage, string>> = {
+  en: 'Draft, not approved',
+  hi: 'ड्राफ़्ट, स्वीकृत नहीं',
+};
+
 /** The prescription as the patient will get it. It is the only part of the page that prints. */
-export function RxPaper({ workspace, rx, lang }: RxPaperProps) {
+export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps) {
   const { clinic, patient, encounter } = workspace;
   const t = RX_LABELS[lang];
   const doctor = clinic.doctor_profile;
@@ -70,6 +77,14 @@ export function RxPaper({ workspace, rx, lang }: RxPaperProps) {
         )}
         {date}
       </header>
+      {!approved && (
+        <p
+          data-rx-draft-mark
+          className="hidden text-soma-title font-bold text-soma-red print:block"
+        >
+          {DRAFT_MARK[lang]}
+        </p>
+      )}
       <div>
         <p className="text-soma-lg font-bold">{nameWithAge(patient)}</p>
         {complaints && <Line label={t.complaintsPrefix}>{complaints}</Line>}

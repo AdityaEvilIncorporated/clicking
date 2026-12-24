@@ -21,6 +21,7 @@ import {
 } from '@clinic-os/db/schema';
 import {
   adminsPerDay,
+  needsOverrideReason,
   runSafetyChecks,
   type SafetyAlert,
   type SafetyMed,
@@ -84,7 +85,7 @@ const SafetyCheckBodySchema = z.strictObject({
 const ApproveBodySchema = z.strictObject({
   rx: RxDraftSchema,
   ai_draft: ScribeDraftSchema.nullable().optional(),
-  /** Map of deterministic alert key -> doctor override reason (required for every block alert). */
+  /** Map of deterministic alert key -> doctor override reason (required where needsOverrideReason). */
   overrides: z.record(z.string().min(1).max(512), z.string().trim().min(3).max(240)).default({}),
   /** Indexes of RED ungrounded rows the doctor explicitly confirmed keeping. */
   confirmed_ungrounded_indexes: z.array(z.number().int().min(0)).max(50).default([]),
@@ -1141,8 +1142,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           },
           ctx.userId,
         );
-        const blockAlerts = safety.alerts.filter((a) => a.severity === 'block');
-        const missingOverrides = blockAlerts
+        const toAnswer = safety.alerts.filter(needsOverrideReason);
+        const missingOverrides = toAnswer
           .map((a) => safetyAlertKey(a))
           .filter((k) => !body.overrides[k] || body.overrides[k].trim().length < 3);
 
@@ -1159,7 +1160,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         if (!resolved.ok) return { kind: 'no_approver' as const, refusal: resolved };
 
         const editDiff = computeRxEditDiff(baselineAiRx, signedRx);
-        const safetyOverrides = blockAlerts.map<RxSafetyOverride>((a) => ({
+        const safetyOverrides = toAnswer.map<RxSafetyOverride>((a) => ({
           code: a.code,
           indexes: a.indexes,
           subject: a.allergen ?? a.salt ?? null,
@@ -1285,7 +1286,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           c,
           409,
           'SAFETY_OVERRIDE_REQUIRED',
-          'Provide a doctor override reason for every blocking safety alert before approval',
+          'Type a reason for every allergy, daily dose and duplicate medicine warning before approval',
           {
             safety_alerts: outcome.alerts,
             missing_override_keys: outcome.missing_override_keys,
