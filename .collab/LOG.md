@@ -144,3 +144,4 @@
 2026-12-24 05:40 IST | CC | T-088 | approver and override reasons saved with each prescription, PIN tries counted first; reviewed and merged by HQ
 2026-12-24 05:50 IST | CC | T-097, T-099 | split and part payments with day close, patient search over the whole clinic (patient 0018); reviewed and merged by HQ
 2026-12-24 05:50 IST | HQ | T-115 | new money task; at most four threads, shorter reading list for workers (owner asked to use less)
+2026-12-24 06:05 IST | CC | T-104, T-107, T-109 | sign-in, overview and TV setup, desk QR that scans, appointments, templates and reminders in the new look; reviewed and merged by HQ
