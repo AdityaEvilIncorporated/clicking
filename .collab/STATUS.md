@@ -106,7 +106,8 @@ updated: 2026-12-24 01:15 IST by HQ (T-065, T-080, T-081, T-082, T-083 merged; m
 
 ## Known broken right now
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
-- Production was never deployed. The web preview's `/api` calls do not reach the API (T-063).
+- Production was never deployed, and its sites have no `/api` proxy yet. The preview has one and can use the Mumbai server (T-063), proven on a local copy only: the real server is not set up.
+- One busy clinic goes over Cloudflare's free query limit (T-117, `docs/HOSTING.md`).
 - The scheduled database backup and keep-alive workflows fail (T-064).
 - The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
 - The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).

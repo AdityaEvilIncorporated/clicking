@@ -371,3 +371,8 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-080 An admin could not record a change to their own rights (T-070)
 → Write the history row before the change, in the same transaction. Afterwards the row rules no longer allow it (`apps/api/src/admin/people.ts`).
+
+### L-081 Traps in the Mumbai server setup (T-063)
+→ A migration through a tunnel looks like `localhost`, so `packages/db` accepts its public development key silently. `migrate.sh` refuses to run without the real key.
+→ A password changed in two places needs a "half done" marker, or a failed run leaves them different and the next run sees nothing wrong.
+→ Workers VPC needs the tunnel on QUIC. Over HTTP/2 the tunnel looks healthy but the private route fails.

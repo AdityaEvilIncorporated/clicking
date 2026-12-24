@@ -3,9 +3,10 @@
 Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and model for each task: `PLAN.md`.
 
 ## In progress
-- T-063: Mumbai server
+- T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
+- T-117: Fewer database queries per call (before the first clinic)
 - T-115: Cash paid out, payment at check-in, full collections
 - T-102: New look, patients and lab
 - T-106: New look, public and patient pages
