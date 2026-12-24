@@ -74,6 +74,8 @@ export interface ReceptionStateDto {
   in_cabin: QueueItemDto[];
   waiting: QueueItemDto[];
   print_tray: PrintTrayItemDto[];
+  /** QR check-ins nobody has confirmed. null or missing: the clinic has no QR check-in. */
+  qr_checkins_waiting?: number | null;
   stats: {
     total_waiting: number;
     in_cabin_count: number;

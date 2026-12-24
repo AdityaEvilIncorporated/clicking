@@ -17,14 +17,20 @@ export async function fetchReceptionState(): Promise<ReceptionStateDto> {
 }
 
 export async function searchPatients(query: string): Promise<PatientMatchDto[]> {
-  const res = await fetch(`${BASE}/patients/search?q=${encodeURIComponent(query)}`, {
+  // The typed name or phone travels in the body: addresses end up in logs and history.
+  const res = await fetch(`${BASE}/patients/search`, {
+    method: 'POST',
     credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ q: query }),
   });
   const data = await readJson<{ patients: PatientMatchDto[] }>(res);
   return data.patients;
 }
 
 export interface CheckInRequest {
+  /** One per filled form, kept when it is sent again: one visit and one payment. */
+  request_id: string;
   patient_id?: string;
   new_patient?: {
     phone: string;
@@ -46,11 +52,18 @@ export interface CheckInRequest {
   };
 }
 
-export async function checkInPatient(payload: CheckInRequest): Promise<{
+export interface CheckInReply {
   encounter_id: string;
   patient_id: string;
   token_number: number;
-}> {
+  /** What is really saved, which is not always what was chosen on the form. */
+  fee_status?: FeeStatus | null;
+  /** false: the money dock refused the payment. The check-in stays. */
+  payment_saved?: boolean | null;
+  payment_error?: string | null;
+}
+
+export async function checkInPatient(payload: CheckInRequest): Promise<CheckInReply> {
   const res = await fetch(`${BASE}/check-in`, {
     method: 'POST',
     credentials: 'include',
@@ -96,23 +109,6 @@ export async function cancelEncounter(encounterId: string): Promise<void> {
   await readJson(res);
 }
 
-export async function updateEncounterFee(
-  encounterId: string,
-  feeStatus: FeeStatus,
-  feeAmountPaise?: number,
-): Promise<void> {
-  const res = await fetch(`${BASE}/queue/${encodeURIComponent(encounterId)}/fee`, {
-    method: 'PATCH',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      fee_status: feeStatus,
-      ...(feeAmountPaise !== undefined ? { fee_amount_paise: feeAmountPaise } : {}),
-    }),
-  });
-  await readJson(res);
-}
-
 export async function markPrescriptionPrinted(prescriptionId: string): Promise<void> {
   const res = await fetch(`${BASE}/print-tray/${encodeURIComponent(prescriptionId)}/printed`, {
     method: 'POST',
@@ -135,11 +131,11 @@ export function subscribeQueueStream(onUpdate: () => void): () => void {
   if (typeof EventSource === 'undefined') return () => undefined;
   const source = new EventSource(`${BASE}/stream`, { withCredentials: true });
   const handle = () => onUpdate();
-  source.addEventListener('queue.updated', handle);
-  source.addEventListener('print_tray.updated', handle);
+  // rx.approved: the doctor signed a prescription, so the print list has a new row.
+  const events = ['queue.updated', 'print_tray.updated', 'rx.approved', 'realtime.resync'];
+  for (const name of events) source.addEventListener(name, handle);
   return () => {
-    source.removeEventListener('queue.updated', handle);
-    source.removeEventListener('print_tray.updated', handle);
+    for (const name of events) source.removeEventListener(name, handle);
     source.close();
   };
 }

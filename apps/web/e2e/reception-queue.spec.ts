@@ -110,8 +110,8 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
         return;
       }
 
-      if (path === '/patients/search' && method === 'GET') {
-        const q = url.searchParams.get('q') ?? '';
+      if (path === '/patients/search' && method === 'POST') {
+        const { q } = route.request().postDataJSON() as { q: string };
         const matches = q.includes('98201') ? [patientA, patientB] : [];
         await route.fulfill({
           status: 200,
@@ -206,30 +206,146 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
 
     // Keyboard shortcut N focuses search input; phone lookup reveals family chips.
     await page.keyboard.press('n');
-    await page.getByLabel('Phone or Name').fill('9820144120');
-    await expect(page.getByRole('button', { name: 'Test 62M' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Test 58F' })).toBeVisible();
+    await page.getByLabel('Phone or name').fill('9820144120');
+    await expect(page.getByRole('radio', { name: 'Test, 62M' })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Test, 58F' })).toBeVisible();
 
     // Pick returning family member + toggle Cash + Issue Token.
-    await page.getByRole('button', { name: 'Test 58F' }).click();
-    await page.getByRole('button', { name: 'Cash' }).click();
-    await page.getByRole('button', { name: /Issue Token/ }).click();
+    await page.getByRole('radio', { name: 'Test, 58F' }).click();
+    // Consent starts empty, even for a patient who agreed before.
+    await expect(page.getByRole('checkbox', { name: /Voice scribe consent/ })).not.toBeChecked();
+    await page.getByRole('radio', { name: 'Cash' }).click();
+    await page.getByLabel('Cash received, ₹').fill('1000');
+    await expect(page.getByText('Give back ₹500', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-14 given.')).toBeVisible();
 
-    await expect(page.getByTestId('waiting-queue-list')).toContainText(
-      'Test Sunita Kulkarni · 58F',
-    );
+    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Sunita Kulkarni, 58F');
     await expect(page.getByTestId('waiting-queue-list')).toContainText('A-14');
 
     // Call Next moves patient into In Cabin highlight card.
-    await page.getByRole('button', { name: 'Call Next' }).click();
-    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Sunita Kulkarni · 58F');
-    await expect(page.getByTestId('in-cabin-card')).toContainText('In Cabin');
+    await page.getByRole('button', { name: 'Call next' }).click();
+    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Sunita Kulkarni, 58F');
+    await expect(page.getByTestId('in-cabin-card')).toContainText('With Dr. Sharma now');
 
     // Ready to Print tray Print action clears printed item.
-    await expect(page.getByText('Test Meena Devi · 63F')).toBeVisible();
+    await page.getByRole('tab', { name: '1 to print' }).click();
+    await expect(page.getByText('Test Meena Devi, 63F')).toBeVisible();
     await page.getByRole('button', { name: 'Print', exact: true }).click();
-    await expect(page.getByText('Test Meena Devi · 63F')).toHaveCount(0);
+    await expect(page.getByText('Test Meena Devi, 63F')).toHaveCount(0);
 
     expect(externalFonts).toEqual([]);
+  });
+});
+
+test.describe('Front desk under load and refusals', () => {
+  const waitingRow = (n: number, feeStatus: string) => ({
+    encounter_id: `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    patient_id: `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`,
+    doctor_id: null,
+    token_number: n,
+    status: 'waiting',
+    queue_position: n,
+    vitals: {},
+    created_at: new Date().toISOString(),
+    patient_name: `Test Patient ${n}`,
+    patient_age_years: 30,
+    patient_sex: 'female',
+    patient_phone: '+919000000000',
+    allergies: [],
+    fee_status: feeStatus,
+    fee_amount_paise: 50000,
+    consent_ambient: true,
+    consent_whatsapp: false,
+    consent_language: 'en',
+  });
+  const stateWith = (waiting: unknown[]) => ({
+    ok: true,
+    settings: {
+      default_fee_inr: 500,
+      token_prefix: 'A',
+      consent_notice_version: '2026-12-v1',
+      require_ambient_consent: true,
+    },
+    doctors: [],
+    in_cabin: [],
+    waiting,
+    print_tray: [],
+    stats: { total_waiting: waiting.length, in_cabin_count: 0, avg_wait_minutes: 0 },
+  });
+
+  test('a refused payment is said in words and the visit stays due', async ({ page }) => {
+    const waiting: unknown[] = [];
+    const requestIds: string[] = [];
+    await page.route('**/api/d/reception-queue/**', async (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
+      if (path === '/state') return route.fulfill({ json: stateWith(waiting) });
+      if (path === '/patients/search') return route.fulfill({ json: { patients: [] } });
+      if (path === '/check-in') {
+        requestIds.push((route.request().postDataJSON() as { request_id: string }).request_id);
+        if (requestIds.length === 1) return route.fulfill({ status: 500, json: {} });
+        waiting.push(waitingRow(16, 'due'));
+        return route.fulfill({
+          status: 201,
+          json: {
+            ok: true,
+            encounter_id: 'e',
+            patient_id: 'p',
+            token_number: 16,
+            fee_status: 'due',
+            payment_saved: false,
+            payment_error: 'day_closed',
+          },
+        });
+      }
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+    });
+    await page.goto('/reception-queue?docks=reception-queue');
+    await page.getByLabel('Phone or name').fill('9000000001');
+    await page.getByLabel('Name', { exact: true }).fill('Test Walkin');
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Request failed' })).toBeVisible();
+    await page.getByRole('button', { name: 'Give token' }).click();
+
+    await expect(page.getByText('the day is closed. The fee is still due.')).toBeVisible();
+    await expect(page.getByTestId('waiting-queue-list')).toContainText('₹500 due');
+    // Sent again from the same form: the same request id.
+    expect(requestIds).toHaveLength(2);
+    expect(requestIds[0]).toBe(requestIds[1]);
+  });
+
+  test('with 300 waiting and a slow processor, Call next never freezes over 100 ms', async ({
+    page,
+  }) => {
+    const waiting = Array.from({ length: 300 }, (_, i) => waitingRow(i + 1, 'cash'));
+    await page.route('**/api/d/reception-queue/**', async (route) => {
+      const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
+      if (path === '/state') return route.fulfill({ json: stateWith(waiting) });
+      if (path.endsWith('/call-next')) {
+        waiting.shift();
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+    });
+    await page.goto('/reception-queue?docks=reception-queue');
+    const callNext = page.getByRole('button', { name: 'Call next' });
+    await expect(callNext).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Waiting patients' }).locator('li')).toHaveCount(
+      20,
+    );
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.evaluate(() => {
+      const w = window as unknown as { longest: number };
+      w.longest = 0;
+      new PerformanceObserver((list) => {
+        for (const e of list.getEntries()) w.longest = Math.max(w.longest, e.duration);
+      }).observe({ type: 'longtask' });
+    });
+    await callNext.click();
+    await expect(page.getByRole('list', { name: 'Waiting patients' })).not.toContainText('A-01');
+    await page.waitForTimeout(500);
+    const longest = await page.evaluate(() => (window as unknown as { longest: number }).longest);
+    expect(longest).toBeLessThanOrEqual(100);
   });
 });

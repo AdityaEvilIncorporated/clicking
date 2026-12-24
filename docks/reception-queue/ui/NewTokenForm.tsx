@@ -1,0 +1,427 @@
+import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
+import type { CheckInReply, CheckInRequest } from './api-client';
+import { MAX_FEE_INR, cashCheck, parseRupees, rupees } from './payment';
+import {
+  CONSENT_NOTICES,
+  formatAgeSex,
+  parseAgeSex,
+  parseVitalsDraft,
+  type DoctorOptionDto,
+  type FeeStatus,
+  type PatientMatchDto,
+} from './types';
+
+export interface ChosenPayment {
+  method: FeeStatus;
+  fee: number;
+  /** Change to give back for cash. */
+  back: number;
+}
+
+export interface NewTokenFormProps {
+  searchInputRef: RefObject<HTMLInputElement | null>;
+  doctors: DoctorOptionDto[];
+  defaultFeeInr: number;
+  noticeVersion: string;
+  searchQuery: string;
+  familyMatches: PatientMatchDto[];
+  selectedPatient: PatientMatchDto | null;
+  busy: boolean;
+  offline: boolean;
+  onSearchChange: (q: string) => void;
+  onSelectFamilyMember: (patient: PatientMatchDto) => void;
+  onAddNewMember: () => void;
+  onSubmitCheckIn: (payload: CheckInRequest, chosen: ChosenPayment) => Promise<CheckInReply>;
+}
+
+const SOMEONE_NEW = 'new';
+const NO_VITALS = { bp: '', temp: '', pulse: '', weight: '' };
+
+export function NewTokenForm({
+  searchInputRef,
+  doctors,
+  defaultFeeInr,
+  noticeVersion,
+  searchQuery,
+  familyMatches,
+  selectedPatient,
+  busy,
+  offline,
+  onSearchChange,
+  onSelectFamilyMember,
+  onAddNewMember,
+  onSubmitCheckIn,
+}: NewTokenFormProps) {
+  const [fullName, setFullName] = useState('');
+  const [ageSexRaw, setAgeSexRaw] = useState('');
+  const [allergyText, setAllergyText] = useState('');
+  const [showVitals, setShowVitals] = useState(false);
+  const [vitalsDraft, setVitalsDraft] = useState(NO_VITALS);
+  const [doctorId, setDoctorId] = useState('');
+  const [method, setMethod] = useState<FeeStatus>('cash');
+  const [feeText, setFeeText] = useState<string | null>(null);
+  const [received, setReceived] = useState('');
+  const [someoneNew, setSomeoneNew] = useState(false);
+  const [language, setLanguage] = useState<'en' | 'hi'>('en');
+  // Consent always starts empty, also for a patient who agreed before.
+  const [ambient, setAmbient] = useState(false);
+  const [whatsapp, setWhatsapp] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const request = useRef<{ who: string; id: string } | null>(null);
+
+  const clearConsent = () => {
+    setAmbient(false);
+    setWhatsapp(false);
+  };
+
+  const selectMember = (patient: PatientMatchDto) => {
+    setSomeoneNew(false);
+    setFullName(patient.full_name);
+    setAgeSexRaw(formatAgeSex(patient.age_years, patient.sex));
+    setAllergyText(patient.allergies.map((a) => a.substance).join(', '));
+    clearConsent();
+    if (patient.consent_language) setLanguage(patient.consent_language);
+    setFormError(null);
+    onSelectFamilyMember(patient);
+  };
+
+  const addMember = () => {
+    setSomeoneNew(true);
+    setFullName('');
+    setAgeSexRaw('');
+    setAllergyText('');
+    clearConsent();
+    setFormError(null);
+    onAddNewMember();
+  };
+
+  const notice = CONSENT_NOTICES[language];
+  const feeValue = feeText ?? String(defaultFeeInr);
+  const fee = parseRupees(feeValue);
+  const cash = method === 'cash' && fee !== null ? cashCheck(fee, received) : { back: 0, short: 0 };
+  const feeError =
+    fee === null || fee > MAX_FEE_INR ? `Enter an amount up to ${rupees(MAX_FEE_INR)}` : '';
+  const cashError =
+    cash === null
+      ? 'Enter the cash received in rupees'
+      : cash.short > 0
+        ? `${rupees(cash.short)} short. Take the full fee, or choose Pay later.`
+        : '';
+
+  const reset = () => {
+    setFullName('');
+    setAgeSexRaw('');
+    setAllergyText('');
+    setShowVitals(false);
+    setVitalsDraft(NO_VITALS);
+    setMethod('cash');
+    setFeeText(null);
+    setReceived('');
+    setSomeoneNew(false);
+    clearConsent();
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    if (!selectedPatient) {
+      if (!searchQuery.trim()) {
+        setFormError('Enter phone number');
+        searchInputRef.current?.focus();
+        return;
+      }
+      if (!fullName.trim()) {
+        setFormError('Enter patient name');
+        return;
+      }
+    }
+    if (fee === null || feeError || cash === null || cashError) return;
+
+    const allergies = allergyText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((substance) => ({ substance, reaction: null, severity: null }));
+    const vitals = parseVitalsDraft(vitalsDraft);
+    const parsedAgeSex = parseAgeSex(ageSexRaw);
+
+    const who = selectedPatient ? selectedPatient.id : `${searchQuery.trim()}|${fullName.trim()}`;
+    if (request.current?.who !== who) request.current = { who, id: crypto.randomUUID() };
+
+    const payload: CheckInRequest = {
+      request_id: request.current.id,
+      ...(selectedPatient
+        ? { patient_id: selectedPatient.id }
+        : {
+            new_patient: {
+              phone: searchQuery.trim(),
+              full_name: fullName.trim(),
+              age_years: parsedAgeSex.age_years,
+              sex: parsedAgeSex.sex,
+              allergies,
+            },
+          }),
+      ...(selectedPatient && allergyText.trim() ? { allergies } : {}),
+      ...(vitals ? { vitals } : {}),
+      doctor_id: doctorId || doctors[0]?.id || null,
+      fee_status: method,
+      fee_amount_paise: fee * 100,
+      consent: {
+        ambient_recording: ambient,
+        whatsapp_rx: whatsapp,
+        language,
+        notice_version: noticeVersion,
+      },
+    };
+
+    try {
+      await onSubmitCheckIn(payload, { method, fee, back: cash.back });
+      request.current = null;
+      reset();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Check-in failed');
+    }
+  };
+
+  const vital = (key: keyof typeof NO_VITALS, label: string) => (
+    <Field
+      label={label}
+      value={vitalsDraft[key]}
+      onChange={(e) => setVitalsDraft((v) => ({ ...v, [key]: e.target.value }))}
+      className="flex-1 basis-16"
+    />
+  );
+
+  return (
+    <form
+      aria-label="New token"
+      onSubmit={(e) => void handleSubmit(e)}
+      className="flex min-w-0 flex-col bg-soma-wash lg:w-[360px] lg:shrink-0"
+      noValidate
+    >
+      <div className="flex flex-col gap-1 px-5 py-3">
+        <h1 className="font-soma-head text-soma-title">New token</h1>
+        <Field
+          ref={searchInputRef}
+          label="Phone or name"
+          type="search"
+          autoComplete="off"
+          value={searchQuery}
+          onChange={(e) => {
+            setSomeoneNew(false);
+            onSearchChange(e.target.value);
+          }}
+        />
+
+        {familyMatches.length > 0 && (
+          <Choice
+            label="Who is here?"
+            options={[
+              ...familyMatches.map((m) => {
+                const age = formatAgeSex(m.age_years, m.sex);
+                const first = m.full_name.split(/\s+/)[0] ?? m.full_name;
+                return { value: m.id, label: age ? `${first}, ${age}` : first };
+              }),
+              { value: SOMEONE_NEW, label: 'Someone new' },
+            ]}
+            value={selectedPatient?.id ?? (someoneNew ? SOMEONE_NEW : null)}
+            onChange={(id) => {
+              if (id === SOMEONE_NEW) return addMember();
+              const match = familyMatches.find((m) => m.id === id);
+              if (match) selectMember(match);
+            }}
+          />
+        )}
+
+        <div className="flex gap-5">
+          <Field
+            label="Name"
+            value={selectedPatient ? selectedPatient.full_name : fullName}
+            readOnly={Boolean(selectedPatient)}
+            onChange={(e) => setFullName(e.target.value)}
+            className="flex-[2]"
+          />
+          <Field
+            label="Age, sex"
+            placeholder="62M"
+            value={
+              selectedPatient
+                ? formatAgeSex(selectedPatient.age_years, selectedPatient.sex)
+                : ageSexRaw
+            }
+            readOnly={Boolean(selectedPatient)}
+            onChange={(e) => setAgeSexRaw(e.target.value)}
+            className="flex-1"
+          />
+        </div>
+
+        <div className="flex gap-5">
+          <Field
+            label="Allergies"
+            placeholder="Comma separated"
+            value={allergyText}
+            onChange={(e) => setAllergyText(e.target.value)}
+            className="flex-1"
+          />
+          <SelectField
+            label="Doctor"
+            value={doctorId || (doctors[0]?.id ?? '')}
+            onChange={(e) => setDoctorId(e.target.value)}
+            className="flex-1"
+          >
+            {doctors.length === 0 ? (
+              <option value="">Duty Doctor</option>
+            ) : (
+              doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))
+            )}
+          </SelectField>
+        </div>
+
+        {showVitals ? (
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {vital('bp', 'BP')}
+            {vital('temp', 'Temp °F')}
+            {vital('pulse', 'Pulse')}
+            {vital('weight', 'Weight kg')}
+          </div>
+        ) : (
+          <WordAction className="self-start" onClick={() => setShowVitals(true)}>
+            Add vitals
+          </WordAction>
+        )}
+      </div>
+
+      <div className="flex flex-1 flex-col gap-1 bg-soma-band px-5 py-3">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-soma-h2">Payment</h2>
+          <Field
+            label="Fee, ₹"
+            inputMode="numeric"
+            value={feeValue}
+            onChange={(e) => setFeeText(e.target.value)}
+            {...(feeError ? { error: feeError } : {})}
+            className="flex w-36 flex-wrap items-center gap-x-3 [&>input]:w-20 [&>input]:text-right"
+          />
+        </div>
+        <Choice
+          label="How they pay"
+          options={[
+            { value: 'cash', label: 'Cash' },
+            { value: 'upi', label: 'UPI' },
+            { value: 'due', label: 'Pay later' },
+          ]}
+          value={method}
+          onChange={(v) => {
+            setMethod(v);
+            setReceived('');
+          }}
+        />
+        {method === 'cash' && (
+          <div className="flex items-end gap-4">
+            <Field
+              label="Cash received, ₹"
+              inputMode="numeric"
+              placeholder={fee === null ? '' : String(fee)}
+              value={received}
+              onChange={(e) => setReceived(e.target.value)}
+              className="flex-1"
+            />
+            {[500, 1000]
+              .filter((note) => fee !== null && note >= fee)
+              .map((note) => (
+                <WordAction key={note} onClick={() => setReceived(String(note))}>
+                  {rupees(note)}
+                </WordAction>
+              ))}
+          </div>
+        )}
+        <p
+          aria-live="polite"
+          className={cn(
+            'font-semibold empty:hidden',
+            cashError ? 'text-soma-red' : method === 'due' ? 'text-soma-amber' : 'text-soma-pen',
+          )}
+        >
+          {cashError ||
+            (method === 'due' && fee !== null
+              ? `${rupees(fee)} stays due`
+              : cash && cash.back > 0
+                ? `Give back ${rupees(cash.back)}`
+                : '')}
+        </p>
+
+        <Choice
+          label="Consent language"
+          options={[
+            { value: 'en', label: 'English' },
+            { value: 'hi', label: 'हिन्दी' },
+          ]}
+          value={language}
+          onChange={setLanguage}
+          className="flex items-center gap-4"
+        />
+        {(
+          [
+            [
+              ambient,
+              setAmbient,
+              notice.ambientLabel,
+              selectedPatient?.ambient_consent_granted,
+              'recording',
+            ],
+            [
+              whatsapp,
+              setWhatsapp,
+              notice.whatsappLabel,
+              selectedPatient?.whatsapp_consent_granted,
+              'WhatsApp',
+            ],
+          ] as const
+        ).map(([checked, set, label, before, what]) => (
+          <div key={what}>
+            <label className="flex min-h-[44px] items-center gap-2.5 md:min-h-[34px]">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={(e) => set(e.target.checked)}
+                className="size-[19px] shrink-0 accent-soma-pen"
+              />
+              <span lang={language}>{label}</span>
+            </label>
+            {before && !checked && (
+              <p className="pl-[29px] text-soma-sm text-soma-muted">
+                Agreed to {what} before. Ask again: left empty, it is saved as no.
+              </p>
+            )}
+          </div>
+        ))}
+        {!ambient && (
+          <p lang={language} className="text-soma-sm text-soma-muted">
+            {notice.retentionNote}
+          </p>
+        )}
+
+        {formError && (
+          <p role="alert" className="font-semibold text-soma-red">
+            {formError}
+          </p>
+        )}
+
+        <FilledButton
+          type="submit"
+          busy={busy}
+          busyLabel="Giving token"
+          disabled={offline}
+          className="mt-1 w-full"
+        >
+          Give token
+        </FilledButton>
+      </div>
+    </form>
+  );
+}

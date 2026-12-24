@@ -7,7 +7,7 @@ import { Skeleton } from './Skeleton';
 // that have it. Locked and Skeleton are tiny and load eagerly.
 export const ui = defineDockUi(manifest, {
   routes: { '/qr-checkin': () => import('./QrCheckinPage') },
-  slots: {},
+  slots: { 'reception.waiting': () => import('./ReceptionWaitingSlot') },
   Locked,
   Skeleton,
 });

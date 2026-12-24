@@ -245,8 +245,8 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
         return;
       }
 
-      if (path === '/patients/search' && method === 'GET') {
-        const q = url.searchParams.get('q') ?? '';
+      if (path === '/patients/search' && method === 'POST') {
+        const { q } = route.request().postDataJSON() as { q: string };
         await route.fulfill({
           status: 200,
           json: { patients: q.includes('98201') ? [PATIENT] : [] },
@@ -445,14 +445,15 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect(page.getByText('No patients waiting')).toBeVisible();
 
     await page.keyboard.press('n');
-    await page.getByLabel('Phone or Name').fill('9820194821');
-    await expect(page.getByRole('button', { name: 'Test 42M' })).toBeVisible();
-    await page.getByRole('button', { name: 'Test 42M' }).click();
-    await page.getByRole('button', { name: /Issue Token/ }).click();
+    await page.getByLabel('Phone or name').fill('9820194821');
+    await page.getByRole('radio', { name: 'Test, 42M' }).click();
+    await page.getByRole('checkbox', { name: /Voice scribe consent/ }).check();
+    await page.getByRole('checkbox', { name: /on WhatsApp/ }).check();
+    await page.getByRole('button', { name: 'Give token' }).click();
 
-    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Aarav Mehta · 42M');
-    await page.getByRole('button', { name: 'Call Next' }).click();
-    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Aarav Mehta · 42M');
+    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Aarav Mehta, 42M');
+    await page.getByRole('button', { name: 'Call next' }).click();
+    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Aarav Mehta, 42M');
 
     // ── 2. Consult A2 -> Record synthetic audio -> Finish -> Wipe <= 5 min -> Draft with null dose ──
     await page.goto(
