@@ -2,8 +2,8 @@ import { MessageLine, SkeletonRows, Table, WordAction, type TableColumn } from '
 import { useEffect, useState } from 'react';
 import {
   fetchOwnerDocksPlan,
-  formatInrFromPaise,
   formatIstDate,
+  formatPlanPrice,
   type OwnerDockCatalogItemDto,
   type OwnerDockRequestDto,
   type OwnerDocksPlanDto,
@@ -100,7 +100,7 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
 
   const canRequest = data.role === 'owner' || data.role === 'doctor';
   const plan = data.subscription?.plan ?? null;
-  const endsAt = data.subscription?.ends_at;
+  const renewsOn = plan?.renews_on ?? data.subscription?.ends_at;
 
   const ask = (next: RequestTarget) => {
     setOpened((n) => n + 1);
@@ -188,14 +188,14 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
       <div>
         {plan ? (
           <p className="text-soma-lg tabular-nums">
-            <strong className="font-semibold">
-              {`${plan.name}, ${formatInrFromPaise(plan.monthly_price_paise)} a month`}
-            </strong>
-            {endsAt ? `, renews ${formatIstDate(endsAt)}` : ''}
+            <strong className="font-semibold">{`${plan.name}, ${formatPlanPrice(plan)}`}</strong>
+            {renewsOn ? `, renews ${formatIstDate(renewsOn)}` : ''}
           </p>
         ) : (
           <p className="text-soma-lg">
-            No plan is set for your clinic yet. Contact us for pricing.
+            {data.role === 'owner'
+              ? 'No plan is set for your clinic yet. Contact us for pricing.'
+              : 'Only the clinic’s owner can see the plan and its price.'}
           </p>
         )}
         {data.meters.length > 0 ? (

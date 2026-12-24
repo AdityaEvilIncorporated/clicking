@@ -9,11 +9,15 @@ export interface OwnerClinicSummaryDto {
   state: string | null;
 }
 
+/** The clinic's own deal (T-094). Money is paise per billing period unless the name says month. */
 export interface OwnerPlanDto {
-  id: string;
-  key: string;
   name: string;
+  billing_period: 'monthly' | 'quarterly' | 'yearly';
+  /** What the clinic pays each billing period now: amount and add-ons, less a running discount. */
+  period_price_paise: number;
   monthly_price_paise: number;
+  gst: 'none' | 'included' | 'extra';
+  renews_on: string | null;
 }
 
 export interface OwnerSubscriptionDto {
@@ -21,6 +25,7 @@ export interface OwnerSubscriptionDto {
   status: 'trialing' | 'active' | 'past_due' | 'cancelled';
   starts_at: string;
   ends_at: string | null;
+  /** Only the clinic's owner gets it. null for other staff. */
   plan: OwnerPlanDto | null;
 }
 
@@ -115,6 +120,18 @@ function assertOk<T extends { ok?: boolean; error?: string }>(
 export function formatInrFromPaise(paise: number): string {
   const rupees = Math.round(paise / 100);
   return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(rupees)}`;
+}
+
+const PERIOD_WORDS = { monthly: 'a month', quarterly: 'a quarter', yearly: 'a year' } as const;
+
+/** The exact price, for example "₹1,999.50 a month" or "₹2,499 a month, GST extra". */
+export function formatPlanPrice(plan: OwnerPlanDto): string {
+  const paise = plan.period_price_paise;
+  const price = new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+  }).format(paise / 100);
+  const gst = plan.gst === 'none' ? '' : `, GST ${plan.gst}`;
+  return `₹${price} ${PERIOD_WORDS[plan.billing_period]}${gst}`;
 }
 
 export function formatIstDate(iso: string | null | undefined): string {

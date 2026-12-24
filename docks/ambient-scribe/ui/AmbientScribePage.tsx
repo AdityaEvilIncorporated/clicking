@@ -12,8 +12,7 @@ function devParam(name: string): string | null {
 }
 
 /**
- * Stand-alone host for the recorder until the consult workspace (T-022) mounts it in the
- * `consult.capture` slot. The encounter comes from `?encounter=<uuid>`.
+ * Stand-alone page for the recorder. Clinics use it inside the consultation (`consult.capture`). The encounter comes from `?encounter=<uuid>`.
  */
 export default function AmbientScribePage() {
   const fromUrl =
@@ -23,14 +22,15 @@ export default function AmbientScribePage() {
   const [encounterId] = useState(fromUrl && UUID.test(fromUrl) ? fromUrl : null);
   const trimSilence = devParam('scribe_vad') !== 'off';
   return (
-    <section data-dock-page="ambient-scribe" className="p-gutter-xl flex flex-col gap-gutter-md">
-      <h1 className="font-headline text-headline-lg text-light-on-surface">{manifest.name}</h1>
+    <section
+      data-dock-page="ambient-scribe"
+      className="flex flex-col gap-4 bg-white p-6 font-soma text-soma-ink"
+    >
+      <h1 className="font-soma-head text-soma-title">{manifest.name}</h1>
       {encounterId ? (
         <AmbientScribeRecorder encounterId={encounterId} trimSilence={trimSilence} />
       ) : (
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          Open a consultation to record it.
-        </p>
+        <p className="text-soma-md text-soma-muted">Open a consultation to record it.</p>
       )}
     </section>
   );

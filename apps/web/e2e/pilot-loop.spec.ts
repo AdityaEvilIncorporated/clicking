@@ -464,7 +464,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.getByRole('button', { name: 'Start Recording' }).click();
     await expect(page.locator('[data-scribe-phase="recording"]')).toBeVisible();
     await page.waitForTimeout(1_200);
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
 
     await expect(page.getByText(/Draft ready:.*The audio has been deleted\./)).toBeVisible();
     await expect(page.locator('[data-med-row="0"]')).toContainText('Dolo 650 Tab');
@@ -478,11 +478,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect(approveBtn).toBeDisabled();
     await expect(page.getByText('1 missing dose')).toBeVisible();
 
-    await page.locator('[data-missing-field="dose"]').click();
-    await page
-      .getByRole('listbox', { name: 'Dose options' })
-      .getByRole('button', { name: '1 tablet', exact: true })
-      .click();
+    await page.locator('[data-missing-field="dose"]').selectOption('1 tablet');
     await expect(approveBtn).toBeEnabled();
 
     await approveBtn.click();
@@ -660,7 +656,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     online = false;
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.waitForTimeout(1_000);
-    await page.getByRole('button', { name: 'Pause recording' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
 
     await expect.poll(async () => (await idbCounts(page)).chunks).toBe(1);
     expect(await storage.list('scribe-audio/')).toEqual([]);
@@ -676,7 +672,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect.poll(async () => (await idbCounts(page)).chunks, { timeout: 40_000 }).toBe(0);
     expect((await storage.list('scribe-audio/')).length).toBe(1);
 
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
     await expect(page.getByText(/Draft ready:/)).toBeVisible();
     await expect(page.locator('[data-med-row="0"]')).toBeVisible();
     expect(await storage.list('scribe-audio/')).toEqual([]);

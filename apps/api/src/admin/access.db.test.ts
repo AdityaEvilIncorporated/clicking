@@ -206,6 +206,7 @@ interface RouteCase {
 
 const SUPER = ['super_admin'] as const;
 const WITH_SUPPORT = ['super_admin', 'support'] as const;
+const WITH_EDITOR = ['super_admin', 'editor'] as const;
 const ALL = ['super_admin', 'editor', 'support'] as const;
 
 const openRequest = async () =>
@@ -226,6 +227,15 @@ const pendingInvite = async (email = `t070-${randomUUID()}@example.test`, level 
   await s.control`INSERT INTO admin_invites (id, email, level, invited_by)
     VALUES (${id}, ${email}, ${level}, ${boss.id})`;
   return { id, email };
+};
+
+/** A draft headline, and the revision that publishes it. */
+const contentDraft = async () => {
+  const revision = randomUUID();
+  await s.control`INSERT INTO content_drafts (key, lang, value, revision)
+    VALUES ('home.headline', 'en', '{"text": "Made-up headline"}'::jsonb, ${revision})
+    ON CONFLICT (key, lang) DO UPDATE SET revision = EXCLUDED.revision`;
+  return revision;
 };
 
 const ROUTES: Record<string, RouteCase> = {
@@ -258,8 +268,36 @@ const ROUTES: Record<string, RouteCase> = {
     levels: SUPER,
     change: async () => ({
       path: `/api/admin/clinics/${w.a.clinicId}/subscription`,
-      body: { plan_id: w.planId, status: 'past_due' },
+      body: { status: 'past_due' },
     }),
+  },
+  'GET /api/admin/clinics/:id/deals': { levels: SUPER },
+  'POST /api/admin/clinics/:id/deals': {
+    levels: SUPER,
+    change: async () => {
+      const [newest] = await s.control<{ v: number }[]>`
+        SELECT max(version)::int AS v FROM clinic_deals WHERE clinic_id = ${w.a.clinicId}`;
+      return {
+        path: `/api/admin/clinics/${w.a.clinicId}/deals`,
+        body: {
+          based_on_version: newest?.v ?? 0,
+          effective_on: null,
+          template_plan_id: null,
+          name: 'Test Deal',
+          billing_period: 'monthly',
+          amount_paise: 149900,
+          gst: 'extra',
+          setup_fee_paise: 0,
+          discount_paise: 0,
+          discount_ends_on: null,
+          features: { billing: { addon_price_paise: 49900, limits: {} } },
+          trial_ends_on: null,
+          starts_on: '2026-12-01',
+          renews_on: null,
+          notes: 'Test private note',
+        },
+      };
+    },
   },
   'PUT /api/admin/clinics/:id/docks/:dockId': {
     levels: SUPER,
@@ -372,12 +410,46 @@ const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/history': { levels: SUPER },
   'GET /api/admin/history/export': { levels: SUPER },
   'GET /api/admin/safety': { levels: WITH_SUPPORT },
+  'GET /api/admin/content': { levels: WITH_EDITOR },
+  'GET /api/admin/content/:key': { levels: WITH_EDITOR },
+  'PUT /api/admin/content/:key/draft': {
+    levels: WITH_EDITOR,
+    change: async () => {
+      await s.control`DELETE FROM content_drafts WHERE key = 'home.headline'`;
+      return {
+        path: '/api/admin/content/home.headline/draft',
+        body: { lang: 'en', revision: null, value: { text: 'Made-up headline' } },
+        by: editor,
+      };
+    },
+  },
+  'POST /api/admin/content/:key/publish': {
+    levels: SUPER,
+    change: async () => ({
+      path: '/api/admin/content/home.headline/publish',
+      body: { lang: 'en', revision: await contentDraft() },
+    }),
+  },
+  'POST /api/admin/content/:key/restore': {
+    levels: SUPER,
+    change: async () => {
+      for (let i = 0; i < 2; i += 1) {
+        const body = { lang: 'en', revision: await contentDraft() };
+        await boss.browser.call('POST', '/api/admin/content/home.headline/publish', body);
+      }
+      return {
+        path: '/api/admin/content/home.headline/restore',
+        body: { lang: 'en', version: 1 },
+      };
+    },
+  },
 };
 
 const methodOf = (route: string) => route.split(' ')[0] ?? '';
 const examplePath = (route: string) =>
   (route.split(' ')[1] ?? '')
     .replace(/clinics\/:id/, () => `clinics/${w.a.clinicId}`)
+    .replace(/content\/:key/, 'content/home.headline')
     .replace(':dockId', 'billing')
     .replace(':kind', 'whatsapp')
     .replace(/:\w+/g, () => randomUUID());
@@ -463,6 +535,13 @@ describe('levels', () => {
       [`UPDATE plans SET monthly_price_paise = 1 WHERE id = $1`, [w.planId]],
       [`UPDATE clinic_subscriptions SET status = 'active' WHERE clinic_id = $1`, [w.a.clinicId]],
       [`UPDATE clinic_dock_overrides SET enabled = true WHERE clinic_id = $1`, [w.a.clinicId]],
+      [`UPDATE clinic_deals SET amount_paise = 1 WHERE clinic_id = $1`, [w.a.clinicId]],
+      [
+        `INSERT INTO clinic_deals (clinic_id, version, name, billing_period, amount_paise, gst,
+                                   features, starts_on, created_by)
+         VALUES ($1, 99, 'x', 'monthly', 0, 'extra', '{}', '2026-12-01', app.current_user_id())`,
+        [w.a.clinicId],
+      ],
       [`UPDATE clinic_scribe_settings SET live = true WHERE clinic_id = $1`, [w.a.clinicId]],
       [`UPDATE system_settings SET data_mode = 'real'`, []],
       [`UPDATE provider_configs SET enabled = false`, []],

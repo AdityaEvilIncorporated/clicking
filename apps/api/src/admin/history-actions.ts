@@ -1,7 +1,14 @@
 // Plain words for each recorded action, and the filter it belongs to (T-070).
 // A new audited action gets one line here. Without it, History shows the raw action name.
 
-export const HISTORY_GROUPS = ['prices', 'features', 'clinics', 'connections', 'people'] as const;
+export const HISTORY_GROUPS = [
+  'prices',
+  'features',
+  'clinics',
+  'connections',
+  'people',
+  'website',
+] as const;
 export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
 
 export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly HistoryGroup[] }> = {
@@ -9,8 +16,12 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
   'clinic.subscription_updated': {
-    label: 'Changed a clinic’s plan',
+    label: 'Changed a clinic’s status',
     groups: ['prices', 'clinics'],
+  },
+  'clinic.deal_saved': {
+    label: 'Changed a clinic’s deal',
+    groups: ['prices', 'features', 'clinics'],
   },
   'clinic.dock_updated': {
     label: 'Changed a feature for a clinic',
@@ -36,6 +47,9 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'admin.level_changed': { label: 'Changed what someone can do', groups: ['people'] },
   'admin.authenticator_reset': { label: 'Reset an authenticator', groups: ['people'] },
   'admin.removed': { label: 'Removed someone from the admin', groups: ['people'] },
+  'content.draft_saved': { label: 'Saved a draft text', groups: ['website'] },
+  'content.published': { label: 'Published a text', groups: ['website'] },
+  'content.restored': { label: 'Brought back an earlier text', groups: ['website'] },
 };
 
 export function actionsInGroup(group: HistoryGroup): string[] {

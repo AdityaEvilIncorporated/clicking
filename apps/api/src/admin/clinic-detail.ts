@@ -1,5 +1,6 @@
 // One clinic: the full record behind the clinic detail page (Stitch B3).
 import { withUser } from '@clinic-os/db/client';
+import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
   clinicDockOverrides,
   clinicMemberships,
@@ -8,7 +9,6 @@ import {
   clinicSubscriptions,
   dockRequests,
   docks,
-  planDocks,
   plans,
   scribeEvalRuns,
   usageMeters,
@@ -61,6 +61,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
           reqRows,
           scribeRows,
           evalRows,
+          deals,
         ] = await Promise.all([
           tx.select().from(docks).orderBy(docks.tier, docks.id),
           tx.select().from(plans).orderBy(plans.monthly_price_paise),
@@ -112,14 +113,11 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             .where(eq(scribeEvalRuns.clinic_id, clinicId.data))
             .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
             .limit(5),
+          currentDeals(tx, [clinicId.data]),
         ]);
 
         const sub = subRows[0] ?? null;
-        const planDockRows = sub
-          ? await tx.select().from(planDocks).where(eq(planDocks.plan_id, sub.plan_id))
-          : [];
-        const planDockSet = new Set(planDockRows.map((pd) => pd.dock_id));
-        const limitsByDock = new Map(planDockRows.map((pd) => [pd.dock_id, pd.meter_limits]));
+        const deal = deals.get(clinicId.data) ?? null;
         const overrideByDock = new Map(overrideRows.map((o) => [o.dock_id, o]));
         const metersByDock = new Map<string, { meter_key: string; used: number }[]>();
         for (const m of meterRows) {
@@ -132,12 +130,13 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
         const switchboard = allDocks.map((d) => {
           const ov = overrideByDock.get(d.id);
           const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
+          const feature = deal?.features[d.id];
           const inPlan = Boolean(
-            sub && (sub.status === 'active' || sub.status === 'trialing') && planDockSet.has(d.id),
+            sub && (sub.status === 'active' || sub.status === 'trialing') && feature,
           );
           const enabled = ovActive ? ov.enabled : inPlan;
           const source = ovActive ? ov.source : inPlan ? 'plan' : 'off';
-          const limits = limitsByDock.get(d.id) ?? {};
+          const limits = feature?.limits ?? {};
           const usedList = metersByDock.get(d.id) ?? [];
           const primaryUsage = usedList[0] ?? null;
           const primaryLimit = primaryUsage ? (limits[primaryUsage.meter_key] ?? null) : null;
@@ -162,6 +161,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
         return {
           clinic,
           subscription: sub,
+          deal: deal && { ...deal, monthly_price_paise: dealMonthlyPaise(deal) },
           plans: allPlans,
           docks: switchboard,
           members: memberRows,

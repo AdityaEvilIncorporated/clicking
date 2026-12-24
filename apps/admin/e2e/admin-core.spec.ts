@@ -3,6 +3,24 @@ import { expect, test } from '@playwright/test';
 const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';
 const PLAN_ID = '00000000-0000-4000-8000-000000000001';
 const REQ_ID = '00000000-0000-4000-8000-000000000901';
+const DEAL = {
+  id: '00000000-0000-4000-8000-000000000701',
+  version: 1,
+  effective_from: '2026-12-20T00:00:00Z',
+  template_plan_id: PLAN_ID,
+  name: 'Growth',
+  billing_period: 'monthly',
+  amount_paise: 249900,
+  monthly_price_paise: 249900,
+  gst: 'none',
+  setup_fee_paise: 0,
+  discount_paise: 0,
+  discount_ends_on: null,
+  features: { 'ambient-scribe': { addon_price_paise: null, limits: { consults: 600 } } },
+  trial_ends_on: null,
+  starts_on: '2026-12-20',
+  renews_on: null,
+};
 
 test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scribe gate, and requests', async ({
   page,
@@ -10,6 +28,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   let authed = false;
   let miniPharmacyOn = false;
   let reqStatus: 'open' | 'approved' | 'declined' = 'open';
+  const dealPayloads: unknown[] = [];
   const togglePayloads: Array<{ enabled: boolean | null }> = [];
 
   await page.route('**/api/**', async (route) => {
@@ -156,11 +175,11 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
           },
           subscription: {
             id: 'sub-1',
-            plan_id: PLAN_ID,
             status: 'active',
             starts_at: '2026-12-20T00:00:00Z',
             ends_at: null,
           },
+          deal: DEAL,
           plans: [
             {
               id: PLAN_ID,
@@ -220,6 +239,42 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
             },
             recent_evals: [],
           },
+        }),
+      });
+    }
+
+    if (path === `/api/admin/clinics/${CLINIC_ID}/deals` && method === 'POST') {
+      dealPayloads.push(JSON.parse(route.request().postData() ?? '{}'));
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, version: 2, enabled_docks: ['ambient-scribe'] }),
+      });
+    }
+
+    if (path === `/api/admin/clinics/${CLINIC_ID}/deals`) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          versions: [{ ...DEAL, notes: null, state: 'current' }],
+          features: [
+            {
+              id: 'ambient-scribe',
+              name: 'Ambient Scribe',
+              meters: [{ key: 'consults', label: 'Scribed consultations' }],
+            },
+            { id: 'billing', name: 'Billing', meters: [] },
+          ],
+          templates: [
+            {
+              id: PLAN_ID,
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              features: { billing: { addon_price_paise: null, limits: {} } },
+            },
+          ],
         }),
       });
     }
@@ -319,6 +374,25 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
     { enabled: true, source: 'override' },
     { enabled: false, source: 'override' },
   ]);
+
+  // T-094: the clinic's own deal, saved as a new version.
+  await page.getByRole('button', { name: 'Deal & Billing' }).click();
+  await page.getByLabel(/^Agreed amount/).fill('1999.50');
+  await page.getByLabel('Ambient Scribe: Scribed consultations').fill('300');
+  await page.getByRole('checkbox', { name: 'Billing' }).check();
+  await page.getByLabel('Add-on price for Billing').fill('250');
+  await page.getByRole('button', { name: 'Save Deal' }).click();
+  await expect(page.getByText('Deal saved')).toBeVisible();
+  expect(dealPayloads).toHaveLength(1);
+  expect(dealPayloads[0]).toMatchObject({
+    based_on_version: 1,
+    effective_on: null,
+    amount_paise: 199950,
+    features: {
+      'ambient-scribe': { addon_price_paise: null, limits: { consults: 300 } },
+      billing: { addon_price_paise: 25000, limits: {} },
+    },
+  });
 
   // B4: Requests inbox.
   await page.getByRole('link', { name: /Requests/ }).click();

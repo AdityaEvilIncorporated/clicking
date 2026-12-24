@@ -32,23 +32,21 @@ function Orders({ patientId }: { patientId: string }) {
     <section
       data-lab-patient-slot=""
       aria-label="Lab orders"
-      className="flex flex-col gap-gutter-sm"
+      className="flex flex-col gap-2 font-soma text-soma-md text-soma-ink print:hidden"
     >
-      <h3 className="font-title text-title-md text-light-on-surface">Lab</h3>
+      <h3 className="text-soma-h2 font-semibold">Lab</h3>
       <ErrorNote text={error} />
-      {orders?.length === 0 && (
-        <p className="font-body text-body-md text-light-on-surface-variant">No lab orders yet.</p>
-      )}
-      <ul className="divide-y divide-light-outline-variant">
+      {orders?.length === 0 && <p className="text-soma-muted">No lab orders yet.</p>}
+      <ul>
         {orders?.map((o) => (
-          <li key={o.id} className="py-gutter-sm font-body text-body-md">
+          <li key={o.id} className="border-b border-soma-row py-2">
             <a
               href={`/lab-lite?order=${o.id}`}
-              className="text-light-on-surface hover:underline block"
+              className="block font-semibold text-soma-pen underline-offset-4 hover:underline"
             >
               {o.test_names.join(', ')}
             </a>
-            <span className="text-light-on-surface-variant">
+            <span className="text-soma-muted">
               {`${STATUS_LABEL[o.status]} · ${formatWhen(o.ordered_at)}`}
             </span>
           </li>

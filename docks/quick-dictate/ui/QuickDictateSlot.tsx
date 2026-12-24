@@ -33,6 +33,10 @@ export default function QuickDictateSlot(props: DockSlotProps = {}) {
     typeof props.onDraft === 'function' ? (props.onDraft as (draft: unknown) => void) : undefined;
   const onError =
     typeof props.onError === 'function' ? (props.onError as (code: string) => void) : undefined;
+  const onPhase =
+    typeof props.onPhase === 'function'
+      ? (props.onPhase as (phase: 'idle' | 'recording' | 'writing') => void)
+      : undefined;
   const maxSeconds = typeof props.maxSeconds === 'number' ? props.maxSeconds : undefined;
   const disabled = typeof props.disabled === 'boolean' ? props.disabled : undefined;
   const fetcher = typeof props.fetcher === 'function' ? (props.fetcher as typeof fetch) : undefined;
@@ -52,6 +56,7 @@ export default function QuickDictateSlot(props: DockSlotProps = {}) {
         {...(currentDraft ? { currentDraft } : {})}
         onMergedDraft={handleMerged}
         {...(onError ? { onError } : {})}
+        {...(onPhase ? { onPhase } : {})}
         {...(maxSeconds !== undefined ? { maxSeconds } : {})}
         {...(disabled !== undefined ? { disabled } : {})}
         {...(fetcher ? { fetcher } : {})}

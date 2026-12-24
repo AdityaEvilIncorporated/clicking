@@ -203,6 +203,24 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'status',
   },
   {
+    table: 'clinic_deals',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'version',
+        'name',
+        'billing_period',
+        'amount_paise',
+        'gst',
+        'features',
+        'starts_on',
+        'created_by',
+      ],
+      vals: [x.b.clinicId, 99, 'intruder', 'monthly', 0, 'extra', {}, '2026-12-01', x.a.ownerId],
+    }),
+    touch: 'name',
+  },
+  {
     table: 'clinic_dock_overrides',
     insertB: (x) => ({
       cols: ['clinic_id', 'dock_id', 'enabled', 'source'],

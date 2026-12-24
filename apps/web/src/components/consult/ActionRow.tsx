@@ -1,0 +1,140 @@
+import { DockSlot } from '@clinic-os/dock-sdk/react';
+import { cn, WordAction } from '@clinic-os/ui';
+import { useState } from 'react';
+import { CONSULT_TEMPLATES } from '../../consult/presets';
+import type { ConsultDraft } from '../../consult/useConsultDraft';
+import { Panel } from './Panel';
+
+/** What a voice dock is doing: the draft is about to change, so it can't be approved yet. */
+export type VoicePhase = 'idle' | 'recording' | 'writing';
+
+export interface ActionRowProps {
+  draft: ConsultDraft;
+  recording: VoicePhase;
+  dictating: VoicePhase;
+  onRecording: (phase: VoicePhase) => void;
+  onDictating: (phase: VoicePhase) => void;
+  /** An enabled dock adds actions of its own. */
+  hasMore: boolean;
+}
+
+/** Ways to fill the prescription without typing it. */
+export function ActionRow({
+  draft,
+  recording,
+  dictating,
+  onRecording,
+  onDictating,
+  hasMore,
+}: ActionRowProps) {
+  const [open, setOpen] = useState<'templates' | 'more' | null>(null);
+  const [dictateFailed, setDictateFailed] = useState(false);
+  const { workspace } = draft;
+  const encounterId = workspace.encounter.id;
+  const ambient = workspace.scribe_mode === 'ambient';
+  const busy = recording !== 'idle' || dictating !== 'idle';
+  const toggle = (id: 'templates' | 'more') => setOpen(open === id ? null : id);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
+        {ambient && workspace.ambient_consent_granted && (
+          <div
+            className={cn(
+              recording === 'idle' ? 'min-w-0 empty:hidden has-[p]:w-full' : 'w-full',
+              dictating !== 'idle' && 'hidden',
+            )}
+          >
+            <DockSlot
+              name="consult.capture"
+              props={{ encounterId, onDraft: draft.onScribeDraft, onPhase: onRecording }}
+            />
+          </div>
+        )}
+        <div className={cn('min-w-0 empty:hidden', recording !== 'idle' && 'hidden')}>
+          <DockSlot
+            name="consult.dictate"
+            props={{
+              encounterId,
+              currentDraft: draft.rx,
+              onMergedDraft: draft.onDictated,
+              onDraft: draft.onScribeDraft,
+              onPhase: (phase: VoicePhase) => {
+                if (phase !== 'idle') setDictateFailed(false);
+                onDictating(phase);
+              },
+              onError: () => setDictateFailed(true),
+            }}
+          />
+        </div>
+        {/* Hidden, not disabled, while the microphone is on: only stopping matters then. */}
+        <div className={cn('flex flex-wrap gap-x-6', busy && 'hidden')}>
+          <WordAction
+            aria-expanded={open === 'templates'}
+            aria-controls={open === 'templates' ? 'consult-templates' : undefined}
+            onClick={() => toggle('templates')}
+          >
+            Templates
+          </WordAction>
+          <WordAction
+            disabled={workspace.history.length === 0}
+            onClick={() => void draft.repeatLast()}
+          >
+            Repeat last
+          </WordAction>
+          {hasMore && (
+            <WordAction
+              aria-expanded={open === 'more'}
+              aria-controls={open === 'more' ? 'consult-more' : undefined}
+              onClick={() => toggle('more')}
+            >
+              More
+            </WordAction>
+          )}
+        </div>
+      </div>
+
+      {ambient && !workspace.ambient_consent_granted && !dictateFailed && (
+        <p role="status" className="text-soma-muted">
+          Voice recording is off: the patient has not agreed to it. Type the prescription.
+        </p>
+      )}
+
+      {open === 'templates' && !busy && (
+        <Panel id="consult-templates" label="Templates" onClose={() => setOpen(null)}>
+          <div className="flex flex-wrap gap-x-8">
+            {CONSULT_TEMPLATES.map((tpl) => (
+              <WordAction
+                key={tpl.id}
+                className="!whitespace-normal text-left"
+                onClick={() => {
+                  setOpen(null);
+                  draft.applyTemplate(tpl);
+                }}
+              >
+                {tpl.label}
+              </WordAction>
+            ))}
+          </div>
+        </Panel>
+      )}
+      {open === 'more' && (
+        <Panel
+          id="consult-more"
+          label="Consultation actions"
+          onClose={() => setOpen(null)}
+          className={cn(busy && 'hidden')}
+        >
+          <DockSlot
+            name="consult.actions"
+            props={{
+              encounterId,
+              onWeightSynced: draft.onWeightSynced,
+              onApplyRx: draft.onScribeDraft,
+            }}
+          />
+        </Panel>
+      )}
+    </div>
+  );
+}
