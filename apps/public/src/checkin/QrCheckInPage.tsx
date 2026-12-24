@@ -1,6 +1,7 @@
 import type { Language } from '@clinic-os/schemas';
-import { loadDevanagariFont } from '@clinic-os/ui';
+import { Field, FilledButton, MessageLine, SelectField, WordAction } from '@clinic-os/ui';
 import { useEffect, useState, type FormEvent } from 'react';
+import { ClinicBand, LanguageWords, Offline, PAGE, TITLE, Word } from '../shared/ui';
 import {
   CHECKIN_COPY,
   formatClinicNameFromCheckinSlug,
@@ -45,15 +46,8 @@ export function QrCheckInPage({
   const [issuedToken, setIssuedToken] = useState<IssuedTokenResult | null>(initialToken ?? null);
 
   const copy = CHECKIN_COPY[language];
-  const fontClass = language === 'hi' ? 'font-devanagari' : 'font-body';
   const clinicDisplayName = meta?.name ?? formatClinicNameFromCheckinSlug(slug);
   const symptomChips = meta?.symptomChips ?? ['Fever', 'Cough / Cold', 'Follow-up'];
-
-  useEffect(() => {
-    if (language === 'hi') {
-      void loadDevanagariFont();
-    }
-  }, [language]);
 
   useEffect(() => {
     if (initialMeta) return;
@@ -90,13 +84,6 @@ export function QrCheckInPage({
       active = false;
     };
   }, [slug, initialMeta]);
-
-  function handleLanguageChange(next: Language) {
-    setLanguage(next);
-    if (next === 'hi') {
-      void loadDevanagariFont();
-    }
-  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -158,238 +145,132 @@ export function QrCheckInPage({
   }
 
   return (
-    <div
-      lang={language}
-      className={`min-h-screen bg-light-background text-light-on-background ${fontClass} flex flex-col max-w-[390px] mx-auto sm:border-x sm:border-light-outline-variant`}
-    >
-      <header className="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-sm sticky top-0 z-20">
-        <span className="font-title text-title-md text-light-on-surface truncate">
-          {`${clinicDisplayName} · ${copy.headerSuffix}`}
-        </span>
-
-        <div
-          role="group"
-          aria-label={copy.languageLabel}
-          className="inline-flex rounded bg-light-surface-container p-gutter-xs shrink-0"
-        >
-          <button
-            type="button"
-            aria-pressed={language === 'en'}
-            onClick={() => handleLanguageChange('en')}
-            className={`min-h-[32px] px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ${
-              language === 'en'
-                ? 'bg-light-surface text-light-on-surface shadow-card'
-                : 'text-light-on-surface-variant hover:text-light-on-surface'
-            }`}
-          >
-            EN
-          </button>
-          <button
-            type="button"
-            aria-pressed={language === 'hi'}
-            onClick={() => handleLanguageChange('hi')}
-            className={`min-h-[32px] px-gutter-sm py-gutter-xs rounded-sm font-label text-label-sm whitespace-nowrap transition-colors duration-state-change ${
-              language === 'hi'
-                ? 'bg-light-surface text-light-on-surface shadow-card'
-                : 'text-light-on-surface-variant hover:text-light-on-surface'
-            }`}
-          >
-            हिन्दी
-          </button>
-        </div>
-      </header>
+    <div lang={language} className={PAGE}>
+      <ClinicBand name={`${clinicDisplayName} · ${copy.headerSuffix}`}>
+        <LanguageWords label={copy.languageLabel} language={language} onChange={setLanguage} />
+      </ClinicBand>
+      <Offline language={language} />
 
       {unavailable ? (
-        <main className="flex-1 p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-md">
-          <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-sm">
-            <h1 className="font-headline text-headline-md text-light-on-surface">
-              {copy.unavailableTitle}
-            </h1>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              {copy.unavailableBody}
-            </p>
-          </div>
+        <main className="flex flex-1 flex-col gap-3 p-5">
+          <h1 className={TITLE}>{copy.unavailableTitle}</h1>
+          <p>{copy.unavailableBody}</p>
         </main>
       ) : issuedToken ? (
-        <main
-          id="token-card"
-          className="flex-1 p-gutter-xl flex flex-col items-center justify-center text-center gap-gutter-lg"
-        >
-          <span className="px-gutter-md py-gutter-xs rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">
-            {copy.checkedInBadge}
-          </span>
-          <div className="w-full bg-light-surface border-2 border-light-primary rounded-xl p-gutter-xl flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-sm text-light-on-surface-variant">
-              {copy.tokenHeading}
-            </span>
-            <span
-              className="font-mono font-bold text-light-primary tabular-nums leading-none"
-              style={{ fontSize: '64px' }}
-            >
+        <main id="token-card" className="soma-in flex flex-1 flex-col gap-4 p-5">
+          <p className="font-semibold">{copy.checkedInBadge}</p>
+          <div className="bg-soma-band p-5">
+            <p>{copy.tokenHeading}</p>
+            <p className="font-soma-head text-[88px] font-bold leading-none tabular-nums">
               {issuedToken.token}
-            </span>
-            <p className="font-body text-body-md text-light-on-surface">
+            </p>
+            <p>
               {issuedToken.displayName} · {copy.waitPrefix} {issuedToken.estimatedWaitMinutes}{' '}
               {copy.waitUnit}
             </p>
           </div>
-          <p className="font-body text-body-md text-light-on-surface">{copy.confirmAtDesk}</p>
-          <button
-            type="button"
-            onClick={handleResetForFamily}
-            className="min-h-[44px] px-gutter-md font-label text-label-sm text-light-primary hover:underline"
-          >
+          <p>{copy.confirmAtDesk}</p>
+          <WordAction className="self-start whitespace-normal" onClick={handleResetForFamily}>
             {copy.anotherButton}
-          </button>
+          </WordAction>
         </main>
       ) : (
-        <main id="checkin-form" className="flex-1 p-gutter-lg flex flex-col gap-gutter-md">
-          <form
-            onSubmit={(e) => void handleSubmit(e)}
-            className="flex-1 flex flex-col gap-gutter-md"
-          >
+        <main id="checkin-form" className="flex-1 p-5">
+          <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
             <div>
-              <h1 className="font-headline text-headline-md text-light-on-surface">{copy.title}</h1>
-              <p className="font-body text-body-sm text-light-on-surface-variant">
-                {copy.subtitle}
-              </p>
+              <h1 className={TITLE}>{copy.title}</h1>
+              <p className="text-soma-muted">{copy.subtitle}</p>
             </div>
 
-            <div className="flex flex-col gap-gutter-xs">
-              <label
-                htmlFor="qr-phone-input"
-                className="font-label text-label-sm text-light-on-surface-variant"
-              >
-                {copy.mobileLabel}
-              </label>
-              <input
-                id="qr-phone-input"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                value={phone}
-                placeholder={copy.mobilePlaceholder}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  setError(null);
-                }}
-                className="min-h-[44px] px-gutter-md rounded border border-light-primary bg-light-surface font-body text-body-md tabular-nums"
+            <Field
+              id="qr-phone-input"
+              label={copy.mobileLabel}
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              placeholder={copy.mobilePlaceholder}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                setError(null);
+              }}
+            />
+            <Field
+              label={copy.fullNameLabel}
+              type="text"
+              value={fullName}
+              maxLength={120}
+              placeholder={copy.fullNamePlaceholder}
+              onChange={(e) => setFullName(e.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-4">
+              <Field
+                label={copy.ageLabel}
+                type="number"
+                min={0}
+                max={130}
+                value={ageText}
+                onChange={(e) => setAgeText(e.target.value)}
               />
+              <SelectField
+                label={copy.sexLabel}
+                value={sex}
+                onChange={(e) => setSex(e.target.value as typeof sex)}
+              >
+                <option value="">{copy.sexUnset}</option>
+                <option value="male">{copy.sexOptions.male}</option>
+                <option value="female">{copy.sexOptions.female}</option>
+                <option value="other">{copy.sexOptions.other}</option>
+              </SelectField>
             </div>
 
-            <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-              <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-sm text-light-on-surface-variant">
-                  {copy.fullNameLabel}
-                </span>
-                <input
-                  type="text"
-                  value={fullName}
-                  maxLength={120}
-                  placeholder={copy.fullNamePlaceholder}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-gutter-sm">
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    {copy.ageLabel}
-                  </span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={130}
-                    value={ageText}
-                    onChange={(e) => setAgeText(e.target.value)}
-                    className="min-h-[44px] px-gutter-md rounded border border-light-outline-variant bg-light-surface font-body text-body-md tabular-nums"
-                  />
-                </label>
-                <label className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm text-light-on-surface-variant">
-                    {copy.sexLabel}
-                  </span>
-                  <select
-                    value={sex}
-                    onChange={(e) => setSex(e.target.value as typeof sex)}
-                    className="min-h-[44px] px-gutter-sm rounded border border-light-outline-variant bg-light-surface font-body text-body-md"
-                  >
-                    <option value="">{copy.sexUnset}</option>
-                    <option value="male">{copy.sexOptions.male}</option>
-                    <option value="female">{copy.sexOptions.female}</option>
-                    <option value="other">{copy.sexOptions.other}</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant">
-                {copy.symptomLabel}
-              </span>
-              <div className="flex flex-wrap gap-gutter-xs">
+            <div role="group" aria-label={copy.symptomLabel}>
+              <span className="block text-soma-sm text-soma-muted">{copy.symptomLabel}</span>
+              <div className="flex flex-wrap gap-x-6">
                 {symptomChips.map((chip) => {
                   const active = symptomChip === chip;
                   return (
-                    <button
+                    <Word
                       key={chip}
-                      type="button"
-                      aria-pressed={active}
+                      on={active}
                       onClick={() => setSymptomChip(active ? null : chip)}
-                      className={`min-h-[36px] px-gutter-md rounded font-label text-label-sm transition-colors duration-state-change ${
-                        active
-                          ? 'bg-light-primary-container text-light-on-primary-container'
-                          : 'bg-light-surface border border-light-outline-variant text-light-on-surface'
-                      }`}
                     >
                       {translateSymptomChip(chip, language)}
-                    </button>
+                    </Word>
                   );
                 })}
               </div>
             </div>
 
-            <div className="bg-light-surface border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
-              <label className="flex items-start gap-gutter-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={consentWhatsapp}
-                  onChange={(e) => setConsentWhatsapp(e.target.checked)}
-                  className="mt-1 rounded text-light-primary"
-                />
-                <span className="font-body text-body-sm text-light-on-surface">
-                  {copy.consentWhatsapp}
-                </span>
-              </label>
-              <label className="flex items-start gap-gutter-sm cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={consentAmbient}
-                  onChange={(e) => setConsentAmbient(e.target.checked)}
-                  className="mt-1 rounded text-light-primary"
-                />
-                <span className="font-body text-body-sm text-light-on-surface">
-                  {copy.consentAmbient}
-                </span>
-              </label>
-            </div>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={consentWhatsapp}
+                onChange={(e) => setConsentWhatsapp(e.target.checked)}
+                className="h-[22px] w-[22px] flex-none accent-soma-pen"
+              />
+              <span>{copy.consentWhatsapp}</span>
+            </label>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={consentAmbient}
+                onChange={(e) => setConsentAmbient(e.target.checked)}
+                className="h-[22px] w-[22px] flex-none accent-soma-pen"
+              />
+              <span>{copy.consentAmbient}</span>
+            </label>
 
-            {error && (
-              <p
-                role="alert"
-                className="px-gutter-md py-gutter-sm rounded bg-safety-red-bg text-on-safety-red-bg font-body text-body-sm"
-              >
-                {error}
-              </p>
-            )}
+            {error && <MessageLine tone="danger" lead={error} />}
 
-            <button
+            <FilledButton
               type="submit"
-              disabled={submitting}
-              className="mt-auto min-h-[48px] w-full rounded bg-light-primary text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-lg transition-colors duration-state-change"
+              className="min-h-[52px] w-full"
+              busy={submitting}
+              busyLabel={copy.submitting}
             >
-              {submitting ? copy.submitting : copy.submitButton}
-            </button>
+              {copy.submitButton}
+            </FilledButton>
           </form>
         </main>
       )}

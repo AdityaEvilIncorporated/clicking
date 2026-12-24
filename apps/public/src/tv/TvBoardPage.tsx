@@ -1,5 +1,6 @@
-import { loadDevanagariFont } from '@clinic-os/ui';
+import { SkeletonRows } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
+import { Offline, TITLE } from '../shared/ui';
 
 export interface TvBoardToken {
   token: string;
@@ -58,10 +59,6 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
     initialBoard ? 'ready' : 'loading',
   );
   const [clockLabel, setClockLabel] = useState(() => formatIstClock(new Date()));
-
-  useEffect(() => {
-    void loadDevanagariFont();
-  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -134,38 +131,22 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
     };
   }, [deviceCode, initialBoard]);
 
-  if (status === 'not_found') {
+  if (status === 'not_found' || status === 'disabled') {
     return (
-      <main className="min-h-screen bg-light-background text-light-on-background flex items-center justify-center p-gutter-xl">
-        <div className="max-w-md w-full bg-light-surface border border-light-outline-variant rounded-xl p-section text-center flex flex-col gap-gutter-sm">
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            TV Screen Not Paired
-          </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            This waiting-room TV link is invalid or has been revoked by the clinic.
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  if (status === 'disabled') {
-    return (
-      <main className="min-h-screen bg-light-background text-light-on-background flex items-center justify-center p-gutter-xl">
-        <div className="max-w-md w-full bg-light-surface border border-light-outline-variant rounded-xl p-section text-center flex flex-col gap-gutter-sm">
-          <h1 className="font-headline text-headline-md text-light-on-surface">
-            Waiting Room TV Inactive
-          </h1>
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            Waiting Room TV display is currently turned off for this clinic.
-          </p>
-        </div>
+      <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-white p-8 text-center font-soma text-[24px] text-soma-ink">
+        <h1 className={TITLE}>
+          {status === 'not_found' ? 'TV Screen Not Paired' : 'Waiting Room TV Inactive'}
+        </h1>
+        <p>
+          {status === 'not_found'
+            ? 'This waiting-room TV link is invalid or has been revoked by the clinic.'
+            : 'Waiting Room TV display is currently turned off for this clinic.'}
+        </p>
       </main>
     );
   }
 
   const clinicName = board?.clinic.name ?? 'Clinic Waiting Room';
-  const clinicInitial = clinicName.trim().charAt(0).toUpperCase() || 'C';
   const cabinLabel = board?.clinic.cabinLabel ?? 'Cabin 1';
   const doctorDisplay = board?.clinic.doctorDisplay ?? null;
   const headerSubtitle = doctorDisplay ? `${doctorDisplay} · ${cabinLabel}` : cabinLabel;
@@ -178,46 +159,25 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
   return (
     <div
       data-tv-board={deviceCode}
-      className="bg-light-background text-light-on-background font-body min-h-screen flex flex-col p-gutter-xl justify-between"
+      className="flex min-h-screen flex-col bg-white font-soma text-soma-ink lg:flex-row"
     >
-      {/* Clean Clinic Header */}
-      <header className="flex items-center justify-between border-b border-light-outline-variant pb-gutter-lg gap-gutter-md">
-        <div className="flex items-center gap-gutter-md">
-          <div className="w-10 h-10 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-title-md">
-            {clinicInitial}
-          </div>
-          <div>
-            <h1 className="font-headline text-headline-md text-light-on-surface">{clinicName}</h1>
-            <p className="font-body text-body-sm text-light-on-surface-variant">{headerSubtitle}</p>
-          </div>
-        </div>
-        <span className="font-mono text-title-md text-light-on-surface-variant tabular-nums">
-          {clockLabel}
-        </span>
-      </header>
-
-      {/* Giant NOW SERVING + Next 5 Tokens */}
-      <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center py-gutter-xl">
+      <main className="contents">
         <section
           aria-label="Now Serving"
-          className="lg:col-span-7 bg-light-surface border-2 border-light-primary rounded-xl p-section flex flex-col items-center justify-center text-center gap-gutter-md h-full"
+          className="flex flex-[2] flex-col items-center justify-center bg-soma-pen p-8 text-center text-white"
         >
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-title-md text-light-primary uppercase tracking-wider">
-              Now Serving
-            </span>
-            <span className="font-devanagari text-devanagari-md text-light-on-surface-variant">
-              अब आपकी बारी है
-            </span>
-          </div>
+          <span className="text-[36px] leading-tight">Now Serving</span>
+          <span lang="hi" className="text-[28px] leading-normal">
+            अब आपकी बारी है
+          </span>
           <div
+            key={nowServing?.token ?? 'none'}
             data-testid="now-serving-token"
-            className="font-mono font-bold text-light-primary tabular-nums leading-none"
-            style={{ fontSize: '96px' }}
+            className="soma-in font-soma-head text-[120px] font-bold leading-none tabular-nums md:text-[240px]"
           >
             {nowServing ? nowServing.token : '—'}
           </div>
-          <p className="font-headline text-headline-md text-light-on-surface">
+          <p className="pt-4 text-[36px] leading-tight">
             {nowServing
               ? showName && nowServing.displayName
                 ? `${nowServing.displayName} · ${nowServing.cabinLabel}`
@@ -228,56 +188,52 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
           </p>
         </section>
 
-        <section
-          aria-label="Next in Queue"
-          className="lg:col-span-5 bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md h-full justify-between"
-        >
-          <div>
-            <h2 className="font-title text-title-md text-light-on-surface">
-              Next in Queue ·{' '}
-              <span className="font-devanagari text-devanagari-md text-light-on-surface-variant">
-                अगले टोकन
-              </span>
-            </h2>
-          </div>
-          {nextTokens.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center py-gutter-xl text-light-on-surface-variant font-body text-body-md">
-              No patients currently waiting
-            </div>
-          ) : (
-            <div className="divide-y divide-light-outline-variant tabular-nums">
-              {nextTokens.map((item) => (
-                <div
-                  key={item.token}
-                  className="py-gutter-md flex items-center justify-between gap-gutter-md"
-                >
-                  <span className="font-mono text-headline-md text-light-on-surface">
-                    {item.token}
-                  </span>
-                  <span className="font-body text-body-md text-light-on-surface-variant">
-                    {showName && item.displayName ? item.displayName : 'Waiting'}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-      </main>
+        <div className="flex flex-1 flex-col gap-4 bg-soma-wash p-8">
+          <header>
+            <h1 className={TITLE}>{clinicName}</h1>
+            <p className="text-[20px]">{headerSubtitle}</p>
+            <p className="text-[20px] tabular-nums text-soma-muted">{clockLabel}</p>
+          </header>
+          <Offline />
 
-      {/* Quiet QR Check-In Footer */}
-      {showQrFooter ? (
-        <footer className="border-t border-light-outline-variant pt-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
-          <p className="font-body text-body-md text-light-on-surface-variant">
-            Scan QR at reception desk for self check-in ·{' '}
-            <span className="font-devanagari">रिसेप्शन पर QR स्कैन करें</span>
-          </p>
-          <div className="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface font-mono text-mono-sm text-light-on-surface">
-            {`QR: ${qrPath}`}
-          </div>
-        </footer>
-      ) : (
-        <div className="pt-gutter-xs" />
-      )}
+          <section aria-label="Next in Queue">
+            <h2 className="pb-2 text-[28px]">
+              Next in Queue · <span lang="hi">अगले टोकन</span>
+            </h2>
+            {status === 'loading' ? (
+              <SkeletonRows rows={3} label="Loading the queue" />
+            ) : nextTokens.length === 0 ? (
+              <p className="text-[24px] text-soma-muted">No patients currently waiting</p>
+            ) : (
+              <ul className="tabular-nums">
+                {nextTokens.map((item) => (
+                  <li
+                    key={item.token}
+                    className="flex items-center justify-between gap-4 border-t border-soma-row py-3"
+                  >
+                    <span className="font-soma-head text-[52px] font-bold leading-none">
+                      {item.token}
+                    </span>
+                    <span className="text-[24px] text-soma-muted">
+                      {showName && item.displayName ? item.displayName : 'Waiting'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {showQrFooter ? (
+            <footer className="mt-auto text-[20px]">
+              <p>
+                Scan QR at reception desk for self check-in ·{' '}
+                <span lang="hi">रिसेप्शन पर QR स्कैन करें</span>
+              </p>
+              <p className="break-all text-soma-muted">{`QR: ${qrPath}`}</p>
+            </footer>
+          ) : null}
+        </div>
+      </main>
     </div>
   );
 }
