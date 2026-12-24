@@ -403,6 +403,12 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
             edit_diff: { had_ai_draft: true },
             approved_at: '2026-12-21T09:10:00.000Z',
             approved_by: 'doc-1',
+            approver: {
+              name: 'Dr. Saved Approver',
+              qualifications: ['MBBS'],
+              council: 'Test Medical Council',
+              registration_number: 'TEST-77001',
+            },
           },
           safety_alerts: [],
           handoff: { encounter_id: ENCOUNTER_ID, prescription_id: RX_ID, version: 1 },

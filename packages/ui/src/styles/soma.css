@@ -1,0 +1,80 @@
+/*
+ * Soma look (docs/DESIGN.md). Fonts are bundled from npm, only the weights in use. Each file
+ * declares a unicode-range per script, so the browser fetches Devanagari only when a page
+ * shows Hindi, and latin-ext only for signs such as ₹.
+ */
+@import '@fontsource/mukta/400.css';
+@import '@fontsource/mukta/600.css';
+@import '@fontsource/mukta/700.css';
+@import '@fontsource/anek-latin/700.css';
+
+/* Only transform and opacity move. */
+@keyframes somaIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes somaWait {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+@keyframes somaSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes somaSlide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+.soma-in {
+  animation: somaIn 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.soma-wait {
+  animation: somaWait 0.9s ease-in-out infinite alternate;
+}
+.soma-spin {
+  animation: somaSpin 0.8s linear infinite;
+}
+.soma-slide {
+  animation: somaSlide 1.3s ease-in-out infinite;
+}
+.soma-press {
+  transition: transform 0.09s ease-out;
+}
+.soma-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+/* Set on looping pieces while the tab is hidden. */
+.soma-paused {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soma-in,
+  .soma-wait,
+  .soma-spin,
+  .soma-slide {
+    animation: none;
+  }
+  .soma-press {
+    transition: none;
+  }
+  .soma-press:active:not(:disabled) {
+    transform: none;
+  }
+}

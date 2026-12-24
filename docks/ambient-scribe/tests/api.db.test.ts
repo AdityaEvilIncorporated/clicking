@@ -1,4 +1,6 @@
 import { createClinicDbRouter, createDb } from '@clinic-os/db';
+import { withClinic } from '@clinic-os/db/client';
+import { getScribeMode } from '@clinic-os/scribe/db';
 import {
   buildWorld,
   CONTROL_APP_URL,
@@ -42,6 +44,8 @@ const sweeperDb = createDb(PATIENT_SWEEPER_URL, { max: 1 });
 const storage = createMemoryStorage();
 const api = createAmbientScribeApi({ ...defaultDeps, storage: () => storage });
 let w: World;
+/** Set to true to make the scribe gate unreadable (control plane down). */
+let gateDown = false;
 
 function as(ctx: { userId: string; clinicId: string }, role: Role = 'doctor') {
   const app = new Hono<DockEnv>();
@@ -56,42 +60,36 @@ function as(ctx: { userId: string; clinicId: string }, role: Role = 'doctor') {
       docks: [{ manifest, settings, api }],
       entitlements: createDbEntitlements(control.db),
       clinicDb: router,
+      // As apps/api passes it in: the real gate, on the control connection it already has.
+      scribeLive: async () => {
+        if (gateDown) throw new Error('control plane down');
+        const info = await withClinic(control.db, ctx, (tx) => getScribeMode(tx, ctx.clinicId));
+        return info.mode === 'ambient';
+      },
     }),
   );
   return app;
 }
-/** Worker bindings: the dock reads the scribe gate from the control plane as clinic_app. */
-const ENV = { CONTROL_DATABASE_URL: CONTROL_APP_URL };
-const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number, env: object = ENV) =>
-  app.request(
-    `/api/d/ambient-scribe/encounters/${enc}/chunks`,
-    {
-      method: 'POST',
-      headers: {
-        'content-type': 'audio/webm',
-        'x-scribe-session': session,
-        'x-scribe-seq': String(seq),
-      },
-      body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
+const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number) =>
+  app.request(`/api/d/ambient-scribe/encounters/${enc}/chunks`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'audio/webm',
+      'x-scribe-session': session,
+      'x-scribe-seq': String(seq),
     },
-    env,
-  );
+    body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
+  });
 const finish = (app: Hono<DockEnv>, enc: string, session: string, seqs: number[]) =>
-  app.request(
-    `/api/d/ambient-scribe/encounters/${enc}/finish`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId: session, seqs }),
-    },
-    ENV,
-  );
+  app.request(`/api/d/ambient-scribe/encounters/${enc}/finish`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sessionId: session, seqs }),
+  });
 const keepalive = (app: Hono<DockEnv>, enc: string, session: string) =>
-  app.request(
-    `/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`,
-    { method: 'POST' },
-    ENV,
-  );
+  app.request(`/api/d/ambient-scribe/encounters/${enc}/sessions/${session}/keepalive`, {
+    method: 'POST',
+  });
 
 /** Opens or closes a clinic's scribe gate through the real trigger (a passing synthetic run). */
 async function setScribeLive(clinicId: string, live: boolean) {
@@ -255,7 +253,9 @@ describe('ambient-scribe over the real database', () => {
   it('refuses while the scribe gate is off, and 503s when the gate cannot be read', async () => {
     const a = as({ userId: w.a.doctorId, clinicId: w.a.clinicId });
     const sid = randomUUID();
-    const down = await chunk(a, w.a.encounterId, sid, 0, {});
+    gateDown = true;
+    const down = await chunk(a, w.a.encounterId, sid, 0);
+    gateDown = false;
     expect(down.status).toBe(503);
     expect(await down.json()).toEqual({ error: 'gate_unavailable' });
     await setScribeLive(w.a.clinicId, false);

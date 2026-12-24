@@ -3,8 +3,9 @@
 Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archive/PLAN-v1.md`. Product laws: `AGENTS.md` Part A. Decisions: `DECISIONS.md`. Architecture: `docs/ARCHITECTURE.md`.
 
 ## Rules for this plan
+- A task starts only when everything it needs is merged and no running task shares its files (owner, 2026-12-24). Waiting tasks are not opened.
 - Tasks that run at the same time never share files. Each task file lists what it may touch.
-- Migration numbers are reserved in the task file: patient `0016` is T-081, control `0013` is T-082.
+- Migration numbers are reserved. Patient: `0018` T-099, `0019` T-110, `0020` T-088, `0021` T-072. Control: `0014` T-070, `0015` T-071, `0016` T-094, `0017` T-073, `0018` T-113, `0019` T-114.
 - Made-up data only until the owner confirms the pilot agreement and consent flow are live.
 - No fixed prices anywhere: each clinic has its own deal (D-034). Total running cost stays within the limit in D-035.
 - Safety checks can never be switched off (D-037).
@@ -42,7 +43,8 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 ## Step 2: complete product
 | Task | Model | What | Needs |
 |---|---|---|---|
-| T-075 | Sonnet 5.6 | New look, foundation: colours, fonts, controls, animations, name and logo slot | T-107 | Sonnet 5.6 | Desk QR code that scans (before any clinic uses QR check-in) | T-081 |
+| T-075 | Sonnet 5.6 | New look, foundation: colours, fonts, controls, animations, name and logo slot | T-069 |
+| T-107 | Sonnet 5.6 | Desk QR code that scans (before any clinic uses QR check-in) | T-081 |
 | T-110 | Opus 5.6 | One rule for queue tokens, and QR arrivals shown at once | T-081 |
 | T-100 | Sonnet 5.6 | New look: front desk | T-075, T-097, T-107, T-110 |
 | T-101 | Opus 5.6 | New look: consultation (replaces T-076) | T-075, T-065 |
@@ -51,19 +53,23 @@ Every task passes the same tests and the same Opus review, whichever model wrote
 | T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-097 |
 | T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
 | T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
-| T-105 | Sonnet 5.6 | New look: admin | T-075, T-069 |
+| T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
 | T-106 | Sonnet 5.6 | New look: public and patient pages | T-075, T-081 |
-| T-058 | Haiku 5.5 | Soma name in emails, documents, printed pages and the owner's logo | owner's logo, T-075 |
+| T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-075 |
 | T-099 | Opus 5.6 | Patient search that finds every patient | T-080 |
 | T-062 | Sonnet 5.6 | Public site and legal pages | T-071, T-075, lawyer |
 | T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |
-| T-072, T-073, T-074 | Sonnet 5.6 | Admin: feature settings, templates and payments, clinics | T-094 |
+| T-072 | Opus 5.6 | Feature settings that are saved (GSTIN, UPI ID, fees) | T-094 |
+| T-073 | Sonnet 5.6 | Admin: templates and payments | T-094 |
+| T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094 |
+| T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
 | T-057, T-060 | Opus 5.6 / Sonnet 5.6 | Medicine list upload, operations screen | T-070 |
 | T-054 | Opus 5.6 | Signed database access context | T-082 |
 | T-085 | Opus 5.6 | Patient erasure, and how long unconfirmed QR check-ins are kept | lawyer's retention answer |
 | T-088 | Opus 5.6 | Prescription records: the approving doctor's own registration, PIN safety, override reasons | T-080, T-082 |
+| T-114 | Opus 5.6 | Registration details for each owner (before any clinic with two owners) | T-088, T-111 |
 | T-089, T-090 | Sonnet 5.6 | Alerts, support instructions for AI agents | T-087 |
-| T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033) | T-065, T-067, T-070, T-093 |
+| T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033); first check whether the chosen model answers in Mumbai at all | T-065, T-067, T-070, T-093 |
 
 ## Step 3: polish and launch
 T-091 shared error codes on every screen, and patient search text out of the last addresses (Sonnet 5.6, runs alone), T-092 support desk (Sonnet 5.6), T-098 smooth under heavy use (Sonnet 5.6 measures, server fixes go to Opus 5.6), T-077 launch rehearsal (Opus 5.6), T-078 release v2.0.0 (HQ). The owner then deploys production (D-020).

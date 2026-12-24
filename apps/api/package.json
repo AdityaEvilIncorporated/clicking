@@ -17,6 +17,7 @@
     "@clinic-os/dock-fee-tally": "workspace:*",
     "@clinic-os/dock-followup-reminders": "workspace:*",
     "@clinic-os/dock-hello-dock": "workspace:*",
+    "@clinic-os/dock-lab-lite": "workspace:*",
     "@clinic-os/dock-patient-portal": "workspace:*",
     "@clinic-os/dock-qr-checkin": "workspace:*",
     "@clinic-os/dock-quick-dictate": "workspace:*",

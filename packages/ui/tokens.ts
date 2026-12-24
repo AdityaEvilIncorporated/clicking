@@ -74,6 +74,20 @@ export const colors = {
   'dark-outline-variant': '#334155',
   'dark-error': '#FCA5A5',
   'dark-on-error': '#450A0A',
+
+  // Soma look (D-041, docs/DESIGN.md). The old names above go when the last screen has moved.
+  'soma-ink': '#14171F',
+  'soma-muted': '#565D6B',
+  'soma-pen': '#1D3FA8',
+  'soma-deep': '#142D7C',
+  'soma-wash': '#F1F5FD',
+  'soma-side': '#E2EAF9',
+  'soma-band': '#DAE5FA',
+  'soma-field': '#7A8293',
+  'soma-row': '#ECEEF2',
+  'soma-red': '#B3261E',
+  'soma-amber': '#7A4B00',
+  'soma-amber-bg': '#FFF1D0',
 } as const;
 
 export const borderRadius = {
@@ -83,6 +97,7 @@ export const borderRadius = {
   lg: '12px',
   xl: '16px',
   full: '9999px',
+  soma: '3px',
 } as const;
 
 export const spacing = {
@@ -103,6 +118,8 @@ export const fontFamily = {
   label: ['"Inter"', 'sans-serif'],
   devanagari: ['"Noto Sans Devanagari"', 'sans-serif'],
   mono: ['"Source Code Pro"', 'monospace'],
+  soma: ['Mukta', '"Noto Sans"', 'sans-serif'],
+  'soma-head': ['"Anek Latin"', 'Mukta', 'sans-serif'],
 } as const;
 
 export const fontSize = {
@@ -121,6 +138,11 @@ export const fontSize = {
   'devanagari-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '500' }],
   'devanagari-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
   'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+  'soma-sm': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+  'soma-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+  'soma-lg': ['17px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+  'soma-h2': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+  'soma-title': ['28px', { lineHeight: '34px', letterSpacing: '0px', fontWeight: '700' }],
 } as const;
 
 export const transitionDuration = {

@@ -86,7 +86,8 @@ describe('rx-share-routes helpers (T-024)', () => {
       expiresAt: new Date(now + DEFAULT_SHARE_EXPIRY_DAYS * 86_400_000).toISOString(),
     };
 
-    // Fake patient DB that simulates app.lookup_rx_share_token and app.record_rx_share_attempt.
+    // Fake patient DB that simulates lookup_rx_share_token, begin_rx_share_attempt and
+    // record_rx_share_attempt(hash, true).
     const fakePatientDb = {
       execute: async (query: { queryChunks?: unknown[] }) => {
         const raw = JSON.stringify(query);
@@ -151,24 +152,23 @@ describe('rx-share-routes helpers (T-024)', () => {
             },
           ];
         }
-        if (raw.includes('record_rx_share_attempt')) {
-          const isSuccess = raw.includes('true');
-          if (isSuccess) {
-            state.failedAttempts = 0;
-            state.lockedUntil = null;
-          } else {
-            state.failedAttempts += 1;
-            if (state.failedAttempts >= MAX_PIN_ATTEMPTS) {
-              state.lockedUntil = new Date(now + PIN_LOCK_MINUTES * 60_000).toISOString();
-            }
+        if (raw.includes('begin_rx_share_attempt')) {
+          const allowed = !state.lockedUntil || Date.parse(state.lockedUntil) <= now;
+          if (allowed) {
+            state.failedAttempts = state.lockedUntil ? 1 : state.failedAttempts + 1;
+            state.lockedUntil =
+              state.failedAttempts >= MAX_PIN_ATTEMPTS
+                ? new Date(now + PIN_LOCK_MINUTES * 60_000).toISOString()
+                : null;
           }
           return [
-            {
-              failed_attempts: state.failedAttempts,
-              locked_until: state.lockedUntil,
-              last_accessed_at: isSuccess ? new Date(now).toISOString() : null,
-            },
+            { allowed, failed_attempts: state.failedAttempts, locked_until: state.lockedUntil },
           ];
+        }
+        if (raw.includes('record_rx_share_attempt')) {
+          state.failedAttempts = 0;
+          state.lockedUntil = null;
+          return [];
         }
         return [];
       },

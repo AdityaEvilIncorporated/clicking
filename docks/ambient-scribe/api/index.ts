@@ -31,8 +31,15 @@ import {
   parseAudioKey,
   sessionPrefix,
 } from './keys';
-import { createSqlRepo, type ExtractionState, type ScribeRepo, type WipeReason } from './repo';
+import {
+  createSqlRepo,
+  type ExtractionState,
+  type ScribeRepo,
+  type SessionTx,
+  type WipeReason,
+} from './repo';
 import { deleteSessionAudio } from './wipe';
+import { BusyError, limitStorage } from './limits';
 
 /*
  * Mounted at /api/d/ambient-scribe/* behind requireDock() by the station (port 3).
@@ -47,6 +54,10 @@ import { deleteSessionAudio } from './wipe';
  * encounter is this clinic's, the patient's latest ambient_recording consent is granted, and the
  * clinic's scribe gate is on. A refusal is 403 with a code, stores nothing, and wipes whatever the
  * session already held. Discard stays open to every role, because it only deletes.
+ *
+ * Storage is only called between database transactions, never inside one (T-112): with the Postgres
+ * fallback both share the request's single connection. A wait that runs out is 504 `busy`; the
+ * browser sends the same request again.
  *
  * Audio is PHI (AGENTS A1.3): it is never logged, error bodies carry codes only, and it is gone
  * at most 5 minutes after Finish (see wipe.ts for the three layers).
@@ -120,18 +131,19 @@ type ErrorCode =
   | 'missing_chunks'
   | 'storage_unavailable'
   | 'extraction_unavailable'
-  | 'extraction_failed';
+  | 'extraction_failed'
+  | 'busy';
 
 const fail = (
   c: Context<DockEnv>,
-  status: 400 | 403 | 404 | 409 | 413 | 415 | 502 | 503,
+  status: 400 | 403 | 404 | 409 | 413 | 415 | 502 | 503 | 504,
   error: ErrorCode,
   extra: object = {},
 ) => c.json({ error, ...extra }, status);
 
 function storageOr503(deps: AmbientScribeDeps, c: Context<DockEnv>): ObjectStorage | null {
   try {
-    return deps.storage(c);
+    return limitStorage(deps.storage(c));
   } catch {
     return null;
   }
@@ -147,6 +159,37 @@ const finishSessionId: SessionIdOf = async (c) => {
   return body.success ? body.data.sessionId : undefined;
 };
 
+/**
+ * Marker, then the row, so the sweeper finishes the job if anything after the marker fails (Discard
+ * and refusals). 'absent': no such session here. 'wiped': its audio was already deleted.
+ */
+async function closeSession(
+  deps: AmbientScribeDeps,
+  storage: ObjectStorage,
+  repo: ScribeRepo,
+  clinicId: string,
+  encounterId: string,
+  sessionId: string,
+): Promise<'absent' | 'wiped' | 'closed'> {
+  const stateOf = (s: SessionTx) => {
+    if (!s.row || s.row.encounterId !== encounterId) return 'absent' as const;
+    return s.row.wipedAt ? ('wiped' as const) : ('open' as const);
+  };
+  const before = await repo.withSession(sessionId, {}, (s) => Promise.resolve(stateOf(s)));
+  if (before !== 'open') return before;
+  const marker = finishedMarkerKey(clinicId, sessionId, deps.now());
+  await storage.put(marker, '', { contentType: 'text/plain' });
+  const after = await repo.withSession(sessionId, {}, async (s) => {
+    const state = stateOf(s);
+    if (state === 'open') await s.markDiscarded();
+    return state;
+  });
+  if (after === 'open') return 'closed';
+  // Another request wiped it meanwhile: no audio left for this marker to point at.
+  await storage.delete(marker).catch(() => undefined);
+  return after;
+}
+
 /** 403 for a session the server may not keep: wipes what it holds first, and audits the wipe. */
 async function refuseAndWipe(
   deps: AmbientScribeDeps,
@@ -161,16 +204,8 @@ async function refuseAndWipe(
   let held = true;
   let wiped = false;
   try {
-    const storage = deps.storage(c);
-    held = await repo.withSession(sessionId, {}, async (s) => {
-      if (!s.row || s.row.encounterId !== encounterId || s.row.wipedAt) return false;
-      // Marker first, as for Discard: the sweeper finishes the job if the delete below fails.
-      await storage.put(finishedMarkerKey(clinicId, sessionId, deps.now()), '', {
-        contentType: 'text/plain',
-      });
-      await s.markDiscarded();
-      return true;
-    });
+    const storage = limitStorage(deps.storage(c));
+    held = (await closeSession(deps, storage, repo, clinicId, encounterId, sessionId)) === 'closed';
     if (held) wiped = await wipeNow(storage, repo, clinicId, sessionId, reason);
   } catch {
     // Still refused. The session gets no more contact, so the sweeper wipes it as idle.
@@ -181,6 +216,12 @@ async function refuseAndWipe(
 /** Builds the dock API. Tests and the e2e fake server pass memory deps. */
 export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
   return defineDockApi(manifest, (r) => {
+    r.onError((err, c) => {
+      if (!(err instanceof BusyError)) throw err;
+      c.header('retry-after', '2');
+      return fail(c, 504, 'busy');
+    });
+
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
     /** Runs before the meter and before the body is stored. Consent is read on every request. */
@@ -232,34 +273,12 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       const repo = deps.repo(c);
       const clinicId = c.get('clinic')?.clinicId ?? '';
 
-      let oldKey: string | null = null;
-      const outcome = await repo.withSession(sessionId, { create: { encounterId } }, async (s) => {
-        const row = s.row;
-        if (!row || row.encounterId !== encounterId) return 'not_found' as const;
-        if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
-        if (deps.now() - row.startedAt.getTime() > MAX_SESSION_MS) return 'too_long' as const;
-        let frames: AudioFrame[] = [];
-        if (row.objectKey) {
-          const current = await storage.get(row.objectKey);
-          // Gone: the sweeper wiped it (its DB audit may still be pending). Never start a new
-          // bundle with the earlier audio missing; the browser falls back instead.
-          if (!current) return 'closed' as const;
-          frames = decodeBundle(current.body);
-        }
-        frames = upsertFrame(frames, { seq, bytes });
-        // Again under the lock, right before storing: this upload may have waited for others.
-        if (!(await s.voiceConsent())?.granted) return 'no_consent' as const;
-        const key = bundleKey(clinicId, sessionId, deps.now());
-        const body = encodeBundle(frames);
-        await storage.put(key, body, { contentType: 'application/octet-stream' });
-        await s.saveChunk({
-          seq,
-          bytes: bytes.byteLength,
-          objectKey: key,
-          totalBytes: body.byteLength,
-        });
-        oldKey = row.objectKey && row.objectKey !== key ? row.objectKey : null;
-        return 'ok' as const;
+      const outcome = await storeChunk(deps, storage, repo, {
+        clinicId,
+        encounterId,
+        sessionId,
+        seq,
+        bytes,
       });
       if (outcome === 'not_found') return fail(c, 404, 'session_not_found');
       if (outcome === 'closed') return fail(c, 409, 'session_closed');
@@ -267,8 +286,6 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (outcome === 'no_consent') {
         return refuseAndWipe(deps, c, encounterId, sessionId, 'consent_required');
       }
-      // After commit; if this fails the old bundle dies with the session (wipe takes the folder).
-      if (oldKey) await storage.delete(oldKey).catch(() => undefined);
       return c.json({ ok: true, seq }, 201);
     });
 
@@ -283,23 +300,30 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       const repo = deps.repo(c);
       const clinicId = c.get('clinic')?.clinicId ?? '';
 
-      const locked = await repo.withSession(sessionId, {}, async (s) => {
+      /** Under the lock. Consent is the last check before the audio goes to the AI. */
+      const ready = async (s: SessionTx) => {
         const row = s.row;
         if (!row || row.encounterId !== encounterId) return { kind: 'not_found' as const };
         if (row.finishedAt || row.discardedAt || row.wipedAt) return { kind: 'closed' as const };
         const have = new Set(await s.chunkSeqs());
         const missing = [...new Set(seqs)].filter((q) => !have.has(q)).sort((a, b) => a - b);
         if (missing.length > 0) return { kind: 'missing' as const, missing };
-        // Last check before the audio goes to the AI.
         if (!(await s.voiceConsent())?.granted) return { kind: 'no_consent' as const };
+        return { kind: 'ok' as const, objectKey: row.objectKey };
+      };
+      let locked = await repo.withSession(sessionId, {}, ready);
+      if (locked.kind === 'ok') {
         // Marker first: from here the sweeper deletes everything ≤ 5 min later, even if this
         // request dies before the immediate wipe below.
         await storage.put(finishedMarkerKey(clinicId, sessionId, deps.now()), '', {
           contentType: 'text/plain',
         });
-        await s.markFinished();
-        return { kind: 'ok' as const, objectKey: row.objectKey };
-      });
+        locked = await repo.withSession(sessionId, {}, async (s) => {
+          const again = await ready(s);
+          if (again.kind === 'ok') await s.markFinished();
+          return again;
+        });
+      }
       if (locked.kind === 'not_found') return fail(c, 404, 'session_not_found');
       if (locked.kind === 'closed') return fail(c, 409, 'session_closed');
       if (locked.kind === 'no_consent') {
@@ -350,21 +374,35 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (!storage) return fail(c, 503, 'storage_unavailable');
       const repo = deps.repo(c);
       const clinicId = c.get('clinic')?.clinicId ?? '';
-      const outcome = await repo.withSession(sessionId, {}, async (s) => {
+      const at = deps.now();
+      const stateOf = (s: SessionTx) => {
         const row = s.row;
         if (!row || row.encounterId !== encounterId) return 'not_found' as const;
         if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
-        if (deps.now() - row.startedAt.getTime() > MAX_OPEN_MS) return 'too_long' as const;
-        const at = deps.now();
-        // New marker first, then drop the older ones: there is always one for the sweeper to see.
+        if (at - row.startedAt.getTime() > MAX_OPEN_MS) return 'too_long' as const;
+        return 'ok' as const;
+      };
+      let outcome = await repo.withSession(sessionId, {}, (s) => Promise.resolve(stateOf(s)));
+      if (outcome === 'ok') {
         const fresh = aliveMarkerKey(clinicId, sessionId, at);
         await storage.put(fresh, '', { contentType: 'text/plain' });
-        for (const k of await storage.list(sessionPrefix(clinicId, sessionId))) {
-          if (k !== fresh && parseAudioKey(k)?.kind === 'alive') await storage.delete(k);
+        outcome = await repo.withSession(sessionId, {}, async (s) => {
+          const state = stateOf(s);
+          if (state === 'ok') await s.touch();
+          return state;
+        });
+        if (outcome === 'ok') {
+          // Older markers only, so two keepalives at once can't delete each other's: there is
+          // always one for the sweeper to see.
+          for (const k of await storage.list(sessionPrefix(clinicId, sessionId))) {
+            const p = parseAudioKey(k);
+            if (p?.kind === 'alive' && p.atMs < at) await storage.delete(k);
+          }
+        } else {
+          // Closed meanwhile: the marker has nothing to keep alive.
+          await storage.delete(fresh).catch(() => undefined);
         }
-        await s.touch();
-        return 'ok' as const;
-      });
+      }
       if (outcome === 'not_found') return fail(c, 404, 'session_not_found');
       if (outcome === 'closed') return fail(c, 409, 'session_closed');
       if (outcome === 'too_long') return fail(c, 409, 'session_too_long');
@@ -379,22 +417,97 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (!storage) return fail(c, 503, 'storage_unavailable');
       const repo = deps.repo(c);
       const clinicId = c.get('clinic')?.clinicId ?? '';
-      const found = await repo.withSession(sessionId, {}, async (s) => {
-        if (!s.row || s.row.encounterId !== encounterId) return false;
-        if (!s.row.wipedAt) {
-          await storage.put(finishedMarkerKey(clinicId, sessionId, deps.now()), '', {
-            contentType: 'text/plain',
-          });
-          await s.markDiscarded();
-        }
-        return true;
-      });
+      const state = await closeSession(deps, storage, repo, clinicId, encounterId, sessionId);
       // Unknown session: nothing was ever uploaded for it, so there is nothing to wipe.
-      if (!found) return c.json({ wiped: true, objects: 0 }, 200);
+      if (state === 'absent') return c.json({ wiped: true, objects: 0 }, 200);
       const wiped = await wipeNow(storage, repo, clinicId, sessionId, 'discarded');
       return c.json({ wiped }, 200);
     });
   });
+}
+
+/** Rounds before an upload that keeps losing to others gives up with `busy` (≤ 3 calls each). */
+const MAX_UPLOAD_ROUNDS = 6;
+
+/**
+ * Adds one chunk to the session's bundle without holding the database while storage works:
+ *
+ *   1. lock: session open? consent granted? reserve a key nobody else can get, note the bundle
+ *   2. storage: read that bundle, write a new one with the chunk added
+ *   3. lock: still open, consent still granted, and still the same bundle? → the new one counts
+ *
+ * If another upload got in between 2 and 3, the bundle has changed: start again from the new one,
+ * so neither chunk is lost. An object that step 3 never accepted sits in the session's folder, so
+ * every wipe takes it; its key time is from step 1, before any Finish, so the sweeper's idle rule
+ * deletes it in time even if the wipe ran before it was written.
+ */
+async function storeChunk(
+  deps: AmbientScribeDeps,
+  storage: ObjectStorage,
+  repo: ScribeRepo,
+  input: {
+    clinicId: string;
+    encounterId: string;
+    sessionId: string;
+    seq: number;
+    bytes: Uint8Array;
+  },
+): Promise<'ok' | 'not_found' | 'closed' | 'too_long' | 'no_consent'> {
+  const { clinicId, encounterId, sessionId, seq, bytes } = input;
+  const check = async (s: SessionTx) => {
+    const row = s.row;
+    if (!row || row.encounterId !== encounterId) return 'not_found' as const;
+    if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
+    if (deps.now() - row.startedAt.getTime() > MAX_SESSION_MS) return 'too_long' as const;
+    if (!(await s.voiceConsent())?.granted) return 'no_consent' as const;
+    return 'ok' as const;
+  };
+  let goneKey: string | null = null;
+  for (let round = 0; round < MAX_UPLOAD_ROUNDS; round += 1) {
+    const now = deps.now();
+    const start = await repo.withSession(sessionId, { create: { encounterId, now } }, async (s) => {
+      const state = await check(s);
+      if (state !== 'ok') return { state };
+      return { state, base: s.row?.objectKey ?? null, at: await s.reserveUpload(now) };
+    });
+    if (start.state !== 'ok') return start.state;
+
+    let frames: AudioFrame[] = [];
+    if (start.base) {
+      // Gone and still current: the sweeper wiped it (its DB audit may still be pending). Never
+      // start a new bundle with the earlier audio missing; the browser falls back instead.
+      if (start.base === goneKey) return 'closed';
+      const current = await storage.get(start.base);
+      if (!current) {
+        // Or another upload just replaced it: look again.
+        goneKey = start.base;
+        continue;
+      }
+      frames = decodeBundle(current.body);
+    }
+    const body = encodeBundle(upsertFrame(frames, { seq, bytes }));
+    const key = bundleKey(clinicId, sessionId, start.at);
+    await storage.put(key, body, { contentType: 'application/octet-stream' });
+
+    // If this throws, the row may or may not point at the new object, so it is left in place.
+    const saved = await repo.withSession(sessionId, {}, async (s) => {
+      const state = await check(s);
+      if (state !== 'ok') return state;
+      if ((s.row?.objectKey ?? null) !== start.base) return 'changed' as const;
+      await s.saveChunk({
+        seq,
+        bytes: bytes.byteLength,
+        objectKey: key,
+        totalBytes: body.byteLength,
+      });
+      return 'ok' as const;
+    });
+    // The loser of the two goes; if this fails it dies with the session (wipe takes the folder).
+    const unused = saved === 'ok' ? start.base : key;
+    if (unused) await storage.delete(unused).catch(() => undefined);
+    if (saved !== 'changed') return saved;
+  }
+  throw new BusyError();
 }
 
 /**
