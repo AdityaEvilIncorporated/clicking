@@ -8,9 +8,9 @@ import {
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import {
-  createUpstashRealtime,
-  createUpstashRedisFromEnv,
+  notifyClinic,
   type RealtimeEventInput,
+  type RealtimeSelectionEnv,
 } from '@clinic-os/station/realtime';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
@@ -112,37 +112,6 @@ function serializeBooking(row: BookingRow, doctorNameById: Map<string, string>) 
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-async function emitQueueUpdated(
-  c: { env?: Record<string, unknown> },
-  clinicId: string,
-  payload: Record<string, unknown>,
-  override?: AppointmentsApiOptions['publishClinicEvent'],
-): Promise<void> {
-  const event: RealtimeEventInput = {
-    type: 'queue.updated',
-    payload,
-  };
-  if (override) {
-    await override(clinicId, event);
-    return;
-  }
-  const url =
-    typeof c.env?.UPSTASH_REDIS_REST_URL === 'string' ? c.env.UPSTASH_REDIS_REST_URL : undefined;
-  const token =
-    typeof c.env?.UPSTASH_REDIS_REST_TOKEN === 'string'
-      ? c.env.UPSTASH_REDIS_REST_TOKEN
-      : undefined;
-  if (url && token) {
-    const broker = createUpstashRealtime({
-      redis: createUpstashRedisFromEnv({
-        UPSTASH_REDIS_REST_URL: url,
-        UPSTASH_REDIS_REST_TOKEN: token,
-      }),
-    });
-    await broker.publish(clinicId, event);
-  }
 }
 
 export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
@@ -522,41 +491,22 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         }
         if (!patientId) throw new Error('Failed to resolve patient for appointment check-in');
 
-        await tx.execute(
-          sql`SELECT pg_advisory_xact_lock(hashtext(${ctx.clinicId} || ':qr_token'))`,
-        );
-
-        const [nextTokenRow] = await tx.execute<{ token_number: number }>(sql`
-          SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number
-            FROM encounters
-           WHERE clinic_id = ${ctx.clinicId}::uuid
-             AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
-        `);
-        const [nextQueueRow] = await tx.execute<{ queue_position: number }>(sql`
-          SELECT (coalesce(max(queue_position), -1) + 1)::int AS queue_position
-            FROM encounters
-           WHERE clinic_id = ${ctx.clinicId}::uuid
-             AND status = 'waiting'
-        `);
-
-        const tokenNumber = nextTokenRow?.token_number ?? 1;
-        const queuePosition = nextQueueRow?.queue_position ?? 0;
         const vitals = booking.reason ? { chief_complaint: booking.reason } : {};
 
-        const [enc] = await tx.execute<{ id: string }>(sql`
-          INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
+        // The database gives the token and the place in the queue (patient migration 0019).
+        const [enc] = await tx.execute<{ id: string; token_number: number }>(sql`
+          INSERT INTO encounters (clinic_id, patient_id, doctor_id, status, vitals)
           VALUES (
             ${ctx.clinicId}::uuid,
             ${patientId}::uuid,
             ${booking.doctor_id}::uuid,
-            ${tokenNumber}::integer,
             'waiting',
-            ${queuePosition}::integer,
             ${JSON.stringify(vitals)}::text::jsonb
           )
-          RETURNING id
+          RETURNING id, token_number
         `);
         if (!enc) throw new Error('Failed to create encounter during appointment check-in');
+        const tokenNumber = enc.token_number;
 
         const updatedRows = await tx.execute<BookingRow>(sql`
           UPDATE dk_appointments_bookings
@@ -631,20 +581,24 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         return c.json({ ok: false, error: 'invalid_state', status: result.status }, 409);
       }
 
-      try {
-        await emitQueueUpdated(
-          c as unknown as { env?: Record<string, unknown> },
-          ctx.clinicId,
-          {
-            encounter_id: result.encounterId,
-            patient_id: result.patientId,
-            token_number: result.tokenNumber,
-            source: 'appointment',
-          },
-          opts.publishClinicEvent,
-        );
-      } catch {
+      const event: RealtimeEventInput = {
+        type: 'queue.updated',
+        payload: {
+          encounter_id: result.encounterId,
+          patient_id: result.patientId,
+          token_number: result.tokenNumber,
+          source: 'appointment',
+        },
+      };
+      if (opts.publishClinicEvent) {
         // Realtime fan-out failure must never abort a committed check-in.
+        await opts.publishClinicEvent(ctx.clinicId, event).catch(() => undefined);
+      } else {
+        await notifyClinic(
+          c.env as unknown as RealtimeSelectionEnv | undefined,
+          ctx.clinicId,
+          event,
+        );
       }
 
       return c.json(
