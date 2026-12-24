@@ -16,6 +16,7 @@ describe('billing manifest', () => {
       'dk_billing_payments',
       'dk_billing_refunds',
       'dk_billing_day_closes',
+      'dk_billing_cash_outs',
     ]);
   });
 

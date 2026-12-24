@@ -93,3 +93,34 @@ describe('fee-tally UI', () => {
     expect(out).toContain('Fee Tally is not active');
   });
 });
+
+describe('cash paid out', () => {
+  const row = {
+    amount_paise: 12_000,
+    paid_by: '00000000-0000-4000-8000-00000000u001',
+    paid_at: '2026-12-21T09:16:00.000Z',
+    cancelled_by: null,
+    cancelled_at: null,
+    cancel_reason: null,
+  };
+  const CASH_OUTS = {
+    cash_paid_out_paise: 12_000,
+    cash_outs: [
+      { ...row, id: 'c1', purpose: 'Printer paper' },
+      { ...row, id: 'c2', purpose: 'Tea', cancelled_at: row.paid_at, cancel_reason: 'Typed twice' },
+    ],
+  };
+
+  it('lists entries, keeps cancelled ones, and shows the sum at the cash count', async () => {
+    const out = await html(
+      <FeeTallyPage initialSummary={{ ...SAMPLE_SUMMARY, ...CASH_OUTS }} skipInitialFetch />,
+    );
+    expect(out).toContain('Printer paper');
+    expect(out).toContain(' (cancelled: Typed twice)');
+    expect(out).toContain('aria-label="Cancel Printer paper"');
+    expect(out).not.toContain('aria-label="Cancel Tea"');
+    expect(out).toMatch(/data-testid="cash-paid-out"[^>]*>₹120</);
+    // Another day than today: nothing new can be recorded on it.
+    expect(out).not.toContain('Record cash paid out');
+  });
+});

@@ -6,7 +6,6 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { api, visitPayments } from '../api';
 import { todayIstDate } from '../api/schemas';
-import { manifest } from '../manifest';
 
 const s = openStack();
 let w: World;
