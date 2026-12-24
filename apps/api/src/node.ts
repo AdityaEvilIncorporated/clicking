@@ -9,7 +9,8 @@ import {
   type SqlStorageLike,
   type SqlValue,
 } from '@clinic-os/station/realtime';
-import { app, runScheduled, type Env } from './index';
+import { createApp, runScheduled, type Env } from './index';
+import { createSharedObjects } from './node-dbs';
 import { createNodeHandler } from './node-http';
 
 /*
@@ -54,6 +55,9 @@ const env: Env = {
   REALTIME_HUB: createLocalHubNamespace({ openStore }),
 };
 if (!process.env.PGHOST?.startsWith('/')) throw new Error('PGHOST must be a socket folder');
+
+const shared = createSharedObjects();
+const app = createApp({ shared });
 
 const pending = new Set<Promise<unknown>>();
 const waitUntil = (promise: Promise<unknown>): void => {
@@ -128,6 +132,7 @@ async function stop(): Promise<void> {
   setTimeout(() => server.closeAllConnections(), 15_000).unref();
   await closed;
   await Promise.all(pending);
+  await shared.close();
   await Promise.all(probes.map((p) => p.sql.end({ timeout: 2 })));
   process.exit(0);
 }
