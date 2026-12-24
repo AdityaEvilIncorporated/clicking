@@ -11,8 +11,10 @@ import {
   hasBlockingAlert,
   isPediatricLiquid,
   isSosFrequency,
+  needsOverrideReason,
   normalizeTerm,
   runSafetyChecks,
+  SEVERITY,
   sosAdminsPerDay,
   type SafetyAlert,
   type SafetyMed,
@@ -700,5 +702,15 @@ describe('SOS / PRN frequency and max-dose ceiling rules (T-042)', () => {
         includes_sos: true,
       },
     ]);
+  });
+});
+
+describe('needsOverrideReason (D-044)', () => {
+  it('asks for a reason for every blocking warning and a duplicate salt, and nothing else', () => {
+    const asked = (Object.keys(SEVERITY) as (keyof typeof SEVERITY)[]).filter((code) =>
+      needsOverrideReason({ code, severity: SEVERITY[code], indexes: [0] }),
+    );
+    expect(asked).toEqual(['ALLERGY', 'MAX_DAILY_DOSE', 'DUPLICATE_SALT']);
+    expect(SEVERITY.DUPLICATE_SALT).toBe('warn');
   });
 });

@@ -277,3 +277,11 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
 export function hasBlockingAlert(alerts: readonly SafetyAlert[]): boolean {
   return alerts.some((a) => a.severity === 'block');
 }
+
+/**
+ * Warnings the doctor must answer before approval: remove the medicine or type a reason (D-044).
+ * Every blocking one, and a duplicate salt, which stays severity `warn` (D-015).
+ */
+export function needsOverrideReason(alert: SafetyAlert): boolean {
+  return alert.severity === 'block' || alert.code === 'DUPLICATE_SALT';
+}

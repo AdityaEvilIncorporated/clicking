@@ -15,6 +15,8 @@ export interface RxPaneProps {
   workspace: ConsultWorkspaceDto;
   rx: RxDraft;
   lang: PreviewLanguage;
+  /** Whether `rx` is the approved prescription, unchanged. */
+  approved: boolean;
   onLang: (lang: PreviewLanguage) => void;
   onRepeat: (past: RxDraft) => void;
   /** While the microphone is on or its text is being written, the draft must not change. */
@@ -24,7 +26,7 @@ export interface RxPaneProps {
 type TabId = 'rx' | 'history' | 'said';
 
 /** Right side: the live prescription, earlier ones, and the words the AI took each line from. */
-export function RxPane({ workspace, rx, lang, onLang, onRepeat, busy }: RxPaneProps) {
+export function RxPane({ workspace, rx, lang, approved, onLang, onRepeat, busy }: RxPaneProps) {
   const [tab, setTab] = useState<TabId>('rx');
   const { history } = workspace;
   return (
@@ -41,7 +43,7 @@ export function RxPane({ workspace, rx, lang, onLang, onRepeat, busy }: RxPanePr
           {
             id: 'rx',
             label: 'Prescription',
-            content: <RxPaper workspace={workspace} rx={rx} lang={lang} />,
+            content: <RxPaper workspace={workspace} rx={rx} lang={lang} approved={approved} />,
           },
           {
             id: 'history',
