@@ -100,18 +100,20 @@ export interface SessionReads {
   use: (ctx: { userId: string; clinicId: string }, rows: Row[][]) => void | Promise<void>;
 }
 
-/** The user with every active membership: one row for each, or one with an empty clinic. */
-const identityQuery = (userId: string) => sql`
-  SELECT u.id, u.email, u.full_name, u.is_super_admin, u.two_factor_enabled,
-         app.admin_level() AS admin_level,
+/**
+ * The user's rights and every active membership: one row for each, or one with an empty clinic.
+ * The user's own row is not read again here: Better Auth has just read it for this call. (Under
+ * its row rules, reading `users` also goes through every clinic's memberships.)
+ */
+const rightsQuery = (userId: string) => sql`
+  SELECT app.is_super_admin() AS is_super_admin, app.admin_level() AS admin_level,
          m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role
-    FROM users u
+    FROM (SELECT 1) AS one
     LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
-      ON m.user_id = u.id AND m.active
-   WHERE u.id = ${userId}::uuid
+      ON m.user_id = ${userId}::uuid AND m.active
    ORDER BY c.name`;
 
-type IdentityRow = AuthenticatedContext['user'] &
+type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_level'> &
   (WorkspaceMembership | { [K in keyof WorkspaceMembership]: null });
 
 /** The database refused a query (SQLSTATE), as opposed to not being reachable. */
@@ -146,14 +148,14 @@ export async function getAuthenticatedContext(
   const extra = alongside && wanted ? await alongside.queries({ userId, clinicId: wanted }) : [];
   let results: Row[][];
   try {
-    results = await readTogether(control, asked, [identityQuery(userId), ...extra]);
+    results = await readTogether(control, asked, [rightsQuery(userId), ...extra]);
   } catch (err) {
     if (extra.length === 0 || !refusedByDatabase(err)) throw err;
     // One of the other reads failed. Who is signed in doesn't depend on it: whoever needs that
     // read makes it on its own, and reports its own error.
-    results = await readTogether(control, asked, [identityQuery(userId)]);
+    results = await readTogether(control, asked, [rightsQuery(userId)]);
   }
-  const rows = (results[0] ?? []) as unknown as IdentityRow[];
+  const rows = (results[0] ?? []) as unknown as RightsRow[];
   const [first] = rows;
   if (!first) return null;
 
@@ -181,11 +183,12 @@ export async function getAuthenticatedContext(
 
   return {
     user: {
-      id: first.id,
-      email: first.email,
-      full_name: first.full_name,
+      id: userId,
+      email: session.user.email,
+      full_name: session.user.name,
       is_super_admin: first.is_super_admin,
-      two_factor_enabled: first.two_factor_enabled,
+      two_factor_enabled:
+        (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
       admin_level: first.admin_level ?? null,
     },
     memberships,

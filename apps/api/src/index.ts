@@ -631,7 +631,15 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   });
 
   // 4. Docks.
+  /** Setting up every dock's routes takes longer than answering: a call gets only its own dock. */
+  const docksFor = (path: string): readonly DockServerModule[] => {
+    if (path === '/api/docks')
+      return docks.map(({ manifest, settings }) => ({ manifest, settings }));
+    const id = DOCK_PATH.exec(path)?.[1];
+    return id ? docks.filter((d) => d.manifest.id === id) : docks;
+  };
   const dockApp = (
+    path: string,
     clinic: DockVariables['clinic'],
     role: DockVariables['role'],
     entitlements: EntitlementSource,
@@ -653,7 +661,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     sub.route(
       '/',
       createDockApi({
-        docks,
+        docks: docksFor(path),
         entitlements,
         ...(storage !== undefined ? { storage } : {}),
         ...(resolveAiProvider ? { resolveAiProvider } : {}),
@@ -665,6 +673,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   };
 
   app.all('/api/*', async (c) => {
+    const { path } = c.req;
     const clinic = c.get('clinic');
     const role = c.get('role');
     const storage = c.get('storage') ?? null;
@@ -682,12 +691,13 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const forward = (sub: Hono<DockEnv>) =>
       sub.fetch(c.req.raw, c.env, ctx as unknown as Parameters<Hono['fetch']>[2]);
     if (opts.entitlements) {
-      return forward(dockApp(clinic, role, opts.entitlements, storage, resolveAiProvider));
+      return forward(dockApp(path, clinic, role, opts.entitlements, storage, resolveAiProvider));
     }
     const dbs = c.get('dbs');
     if (!dbs) {
       return forward(
         dockApp(
+          path,
           clinic,
           role,
           createStaticEntitlements({ enabled: [] }),
@@ -714,6 +724,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       : undefined;
     return forward(
       dockApp(
+        path,
         clinic,
         role,
         createCallEntitlements(dbs.control.db, known),
