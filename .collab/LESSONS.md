@@ -424,3 +424,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-097 Don't ask the AI inside a database transaction (T-122)
 → The server ends a transaction that sits idle for 60 seconds. Ask first (`readEncounter`), then open it (`postProcess`).
+
+### L-098 `NULL AND x` does not stop early in a row rule (T-117)
+→ Postgres still runs `x`, here a scan of every membership. Wrap a level that can be NULL in `coalesce`.
+
+### L-099 Don't read arrays with drizzle's `parsePgArray` (T-117)
+→ It drops backslashes. Use the array types in `packages/db/src/client.ts`.
+
+### L-100 One message, one transaction (T-117)
+→ `readTogether` writes values into the text. Pass only checked uuids and constants from the code, never something a person typed.

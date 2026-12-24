@@ -174,3 +174,8 @@
 2026-12-24 15:55 IST | HQ | T-124 | task written: WhatsApp switch and message state on screen
 2026-12-24 16:00 IST | CC | T-122 | the recording path works from microphone to print on the real API, with a stand-in for Google; reviewed and merged by HQ; live run open
 2026-12-24 16:00 IST | HQ | T-057, T-125 | tasks written: real medicine list from CDCI; scribe on the test site and in CI
+2026-12-24 16:20 IST | CC | T-105, T-074 | new look for the admin; clinic details, staff, invitations, logo and address; control 0020; reviewed and merged by HQ
+2026-12-24 16:20 IST | HQ | T-126 | task written: invitation email, session end on admin removal
+2026-12-24 16:25 IST | CC | T-093 | consent saved as answers, shown and withdrawn on the patient's record; reviewed and merged by HQ
+2026-12-24 16:30 IST | CC | T-117 | 21.6 database messages a call instead of 54; both screens under 1 s at twice the average load; reviewed and merged by HQ
+2026-12-24 16:30 IST | HQ | T-127 | task written: abandoned recordings, load script, slow row rule; control 0026
