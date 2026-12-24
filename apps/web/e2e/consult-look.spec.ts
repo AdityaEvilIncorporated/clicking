@@ -190,6 +190,58 @@ test.describe('safety', () => {
     await expect(approveButton(page)).toBeEnabled();
   });
 
+  test('paper printed from the browser says draft until approval, and again after an edit', async ({
+    page,
+  }) => {
+    await open(page, { empty: true });
+    const paper = page.locator('article[data-rx-lang]');
+    const english = paper.getByText('Draft, not approved');
+    const hindi = paper.getByText('ड्राफ़्ट, स्वीकृत नहीं');
+    await expect(english).toBeHidden(); // on the screen the bar below already says it
+
+    await page.emulateMedia({ media: 'print' });
+    await expect(english).toBeVisible();
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByLabel('Prescription language').selectOption('hi');
+    await page.emulateMedia({ media: 'print' });
+    await expect(hindi).toBeVisible();
+    await expect(english).toHaveCount(0);
+
+    await page.emulateMedia({ media: 'screen' });
+    await approveButton(page).click();
+    await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(paper).toBeVisible();
+    await expect(hindi).toHaveCount(0);
+
+    await page.emulateMedia({ media: 'screen' });
+    await page.getByLabel('Advice').fill('Rest for two days');
+    await page.emulateMedia({ media: 'print' });
+    await expect(hindi).toBeVisible();
+  });
+
+  test('a visit reopened after approval prints without the draft mark until it is edited', async ({
+    page,
+  }) => {
+    await mockConsultApi(page, { enabledDocks: [] });
+    const saved = makeWorkspace({ empty: true });
+    await page.route(`**/api/consult/${ENCOUNTER_ID}`, (route) =>
+      route.fulfill({
+        json: {
+          ok: true,
+          workspace: { ...saved, prescription: { ...saved.prescription, status: 'approved' } },
+        },
+      }),
+    );
+    await page.goto(`/consult/${ENCOUNTER_ID}`);
+    const mark = page.locator('[data-rx-draft-mark]');
+    await expect(page.locator('article[data-rx-lang]')).toBeVisible();
+    await expect(mark).toHaveCount(0);
+    await page.getByLabel('Advice').fill('Rest for two days');
+    await page.emulateMedia({ media: 'print' });
+    await expect(mark).toBeVisible();
+  });
+
   test('"Type another" dose blocks Approve until it is set', async ({ page }) => {
     await open(page, { empty: true });
     await page.getByLabel('Add medicine').fill('Dolo');

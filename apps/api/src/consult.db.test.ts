@@ -516,4 +516,102 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
       approved_by: w.a.doctorId,
     });
   });
+
+  it('needs a reason for a duplicate medicine, and saves only the reasons it asked for (T-119)', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 8, 'waiting', 2)`;
+    const med = (brand: string, generic_salt: string): RxDraft['medications'][number] => ({
+      brand,
+      generic_salt,
+      dose: '1 tablet',
+      frequency: 'OD',
+      duration: { value: 3, unit: 'days' },
+      route: 'oral',
+      instructions: null,
+      source_quote: null,
+      confidence: null,
+    });
+    const rxOf = (...medications: RxDraft['medications']): RxDraft => ({
+      ...makeSyntheticDraft({ dose: null }).rx,
+      medications,
+    });
+    const approve = (rx: RxDraft, overrides: Record<string, string>) =>
+      doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx, overrides } });
+    const versions = () => s.patient`
+      SELECT version, status, safety_overrides FROM prescriptions
+      WHERE encounter_id = ${encounterId} ORDER BY version`;
+
+    const twice = rxOf(
+      med('ZyntestA', 'levocetirizine 5 mg'),
+      med('ZyntestB', 'levocetirizine 5 mg'),
+    );
+    const checked = await doctorA.call(`/api/consult/${encounterId}/safety-check`, {
+      body: { rx: twice },
+    });
+    expect(checked.body.alerts).toEqual([
+      { code: 'DUPLICATE_SALT', severity: 'warn', indexes: [0, 1], salt: 'levocetirizine' },
+    ]);
+    const duplicateKey = safetyAlertKey(checked.body.alerts[0]);
+
+    // Refused like an allergy, and nothing is saved.
+    const refused = await approve(twice, {});
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('SAFETY_OVERRIDE_REQUIRED');
+    expect(refused.body.missing_override_keys).toEqual([duplicateKey]);
+    expect((await approve(twice, { [duplicateKey]: ' ok ' })).status).toBe(400);
+    expect(await versions()).toHaveLength(0);
+    const [enc] = await s.patient`SELECT status FROM encounters WHERE id = ${encounterId}`;
+    expect(enc?.status).toBe('waiting');
+
+    // Saved with the salt and the rows, and shown under History. An unasked reason is dropped.
+    const duplicate = {
+      code: 'DUPLICATE_SALT',
+      indexes: [0, 1],
+      subject: 'levocetirizine',
+      reason: 'Different times of day',
+    };
+    const saved = await approve(twice, {
+      [duplicateKey]: duplicate.reason,
+      'ALLERGY:0:penicillin': 'Nobody asked for this',
+    });
+    expect(saved.status).toBe(200);
+    expect((await versions())[0]).toMatchObject({
+      status: 'approved',
+      safety_overrides: [duplicate],
+    });
+    const reloaded = await doctorA.call(`/api/consult/${encounterId}`);
+    expect(reloaded.body.workspace.history[0]).toMatchObject({
+      encounter_id: encounterId,
+      safety_overrides: [duplicate],
+    });
+
+    // Duplicate and allergy together: each needs its own reason.
+    const both = rxOf(med('Augmentin 625', 'amoxicillin + clavulanic acid'), ...twice.medications);
+    const allergyKey = 'ALLERGY:0:penicillin';
+    const bothDuplicateKey = 'DUPLICATE_SALT:1,2:levocetirizine';
+    const half = await approve(both, { [allergyKey]: 'Tolerated before' });
+    expect(half.status).toBe(409);
+    expect(half.body.missing_override_keys).toEqual([bothDuplicateKey]);
+    expect(await versions()).toHaveLength(1);
+    const full = await approve(both, {
+      [allergyKey]: 'Tolerated before',
+      [bothDuplicateKey]: duplicate.reason,
+    });
+    expect(full.status).toBe(200);
+    expect((await versions())[1]?.safety_overrides).toEqual([
+      { code: 'ALLERGY', indexes: [0], subject: 'penicillin', reason: 'Tolerated before' },
+      { ...duplicate, indexes: [1, 2] },
+    ]);
+
+    // Nothing to answer: no reason is needed, and one sent anyway is not saved.
+    const single = await approve(rxOf(med('ZyntestA', 'levocetirizine 5 mg')), {
+      [duplicateKey]: 'Nobody asked for this',
+    });
+    expect(single.status).toBe(200);
+    expect((await versions())[2]?.safety_overrides).toEqual([]);
+  });
 });
