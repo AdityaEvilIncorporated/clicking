@@ -16,8 +16,8 @@ import type { AudioBakeoffAdapter, AudioExtractionInput, AudioExtractionResult }
 /*
  * Live bake-off candidates (T-012 / T-032), built only through the T-019 provider factory:
  * AI_MODE, the region guards and the India-only egress allowlist apply exactly as in production,
- * and each clip runs the production scribe pipeline (@clinic-os/scribe: transcribe → extract →
- * grounding, speaker gate, number check, drug master match, safety checks).
+ * and each clip runs the production scribe pipeline (@clinic-os/scribe: one step from sound →
+ * quote check, speaker gate, number check, drug master match, safety checks).
  * Manual runs only, never in CI; synthetic/consented clips per D-004/D-008.
  */
 
@@ -65,6 +65,7 @@ export class ProviderBakeoffAdapter implements AudioBakeoffAdapter {
     const started = performance.now();
     const out = await extractEncounter({
       provider: this.provider,
+      oneStep: true,
       source: { kind: 'audio', bytes: input.audioBytes, mimeType: input.mimeType },
       matcher: this.matcher,
       formulary: input.formulary,

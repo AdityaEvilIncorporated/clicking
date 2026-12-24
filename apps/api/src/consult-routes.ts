@@ -49,6 +49,7 @@ import {
   type RxDraft,
   type RxSafetyOverride,
   type Sex,
+  consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
 import { getScribeMode } from '@clinic-os/scribe/db';
@@ -290,7 +291,7 @@ export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx)
 }
 
 /**
- * Checks whether any RED UNGROUNDED medication from `ai_draft` is still present in `rx` without
+ * Checks whether any RED UNGROUNDED or QUOTE_UNCHECKED medication from `ai_draft` is still in `rx` without
  * explicit doctor confirmation.
  */
 export function findUnconfirmedUngrounded(
@@ -304,7 +305,10 @@ export function findUnconfirmedUngrounded(
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
   aiDraft.review.forEach((rev, idx) => {
-    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+    if (
+      (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
+      rev.flags.includes('QUOTE_UNCHECKED')
+    ) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
@@ -631,7 +635,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .limit(1);
 
         const [latestConsent] = await tx
-          .select({ granted: consents.granted })
+          .select({ granted: consents.granted, notice_version: consents.notice_version })
           .from(consents)
           .where(
             and(
@@ -640,7 +644,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               eq(consents.purpose, 'ambient_recording'),
             ),
           )
-          .orderBy(desc(consents.recorded_at))
+          .orderBy(desc(consents.recorded_at), consents.granted)
           .limit(1);
 
         const historyRows = await tx
@@ -743,7 +747,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
-          ambient_consent_granted: latestConsent?.granted ?? false,
+          ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
           history: historyRows.map((h) => ({
             id: h.id,

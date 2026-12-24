@@ -39,6 +39,21 @@ export function parseTranscript(text: string): TranscriptLine[] {
   return lines;
 }
 
+/**
+ * The words the model says it heard for one medicine, when there is no transcript (one-step
+ * reading). They count as the doctor's, because the model was asked for the doctor's orders only,
+ * unless a label in them says otherwise.
+ */
+export function quoteLine(quote: string): TranscriptLine {
+  const turns = parseTranscript(quote);
+  const other = turns.find((t) => t.speaker !== 'doctor' && t.speaker !== 'unknown');
+  return {
+    speaker: other?.speaker ?? 'doctor',
+    text: turns.map((t) => t.text).join(' '),
+    tokens: turns.flatMap((t) => t.tokens),
+  };
+}
+
 /** Renders turns ({speaker, text}) as the labelled text the transcriber produces. */
 export function renderTranscript(
   turns: readonly { speaker: Exclude<Speaker, 'unknown'>; text: string }[],

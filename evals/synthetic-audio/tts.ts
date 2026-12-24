@@ -111,21 +111,21 @@ export function voicesForTranscript(turns: readonly Turn[]): Record<string, Voic
   return used;
 }
 
+/** One part per turn, each naming its speaker: the 3.8 speech models refuse a single script. */
 export function buildMultiSpeakerTtsPayload(turns: readonly Turn[]): {
-  prompt: string;
+  parts: { text: string; speechMetadata: { speaker: 'Doctor' | 'Patient' } }[];
   doctorVoice: VoiceProfile;
   patientVoice: VoiceProfile;
 } {
-  const doctorVoice = DEFAULT_SPEAKER_VOICES.doctor;
-  const patientVoice = DEFAULT_SPEAKER_VOICES.patient;
-  const lines = turns.map((t) => {
-    const label = t.speaker === 'doctor' || t.speaker === 'assistant' ? 'Doctor' : 'Patient';
-    return `${label}: ${t.text}`;
-  });
   return {
-    prompt: `Speak naturally in Indian English / Hinglish clinical conversation pace:\n${lines.join('\n')}`,
-    doctorVoice,
-    patientVoice,
+    parts: turns.map((t) => ({
+      text: t.text,
+      speechMetadata: {
+        speaker: t.speaker === 'doctor' || t.speaker === 'assistant' ? 'Doctor' : 'Patient',
+      },
+    })),
+    doctorVoice: DEFAULT_SPEAKER_VOICES.doctor,
+    patientVoice: DEFAULT_SPEAKER_VOICES.patient,
   };
 }
 
@@ -251,10 +251,10 @@ export class GeminiSyntheticTtsClient {
   ): Promise<{ pcm: Int16Array; sampleRate: number }> {
     const distinctSpeakers = new Set(turns.map((t) => t.speaker));
     if (distinctSpeakers.size <= 2) {
-      const { prompt, doctorVoice, patientVoice } = buildMultiSpeakerTtsPayload(turns);
+      const { parts, doctorVoice, patientVoice } = buildMultiSpeakerTtsPayload(turns);
       const pcm = await this.callGenerateAudio(
         {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents: [{ role: 'user', parts }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: {

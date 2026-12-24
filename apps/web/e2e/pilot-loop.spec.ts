@@ -226,7 +226,6 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
             settings: {
               default_fee_inr: 500,
               token_prefix: 'A',
-              consent_notice_version: '2026-12-v1',
               require_ambient_consent: true,
             },
             doctors: [{ id: DOCTOR_ID, name: 'Dr. Ananya Sharma' }],
@@ -445,7 +444,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.keyboard.press('n');
     await page.getByLabel('Phone or name').fill('9820194821');
     await page.getByRole('radio', { name: 'Test, 42M' }).click();
-    for (const name of [/Voice scribe consent/, /on WhatsApp/]) {
+    for (const name of ['Record the visit?', 'Send on WhatsApp?']) {
       const question = page.getByRole('group', { name });
       await question.getByRole('radio', { name: 'Agrees' }).click();
     }

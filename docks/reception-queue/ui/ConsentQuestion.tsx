@@ -36,7 +36,12 @@ export function ConsentQuestion({
   const noticeId = useId();
   const words = CONSENT_ANSWERS[language];
   return (
-    <div lang={language} role="group" aria-labelledby={noticeId}>
+    <div
+      lang={language}
+      role="group"
+      aria-label={ASK[language][purpose]}
+      aria-describedby={noticeId}
+    >
       <Choice
         label={ASK[language][purpose]}
         options={[

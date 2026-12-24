@@ -1,3 +1,4 @@
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { expect, test } from '@playwright/test';
 
 test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी toggle with lazy Devanagari font, and token card on 360px', async ({
@@ -68,8 +69,8 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
   await page.getByRole('spinbutton', { name: 'Age' }).fill('48');
 
   // Consent is opt-in: both boxes start empty, and only the visitor's own tick is sent.
-  const whatsapp = page.getByRole('checkbox', { name: /WhatsApp delivery/ });
-  const voice = page.getByRole('checkbox', { name: /voice-assisted notes/ });
+  const whatsapp = page.getByRole('checkbox', { name: /^I agree to WhatsApp messages\./ });
+  const voice = page.getByRole('checkbox', { name: /^I agree to the recording\./ });
   await expect(whatsapp).not.toBeChecked();
   await expect(voice).not.toBeChecked();
   await whatsapp.check();
@@ -96,6 +97,7 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
     consentWhatsapp: true,
     consentAmbient: false,
     language: 'en',
+    noticeVersion: CONSENT_NOTICE_VERSION,
   });
   // The page never asks the server about the phone number.
   expect(new Set(checkinCalls)).toEqual(new Set(['info', 'submit']));

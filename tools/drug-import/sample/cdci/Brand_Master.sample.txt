@@ -1,15 +1,15 @@
-Brand Id	Brand Name	Generic Id	Product Name Id	Supplier Id	Active
-500001	Madol (madeupamol 500 mg) oral tablet	600001	701	801	1
-500002	Madol (madeupamol 650 mg) oral tablet	600002	701	801	1
-500003	Madol (madeupamol 250 mg/5 ml) oral suspension	600003	701	801	1
-500004	Samplic Duo (samplicillin 500 mg and examplavulanic acid 125 mg) oral tablet	600004	702	802	1
-500005	Testop (testoprazole 40 mg) oral capsule	600005	703	802	1
-500006	Fakederm (fakesteroid 0.1 %) cutaneous cream	600006	704	801	1
-500007	Mockvit (mocktamin B12 1500 mcg) oral tablet	600007	705	801	1
-500008	Unclear Plus (madeupamol and testoprazole) oral tablet	600008	707	801	1
-500009	Oldbrand (oldazine 10 mg) oral tablet	600010	707	801	1
-500010	Testop (testoprazole 40 mg) oral capsule	600005	703	802	1
-500011	Goneaway (madeupamol 500 mg) oral tablet	600001	701	801	0
-500012	Orphan (unknown) oral tablet	699999	707	801	1
-500013	Clearname (samplicillin 1 g) powder for injection	600011	707	802	1
-500014	Clearname two	extra column	600001	707	802	1
+Identifier	Brand Name	Product Identifier	Supplier Identifier	Generic Identifier	License Status	last_updated_on
+500001	Madol 500 mg oral tablet	701	801	600001	UNKNOWN	2026-01-01	
+500002	Madol 650 mg oral tablet	701	801	600002	UNKNOWN	2026-01-01	
+500003	Madol 250 mg/5 ml oral suspension	701	801	600003	UNKNOWN	2026-01-01	
+500004	Samplic Duo 500 mg + 125 mg oral tablet	702	802	600004	UNKNOWN	2026-01-01	
+500005	Testop 40 mg oral capsule	703	802	600005	UNKNOWN	2026-01-01	
+500006	Fakederm 0.1 % cutaneous cream	704	801	600006	UNKNOWN	2026-01-01	
+500007	Mockvit 1500 mcg oral tablet	705	801	600007	UNKNOWN	2026-01-01	
+500008	Unclear Plus 325 mg oral tablet	707	801	600008	UNKNOWN	2026-01-01	
+500009	Oldbrand 10 mg oral tablet	707	801	600010	UNKNOWN	2026-01-01	
+500010	Testop 40 mg oral capsule	703	802	600005	UNKNOWN	2026-01-01	
+500011	Mismatch 250 mg oral tablet	708	801	600001	UNKNOWN	2026-01-01	
+500012	Orphan oral tablet	707	801	699999	UNKNOWN	2026-01-01	
+500013	Clearname 1 g/vial powder for solution for injection	707	802	600011	UNKNOWN	2026-01-01	
+500014	Clearname two	oral tablet	707	802	600001	UNKNOWN	2026-01-01	

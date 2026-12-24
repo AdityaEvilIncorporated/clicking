@@ -294,7 +294,6 @@ function UploadForm({ onDone }: { onDone: Done }) {
               items={[
                 ['Brands read', number(read.brands.length)],
                 ['Lines left out because they can’t be read safely', number(read.leftOut.length)],
-                ['Lines the list marks as no longer active', number(read.inactive)],
               ]}
             />
             {read.leftOut.length > 0 && (

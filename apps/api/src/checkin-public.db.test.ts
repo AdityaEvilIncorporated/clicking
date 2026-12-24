@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { TestOtpInbox } from '@clinic-os/station/auth';
 import { createMemoryRealtime } from '@clinic-os/station/realtime';
 import { createMemoryStorage } from '@clinic-os/station/storage';
@@ -122,6 +123,7 @@ describe('Public QR Self Check-In DB integration (T-043, T-081)', () => {
           consentWhatsapp: true,
           consentAmbient: false,
           language: 'hi',
+          noticeVersion: CONSENT_NOTICE_VERSION,
         },
         `198.51.100.${idx + 10}`,
       );
@@ -153,7 +155,7 @@ describe('Public QR Self Check-In DB integration (T-043, T-081)', () => {
 
     const stored = await s.patient<Record<string, unknown>[]>`
       SELECT id, status, patient_id, encounter_id, phone, full_name, symptom_chip,
-             consent_whatsapp, consent_ambient, language
+             consent_whatsapp, consent_ambient, language, notice_version
         FROM dk_qr_checkin_submissions WHERE clinic_id = ${w.a.clinicId} ORDER BY token_number`;
     expect(stored).toHaveLength(2);
     expect(stored[0]).toMatchObject({
@@ -165,6 +167,7 @@ describe('Public QR Self Check-In DB integration (T-043, T-081)', () => {
       consent_whatsapp: true,
       consent_ambient: false,
       language: 'hi',
+      notice_version: CONSENT_NOTICE_VERSION,
     });
 
     const audit = await s.patient<
@@ -227,7 +230,7 @@ describe('Public QR Self Check-In DB integration (T-043, T-081)', () => {
              has_any_column_privilege('clinic_security', 'encounters', 'INSERT') AS encounters,
              has_any_column_privilege('clinic_security', 'event_outbox', 'INSERT') AS outbox,
              has_function_privilege('clinic_app',
-               'public.dk_qr_checkin_insert_request(uuid,text,text,integer,text,text,boolean,boolean,text)',
+               'public.dk_qr_checkin_insert_request(uuid,text,text,integer,text,text,boolean,boolean,text,text)',
                'EXECUTE') AS helper`;
     expect(can).toEqual({
       patients: false,
