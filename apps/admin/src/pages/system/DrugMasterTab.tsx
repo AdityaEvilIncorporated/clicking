@@ -1,6 +1,8 @@
 import { Field, FilledButton, SelectField, SkeletonRows, Table, WordAction } from '@clinic-os/ui';
 import { Facts, Heading, Problem } from '../../components/bits';
 import type { AdminDrugScheduleFilter } from '../../lib/admin-api';
+import { MedicineLists } from './MedicineLists';
+import { PharmacistReview } from './PharmacistReview';
 import type { DrugMasterState } from './use-drug-master';
 
 export interface DrugMasterTabProps {
@@ -28,11 +30,14 @@ export function DrugMasterTab({ drugMaster }: DrugMasterTabProps) {
   return (
     <section data-testid="drug-master-panel" className="flex flex-col gap-4">
       <div>
-        <Heading>Indian drug master (NRCeS)</Heading>
+        <Heading>Medicines</Heading>
         <p className="text-soma-muted">
           The safety checks use this list. It does not use 1mg or PharmEasy data.
         </p>
       </div>
+      <MedicineLists onLiveListChanged={() => go(1)} />
+      <PharmacistReview onSaved={() => go(1)} />
+      <Heading>Search the live list</Heading>
       {drugs && (
         <Facts
           label="Medicine totals"
@@ -75,7 +80,7 @@ export function DrugMasterTab({ drugMaster }: DrugMasterTabProps) {
           <option value="H">Schedule H</option>
           <option value="H1">Schedule H1</option>
           <option value="X">Schedule X</option>
-          <option value="otc">OTC / unscheduled</option>
+          <option value="otc">OTC or not confirmed</option>
         </SelectField>
         <FilledButton type="submit" disabled={drugsLoading}>
           Search
@@ -111,7 +116,11 @@ export function DrugMasterTab({ drugMaster }: DrugMasterTabProps) {
                 header: 'Strength and form',
                 cell: (d) => [d.strength, d.dosage_form].filter(Boolean).join(', ') || 'Not given',
               },
-              { id: 'schedule', header: 'Schedule', cell: (d) => d.schedule ?? 'OTC' },
+              {
+                id: 'schedule',
+                header: 'Schedule',
+                cell: (d) => d.schedule ?? (d.schedule_confirmed ? 'OTC' : 'Not confirmed'),
+              },
               { id: 'alias', header: 'Sounds like', cell: (d) => d.aliases.join(', ') },
               { id: 'source', header: 'Source', cell: (d) => d.source },
             ]}

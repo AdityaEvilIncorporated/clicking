@@ -176,6 +176,7 @@ let support: Person;
 
 beforeAll(async () => {
   w = await buildWorld(s);
+  await keepMedicines();
   [boss, editor, support] = [
     await signedIn('super_admin'),
     await signedIn('editor'),
@@ -184,6 +185,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await restoreMedicines();
   await s.end();
 });
 
@@ -236,6 +238,78 @@ const contentDraft = async () => {
     VALUES ('home.headline', 'en', '{"text": "Made-up headline"}'::jsonb, ${revision})
     ON CONFLICT (key, lang) DO UPDATE SET revision = EXCLUDED.revision`;
   return revision;
+};
+
+// ───────────── Medicine lists (T-057) ─────────────
+
+const LISTS = '/api/admin/system/drugs/lists';
+/** One made-up brand, as the admin page sends it. */
+const listRow = (n = 1, salt = 'tfakesalt') => ({
+  brand_name: `Tfakebrand ${n}`,
+  product_name: null,
+  cdci_code: `t057-${n}`,
+  generic_salt: salt,
+  strength: '5 mg',
+  dosage_form: 'oral tablet',
+  manufacturer: 'Test Labs',
+  ingredients: [{ salt, strength_mg: 5 }],
+});
+const startedList = async () => {
+  const body = { release: '2026-12-15', brand_count: 1, left_out_count: 0 };
+  return String((await boss.browser.call('POST', LISTS, body)).body.id);
+};
+const filledList = async () => {
+  const id = await startedList();
+  await boss.browser.call('POST', `${LISTS}/${id}/rows`, { rows: [listRow()] });
+  return id;
+};
+const readyList = async () => {
+  const id = await filledList();
+  await boss.browser.call('POST', `${LISTS}/${id}/ready`);
+  return id;
+};
+const liveList = async () =>
+  (await s.patient<{ id: string }[]>`SELECT id FROM drug_lists WHERE status = 'active'`)[0]?.id ??
+  null;
+const signature = (salt = 'tfakesalt') => ({
+  pharmacist_name: 'Test Pharmacist',
+  pharmacist_reg_no: 'TEST-0001',
+  signed_on: '2026-12-20',
+  rows: [
+    {
+      salt,
+      schedule: 'H',
+      schedule_source: 'Test source',
+      allergy_groups: ['tfakegroup'],
+      allergy_words: ['tfakeword'],
+      allergy_source: 'Test source',
+      dose_reviewed: true,
+      max_daily_mg: 10,
+      dose_source: 'Test source',
+    },
+  ],
+});
+
+/** Making a list live replaces every shared brand, and other test files need theirs back. */
+const keepMedicines = async () => {
+  await s.patient.unsafe(`
+    CREATE SCHEMA t057;
+    CREATE TABLE t057.drugs AS TABLE drugs_master;
+    CREATE TABLE t057.salts AS TABLE salts;
+    CREATE TABLE t057.groups AS TABLE allergy_groups`);
+};
+const restoreMedicines = async () => {
+  await s.patient.unsafe(`
+    DELETE FROM drug_lists;
+    DELETE FROM drugs_master d WHERE NOT EXISTS (SELECT 1 FROM t057.drugs k WHERE k.id = d.id);
+    UPDATE drugs_master d
+       SET listed = k.listed, brand_name = k.brand_name, schedule = k.schedule, drug_classes = k.drug_classes
+      FROM t057.drugs k WHERE k.id = d.id;
+    UPDATE salts s SET source = k.source, drug_classes = k.drug_classes, max_daily_mg = k.max_daily_mg
+      FROM t057.salts k WHERE k.name = s.name;
+    DELETE FROM allergy_groups;
+    INSERT INTO allergy_groups SELECT * FROM t057.groups;
+    DROP SCHEMA t057 CASCADE`);
 };
 
 const testPlan = async () => {
@@ -476,6 +550,53 @@ const ROUTES: Record<string, RouteCase> = {
     },
   },
   'GET /api/admin/system/drugs': { levels: SUPER },
+  // These change the patient database, so `recordOnly`: the tests under "medicine lists" look there.
+  'GET /api/admin/system/drugs/lists': { levels: SUPER },
+  'GET /api/admin/system/drugs/lists/:id/changes': { levels: SUPER },
+  'POST /api/admin/system/drugs/lists': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => ({
+      path: LISTS,
+      body: { release: '2026-12-15', brand_count: 1, left_out_count: 0 },
+    }),
+  },
+  'POST /api/admin/system/drugs/lists/:id/rows': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => ({
+      path: `${LISTS}/${await startedList()}/rows`,
+      body: { rows: [listRow()] },
+    }),
+  },
+  'POST /api/admin/system/drugs/lists/:id/ready': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => ({ path: `${LISTS}/${await filledList()}/ready` }),
+  },
+  'POST /api/admin/system/drugs/lists/:id/activate': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => ({
+      path: `${LISTS}/${await readyList()}/activate`,
+      body: { expected_active: await liveList() },
+    }),
+  },
+  'DELETE /api/admin/system/drugs/lists/:id': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => ({ path: `${LISTS}/${await readyList()}` }),
+  },
+  'GET /api/admin/system/drugs/review-sheet': { levels: SUPER },
+  'POST /api/admin/system/drugs/reviews': {
+    levels: SUPER,
+    recordOnly: true,
+    change: async () => {
+      await s.patient`INSERT INTO salts (name, source) VALUES ('tfakesalt', 'cdci')
+        ON CONFLICT DO NOTHING`;
+      return { path: '/api/admin/system/drugs/reviews', body: signature() };
+    },
+  },
   'GET /api/admin/system/ai-ops': { levels: SUPER },
   'PUT /api/admin/system/data-mode': {
     levels: SUPER,
@@ -742,6 +863,100 @@ describe('levels', () => {
       WHERE user_id = ${person.id}`;
     const res = await person.browser.call('GET', '/api/admin/clinics');
     expect([res.status, res.body.code]).toEqual([403, 'TWO_FACTOR_REQUIRED']);
+  });
+});
+
+describe('medicine lists', () => {
+  const brands = async () =>
+    s.patient<{ brand_name: string; listed: boolean; source: string }[]>`
+      SELECT brand_name, listed, source FROM drugs_master WHERE clinic_id IS NULL ORDER BY id`;
+  const lists = async () => (await boss.browser.call('GET', LISTS)).body.lists;
+  const activate = async (id: string, expected_active: string | null) =>
+    boss.browser.call('POST', `${LISTS}/${id}/activate`, { expected_active });
+
+  it('shows what changes, takes effect only when made live, and can go back', async () => {
+    const before = await liveList();
+    const listedBefore = (await brands()).filter((b) => b.listed);
+    const id = await startedList();
+    const early = await boss.browser.call('POST', `${LISTS}/${id}/ready`);
+    expect([early.status, early.body.code]).toEqual([409, 'INCOMPLETE']);
+    await boss.browser.call('POST', `${LISTS}/${id}/rows`, {
+      rows: [listRow(2, 'tfakesalt nobody signed')],
+    });
+    await boss.browser.call('POST', `${LISTS}/${id}/ready`);
+    const { changes } = (await boss.browser.call('GET', `${LISTS}/${id}/changes`)).body;
+    expect(changes).toMatchObject([
+      { kind: 'added', total: 1, examples: [{ brand_name: 'Tfakebrand 2', before: null }] },
+      { kind: 'changed', total: 0 },
+      { kind: 'removed', total: listedBefore.length },
+    ]);
+    expect((await brands()).filter((b) => b.listed)).toEqual(listedBefore);
+
+    const stale = await activate(id, randomUUID());
+    expect([stale.status, stale.body.code]).toEqual([409, 'CHANGED_MEANWHILE']);
+    expect((await activate(id, before)).status).toBe(200);
+    expect((await lastAudit())?.metadata).toMatchObject({ after: { live_list: '2026-12-15' } });
+    expect((await brands()).filter((b) => b.listed)).toMatchObject([
+      { brand_name: 'Tfakebrand 2', source: 'cdci' },
+    ]);
+    const shown = await boss.browser.call('GET', '/api/admin/system/drugs');
+    expect(shown.body.items).toMatchObject([
+      { brand_name: 'Tfakebrand 2', schedule: null, schedule_confirmed: false },
+    ]);
+
+    const [live, earlier] = await lists();
+    expect([live.status, earlier.status]).toEqual(['active', 'previous']);
+    expect((await activate(earlier.id, id)).status).toBe(200);
+    expect((await brands()).filter((b) => b.listed)).toEqual(listedBefore);
+    expect((await lists()).find((l: { id: string }) => l.id === id).status).toBe('previous');
+  });
+
+  it('the database refuses a list while the history is broken', async () => {
+    const id = await readyList();
+    const before = await brands();
+    await withBrokenHistory(async () => {
+      expect((await activate(id, await liveList())).status).toBe(500);
+    });
+    expect(await brands()).toEqual(before);
+    const reviews = async () => (await s.patient`SELECT count(*) AS n FROM salt_reviews`)[0]?.n;
+    const n = await reviews();
+    await withBrokenHistory(async () => {
+      const res = await boss.browser.call('POST', '/api/admin/system/drugs/reviews', signature());
+      expect(res.status).toBe(500);
+    });
+    expect(await reviews()).toBe(n);
+  });
+
+  it('a refused command leaves no history row', async () => {
+    const rows = await auditCount();
+    const unknown = signature('a substance nobody listed');
+    const res = await boss.browser.call('POST', '/api/admin/system/drugs/reviews', unknown);
+    expect([res.status, res.body.code]).toEqual([400, 'UNKNOWN_SUBSTANCE']);
+    expect(res.body.error).toContain('a substance nobody listed');
+    expect((await activate(randomUUID(), null)).status).toBe(404);
+    expect(await auditCount()).toBe(rows);
+  });
+
+  it('a signature needs a pharmacist, a day that is not in the future, and sources', async () => {
+    const good = signature();
+    const [row] = good.rows;
+    for (const bad of [
+      { ...good, pharmacist_name: ' ' },
+      { ...good, pharmacist_reg_no: '' },
+      { ...good, signed_on: '2999-01-01' },
+      { ...good, rows: [{ ...row, schedule_source: null }] },
+      { ...good, rows: [row, row] },
+    ]) {
+      const res = await boss.browser.call('POST', '/api/admin/system/drugs/reviews', bad);
+      expect([res.status, res.body.code]).toEqual([400, 'VALIDATION_ERROR']);
+    }
+  });
+
+  it('History never holds the name or number of the pharmacist', async () => {
+    const rows = await s.control`SELECT metadata FROM platform_audit_events
+      WHERE action = 'medicines.review_saved'`;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows)).not.toMatch(/Test Pharmacist|TEST-0001/);
   });
 });
 

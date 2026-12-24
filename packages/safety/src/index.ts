@@ -7,6 +7,7 @@ export {
   checkMaxDailyDose,
   checkPediatricWeight,
   checkSchedules,
+  checkUnchecked,
   hasBlockingAlert,
   isPediatricLiquid,
   needsOverrideReason,
@@ -14,6 +15,7 @@ export {
   PEDIATRIC_AGE_YEARS,
   runSafetyChecks,
   SEVERITY,
+  uncheckedWhenTyped,
 } from './checks';
 export { adminsPerDay, isSosFrequency, sosAdminsPerDay } from './frequency';
 export type * from './types';

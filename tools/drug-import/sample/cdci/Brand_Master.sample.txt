@@ -1,0 +1,15 @@
+Brand Id	Brand Name	Generic Id	Product Name Id	Supplier Id	Active
+500001	Madol (madeupamol 500 mg) oral tablet	600001	701	801	1
+500002	Madol (madeupamol 650 mg) oral tablet	600002	701	801	1
+500003	Madol (madeupamol 250 mg/5 ml) oral suspension	600003	701	801	1
+500004	Samplic Duo (samplicillin 500 mg and examplavulanic acid 125 mg) oral tablet	600004	702	802	1
+500005	Testop (testoprazole 40 mg) oral capsule	600005	703	802	1
+500006	Fakederm (fakesteroid 0.1 %) cutaneous cream	600006	704	801	1
+500007	Mockvit (mocktamin B12 1500 mcg) oral tablet	600007	705	801	1
+500008	Unclear Plus (madeupamol and testoprazole) oral tablet	600008	707	801	1
+500009	Oldbrand (oldazine 10 mg) oral tablet	600010	707	801	1
+500010	Testop (testoprazole 40 mg) oral capsule	600005	703	802	1
+500011	Goneaway (madeupamol 500 mg) oral tablet	600001	701	801	0
+500012	Orphan (unknown) oral tablet	699999	707	801	1
+500013	Clearname (samplicillin 1 g) powder for injection	600011	707	802	1
+500014	Clearname two	extra column	600001	707	802	1

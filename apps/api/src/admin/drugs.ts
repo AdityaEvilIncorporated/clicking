@@ -2,7 +2,7 @@
 import { withUser } from '@clinic-os/db/client';
 import { aliasPhonetics, drugsMaster, salts } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { and, asc, count, eq, ilike, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, count, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { handleError, needDefaultPatientDb, type AdminRouter } from './shared';
 
@@ -32,7 +32,9 @@ export function registerDrugsRoutes(r: AdminRouter): void {
 
       const result = await withUser(patientDb, { userId }, async (tx) => {
         // Strictly global reference rows (clinic_id IS NULL) — zero clinic custom rows or PHI.
-        const filters = [isNull(drugsMaster.clinic_id)];
+        // A brand that is no longer listed is kept for old records, but is not in the list.
+        const live = [isNull(drugsMaster.clinic_id), eq(drugsMaster.listed, true)];
+        const filters = [...live];
         if (query.schedule === 'otc') {
           filters.push(isNull(drugsMaster.schedule));
         } else if (query.schedule !== 'all') {
@@ -63,14 +65,14 @@ export function registerDrugsRoutes(r: AdminRouter): void {
                 total: count(),
               })
               .from(drugsMaster)
-              .where(isNull(drugsMaster.clinic_id))
+              .where(and(...live))
               .groupBy(drugsMaster.schedule),
             tx.select({ total: count() }).from(salts),
             tx
               .select({ total: count() })
               .from(aliasPhonetics)
               .innerJoin(drugsMaster, eq(drugsMaster.id, aliasPhonetics.drug_id))
-              .where(isNull(drugsMaster.clinic_id)),
+              .where(and(...live)),
             tx.select({ total: count() }).from(drugsMaster).where(whereClause),
             tx
               .select({
@@ -82,6 +84,8 @@ export function registerDrugsRoutes(r: AdminRouter): void {
                 manufacturer: drugsMaster.manufacturer,
                 schedule: drugsMaster.schedule,
                 source: drugsMaster.source,
+                // false = no pharmacist has confirmed the schedule, so an empty one is not "OTC".
+                schedule_confirmed: sql<boolean>`NOT 'schedule' = ANY (app.drug_unchecked(${drugsMaster.ingredients}, ${drugsMaster.source}))`,
               })
               .from(drugsMaster)
               .where(whereClause)
