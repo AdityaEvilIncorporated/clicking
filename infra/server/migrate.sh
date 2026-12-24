@@ -4,6 +4,7 @@
 #
 #   infra/server/migrate.sh           create or update the tables
 #   infra/server/migrate.sh --seed    also add the made-up test clinics (never with real data)
+#   infra/server/migrate.sh --load-clinics   also add those and the load test's clinics
 #
 # GitHub has no route to this database, on purpose, so a deploy can't do this step.
 # It opens a private tunnel through Google's sign-in proxy, gives the migration role a password
@@ -18,8 +19,8 @@ die() {
   printf '\nSTOPPED: %s\n' "$*" >&2
   exit 1
 }
-seed=''
-case "${1:-}" in '') ;; --seed) seed=yes ;; *) die "unknown option: $1" ;; esac
+seed='' load=''
+case "${1:-}" in '') ;; --seed) seed=yes ;; --load-clinics) seed=yes load=yes ;; *) die "unknown option: $1" ;; esac
 
 if [ -z "${CLINIC_DB_ENCRYPTION_KEY:-}" ]; then
   echo 'Paste CLINIC_DB_ENCRYPTION_KEY, the same value as in GitHub, then press Enter. Nothing will appear.'
@@ -64,4 +65,5 @@ export PATIENT_OWNER_DATABASE_URL="postgres://soma_owner:$password@127.0.0.1:$po
 unset password
 pnpm --filter @clinic-os/db run migrate
 if [ -n "$seed" ]; then pnpm --filter @clinic-os/db run seed; fi
+if [ -n "$load" ]; then pnpm exec tsx infra/server/load/data.ts; fi
 echo 'Done. Closing the tunnel and the migration role'

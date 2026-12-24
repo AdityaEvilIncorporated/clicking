@@ -1,0 +1,314 @@
+#!/usr/bin/env python3
+"""The load and isolation test on one computer, without Google or Cloudflare (T-063).
+
+    infra/server/load/local.py      needs Docker, Python 3, pnpm install
+
+What runs:
+  - the database server: setup.sh in the container of ../test, 1 GB of memory and a quarter of a
+    processor, like an e2-micro that has used up its short bursts;
+  - PgBouncer in transaction mode in place of Hyperdrive, with the same four pools and sizes. It
+    does not reset a connection between clinics, which is stricter than Hyperdrive;
+  - the real Worker in `wrangler dev` with the four Hyperdrive bindings, and the three sites with
+    their /api proxy in `wrangler pages dev`;
+  - run.ts, while encrypted backups run one after another: first like a busy hour, then as fast as
+    it goes. 12 clinics with 40 patients in 8 hours make 0.9 calls a second; a busy hour is three
+    times that.
+It does not prove: the delay between Cloudflare and Mumbai, Hyperdrive itself, Cloudflare's own
+processing times, Google Cloud Storage (files stay
+in the Worker's memory here), or a real e2-micro. infra/server/README.md says how to repeat it for real.
+"""
+import argparse
+import base64
+import hashlib
+import http.server
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+API = ROOT / "apps/api"
+BOX, POOL, IMAGE = "soma-load", "soma-load-pool", "soma-server-test"
+options = argparse.ArgumentParser()
+options.add_argument("--hold", action="store_true", help="only start everything, and keep it until Ctrl+C")
+opt = options.parse_args()
+work = Path(tempfile.mkdtemp())
+processes = []
+ROLES = {"CONTROL": ("clinic_app", "soma_control", 8), "PATIENT": ("clinic_app", "soma_patient", 8),
+         "AUTH": ("clinic_auth", "soma_control", 5), "SWEEPER": ("clinic_storage_sweeper", "soma_patient", 5)}
+key, secret = base64.b64encode(secrets.token_bytes(32)).decode(), secrets.token_hex(32)
+
+
+class Google(http.server.BaseHTTPRequestHandler):
+    """Takes the backups: a token and an upload that answers with the file's checksum."""
+
+    def log_message(self, *_):
+        pass
+
+    def answer(self, body):
+        data = json.dumps(body).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        self.answer({"access_token": "made-up"})
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["content-length"]))
+        self.answer({"md5Hash": base64.b64encode(hashlib.md5(body).digest()).decode()})
+
+
+def run(*cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode:
+        raise SystemExit(f"command failed: {cmd[:8]}\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+    return r.stdout
+
+
+def box(command, **kw):
+    return run("docker", "exec", "-i", BOX, "bash", "-c", command, **kw)
+
+
+def background(cmd, log, **kw):
+    p = subprocess.Popen(cmd, stdout=open(work / log, "w"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, **kw)
+    processes.append(p)
+    return p
+
+
+def wait_http(url, log):
+    for _ in range(120):
+        try:
+            with urllib.request.urlopen(url, timeout=5) as r:
+                return r.read().decode()
+        except OSError:
+            time.sleep(0.5)
+    raise SystemExit(f"{url} did not start:\n{(work / log).read_text()[-3000:]}")
+
+
+def cpu_ms(group):
+    """Processor time of the workerd processes in a process group."""
+    total = 0
+    for stat in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            name, rest = re.match(r"\d+ \((.*)\) (.*)", stat.read_text()).groups()
+        except (OSError, AttributeError):
+            continue
+        f = rest.split()
+        if name.startswith("workerd") and int(f[2]) == group:
+            total += int(f[11]) + int(f[12])
+    return total * 1000 / os.sysconf("SC_CLK_TCK")
+
+
+def statements():
+    """SQL statements since the last call, and how many of them only start or end a transaction."""
+    log = box("cat /var/log/postgresql/postgresql-16-main.log; truncate -c -s 0 /var/log/postgresql/postgresql-16-main.log")
+    found = re.findall(r"clinic_\w+@\w+ LOG:  (?:statement|execute <\w+>): *(\w*)", log)
+    (work / "statements.log").write_text(log)
+    return len(found), sum(word.lower() in ("begin", "commit", "rollback") for word in found)
+
+
+def cgroup(kind):
+    pid = run("docker", "inspect", "-f", "{{.State.Pid}}", BOX).strip()
+    path = re.search(rf"^\d+:(?:{kind})?:(.*)$", Path(f"/proc/{pid}/cgroup").read_text(), re.M).group(1).removesuffix("/init.scope")
+    old = Path(f"/sys/fs/cgroup/{kind}{path}")
+    return (old, True) if old.exists() else (Path(f"/sys/fs/cgroup{path}"), False)
+
+
+def server_cpu_ms():
+    """Processor time the server container has used so far."""
+    group, old = cgroup("cpuacct")
+    if old:
+        return int((group / "cpuacct.usage").read_text()) / 1e6
+    return int(re.search(r"usage_usec (\d+)", (group / "cpu.stat").read_text()).group(1)) / 1e3
+
+
+def memory():
+    """MB in use by the container that can't simply be dropped (programs, shared memory, kernel), and swap."""
+    group, old = cgroup("memory")
+    m = {k: int(v) for k, v in (line.split() for line in (group / "memory.stat").read_text().splitlines())}
+    if old:
+        used = m["total_rss"] + m.get("total_shmem", 0) + int((group / "memory.kmem.usage_in_bytes").read_text())
+        swap = m.get("total_swap", 0)
+    else:
+        used, swap = m["anon"] + m["shmem"] + m["kernel"], int((group / "memory.swap.current").read_text())
+    return used // 2**20, swap // 2**20
+
+
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+try:
+    for name in (BOX, POOL):
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+    if subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode:
+        raise SystemExit("run infra/server/test/container_test.py first: it builds the server image")
+    print("Setting up the database server (1 GB, a quarter of a processor under load)", flush=True)
+    run("docker", "run", "-d", "--name", BOX, "--privileged", "--cgroupns=private", "-m", "1g", "--memory-swap", "3g",
+        "--tmpfs", "/run", "--tmpfs", "/tmp", IMAGE)
+    ip, gateway = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{.Gateway}}{{end}}", BOX).split()
+    google = http.server.ThreadingHTTPServer((gateway, 0), Google)
+    threading.Thread(target=google.serve_forever, daemon=True).start()
+    fake = f"http://{gateway}:{google.server_port}"
+    box("until systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 0.3; done; mkdir -p -m 755 /etc/soma /setup")
+    box("cat > /etc/soma/test.env && chmod 644 /etc/soma/test.env", input=f"TEST_CONTAINER=yes\nTUNNEL_WAIT_TRIES=1\nTUNNEL_IP_VERSION=4\nGCS_API={fake}\nMETADATA={fake}\n")
+    box("cat > /etc/soma/tunnel-token && chmod 600 /etc/soma/tunnel-token",
+        input=base64.b64encode(json.dumps({"a": "0" * 32, "t": str(uuid.uuid4()), "s": "AAAA"}).encode()).decode())
+    gpg = {**os.environ, "GNUPGHOME": str(work / "gpg")}
+    (work / "gpg").mkdir(mode=0o700)
+    run("gpg", "--batch", "--quiet", "--passphrase", "", "--quick-gen-key", "load@example.test", "default", "default", "never", env=gpg)
+    (work / "backup-public-key.asc").write_text(run("gpg", "--batch", "--armor", "--export", env=gpg))
+    for f in [*HERE.parent.glob("*.sh"), ROOT / "infra/backup/lib.sh", ROOT / "infra/backup/verify-backup.sh", work / "backup-public-key.asc"]:
+        run("docker", "cp", str(f), f"{BOX}:/setup/{f.name}")
+    # soma-check at the end fails on purpose here: test machine, no tunnel.
+    setup = subprocess.run(["docker", "exec", BOX, "bash", "/setup/setup.sh", "--no-cloudflare"], capture_output=True, text=True)
+    if "Final check" not in setup.stdout:
+        raise SystemExit(setup.stdout + setup.stderr)
+
+    passwords = {role: secrets.token_hex(16) for role in ("clinic_app", "clinic_auth", "clinic_storage_sweeper")}
+    box("cd / && runuser -u postgres -- psql -X -q", input="".join(f"ALTER ROLE {r} LOGIN PASSWORD '{p}';" for r, p in passwords.items()))
+    passwords["soma_owner"] = box("soma-migration-login open").strip()
+    pool = work / "pool"
+    pool.mkdir(mode=0o755)
+    (pool / "ca.crt").write_text(box("cat /etc/soma/ca/ca.crt"))
+    (pool / "users.txt").write_text("".join(f'"{r}" "{p}"\n' for r, p in passwords.items()))
+    origin = "host=127.0.0.1 port=5432"
+    (pool / "pgbouncer.ini").write_text(
+        "[databases]\n"
+        + "".join(f"{n.lower()} = {origin} dbname={db} pool_size={size}\n" for n, (_, db, size) in ROLES.items())
+        + "".join(f"{db} = {origin} dbname={db} pool_mode=session\n" for db in ("soma_control", "soma_patient"))
+        + "[pgbouncer]\nlisten_addr = 0.0.0.0\nlisten_port = 6432\nauth_type = plain\nauth_file = /pool/users.txt\n"
+        "pool_mode = transaction\nmax_client_conn = 1000\nserver_tls_sslmode = verify-ca\nserver_tls_ca_file = /pool/ca.crt\n"
+        "ignore_startup_parameters = extra_float_digits\n")
+    run("docker", "run", "-d", "--name", POOL, "--network", f"container:{BOX}", "-v", f"{pool}:/pool:ro",
+        "--entrypoint", "pgbouncer", "edoburu/pgbouncer:latest", "/pool/pgbouncer.ini")
+    time.sleep(1)
+
+    print("Creating the tables and 12 made-up clinics", flush=True)
+    owner = {**os.environ, "CLINIC_DB_ENCRYPTION_KEY": key,
+             **{f"{n}_OWNER_DATABASE_URL": f"postgres://soma_owner:{passwords['soma_owner']}@{ip}:6432/soma_{n.lower()}" for n in ("CONTROL", "PATIENT")}}
+    for command in ("migrate", "seed"):
+        run("pnpm", "--filter", "@clinic-os/db", "run", command, cwd=ROOT, env=owner)
+    (HERE / "clinics.json").unlink(missing_ok=True)
+    print(run("pnpm", "exec", "tsx", str(HERE / "data.ts"), cwd=ROOT, env=owner), end="")
+    box("soma-migration-login close")
+
+    print("Starting the Worker with the four Hyperdrive bindings, and the three sites", flush=True)
+    # The real Worker, with a files bucket that lives in its memory.
+    (work / "worker.ts").write_text(
+        f"import {{ createFakeGcs }} from '{ROOT}/packages/station/src/storage/fake-gcs';\n"
+        "const bucket = createFakeGcs('load-files');\nconst real = globalThis.fetch;\n"
+        "globalThis.fetch = (input, init) => {\n"
+        "  const url = input instanceof Request ? input.url : String(input);\n"
+        "  if (url === 'https://token.example.test/') return Promise.resolve(Response.json({ access_token: 'test-token', expires_in: 3600 }));\n"
+        "  return url.startsWith('https://storage.googleapis.com/') ? bucket.fetch(url, init) : real(input, init);\n};\n"
+        f"export * from '{API}/src/worker';\nexport {{ default }} from '{API}/src/worker';\n")
+    google_key = run("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048")
+    account = json.dumps({"type": "service_account", "client_email": "load@example.test", "private_key": google_key, "token_uri": "https://token.example.test/"})
+    config = work / "bindings.mjs"
+    config.write_text(
+        "import { writeFileSync } from 'node:fs';\n"
+        f"const m = await import('{ROOT}/infra/deploy/api-config.mjs');\n"
+        "const b = m.HYPERDRIVES.map((h) => ({ binding: h.binding, id: '0'.repeat(32) }));\n"
+        f"writeFileSync('{API}/wrangler.load.json', JSON.stringify({{ ...m.withBindings(m.readApiConfig(), 'preview', b), main: '{work}/worker.ts' }}));\n")
+    run("node", str(config))
+    wrangler = str(API / "node_modules/.bin/wrangler")
+    quiet = {**os.environ, "WRANGLER_SEND_METRICS": "false", "CI": "1", "WRANGLER_REGISTRY_PATH": str(work / "registry")}
+    (work / "vars").write_text(f"GCS_BUCKET=load-files\nGCP_SA_KEY_JSON='{account}'\n"
+                               f"APP_ENV=preview\nAI_MODE=mock\nCLINIC_DB_ENCRYPTION_KEY={key}\nBETTER_AUTH_SECRET={secret}\n"
+                               "BETTER_AUTH_URL=http://127.0.0.1:8788\nWEB_ORIGIN=http://127.0.0.1:8788,http://127.0.0.1:8789\n")
+    api = background([wrangler, "dev", "-c", "wrangler.load.json", "--env", "preview", "--port", "8787", "--inspector-port", "9230", "--env-file", str(work / "vars")], "api.log", cwd=API,
+                     env={**quiet, **{f"CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HD_{n}": f"postgres://{role}:{passwords[role]}@{ip}:6432/{n.lower()}?sslmode=disable" for n, (role, _, _) in ROLES.items()}})
+    wait_http("http://127.0.0.1:8787/health", "api.log")
+    for i, app in enumerate(("web", "admin", "public")):
+        if not (ROOT / f"apps/{app}/dist/index.html").exists():
+            run("pnpm", "--filter", f"@clinic-os/app-{app}", "build", cwd=ROOT)
+        site = work / f"site-{app}"
+        run("node", str(ROOT / "infra/deploy/pages-site.mjs"), app, f"clinic-os-{app}", "clinic-os-api-preview", str(site))
+        port = 8788 + i
+        background([wrangler, "pages", "dev", "--port", str(port), "--inspector-port", str(9231 + i), "--service", "API=clinic-os-api-preview"], f"{app}.log", cwd=site, env=quiet)
+        page = wait_http(f"http://127.0.0.1:{port}/", f"{app}.log")
+        health = wait_http(f"http://127.0.0.1:{port}/api/health", f"{app}.log")
+        assert "<html" in page and json.loads(health) == {"ok": True}, (app, health[:200])
+        print(f"  {app}: the site loads and /api/health answers {health}")
+
+    if opt.hold:
+        print(f"Ready. BETTER_AUTH_SECRET={secret} (made up). API log: {work}/api.log. Ctrl+C removes it all.", flush=True)
+        signal.pause()
+    info = json.loads(wait_http("http://127.0.0.1:8790/api/public/checkin/load-1/info", "public.log"))
+    assert "Load Clinic 1" in json.dumps(info), info
+    print("  public: the check-in page's data comes through the same address")
+
+    run_ts = ["pnpm", "exec", "tsx", str(HERE / "run.ts"), "http://127.0.0.1:8788"]
+    env = {**os.environ, "BETTER_AUTH_SECRET": secret}
+
+    print("\nOne visit, counting SQL statements", flush=True)
+    box("cd / && runuser -u postgres -- psql -X -q", input="ALTER SYSTEM SET log_statement = 'all'; SELECT pg_reload_conf();")
+    run(*run_ts, "--visits", "--json", str(work / "warm.json"), cwd=ROOT, env=env)  # the first calls also load the Worker
+    time.sleep(1)
+    statements()
+    print(run(*run_ts, "--visits", "--json", str(work / "one.json"), cwd=ROOT, env=env))
+    time.sleep(1)
+    (n, edges), one = statements(), json.loads((work / "one.json").read_text())
+    print(f"{n} statements in {one['calls']} calls: {n / one['calls']:.1f} per call, {n * 40} per clinic day of 40 visits "
+          f"({edges} of {n} only start or end a transaction)")
+    box("cd / && runuser -u postgres -- psql -X -q", input="ALTER SYSTEM RESET log_statement; SELECT pg_reload_conf();")
+
+    run("docker", "update", "--cpus", "0.25", BOX)
+    failed = False
+    phases = (("a busy hour", 40, 4500, False), ("a busy hour, one backup after another", 40, 4500, True),
+              ("as fast as it goes", 20, 0, False))
+    for title, seconds, pause, with_backups in phases:
+        print(f"\n12 clinics at once, {title}, {seconds} seconds", flush=True)
+        before, server, started, backups, peak = cpu_ms(api.pid), server_cpu_ms(), time.time(), [], (0, 0)
+        load = subprocess.Popen([*run_ts, "--seconds", str(seconds), "--pause", str(pause), "--json", str(work / "load.json")],
+                                cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True)
+
+        def backup():
+            while with_backups and load.poll() is None:
+                begin = time.time()
+                box("systemctl start soma-backup")
+                backups.append(time.time() - begin)
+
+        thread = threading.Thread(target=backup)
+        thread.start()
+        while load.poll() is None:
+            peak = tuple(map(max, peak, memory()))
+            time.sleep(1)
+        spent, server, took = cpu_ms(api.pid) - before, server_cpu_ms() - server, time.time() - started
+        print(load.stdout.read())
+        thread.join()
+        failed |= load.returncode != 0
+        result = json.loads((work / "load.json").read_text())
+        print(f"{result['calls'] / took:.1f} calls a second; processing per call: Worker {spent / result['calls']:.1f} ms "
+              f"(local workerd, whole process), server {server / result['calls']:.1f} ms{' with the backups' if with_backups else ''}")
+        print(f"server memory in use at most {peak[0]} MB of 1024, swap {peak[1]} MB")
+        if backups:
+            print(f"{len(backups)} backups of both databases finished, {max(backups):.0f} seconds at most")
+    errors = box("grep -hE 'FATAL|PANIC|out of memory' /var/log/postgresql/*.log || true").strip()
+    print(f"database errors: {errors[:1000] or 'none'}")
+    sys.exit(failed or bool(errors))
+finally:
+    for p in processes:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    for name in (POOL, BOX):
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+    (API / "wrangler.load.json").unlink(missing_ok=True)
+    (HERE / "clinics.json").unlink(missing_ok=True)
+    if os.environ.get("KEEP"):
+        print(f"kept the logs in {work}")
+    else:
+        shutil.rmtree(work, ignore_errors=True)

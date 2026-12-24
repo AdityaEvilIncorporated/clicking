@@ -39,6 +39,8 @@ export interface Env {
   BETTER_AUTH_URL?: string;
   /** The web app's origin(s), comma-separated: allowed to call /api/auth with cookies. */
   WEB_ORIGIN?: string;
+  /** The public site's origin, https only: the desk QR code points patients to it (T-107). */
+  PUBLIC_ORIGIN?: string;
   /** production (default) | preview | development | test. */
   APP_ENV?: string;
   /**

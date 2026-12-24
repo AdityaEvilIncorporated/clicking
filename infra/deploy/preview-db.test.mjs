@@ -94,6 +94,23 @@ describe('preview/production deploy helpers', () => {
     assert.equal(buildPreviewWorkerSecrets(set).WEB_ORIGIN, 'https://own.example.test');
   });
 
+  it('gives the desk QR code the public site: always its own on preview, only https live', () => {
+    const live = { PUBLIC_ORIGIN: 'https://live.example.test' };
+    assert.equal(
+      buildPreviewWorkerSecrets(live).PUBLIC_ORIGIN,
+      'https://dev.clinic-os-public.pages.dev',
+    );
+    assert.equal(buildProductionWorkerSecrets(live).PUBLIC_ORIGIN, 'https://live.example.test');
+    assert.equal('PUBLIC_ORIGIN' in buildProductionWorkerSecrets({}), false);
+    for (const PUBLIC_ORIGIN of [
+      'http://live.example.test',
+      'live.example.test',
+      'https://x.test/p',
+    ]) {
+      assert.throws(() => buildProductionWorkerSecrets({ PUBLIC_ORIGIN }), /PUBLIC_ORIGIN/);
+    }
+  });
+
   it('gives the preview Worker a files bucket only with its key', () => {
     const PREVIEW_FILES_BUCKET = 'files';
     assert.equal('GCS_BUCKET' in buildPreviewWorkerSecrets({ PREVIEW_FILES_BUCKET }), false);

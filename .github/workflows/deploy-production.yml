@@ -44,6 +44,7 @@ jobs:
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
       BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
       WEB_ORIGIN: ${{ secrets.WEB_ORIGIN }}
+      PUBLIC_ORIGIN: ${{ vars.PUBLIC_ORIGIN }}
       AUTH_OTP_PROVIDER: ${{ secrets.AUTH_OTP_PROVIDER }}
       BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
       BREVO_FROM_EMAIL: ${{ vars.BREVO_FROM_EMAIL || secrets.BREVO_FROM_EMAIL }}
