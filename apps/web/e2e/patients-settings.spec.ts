@@ -493,6 +493,18 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       page.getByRole('button', { name: /(Remove|Change role for) Dr\. Test Owner/ }),
     ).toHaveCount(0);
 
+    // On a phone the row's actions are on screen, not behind a sideways swipe
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => {
+        const box = await page
+          .getByRole('button', { name: 'Change role for Test Staff Two' })
+          .boundingBox();
+        return box ? box.x + box.width : Infinity;
+      })
+      .toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1366, height: 768 });
+
     // Change a role: a doctor needs registration details
     await page.getByRole('button', { name: 'Change role for Test Staff Two' }).click();
     const dialog = page.getByRole('dialog');
