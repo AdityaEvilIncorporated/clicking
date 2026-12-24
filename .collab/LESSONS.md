@@ -357,3 +357,10 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-076 Five PIN tries became many when they arrived together (T-088)
 → "Check, then count" lets simultaneous tries through even when the counter itself is atomic.
 → Count first under the row lock, then check, and take the try back on success.
+
+### L-077 Patient search was slow under row security (T-099)
+→ Postgres will not use a trigram index for `LIKE` as `clinic_app`: the operator is not leakproof.
+→ In a SQL function, mark CTEs that clean up a parameter `MATERIALIZED`, or they run again for every row (220 ms became 54 ms).
+
+### L-078 Day totals did not match the cash drawer (T-097)
+→ Count money on the India day it moved, not on the visit's or bill's day, and take a refund off the method it was paid out by.

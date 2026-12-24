@@ -142,3 +142,5 @@
 2026-12-24 05:30 IST | HQ | - | brand, domain and logo recorded (D-042); autopay task T-113 and T-058, T-070 to T-074, T-094 written
 2026-12-24 05:35 IST | CC | T-075, T-110, T-112 | new look foundation, one rule for queue tokens, recording with Postgres files; reviewed and merged by HQ
 2026-12-24 05:40 IST | CC | T-088 | approver and override reasons saved with each prescription, PIN tries counted first; reviewed and merged by HQ
+2026-12-24 05:50 IST | CC | T-097, T-099 | split and part payments with day close, patient search over the whole clinic (patient 0018); reviewed and merged by HQ
+2026-12-24 05:50 IST | HQ | T-115 | new money task; at most four threads, shorter reading list for workers (owner asked to use less)

@@ -84,7 +84,7 @@ The repo is the single source of truth. Agents talk **only through files in `.co
 | Worker (CC, AGY) | Claim a task, code on its own branch, run tests, open a PR to `dev`, write its report | Edit `BOARD.md`, edit locked tests, merge anything, touch another agent's branch |
 
 ## 0. Read before any work
-1. `.collab/STATUS.md`: what works right now, tool versions, environment.
+1. `.collab/STATUS.md`: what works right now, tool versions, environment. With a named task, search it and `LESSONS.md` for the parts you touch: they are long.
 2. `.collab/LESSONS.md`: every problem already hit and its fix. **Check it before debugging anything.**
 When you hit a new problem and solve it, add it to `LESSONS.md` in the same PR (symptom → cause → fix → how to prevent).
 When you change what works, update `STATUS.md`.
