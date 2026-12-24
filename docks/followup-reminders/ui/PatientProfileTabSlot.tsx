@@ -1,5 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { CalendarClock, Plus } from 'lucide-react';
+import { Field, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   addDaysToIsoDate,
@@ -17,6 +17,13 @@ function resolvePatientIdFromUrl(): string {
   const parsed = IdParamSchema.safeParse(match[1]);
   return parsed.success ? parsed.data : '';
 }
+
+const STATUS_WORDS: Record<ReminderQueueItem['status'], string> = {
+  pending: 'Planned',
+  sent: 'Sent',
+  completed: 'Done',
+  dismissed: 'Skipped',
+};
 
 /** Lazy-loaded `patient.profile.tab` slot for followup-reminders. */
 export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
@@ -37,6 +44,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const [startDate, setStartDate] = useState<string>(() => addDaysToIsoDate(todayIstDate(), 7));
   const dueDate = pickedDate ?? startDate;
   const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     if (!patientId) return;
@@ -60,12 +68,15 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const handleSchedule = async () => {
     if (!patientId) return;
     setSaving(true);
+    setFailed(false);
     try {
       const item = await createReminderItem(
         { patient_id: patientId, due_date: dueDate, language: 'en', channel: 'wa_me' },
         fetcher,
       );
       setItems((prev) => [item, ...prev]);
+    } catch {
+      setFailed(true);
     } finally {
       setSaving(false);
     }
@@ -75,50 +86,40 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
     <section
       data-followup-patient-tab-slot=""
       aria-label="Follow-up reminders"
-      className="border border-light-outline-variant rounded-lg p-gutter-md bg-light-surface flex flex-col gap-gutter-sm"
+      className="flex min-w-0 flex-col gap-1 font-soma text-soma-md text-soma-ink print:hidden"
     >
-      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div className="flex items-center gap-gutter-xs">
-          <CalendarClock className="w-4 h-4 text-clinical-teal" aria-hidden="true" />
-          <h3 className="font-title text-title-md text-light-on-surface">Follow-up Reminders</h3>
+      <h3 className="text-soma-h2 font-semibold">Follow-ups</h3>
+      {patientId && (
+        <div className="flex flex-wrap items-end gap-x-6">
+          <Field
+            label="Next follow-up"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setPickedDate(e.target.value)}
+            className="w-40"
+          />
+          <WordAction busy={saving} busyLabel="Saving" onClick={() => void handleSchedule()}>
+            Add follow-up
+          </WordAction>
         </div>
-        {patientId && (
-          <div className="flex items-center gap-gutter-xs">
-            <input
-              type="date"
-              aria-label="Next follow-up date"
-              value={dueDate}
-              onChange={(e) => setPickedDate(e.target.value)}
-              className="min-h-[32px] px-2 rounded border border-light-outline-variant bg-light-surface font-mono text-mono-sm tabular-nums"
-            />
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void handleSchedule()}
-              className="min-h-[32px] px-gutter-sm rounded bg-clinical-teal text-white font-label text-label-sm inline-flex items-center gap-1 disabled:opacity-50"
-            >
-              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              Schedule
-            </button>
-          </div>
-        )}
-      </div>
+      )}
+      {failed && (
+        <p role="alert" className="font-semibold text-soma-red">
+          The follow-up was not saved. Try again.
+        </p>
+      )}
 
       {items.length === 0 ? (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
-          No scheduled follow-up reminders.
-        </p>
+        <p className="text-soma-muted">No follow-ups planned.</p>
       ) : (
-        <ul className="divide-y divide-light-outline-variant">
+        <ul className="tabular-nums">
           {items.map((item) => (
             <li
               key={item.id}
-              className="py-2 flex items-center justify-between gap-gutter-sm font-body text-body-sm"
+              className="flex items-center justify-between gap-4 border-b border-soma-row py-2"
             >
-              <span className="font-mono text-mono-sm tabular-nums text-light-on-surface">
-                {formatShortDueDate(item.due_date, item.language)}
-              </span>
-              <span className="capitalize text-light-on-surface-variant">{item.status}</span>
+              <span>{formatShortDueDate(item.due_date, item.language)}</span>
+              <span className="text-soma-muted">{STATUS_WORDS[item.status]}</span>
             </li>
           ))}
         </ul>

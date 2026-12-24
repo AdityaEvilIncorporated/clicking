@@ -1,6 +1,7 @@
 // One clinic: turn a dock on or off.
 import { withUser } from '@clinic-os/db/client';
 import { clinicDockOverrides } from '@clinic-os/db/schema';
+import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
@@ -37,6 +38,11 @@ export function registerClinicDocksRoutes(r: AdminRouter, deps: AdminDeps): void
       const control = needControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = DockOverrideSchema.parse(raw);
+      // Removing an old switch (null) is always allowed, and so is switching an unbuilt one off.
+      const refused = featureRefusal(dockId.data);
+      if (refused && input.enabled !== null && (input.enabled || isBuiltInFeature(dockId.data))) {
+        return fail(c, 409, refused.code, refused.message);
+      }
 
       const send = await switchSender(c, deps, clinicId.data);
 

@@ -3,7 +3,7 @@ import {
   clinicTx,
   defineDockApi,
   publish,
-  requireRole,
+  requireFrontDesk,
   sql,
   type DockEnv,
   type DockSubscriptions,
@@ -98,7 +98,7 @@ function notifyFrontDesk(c: Context<DockEnv>, clinicId: string): Promise<void> {
 export const api = defineDockApi(manifest, (r) => {
   r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-  r.get('/qr-info', requireRole(...STAFF_ROLES), async (c) => {
+  r.get('/qr-info', requireFrontDesk(...STAFF_ROLES), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
     const config = await clinicTx(c, (tx) =>
@@ -116,7 +116,7 @@ export const api = defineDockApi(manifest, (r) => {
   });
 
   // Today's (IST) check-ins, the ones still waiting for reception first.
-  r.get('/submissions', requireRole(...STAFF_ROLES), async (c) => {
+  r.get('/submissions', requireFrontDesk(...STAFF_ROLES), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -179,7 +179,7 @@ export const api = defineDockApi(manifest, (r) => {
 
   // Existing patients reception may match: same phone first, or by name. A POST so that the typed
   // name stays out of the request address, which proxies and logs keep.
-  r.post('/submissions/:id/candidates', requireRole(...STAFF_ROLES), async (c) => {
+  r.post('/submissions/:id/candidates', requireFrontDesk(...STAFF_ROLES), async (c) => {
     const id = UUID_SCHEMA.safeParse(c.req.param('id'));
     if (!id.success) return c.json({ error: 'invalid_id' }, 400);
     const body = CandidateSearchSchema.safeParse(await c.req.json().catch(() => null));
@@ -222,7 +222,7 @@ export const api = defineDockApi(manifest, (r) => {
 
   // Reception has seen the person: link or create the patient, record the consents they confirmed,
   // and put them in the queue.
-  r.post('/submissions/:id/confirm', requireRole(...STAFF_ROLES), async (c) => {
+  r.post('/submissions/:id/confirm', requireFrontDesk(...STAFF_ROLES), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
     const id = UUID_SCHEMA.safeParse(c.req.param('id'));
@@ -345,7 +345,7 @@ export const api = defineDockApi(manifest, (r) => {
     );
   });
 
-  r.post('/submissions/:id/dismiss', requireRole(...STAFF_ROLES), async (c) => {
+  r.post('/submissions/:id/dismiss', requireFrontDesk(...STAFF_ROLES), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
     const id = UUID_SCHEMA.safeParse(c.req.param('id'));

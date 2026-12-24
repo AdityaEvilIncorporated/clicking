@@ -5,6 +5,7 @@ import {
   type AdminCatalogPlan,
   type AdminCatalogResponse,
 } from '../../lib/admin-api';
+import { isUnbuiltFeature } from '@clinic-os/schemas';
 import { TIER_WORDS } from './tier-badge';
 
 export interface MatrixTabProps {
@@ -43,16 +44,19 @@ export function MatrixTab({ data, busyCell, onToggleCell }: MatrixTabProps) {
               cell: (dock: AdminCatalogDock) => {
                 const included = plan.dock_ids.includes(dock.id);
                 const busy = busyCell === `${plan.id}:${dock.id}`;
+                // An unbuilt one can only be taken out of a plan, never put in.
+                const unbuilt = isUnbuiltFeature(dock.id) && !included;
+                const word = included ? 'Included' : unbuilt ? 'Not built yet' : 'OFF';
                 return (
                   <WordAction
                     data-testid={`matrix-cell-${plan.key}-${dock.id}`}
                     aria-pressed={included}
-                    aria-label={`${dock.name} in ${plan.name}: ${included ? 'Included' : 'OFF'}`}
-                    disabled={busy}
+                    aria-label={`${dock.name} in ${plan.name}: ${word}`}
+                    disabled={busy || unbuilt}
                     className={cn(!included && 'text-soma-muted')}
                     onClick={() => void onToggleCell(plan, dock)}
                   >
-                    {busy ? 'Saving' : included ? 'Included' : 'OFF'}
+                    {busy ? 'Saving' : word}
                   </WordAction>
                 );
               },

@@ -181,3 +181,18 @@
 2026-12-24 16:30 IST | HQ | T-127 | task written: abandoned recordings, load script, slow row rule; control 0026
 2026-12-24 20:30 IST | Owner | server | Mumbai server live with made-up data: tunnel, tables, API, preview sites, Brevo emails
 2026-12-24 20:30 IST | HQ | T-064, T-121 | task files: backups and audio cleanup proven first, then load and sign-in on the real server; first-admin.sh added
+2026-12-24 20:50 IST | CC | T-057 | medicine list upload, pharmacist's sheet, "Not checked for ..."; reviewed and merged by HQ
+2026-12-24 20:50 IST | CC | T-123 | old records readable with a feature off
+2026-12-24 20:50 IST | CC | T-127 | abandoned recordings wiped at 3.5 minutes, late ones counted, faster users rule
+2026-12-24 21:00 IST | CC | T-113 | autopay per clinic with a stand-in payment company; money paths reviewed line by line and merged by HQ
+2026-12-24 21:00 IST | HQ | T-130 | task written; T-129 widened after the owner's receptionist test
+2026-12-24 21:05 IST | CC | T-128 | equal salts signed by a pharmacist, "not added up" note, patient 0026; safety code reviewed line by line by HQ
+2026-12-24 21:05 IST | HQ | T-131, T-132, T-133 | task files written
+2026-12-24 21:10 IST | HQ | T-134, T-135, T-136 | written after the two-account test found ten faults; T-129 takes four of them
+2026-12-24 21:28 IST | CC | T-064, T-084 | backups with a full restore on a local copy, daily check, recording checks; merged, owner's commands left
+2026-12-24 21:28 IST | CC | T-124 | clinic WhatsApp switch in admin and message state on the doctor's screen; approved
+2026-12-24 21:45 IST | CC | T-129 | one front desk rule on the server, invitation only, real doctor names; reviewed line by line by HQ
+2026-12-24 21:45 IST | CC | T-131 | strengths without a space, whole capsules, written mg counted; reviewed line by line by HQ
+2026-12-24 21:45 IST | CC | T-137 | only real feature switches in admin; control 0030, which goes in before the API
+2026-12-24 21:45 IST | HQ | #137 | /consult opens the doctor's own patient
+2026-12-24 21:50 IST | CC | T-135 | one frame and menu for every clinic page, clean front desk, vitals in the queue row; pictures compared with the approved design by HQ

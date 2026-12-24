@@ -12,6 +12,7 @@ import {
   ownerRegistrations,
   users,
 } from '@clinic-os/db/schema';
+import { DOCTORS_FRONT_DESK, doctorsWorkFrontDesk } from '@clinic-os/dock-sdk/server';
 import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 import {
   AuthError,
@@ -69,6 +70,8 @@ const UpdateSettingsSchema = z.strictObject({
   owner_doctor_profile: DoctorDetailsSchema.optional(),
   doctor_full_name: z.string().trim().min(1).max(120).optional(),
 });
+
+const FrontDeskSchema = z.strictObject({ doctors: z.boolean() });
 
 export const InviteStaffSchema = z
   .strictObject({
@@ -290,16 +293,20 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         return { clinic: clinic ?? null, members, invites };
       });
 
-      const { settingsRow, registration } = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(clinicSettings)
-          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-        return {
-          settingsRow: row ?? null,
-          registration: ctx.role === 'owner' ? await ownRegistration(tx, ctx) : null,
-        };
-      });
+      const { settingsRow, registration, doctorsFrontDesk } = await dbs.clinicDb.withClinic(
+        ctx,
+        async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(clinicSettings)
+            .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+          return {
+            settingsRow: row ?? null,
+            registration: ctx.role === 'owner' ? await ownRegistration(tx, ctx) : null,
+            doctorsFrontDesk: await doctorsWorkFrontDesk(tx, ctx.clinicId),
+          };
+        },
+      );
       // Only the reader's own details, so nobody sees another person's as theirs (T-114).
       const own = controlData.members.find((m) => m.user_id === ctx.userId);
       const ownDetails =
@@ -330,6 +337,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             },
         members: controlData.members,
         invites: controlData.invites,
+        doctors_front_desk: doctorsFrontDesk,
       });
     } catch (err) {
       return handleError(c, err);
@@ -453,6 +461,39 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             }
           : null,
       });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Settings > Team: "Doctors can also work at the front desk" (T-129).
+  r.put('/api/settings/front-desk', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const { doctors } = FrontDeskSchema.parse(await c.req.json().catch(() => ({})));
+      await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
+        // The same lock as the feature settings, so the audit row's old value is what it replaced.
+        await tx.execute(sql`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`dock-settings:${ctx.clinicId}`}, 0))`);
+        const old = await doctorsWorkFrontDesk(tx, ctx.clinicId);
+        if (old === doctors) return;
+        const { dock_id, key } = DOCTORS_FRONT_DESK;
+        await tx.execute(sql`
+          INSERT INTO dock_settings (clinic_id, dock_id, key, value, updated_by)
+          VALUES (${ctx.clinicId}::uuid, ${dock_id}, ${key},
+                  ${JSON.stringify(doctors)}::text::jsonb, ${ctx.userId}::uuid)
+          ON CONFLICT (clinic_id, dock_id, key) DO UPDATE
+            SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`);
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.feature_setting_changed',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { feature: 'clinic', setting: key, old: String(old), new: String(doctors) },
+        });
+      });
+      return c.json({ ok: true, doctors_front_desk: doctors });
     } catch (err) {
       return handleError(c, err);
     }

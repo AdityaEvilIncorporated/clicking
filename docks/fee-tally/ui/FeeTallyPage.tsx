@@ -57,7 +57,7 @@ function formatTimeIst(iso: string): string {
 }
 
 export function FeeTallyPage({
-  clinicName = 'Clinic OS',
+  clinicName = '',
   initialSummary,
   skipInitialFetch = false,
 }: FeeTallyPageProps) {
@@ -68,6 +68,8 @@ export function FeeTallyPage({
   /** The day the figures on screen belong to; null until there are any. */
   const [loadedDate, setLoadedDate] = useState<string | null>(initialSummary?.date ?? null);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savingDay, setSavingDay] = useState<boolean>(false);
   const [amountDrafts, setAmountDrafts] = useState<Record<string, string>>({});
@@ -94,6 +96,7 @@ export function FeeTallyPage({
       setLoadedDate(date);
       setErrorMsg(null);
     } catch (err) {
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setErrorMsg(errorText(err, 'The day could not be loaded. Try again.'));
       setLoadFailed(true);
     }
@@ -196,10 +199,27 @@ export function FeeTallyPage({
     ['pending-total', 'Pending', totals.pending_paise, `${totals.unpaid_count} unpaid visits`],
   ] as const;
 
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="fee-tally"
+        className="flex-1 bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk takes payments and closes the day.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
+
   return (
     <section
       data-dock-page="fee-tally"
-      className="min-h-screen bg-white font-soma text-soma-md text-soma-ink"
+      className="flex-1 bg-white font-soma text-soma-md text-soma-ink"
     >
       <OfflineMessage offline={isOffline} />
       <div className="flex flex-col gap-4 p-5">
@@ -207,7 +227,7 @@ export function FeeTallyPage({
           <div className="mr-auto">
             <h1 className="font-soma-head text-soma-title">Billing &amp; Day Close</h1>
             <p className="text-soma-sm text-soma-muted">
-              {clinicName}, {summary.date}
+              {[clinicName, summary.date].filter(Boolean).join(', ')}
               {summary.closed_at ? `, closed at ${formatTimeIst(summary.closed_at)} IST` : ''}
             </p>
             {summary.day_closed ? <p className="font-semibold">Day Closed</p> : null}

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the real start.sh, setup.sh, migrate.sh, first-admin.sh and backup against a throwaway container (T-063).
+"""Runs the real start.sh, setup.sh, migrate.sh, first-admin.sh and backup against a throwaway container (T-063),
+then puts that backup on a second, empty one with restore.sh (T-064).
 
     infra/server/test/container_test.py        needs Docker, Python 3, gpg, pnpm install
 
@@ -7,7 +8,7 @@ Stand-ins: `gcloud` (fake_gcloud.py), and Cloudflare's API, Google Storage and G
 service (the class Fake). Everything else is real: systemd, apt packages, Postgres 16, TLS,
 cloudflared (which can't connect with a made-up token, so its check stays "still connecting").
 It does not prove: Google sign-in, IPv6, the tunnel, or that Cloudflare accepts these requests.
-Made-up data only. Takes one to two minutes.
+Made-up data only. Takes about four minutes.
 """
 import base64
 import hashlib
@@ -31,11 +32,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-BOX, IMAGE = "soma-test", "soma-server-test"
+BOX, NEW, IMAGE = "soma-test", "soma-test-new", "soma-server-test"
 ACCOUNT, TUNNEL = secrets.token_hex(16), str(uuid.uuid4())
 TUNNEL_TOKEN = base64.b64encode(
     json.dumps({"a": ACCOUNT, "t": TUNNEL, "s": base64.b64encode(secrets.token_bytes(32)).decode()}).encode()
 ).decode()
+NODE_CACHE = Path("/tmp/nodedist")
 API_TOKEN, GOOGLE_TOKEN = "cf-" + secrets.token_hex(20), "ya29." + secrets.token_hex(30)
 work = Path(tempfile.mkdtemp())
 transcript = ""
@@ -47,6 +49,7 @@ class Fake(http.server.BaseHTTPRequestHandler):
     writes: list[tuple[str, str]] = []
     passwords: list[str] = []
     refuse_next_config = False
+    recordings: list[dict] = []  # what the files bucket lists under scribe-audio/
 
     def log_message(self, *_):
         pass
@@ -68,6 +71,16 @@ class Fake(http.server.BaseHTTPRequestHandler):
             if path.endswith("/service-accounts/default/token"):
                 return self.reply({"access_token": GOOGLE_TOKEN})
             return self.reply(b"", 404)
+        if path.startswith("/v"):  # the Node download
+            file = NODE_CACHE / path.split("/")[-1]
+            if not file.exists():
+                NODE_CACHE.mkdir(exist_ok=True)
+                run("curl", "-fsS", "-o", str(file), f"https://nodejs.org/dist{path}")
+            return self.reply(file.read_bytes())
+        if path == "/storage/v1/b/made-up-files/o":
+            assert self.headers["Authorization"] == f"Bearer {GOOGLE_TOKEN}" and "prefix=scribe-audio/" in self.path
+            second = "pageToken=2" in self.path  # one item a page
+            return self.reply({"items": self.recordings[1:] if second else self.recordings[:1], **({} if second else {"nextPageToken": "2"})})
         if not self.cloudflare():
             return
         kind, _, ident = self.route()
@@ -77,6 +90,9 @@ class Fake(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers["content-length"]))
         url = urllib.parse.urlparse(self.path)
+        if url.path == "/token":
+            assert urllib.parse.parse_qs(body.decode())["assertion"][0].count(".") == 2
+            return self.reply({"access_token": GOOGLE_TOKEN})
         if url.path.startswith("/upload/storage/v1/b/"):
             q = urllib.parse.parse_qs(url.query)
             name = q["name"][0]
@@ -134,13 +150,14 @@ def run(*cmd, ok=True, **kw):
     return r
 
 
-def box(command, ok=True, **kw):
-    return run("docker", "exec", "-i", BOX, "bash", "-c", command, ok=ok, **kw)
+def box(command, ok=True, name=BOX, **kw):
+    return run("docker", "exec", "-i", name, "bash", "-c", command, ok=ok, **kw)
 
 
-def typed(cmd, answers):
+def typed(cmd, answers, env=None):
     """Runs cmd on a terminal, types each answer when its prompt shows, returns (code, screen)."""
     global transcript
+    env = env or globals()["env"]
     pid, fd = pty.fork()
     if pid == 0:
         os.execvpe(cmd[0], cmd, env)
@@ -177,6 +194,22 @@ def expect(text, condition, detail=""):
     print(f"ok    {text}", flush=True)
 
 
+def new_server(name):
+    run("docker", "rm", "-f", name, ok=False)
+    run("docker", "run", "-d", "--name", name, "--privileged", "--cgroupns=private", "-m", "1g",
+        "--tmpfs", "/run", "--tmpfs", "/tmp", IMAGE)
+    box("until systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 0.3; done; "
+        "mount --make-rshared /", name=name)  # as on a real machine: systemd hands over credentials through it
+    box("useradd -m owner && echo 'owner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/owner && chmod 440 /etc/sudoers.d/owner", name=name)
+    box("mkdir -p /etc/soma && cat > /etc/soma/test.env && chmod 755 /etc/soma && chmod 644 /etc/soma/test.env", name=name, input=(
+        f"TEST_CONTAINER=yes\nTUNNEL_WAIT_TRIES=3\nTUNNEL_IP_VERSION=4\nCF_API={fake}/client/v4\n"
+        f"GCS_API={fake}\nNODE_DIST={fake}\nMETADATA={fake}/computeMetadata/v1\n"))
+
+
+def query(db, text, name=BOX):
+    return box(f"cd / && runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -qtA -d {db}", name=name, input=text).stdout
+
+
 def failed_checks(screen):
     return re.findall(r"FAIL  (.*?)\r?\n", screen)
 
@@ -201,18 +234,11 @@ try:
         shutil.copy(os.environ["SSL_CERT_FILE"], context / "proxy-ca.crt")
         build[3:3] = ["--build-arg", f"APT_PROXY={os.environ['HTTPS_PROXY']}"]
     run(*build)
-    run("docker", "rm", "-f", BOX, ok=False)
-    run("docker", "run", "-d", "--name", BOX, "--privileged", "--cgroupns=private", "-m", "1g",
-        "--tmpfs", "/run", "--tmpfs", "/tmp", IMAGE)
-    gateway = run("docker", "inspect", "-f", "{{range .NetworkSettings.Networks}}{{.Gateway}}{{end}}", BOX).stdout.strip()
+    gateway = run("docker", "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Gateway}}{{end}}", "bridge").stdout.strip()
     server = http.server.ThreadingHTTPServer((gateway, 0), Fake)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     fake = f"http://{gateway}:{server.server_port}"
-    box("until systemctl is-system-running 2>/dev/null | grep -qE 'running|degraded'; do sleep 0.3; done")
-    box("useradd -m owner && echo 'owner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/owner && chmod 440 /etc/sudoers.d/owner")
-    box("mkdir -p /etc/soma && cat > /etc/soma/test.env && chmod 755 /etc/soma && chmod 644 /etc/soma/test.env", input=(
-        f"TEST_CONTAINER=yes\nTUNNEL_WAIT_TRIES=3\nTUNNEL_IP_VERSION=4\nCF_API={fake}/client/v4\n"
-        f"GCS_API={fake}\nMETADATA={fake}/computeMetadata/v1\n"))
+    new_server(BOX)
 
     # The owner's computer: a fake gcloud and a throwaway backup key
     (work / "bin").mkdir()
@@ -226,6 +252,17 @@ try:
     run("gpg", "--batch", "--armor", "--export-secret-keys", "--output", str(work / "private.asc"), env=gpg_env)
     env.update(PATH=f"{work}/bin:{env['PATH']}", FAKE_GCLOUD_STATE=str(work / "metadata"), TERM="dumb",
                CLINIC_DB_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
+
+    # The new server of the restore test is set up meanwhile. It also runs the API.
+    new_env = {**env, "FAKE_BOX": NEW, "FAKE_GCLOUD_STATE": str(work / "metadata-new")}
+    second = {}
+
+    def set_up_second():
+        new_server(NEW)
+        second["screen"] = typed([START, "--with-api", "--backup-key", str(work / "public.asc")], [(TUNNEL_PROMPT, TUNNEL_TOKEN)], new_env)[1]
+
+    second_thread = threading.Thread(target=set_up_second, daemon=True)
+    second_thread.start()
 
     # Mistakes are caught before anything reaches the server
     r = run(START, "--backup-key", str(work / "private.asc"), ok=False, env=env)
@@ -324,12 +361,54 @@ try:
     rows = control("SELECT u.email || ':' || (e.metadata->>'removed') FROM platform_audit_events e JOIN users u ON u.id = e.actor_user_id WHERE e.action = 'admin.first_super_admin' ORDER BY e.created_at")
     expect("each change is in the admin's History", rows == ["wrong@soma-test.in:1", "right@soma-test.in:1"], rows)
 
+    # A stored prescription, encrypted as the app does it, and recordings of different ages
+    CLINIC, DOCTOR, RX = "00000000-0000-4000-8000-0000000000a1", "00000000-0000-4000-8000-0000000001a2", str(uuid.uuid4())
+    pdf, pdf_key = b"%PDF-1.4\nmade-up prescription " + secrets.token_hex(8).encode() + b"\n%%EOF", f"clinics/{CLINIC}/rx/{RX}/v1.pdf"
+    (work / "encrypt.mts").write_text(
+        f"import {{ deriveStorageKey, encryptObject }} from '{ROOT}/packages/station/src/storage/postgres-crypto';\n"
+        "const [key, body] = process.argv.slice(2);\n"
+        "const out = await encryptObject(await deriveStorageKey(process.env.CLINIC_DB_ENCRYPTION_KEY), key!, 'application/pdf', new Uint8Array(Buffer.from(body!, 'hex')));\n"
+        "process.stdout.write(Buffer.from(out).toString('hex'));\n")
+    stored = run("pnpm", "exec", "tsx", str(work / "encrypt.mts"), pdf_key, pdf.hex(), cwd=ROOT, env=env).stdout
+    query("soma_patient", f"""
+      WITH e AS (INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status)
+                 SELECT clinic_id, id, '{DOCTOR}', 1, 'in_consult' FROM patients WHERE clinic_id = '{CLINIC}' LIMIT 1 RETURNING id)
+      INSERT INTO prescriptions (id, clinic_id, encounter_id, version, status, structured_rx) SELECT '{RX}', '{CLINIC}', id, 1, 'draft', '{{}}' FROM e;
+      INSERT INTO storage_objects (clinic_id, key, content_type, size, ciphertext) VALUES ('{CLINIC}', '{pdf_key}', 'application/pdf', {len(pdf)}, '\\x{stored}');""")
+
+    def record(session, minutes_ago, name):
+        query("soma_patient", f"""INSERT INTO storage_transient (clinic_id, key, content_type, size, ciphertext, created_at, updated_at)
+          SELECT '{CLINIC}', 'scribe-audio/{CLINIC}/{session}/{name}', 'audio/webm', 1, decode('01' || repeat('00', 29), 'hex'), t, t
+            FROM (SELECT now() - interval '1 minute' * {minutes_ago} AS t) x;""")
+
+    def late(where="the database", name=BOX):
+        found = re.search(rf"(PASS|FAIL)  recordings in {where}: (\S+) pieces", box("soma-check", ok=False, name=name).stdout)
+        return found and found.groups()
+
+    expect("soma-check: no recordings, so none is late", late() == ("PASS", "0"), late())
+    ms = "1700000000000"
+    running, silent, swept = (str(uuid.uuid4()) for _ in range(3))
+    record(running, 9, f"a-{ms}.bin")
+    record(running, 1, f"m-alive-{ms}")
+    record(silent, 4, f"a-{ms}.bin")
+    expect("a recording with a sign of life a minute ago, and one silent for 4 minutes, are in time", late() == ("PASS", "0"), late())
+    record(silent, 6, "unknown-name")
+    record(swept, 6, f"a-{ms}.bin")
+    record(swept, 0, f"m-swept-{ms}")
+    expect("one silent for 6 minutes fails the check, whatever the clean-up's own marker says", late() == ("FAIL", "1"), late())
+
     # Backup
     box("systemctl start soma-backup")
     names = sorted(Fake.objects)
-    expect("a backup of each database and its checksum are uploaded", len(names) == 4 and all(
-        re.fullmatch(r"backups/(control|patient)/clinic-os-\1-\d{8}T\d{6}Z\.dump\.gpg(\.sha256)?", x) for x in names), names)
-    for name in names[::2]:
+    expect("a backup of each database, its checksum and its row counts are uploaded", len(names) == 6 and all(
+        re.fullmatch(r"backups/(control|patient)/clinic-os-\1-\d{8}T\d{6}Z\.dump\.gpg(\.sha256|\.rows)?", x) for x in names), names)
+    screen = box("soma-check", ok=False).stdout
+    expect("soma-check: the newest patient backup holds no recordings", "PASS  the newest patient backup holds no recordings" in screen, screen)
+    contents = "/var/lib/soma-backup/contents-patient"
+    box(f"cp -p {contents} /tmp/contents && echo '1; 0 1 TABLE DATA public storage_transient soma_owner' >> {contents}")
+    expect("and it fails if one does", "the newest patient backup may hold recordings" in failed_checks(box("soma-check", ok=False).stdout))
+    box(f"cp -p /tmp/contents {contents}")
+    for name in names[::3]:
         (work / "b.gpg").write_bytes(Fake.objects[name])
         dump = subprocess.run(["gpg", "--batch", "--quiet", "--decrypt", str(work / "b.gpg")], env=gpg_env, capture_output=True, check=True).stdout
         db = "soma_" + name.split("/")[1]
@@ -337,12 +416,153 @@ try:
                         "runuser -u postgres -- psql -X -qc 'CREATE DATABASE restored' && runuser -u postgres -- psql -X -q -d restored -c 'DROP SCHEMA public' && runuser -u postgres -- pg_restore --exit-on-error -d restored"],
                        input=dump, check=True)
         rows = "runuser -u postgres -- psql -X -qtA -d {} -c \"SELECT string_agg(format('SELECT %L, count(*) FROM %I.%I', c.oid::regclass, n.nspname, c.relname), ' UNION ALL ' ) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname IN ('public', 'app')\" | runuser -u postgres -- psql -X -qtA -d {} | sort"
+        if db == "soma_patient":
+            query(db, "DELETE FROM storage_transient")  # its rows are never in a backup
         a, b = box(rows.format(db, db)).stdout, box(rows.format("restored", "restored")).stdout
         expect(f"{db}: the backup decrypts, restores and has the same rows in {len(a.splitlines())} tables", a == b and len(a.splitlines()) > 5, a + b)
         box("runuser -u postgres -- psql -X -qc 'DROP DATABASE restored'")
     screen = box("soma-check", ok=False).stdout
     expect("soma-check now waits only for the tunnel, which cannot connect here",
            set(failed_checks(screen)) == EXPECTED and "1 still to do" in screen and "still connecting" in screen, screen)
+
+    # The daily check of the bucket, as GitHub runs it
+    bucket = work / "bucket"
+    for name in names:
+        (bucket / name).parent.mkdir(parents=True, exist_ok=True)
+        (bucket / name).write_bytes(Fake.objects[name])
+    env["FAKE_BUCKET"] = new_env["FAKE_BUCKET"] = str(bucket)
+    CHECK = str(ROOT / "infra/backup/check-newest.sh")
+    check_env = {**env, "BACKUP_GPG_PUBLIC_KEY": (work / "public.asc").read_text()}
+    r = run(CHECK, ok=False, env=check_env)
+    expect("the daily check passes for a new backup", r.returncode == 0 and r.stdout.count("verify ok") == 2, r.stdout + r.stderr)
+    control, patient = (bucket / n for n in names[::3])
+
+    def shifted(hours):
+        """The bucket with the control backup's time moved."""
+        moved = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(time.time() + hours * 3600))
+        copy = Path(tempfile.mkdtemp(dir=work))
+        shutil.copytree(bucket, copy, dirs_exist_ok=True)
+        for f in (copy / "backups/control").iterdir():
+            f.rename(f.with_name(re.sub(r"\d{8}T\d{6}Z", moved, f.name)))
+        return copy
+
+    for hours, good in ((-12.9, True), (-13.1, False), (2, False)):
+        r = run(CHECK, ok=False, env={**check_env, "FAKE_BUCKET": str(shifted(hours))})
+        expect(f"a newest backup {hours} hours from now is {'accepted' if good else 'refused'}", (r.returncode == 0) == good, r.stdout + r.stderr)
+    broken = shifted(0)
+    next((broken / "backups/control").glob("*.gpg")).write_bytes(b"damaged")
+    r = run(CHECK, ok=False, env={**check_env, "FAKE_BUCKET": str(broken)})
+    expect("a damaged backup is refused", r.returncode and "sha256 mismatch" in r.stderr, r.stdout + r.stderr)
+    for f in (broken / "backups/patient").iterdir():
+        f.unlink()
+    r = run(CHECK, ok=False, env={**check_env, "FAKE_BUCKET": str(broken)})
+    expect("so is an empty folder", r.returncode and "patient: no backup could be read" in r.stdout, r.stdout + r.stderr)
+    run("gpg", "--batch", "--quiet", "--passphrase", "", "--quick-gen-key", "other@example.test", "default", "default", "never", env={**gpg_env, "GNUPGHOME": str(broken)})
+    other = run("gpg", "--batch", "--armor", "--export", env={**gpg_env, "GNUPGHOME": str(broken)}).stdout
+    r = run(CHECK, ok=False, env={**check_env, "BACKUP_GPG_PUBLIC_KEY": other})
+    expect("and a backup locked with another key", r.returncode and "not to BACKUP_GPG_PUBLIC_KEY" in r.stderr, r.stdout + r.stderr)
+
+    # The owner's look at a backup on their own computer
+    newest = run(str(ROOT / "infra/backup/fetch-newest.sh"), "patient", str(work), env=env).stdout.strip()
+    r = run(str(ROOT / "infra/backup/owner-restore.sh"), newest, ok=False, env={**gpg_env, "RESTORE_PORT": "5439"})
+    run("docker", "rm", "-f", "clinic-os-restore", ok=False)
+    expect("owner-restore.sh compares the row counts that were stored with the backup",
+           r.returncode == 0 and "row counts match the source" in r.stdout, r.stdout + r.stderr)
+
+    # The server is gone: the same data on a new one
+    second_thread.join(120)
+    expect("the second server is set up", set(failed_checks(second.get("screen", ""))) == EXPECTED and "Final check" in second["screen"], second.get("screen"))
+    RESTORE = str(HERE.parent / "restore.sh")
+    new_env["GNUPGHOME"] = str(gpg_home)
+    r = run(RESTORE, str(control), str(patient), ok=False, env={**new_env, "FAKE_BOX": BOX})
+    expect("restore.sh refuses a server that holds clinics", r.returncode and "already hold clinics" in r.stderr, r.stdout + r.stderr)
+    r = run(RESTORE, str(patient), str(control), ok=False, env=new_env)
+    expect("it refuses files in the wrong order", r.returncode and "must be a control backup" in r.stderr, r.stderr)
+    old = next((shifted(-6) / "backups/control").glob("*.gpg"))
+    r = run(RESTORE, str(old), str(patient), ok=False, env=new_env)
+    expect("it refuses files of two different backups", r.returncode and "not from the same backup run" in r.stderr, r.stderr)
+    r = run(RESTORE, str(control), str(patient), ok=False, env={**new_env, "GNUPGHOME": str(broken)})
+    expect("it says when the private key is not on this computer", r.returncode and "cannot be opened with the private keys" in r.stderr, r.stderr)
+    databases = "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datname LIKE 'soma%'"
+    r = run(RESTORE, str(control), str(patient), ok=False, env={**new_env, "CLINIC_DB_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode()})
+    expect("a wrong CLINIC_DB_ENCRYPTION_KEY is reported in plain words, and nothing is kept",
+           r.returncode and "does not belong to this backup" in r.stderr and query("postgres", databases, NEW).strip() == "soma_control soma_patient"
+           and query("soma_control", "SELECT to_regclass('clinics') IS NULL", NEW).strip() == "t", r.stdout + r.stderr)
+    r = run(RESTORE, str(control), str(patient), ok=False, env=new_env)
+    transcript += r.stdout + r.stderr
+    expect("restore.sh restores both databases with the row counts of the backup",
+           r.returncode == 0 and r.stdout.count("ok: the same number of rows") == 2 and "ok: the key belongs" in r.stdout, r.stdout + r.stderr)
+    expect("then soma-check passes, but for what a test machine cannot have", set(failed_checks(r.stdout)) == EXPECTED, r.stdout)
+    for db in ("soma_control", "soma_patient"):
+        counting = "SELECT string_agg(format('SELECT %L, count(*) FROM %I.%I', c.oid::regclass, n.nspname, c.relname), ' UNION ALL ') FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind = 'r' AND n.nspname IN ('public', 'app')"
+        a, b = (sorted(query(db, query(db, counting, n), n).splitlines()) for n in (BOX, NEW))
+        expect(f"{db}: the old and the new server have the same rows in {len(a)} tables", a == b and len(a) > 5, (a, b))
+        dump = "cd / && runuser -u postgres -- pg_dump --schema-only {} | grep -v '^.\\(un\\)\\?restrict '".format(db)
+        # Reading a rule back in drops brackets that change nothing: "(a AND b) AND c".
+        a, b = (re.sub(r"(?m)^ *CONSTRAINT .* CHECK .*$", lambda m: re.sub("[()]", "", m[0]), box(dump, name=n).stdout) for n in (BOX, NEW))
+        (work / "a.sql").write_text(a), (work / "b.sql").write_text(b)
+        expect(f"{db}: tables, owners, rights and row security are the same",
+               a == b and a.count("FORCE ROW LEVEL SECURITY") > 5 and "OWNER TO clinic_security" in a, run("diff", str(work / "a.sql"), str(work / "b.sql"), ok=False).stdout[:3000])
+    rights = """SELECT rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolreplication, rolbypassrls, rolconfig FROM pg_roles WHERE rolname !~ '^pg_' ORDER BY 1;
+      SELECT roleid::regrole, member::regrole, bool_or(admin_option), bool_or(inherit_option), bool_or(set_option) FROM pg_auth_members GROUP BY 1, 2 ORDER BY 1::text, 2::text;
+      SELECT datname, datdba::regrole, (SELECT string_agg(x::text, ' ' ORDER BY x::text) FROM unnest(datacl) x), datallowconn FROM pg_database ORDER BY 1;"""
+    a, b = query("postgres", rights, BOX), query("postgres", rights, NEW)
+    expect("roles, their rights over each other and who may open which database are the same", a == b, a + "\n" + b)
+    r = run(MIGRATE, env=new_env)
+    expect("the restored tables need no migration", r.stdout.count("applied: none") == 2, r.stdout)
+    r = run(RESTORE, str(control), str(patient), ok=False, env=new_env)
+    expect("a second restore is refused", r.returncode and "already hold clinics" in r.stderr, r.stderr)
+    hits = box("grep -rlF -e 'Test Patient' -e PGDMP /etc /home /root /tmp /var/tmp /var/log /var/lib/soma-backup /run 2>/dev/null", ok=False, name=NEW).stdout
+    expect("no decrypted copy is left in a file on the new server", not hits, hits)
+
+    # Somebody signs in on the new server and opens the prescription
+    proxy_key, new_key = secrets.token_hex(32), env["CLINIC_DB_ENCRYPTION_KEY"]
+    settings = {"API_PROXY_KEY": proxy_key, "CLINIC_DB_ENCRYPTION_KEY": base64.b64encode(secrets.token_bytes(32)).decode(), "BETTER_AUTH_SECRET": secrets.token_hex(32),
+                "BETTER_AUTH_URL": "http://127.0.0.1:8787", "WEB_ORIGIN": "http://127.0.0.1:8787", "PUBLIC_ORIGIN": "http://127.0.0.1:8787",
+                "APP_ENV": "development", "AI_MODE": "mock", "AUTH_OTP_PROVIDER": "test"}
+    for name, value in settings.items():
+        box(f"soma-api-settings {name}", name=NEW, input=value)
+    package = work / "api.tgz"
+    run("node", str(HERE.parent / "build-api.mjs"), str(package), cwd=ROOT)
+    run("docker", "cp", str(package), f"{NEW}:/root/api.tgz")
+    r = box("soma-api-release install /root/api.tgz", ok=False, name=NEW)
+    expect("the API starts on the restored server", r.returncode == 0, r.stdout + r.stderr + box("journalctl -u soma-api-trial -n 20 --no-pager", name=NEW).stdout)
+
+    def api(path, body=None, cookie=""):
+        """Returns (status, headers, body) of a call from the site."""
+        data = ["--data-binary", json.dumps(body), "-H", "content-type: application/json"] if body is not None else []
+        out = subprocess.run(["docker", "exec", NEW, "curl", "-sS", "-i", "--max-time", "30", "-H", f"x-soma-proxy-key: {proxy_key}", "-H", "origin: http://127.0.0.1:8787",
+                              "-H", f"cookie: {cookie}", "-H", f"x-clinic-id: {CLINIC}", *data, f"http://127.0.0.1:8787{path}"], capture_output=True, check=True).stdout
+        head, _, rest = out.partition(b"\r\n\r\n")
+        return int(head.split()[1]), head.decode(), rest
+
+    email = "doctor.a@example.test"
+    api("/api/auth/email-otp/send-verification-otp", {"email": email, "type": "sign-in"})
+    code = json.loads(api(f"/api/auth/test-otp?recipient={email}")[2]).get("otp")
+    status, head, _ = api("/api/auth/sign-in/email-otp", {"email": email, "otp": code})
+    cookie = "; ".join(re.findall(r"(?im)^set-cookie: ([^;]+)", head))
+    expect("a doctor signs in on the restored server", status == 200 and "session_token" in cookie, head)
+    status, _, body = api(f"/api/rx/{RX}/pdf", cookie=cookie)
+    screen = box("soma-check", ok=False, name=NEW).stdout
+    expect("with a wrong key the stored prescription does not open, and soma-check says why",
+           status >= 500 and body != pdf and any("stored files cannot be opened" in x for x in failed_checks(screen)), (status, screen))
+    box("soma-api-settings CLINIC_DB_ENCRYPTION_KEY && systemctl restart soma-api", name=NEW, input=new_key)
+    status, _, body = api(f"/api/rx/{RX}/pdf", cookie=cookie)
+    expect("with the right key it opens, byte for byte", status == 200 and body == pdf, (status, body[:200]))
+
+    # Recordings in the files bucket
+    google_key = run("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048").stdout
+    box("systemctl stop soma-api-watch.timer soma-api.socket soma-api", name=NEW)  # its clean-up would talk to the real Google
+    box("soma-api-settings GCP_SA_KEY_JSON", name=NEW, input=json.dumps({"client_email": "files@example.test", "private_key": google_key, "token_uri": f"{fake}/token"}))
+    box("soma-api-settings GCS_BUCKET", name=NEW, input="made-up-files")
+    ago = lambda m: time.strftime("%Y-%m-%dT%H:%M:%S.123Z", time.gmtime(time.time() - m * 60))  # noqa: E731
+    folder = f"scribe-audio/{CLINIC}/{silent}"
+    Fake.recordings = [{"name": f"{folder}/a-{ms}.bin", "timeCreated": ago(9)}, {"name": f"{folder}/m-alive-{ms}", "timeCreated": ago(1)}]
+    expect("soma-check reads the files bucket too: a live recording is in time", late("the files bucket", NEW) == ("PASS", "0"), late("the files bucket", NEW))
+    Fake.recordings[1]["timeCreated"] = ago(6)
+    expect("a silent one there fails the check", late("the files bucket", NEW) == ("FAIL", "1"), late("the files bucket", NEW))
+    box("soma-api-settings GCP_SA_KEY_JSON", name=NEW, input="{}")
+    expect("and so does a bucket that cannot be read", late("the files bucket", NEW) == ("FAIL", "?"), late("the files bucket", NEW))
 
     # Something breaks: the check must say so
     box("touch -d '11 minutes ago' /etc/soma/tunnel-token")
@@ -363,5 +583,6 @@ try:
     print(f"\nall {count} container checks passed")
 finally:
     if os.environ.get("KEEP") != "1":
-        run("docker", "rm", "-f", BOX, ok=False)
+        for name in (BOX, NEW):
+            run("docker", "rm", "-f", name, ok=False)
     shutil.rmtree(work, ignore_errors=True)

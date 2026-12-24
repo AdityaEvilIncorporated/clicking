@@ -77,6 +77,11 @@ export const ERROR_MESSAGES = {
 
   // Automatic WhatsApp messages (logs only)
   WHATSAPP_RUN_FAILED: 'WhatsApp messages: the run failed and will retry in 5 minutes.',
+
+  // Clinic autopay (logs only)
+  AUTOPAY_NOT_CONNECTED: 'Autopay: clinics have autopay, but no payment company is connected.',
+  AUTOPAY_CLINIC_FAILED: 'Autopay: one clinic could not be updated. The next run tries again.',
+  AUTOPAY_RUN_FAILED: 'Autopay: the run failed and will retry in an hour.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

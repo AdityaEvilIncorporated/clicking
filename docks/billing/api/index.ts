@@ -4,6 +4,7 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  requireFrontDesk,
   requireRole,
   sql,
   type DockApi,
@@ -161,19 +162,21 @@ async function lockDay(tx: Tx, clinicId: string, date: string): Promise<void> {
 }
 
 export function createBillingApi(options: BillingApiOptions = {}) {
-  const configOf = async (tx: Tx, clinicId: string): Promise<BillingSettings> => {
-    const cfg = {
-      ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
-      ...options.settings,
-    };
-    return { ...cfg, upi_payee_name: cfg.upi_payee_name || cfg.upi_vpa };
-  };
-  /** The clinic's own name, for its receipts. */
+  const configOf = async (tx: Tx, clinicId: string): Promise<BillingSettings> => ({
+    ...(await clinicSettings(tx, clinicId, manifest.id, settings)),
+    ...options.settings,
+  });
+  /** The clinic's own name, for its receipts and payment requests. Empty when it isn't known. */
   const clinicNameOf = (c: Context<DockEnv>): string => {
     const clinic = c.get('clinic');
     const name = clinic && c.get('entitlements')?.clinicName?.(clinic);
-    return options.clinicName ?? (name || 'Clinic');
+    return options.clinicName ?? (name || '');
   };
+  /** Who a patient pays: the name the clinic chose for UPI, else the clinic's own name. */
+  const withPayee = (c: Context<DockEnv>, cfg: BillingSettings): BillingSettings => ({
+    ...cfg,
+    upi_payee_name: cfg.upi_payee_name || clinicNameOf(c),
+  });
 
   /** A UPI link for what is still due. None once nothing is due, so nobody pays twice. */
   const upiUriFor = (
@@ -194,7 +197,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
   const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/patients', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+    r.get('/patients', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -223,7 +226,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       return c.json({ ok: true, patients });
     });
 
-    r.get('/summary', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
+    r.get('/summary', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -382,16 +385,17 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const dayPayments = data.paymentRows.filter((pm) => pm.received_on === targetDate);
       const dayRefunds = data.refundRows.filter((rf) => rf.refunded_on === targetDate);
 
+      const cfg = withPayee(c, data.cfg);
       let outstandingPaise = 0;
       const invoices = data.invoiceRows.map((inv) => {
         const duePaise = amountDuePaise(inv);
         outstandingPaise += duePaise;
         return {
           ...inv,
-          token_prefix: data.cfg.token_prefix,
+          token_prefix: cfg.token_prefix,
           due_paise: duePaise,
           remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
-          upi_uri: upiUriFor(data.cfg, inv.invoice_number, duePaise),
+          upi_uri: upiUriFor(cfg, inv.invoice_number, duePaise),
           line_items: linesByInvoice.get(inv.id) ?? [],
           payments: paymentsByInvoice.get(inv.id) ?? [],
           refunds: refundsByInvoice.get(inv.id) ?? [],
@@ -402,7 +406,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         ok: true,
         date: targetDate,
         clinic_name: clinicNameOf(c),
-        config: data.cfg,
+        config: cfg,
         // Money by the day it moved, not by the day the bill was made.
         totals: calculateDayTotals(dayPayments, dayRefunds),
         outstanding_paise: outstandingPaise,
@@ -441,7 +445,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
     r.post(
       '/invoices',
-      requireRole('owner', 'receptionist', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'doctor'),
       checkMeter(manifest, 'invoices_issued'),
       async (c) => {
         const ctx = c.get('clinic');
@@ -547,41 +551,44 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       },
     );
 
-    r.post('/invoices/:id/payments', requireRole('owner', 'receptionist', 'doctor'), async (c) => {
-      const ctx = c.get('clinic');
-      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+    r.post(
+      '/invoices/:id/payments',
+      requireFrontDesk('owner', 'receptionist', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
-      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+        const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+        if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
-      const body = AddPaymentsInputSchema.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+        const body = AddPaymentsInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-      const invoiceId = idCheck.data;
-      const run = clinicTx(c, async (tx) => {
-        const locked = await lockBill(tx, ctx.clinicId, invoiceId);
-        if (!locked) return { error: 'invoice_not_found' };
-        const duePaise = amountDuePaise(locked);
-        if (duePaise === 0) return { error: 'already_settled' };
-        // Someone else took money after this screen was loaded, or the button was pressed twice.
-        if (duePaise !== body.data.expected_due_paise) {
-          return { error: 'due_changed', due_paise: duePaise };
-        }
+        const invoiceId = idCheck.data;
+        const run = clinicTx(c, async (tx) => {
+          const locked = await lockBill(tx, ctx.clinicId, invoiceId);
+          if (!locked) return { error: 'invoice_not_found' };
+          const duePaise = amountDuePaise(locked);
+          if (duePaise === 0) return { error: 'already_settled' };
+          // Someone else took money after this screen was loaded, or the button was pressed twice.
+          if (duePaise !== body.data.expected_due_paise) {
+            return { error: 'due_changed', due_paise: duePaise };
+          }
 
-        const payments = await recordPayments(
-          tx,
-          {
-            id: locked.id,
-            clinicId: ctx.clinicId,
-            patientId: locked.patient_id,
-            encounterId: locked.encounter_id,
-          },
-          body.data.payments,
-          ctx.userId,
-        );
-        const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
+          const payments = await recordPayments(
+            tx,
+            {
+              id: locked.id,
+              clinicId: ctx.clinicId,
+              patientId: locked.patient_id,
+              encounterId: locked.encounter_id,
+            },
+            body.data.payments,
+            ctx.userId,
+          );
+          const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
 
-        await tx.execute(sql`
+          await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -598,21 +605,22 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             )
           `);
 
-        return {
-          error: null,
-          payments,
-          invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
-        };
-      });
+          return {
+            error: null,
+            payments,
+            invoice: { id: invoiceId, invoice_number: locked.invoice_number, ...bill },
+          };
+        });
 
-      const outcome = await orRefusal(run);
-      if ('invoice' in outcome) {
-        return c.json({ ok: true, invoice: outcome.invoice, payments: outcome.payments }, 201);
-      }
-      return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
-    });
+        const outcome = await orRefusal(run);
+        if ('invoice' in outcome) {
+          return c.json({ ok: true, invoice: outcome.invoice, payments: outcome.payments }, 201);
+        }
+        return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
+      },
+    );
 
-    r.post('/invoices/:id/refund', requireRole('owner', 'receptionist'), async (c) => {
+    r.post('/invoices/:id/refund', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -687,7 +695,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
     registerCashOutRoutes(r);
 
-    r.post('/day-close', requireRole('owner', 'receptionist'), async (c) => {
+    r.post('/day-close', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -867,7 +875,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       if (!data) return c.json({ error: 'invoice_not_found' }, 404);
 
-      const { cfg } = data;
+      const cfg = withPayee(c, data.cfg);
       const duePaise = amountDuePaise(data.invoice);
       // An old bill of a switched-off dock can be read and printed, but takes no payment.
       const upiVpa = c.get('entitlement')?.enabled ? cfg.upi_vpa : '';

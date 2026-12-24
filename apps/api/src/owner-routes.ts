@@ -10,6 +10,7 @@ import {
   type ClinicDeal,
 } from '@clinic-os/db/deals';
 import { ClinicDbError } from '@clinic-os/db/router';
+import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
 import {
   auditLogs,
   clinicDockOverrides,
@@ -199,49 +200,51 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
           return ta !== tb ? ta - tb : a.name.localeCompare(b.name);
         });
 
-        const catalog = sortedDocks.map((d) => {
-          const ov = overrideByDock.get(d.id);
-          const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
+        const catalog = sortedDocks
+          .filter((d) => !isBuiltInFeature(d.id))
+          .map((d) => {
+            const ov = overrideByDock.get(d.id);
+            const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
 
-          let status: 'active' | 'trial' | 'locked' = 'locked';
-          let source: 'plan' | 'override' | 'trial' | null = null;
-          let trialDaysLeft: number | null = null;
-          let expiresAt: string | null = null;
+            let status: 'active' | 'trial' | 'locked' = 'locked';
+            let source: 'plan' | 'override' | 'trial' | null = null;
+            let trialDaysLeft: number | null = null;
+            let expiresAt: string | null = null;
 
-          if (ovActive) {
-            if (!ov.enabled) {
-              status = 'locked';
-              source = 'override';
-            } else if (ov.source === 'trial' && ov.expires_at) {
-              status = 'trial';
-              source = 'trial';
-              expiresAt = ov.expires_at;
-              trialDaysLeft = Math.max(
-                1,
-                Math.ceil((new Date(ov.expires_at).getTime() - now.getTime()) / 86_400_000),
-              );
-            } else {
+            if (ovActive) {
+              if (!ov.enabled) {
+                status = 'locked';
+                source = 'override';
+              } else if (ov.source === 'trial' && ov.expires_at) {
+                status = 'trial';
+                source = 'trial';
+                expiresAt = ov.expires_at;
+                trialDaysLeft = Math.max(
+                  1,
+                  Math.ceil((new Date(ov.expires_at).getTime() - now.getTime()) / 86_400_000),
+                );
+              } else {
+                status = 'active';
+                source = 'override';
+                expiresAt = ov.expires_at ?? null;
+              }
+            } else if (planDockMap.has(d.id)) {
               status = 'active';
-              source = 'override';
-              expiresAt = ov.expires_at ?? null;
+              source = 'plan';
             }
-          } else if (planDockMap.has(d.id)) {
-            status = 'active';
-            source = 'plan';
-          }
 
-          return {
-            id: d.id,
-            name: d.name,
-            tier: d.tier,
-            description: d.description,
-            status,
-            source,
-            trial_days_left: trialDaysLeft,
-            expires_at: expiresAt,
-            has_open_request: openRequestDockIds.has(d.id),
-          };
-        });
+            return {
+              id: d.id,
+              name: d.name,
+              tier: d.tier,
+              description: d.description,
+              status,
+              source,
+              trial_days_left: trialDaysLeft,
+              expires_at: expiresAt,
+              has_open_request: openRequestDockIds.has(d.id),
+            };
+          });
 
         // Merge usage meters with the deal's limits (no hard-coded plan checks).
         const usedByKey = new Map(meterRows.map((m) => [`${m.dock_id}:${m.meter_key}`, m.used]));
@@ -310,6 +313,9 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
       const ctx = assertClinicRole(c.get('session') ?? null, [...REQUEST_ROLES]);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = CreateDockRequestSchema.parse(raw);
+      // Asking for an unbuilt feature is allowed: it tells us what clinics want.
+      const refused = isBuiltInFeature(input.dock_id) ? featureRefusal(input.dock_id) : null;
+      if (refused) return fail(c, 409, refused.code, refused.message);
       const dbs = needDbs(c);
 
       const result = await withClinic(dbs.control.db, ctx, async (tx) => {
@@ -387,7 +393,7 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
 
   r.get('/api/owner/overview', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
       const dbs = needDbs(c);
 
       const clinic = await withClinic(dbs.control.db, ctx, async (tx) => {

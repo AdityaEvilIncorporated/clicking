@@ -1,6 +1,6 @@
-import { MessageLine, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
+import { MessageLine, OfflineMessage, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
+import { authClient } from '../lib/auth-client';
 import type { AuditLogEntryDto, SettingsResponseDto } from '../lib/clinic-api';
 import type { OwnerDocksPlanDto } from '../lib/owner-api';
 import { ActivitySection } from '../settings/ActivitySection';
@@ -11,6 +11,7 @@ import { FeaturesSection } from '../settings/FeaturesSection';
 import { FeatureSettingsSection } from '../settings/FeatureSettingsSection';
 import { LetterheadSection } from '../settings/LetterheadSection';
 import { PrivacySection } from '../settings/PrivacySection';
+import { SignInSection } from '../settings/SignInSection';
 import { TeamSection } from '../settings/TeamSection';
 import { SECTIONS, type SettingsTab } from '../settings/types';
 import { useOffline } from '../settings/useOffline';
@@ -57,8 +58,6 @@ export function SettingsPage({
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const clinicName = form.clinicName || initialPlan?.clinic?.name;
-
   const section = () => {
     // Features and plan loads by itself, so it does not wait for the settings form.
     if (tab === 'features') {
@@ -67,6 +66,7 @@ export function SettingsPage({
     if (tab === 'feature-settings') {
       return <FeatureSettingsSection offline={offline} notify={setToast} />;
     }
+    if (tab === 'sign-in') return <SignInSection notify={setToast} />;
     if (loading) return <SkeletonRows label="Loading settings" />;
     // Never show a form of defaults after a failed read: saving it would overwrite the clinic's.
     if (loadError) {
@@ -96,14 +96,8 @@ export function SettingsPage({
   };
 
   return (
-    <ClinicChrome
-      look="soma"
-      active="settings"
-      {...(clinicName ? { clinicName } : {})}
-      {...(settings.me?.name ? { subtitle: settings.me.name } : {})}
-      offline={offline}
-      {...(onNavigate ? { onNavigate } : {})}
-    >
+    <>
+      <OfflineMessage offline={offline} />
       <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
         <nav
           aria-label="Settings sections"
@@ -132,6 +126,14 @@ export function SettingsPage({
               </span>
             </button>
           ))}
+          <WordAction
+            className="px-3"
+            onClick={() => {
+              void authClient.signOut().finally(() => go('/login'));
+            }}
+          >
+            Sign out
+          </WordAction>
         </nav>
         <main className="flex min-w-0 flex-1 flex-col gap-4 p-5 md:px-6">
           {error ? <MessageLine tone="danger" lead={error} className="print:hidden" /> : null}
@@ -144,6 +146,6 @@ export function SettingsPage({
           className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 bg-soma-band print:hidden"
         />
       ) : null}
-    </ClinicChrome>
+    </>
   );
 }

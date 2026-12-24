@@ -1,12 +1,10 @@
 import {
   FilledButton,
-  Frame,
   MessageLine,
   OfflineMessage,
   OnOff,
   SkeletonRows,
   Table,
-  type FrameItem,
 } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import {
@@ -16,22 +14,12 @@ import {
   type OwnerOverviewDto,
 } from '../lib/owner-api';
 
-export const OWNER_MENU: readonly FrameItem[] = [
-  { id: 'reception', label: 'Front desk', href: '/reception' },
-  { id: 'consult', label: 'Consultation', href: '/consult' },
-  { id: 'patients', label: 'Patients', href: '/patients' },
-  { id: 'overview', label: 'Overview', href: '/overview' },
-  { id: 'docks', label: 'Features and plan', href: '/docks' },
-  { id: 'settings', label: 'Settings', href: '/settings' },
-];
-
 export interface OwnerOverviewPageProps {
-  onNavigate?: (path: string) => void;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialState?: OwnerOverviewDto;
 }
 
-export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPageProps) {
+export function OwnerOverviewPage({ initialState }: OwnerOverviewPageProps) {
   const [data, setData] = useState<OwnerOverviewDto | null>(initialState ?? null);
   const [loading, setLoading] = useState(!initialState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -41,17 +29,6 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
-
-  const go = (path: string) => {
-    if (onNavigate) {
-      onNavigate(path);
-      return;
-    }
-    if (typeof window !== 'undefined') {
-      window.history.pushState({}, '', path);
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    }
-  };
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -146,12 +123,7 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
     : [];
 
   return (
-    <Frame
-      items={OWNER_MENU}
-      current="overview"
-      onNavigate={go}
-      {...(data?.clinic?.name ? { clinicName: data.clinic.name } : {})}
-    >
+    <>
       <OfflineMessage offline={isOffline} />
       <main className="flex min-w-0 flex-col gap-8 p-6">
         <h1 className="font-soma-head text-[28px] font-bold leading-tight">Last 7 days</h1>
@@ -252,6 +224,6 @@ export function OwnerOverviewPage({ onNavigate, initialState }: OwnerOverviewPag
           </>
         ) : null}
       </main>
-    </Frame>
+    </>
   );
 }

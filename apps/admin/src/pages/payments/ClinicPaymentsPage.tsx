@@ -3,6 +3,7 @@ import { FilledButton, MessageLine, Table, WordAction } from '@clinic-os/ui';
 import { Loaded, SomaPage } from '../../components/SomaPage';
 import { getClinicPayments, type AdminPayment } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
+import { AutopaySection } from './AutopaySection';
 import { NextDue, Overdue, UnpaidBefore } from './PaymentsPage';
 import { RecordPaymentDialog } from './RecordPaymentDialog';
 import { ReversePaymentDialog } from './ReversePaymentDialog';
@@ -56,6 +57,8 @@ export function ClinicPaymentsPage({ clinicId, onBack }: { clinicId: string; onB
                 <dd>{account.credit_paise > 0 ? rupees(account.credit_paise) : 'Nothing'}</dd>
               </div>
             </dl>
+            <AutopaySection clinicId={clinicId} onChanged={() => void reload()} />
+            <h2 className="text-soma-h2 font-semibold">Payments</h2>
             {payments.length === 0 ? (
               <p className="text-soma-muted">No payments recorded yet.</p>
             ) : (

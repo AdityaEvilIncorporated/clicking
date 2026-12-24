@@ -5,6 +5,7 @@ import {
   FilledButton,
   Field,
   MessageLine,
+  OfflineMessage,
   PAGE_ROWS,
   SelectField,
   Skeleton,
@@ -15,12 +16,11 @@ import {
   useShowMore,
 } from '@clinic-os/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ClinicChrome } from '../components/ClinicChrome';
 import { PatientConsents } from '../components/PatientConsents';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
-import { fetchClinicBootstrap } from '../lib/auth-client';
 import {
+  addPatientAllergy,
   addPatientToQueue,
   createPatient,
   deleteOrErasePatient,
@@ -42,7 +42,6 @@ export interface PatientsPageProps {
   liveDocks?: readonly string[] | null;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialData?: {
-    clinicName?: string;
     patients: PatientSummary[];
     detail?: PatientDetailDto | null;
   };
@@ -150,7 +149,8 @@ interface PatientTableProps {
   hasOlder: boolean;
   onOlder: () => Promise<boolean>;
   onSelect: (id: string) => void;
-  onQueue: (patient: PatientSummary) => void;
+  /** Absent for someone who doesn't give tokens. */
+  onQueue?: ((patient: PatientSummary) => void) | undefined;
 }
 
 function PatientTable({
@@ -235,15 +235,17 @@ function PatientTable({
               </td>
               <td className={cn(CELL, WIDE_ONLY)}>{formatDateIst(p.last_visit_at)}</td>
               <td className={cn(CELL, 'text-right')}>
-                <WordAction
-                  disabled={busy}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onQueue(p);
-                  }}
-                >
-                  Add to Queue
-                </WordAction>
+                {onQueue && (
+                  <WordAction
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onQueue(p);
+                    }}
+                  >
+                    Add to Queue
+                  </WordAction>
+                )}
               </td>
             </tr>
           ))}
@@ -291,13 +293,65 @@ function VisitList({
             <p>{medsSummary || 'Advice only'}</p>
             <div className="flex gap-5 print:hidden">
               <WordAction onClick={() => onRepeat(rx.id)}>Repeat Rx</WordAction>
-              <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+              {rx.may_send !== false && (
+                <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+              )}
             </div>
           </article>
         );
       })}
       {hasMore && <WordAction onClick={showMore}>Show {PAGE_ROWS} more</WordAction>}
     </div>
+  );
+}
+
+/** Adds one allergy to the open patient. Anyone in the clinic may, also a doctor (T-129). */
+function AddAllergy({
+  patientId,
+  onSaved,
+}: {
+  patientId: string;
+  onSaved: (allergies: PatientSummary['allergies']) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [substance, setSubstance] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!substance.trim()) return setError('Type what the patient is allergic to.');
+    setSaving(true);
+    setError(null);
+    try {
+      onSaved(await addPatientAllergy(patientId, substance.trim()));
+      setSubstance('');
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The allergy was not saved. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!open) return <WordAction onClick={() => setOpen(true)}>Add allergy</WordAction>;
+  return (
+    <form onSubmit={(e) => void save(e)} className="flex flex-col gap-2">
+      <Field
+        label="Allergic to"
+        autoFocus
+        maxLength={120}
+        value={substance}
+        onChange={(e) => setSubstance(e.target.value)}
+      />
+      {error ? <MessageLine tone="danger" lead={error} /> : null}
+      <div className="flex gap-6">
+        <WordAction type="submit" busy={saving} busyLabel="Saving">
+          Save allergy
+        </WordAction>
+        <WordAction onClick={() => setOpen(false)}>Cancel</WordAction>
+      </div>
+    </form>
   );
 }
 
@@ -308,13 +362,14 @@ export function PatientsPage({
   liveDocks,
   initialData,
 }: PatientsPageProps) {
-  const [clinicName, setClinicName] = useState(initialData?.clinicName ?? 'Clinic OS');
   const [patientsList, setPatientsList] = useState<PatientSummary[]>(initialData?.patients ?? []);
   const [activeId, setActiveId] = useState<string | null>(
     selectedPatientId ?? initialData?.detail?.patient.id ?? initialData?.patients[0]?.id ?? null,
   );
   const [detail, setDetail] = useState<PatientDetailDto | null>(initialData?.detail ?? null);
   const [loadingList, setLoadingList] = useState(!initialData);
+  /** Adding patients and tokens is offered once the server says this person may. */
+  const [frontDesk, setFrontDesk] = useState(Boolean(initialData));
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState<string | null>(null);
@@ -391,14 +446,13 @@ export function PatientsPage({
       setLoadingList(true);
       setListError(null);
       try {
-        const [boot, page, docks] = await Promise.all([
-          fetchClinicBootstrap().catch(() => null),
+        const [page, docks] = await Promise.all([
           fetchPatientPage(),
           enabledDocks ? Promise.resolve([...enabledDocks]) : fetchEnabledDocks(),
         ]);
         if (cancelled) return;
-        if (boot?.clinic?.name) setClinicName(boot.clinic.name);
         setPatientsList(page.patients);
+        setFrontDesk(page.front_desk);
         setCursor(page.next_cursor);
         setActiveDocks(docks.length > 0 ? docks : devEnabledDocks());
         setDocksKnown(true);
@@ -604,13 +658,8 @@ export function PatientsPage({
   const reprintRx = detail?.prescriptions.find((rx) => rx.id === reprintRxId) ?? null;
 
   return (
-    <ClinicChrome
-      look="soma"
-      active="patients"
-      clinicName={clinicName}
-      offline={isOffline}
-      {...(onNavigate ? { onNavigate } : {})}
-    >
+    <>
+      <OfflineMessage offline={isOffline} />
       <DockProvider docks={webDocks} enabled={activeDocks}>
         <div className="flex flex-1 flex-col items-stretch lg:flex-row">
           <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6 print:hidden">
@@ -625,7 +674,7 @@ export function PatientsPage({
                 onChange={(e) => setQuery(e.target.value)}
                 className="w-full sm:w-64"
               />
-              {!showNewForm && (
+              {frontDesk && !showNewForm && (
                 <FilledButton onClick={() => setShowNewForm(true)}>New patient</FilledButton>
               )}
             </div>
@@ -709,7 +758,7 @@ export function PatientsPage({
                   hasOlder={!term && cursor !== null}
                   onOlder={loadOlder}
                   onSelect={selectPatient}
-                  onQueue={(p) => void handleAddToQueue(p)}
+                  onQueue={frontDesk ? (p) => void handleAddToQueue(p) : undefined}
                 />
                 {term && rows.length >= SEARCH_LIMIT ? (
                   <p role="status" className="text-soma-sm text-soma-muted">
@@ -752,6 +801,23 @@ export function PatientsPage({
                       {`Allergy: ${a.substance}`}
                     </strong>
                   ))}
+                  <div className="print:hidden">
+                    <AddAllergy
+                      key={detail.patient.id}
+                      patientId={detail.patient.id}
+                      onSaved={(allergies) => {
+                        const { id } = detail.patient;
+                        const update = (p: PatientSummary) =>
+                          p.id === id ? { ...p, allergies } : p;
+                        setDetail((d) =>
+                          d?.patient.id === id ? { ...d, patient: { ...d.patient, allergies } } : d,
+                        );
+                        setPatientsList((prev) => prev.map(update));
+                        setResults((prev) => prev?.map(update) ?? null);
+                        showToast('Allergy saved');
+                      }}
+                    />
+                  </div>
                 </div>
 
                 {detail.familyMembers.length > 0 ? (
@@ -768,7 +834,7 @@ export function PatientsPage({
                 <Tabs
                   label="Patient record"
                   // Five names can be wider than this panel: none may be cut off.
-                  className="[&>[role=tablist]]:flex-wrap"
+                  className="[&_[role=tablist]]:flex-wrap"
                   value={tab}
                   onChange={(next) => {
                     setTab(next);
@@ -921,6 +987,6 @@ export function PatientsPage({
           <MessageLine lead={toastMsg} />
         </div>
       ) : null}
-    </ClinicChrome>
+    </>
   );
 }

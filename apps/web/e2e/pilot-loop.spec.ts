@@ -446,7 +446,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.getByLabel('Phone or name').fill('9820194821');
     await page.getByRole('radio', { name: 'Test, 42M' }).click();
     for (const name of [/Voice scribe consent/, /on WhatsApp/]) {
-      const question = page.getByRole('radiogroup', { name });
+      const question = page.getByRole('group', { name });
       await question.getByRole('radio', { name: 'Agrees' }).click();
     }
     await page.getByRole('button', { name: 'Give token' }).click();
@@ -486,7 +486,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     expect(captured.approvedRx?.medications?.[0]?.dose).toBe('1 tablet');
     await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
+    await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
     await expect(page.getByTestId('rx-share-ready')).toBeVisible({ timeout: 15_000 });
 
     expect(uploadedPdfBytes).not.toBeNull();

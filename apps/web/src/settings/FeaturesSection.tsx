@@ -9,6 +9,7 @@ import {
   type OwnerDocksPlanDto,
   type OwnerUsageMeterDto,
 } from '../lib/owner-api';
+import { AutopaySection } from './AutopaySection';
 import { RequestDialog, type RequestTarget } from './RequestDialog';
 import { SectionTitle } from './SectionTitle';
 
@@ -37,7 +38,7 @@ function Meter({ meter }: { meter: OwnerUsageMeterDto }) {
 function statusWords(dock: OwnerDockCatalogItemDto): string {
   if (dock.status === 'active') return 'On';
   if (dock.status === 'trial') return `Trial, ${dock.trial_days_left ?? 7} days left`;
-  return 'Off';
+  return dock.tier === 'shell' ? 'Not built yet' : 'Off';
 }
 
 const REQUEST_WORDS: Record<OwnerDockRequestDto['status'], string> = {
@@ -206,6 +207,7 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
           </ul>
         ) : null}
       </div>
+      {data.role === 'owner' ? <AutopaySection /> : null}
       {data.docks.length === 0 ? (
         <p className="text-soma-muted">No optional features are available yet.</p>
       ) : (

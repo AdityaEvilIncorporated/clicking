@@ -127,6 +127,7 @@ describe('consult pure helpers (T-022)', () => {
     expect(parseUnitsPerAdmin('Half tablet')).toBe(0.5);
     // Mass/concentration strings must never be treated as tablet counts (AGENTS A1.3).
     expect(parseUnitsPerAdmin('500 mg')).toBeNull();
+    expect(parseUnitsPerAdmin('500mg')).toBeNull();
     expect(parseUnitsPerAdmin('1 g')).toBeNull();
     expect(parseUnitsPerAdmin('250 mcg')).toBeNull();
     expect(parseUnitsPerAdmin('1000 IU')).toBeNull();

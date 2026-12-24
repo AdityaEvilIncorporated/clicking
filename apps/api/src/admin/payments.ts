@@ -33,7 +33,7 @@ export interface Account {
   unpaid_before_paise: number;
 }
 
-interface Subscription {
+export interface Subscription {
   status: string;
   ends_at: string | null;
 }
@@ -250,7 +250,7 @@ function auditValues(p: Payment) {
   };
 }
 
-async function lockClinic(tx: Tx, clinicId: string) {
+export async function lockClinic(tx: Tx, clinicId: string) {
   const [clinic] = await tx
     .select({ id: clinics.id, name: clinics.name, city: clinics.city })
     .from(clinics)

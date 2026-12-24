@@ -1,6 +1,7 @@
 // What each clinic has paid and what is due (T-073).
 import { requestJson } from './client';
 
+/** How a person records a payment. Autopay writes its own. */
 export type PaymentMethod = 'upi' | 'bank_transfer' | 'cash' | 'card';
 
 export interface AdminClinicAccount {
@@ -24,7 +25,7 @@ export interface AdminPayment {
   id: string;
   amount_paise: number;
   paid_on: string;
-  method: PaymentMethod;
+  method: PaymentMethod | 'autopay';
   reference: string | null;
   note: string | null;
   reverses_id: string | null;

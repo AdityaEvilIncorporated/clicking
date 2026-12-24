@@ -129,17 +129,17 @@ jobs:
         run: >
           docker run --rm -v "$PWD/infra/backup:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning lib.sh pg-backup.sh verify-backup.sh pg-restore-check.sh count-rows.sh
-          ci-roundtrip.sh owner-restore.sh
+          ci-roundtrip.sh owner-restore.sh fetch-newest.sh check-newest.sh
 
       - name: Shellcheck server scripts
         run: >
           docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning common.sh setup.sh start.sh migrate.sh first-admin.sh migration-login.sh backup.sh
-          check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
+          restore.sh restore-db.sh check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
 
-      # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
-      # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
-      # a fresh Postgres 16, identical per-table row counts; wrong key / recipient rejected.
+      # D-030 role from the SQL file, then a round trip: dump as backup_reader, encrypt to a
+      # throwaway CI key, decrypt, restore into a fresh Postgres 16, identical per-table row counts;
+      # wrong key / recipient rejected.
       - name: backup_reader role (D-030) is read-only, on both databases
         run: |
           for target in postgres:clinic_os_dev postgres-patient:clinic_os_patients; do

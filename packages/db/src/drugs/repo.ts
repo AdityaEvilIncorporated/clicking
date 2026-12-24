@@ -1,7 +1,13 @@
 // Drug master queries (T-008): the 4-stage matcher, "Add custom brand to my clinic", formulary
 // use tracking, and loading the curated safety rule tables. Every function takes a transaction
 // opened by withClinic(), so RLS decides what each clinic sees.
-import type { SafetyMed, SafetyRules, Schedule, UncheckedFact } from '@clinic-os/safety';
+import type {
+  SafetyMed,
+  SafetyRules,
+  SameMedicine,
+  Schedule,
+  UncheckedFact,
+} from '@clinic-os/safety';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../client';
@@ -342,13 +348,42 @@ export async function recordFormularyUse(
 
 // ───────────── Safety inputs ─────────────
 
-/** Reads the curated max-dose and allergy tables into the shape @clinic-os/safety expects. */
+interface SaltFacts extends Record<string, unknown> {
+  name: string;
+  max_daily_mg: string | null;
+  drug_classes: string[];
+  same_as: string | null;
+  same_strength: boolean | null;
+  in_group: boolean;
+}
+
+/** The substances signed as one medicine, each with the allergy groups of its whole group. */
+function sameMedicineOf(salts: readonly SaltFacts[]): Record<string, SameMedicine> {
+  const inGroup = salts.filter((s) => s.in_group);
+  const mainOf = (s: SaltFacts): string => s.same_as ?? s.name;
+  return Object.fromEntries(
+    inGroup.map((s) => [
+      s.name,
+      {
+        main: mainOf(s),
+        strengths_added: s.same_as === null || s.same_strength === true,
+        drug_classes: [
+          ...new Set(inGroup.filter((x) => mainOf(x) === mainOf(s)).flatMap((x) => x.drug_classes)),
+        ],
+      },
+    ]),
+  );
+}
+
+/** Reads the curated safety tables into the shape @clinic-os/safety expects. */
 export async function loadSafetyRules(tx: Tx): Promise<SafetyRules> {
-  const limits = (await tx.execute<
-    { name: string; max_daily_mg: string } & Record<string, unknown>
-  >(
-    sql`SELECT name, max_daily_mg FROM salts WHERE max_daily_mg IS NOT NULL ORDER BY name`,
-  )) as unknown as { name: string; max_daily_mg: string }[];
+  const salts = (await tx.execute<SaltFacts>(sql`
+    SELECT * FROM (
+      SELECT name, max_daily_mg, drug_classes, same_as, same_strength,
+             (same_as IS NOT NULL
+              OR name IN (SELECT m.same_as FROM salts m WHERE m.same_as IS NOT NULL)) AS in_group
+        FROM salts
+    ) s WHERE max_daily_mg IS NOT NULL OR in_group ORDER BY name`)) as unknown as SaltFacts[];
   const groups = (await tx.execute<
     { allergen: string; covers: string[] } & Record<string, unknown>
   >(sql`SELECT allergen, covers FROM allergy_groups ORDER BY allergen`)) as unknown as {
@@ -356,8 +391,11 @@ export async function loadSafetyRules(tx: Tx): Promise<SafetyRules> {
     covers: string[];
   }[];
   return {
-    max_daily_mg: Object.fromEntries(limits.map((r) => [r.name, Number(r.max_daily_mg)])),
+    max_daily_mg: Object.fromEntries(
+      salts.flatMap((s) => (s.max_daily_mg === null ? [] : [[s.name, Number(s.max_daily_mg)]])),
+    ),
     allergy_map: Object.fromEntries(groups.map((g) => [g.allergen, g.covers])),
+    same_medicine: sameMedicineOf(salts),
   };
 }
 

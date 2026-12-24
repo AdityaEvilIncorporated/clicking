@@ -69,7 +69,7 @@ export const settings = defineSettings(
         .default(''),
       { label: 'UPI ID', help: 'Patients who scan the code on a bill pay this ID.' },
     ),
-    /** Empty: the UPI ID itself is shown. */
+    /** Empty: the clinic's own name is shown. */
     upi_payee_name: setting(z.string().trim().max(100).default(''), {
       label: 'Name patients see when they pay by UPI',
     }),

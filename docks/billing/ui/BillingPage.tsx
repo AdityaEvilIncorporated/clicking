@@ -1,3 +1,4 @@
+import { useDock } from '@clinic-os/dock-sdk/react';
 import {
   Area,
   Choice,
@@ -83,17 +84,21 @@ function emptySummary(date: string, clinicName: string): BillingSummaryDto {
 }
 
 export function BillingPage({
-  clinicName = 'Clinic',
+  clinicName = '',
   initialSummary,
   initialPatients = [],
   skipInitialFetch = false,
 }: BillingPageProps) {
+  // Fees taken before Billing was on stay on their own page.
+  const feeTally = useDock('fee-tally').enabled;
   const [selectedDate, setSelectedDate] = useState<string>(initialSummary?.date ?? todayIstDate());
   const [summary, setSummary] = useState<BillingSummaryDto>(
     initialSummary ?? emptySummary(selectedDate, clinicName),
   );
   const [patients, setPatients] = useState<BillingPatientOptionDto[]>(initialPatients);
   const [loadFailed, setLoadFailed] = useState(false);
+  /** The server said this person (a doctor) doesn't do front desk work. */
+  const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
@@ -137,6 +142,7 @@ export function BillingPage({
       setErrorMsg(null);
     } catch (err) {
       if (seq !== loadSeq.current) return;
+      setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setErrorMsg(errorText(err, 'The bills could not be loaded. Try again.'));
       setLoadFailed(true);
     }
@@ -314,14 +320,31 @@ export function BillingPage({
 
   const current = loadedDate === selectedDate;
 
+  if (frontDeskOnly) {
+    return (
+      <section
+        data-dock-page="billing"
+        className="flex-1 bg-white p-5 font-soma text-soma-md text-soma-ink"
+      >
+        <p className="text-soma-lg">The front desk takes payments and makes the bills.</p>
+        <a
+          href="/consult"
+          className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"
+        >
+          Back to the consultation
+        </a>
+      </section>
+    );
+  }
+
   return (
     <section
       data-dock-page="billing"
-      className="min-h-screen bg-white font-soma text-soma-md text-soma-ink"
+      className="flex flex-1 flex-col bg-white font-soma text-soma-md text-soma-ink"
     >
       <OfflineMessage offline={isOffline} />
       <div
-        className={`flex flex-col lg:flex-row lg:items-stretch ${receipt ? 'print:hidden' : ''}`}
+        className={`flex flex-1 flex-col lg:flex-row lg:items-stretch ${receipt ? 'print:hidden' : ''}`}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-4 p-5">
           <header className="flex flex-wrap items-center gap-x-6 gap-y-2">
@@ -354,6 +377,14 @@ export function BillingPage({
                 Refresh
               </WordAction>
               <WordAction onClick={() => void openBuilder()}>New Invoice</WordAction>
+              {feeTally && (
+                <a
+                  href="/fee-tally"
+                  className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline md:min-h-[40px]"
+                >
+                  Earlier fees
+                </a>
+              )}
             </div>
           </header>
 

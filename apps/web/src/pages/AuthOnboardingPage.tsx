@@ -70,6 +70,9 @@ export function AuthOnboardingPage({
   const [authBusy, setAuthBusy] = useState(false);
   const [me, setMe] = useState<MeResponseDto | null>(null);
   const [showWorkspacePicker, setShowWorkspacePicker] = useState(false);
+  /** The person chose to set up a new clinic. Nobody gets there by just signing in (T-129). */
+  const [settingUp, setSettingUp] = useState(false);
+  const [stillWaiting, setStillWaiting] = useState(false);
 
   // Step 1: Clinic details. Nothing is filled in for the person.
   const [clinicName, setClinicName] = useState('');
@@ -124,15 +127,13 @@ export function AuthOnboardingPage({
         const account = await fetchMe();
         if (cancelled) return;
         setMe(account);
-        if (account) {
-          if (account.memberships.length > 0 && initialStep === 0) {
-            setShowWorkspacePicker(true);
-          } else if (initialStep === 0) {
-            setStep(1);
-          }
-        }
+        // Whatever the address was: sign in first, then the clinics this person belongs to.
+        setStep(0);
+        setShowWorkspacePicker((account?.memberships.length ?? 0) > 0);
       } catch {
-        if (!cancelled) setErrorMsg('Could not check whether you are signed in.');
+        if (cancelled) return;
+        setStep(0);
+        setErrorMsg('Could not check whether you are signed in.');
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -140,7 +141,7 @@ export function AuthOnboardingPage({
     return () => {
       cancelled = true;
     };
-  }, [initialStep, skipSessionCheck]);
+  }, [skipSessionCheck]);
 
   const handleSendOtp = async () => {
     setErrorMsg(null);
@@ -169,6 +170,54 @@ export function AuthOnboardingPage({
     }
   };
 
+  /** Asks who is signed in and opens their clinic. The server accepts a waiting invitation here. */
+  const openClinic = async () => {
+    const account = await fetchMe();
+    setToastMsg(null);
+    setMe(account);
+    const memberships = account?.memberships ?? [];
+    const only = memberships.length === 1 ? memberships[0] : undefined;
+    if (only) {
+      await selectWorkspace(only.clinic_id);
+      navigate(landingPath(only.role));
+    } else if (memberships.length > 0) {
+      setShowWorkspacePicker(true);
+    }
+    return memberships.length > 0;
+  };
+
+  const handleCheckAgain = async () => {
+    setErrorMsg(null);
+    setStillWaiting(false);
+    setAuthBusy(true);
+    try {
+      setStillWaiting(!(await openClinic()));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not check. Try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const signOut = async () => {
+    setErrorMsg(null);
+    setToastMsg(null);
+    try {
+      const res = await authClient.signOut();
+      if (res.error) throw new Error();
+    } catch {
+      setErrorMsg('Could not sign out. Try again.');
+      return;
+    }
+    setMe(null);
+    setShowWorkspacePicker(false);
+    setStillWaiting(false);
+    setStep(0);
+    setOtpSent(false);
+    setEmail('');
+    setCode('');
+  };
+
   const handleVerifyOtp = async () => {
     setErrorMsg(null);
     const cleaned = email.trim().toLowerCase();
@@ -190,18 +239,7 @@ export function AuthOnboardingPage({
         setErrorMsg(res.error.message ?? 'That code is wrong or has expired.');
         return;
       }
-      const account = await fetchMe();
-      setMe(account);
-      const memberships = account?.memberships ?? [];
-      const only = memberships.length === 1 ? memberships[0] : undefined;
-      if (only) {
-        await selectWorkspace(only.clinic_id);
-        navigate(landingPath(only.role));
-      } else if (memberships.length > 0) {
-        setShowWorkspacePicker(true);
-      } else {
-        setStep(1);
-      }
+      await openClinic();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
     } finally {
@@ -302,6 +340,7 @@ export function AuthOnboardingPage({
   );
   const column = 'soma-in mx-auto flex w-full max-w-[440px] flex-col gap-4';
   const picking = step === 0 && showWorkspacePicker && me;
+  const uninvited = me !== null && me.memberships.length === 0 && !settingUp;
 
   return (
     <div className="flex min-h-screen flex-col bg-soma-wash font-soma text-soma-md text-soma-ink print:bg-white">
@@ -352,23 +391,44 @@ export function AuthOnboardingPage({
               >
                 Set up a new clinic
               </WordAction>
+              <WordAction onClick={() => void signOut()}>Sign out</WordAction>
+            </div>
+          </div>
+        )}
+
+        {uninvited && (
+          <div className={column}>
+            {heading('No invitation yet')}
+            <p className="break-words text-soma-lg">
+              No clinic has invited <strong className="font-semibold">{me.user.email}</strong> yet.
+              Ask the clinic&apos;s owner to invite this address.
+            </p>
+            {stillWaiting && <MessageLine lead="Still no invitation for this address." />}
+            <FilledButton
+              busy={authBusy}
+              busyLabel="Checking"
+              onClick={() => void handleCheckAgain()}
+            >
+              Check again
+            </FilledButton>
+            <WordAction className="self-start" onClick={() => void signOut()}>
+              Use another address
+            </WordAction>
+            <div className="border-t border-soma-row pt-3">
               <WordAction
                 onClick={() => {
-                  void authClient.signOut().then(() => {
-                    setMe(null);
-                    setShowWorkspacePicker(false);
-                    setOtpSent(false);
-                    setCode('');
-                  });
+                  setSettingUp(true);
+                  setStillWaiting(false);
+                  goTo(1);
                 }}
               >
-                Sign out
+                I am setting up a new clinic
               </WordAction>
             </div>
           </div>
         )}
 
-        {step === 0 && !showWorkspacePicker && (
+        {step === 0 && !showWorkspacePicker && !uninvited && (
           <form noValidate className={column} onSubmit={submit(() => void handleVerifyOtp())}>
             {heading('Sign in')}
             <div>
@@ -442,6 +502,18 @@ export function AuthOnboardingPage({
               ]}
             />
             <FilledButton type="submit">Continue</FilledButton>
+            {me && (
+              <WordAction
+                className="self-start"
+                onClick={() => {
+                  setSettingUp(false);
+                  setShowWorkspacePicker(me.memberships.length > 0);
+                  goTo(0);
+                }}
+              >
+                Back
+              </WordAction>
+            )}
           </form>
         )}
 

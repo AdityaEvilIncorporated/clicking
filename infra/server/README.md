@@ -78,6 +78,7 @@ The script stops once a real Super Admin has signed in. Before that it can be ru
 |---|---|
 | See if everything is well | `gcloud compute ssh soma-db --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- sudo soma-check` |
 | Make a backup now | the same, with `sudo systemctl start soma-backup` |
+| Put a backup on a new, empty server | `infra/server/restore.sh` ([what to do when the server is gone](../../docs/BACKUPS.md#the-server-is-gone-what-now)) |
 | Use a new tunnel token | `infra/server/start.sh --new-tunnel-token` |
 | Give the app's roles new passwords | `infra/server/start.sh --rotate-passwords` (asks for an API token) |
 | Leave Cloudflare out for now | `infra/server/start.sh --no-cloudflare` |
@@ -180,5 +181,6 @@ Change `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET` at the same time. HQ 
 | `cloudflare.sh` | Certificate, private route and four Hyperdrive configurations, at Cloudflare |
 | `api.sh`, `api-release.sh`, `api-settings.sh`, `api-watch.sh` | The API on the server: its users, pool and sandbox, versions, settings, and the restart after a hang |
 | `deploy-api.sh`, `build-api.mjs` | Run on the owner's computer: build a version and send it |
-| `backup.sh`, `check.sh`, `migration-login.sh` | Installed on the server as the backup job, `soma-check` and `soma-migration-login` |
+| `restore.sh` | Run on the owner's computer: decrypts a backup there and puts it on a new, empty server |
+| `backup.sh`, `check.sh`, `migration-login.sh`, `restore-db.sh` | Installed on the server as the backup job, `soma-check`, `soma-migration-login` and `soma-restore-db` (the server's part of `restore.sh`) |
 | `test/`, `load/` | Tests. Neither touches Google or Cloudflare |

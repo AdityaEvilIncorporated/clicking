@@ -301,7 +301,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Give the background job a NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, only the grants it needs; here T-029's clinic_storage_sweeper gets EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
 
 ### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
-→ A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
+→ A pure idle rule (3.5 minutes since T-127) would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
 
 
 ### L-064 Supabase `postgres` rejects `ALTER ROLE ... NOSUPERUSER` with `42501`
@@ -439,3 +439,45 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-102 Browser frame times are multiples of 16.68 ms
 → Six frames read 100.1, so a limit of exactly 100 fails now and then. Set limits between two frame counts.
+
+### L-103 Row rules call their functions once per row (T-057, T-127)
+→ Wrap a function that reads only the session: `(SELECT app.current_clinic_id())`. Postgres does not use a trigram index under a row rule, so a search needs a SECURITY DEFINER function that returns ids only.
+
+### L-104 Readable when a feature is off needs two things (T-123)
+→ `app.keep_dock_records_readable()` in the feature's migration, and the route in `readableWhenOff`. With one of the two it is empty or refused.
+
+### L-105 Load tests need real samples (T-127)
+→ Made-up bytes break the test as soon as the server starts to read them.
+
+### L-106 A Playwright route `**/api/**` also catches the dev server's own files (T-113)
+→ `docks/*/api/*.ts` match too. Let paths that don't start with `/api/` fall through.
+
+### L-107 A new server function may lack rights only on the real server (T-057)
+→ `setup.sh` takes all PUBLIC rights from the databases, so temporary tables need `GRANT TEMPORARY`. Test with the same rights taken away.
+
+### L-108 Data loaded once at start stays empty after signing in (T-129)
+→ `/api/docks` answered 401 on `/login` and was never asked again, so the front desk looked empty until a refresh. Load it again after sign-in, and test sign-in without a reload.
+
+### L-109 `\b(mg)\b` does not match "500mg" (T-128)
+→ There is no word boundary between a digit and a letter. Match the unit after the number instead.
+
+### L-110 Green tests with a mocked server hid three broken hand-overs (T-134)
+→ Vitals, the stored PDF and the patient link each worked on their own side. A flow that crosses two people needs one browser test with two accounts on the real API.
+
+### L-111 A restore with the right row counts can still be broken (T-064)
+→ `pg_dump` leaves out rights between roles and the default rights of schema `public`, so the next migration fails. Compare `pg_dump --schema-only`, `pg_auth_members` and `datacl` of both servers.
+
+### L-112 A schedule runs on the default branch, here `dev` (T-064)
+→ A cloud sign-in limited to `main` refuses it. Let the scheduled run start the same workflow on `main` and wait.
+
+### L-113 `DELETE` in Postgres leaves the bytes behind (T-064)
+→ They stay in the write-ahead log and the table file until reused. Raw audio must not rely on `DELETE` alone (T-136).
+
+### L-114 `getByText('Payment company')` also matches longer sentences (T-113)
+→ It ignores case and matches parts, so the test failed when the page was slow. Use `{ exact: true }`.
+
+### L-115 A new clinic route fails the database tests until its roles are decided (T-129)
+→ Add it to the table in `apps/api/src/front-desk.db.test.ts`.
+
+### L-116 "The first patient in a cabin" is somebody else's patient in a clinic with two doctors (T-129)
+→ Any default choice of a visit filters by the signed-in doctor. Test with two doctors.
