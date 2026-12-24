@@ -37,6 +37,11 @@ Required (workflow skips cleanly with a `::notice::` if any is missing):
 - The deploy stops if a configuration has caching on, or the wrong role or database.
 - GitHub can't reach this database. When a change adds a migration, run `infra/server/migrate.sh` **before** merging to `dev`.
 
+**The API on the Mumbai server** instead of the Worker ([infra/server/README.md](../infra/server/README.md)). It wins over both databases when set:
+- Variable `PREVIEW_API_ORIGIN` (`https://api.<our domain>`) and secret `PREVIEW_API_PROXY_KEY` (the same value as `API_PROXY_KEY` on the server). Only `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are needed besides.
+- Only the three sites are deployed. The API's own settings and version live on the server.
+- Remove the variable to go back to the Worker.
+
 **Database B, a plain address:** the secret `PREVIEW_DATABASE_URL` — Aiven Free Postgres URL (`avnadmin` / owner URL, `?sslmode=require`; synthetic data only — workflow creates `cos_preview_control` and `cos_preview_patient` and provisions an ephemeral `clinic_app` login for the Worker)
 
 Optional on preview (`D-031`, skipped cleanly if unset):
