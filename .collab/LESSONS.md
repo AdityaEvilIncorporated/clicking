@@ -368,3 +368,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-079 Two first voice uploads at once: one failed with a 500 now and then (T-112)
 → `ON CONFLICT (id)` still raises an error when the table has a second unique key holding the same column, here `UNIQUE (clinic_id, id)`.
 → Leave the target out (`ON CONFLICT DO NOTHING`). Repeated with 16 clients: 15 errors with the target, none without.
+
+### L-080 An admin could not record a change to their own rights (T-070)
+→ Write the history row before the change, in the same transaction. Afterwards the row rules no longer allow it (`apps/api/src/admin/people.ts`).

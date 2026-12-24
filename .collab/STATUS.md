@@ -113,6 +113,7 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - Cash or UPI chosen at check-in is not saved as a payment, cash paid out is not recorded, and the owner overview leaves out Billing (T-115).
 - In a clinic with two owners, once both have saved Settings neither can approve prescriptions (T-114).
 - Events published to the outbox have no running dispatcher (T-066).
+- Before launch: invite a second Super Admin, because nobody can reset their own authenticator (T-070). Run control `0014` before the new API, or nobody can sign in.
 - The public site mentions features that are not built (T-106).
 - Appointments, templates, reminders, sign-in, overview and TV setup have the new look, but feature pages still sit in the old frame (T-116).
 
