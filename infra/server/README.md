@@ -60,6 +60,18 @@ infra/server/migrate.sh --seed
 
 It asks for `CLINIC_DB_ENCRYPTION_KEY` (hidden, the same value as the GitHub secret). Run it again, without `--seed`, whenever a new version changes the tables, **before** that version is deployed: GitHub has no way into this database.
 
+## The first Super Admin
+
+The tables start with no one who can sign in to the admin. Once email works (Brevo) and `migrate.sh` has run:
+
+```bash
+infra/server/first-admin.sh
+```
+
+It asks for one email address and a `yes`, and gives it the Super Admin level. Then open the admin site, enter that address, type the code from the email and set up an authenticator app. Invite a second Super Admin under **Team** straight away: nobody can reset their own authenticator.
+
+The script stops once a real Super Admin has signed in. Before that it can be run again, for example after a typing mistake. It also takes the level away from the made-up Super Admin of the test data.
+
 ## Afterwards
 
 | To do this | Run |

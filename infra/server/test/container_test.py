@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Runs the real start.sh, setup.sh, migrate.sh and backup against a throwaway container (T-063).
+"""Runs the real start.sh, setup.sh, migrate.sh, first-admin.sh and backup against a throwaway container (T-063).
 
     infra/server/test/container_test.py        needs Docker, Python 3, gpg, pnpm install
 
 Stand-ins: `gcloud` (fake_gcloud.py), and Cloudflare's API, Google Storage and Google's metadata
 service (the class Fake). Everything else is real: systemd, apt packages, Postgres 16, TLS,
-cloudflared (which can't connect with a made-up token, so "tunnel" is an expected failure).
+cloudflared (which can't connect with a made-up token, so its check stays "still connecting").
 It does not prove: Google sign-in, IPv6, the tunnel, or that Cloudflare accepts these requests.
 Made-up data only. Takes one to two minutes.
 """
@@ -189,7 +189,7 @@ def login(user, db, password, mode="verify-full"):
 
 START = str(HERE.parent / "start.sh")
 TUNNEL_PROMPT, API_PROMPT = r"tunnel token for", r"Cloudflare API token, then"
-EXPECTED = {"this is a test machine, not a real server", "the tunnel is connected (0 connections)"}
+EXPECTED = {"this is a test machine, not a real server"}
 
 env = dict(os.environ)
 try:
@@ -301,6 +301,29 @@ try:
     r = box(f"PGPASSWORD={configs['soma-patient']['origin']['password']} psql -X -qtAc '{count_all}' 'host=db.soma.internal user=clinic_app dbname=soma_patient sslmode=verify-full sslrootcert=/etc/soma/ca/ca.crt'")
     expect("the app role sees no patient without a clinic (row security)", r.stdout.strip() == "0", r.stdout)
 
+    # The first Super Admin
+    ADMIN = str(HERE.parent / "first-admin.sh")
+    def control(q):
+        return box("runuser -u postgres -- psql -X -qtA -d soma_control", input=q).stdout.split()
+    supers = "SELECT email FROM users WHERE is_super_admin ORDER BY 1"
+    ASK, SURE = "Email address", "Type yes"
+    seeded = control(supers)
+    for bad in ["x'; DROP TABLE users; --@soma-test.in", "$(id)@soma-test.in", "someone@example.test", "nobody"]:
+        code, screen = typed([ADMIN], [(ASK, bad)])
+        expect(f"first-admin.sh refuses {bad}", code == 1 and "STOPPED" in screen and control(supers) == seeded, screen)
+    code, screen = typed([ADMIN], [(ASK, "wrong@soma-test.in"), (SURE, "no")])
+    expect("it changes nothing without a yes", code == 1 and control(supers) == seeded, screen)
+    code, screen = typed([ADMIN], [(ASK, "wrong@soma-test.in"), (SURE, "yes")])
+    expect("it replaces the made-up Super Admin", code == 0 and len(seeded) == 1 and control(supers) == ["wrong@soma-test.in"], screen)
+    code, screen = typed([ADMIN], [(ASK, "Right@Soma-Test.in "), (SURE, "yes")])
+    expect("before the first sign-in, a mistyped address can be replaced", code == 0 and control(supers) == ["right@soma-test.in"], screen)
+    control("UPDATE users SET email_verified = true WHERE email = 'right@soma-test.in'")
+    code, screen = typed([ADMIN], [(ASK, "other@soma-test.in"), (SURE, "yes")])
+    expect("it stops once a real Super Admin has signed in",
+           code == 1 and "Super Admin already" in screen and control(supers) == ["right@soma-test.in"], screen)
+    rows = control("SELECT u.email || ':' || (e.metadata->>'removed') FROM platform_audit_events e JOIN users u ON u.id = e.actor_user_id WHERE e.action = 'admin.first_super_admin' ORDER BY e.created_at")
+    expect("each change is in the admin's History", rows == ["wrong@soma-test.in:1", "right@soma-test.in:1"], rows)
+
     # Backup
     box("systemctl start soma-backup")
     names = sorted(Fake.objects)
@@ -318,9 +341,13 @@ try:
         expect(f"{db}: the backup decrypts, restores and has the same rows in {len(a.splitlines())} tables", a == b and len(a.splitlines()) > 5, a + b)
         box("runuser -u postgres -- psql -X -qc 'DROP DATABASE restored'")
     screen = box("soma-check", ok=False).stdout
-    expect("soma-check now has nothing left to do", set(failed_checks(screen)) == EXPECTED and "0 still to do" in screen, screen)
+    expect("soma-check now waits only for the tunnel, which cannot connect here",
+           set(failed_checks(screen)) == EXPECTED and "1 still to do" in screen and "still connecting" in screen, screen)
 
     # Something breaks: the check must say so
+    box("touch -d '11 minutes ago' /etc/soma/tunnel-token")
+    expect("a tunnel that has not connected after ten minutes is a failure",
+           "the tunnel is connected (0 connections)" in failed_checks(box("soma-check", ok=False).stdout))
     box("runuser -u postgres -- psql -X -qc 'GRANT CONNECT ON DATABASE soma_patient TO clinic_auth'")
     expect("soma-check notices a role with too much access",
            "each role can open only the database it needs" in failed_checks(box("soma-check", ok=False).stdout))

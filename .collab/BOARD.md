@@ -5,28 +5,34 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-093: Consent and withdrawal screens
-- T-074, then T-105: Clinics and their owners; new look, admin
-- T-117: Less work per call
+- T-057: A real Indian medicine list (importer first)
+- T-127: Delete abandoned recordings well inside five minutes
+- T-113: Autopay for each clinic
+- T-123: Old records stay readable when a feature is off
 
 ## Waiting for a free place, in this order
-- T-057: A real Indian medicine list (the importer now; the owner's download and a pharmacist for the rest)
-- T-113: Autopay for each clinic (after T-105)
-- T-123: Old records stay readable when a feature is off
+- T-064 with T-084: Backups and audio cleanup proven on the real server
+- T-121: The API on the Mumbai server: load, sign-in, outside check
+- T-126: Email the invitation
+- T-124: WhatsApp switch and message state on screen
+- T-116: One menu on every screen
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is there)
-- T-063: the owner's steps in its report, then the run on the real server. T-121, T-064 with T-084, and T-059 follow it
+- T-059: after T-121
 - T-122, last part (live Google run and score) and T-125 (scribe on the test site): the owner's AI Studio key
-- T-095 (real recordings with Google): the live score, T-093, the lawyer
-- T-116: T-105, T-093. T-058: runs alone after T-116
-- T-124 (WhatsApp switch and message state on screen): T-053, T-105
-- T-098: T-063 and the new screens
+- T-095 (real recordings with Google): the live score, the lawyer
+- T-058: runs alone after T-116
+- T-098: T-121 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-063: The Mumbai server, live with made-up data (PRs 91, 112). What is left to try there is in T-064 and T-121
+- T-117: Less database and processor work per call (PR 119)
+- T-093: Consent seen, given and withdrawn; allergies kept at check-in (PR 118)
+- T-105 with T-074: New look, admin; clinic details, staff and invitations from the admin (PR 117)
 - T-068: Clean repo, format check, new plan
 - T-086: Four vitals bugs fixed (PR 64)
 - T-065: Consent enforced on the server for all voice features (PR 73)
