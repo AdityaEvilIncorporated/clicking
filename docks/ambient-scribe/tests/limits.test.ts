@@ -149,8 +149,8 @@ describe('two requests at once', () => {
       await finish(h, [0]);
     });
     const del = h.storage.delete.bind(h.storage);
-    // Session transactions: upload 1, Finish 2-3, upload 4. Deletes fail from the upload's last.
-    onSession(h, 4, () => {
+    // Session transactions: upload 1, Finish 2-4, upload 5. Deletes fail from the upload's last.
+    onSession(h, 5, () => {
       h.storage.delete = () => Promise.reject(new Error('gcs 503'));
     });
     expect((await putChunk(h, 1)).status).toBe(409);
@@ -202,7 +202,7 @@ describe('a failure at any step leaves the audio to the sweeper', () => {
       expect(parseAudioKey(key)?.kind).toBe('finished');
       expect(h.store.sessions.get(SESSION)?.finishedAt).toBeNull();
     });
-    onSession(h, 2, async () => {
+    onSession(h, 3, async () => {
       expect(await kinds(h)).toEqual(['bundle', 'finished']);
     });
     expect((await finish(h, [0])).status).toBe(200);
@@ -219,7 +219,7 @@ describe('a failure at any step leaves the audio to the sweeper', () => {
 
   it.each([
     ['upload, before the row points at it', 2, (h: Harness) => putChunk(h, 1)],
-    ['Finish, after its marker', 2, (h: Harness) => finish(h, [0])],
+    ['Finish, after its marker', 3, (h: Harness) => finish(h, [0])],
     ['Discard, after its marker', 2, (h: Harness) => discard(h)],
     ['keepalive, after its marker', 2, (h: Harness) => keepalive(h)],
     ['Discard, before its marker', 1, (h: Harness) => discard(h)],

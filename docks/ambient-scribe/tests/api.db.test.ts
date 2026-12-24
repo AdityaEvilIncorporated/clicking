@@ -25,6 +25,7 @@ import {
   readVoiceConsent,
   runSweep,
 } from '../api';
+import { realPiece } from './helpers';
 import { AUDIO_ROOT, bundleKey, finishedMarkerKey } from '../api/keys';
 
 /*
@@ -78,7 +79,7 @@ const chunk = (app: Hono<DockEnv>, enc: string, session: string, seq: number) =>
       'x-scribe-session': session,
       'x-scribe-seq': String(seq),
     },
-    body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`.padEnd(100, '.')),
+    body: realPiece(seq),
   });
 const finish = (app: Hono<DockEnv>, enc: string, session: string, seqs: number[]) =>
   app.request(`/api/d/ambient-scribe/encounters/${enc}/finish`, {

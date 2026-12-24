@@ -3,8 +3,10 @@
 export {
   extractEncounter,
   postProcess,
+  readEncounter,
   NO_PATIENT,
   NO_RULES,
+  type EncounterReading,
   type ExtractEncounterInput,
   type PostProcessInput,
   type ScribeSource,
@@ -52,6 +54,7 @@ export {
   type MatchBand,
 } from './matcher';
 export { parseTranscript, renderTranscript, SPEAKERS, type Speaker } from './transcript';
+export { joinWebm, WebmFormatError } from './webm';
 export { baseKey, numbersInTokens, tokenize } from './tokens';
 export {
   EVAL_DATASETS,

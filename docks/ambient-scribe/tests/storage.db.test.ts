@@ -17,6 +17,7 @@ import { Hono } from 'hono';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createAmbientScribeApi, defaultDeps } from '../api';
+import { realPiece } from './helpers';
 
 /*
  * T-112: recording with the files in Postgres, wired the way the Worker does it: every request has
@@ -92,7 +93,7 @@ const chunk = (sid: string, seq: number) =>
       'x-scribe-session': sid,
       'x-scribe-seq': String(seq),
     },
-    body: new TextEncoder().encode(`SYNTHAUDIO-${seq}`),
+    body: realPiece(seq),
   });
 const finish = (sid: string, seqs: number[]) =>
   send(`/encounters/${enc}/finish`, {

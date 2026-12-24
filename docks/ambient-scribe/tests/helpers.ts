@@ -6,6 +6,7 @@ import {
 import type { Role } from '@clinic-os/schemas';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
+import { readFileSync } from 'node:fs';
 import { createAmbientScribeApi, type AmbientScribeDeps } from '../api';
 import type { ScribeExtractor } from '../api/extraction';
 import { createStubExtractor } from '../api/extraction';
@@ -23,6 +24,14 @@ export const SESSION = '00000000-0000-4000-8000-00000005e551';
 export function chunk(seq: number, marker = 'SYNTHAUDIO'): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(`\x1aE\xdf\xa3${marker}-${seq}-`.padEnd(200, 'x'));
 }
+
+/** A real recorded piece (one second of tone), for tests whose Finish joins the sound. */
+export const realPiece = (seq: number): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(
+    readFileSync(
+      new URL(`../../../packages/scribe/test/fixtures/piece-${seq % 3}.webm`, import.meta.url),
+    ),
+  );
 
 export interface Harness {
   app: Hono<DockEnv>;
