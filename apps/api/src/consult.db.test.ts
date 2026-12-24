@@ -622,6 +622,46 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect((await versions())[2]?.safety_overrides).toEqual([]);
   });
 
+  it('still blocks allergy, duplicate and dose problems after an old "off" for safety checks (T-137)', async () => {
+    await s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)
+      VALUES (${w.a.clinicId}, 'safety-checks', false, 'override', 'saved before T-137')`;
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 11, 'waiting', 5)`;
+    await s.patient`INSERT INTO salts (name, max_daily_mg, source)
+      VALUES ('zyntestmol', 4000, 'sample')`;
+    const { rx } = makeSyntheticDraft({ dose: '1 tablet' });
+    const [first] = rx.medications;
+    if (!first) throw new Error('the made-up draft has no medicine');
+    const med = (brand: string, generic_salt: string, dose: string | null) => ({
+      ...first,
+      brand,
+      generic_salt,
+      dose,
+      frequency: 'QID',
+      source_quote: null,
+      confidence: null,
+    });
+    const approve = (medications: RxDraft['medications']) =>
+      doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx: { ...rx, medications } } });
+
+    const unsaid = await approve([med('ZyntestA', 'levocetirizine 5 mg', null)]);
+    expect(unsaid.body.code).toBe('INCOMPLETE_RX');
+
+    const risky = await approve([
+      med('Augmentin 625', 'amoxicillin + clavulanic acid', '1 tablet'),
+      med('ZyntestP', 'zyntestmol 1000 mg', '2 tablets'),
+      med('ZyntestQ', 'zyntestmol 1000 mg', '2 tablets'),
+    ]);
+    expect(risky.body.code).toBe('SAFETY_OVERRIDE_REQUIRED');
+    const keys = (risky.body.missing_override_keys as string[]).map((k) => k.split(':')[0]);
+    expect(keys).toEqual(expect.arrayContaining(['ALLERGY', 'DUPLICATE_SALT', 'MAX_DAILY_DOSE']));
+  });
+
   it('names what nobody confirmed, and blocks exactly what it blocked before (T-057)', async () => {
     const doctorA = new Browser();
     await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);

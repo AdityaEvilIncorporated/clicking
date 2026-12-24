@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Dialog, Field, FilledButton, OnOff, SelectField, WordAction } from '@clinic-os/ui';
+import { isUnbuiltFeature } from '@clinic-os/schemas';
 import { Problem } from '../../components/bits';
 import { formatInrPaise, onboardAdminClinic, type AdminPlan } from '../../lib/admin-api';
 
@@ -141,7 +142,8 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
           {STARTING_DOCK_OPTIONS.map((opt) => (
             <OnOff
               key={opt.id}
-              label={opt.label}
+              label={isUnbuiltFeature(opt.id) ? `${opt.label} (not built yet)` : opt.label}
+              disabled={isUnbuiltFeature(opt.id)}
               checked={Boolean(selectedDocks[opt.id])}
               onChange={(checked) => setSelectedDocks((prev) => ({ ...prev, [opt.id]: checked }))}
             />
