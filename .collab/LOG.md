@@ -189,3 +189,5 @@
 2026-12-24 21:05 IST | CC | T-128 | equal salts signed by a pharmacist, "not added up" note, patient 0026; safety code reviewed line by line by HQ
 2026-12-24 21:05 IST | HQ | T-131, T-132, T-133 | task files written
 2026-12-24 21:10 IST | HQ | T-134, T-135, T-136 | written after the two-account test found ten faults; T-129 takes four of them
+2026-12-24 21:28 IST | CC | T-064, T-084 | backups with a full restore on a local copy, daily check, recording checks; merged, owner's commands left
+2026-12-24 21:28 IST | CC | T-124 | clinic WhatsApp switch in admin and message state on the doctor's screen; approved

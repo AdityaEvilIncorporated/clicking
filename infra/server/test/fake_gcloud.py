@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Stands in for `gcloud` in container_test.py: the "server" is the container soma-test.
+"""Stands in for `gcloud` in container_test.py: the "server" is the container
+soma-test (or FAKE_BOX), and the backups bucket is the folder FAKE_BUCKET.
 
-Only what start.sh and migrate.sh use. Anything else fails, so a changed command is noticed.
+Only what the scripts use. Anything else fails, so a changed command is noticed.
 """
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -13,7 +15,7 @@ args = [a for a in sys.argv[1:] if a != "--quiet"]
 if args[:1] == ["--project"]:
     args = args[2:]
 line = " ".join(args)
-box = "soma-test"
+box = os.environ.get("FAKE_BOX", "soma-test")
 shell = ["runuser", "-u", "owner", "--", "bash", "-lc"]
 state = os.environ["FAKE_GCLOUD_STATE"]
 
@@ -27,6 +29,13 @@ elif line.startswith("compute instances add-metadata"):
     open(state, "w").write("block-project-ssh-keys,true\n")
 elif line.startswith("compute instances describe"):
     print(open(state).read() if "--flatten=metadata.items[]" in args else "RUNNING", end="")
+elif line.startswith("storage ls gs://"):
+    folder = args[2].removeprefix("gs://soma-518619-backups/")
+    names = sorted(os.listdir(os.path.join(os.environ["FAKE_BUCKET"], folder)))
+    print("\n".join(args[2] + n for n in names))
+elif line.startswith("storage cp gs://"):
+    for source in args[2:-1]:
+        shutil.copy(os.path.join(os.environ["FAKE_BUCKET"], source.removeprefix("gs://soma-518619-backups/")), args[-1])
 elif line.startswith("compute ssh"):
     assert "--tunnel-through-iap" in args, "every sign-in must use IAP"
     command = next((a[10:] for a in args if a.startswith("--command=")), None)

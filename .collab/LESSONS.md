@@ -463,3 +463,15 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-110 Green tests with a mocked server hid three broken hand-overs (T-134)
 → Vitals, the stored PDF and the patient link each worked on their own side. A flow that crosses two people needs one browser test with two accounts on the real API.
+
+### L-111 A restore with the right row counts can still be broken (T-064)
+→ `pg_dump` leaves out rights between roles and the default rights of schema `public`, so the next migration fails. Compare `pg_dump --schema-only`, `pg_auth_members` and `datacl` of both servers.
+
+### L-112 A schedule runs on the default branch, here `dev` (T-064)
+→ A cloud sign-in limited to `main` refuses it. Let the scheduled run start the same workflow on `main` and wait.
+
+### L-113 `DELETE` in Postgres leaves the bytes behind (T-064)
+→ They stay in the write-ahead log and the table file until reused. Raw audio must not rely on `DELETE` alone (T-136).
+
+### L-114 `getByText('Payment company')` also matches longer sentences (T-113)
+→ It ignores case and matches parts, so the test failed when the page was slow. Use `{ exact: true }`.

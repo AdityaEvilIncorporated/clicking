@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # OWNER ONLY, on your own Mac/PC: decrypt a backup with your offline GPG private key and restore
 # it into a local, throwaway Docker Postgres 16 for inspection or as a restore drill (T-015).
+# To rebuild the real server, use infra/server/restore.sh instead.
 # Nothing here uploads anything. See docs/BACKUPS.md.
 #
 #   infra/backup/owner-restore.sh ~/Downloads/clinic-os-patient-20270101T001700Z.dump.gpg
@@ -26,6 +27,10 @@ else
   echo "note: no $(basename "$file").sha256 next to the file, skipping the checksum"
 fi
 
+# Row counts of the same moment, stored with every backup since T-064.
+rows=''
+if [ -f "$file.rows" ]; then rows="$file.rows"; else echo "note: no $(basename "$file").rows next to the file, so the row counts are not compared"; fi
+
 umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -41,7 +46,7 @@ until [ "$(docker inspect -f '{{.State.Health.Status}}' "$name")" = healthy ]; d
 
 PG_EXEC_CONTAINER="$name" RESTORE_DB=clinic_os_restored KEEP_RESTORED=1 \
   RESTORE_ADMIN_URL="postgres://postgres:$pw@127.0.0.1:5432/postgres" \
-  "$here/pg-restore-check.sh" "$work/db.dump"
+  "$here/pg-restore-check.sh" "$work/db.dump" ${rows:+"$rows"}
 
 echo
 echo "Restored into database clinic_os_restored (container $name)."

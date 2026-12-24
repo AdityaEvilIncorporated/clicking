@@ -31,7 +31,7 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 1. **Billing Day Close:**
    - Open `/billing` (`fee-tally` dock), settle any remaining pending visits, print the daily summary if needed, and click **Close Day**.
 2. **Automated Backups:**
-   - Verify `.github/workflows/db-backup.yml` (6-hourly GPG-encrypted `pg_dump` of `cos-control` and `cos-patients` to `gs://<GCS_BUCKET>/backups/`) succeeded with zero `storage_transient` audio rows included.
+   - Check that the newest backup on the server is less than 7 hours old and passes `soma-check` (`docs/BACKUPS.md`), with zero `storage_transient` audio rows in it.
 
 ---
 

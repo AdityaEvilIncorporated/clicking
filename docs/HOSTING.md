@@ -74,11 +74,11 @@ Our code sets the user and clinic inside each transaction, which works with Hype
 |---|---|---|---|
 | `soma-db-vm` | The server, for backups | Create objects in the backups bucket only. It cannot read, change or delete them | None: attached to the server |
 | `soma-files-api` | The API Worker | Read, write and delete objects in the files bucket, and read that bucket's settings | One key, a Worker secret entered by the owner. Cloudflare has no keyless option for this yet that we have tested |
-| `soma-backup-check` | GitHub, monthly check | Read objects in the backups bucket | None: GitHub signs in through workload identity federation, limited to this repository's `main` branch |
+| `soma-backup-check` | GitHub, daily check (`backup-check.yml`) | Read objects in the backups bucket | None: GitHub signs in through workload identity federation, limited to this repository's `main` branch |
 
 - **Files bucket** `soma-518619-files`: soft delete off, versioning off, uniform access, public access prevented. Lifecycle: delete anything under `scribe-audio/` after 1 day, as a last resort behind the five-minute cleanup. The deploy refuses to continue if soft delete or versioning is on.
-- **Backups bucket** `soma-518619-backups`: uniform access, public access prevented, soft delete 7 days. Lifecycle: delete after 30 days. Secret name: `BACKUP_GCS_BUCKET`.
-- Backups run **on the server** by a timer, not from GitHub, so the database needs no route from GitHub and no backup key exists. Each dump is encrypted with the owner's public GPG key before upload.
+- **Backups bucket** `soma-518619-backups`: uniform access, public access prevented, soft delete 7 days. Lifecycle: delete after 30 days.
+- Backups run **on the server** by a timer, not from GitHub, so the database needs no route from GitHub and no backup key exists. Each dump is encrypted with the owner's public GPG key before upload. How to restore, and what is not in a backup: [BACKUPS.md](BACKUPS.md).
 
 ## What exists (reported by the setup thread, 2026-12-24)
 
@@ -87,7 +87,7 @@ Our code sets the user and clinic inside each transaction, which works with Hype
 - "Block project-wide SSH keys" did not save. The setup script sets `block-project-ssh-keys=true` and checks it.
 - The server has the `cloud-platform` scope, because the default scope makes storage read-only. What it may do is limited by its one role: create objects in the backups bucket.
 - `soma-files-api` has Storage Object User and Storage Legacy Bucket Reader on the files bucket, and no key yet.
-- GitHub provider: `projects/594874279420/locations/global/workloadIdentityPools/github-actions/providers/clicking-repo`. It accepts this repository on `main` only. Scheduled workflows run from the default branch, `dev`, so T-064 needs one more rule: that exact workflow file on `dev`, not the whole branch.
+- GitHub provider: `projects/594874279420/locations/global/workloadIdentityPools/github-actions/providers/clicking-repo`. It accepts this repository on `main` only. Scheduled workflows run from the default branch, `dev`, so the daily backup check starts itself on `main` and waits for the result (T-064). Google needs no second rule.
 - Login and GitHub's sign-in need the Google APIs `iap.googleapis.com` and `iamcredentials.googleapis.com` turned on. Both are off; the setup thread asks the owner to turn them on.
 
 ## Measured on a local copy (T-063, 2026-12-24)
@@ -206,4 +206,4 @@ The query limit is a problem. Workers Paid ([$5 a month](https://developers.clou
 1. Setup thread: network, server, service accounts, bucket rules, as above. No secrets in chat.
 2. T-063: server setup script in `infra/server/` (Postgres, certificate, `cloudflared`, backup timer), Hyperdrive bindings in the API, then the measurements with made-up data.
 3. The owner runs the script and enters the tunnel token and a short-lived Cloudflare API token where it asks. The files key goes into GitHub's secrets.
-4. T-064: restore a real backup onto a scratch Postgres and compare row counts.
+4. T-064: restore a real backup and compare row counts. The scripts are tested on a local copy; the owner's commands are in `.collab/reports/T-064.md`.
