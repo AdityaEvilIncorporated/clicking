@@ -1,6 +1,7 @@
 // A clinic's own deal: price, features and limits. Every save is a new version (T-094).
-import { TableSkeleton } from '@clinic-os/ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Field, FilledButton, SelectField, SkeletonRows, Table, WordAction } from '@clinic-os/ui';
+import { useEffect, useState } from 'react';
+import { Check, Heading, Problem, TextArea } from '../../components/bits';
 import {
   formatInrPaise,
   listClinicDeals,
@@ -19,10 +20,6 @@ import {
   type FeatureForm,
 } from './deal-form';
 
-const INPUT =
-  'min-h-[44px] px-gutter-sm rounded-lg border border-light-outline-variant bg-light-surface font-body text-body-md w-full';
-const CARD =
-  'bg-light-surface border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg tabular-nums shadow-card';
 const STATE_WORDS: Record<AdminDealVersion['state'], string> = {
   current: 'In use',
   planned: 'Planned',
@@ -31,15 +28,6 @@ const STATE_WORDS: Record<AdminDealVersion['state'], string> = {
 };
 
 const day = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' });
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="flex flex-col gap-gutter-xs">
-      <span className="font-label text-label-sm text-light-on-surface-variant">{label}</span>
-      {children}
-    </label>
-  );
-}
 
 export interface DealEditorProps {
   detail: AdminClinicDetail;
@@ -72,7 +60,11 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
   }, [clinicId, initialDeals]);
 
   if (!deals || !form) {
-    return problem ? <Problem text={problem} /> : <TableSkeleton rows={5} />;
+    return problem ? (
+      <Problem text={problem} onRetry={() => void load()} />
+    ) : (
+      <SkeletonRows label="Loading the deal" rows={5} />
+    );
   }
 
   const set = (change: Partial<DealForm>) => setForm({ ...form, ...change });
@@ -109,82 +101,70 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
 
   return (
     <>
-      <section aria-label="Deal" className={CARD}>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg">
-          <Field label="Start from a template">
-            <select
-              className={INPUT}
-              value=""
-              onChange={(e) => {
-                const template = deals.templates.find((t) => t.id === e.target.value);
-                if (template) setForm(applyTemplate(form, template, deals.features));
-              }}
-            >
-              <option value="">Copy a template into this deal</option>
-              {deals.templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({formatInrPaise(t.monthly_price_paise)} a month)
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Deal name (the clinic sees it)">
-            <input
-              className={INPUT}
-              maxLength={80}
-              value={form.name}
-              onChange={(e) => set({ name: e.target.value })}
-            />
-          </Field>
-          <Field label="Billed">
-            <select
-              className={INPUT}
-              value={form.billingPeriod}
-              onChange={(e) => set({ billingPeriod: e.target.value as DealForm['billingPeriod'] })}
-            >
-              <option value="monthly">Every month</option>
-              <option value="quarterly">Every quarter</option>
-              <option value="yearly">Every year</option>
-            </select>
-          </Field>
-          <Field label={`Agreed amount ${PERIOD_WORDS[form.billingPeriod]}, ₹`}>
-            <input
-              className={INPUT}
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(e) => set({ amount: e.target.value })}
-            />
-          </Field>
-          <Field label="GST">
-            <select
-              className={INPUT}
+      <section aria-label="Deal" className="flex flex-col gap-5 bg-soma-wash p-4 tabular-nums">
+        <div className="grid gap-4 md:grid-cols-3">
+          <SelectField
+            label="Start from a template"
+            value=""
+            onChange={(e) => {
+              const template = deals.templates.find((t) => t.id === e.target.value);
+              if (template) setForm(applyTemplate(form, template, deals.features));
+            }}
+          >
+            <option value="">Copy a template into this deal</option>
+            {deals.templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({formatInrPaise(t.monthly_price_paise)} a month)
+              </option>
+            ))}
+          </SelectField>
+          <Field
+            label="Deal name (the clinic sees it)"
+            maxLength={80}
+            value={form.name}
+            onChange={(e) => set({ name: e.target.value })}
+          />
+          <SelectField
+            label="Billed"
+            value={form.billingPeriod}
+            onChange={(e) => set({ billingPeriod: e.target.value as DealForm['billingPeriod'] })}
+          >
+            <option value="monthly">Every month</option>
+            <option value="quarterly">Every quarter</option>
+            <option value="yearly">Every year</option>
+          </SelectField>
+          <Field
+            label={`Agreed amount ${PERIOD_WORDS[form.billingPeriod]}, ₹`}
+            inputMode="decimal"
+            value={form.amount}
+            onChange={(e) => set({ amount: e.target.value })}
+          />
+          <div>
+            <SelectField
+              label="GST"
               value={form.gst}
               onChange={(e) => set({ gst: e.target.value as DealForm['gst'] })}
             >
               <option value="none">No GST</option>
               <option value="extra">Extra</option>
               <option value="included">Included</option>
-            </select>
-            <span className="font-body text-body-sm text-light-on-surface-variant">
+            </SelectField>
+            <span className="text-soma-sm text-soma-muted">
               Choose GST only once AnAtom has a GSTIN.
             </span>
-          </Field>
-          <Field label="Setup fee, once, ₹">
-            <input
-              className={INPUT}
-              inputMode="decimal"
-              value={form.setupFee}
-              onChange={(e) => set({ setupFee: e.target.value })}
-            />
-          </Field>
-          <Field label={`Discount ${PERIOD_WORDS[form.billingPeriod]}, ₹`}>
-            <input
-              className={INPUT}
-              inputMode="decimal"
-              value={form.discount}
-              onChange={(e) => set({ discount: e.target.value })}
-            />
-          </Field>
+          </div>
+          <Field
+            label="Setup fee, once, ₹"
+            inputMode="decimal"
+            value={form.setupFee}
+            onChange={(e) => set({ setupFee: e.target.value })}
+          />
+          <Field
+            label={`Discount ${PERIOD_WORDS[form.billingPeriod]}, ₹`}
+            inputMode="decimal"
+            value={form.discount}
+            onChange={(e) => set({ discount: e.target.value })}
+          />
           {(
             [
               ['discountEndsOn', 'Last day of the discount'],
@@ -193,175 +173,133 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
               ['renewsOn', 'Renews on'],
             ] as const
           ).map(([key, label]) => (
-            <Field key={key} label={label}>
-              <input
-                type="date"
-                className={INPUT}
-                value={form[key]}
-                onChange={(e) => set({ [key]: e.target.value })}
-              />
-            </Field>
+            <Field
+              key={key}
+              label={label}
+              type="date"
+              value={form[key]}
+              onChange={(e) => set({ [key]: e.target.value })}
+            />
           ))}
         </div>
 
-        <table className="w-full text-left font-body text-body-md">
-          <caption className="text-left font-title text-title-md text-light-on-surface pb-gutter-sm">
-            Features
-          </caption>
-          <thead className="font-label text-label-sm text-light-on-surface-variant">
-            <tr>
-              <th className="py-gutter-xs font-normal">Feature</th>
-              <th className="py-gutter-xs font-normal">
-                Add-on price {PERIOD_WORDS[form.billingPeriod]}, ₹
-              </th>
-              <th className="py-gutter-xs font-normal">Limit a month</th>
-            </tr>
-          </thead>
-          <tbody>
-            {deals.features.map((f) => {
-              const value = form.features[f.id];
-              if (!value) return null;
-              const override = separately.get(f.id);
-              return (
-                <tr key={f.id} className="border-t border-light-outline-variant align-top">
-                  <td className="py-gutter-sm pr-gutter-md">
-                    <label className="inline-flex items-center gap-gutter-sm min-h-[44px]">
-                      <input
-                        type="checkbox"
-                        className="w-5 h-5"
-                        checked={value.on}
-                        onChange={(e) => setFeature(f.id, { on: e.target.checked })}
-                      />
-                      {f.name}
-                    </label>
-                    {override && (
-                      <span className="block text-body-sm text-light-on-surface-variant">
-                        {override.source === 'trial'
-                          ? 'On trial now, whatever the deal says.'
-                          : `Switched ${override.enabled ? 'on' : 'off'} on the Dock Switchboard, whatever the deal says.`}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-gutter-sm pr-gutter-md">
-                    {value.on && (
-                      <input
-                        aria-label={`Add-on price for ${f.name}`}
-                        placeholder="Included"
-                        className={INPUT}
-                        inputMode="decimal"
-                        value={value.addon}
-                        onChange={(e) => setFeature(f.id, { addon: e.target.value })}
-                      />
-                    )}
-                  </td>
-                  <td className="py-gutter-sm">
-                    {value.on &&
-                      Object.entries(value.limits).map(([key, limit]) => {
-                        const label = f.meters.find((m) => m.key === key)?.label ?? key;
-                        return (
-                          <Field key={key} label={label}>
-                            <input
-                              aria-label={`${f.name}: ${label}`}
-                              placeholder="No limit"
-                              className={INPUT}
-                              inputMode="numeric"
-                              value={limit}
-                              onChange={(e) =>
-                                setFeature(f.id, {
-                                  limits: { ...value.limits, [key]: e.target.value },
-                                })
-                              }
-                            />
-                          </Field>
-                        );
-                      })}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        <p className="font-body text-body-sm text-light-on-surface-variant">
+        <div>
+          <Heading>Features</Heading>
+          {deals.features.map((f) => {
+            const value = form.features[f.id];
+            if (!value) return null;
+            const override = separately.get(f.id);
+            return (
+              <div key={f.id} className="grid items-end gap-x-4 border-b border-soma-field/40 py-1 md:grid-cols-3">
+                <div>
+                  <Check
+                    label={f.name}
+                    checked={value.on}
+                    onChange={(on) => setFeature(f.id, { on })}
+                  />
+                  {override && (
+                    <span className="block text-soma-sm text-soma-muted">
+                      {override.source === 'trial'
+                        ? 'On trial now, whatever the deal says.'
+                        : `Switched ${override.enabled ? 'on' : 'off'} on the Features tab, whatever the deal says.`}
+                    </span>
+                  )}
+                </div>
+                {value.on && (
+                  <Field
+                    label={`Add-on price for ${f.name}`}
+                    placeholder="Included"
+                    inputMode="decimal"
+                    value={value.addon}
+                    onChange={(e) => setFeature(f.id, { addon: e.target.value })}
+                  />
+                )}
+                {value.on && (
+                  <div className="flex flex-col gap-2">
+                    {Object.entries(value.limits).map(([key, limit]) => {
+                      const label = f.meters.find((m) => m.key === key)?.label ?? key;
+                      return (
+                        <Field
+                          key={key}
+                          label={`${f.name}: ${label}`}
+                          placeholder="No limit"
+                          inputMode="numeric"
+                          value={limit}
+                          onChange={(e) =>
+                            setFeature(f.id, { limits: { ...value.limits, [key]: e.target.value } })
+                          }
+                        />
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p className="text-soma-muted">
           Allergy, duplicate, schedule and dose checks, the voice accuracy gate, audio deletion and
           doctor approval are always on. No deal can change them.
         </p>
 
-        <Field label="Private notes (only Super Admins see them; never write about a patient)">
-          <textarea
-            className={`${INPUT} min-h-[88px] py-gutter-sm`}
-            maxLength={4000}
-            value={form.notes}
-            onChange={(e) => set({ notes: e.target.value })}
-          />
-        </Field>
+        <TextArea
+          label="Private notes (only Super Admins see them; never write about a patient)"
+          maxLength={4000}
+          value={form.notes}
+          onChange={(e) => set({ notes: e.target.value })}
+        />
 
-        <div className="flex flex-wrap items-end justify-between gap-gutter-md">
-          <Field label="This change starts on (empty = now)">
-            <input
-              type="date"
-              className={INPUT}
-              value={form.effectiveOn}
-              onChange={(e) => set({ effectiveOn: e.target.value })}
-            />
-          </Field>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void save()}
-            className="min-h-[44px] px-gutter-lg rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm disabled:opacity-60"
-          >
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <Field
+            label="This change starts on (empty = now)"
+            type="date"
+            value={form.effectiveOn}
+            onChange={(e) => set({ effectiveOn: e.target.value })}
+          />
+          <FilledButton busy={busy} busyLabel="Saving" onClick={() => void save()}>
             Save Deal
-          </button>
+          </FilledButton>
         </div>
         {planned.length > 0 && (
-          <p className="font-body text-body-sm text-light-on-surface-variant">
+          <p className="text-soma-muted">
             A change is planned for{' '}
             {planned.map((v) => day.format(new Date(v.effective_from))).join(' and ')}. Saving
             replaces every planned change that starts on the same day or later.
           </p>
         )}
-        {problem && <Problem text={problem} />}
+        <Problem text={problem} />
       </section>
 
-      <section aria-label="Versions" className={CARD}>
-        <table className="w-full text-left font-body text-body-md">
-          <caption className="text-left font-title text-title-md text-light-on-surface pb-gutter-sm">
-            Versions
-          </caption>
-          <tbody>
-            {deals.versions.map((v) => (
-              <tr key={v.id} className="border-t border-light-outline-variant">
-                <td className="py-gutter-sm pr-gutter-md">
-                  {STATE_WORDS[v.state]}, from {day.format(new Date(v.effective_from))}
-                </td>
-                <td className="py-gutter-sm pr-gutter-md">
-                  {v.name}, {dealPriceText(v)}, features: {Object.keys(v.features).length}
-                </td>
-                <td className="py-gutter-sm text-right">
-                  <button
-                    type="button"
-                    onClick={() => setForm(formFromDeal(v, deals.features))}
-                    className="min-h-[44px] font-label text-label-sm text-clinical-teal"
-                  >
-                    Open in the form
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <section aria-label="Versions" className="flex flex-col gap-2">
+        <Heading>Versions</Heading>
+        <Table
+          caption="Versions"
+          rows={deals.versions}
+          rowKey={(v) => v.id}
+          columns={[
+            {
+              id: 'when',
+              header: 'Version',
+              cell: (v) => `${STATE_WORDS[v.state]}, from ${day.format(new Date(v.effective_from))}`,
+            },
+            {
+              id: 'what',
+              header: 'Deal',
+              cell: (v) =>
+                `${v.name}, ${dealPriceText(v)}, features: ${Object.keys(v.features).length}`,
+            },
+            {
+              id: 'open',
+              header: 'Action',
+              cell: (v) => (
+                <WordAction onClick={() => setForm(formFromDeal(v, deals.features))}>
+                  Open in the form
+                </WordAction>
+              ),
+            },
+          ]}
+        />
       </section>
     </>
-  );
-}
-
-function Problem({ text }: { text: string }) {
-  return (
-    <p
-      role="alert"
-      className="px-gutter-md py-gutter-sm rounded-lg bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm"
-    >
-      {text}
-    </p>
   );
 }

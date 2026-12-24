@@ -25,6 +25,14 @@ export const LetterheadConfigSchema = z.strictObject({
   top_margin_mm: z.number().int().min(12).max(64).default(28),
   bottom_margin_mm: z.number().int().min(12).max(48).default(24),
   left_margin_mm: z.number().int().min(8).max(40).default(16),
+  opening_hours: z.string().trim().max(200).optional(),
+  /** Set by the logo upload only. Never an outside address: a printed page must not call out. */
+  logo_url: z
+    .string()
+    .max(500)
+    .regex(/^\/api\/settings\/logo\?key=[A-Za-z0-9%._-]+$/)
+    .nullable()
+    .optional(),
 });
 export type LetterheadConfig = z.infer<typeof LetterheadConfigSchema>;
 

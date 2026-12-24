@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { ClinicalToast, cn, TableSkeleton } from '@clinic-os/ui';
-import { ArrowLeft } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { SkeletonRows, Tabs, WordAction } from '@clinic-os/ui';
+import { Problem, Saved } from '../../components/bits';
+import { SomaPage } from '../../components/SomaPage';
 import {
   formatInrPaise,
   getAdminClinic,
@@ -22,6 +23,13 @@ export interface ClinicDetailPageProps {
 }
 
 type DetailTab = 'switchboard' | 'billing' | 'team' | 'safety';
+
+const STATUS_WORDS = {
+  trialing: 'Trial',
+  active: 'Active',
+  past_due: 'Past due',
+  cancelled: 'Cancelled',
+} as const;
 
 export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: ClinicDetailPageProps) {
   const canChange = useAdminLevel() === 'super_admin';
@@ -58,7 +66,7 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
     if (!detail) return;
     setBusyDock(dockId);
     setError(null);
-    // Optimistic update for <1s perceived switchboard latency.
+    // Shown as changed at once; put back if the save fails.
     const previous = detail;
     setDetail({
       ...detail,
@@ -82,7 +90,7 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
             }
           : curr,
       );
-      setToast(`${dockId} ${enabled ? 'enabled' : 'disabled'} live via SSE`);
+      setToast(`${dockId} switched ${enabled ? 'on' : 'off'}`);
     } catch (err) {
       setDetail(previous);
       setError(err instanceof Error ? err.message : 'Failed to update dock');
@@ -105,7 +113,7 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
           eval_run_id: res.scribe.eval_run_id,
         },
       });
-      setToast(nextLive ? 'Ambient scribe set LIVE' : 'Ambient scribe switched OFF');
+      setToast(nextLive ? 'Voice prescription switched on' : 'Voice prescription switched off');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to change scribe state');
     } finally {
@@ -124,128 +132,80 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
     }
   }
 
-  if (loading && !detail) {
-    return (
-      <div className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-lg">
-        <TableSkeleton rows={6} />
-      </div>
-    );
-  }
+  const back = <WordAction onClick={() => onNavigate('/clinics')}>All clinics</WordAction>;
 
   if (!detail) {
     return (
-      <div className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full">
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          {error ?? 'Clinic not found.'}
-        </p>
-      </div>
+      <SomaPage title="Clinic" action={back}>
+        {loading ? (
+          <SkeletonRows label="Loading the clinic" rows={6} />
+        ) : (
+          <Problem text={error ?? 'Clinic not found.'} onRetry={() => void refresh()} />
+        )}
+      </SomaPage>
     );
   }
 
+  const readOnly = (content: ReactNode) => (
+    <fieldset disabled={!canChange} className="contents">
+      {content}
+    </fieldset>
+  );
+  const status = detail.subscription?.status ?? 'active';
+
   return (
-    <div className="flex-1 p-gutter-xl max-w-6xl mx-auto w-full flex flex-col gap-gutter-lg">
-      <ClinicalToast
-        visible={Boolean(toast)}
-        message={toast ?? ''}
-        position="fixed"
-        onDismiss={() => setToast(null)}
-      />
-
-      <header className="flex flex-wrap items-center justify-between gap-gutter-md">
-        <div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/clinics')}
-            className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface mb-gutter-xs"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>All Clinics</span>
-          </button>
-          <div className="flex items-center gap-gutter-sm">
-            <h1 className="font-headline text-headline-lg text-light-on-surface">
-              {detail.clinic.name}
-            </h1>
-            <span className="px-gutter-sm py-0.5 rounded-full bg-safety-green-bg text-on-safety-green-bg font-label text-label-sm">
-              {detail.subscription?.status ?? 'active'}
-            </span>
-          </div>
-          <p className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-            {detail.clinic.city ?? 'India'} · {detail.deal?.name ?? 'No deal'} (
-            {formatInrPaise(detail.deal?.monthly_price_paise ?? 0)}/mo) · {detail.members.length}{' '}
-            staff · {detail.clinic.data_region}
-          </p>
-        </div>
-
-        <span className="px-gutter-md py-gutter-xs rounded-full bg-light-primary-container text-light-on-primary-container font-mono text-mono-sm">
-          SSE Live Sync (&lt;1s)
-        </span>
-      </header>
-
-      {error && (
-        <div
-          role="alert"
-          className="px-gutter-md py-gutter-sm rounded-lg bg-safety-red-bg text-on-safety-red-bg font-label text-label-sm"
-        >
-          {error}
-        </div>
-      )}
-
-      <div className="border-b border-light-outline-variant flex items-center gap-gutter-lg">
-        {(
-          [
-            { key: 'switchboard', label: 'Dock Switchboard' },
-            { key: 'billing', label: 'Deal & Billing' },
-            { key: 'team', label: 'Team & Usage' },
-            { key: 'safety', label: 'Requests & Safety' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={cn(
-              'pb-gutter-sm border-b-2 font-label text-label-lg transition-colors duration-state-change',
-              tab === t.key
-                ? 'border-clinical-teal text-clinical-teal'
-                : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface',
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
+    <SomaPage title={detail.clinic.name} action={back}>
+      <p className="bg-soma-band px-4 py-3 tabular-nums">
+        <strong className="font-semibold">{STATUS_WORDS[status]}.</strong>{' '}
+        {detail.clinic.city ?? 'India'}, {detail.deal?.name ?? 'no deal'} (
+        {formatInrPaise(detail.deal?.monthly_price_paise ?? 0)}/mo), {detail.members.length} staff
+      </p>
+      <Saved text={toast} onClose={() => setToast(null)} />
+      <Problem text={error} />
       {!canChange && (
-        <p className="font-body text-body-sm text-light-on-surface-variant">
+        <p className="text-soma-muted">
           You can look at this clinic. Only a Super Admin can change it.
         </p>
       )}
-      <fieldset disabled={!canChange} className="contents">
-        {tab === 'switchboard' && (
-          <SwitchboardTab
-            detail={detail}
-            busyDock={busyDock}
-            busyScribe={busyScribe}
-            toggleDock={toggleDock}
-            toggleScribeLive={toggleScribeLive}
-          />
-        )}
-        {tab === 'billing' && (
-          <BillingTab
-            detail={detail}
-            canChange={canChange}
-            subStatus={subStatus}
-            setSubStatus={setSubStatus}
-            saveSubscription={saveSubscription}
-            onDealSaved={async (message) => {
-              await refresh();
-              setToast(message);
-            }}
-          />
-        )}
-        {tab === 'team' && <TeamTab detail={detail} />}
-        {tab === 'safety' && <SafetyTab detail={detail} />}
-      </fieldset>
-    </div>
+      <Tabs
+        label="Clinic"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            id: 'switchboard',
+            label: 'Features',
+            content: readOnly(
+              <SwitchboardTab
+                detail={detail}
+                busyDock={busyDock}
+                busyScribe={busyScribe}
+                toggleDock={toggleDock}
+                toggleScribeLive={toggleScribeLive}
+              />,
+            ),
+          },
+          {
+            id: 'billing',
+            label: 'Deal and billing',
+            content: readOnly(
+              <BillingTab
+                detail={detail}
+                canChange={canChange}
+                subStatus={subStatus}
+                setSubStatus={setSubStatus}
+                saveSubscription={saveSubscription}
+                onDealSaved={async (message) => {
+                  await refresh();
+                  setToast(message);
+                }}
+              />,
+            ),
+          },
+          { id: 'team', label: 'Team', content: readOnly(<TeamTab detail={detail} />) },
+          { id: 'safety', label: 'Requests and safety', content: <SafetyTab detail={detail} /> },
+        ]}
+      />
+    </SomaPage>
   );
 }

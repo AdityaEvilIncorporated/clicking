@@ -254,6 +254,40 @@ const payment = () => ({
   note: null,
 });
 
+const spareClinic = async () => {
+  const id = randomUUID();
+  await s.control`INSERT INTO clinics (id, name, slug, data_region)
+    VALUES (${id}, 'Test Spare Clinic', ${`spare-${id.slice(0, 8)}`}, 'ap-mumbai-1')`;
+  return id;
+};
+
+/** A pending invitation to clinic A, made through the API. */
+async function clinicInvite(): Promise<string> {
+  const email = `t074-invite-${randomUUID()}@example.test`;
+  await boss.browser.call('POST', `/api/admin/clinics/${w.a.clinicId}/staff`, {
+    email,
+    full_name: 'Test Invitee',
+    role: 'nurse',
+  });
+  const [row] = await s.control<{ id: string }[]>`
+    SELECT id FROM clinic_invites WHERE email = ${email}`;
+  return row!.id;
+}
+
+/** A new active nurse of clinic A; returns the membership id. */
+async function nurse(): Promise<string> {
+  const person = await signedIn(null);
+  await boss.browser.call('POST', `/api/admin/clinics/${w.a.clinicId}/staff`, {
+    email: person.browser.email,
+    full_name: 'Test Nurse',
+    role: 'nurse',
+  });
+  const [row] = await s.control<{ id: string }[]>`
+    SELECT m.id FROM clinic_memberships m JOIN users u ON u.id = m.user_id
+     WHERE u.email = ${person.browser.email} AND m.clinic_id = ${w.a.clinicId}`;
+  return row!.id;
+}
+
 const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/whoami': { levels: SUPER },
   'GET /api/admin/access': { levels: ALL },
@@ -278,6 +312,50 @@ const ROUTES: Record<string, RouteCase> = {
         owner_email: `t070-owner-${randomUUID()}@example.test`,
         starting_docks: ['billing'],
       },
+    }),
+  },
+  'PATCH /api/admin/clinics/:id': {
+    levels: SUPER,
+    // A clinic of its own: other tests read clinic A by name.
+    change: async () => ({
+      path: `/api/admin/clinics/${await spareClinic()}`,
+      body: {
+        name: `Test Renamed ${randomUUID().slice(0, 8)}`,
+        city: 'Pune',
+        address: '1 Test Road',
+        slug: `test-${randomUUID().slice(0, 8)}`,
+      },
+    }),
+  },
+  'POST /api/admin/clinics/:id/staff': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/clinics/${w.a.clinicId}/staff`,
+      body: {
+        email: `t074-staff-${randomUUID()}@example.test`,
+        full_name: 'Test Nurse',
+        role: 'nurse',
+      },
+    }),
+  },
+  'DELETE /api/admin/clinics/:id/invites/:inviteId': {
+    levels: SUPER,
+    change: async () => {
+      const invite = await clinicInvite();
+      return { path: `/api/admin/clinics/${w.a.clinicId}/invites/${invite}` };
+    },
+  },
+  'PATCH /api/admin/clinics/:id/staff/:memberId': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/clinics/${w.a.clinicId}/staff/${await nurse()}`,
+      body: { role: 'receptionist' },
+    }),
+  },
+  'DELETE /api/admin/clinics/:id/staff/:memberId': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/clinics/${w.a.clinicId}/staff/${await nurse()}`,
     }),
   },
   'PUT /api/admin/clinics/:id/subscription': {
@@ -875,5 +953,62 @@ describe('history and safety', () => {
     } finally {
       await s.patient`ALTER TABLE consents ENABLE TRIGGER consents_append_only`;
     }
+  });
+});
+
+// ───────────── Setting up a clinic (T-074) ─────────────
+
+describe('clinic setup from the admin', () => {
+  const makeClinic = async (ownerEmail: string) => {
+    const res = await boss.browser.call('POST', '/api/admin/clinics', {
+      name: 'Test Setup Clinic',
+      owner_email: ownerEmail,
+      owner_name: 'Test Owner',
+    });
+    expect(res.status).toBe(201);
+    return res.body.clinic.id as string;
+  };
+  const invitesOf = async (id: string) =>
+    (await boss.browser.call('GET', `/api/admin/clinics/${id}`)).body.invites as {
+      status: string;
+      role: string;
+    }[];
+
+  it('invites an owner with no account, who joins when they sign in', async () => {
+    const owner = new Browser(`t074-owner-${randomUUID()}@example.test`);
+    const id = await makeClinic(owner.email);
+    expect(await invitesOf(id)).toMatchObject([{ status: 'pending', role: 'owner' }]);
+
+    expect((await owner.signIn()).status).toBe(200);
+    expect((await owner.call('GET', '/api/me')).status).toBe(200);
+    expect(await invitesOf(id)).toMatchObject([{ status: 'accepted' }]);
+
+    // The only owner cannot be removed or lowered.
+    const [member] = await s.control<{ id: string }[]>`
+      SELECT id FROM clinic_memberships WHERE clinic_id = ${id}`;
+    const path = `/api/admin/clinics/${id}/staff/${member!.id}`;
+    const removed = await boss.browser.call('DELETE', path);
+    expect([removed.status, removed.body.code]).toEqual([409, 'LAST_OWNER']);
+    expect((await boss.browser.call('PATCH', path, { role: 'nurse' })).status).toBe(409);
+  });
+
+  it('keeps the address for the clinic and lets only the logo upload set the logo', async () => {
+    const owner = new Browser(`t074-owner-${randomUUID()}@example.test`);
+    const id = await makeClinic(owner.email);
+    expect((await owner.signIn()).status).toBe(200);
+    await owner.call('GET', '/api/me');
+
+    const clinic = { name: 'Test Setup Clinic', city: null, state: null, address: '2 Test Lane' };
+    const letterhead = { mode: 'blank', opening_hours: 'Mon to Sat, 9 to 1' };
+    const saved = await owner.call('PUT', '/api/settings', { clinic, letterhead });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings.letterhead.opening_hours).toBe('Mon to Sat, 9 to 1');
+    const read = await boss.browser.call('GET', `/api/admin/clinics/${id}`);
+    expect(read.body.clinic.address).toBe('2 Test Lane');
+
+    const outside = { ...letterhead, logo_url: 'https://example.test/logo.png' };
+    expect((await owner.call('PUT', '/api/settings', { letterhead: outside })).status).toBe(400);
+    const other = encodeURIComponent(`clinics/${w.a.clinicId}/logos/x.png`);
+    expect((await owner.call('GET', `/api/settings/logo?key=${other}`)).status).toBe(403);
   });
 });

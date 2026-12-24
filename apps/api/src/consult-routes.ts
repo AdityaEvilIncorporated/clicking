@@ -587,6 +587,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             name: clinics.name,
             city: clinics.city,
             state: clinics.state,
+            address: clinics.address,
           })
           .from(clinics)
           .where(eq(clinics.id, ctx.clinicId))
@@ -738,6 +739,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             name: controlInfo.clinicRow?.name ?? 'Clinic OS',
             city: controlInfo.clinicRow?.city ?? null,
             state: controlInfo.clinicRow?.state ?? null,
+            address: controlInfo.clinicRow?.address ?? null,
             letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
             doctor_name: viewer.name ?? 'Doctor',
             doctor_profile: (viewerProfileParsed.success

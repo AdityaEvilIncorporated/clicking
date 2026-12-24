@@ -19,6 +19,14 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'payment.reversed': { label: 'Reversed a payment', groups: ['prices', 'clinics'] },
   'plan.dock_updated': { label: 'Changed a feature in a plan', groups: ['features'] },
   'clinic.created': { label: 'Added a clinic', groups: ['clinics'] },
+  'clinic.updated': { label: 'Changed a clinic’s details', groups: ['clinics'] },
+  'clinic.staff_invited': { label: 'Invited clinic staff', groups: ['people', 'clinics'] },
+  'clinic.staff_invite_revoked': {
+    label: 'Cancelled a clinic invitation',
+    groups: ['people', 'clinics'],
+  },
+  'clinic.staff_role_changed': { label: 'Changed a staff role', groups: ['people', 'clinics'] },
+  'clinic.staff_removed': { label: 'Removed clinic staff', groups: ['people', 'clinics'] },
   'clinic.subscription_updated': {
     label: 'Changed a clinic’s status',
     groups: ['prices', 'clinics'],

@@ -1,4 +1,5 @@
-import { cn } from '@clinic-os/ui';
+import { Table, WordAction } from '@clinic-os/ui';
+import { Facts, Heading } from '../../components/bits';
 import type { AdminIntegrationsResponse } from '../../lib/admin-api';
 import type { AiOpsState } from './use-ai-ops';
 
@@ -9,171 +10,104 @@ export interface AiOpsTabProps {
 
 export function AiOpsTab({ data, aiOpsState }: AiOpsTabProps) {
   const { aiOps, aiOpsLoading, aiOpsError, loadAiOps } = aiOpsState;
+  const passed =
+    data.real_mode_eligible.checks.scribe_eval_passed || (aiOps?.summary.passing_runs ?? 0) > 0;
+  const best = aiOps?.summary.best_f1;
 
   return (
-    <section className="flex flex-col gap-gutter-lg">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-gutter-md tabular-nums">
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Active AI Provider
-          </span>
-          <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
-            {data.resolved.ai?.provider_id ?? 'mock'}
-          </p>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Source: {data.resolved.ai?.source ?? 'default'} · Mode: {data.data_mode}
-          </p>
-        </div>
-
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            T-021 Scribe Live Gate
-          </span>
-          <p
-            className={cn(
-              'font-title text-title-md mt-gutter-xs',
-              data.real_mode_eligible.checks.scribe_eval_passed ||
-                (aiOps?.summary.passing_runs ?? 0) > 0
-                ? 'text-safety-green'
-                : 'text-safety-amber',
-            )}
-          >
-            {data.real_mode_eligible.checks.scribe_eval_passed ||
-            (aiOps?.summary.passing_runs ?? 0) > 0
-              ? 'Passed (0% Hallucinations)'
-              : 'Awaiting owner_clips eval'}
-          </p>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            Requires 0% hallucinated doses &amp; ≥ 92% drug F1
-          </p>
-        </div>
-
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            Eval Runs Summary
-          </span>
-          <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
-            {aiOps
-              ? `${aiOps.summary.passing_runs} / ${aiOps.summary.total_runs} passing`
+    <section className="flex flex-col gap-6">
+      <Facts
+        label="Voice summary"
+        items={[
+          [
+            'AI provider',
+            `${data.resolved.ai?.provider_id ?? 'mock'} (${data.resolved.ai?.source ?? 'default'})`,
+          ],
+          [
+            'Accuracy gate (no made-up doses, medicine names at least 92%)',
+            passed ? 'Passed' : 'Waiting for a test on the owner’s recordings',
+          ],
+          [
+            'Test runs passing',
+            aiOps
+              ? `${aiOps.summary.passing_runs} of ${aiOps.summary.total_runs}`
               : aiOpsLoading
-                ? 'Loading…'
-                : '—'}
-          </p>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            {aiOps?.summary.best_f1 !== null && aiOps?.summary.best_f1 !== undefined
-              ? `Best F1 ${(aiOps.summary.best_f1 * 100).toFixed(1)}% · ${aiOps.summary.total_hallucinated_rows} halluc.`
-              : 'No eval runs recorded yet'}
-          </p>
-        </div>
+                ? 'Loading'
+                : 'Not known',
+          ],
+          ...(aiOps
+            ? ([
+                [
+                  'Best medicine score',
+                  best === null || best === undefined ? 'No runs yet' : `${(best * 100).toFixed(1)}%`,
+                ],
+                ['Made-up doses in all runs', aiOps.summary.total_hallucinated_rows],
+                ['Clinics with voice on', aiOps.summary.scribe_live_clinics],
+              ] as const)
+            : []),
+        ]}
+      />
 
-        <div className="bg-light-surface border border-light-outline-variant rounded-xl p-gutter-lg shadow-card">
-          <span className="font-label text-label-sm text-light-on-surface-variant">
-            COGS Guardrail
-          </span>
-          <p className="font-title text-title-md text-light-on-surface mt-gutter-xs">
-            ≤ ₹1,000 / clinic / mo
-          </p>
-          <p className="font-body text-body-sm text-light-on-surface-variant">
-            {aiOps
-              ? `${aiOps.summary.scribe_live_clinics} clinics live · Mumbai residency`
-              : 'Zero credit card stack · Mumbai residency'}
-          </p>
-        </div>
-      </div>
-
-      <div
-        data-testid="ai-ops-runs"
-        className="bg-light-surface border border-light-outline-variant rounded-xl overflow-hidden shadow-card"
-      >
-        <div className="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex items-center justify-between gap-gutter-sm">
-          <div>
-            <h2 className="font-title text-title-md text-light-on-surface">
-              Scribe Eval Gate Runs
-            </h2>
-            <p className="font-body text-body-sm text-light-on-surface-variant">
-              Metrics only — zero transcripts, audio, PII, or secrets are stored or returned.
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={aiOpsLoading}
-            onClick={() => void loadAiOps()}
-            className="min-h-[36px] px-gutter-md rounded-lg border border-light-outline-variant font-label text-label-sm text-light-on-surface hover:bg-light-surface-container-low disabled:opacity-50"
-          >
-            {aiOpsLoading ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-
+      <div data-testid="ai-ops-runs" className="flex flex-col gap-2">
+        <Heading
+          action={
+            <WordAction busy={aiOpsLoading} busyLabel="Refreshing" onClick={() => void loadAiOps()}>
+              Refresh
+            </WordAction>
+          }
+        >
+          Voice test runs
+        </Heading>
+        <p className="text-soma-muted">
+          Scores only. No transcripts, audio or personal details are stored or shown.
+        </p>
         {aiOpsError && !aiOps ? (
-          <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
-            Eval run history unavailable ({aiOpsError}).
-          </p>
+          <p className="text-soma-red">Test run history did not load ({aiOpsError}).</p>
         ) : !aiOps || aiOps.runs.length === 0 ? (
-          <p className="p-gutter-lg font-body text-body-sm text-light-on-surface-variant">
-            No scribe eval runs recorded yet. Runs are imported strictly from{' '}
-            <code className="font-mono text-mono-sm">pnpm evals --json</code> via{' '}
-            <code className="font-mono text-mono-sm">pnpm record-eval</code>.
+          <p className="text-soma-muted">
+            No test runs recorded yet. They come from <code>pnpm evals --json</code> through{' '}
+            <code>pnpm record-eval</code>.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-light-outline-variant bg-light-surface-container-low font-label text-label-sm text-light-on-surface-variant">
-                  <th className="py-gutter-sm px-gutter-lg">Clinic &amp; Dataset</th>
-                  <th className="py-gutter-sm px-gutter-md">Provider / Mode</th>
-                  <th className="py-gutter-sm px-gutter-md text-right">Cases</th>
-                  <th className="py-gutter-sm px-gutter-md text-right">Drug F1</th>
-                  <th className="py-gutter-sm px-gutter-md text-right">Halluc.</th>
-                  <th className="py-gutter-sm px-gutter-md">Gate</th>
-                  <th className="py-gutter-sm px-gutter-lg text-right">Recorded</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-light-outline-variant font-body text-body-sm tabular-nums">
-                {aiOps.runs.map((run) => (
-                  <tr key={run.id}>
-                    <td className="py-gutter-sm px-gutter-lg">
-                      <p className="font-label text-label-sm text-light-on-surface">
-                        {run.clinic_name}
-                      </p>
-                      <p className="font-mono text-mono-sm text-light-on-surface-variant">
-                        {run.dataset} · {run.pipeline_version}
-                      </p>
-                    </td>
-                    <td className="py-gutter-sm px-gutter-md font-mono text-mono-sm text-light-on-surface-variant">
-                      {run.provider} · {run.ai_mode}
-                    </td>
-                    <td className="py-gutter-sm px-gutter-md text-right">{run.cases}</td>
-                    <td className="py-gutter-sm px-gutter-md text-right font-mono text-mono-sm">
-                      {(run.f1 * 100).toFixed(1)}%
-                    </td>
-                    <td
-                      className={cn(
-                        'py-gutter-sm px-gutter-md text-right font-mono text-mono-sm',
-                        run.hallucinated_rows === 0 ? 'text-safety-green' : 'text-safety-red',
-                      )}
-                    >
-                      {run.hallucinated_rows}
-                    </td>
-                    <td className="py-gutter-sm px-gutter-md">
-                      <span
-                        className={cn(
-                          'px-gutter-sm py-0.5 rounded-full font-label text-label-sm',
-                          run.passes_gate
-                            ? 'bg-safety-green-bg text-on-safety-green-bg'
-                            : 'bg-safety-amber-bg text-on-safety-amber-bg',
-                        )}
-                      >
-                        {run.passes_gate ? 'Pass' : 'Blocked'}
-                      </span>
-                    </td>
-                    <td className="py-gutter-sm px-gutter-lg text-right text-light-on-surface-variant">
-                      {new Date(run.recorded_at).toLocaleDateString()}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Table
+            caption="Voice test runs"
+            minWidth={680}
+            rows={aiOps.runs}
+            rowKey={(run) => run.id}
+            columns={[
+              {
+                id: 'clinic',
+                header: 'Clinic and test',
+                cell: (run) => (
+                  <>
+                    <strong className="font-semibold">{run.clinic_name}</strong>
+                    <span className="block text-soma-sm text-soma-muted">
+                      {run.dataset}, {run.pipeline_version}
+                    </span>
+                  </>
+                ),
+              },
+              { id: 'provider', header: 'Provider', cell: (run) => `${run.provider} (${run.ai_mode})` },
+              { id: 'cases', header: 'Cases', numeric: true, cell: (run) => run.cases },
+              { id: 'f1', header: 'Medicine score', numeric: true, cell: (run) => `${(run.f1 * 100).toFixed(1)}%` },
+              {
+                id: 'made',
+                header: 'Made-up doses',
+                numeric: true,
+                cell: (run) => (
+                  <span className={run.hallucinated_rows ? 'text-soma-red' : ''}>
+                    {run.hallucinated_rows}
+                  </span>
+                ),
+              },
+              { id: 'gate', header: 'Gate', cell: (run) => (run.passes_gate ? 'Pass' : 'Blocked') },
+              {
+                id: 'when',
+                header: 'Recorded',
+                cell: (run) => new Date(run.recorded_at).toLocaleDateString('en-IN'),
+              },
+            ]}
+          />
         )}
       </div>
     </section>
