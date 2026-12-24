@@ -456,39 +456,42 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
 
     // 2. Settings: Letterhead Calibrator + Save + Signature Upload + Staff Invite + Audit Log
     await page.goto('/settings');
-    await expect(page.getByRole('heading', { name: 'Letterhead Calibrator' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Letterhead' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'A5' }).click();
-    await expect(page.getByRole('button', { name: 'A5' })).toHaveAttribute('aria-pressed', 'true');
-    const topSlider = page.getByLabel('Top Header Margin (mm)');
+    await page.getByRole('radio', { name: 'A5' }).click();
+    await expect(page.getByRole('radio', { name: 'A5' })).toBeChecked();
+    const topSlider = page.getByLabel('Top space (mm)');
     await topSlider.fill('50');
     await expect(page.locator('#val-top')).toHaveText('50 mm');
 
     await page.screenshot({ path: testInfo.outputPath('a11-settings-letterhead.png') });
 
-    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Settings saved')).toBeVisible();
     expect(savedLetterhead).toMatchObject({ paper_size: 'A5', top_margin_mm: 50 });
 
     // Doctor Profile & Signature upload
-    await page.getByRole('button', { name: 'Doctor Profile & Signature' }).click();
+    await page.getByRole('button', { name: 'Doctor and signature' }).click();
     await page.getByLabel('Upload doctor signature').setInputFiles({
       name: 'signature.png',
       mimeType: 'image/png',
       buffer: TINY_PNG,
     });
-    await expect(page.getByText('Signature uploaded to storage')).toBeVisible();
+    await expect(page.getByText('Signature uploaded')).toBeVisible();
     await expect(page.getByAltText('Uploaded doctor signature')).toBeVisible();
 
     // Team & Roles invite
-    await page.getByRole('button', { name: 'Team & Roles' }).click();
+    await page.getByRole('button', { name: 'Team' }).click();
+    await page.getByRole('button', { name: 'Invite someone' }).click();
     await page.getByPlaceholder('Priya Nair').fill('Test Nurse');
     await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
-    await page.getByRole('button', { name: 'Send Invite' }).click();
-    await expect(page.getByText('Pending invite')).toBeVisible();
+    await page.getByRole('button', { name: 'Send invite' }).click();
+    await expect(page.getByRole('cell', { name: 'Invited', exact: true })).toBeVisible();
 
     // The only owner has no staff actions on their own row (T-082)
-    await expect(page.getByRole('button', { name: /Dr\. Test Owner/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: /(Remove|Change role for) Dr\. Test Owner/ }),
+    ).toHaveCount(0);
 
     // Change a role: a doctor needs registration details
     await page.getByRole('button', { name: 'Change role for Test Staff Two' }).click();
@@ -521,7 +524,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await expect(page.getByRole('cell', { name: 'Inactive' })).toBeVisible();
 
     // Audit Log viewer
-    await page.getByRole('button', { name: 'Audit Log' }).click();
+    await page.getByRole('button', { name: 'Activity log' }).click();
     await expect(page.getByText('clinic.settings_updated')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('a11-settings-audit.png') });
 

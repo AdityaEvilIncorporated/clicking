@@ -261,28 +261,25 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
       .getByRole('navigation', { name: 'Main' })
       .getByRole('link', { name: 'Features and plan' })
       .click();
-    await expect(page.getByText('Growth Clinic · ₹2,499 / mo')).toBeVisible();
-    await expect(page.getByText('240 / 600')).toBeVisible();
-    await expect(page.getByText('820 / 1,000')).toBeVisible();
-    await expect(page.getByText('7d Trial')).toBeVisible();
+    await expect(page.getByText('Growth Clinic, ₹2,499 a month')).toBeVisible();
+    await expect(page.getByText('240 of 600 used')).toBeVisible();
+    await expect(page.getByText('820 of 1,000 used')).toBeVisible();
+    await expect(page.getByText('Trial, 7 days left')).toBeVisible();
 
     await page.screenshot({ path: testInfo.outputPath('a10-docks-plan.png') });
 
     // Open slide-over drawer from locked card & submit request
-    await page.getByRole('button', { name: 'Request Feature' }).click();
+    await page.getByRole('button', { name: 'Ask for Waiting Room TV Board' }).click();
     await expect(
-      page.getByRole('heading', { name: 'Request Waiting Room TV Board' }),
+      page.getByRole('heading', { name: 'Ask for Waiting Room TV Board' }),
     ).toBeVisible();
     await page
       .getByPlaceholder('Tell us how your clinic plans to use this...')
       .fill('Need lobby token board for 2 doctors');
-    await page.getByRole('button', { name: 'Send Request' }).click();
+    await page.getByRole('button', { name: 'Send request' }).click();
     await expect(page.getByText('Feature request sent')).toBeVisible();
-    await expect(page.getByRole('tab', { name: 'My Requests (2)' })).toBeVisible();
-
-    // Switch to My Requests tab and verify newly submitted request appears
-    await page.getByRole('tab', { name: 'My Requests (2)' }).click();
-    await expect(page.getByText('Waiting Room TV Board')).toBeVisible();
+    const requests = page.getByRole('table', { name: 'Your requests' });
+    await expect(requests.getByText('Waiting Room TV Board')).toBeVisible();
     await expect(page.getByText(/Need lobby token board for 2 doctors/)).toBeVisible();
 
     expect(externalCdnRequests).toEqual([]);

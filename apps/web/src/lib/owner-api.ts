@@ -122,11 +122,11 @@ export function formatInrFromPaise(paise: number): string {
   return `₹${new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(rupees)}`;
 }
 
-const PERIOD_WORDS = { monthly: 'mo', quarterly: 'quarter', yearly: 'year' } as const;
+const PERIOD_WORDS = { monthly: 'a month', quarterly: 'a quarter', yearly: 'a year' } as const;
 
-/** For example "₹2,499 / mo, GST extra". */
+/** For example "₹2,499 a month, GST extra". */
 export function formatPlanPrice(plan: OwnerPlanDto): string {
-  return `${formatInrFromPaise(plan.period_price_paise)} / ${PERIOD_WORDS[plan.billing_period]}, GST ${plan.gst}`;
+  return `${formatInrFromPaise(plan.period_price_paise)} ${PERIOD_WORDS[plan.billing_period]}, GST ${plan.gst}`;
 }
 
 export function formatIstDate(iso: string | null | undefined): string {
