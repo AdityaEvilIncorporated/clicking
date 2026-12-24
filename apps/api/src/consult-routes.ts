@@ -54,7 +54,7 @@ import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
 import { getScribeMode } from '@clinic-os/scribe/db';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
@@ -574,6 +574,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         let encounterId = rawEncounterId;
         if (!encounterId) {
+          const mine = or(isNull(encounters.doctor_id), eq(encounters.doctor_id, ctx.userId));
           const [first] = await tx
             .select({ id: encounters.id })
             .from(encounters)
@@ -581,9 +582,12 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               and(
                 eq(encounters.clinic_id, ctx.clinicId),
                 inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+                // With several doctors, never the patient in another doctor's cabin.
+                ctx.role === 'doctor' ? mine : undefined,
               ),
             )
             .orderBy(
+              sql`CASE WHEN ${mine} THEN 0 ELSE 1 END`,
               sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
               asc(encounters.queue_position),
               asc(encounters.token_number),
