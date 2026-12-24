@@ -320,7 +320,7 @@ export default function FollowupRemindersPage({
                       >
                         {item.consent_granted ? copy.sendWhatsApp : copy.generateWaMe}
                       </WordAction>
-                      {item.delivery && item.consent_granted && (
+                      {(item.delivery ?? errorMsg) && item.consent_granted && (
                         <WordAction
                           disabled={isBusy}
                           onClick={() => void handleDispatch(item, 'wa_me')}
