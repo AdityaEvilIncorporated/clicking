@@ -3,8 +3,6 @@
 Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and model for each task: `PLAN.md`.
 
 ## In progress
-- T-072 with T-114: Feature settings that are saved; registration details for each owner
-- T-073: Admin templates and payments
 - T-063: Mumbai server. Scripts and preview deploy merged (PR 91). Waiting for the owner's steps in the report, then the run on the real server
 
 ## Ready (everything they need is merged, no shared files), in this order
@@ -12,7 +10,9 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-120: Cash and UPI together at check-in, allergies kept whole (after T-072, same files)
 
 ## Review
-- (none)
+- T-100: New look, front desk (PR 101). One speed test is too slow on GitHub's machine
+- T-073: Admin templates and payments (PR 106). A renewal must not count old payments again
+- T-072 with T-114: Feature settings; registration details for each owner (PR 107)
 
 ## Blocked (not opened until what they need is merged)
 - T-117: T-072 and T-120 (same files). Before the first clinic
@@ -42,7 +42,6 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 - T-101: New look, consultation (PR 98)
 - T-102: New look, patients and lab (PR 99)
 - T-119: The reason for a duplicate medicine is required and saved (PR 103)
-- T-100: New look, front desk (PR 101)
 - T-103: New look, billing (PR 102)
 - T-094: Each clinic's own price and features (PR 96)
 - T-071: Content store (PR 97)
