@@ -169,6 +169,11 @@ const actions = async (c: ClinicWorld) =>
     await s.control<{ action: string }[]>`SELECT action FROM platform_audit_events
       WHERE target = ${`clinic:${c.clinicId}`} AND action LIKE 'autopay.%' ORDER BY created_at, id`
   ).map((r) => r.action);
+const mandateOf = (ref: string) => {
+  const mandate = company.mandates.get(ref);
+  if (!mandate) throw new Error('the company does not know this approval');
+  return mandate;
+};
 /** A message as the company sends it. */
 const message = (ref: string, change: { secret?: string; extra?: object } = {}) => {
   const raw = JSON.stringify({ ref, ...change.extra });
@@ -220,11 +225,27 @@ describe('approval', () => {
     expect((await owner(c, 'GET')).body.waiting.status).toBe('approving');
 
     // The clinic said no in the UPI app: the same terms can be approved with a new approval.
-    company.mandates.get(ref)!.state = 'ended';
+    mandateOf(ref).state = 'ended';
     expect((await approve(c)).body.checkout).toContain('practice-soma-');
     expect(await refOf(c)).not.toBe(ref);
-    company.mandates.get(await refOf(c))!.state = 'active';
+    mandateOf(await refOf(c)).state = 'active';
     expect((await owner(c, 'GET')).body.current.status).toBe('active');
+  });
+
+  it('opens the company’s page without Soma’s cookies, and comes back to our own address', async () => {
+    who = { id: w.superAdminId };
+    const page = await app.request('/api/owner/autopay/checkout');
+    const policy = page.headers.get('content-security-policy') ?? '';
+    expect(policy).toMatch(/^sandbox /);
+    expect(policy).not.toContain('allow-same-origin');
+    expect(policy).toContain("default-src 'none'");
+    const back = await app.request('/api/public/autopay/return?to=https://other.example', {
+      method: 'POST',
+    });
+    expect([back.status, back.headers.get('location')]).toEqual([
+      303,
+      'https://web.example.test/docks',
+    ]);
   });
 
   it('keeps the old terms in use until the new ones are approved', async () => {
@@ -426,7 +447,7 @@ describe('stopping', () => {
 
   it('shows a pause and a stop made in the UPI app', async () => {
     const c = await active();
-    const mandate = company.mandates.get(await refOf(c))!;
+    const mandate = mandateOf(await refOf(c));
     mandate.state = 'paused';
     await message(await refOf(c));
     expect((await adminView(c)).current).toMatchObject({ status: 'paused', paused_by: 'clinic' });
@@ -465,7 +486,7 @@ describe('the daily check', () => {
   it('writes money a lost message never told us about, and lists what still differs', async () => {
     const c = await active();
     await run();
-    const mandate = company.mandates.get(await refOf(c))!;
+    const mandate = mandateOf(await refOf(c));
     mandate.charges.set('not-ours', {
       status: 'paid',
       amountPaise: 12300,

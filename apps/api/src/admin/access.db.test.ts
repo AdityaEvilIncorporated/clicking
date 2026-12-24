@@ -184,6 +184,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // The practice payment company would keep other files out of real mode.
+  await s.control`DELETE FROM provider_configs WHERE kind = 'payments'`;
   await s.end();
 });
 

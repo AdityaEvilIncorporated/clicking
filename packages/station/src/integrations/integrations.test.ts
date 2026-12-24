@@ -36,7 +36,14 @@ describe('integrations catalog & validation', () => {
   it('describes all 6 kinds with field schemas and residency tags', () => {
     const descriptors = listProviderDescriptors();
     const kinds = new Set(descriptors.map((d) => d.kind));
-    expect([...kinds].sort()).toEqual(['ai', 'email', 'payments', 'realtime', 'storage', 'whatsapp']);
+    expect([...kinds].sort()).toEqual([
+      'ai',
+      'email',
+      'payments',
+      'realtime',
+      'storage',
+      'whatsapp',
+    ]);
     expect(findProviderDefinition('ai', 'vertex')?.allowedInRealMode).toBe(true);
     expect(findProviderDefinition('ai', 'gemini_dev')?.allowedInRealMode).toBe(false);
     expect(findProviderDefinition('email', 'dev_display')?.allowedInRealMode).toBe(false);
