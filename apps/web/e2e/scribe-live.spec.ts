@@ -278,6 +278,10 @@ test('record, draft, a dose nobody said, approve, print', async ({ page }) => {
   await expect(approve(page)).toBeDisabled();
   await expect(page.getByText('1 missing dose')).toBeVisible();
   await page.locator('[data-missing-field="dose"]').selectOption('1 tablet');
+  // One step from sound: nothing but Google's own words backs the row, so the doctor confirms it.
+  await expect(approve(page)).toBeDisabled();
+  await expect(page.getByText(/^Heard: “Dolo 650/)).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(approve(page)).toBeEnabled();
   await approve(page).click();
   await expect(page.getByText(/approved & saved/)).toBeVisible();
