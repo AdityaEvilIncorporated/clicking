@@ -62,6 +62,11 @@ export function DoctorSection({ settings }: { settings: Settings }) {
           />
         </label>
       </div>
+      {signature && !form.regNumber.trim() ? (
+        <p className="text-soma-amber">
+          Add your registration number, then Save, to keep this signature.
+        </p>
+      ) : null}
       <div>
         <SaveButton settings={settings} />
       </div>
