@@ -12,11 +12,11 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
 - T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
-- T-146: A clinic uploads its own medicines (Antigravity builds, Claude reviews and merges)
-- From 25 December Antigravity goes on and holds the lease: `msgs/to-agy/20261225-HQ-handover.md`
+- From 25 December Antigravity goes on and holds the lease: `msgs/done/20261225-HQ-handover.md`
 
 ## Review
-- (none)
+- T-146: A clinic uploads its own medicines (PR #196 open; Antigravity built, Claude reviews and merges)
+- PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
@@ -26,6 +26,9 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-148: post-sign-in cross-role redirect goes to the signed-in role's home instead of NotYourPage (PR 195)
+- T-147: fix QR check-in E2E mock race on other-clinic info route (PR 194)
+- T-125, spelling: deterministic post-extraction brand spelling fix against formulary and common brands (PR 193)
 - T-125, notes: the scribe writes only what the doctor said (PR 185, after v1.1.0)
 - T-147: the QR number stays on the phone, and the front desk takes the fee of anyone in the queue (PR 181)
 - T-125, scores: the scribe reads more, all 40 recordings scored, gate not passed (PR 179)
