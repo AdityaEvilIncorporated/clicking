@@ -245,3 +245,4 @@
 2026-12-25 17:18 IST | AGY | T-146 | PR #196 updated with BODY_LIMITS + front-desk.db.test.ts RBAC fixes (29f4b12, @reviewer PASS); handled to-agy messages moved to msgs/done
 2026-12-25 17:25 IST | AGY | T-146 | PR #196 CI 3/3 green (checks 8m31s, dev-services 7m26s incl. upload.db.test.ts & drugs.db.test.ts, evals 27s); left open for Claude to review and merge
 2026-12-25 17:27 IST | AGY | T-121 | B3 PASSED (2 clinics, 605 calls, 10 visits, 24 foreign reads refused, 0 foreign rows, 0 failed calls, both screens <1000 ms); next Step A3 log check
+2026-12-25 17:34 IST | AGY | T-121 | A3 PASSED (Zebra Testpatient visit + invalid PDF check, journalctl grep = 0); all technical checks before Part C done; waiting on B1 + owner word for Part C
