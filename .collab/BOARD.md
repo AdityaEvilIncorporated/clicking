@@ -8,7 +8,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - (none)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The production start: the owner, by `msgs/to-owner/20261225-ready-v1.1.0.md`
+- The production start: Parts A–D complete (`msgs/to-owner/20261225-go-live.md`); Step E (add Clinic #1) next with owner
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
 - T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
