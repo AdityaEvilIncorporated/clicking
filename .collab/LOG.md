@@ -232,3 +232,4 @@
 2026-12-25 15:18 IST | owner | release | the tag v1.1.0 is on GitHub, on 7052b08; the load test started about 15:20
 2026-12-25 15:40 IST | HQ | handover | Antigravity guides the owner through going live and clinics 1 to 5 (docs/ONBOARDING.md)
 2026-12-25 15:45 IST | HQ | lease | given to AGY by the owner's order; AGY starts today and takes the scribe's accuracy as well
+2026-12-25 15:50 IST | HQ | T-125 | notes keep only what the doctor said (PR 185); words first compared on 40 clean: better notes, more wrong medicine lines, not in the app

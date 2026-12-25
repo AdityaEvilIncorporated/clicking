@@ -577,3 +577,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-148 A word that also stands in a medicine's name must not count as a number (PR 179)
 → "sat" as a spelling of seven made "Sat Isabgol" count as a spoken 7, so an invented 7 would pass. Check each new number word against the names in the list.
+
+### L-149 Names of illnesses can't be compared by likeness (PR 185)
+→ "hyperthyroidism" passed as another spelling of "hypothyroidism". Compare by sound without the vowels, test each pair of opposites both ways, and leave out what is in doubt.
