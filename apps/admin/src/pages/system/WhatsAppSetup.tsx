@@ -127,7 +127,9 @@ function linesOf(data: AdminWhatsAppSetup): SetupLine<WhatsAppSetupStep>[] {
 
 /** What must be done, in order, before Soma sends WhatsApp messages by itself (T-133). */
 export function WhatsAppSetup() {
-  const { data, failed, reload } = useLoad(getWhatsAppSetup);
+  const { data: answer, failed, reload } = useLoad(getWhatsAppSetup);
+  // The rest of this page must keep working when the server is older than this screen.
+  const data = answer?.setup ? answer : null;
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState<'test' | 'other' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -158,7 +160,7 @@ export function WhatsAppSetup() {
       <Loaded
         label="Loading the WhatsApp set-up"
         data={data}
-        failed={failed}
+        failed={failed || (answer !== null && !data)}
         onRetry={() => void reload()}
       >
         {(loaded) => (

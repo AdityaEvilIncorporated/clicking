@@ -639,6 +639,7 @@ export const controlTables = {
   clinic_autopay_charges: clinicAutopayCharges,
   clinic_autopay_differences: clinicAutopayDifferences,
   autopay_live: autopayLive,
+  whatsapp_live: whatsappLive,
   clinic_whatsapp: clinicWhatsapp,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,

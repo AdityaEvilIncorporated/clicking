@@ -64,7 +64,9 @@ const NEW = {
   },
 };
 
-async function stand(page: Page, start: typeof READY) {
+type Setup = Omit<typeof READY, 'setup'> & { setup: Record<string, unknown> };
+
+async function stand(page: Page, start: Setup) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   let now = start;
   await page.route('**/api/**', async (route) => {
@@ -82,7 +84,7 @@ async function stand(page: Page, start: typeof READY) {
         ...now,
         test: { state: 'delivered', reason: null, at: '2026-12-25T00:00:00Z' },
         setup: { ...now.setup, arrived: 'seen' },
-      } as never;
+      };
       return json({ ok: true });
     }
     if (path === '/api/admin/whatsapp/live') {
@@ -205,7 +207,7 @@ for (const [name, setup, words, usable] of [
   ['allowed', { ...READY, real_messages: true }, 'Sending by hand always works.', true],
 ] as const) {
   test(`with real data the clinic’s switch says why: ${name}`, async ({ page }) => {
-    await stand(page, setup as typeof READY);
+    await stand(page, setup);
     await page.goto(`/clinics/${CLINIC}`);
     const section = page.getByRole('region', { name: 'Automatic WhatsApp messages' });
     await expect(section).toContainText(words);
