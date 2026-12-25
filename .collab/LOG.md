@@ -225,3 +225,4 @@
 2026-12-25 13:25 IST | HQ | T-145 | the owner's download of all data; patient 0034 and six dock migrations (PR 174)
 2026-12-25 13:43 IST | HQ | - | the test site runs f0b9140; live test passed, scribe and load not tried there
 2026-12-25 13:50 IST | HQ | release | v1.1.0: 2,539 unit, 1,338 database, 204 browser and 147 server checks pass on this code
+2026-12-25 13:56 IST | HQ | release | v1.1.0 merged into main (PR 177, db33267). The tag must be pushed from the Mac: the cloud may not push tags

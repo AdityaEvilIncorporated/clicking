@@ -568,3 +568,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-145 An admin page must resolve a provider the way the API does (PR 175)
 → The storage card left out the Postgres store and showed "memory", and Save would have moved new files there.
+
+### L-146 A cloud session can't push a tag (HTTP 403)
+→ Merge the release into `main` from the cloud, then push the tag from the Mac: `git fetch origin main && git tag -a vX.Y.Z -m "Release vX.Y.Z" origin/main && git push origin vX.Y.Z`. **Deploy production** needs the tag.
