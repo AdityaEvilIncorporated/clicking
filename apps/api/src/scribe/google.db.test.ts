@@ -13,9 +13,16 @@ import {
   type World,
 } from '@clinic-os/db/testing';
 import { CONSENT_NOTICE_VERSION, type Role } from '@clinic-os/schemas';
+import { COMMON_BRANDS } from '@clinic-os/scribe';
 import { getScribeMode, recordScribeEvalRun } from '@clinic-os/scribe/db';
 import { GOOGLE_REFUSALS, type GoogleRefusal } from '@clinic-os/scribe/google';
-import { MOCK_DRAFT, SCRIBE_SYSTEM_PROMPT, type FetchLike } from '@clinic-os/station/ai';
+import {
+  AUDIO_EXTRACT_PROMPT,
+  MOCK_DRAFT,
+  SCRIBE_SYSTEM_PROMPT,
+  spellingLine,
+  type FetchLike,
+} from '@clinic-os/station/ai';
 import { createMemoryStorage } from '@clinic-os/station/storage';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -304,8 +311,10 @@ describe('one recording on paid Google', () => {
     const [sound, words] = body.contents[0]?.parts ?? [];
     expect(body.contents[0]?.parts).toHaveLength(2);
     const [brand] = await s.patient`SELECT brand_name FROM drugs_master WHERE id = ${w.a.drugId}`;
-    expect((words as { text: string }).text).toMatch(
-      new RegExp(`\nDoctor's formulary: ${String(brand?.brand_name)}$`),
+    // Word for word: the fixed prompt, the doctor's saved names, the fixed spelling list. No more.
+    expect((words as { text: string }).text).toBe(
+      `${AUDIO_EXTRACT_PROMPT}\nDoctor's formulary: ${String(brand?.brand_name)}` +
+        spellingLine({ spellings: COMMON_BRANDS }),
     );
 
     const [patient] =

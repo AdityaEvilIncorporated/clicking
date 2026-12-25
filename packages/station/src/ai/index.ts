@@ -31,7 +31,13 @@ export {
   type Transcript,
 } from './types';
 export { DEFAULT_GEMINI_MODEL_ID } from './models';
-export { SCRIBE_SYSTEM_PROMPT, TRANSCRIBE_PROMPT, buildExtractUserPrompt } from './prompt';
+export {
+  AUDIO_EXTRACT_PROMPT,
+  SCRIBE_SYSTEM_PROMPT,
+  TRANSCRIBE_PROMPT,
+  buildExtractUserPrompt,
+  spellingLine,
+} from './prompt';
 export { parseDraftText } from './draft';
 export { SUPPORTED_AUDIO_MIME_TYPES, MAX_INLINE_AUDIO_BYTES } from './audio';
 export {

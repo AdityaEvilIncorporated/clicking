@@ -8,6 +8,8 @@ export interface Transcript {
 export interface ExtractOptions {
   /** The doctor's formulary brand names, so misheard brands can be resolved. */
   formulary?: readonly string[];
+  /** Common brand names as printed on the pack, for spelling only (audio step). */
+  spellings?: readonly string[];
 }
 
 export interface Transcriber {

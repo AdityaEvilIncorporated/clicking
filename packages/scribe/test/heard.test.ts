@@ -32,7 +32,31 @@ describe('was this name said? (T-122)', () => {
   });
 });
 
-const visit = (brand: string, line: string) =>
+describe('what stands in for a name that was not said (T-125)', () => {
+  const REAL = createListMatcher([
+    'Econorm',
+    'Sachol',
+    'Foracort 100',
+    'Foracort 400',
+    'Doro Plus',
+  ]);
+  const words = async (brand: string, said: string) => {
+    const name = await heardName(brand, tokenize(said), REAL);
+    return name.verdict === 'not_said' ? name.words : name.verdict;
+  };
+
+  it('is never a word that counts, measures or says when', async () => {
+    const said = 'ek sachet subah ek sham ko thode se paani mein mila kar dena hai';
+    expect(['ek', 'sachet', 'ek sachet', 'dena']).not.toContain(await words('Econorm', said));
+  });
+
+  it('keeps the strength that was said with it, but not a count', async () => {
+    expect(await words('Dolo 650', 'doro 650 bhi kha lena')).toBe('doro 650');
+    expect(await words('Dolo 650', 'doro 5 ml din mein teen baar')).toBe('doro');
+  });
+});
+
+const visit = (brand: string, line: string, dose = '1 tablet') =>
   postProcess({
     transcript: `PATIENT: Naak band hai.\nDOCTOR: ${line}`,
     matcher: MASTER,
@@ -49,7 +73,7 @@ const visit = (brand: string, line: string) =>
         {
           brand,
           generic_salt: null,
-          dose: '1 tablet',
+          dose,
           frequency: 'OD',
           duration: { value: 7, unit: 'days' },
           route: null,
@@ -70,6 +94,13 @@ describe('a real medicine that nobody named', () => {
     expect(out.review[0]).toMatchObject({ match: null, needs_doctor_input: ['drug'] });
     expect(out.review[0]?.status).not.toBe('GREEN');
     expect(out.review[0]?.candidates[0]?.brand).toBe('Montair LC');
+    expect(out.approvable_as_is).toBe(false);
+  });
+
+  it('the word "null" is not a dose', async () => {
+    const out = await visit('Montair LC', 'Montair LC ek goli raat ko, saat din.', 'null');
+    expect(out.rx.medications[0]?.dose).toBeNull();
+    expect(out.review[0]?.needs_doctor_input).toContain('dose');
     expect(out.approvable_as_is).toBe(false);
   });
 

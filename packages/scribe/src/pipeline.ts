@@ -23,9 +23,10 @@ import {
   type ReviewStatus,
   type ScribeDraft,
 } from './schema';
+import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
-import { baseKey } from './tokens';
+import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
 
 /** How many master candidates to fetch (the single-strength check needs more than the top 3). */
@@ -68,6 +69,9 @@ export interface PostProcessInput {
   providerId: string;
 }
 
+/** A doctor with this many saved medicines gets their own names only, as measured in T-125. */
+const OWN_LIST_IS_ENOUGH = 40;
+
 /** What the model answered, before any of it is checked. Hand it to `postProcess`. */
 export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | 'providerId'>;
 
@@ -82,7 +86,10 @@ export async function readEncounter(
   const options = input.formulary ? { formulary: input.formulary } : {};
   if (input.oneStep && input.source.kind === 'audio' && input.provider.extractFromAudio) {
     const { bytes, mimeType } = input.source;
-    const draft = await input.provider.extractFromAudio(bytes, mimeType, options);
+    const draft = await input.provider.extractFromAudio(bytes, mimeType, {
+      ...options,
+      ...((input.formulary?.length ?? 0) < OWN_LIST_IS_ENOUGH ? { spellings: COMMON_BRANDS } : {}),
+    });
     return { draft, transcript: null, providerId: input.provider.id };
   }
   const transcript =
@@ -128,11 +135,25 @@ function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]
     distinct.size === 1 && same.length > 0 && brandNumbers(same[0]?.drug.brand ?? '').includes(n);
 }
 
+/** A model once wrote the word "null" as a dose. That is an empty field, and must block Approve. */
+function realText<T extends string>(value: T | null): T | null {
+  return value !== null && /^\s*(null|none|nil|undefined|unknown|n\/?a|-*)\s*$/i.test(value)
+    ? null
+    : value;
+}
+
 async function processRow(
-  raw: RxDraftDrug,
+  given: RxDraftDrug,
   transcript: readonly TranscriptLine[] | null,
   matcher: DrugMatcher,
 ): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
+  const raw: RxDraftDrug = {
+    ...given,
+    dose: realText(given.dose),
+    frequency: realText(given.frequency),
+    route: realText(given.route),
+    instructions: realText(given.instructions),
+  };
   // generic_salt never comes from the model (D-007): keep its text only as a name to match on.
   const name = raw.brand ?? raw.generic_salt ?? '';
   const med: RxDraftDrug = { ...raw, brand: name, generic_salt: null };
@@ -175,6 +196,36 @@ async function processRow(
   };
 }
 
+/** "leta hoon", "roz leti ho", "chal rahi hai": what the patient takes already. */
+const ALREADY_TAKEN =
+  /\b((leta|leti|lete|khata|khati|khate) (hoon|hu|hun|ho|hain|hai)|(le|kha) (raha|rahi|rahe) (hoon|hu|hun|ho|hain|hai)|(chal|chalu) (hi |to )?(raha|rahi|rahe) (hai|hain|thi|tha))\b/;
+/** "teen baar lena pada": had to take it, in the past. */
+const HAD_TO = /\b(lena|leni|khana|khani) (pada|padi|padta|padti|pad)\b/g;
+/** Any word that could be the doctor's order, "keep taking it" included. */
+const ORDERED =
+  /\b(lena|leni|lene|lijiye|lijiyega|lo|dena|deni|dijiye|do|de|karna|karo|rakhna|rakho|rakhiye|rehna|raho|rahiye|continue|chalu|jaari|jari|chalne|likh|likha|likhta|lagana|lagao|khana|khani|piyo|peena|shuru|start|badha|badhao)\b/;
+
+/**
+ * One step from sound has no speaker labels, so the speaker gate can't see that a line is the
+ * patient's. Two signs count: the model filed the same words as a medicine the patient already
+ * takes, or the words say so and hold no order. Never when an amount or days were given. The
+ * consultation names these medicines, so one that was meant as an order can still be added.
+ */
+function isPatientsOwn(raw: RxDraftDrug, prior: RxDraft['prior_meds_mentioned_not_prescribed']) {
+  if (raw.source_quote === null || raw.dose !== null) return false;
+  if (raw.duration !== null && raw.duration !== 'CONTINUE') return false;
+  const said = tokenize(raw.source_quote).join(' ');
+  return (
+    (ALREADY_TAKEN.test(said) && !ORDERED.test(said.replace(HAD_TO, ''))) ||
+    prior.some(
+      (p) =>
+        p.source_quote !== null &&
+        baseKey(p.name) === baseKey(raw.brand ?? raw.generic_salt ?? '') &&
+        tokenize(p.source_quote).join(' ') === said,
+    )
+  );
+}
+
 /** Doses are read by the same rules as on the consult screen (T-128, T-131). */
 function toSafetyMed(drug: MasterDrug, med: RxDraftDrug, rules: SafetyRules): SafetyMed | null {
   const salts =
@@ -214,7 +265,10 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
   let moved = 0;
 
   for (const raw of input.draft.medications) {
-    const out = await processRow(raw, lines, input.matcher);
+    const out =
+      lines === null && isPatientsOwn(raw, input.draft.prior_meds_mentioned_not_prescribed)
+        ? { prior: { name: raw.brand ?? raw.generic_salt ?? '', source_quote: raw.source_quote } }
+        : await processRow(raw, lines, input.matcher);
     if ('prior' in out) {
       moved += 1;
       const key = baseKey(out.prior.name);

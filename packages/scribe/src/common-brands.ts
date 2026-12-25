@@ -1,0 +1,28 @@
+// Names of medicines that are common in Indian OPDs, only so that the model spells what it hears
+// ("azeetral" is Azithral). A new doctor has no saved medicines yet, and without any names every
+// second brand came back misspelled (T-125). This is a spelling list, not a drug list: it holds no
+// strengths, uses or doses, suggests nothing, and whether a medicine was said is still checked
+// against the spoken words. Names only, no brand is preferred.
+const LIST = `
+Dolo, Calpol, Crocin, Pacimol, P-250, Sumo, Combiflam, Ibugesic Plus, Brufen, Flexon, Zerodol, Zerodol P, Zerodol SP, Hifenac, Hifenac P, Aceclo Plus, Voveran, Dynapar, Nise, Nimulid, Ultracet, Meftal, Meftal P, Meftal Spas, Cyclopam, Drotin, Buscopan, Naprosyn, Naxdom, Etoshine, Nucoxia, Ketorol, Ketorol DT, Etova, Myoril, Thiospas, Saridon, Vasograin, Sibelium, Suminat, Disprin,
+Volini, Moov, Omnigel, Voveran Emulgel, Dolobene,
+Augmentin, Augmentin Duo, Clavam, Moxikind CV, Mox, Novamox, Azithral, Azee, Azax, Zithrox, Taxim-O, Zifi, Zifi CV, Cefix, Mahacef, Ceftum, Cefakind, Sporidex, Phexin, Ciplox, Ciplox TZ, Cifran, Norflox, Norflox TZ, O2, Zenflox OZ, Oflox, Levoflox, Loxof, Moxicip, Moxiflox, Doxt-SL, Doxy-1, Minoz, Septran, Bactrim, Metrogyl, Flagyl, Tiniba, Nitazet, Rifagut, Niftran, Martifur, Fosirol, Clarinova, Roxid, Dalacin C, Linid, Monocef,
+Acivir, Zovirax, Valcivir, Fluvir, Forcan, Zocon, Candiforce, Itrasys, Terbicip, Sebifin, Zentel, Bandy, Bandy Plus, Ivermectol, Hetrazan, Lariago, Lumerax, Falcigo,
+Pan, Pan-D, Pantocid, Pantocid DSR, Pantop, Pantop D, Omez, Omez D, Razo, Razo D, Rabekind, Nexpro, Nexpro RD, Esoz, Rantac, Zinetac, Famocid, Aciloc, Sucrafil, Sucrafil O, Gelusil, Digene, Mucaine, Ulgel, Gaviscon, Eno, Ondem, Emeset, Vomikind, Perinorm, Domstal, Vomistop, Stemetil, Ganaton, Itza,
+Unienzyme, Aristozyme, Creon, Enzar, Udiliv, Liv 52, Heptral, Colospa, Librax, Normaxin, Spasmonil, Cremaffin, Cremaffin Plus, Duphalac, Looz, Dulcolax, Softovac, Isabgol, Sat Isabgol, Smuth, Laxopeg, Anovate, Pilex, Lopamide, Eldoper, Redotil, Econorm, Enterogermina, Sporlac, Vizylac, Darolac, Bifilac, ORS, Electral, Walyte, Enerzal, Zinconia, Z&D,
+Cetzine, Cetcip, Alerid, Okacet, Levocet, Xyzal, Teczine, Vozet, Allegra, Allegra M, Avil, Atarax, Ebast, Montair, Montair LC, Montair FX, Montek LC, Telekast L, Romilast L, Levocet M, Sinarest, Cheston Cold, Wikoryl, Febrex Plus, Solvin Cold, D-Cold Total, Coldact, Otrivin, Nasivion, Nasoclear, Flomist, Nasonex, Avamys, Azeflo, Duonase, Karvol Plus, Karvol, Vicks,
+Ascoril, Ascoril LS, Ascoril D, Grilinctus, Grilinctus BM, Benadryl, Alex, Corex DX, Chericof, Honitus, Asthalin, Asthakind, Ambrodil, Ambrodil S, Mucinac, Mucolite, Deriphyllin, Doxolin, Levolin, Budecort, Foracort, Seroflo, Duolin, Tiova, Aerocort, Maxiflo, Omnacortil, Wysolone, Medrol, Defcort, Betnesol, Dexona, Strepsils, Betadine, Tantum, Hexidine, Chlorhex,
+Telma, Telma H, Telma AM, Telmikind, Telsartan, Amlong, Amlokind, Stamlo, Amlopres, Losar, Losar H, Repace, Olmezest, Olmat, Cilacar, Cardace, Envas, Listril, Met XL, Metolar, Seloken, Nebicard, Concor, Tenormin, Aten, Betaloc, Prolomet, Lasix, Dytor, Aldactone, Natrilix, Arkamin, Minipress XL, Nicardia,
+Atorva, Lipicure, Storvas, Tonact, Rosuvas, Rozavel, Rosulip, Crestor, Lipaglyn, Fenolip, Ecosprin, Ecosprin AV, Ecosprin Gold, Clopilet, Clopitab, Deplatt, Brilinta, Sorbitrate, Isordil, Monotrate, Ranozex, Xarelto, Acitrom, Lanoxin, Cordarone,
+Glycomet, Glycomet GP, Glycomet GP1, Glycomet GP2, Glyciphage, Gluformin, Cetapin, Amaryl, Amaryl M, Glimisave, Glimy, Zoryl, Zoryl M, Diamicron, Reclide, Gluconorm G, Janumet, Januvia, Istamet, Galvus, Galvus Met, Trajenta, Jardiance, Forxiga, Dapanorm, Zita-Met, Volix, Pioz, Huminsulin, Mixtard, Lantus, Novomix,
+Thyronorm, Eltroxin, Thyrox, Lethyrox, Neo-Mercazole,
+Shelcal, Shelcal HD, Calcirol, Uprise-D3, D-Rise, Tayo, Arachitol, Gemcal, Cipcal, Ostocalcium, Becosules, Becosules Z, Neurobion, Neurobion Forte, Cobadex CZS, Zincovit, Supradyn, Revital, A to Z, Polybion, Evion, Limcee, Celin, Folvite, Autrin, Orofer XT, Livogen, Dexorange, Fefol, Ferium XT, Feronia XT, Nurokind, Nurokind LC, Methycobal, Meganeuron, Renerve Plus, Pregabid, Pregalin, Gabapin, Gabapin NT, Maxgalin, Benfomet, Jointace, Rejoint, Cartigen, Zyloric, Febutaz, Feburic, Colchicine, Goutnil,
+Vertin, Stugeron, Stugeron Plus, Betavert, Ativan, Alprax, Restyl, Etilaam, Zolfresh, Clonotril, Rivotril, Lonazep, Nexito, Nexito Plus, Cipralex, Serta, Daxid, Fludac, Tryptomer, Amitone, Pari CR, Eptoin, Levipil, Tegrital, Encorate, Valparin, Syndopa, Pacitane, Donep,
+Candid, Candid B, Candid V, Clocip, Canesten, Lulican, Lulifin, Luliconazole, Zole F, Ketostar, Nizoral, Quadriderm, Panderm Plus, Betnovate, Betnovate N, Betnovate C, Tenovate, Dermovate, Eumosone, Momate, Elocon, Fucidin, Fucibet, T-Bact, Mupi, Soframycin, Neosporin, Silverex, Burnol, Permite, Scaboma, Calamine lotion, Lacto Calamine, Caladryl, Venusia, Cetaphil, Physiogel, Moisturex, Benzac AC, Deriva CMS, Adapen, Clindac A, Faceclin, Retino A, Dologel CT, Zytee, Mucopain, Kenacort, Tess,
+Ciplox D, Moxicip D, Tobrex, Tobaflam, Refresh Tears, Tears Naturale, Systane, Itone, Olopat, Winolap, Patanol, Flur, Nepalact, Lotepred, Pred Forte, Timolet, Waxolve, Soliwax, Otogesic, Candibiotic, Clearwax,
+Citralka, Alkasol, Cital, Urispas, Urimax, Urimax D, Veltam, Flotral, Dynapres, Cystone, Neeri, Primolut N, Regestrone, Deviry, Duphaston, Susten, Meprate, Pause, Trapic, Sylate, Novelon, Yasmin, Diane 35, Ovral L, i-pill, Unwanted 72, Fertyl, Letroz, Clomid, Krimson 35, Evecare, M2-Tone, Doxinate, Pyridoxine
+`;
+
+export const COMMON_BRANDS: readonly string[] = LIST.split(/[,\n]/)
+  .map((name) => name.trim())
+  .filter((name) => name !== '');
