@@ -315,6 +315,8 @@ test('an owner with the authenticator app on is asked for its code, then lands o
   await page.goto('/login');
   await page.getByLabel('Email', { exact: true }).fill('owner@example.test');
   await page.getByRole('button', { name: 'Send code' }).click();
+  // Continue stays off until the send is answered.
+  await expect(page.getByText('We emailed you a 6-digit code.')).toBeVisible();
   const emailCode = page.getByLabel('6-digit code from the email');
   await emailCode.fill('111111');
   await emailCode.press('Enter');
