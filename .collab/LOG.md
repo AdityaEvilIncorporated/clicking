@@ -203,3 +203,11 @@
 2026-12-25 02:35 IST | CC | T-138 | consent names Google, version 2026-12-v3, one rule in code and one in SQL; reviewed line by line by HQ; printed card and privacy page follow in PR 150
 2026-12-25 02:35 IST | CC | T-057 | the real CDCI list reads: 94,189 of 94,587 brands; one name for a substance with two names; reviewed line by line by HQ
 2026-12-25 02:35 IST | HQ | PR 147 | the patient's PDF opens from the link when files are kept in Postgres; patient 0029
+2026-12-25 08:00 IST | CC | T-116 | last old screens and wording
+2026-12-25 08:00 IST | CC | T-136 | a key for each recording, in memory only; one process, a restart ends recordings
+2026-12-25 08:00 IST | CC | T-139, T-121 | production release on the Mumbai server; T-121 stays open for four checks on the real server
+2026-12-25 08:00 IST | CC | T-140 | sums, grams, substances; note for look-alike names; patient 0030 before the API
+2026-12-25 08:00 IST | CC | T-095 | paid Google for at most two clinics, off; control 0031, patient 0031, notice 2026-12-v4
+2026-12-25 08:00 IST | CC | T-133 | WhatsApp set-up list, test message, yes for exact keys; control 0033
+2026-12-25 08:00 IST | HQ | PR 153 | failed pages say so; signed-out pages lead to the sign-in and back
+2026-12-25 08:15 IST | CC | T-059 | page rules, origin check, body sizes, limits in the database; control 0032

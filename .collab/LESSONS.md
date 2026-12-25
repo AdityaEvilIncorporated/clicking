@@ -505,3 +505,30 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-124 The CDCI medicine list uses American names and ends each line with one more, empty cell (T-057)
 → `packages/safety/src/names.ts` gives one name; never put salts, hydrates or groups in it.
+
+### L-125 A right given `ON DATABASE` is not in a `pg_dump` of that database (T-136, T-139)
+→ A migration that gives one needs the same line in `infra/server/restore-db.sh`. `infra/server/test/container_test.py` compares both servers. It does not run in CI: run it once per release and after migrations that touch rights.
+
+### L-126 Inside a SQL function `LIKE x || '%'` can't use an index (T-140)
+→ Compare a range with `~>~` and `~<~`.
+
+### L-127 A check that hides its error answers "no" when it could not ask (T-139)
+→ Before anything is deleted, only a clear answer from the database counts. `common.sh` stops otherwise.
+
+### L-128 A connected cloudflared holds UDP ports open on every address (2026-12-25)
+→ `soma-check` leaves out only those of the tunnel service's own process. A container without a real tunnel does not show this.
+
+### L-129 "Google does not train on it" is not "nobody reads it" (T-095)
+→ Flagged prompts can be read by staff and kept for 90 days, unless the customer has a Master Agreement.
+
+### L-130 `INSERT … ON CONFLICT DO UPDATE` also runs BEFORE INSERT triggers (T-095)
+→ A trigger that refuses a new row refuses the update of an existing one too. Use a plain UPDATE where the row exists.
+
+### L-131 A new outside script, frame, font or host is refused by the page rules (T-059)
+→ Allow it in `apps/<site>/public/_headers`. The dev server does not send that file; `web-protection.spec.ts` does.
+
+### L-132 Tests that call the API like a browser must send the right origin (T-059)
+→ The origin of the address they call, or a localhost one with `APP_ENV=test`. A visitor's address is `cf-connecting-ip`, never `x-forwarded-for`.
+
+### L-133 A page that asks who is signed in needs that answer in its browser test (PR 153)
+→ Import `test` from `apps/web/e2e/signed-in.ts`; without it the page goes to the sign-in.
