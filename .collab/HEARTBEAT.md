@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-26 01:55 IST
-did: automation tick — verified dev up to date (129674d), no PAUSE, empty to-agy/claims, PR #196 3/3 green awaiting Claude, PR #63 open; T-150/T-152 wait for cc; no local GEMINI_DEV_SYNTHETIC_API_KEY (01:55 IST); T-022..T-025/T-032/v1.0/v1.1.0 already shipped; Parts A-D done, Step E (Clinic #1) & consult61-consult80 unseen holdout await owner
+time: 2026-12-26 02:25 IST
+did: scored sealed unseen holdout consult61-80 on real dev adapter (gemini-3.8-flash LOW + PROHIBITED_CONTENT retry): BOTH clean and noisy hit 100.0% F1 (63/63, 0 extra, 0 missed, 0 invalid) with 2/63 contradicted rows (GATE NOT PASSED; kept strictly sealed awaiting owner decision)
