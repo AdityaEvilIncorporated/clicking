@@ -1,6 +1,7 @@
 import type { ObjectStorage } from '@clinic-os/station/storage';
 import { AUDIO_ROOT, parseAudioKey, sessionOfKey, sessionPrefix, sweptMarkerKey } from './keys';
 import { limitStorage } from './limits';
+import { recordingKeys, type RecordingKeys } from './recording-keys';
 import type { SweepAudit } from './repo';
 
 /*
@@ -15,6 +16,9 @@ import type { SweepAudit } from './repo';
  *   3. GCS lifecycle rule on the bucket: delete scribe-audio/ objects older than 1 day (owner
  *      sets it once; docs in the dock README). Backstop only, if the cron itself stops.
  * Markers are deleted last, so a wipe that fails half way is retried on the next run.
+ *
+ * Layers 1 and 2 destroy the recording's own key before they delete anything (recording-keys.ts),
+ * so bytes that a disk still holds after the deletion can't be opened (T-136).
  */
 
 /** Grace after Finish for extraction to read the audio; the sweeper deletes after this. */
@@ -34,13 +38,17 @@ export const KEEPALIVE_MS = 60_000;
 /** Most sessions handled per cron run (each costs ~2 storage calls; Workers Free: 50 per run). */
 export const MAX_SESSIONS_PER_SWEEP = 15;
 
-/** Deletes every object of the session, markers last. Returns how many objects were deleted. */
+/**
+ * Destroys the session's key, then deletes every object, markers last. Returns how many objects
+ * were deleted.
+ */
 export async function deleteSessionAudio(
   storage: ObjectStorage,
   clinicId: string,
   sessionId: string,
-  opts: { keepMarkers?: boolean } = {},
+  opts: { keepMarkers?: boolean; keys?: RecordingKeys } = {},
 ): Promise<{ deleted: number; markers: string[] }> {
+  (opts.keys ?? recordingKeys).destroy(clinicId, sessionId);
   const keys = await storage.list(sessionPrefix(clinicId, sessionId));
   const isMarker = (k: string) => {
     const p = parseAudioKey(k);
@@ -95,10 +103,14 @@ export async function runSweep(deps: {
   audit: SweepAudit;
   now?: () => number;
   maxSessions?: number;
+  /** Defaults to the API's own keys. */
+  keys?: RecordingKeys;
 }): Promise<SweepResult> {
   const now = (deps.now ?? Date.now)();
   const storage = limitStorage(deps.storage);
   const max = deps.maxSessions ?? MAX_SESSIONS_PER_SWEEP;
+  const keys = deps.keys ?? recordingKeys;
+  keys.expire();
   const result: SweepResult = {
     wiped: 0,
     objects: 0,
@@ -181,6 +193,7 @@ export async function runSweep(deps: {
   result.deferred = Math.max(0, due.length - max);
 
   for (const { g, reason } of due.slice(0, max)) {
+    keys.destroy(g.clinicId, g.sessionId);
     for (const k of g.audio) await storage.delete(k);
     result.objects += g.audio.length;
     if (g.audio.length > 0) result.wiped += 1;

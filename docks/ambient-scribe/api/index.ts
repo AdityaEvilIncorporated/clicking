@@ -6,7 +6,7 @@ import {
   type DockGoogleScribe,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
-import type { GoogleRefusal } from '@clinic-os/scribe/google';
+import { isGoogleRefusal, type GoogleRefusal } from '@clinic-os/scribe/google';
 import { createScribeProvider, type AiEnv } from '@clinic-os/station/ai';
 import {
   createGcsStorageFromEnv,
@@ -37,11 +37,19 @@ import {
   createSqlRepo,
   type ExtractionState,
   type ScribeRepo,
+  type SessionRow,
   type SessionTx,
   type WipeReason,
 } from './repo';
 import { deleteSessionAudio } from './wipe';
 import { BusyError, limitStorage } from './limits';
+import {
+  BUNDLE_CONTENT_TYPE,
+  lockBundle,
+  openBundle,
+  recordingKeys,
+  type RecordingKeys,
+} from './recording-keys';
 
 /*
  * Mounted at /api/d/ambient-scribe/* behind requireDock() by the station (port 3).
@@ -61,6 +69,10 @@ import { BusyError, limitStorage } from './limits';
  * Storage is only called between database transactions, never inside one (T-112): with the Postgres
  * fallback both share the request's single connection. A wait that runs out is 504 `busy`; the
  * browser sends the same request again.
+ *
+ * Stored audio is locked with a key that only this process has (recording-keys.ts, T-136). After a
+ * restart, a session with audio is lost: the next chunk, keepalive or Finish wipes it and answers
+ * 409 `session_closed`, and the browser stops recording and offers dictation or typing.
  *
  * Audio is PHI (AGENTS A1.3): it is never logged, error bodies carry codes only, and it is gone
  * at most 5 minutes after Finish (see wipe.ts for the three layers).
@@ -90,6 +102,8 @@ export interface AmbientScribeDeps {
   /** Paid Google for this clinic, or null. Throws when it can't be read (refused, as above). */
   googleScribe?: (c: Context<DockEnv>) => Promise<DockGoogleScribe | null>;
   now: () => number;
+  /** Defaults to the API's own keys. Tests give a new set to act out a restart. */
+  keys?: RecordingKeys;
 }
 
 const envOf = (c: Context<DockEnv>): AmbientScribeEnv =>
@@ -197,15 +211,23 @@ async function closeSession(
   return after;
 }
 
-/** 403 for a session the server may not keep: wipes what it holds first, and audits the wipe. */
+const REFUSALS = {
+  consent_required: { status: 403, reason: 'consent_withdrawn' },
+  scribe_not_live: { status: 403, reason: 'scribe_off' },
+  /** The API restarted and the recording's key is gone. */
+  session_closed: { status: 409, reason: 'orphan' },
+} as const satisfies Partial<Record<ErrorCode, { status: 403 | 409; reason: WipeReason }>>;
+
+/** For a session the server may not or can't go on with: wipes what it holds, and audits the wipe. */
 async function refuseAndWipe(
   deps: AmbientScribeDeps,
   c: Context<DockEnv>,
   encounterId: string,
   sessionId: string,
-  error: 'consent_required' | 'scribe_not_live' | GoogleRefusal,
+  error: keyof typeof REFUSALS | GoogleRefusal,
 ) {
-  const reason: WipeReason = error === 'consent_required' ? 'consent_withdrawn' : 'scribe_off';
+  // Paid Google saying no is the scribe being off, with its reason.
+  const { status, reason } = REFUSALS[isGoogleRefusal(error) ? 'scribe_not_live' : error];
   const clinicId = c.get('clinic')?.clinicId ?? '';
   const repo = deps.repo(c);
   let held = true;
@@ -213,11 +235,11 @@ async function refuseAndWipe(
   try {
     const storage = limitStorage(deps.storage(c));
     held = (await closeSession(deps, storage, repo, clinicId, encounterId, sessionId)) === 'closed';
-    if (held) wiped = await wipeNow(storage, repo, clinicId, sessionId, reason);
+    if (held) wiped = await wipeNow(deps, storage, repo, clinicId, sessionId, reason);
   } catch {
     // Still refused. The session gets no more contact, so the sweeper wipes it as idle.
   }
-  return fail(c, 403, error, held ? { wiped } : {});
+  return fail(c, status, error, held ? { wiped } : {});
 }
 
 /** Builds the dock API. Tests and the e2e fake server pass memory deps. */
@@ -301,6 +323,9 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (outcome === 'not_found') return fail(c, 404, 'session_not_found');
       if (outcome === 'closed') return fail(c, 409, 'session_closed');
       if (outcome === 'too_long') return fail(c, 409, 'session_too_long');
+      if (outcome === 'lost') {
+        return refuseAndWipe(deps, c, encounterId, sessionId, 'session_closed');
+      }
       if (outcome === 'no_consent') {
         return refuseAndWipe(deps, c, encounterId, sessionId, 'consent_required');
       }
@@ -318,8 +343,28 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       if (!isUuid(encounterId) || !isUuid(sessionId)) return fail(c, 400, 'invalid_request');
       const repo = deps.repo(c);
       const row = await repo.withSession(sessionId, {}, (s) => Promise.resolve(s.row));
-      if (row?.encounterId !== encounterId || !row.finishedAt) return next();
-      if (row.extraction === 'running' && !row.wipedAt) throw new BusyError();
+      if (row?.encounterId !== encounterId) return next();
+      if (isLost(deps, row)) {
+        return refuseAndWipe(deps, c, encounterId, sessionId, 'session_closed');
+      }
+      if (!row.finishedAt) return next();
+      if (row.extraction === 'running' && !row.wipedAt) {
+        if (keysOf(deps).knows(row.clinicId, sessionId)) throw new BusyError();
+        // The API restarted while the model was reading. The draft was saved, or it never will be.
+        const storage = storageOr503(deps, c);
+        if (!storage) return fail(c, 503, 'storage_unavailable');
+        const draft = await repo.savedDraft(encounterId, row.finishedAt);
+        const wiped = await wipeNow(
+          deps,
+          storage,
+          repo,
+          row.clinicId,
+          sessionId,
+          draft ? 'extracted' : 'extraction_failed',
+          draft ? 'done' : 'failed',
+        );
+        return draft ? c.json({ draft, wiped }, 200) : fail(c, 502, 'extraction_failed', { wiped });
+      }
       const wiped = row.wipedAt !== null;
       if (row.extraction === 'done') {
         const draft = await repo.savedDraft(encounterId, row.finishedAt);
@@ -380,8 +425,12 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       let frames: AudioFrame[] = [];
       try {
         const bundle = locked.objectKey ? await storage.get(locked.objectKey) : null;
-        bundleBody = bundle?.body ?? null;
-        frames = bundle ? decodeBundle(bundle.body) : [];
+        if (bundle) {
+          const key = await keysOf(deps).get(clinicId, sessionId);
+          if (!key) throw new Error('recording key is gone');
+          bundleBody = await openBundle(key, bundle.key, bundle.body);
+          frames = decodeBundle(bundleBody);
+        }
         draft = await deps.extractor(c, repo).extract({
           clinicId,
           encounterId,
@@ -399,7 +448,7 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       }
 
       const reason: WipeReason = status === 'done' ? 'extracted' : 'extraction_failed';
-      const wiped = await wipeNow(storage, repo, clinicId, sessionId, reason, status);
+      const wiped = await wipeNow(deps, storage, repo, clinicId, sessionId, reason, status);
       if (errorCode)
         return fail(c, errorCode === 'extraction_unavailable' ? 503 : 502, errorCode, { wiped });
       return c.json({ draft, wiped }, 200);
@@ -421,6 +470,7 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
         if (!row || row.encounterId !== encounterId) return 'not_found' as const;
         if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
         if (at - row.startedAt.getTime() > MAX_OPEN_MS) return 'too_long' as const;
+        if (isLost(deps, row)) return 'lost' as const;
         return 'ok' as const;
       };
       let outcome = await repo.withSession(sessionId, {}, (s) => Promise.resolve(stateOf(s)));
@@ -445,6 +495,9 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
         }
       }
       if (outcome === 'not_found') return fail(c, 404, 'session_not_found');
+      if (outcome === 'lost') {
+        return refuseAndWipe(deps, c, encounterId, sessionId, 'session_closed');
+      }
       if (outcome === 'closed') return fail(c, 409, 'session_closed');
       if (outcome === 'too_long') return fail(c, 409, 'session_too_long');
       return c.json({ ok: true }, 200);
@@ -461,11 +514,21 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
       const state = await closeSession(deps, storage, repo, clinicId, encounterId, sessionId);
       // Unknown session: nothing was ever uploaded for it, so there is nothing to wipe.
       if (state === 'absent') return c.json({ wiped: true, objects: 0 }, 200);
-      const wiped = await wipeNow(storage, repo, clinicId, sessionId, 'discarded');
+      const wiped = await wipeNow(deps, storage, repo, clinicId, sessionId, 'discarded');
       return c.json({ wiped }, 200);
     });
   });
 }
+
+const keysOf = (deps: AmbientScribeDeps): RecordingKeys => deps.keys ?? recordingKeys;
+
+/** Open, with stored audio, but this process never had its key: the API restarted meanwhile. */
+const isLost = (deps: AmbientScribeDeps, row: SessionRow): boolean =>
+  row.objectKey !== null &&
+  !row.finishedAt &&
+  !row.discardedAt &&
+  !row.wipedAt &&
+  !keysOf(deps).knows(row.clinicId, row.id);
 
 /** Rounds before an upload that keeps losing to others gives up with `busy` (≤ 3 calls each). */
 const MAX_UPLOAD_ROUNDS = 6;
@@ -493,7 +556,7 @@ async function storeChunk(
     seq: number;
     bytes: Uint8Array;
   },
-): Promise<'ok' | 'not_found' | 'closed' | 'too_long' | 'no_consent'> {
+): Promise<'ok' | 'not_found' | 'closed' | 'too_long' | 'no_consent' | 'lost'> {
   const { clinicId, encounterId, sessionId, seq, bytes } = input;
   const check = async (s: SessionTx) => {
     const row = s.row;
@@ -501,6 +564,7 @@ async function storeChunk(
     if (row.finishedAt || row.discardedAt || row.wipedAt) return 'closed' as const;
     if (deps.now() - row.startedAt.getTime() > MAX_SESSION_MS) return 'too_long' as const;
     if (!(await s.voiceConsent())?.granted) return 'no_consent' as const;
+    if (isLost(deps, row)) return 'lost' as const;
     return 'ok' as const;
   };
   let goneKey: string | null = null;
@@ -513,6 +577,12 @@ async function storeChunk(
     });
     if (start.state !== 'ok') return start.state;
 
+    // Null: wiped since the check above. A wipe from here on leaves this upload unreadable.
+    const keys = keysOf(deps);
+    const lock = await (start.base
+      ? keys.get(clinicId, sessionId)
+      : keys.forUpload(clinicId, sessionId));
+    if (!lock) return 'closed';
     let frames: AudioFrame[] = [];
     if (start.base) {
       // Gone and still current: the sweeper wiped it (its DB audit may still be pending). Never
@@ -524,11 +594,12 @@ async function storeChunk(
         goneKey = start.base;
         continue;
       }
-      frames = decodeBundle(current.body);
+      frames = decodeBundle(await openBundle(lock, start.base, current.body));
     }
-    const body = encodeBundle(upsertFrame(frames, { seq, bytes }));
+    const bundle = encodeBundle(upsertFrame(frames, { seq, bytes }));
     const key = bundleKey(clinicId, sessionId, start.at);
-    await storage.put(key, body, { contentType: 'application/octet-stream' });
+    const body = await lockBundle(lock, key, bundle);
+    await storage.put(key, body, { contentType: BUNDLE_CONTENT_TYPE });
 
     // If this throws, the row may or may not point at the new object, so it is left in place.
     const saved = await repo.withSession(sessionId, {}, async (s) => {
@@ -539,7 +610,7 @@ async function storeChunk(
         seq,
         bytes: bytes.byteLength,
         objectKey: key,
-        totalBytes: body.byteLength,
+        totalBytes: bundle.byteLength,
       });
       return 'ok' as const;
     });
@@ -556,6 +627,7 @@ async function storeChunk(
  * the Finish marker is still in place and the cron sweeper finishes the job within minutes.
  */
 async function wipeNow(
+  deps: AmbientScribeDeps,
   storage: ObjectStorage,
   repo: ScribeRepo,
   clinicId: string,
@@ -566,6 +638,7 @@ async function wipeNow(
   try {
     const { deleted, markers } = await deleteSessionAudio(storage, clinicId, sessionId, {
       keepMarkers: true,
+      keys: keysOf(deps),
     });
     await repo.recordWipe({
       sessionId,
@@ -593,6 +666,7 @@ export {
   KEEPALIVE_MS,
   type SweepResult,
 } from './wipe';
+export { createRecordingKeys, type RecordingKeys } from './recording-keys';
 export { readVoiceConsent, type VoiceConsent } from './consent';
 export { createSqlSweepAudit, createMemoryScribeStore, type SweepAudit } from './repo';
 export type { ScribeExtractor, ScribeExtractionInput, ScribeAudioChunk } from './extraction';
