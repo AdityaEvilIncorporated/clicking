@@ -1,12 +1,13 @@
 // "Download all data" (T-145): the owner takes a copy of everything the clinic recorded, at any time.
 // The browser asks for one page after another and makes the file itself, so a big clinic doesn't hold
-// up the small server. Only the clinic's owner may do this, and every download is in the activity log
-// before the first record leaves: a page is refused without that entry.
+// up the small server. Only the clinic's owner may do this, after a fresh code, so that an unlocked
+// computer is not enough. Every download is in the activity log before the first record leaves: a
+// page is refused without that entry.
 import type { Tx } from '@clinic-os/db/client';
 import { withClinic } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import { auditLogs, clinicMemberships, users } from '@clinic-os/db/schema';
-import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
+import { AuthError, assertClinicRole, assertSignedIn, codeNeeded } from '@clinic-os/station/auth';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -22,6 +23,8 @@ import type { SettingsRouteVariables } from './settings-routes';
 type C = Context<{ Variables: SettingsRouteVariables }>;
 
 const PAGE_ROWS = 1000;
+/** Also counts downloads that were stopped. */
+const MAX_PER_HOUR = 5;
 const ACTION = 'clinic.data_exported';
 
 const CursorSchema = z
@@ -31,16 +34,20 @@ const CursorSchema = z
 
 class Refused extends Error {
   constructor(
-    readonly status: 400 | 404 | 409 | 503,
+    readonly status: 400 | 403 | 404 | 409 | 429 | 503,
     readonly code: string,
     message: string,
+    readonly extra: Record<string, string> = {},
   ) {
     super(message);
   }
 }
 
 function handleError(c: C, err: unknown): Response {
-  if (err instanceof Refused || err instanceof AuthError) {
+  if (err instanceof Refused) {
+    return c.json({ ok: false, code: err.code, error: err.message, ...err.extra }, err.status);
+  }
+  if (err instanceof AuthError) {
     return c.json({ ok: false, code: err.code, error: err.message }, err.status);
   }
   if (err instanceof ClinicDbError) {
@@ -101,8 +108,18 @@ export function registerClinicExportRoutes<E extends { Variables: SettingsRouteV
   r.post('/api/clinic-export', async (c) => {
     try {
       const { ctx, dbs } = ownerOf(c);
-      const [entry] = await dbs.clinicDb.withClinic(ctx, (tx) =>
-        tx
+      const method = codeNeeded(assertSignedIn(c.get('session') ?? null));
+      if (method) throw new Refused(403, 'CODE_NEEDED', 'Enter a new code first', { method });
+      const [entry] = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const lately = await tx.execute(sql`
+          SELECT 1 FROM audit_logs
+           WHERE clinic_id = ${ctx.clinicId}::uuid AND action = ${ACTION}
+             AND occurred_at > now() - interval '1 hour'`);
+        if (lately.length >= MAX_PER_HOUR) {
+          const error = 'All data was downloaded several times in the last hour. Try again later.';
+          throw new Refused(429, 'TOO_MANY_DOWNLOADS', error);
+        }
+        return tx
           .insert(auditLogs)
           .values({
             clinic_id: ctx.clinicId,
@@ -112,8 +129,8 @@ export function registerClinicExportRoutes<E extends { Variables: SettingsRouteV
             entity_id: ctx.clinicId,
             metadata: { format: 'zip' },
           })
-          .returning({ id: auditLogs.id }),
-      );
+          .returning({ id: auditLogs.id });
+      });
       const parts = EXPORT_PARTS.map(({ id, title }) => ({ id, title }));
       return c.json({ ok: true, id: entry?.id, parts }, 201);
     } catch (err) {

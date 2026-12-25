@@ -320,6 +320,43 @@ describe('who may download', () => {
     expect(await get(ownerA, `?export=${id}&cursor=nonsense`)).toBe(400);
   });
 
+  it('leaves out the name, number and files of an erased patient', async () => {
+    const id = await start(ownerB);
+    await s.patient`UPDATE dk_appointments_bookings SET patient_id = ${w.b.patientId}, reason = 'Private'
+                     WHERE clinic_id = ${w.b.clinicId}`;
+    const erased = await call(ownerB, 'DELETE', `/api/patients/${w.b.patientId}`);
+    expect(erased.body.mode).toBe('erased');
+    const { rows } = await sheet(ownerB, id, 'appointments');
+    expect(rows).toMatchObject([
+      { Patient: 'Erased Patient', Phone: '+910000000000', Reason: null },
+    ]);
+    const { body } = await call(ownerB, 'GET', `/api/clinic-export/files?export=${id}`);
+    expect(body.files).toEqual([]);
+    const pdf = `/api/clinic-export/files/${w.b.approvedPrescriptionId}?export=${id}`;
+    expect((await call(ownerB, 'GET', pdf)).status).toBe(404);
+  });
+
+  it('asks for a new code when the last one is old, and allows five downloads an hour', async () => {
+    const age = (minutes: number) => s.control`
+      UPDATE sessions SET created_at = now() - make_interval(mins => ${minutes})
+       WHERE user_id = ${w.b.ownerId}`;
+    await age(11);
+    const refused = await call(ownerB, 'POST', '/api/clinic-export');
+    expect(refused).toMatchObject({ status: 403, body: { code: 'CODE_NEEDED', method: 'email' } });
+    // With an authenticator app, a new emailed code is not enough.
+    await age(0);
+    await s.control`UPDATE users SET two_factor_enabled = true WHERE id = ${w.b.ownerId}`;
+    expect((await call(ownerB, 'POST', '/api/clinic-export')).body.method).toBe('app');
+    await s.control`UPDATE sessions SET totp_verified_at = now() WHERE user_id = ${w.b.ownerId}`;
+    await s.patient`INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type)
+      SELECT ${w.b.clinicId}, ${w.b.ownerId}, 'clinic.data_exported', 'clinic'
+        FROM generate_series(1, 5 - (SELECT count(*)::int FROM audit_logs
+               WHERE clinic_id = ${w.b.clinicId} AND action = 'clinic.data_exported') - 1)`;
+    expect((await call(ownerB, 'POST', '/api/clinic-export')).status).toBe(201);
+    const often = await call(ownerB, 'POST', '/api/clinic-export');
+    expect(often).toMatchObject({ status: 429, body: { code: 'TOO_MANY_DOWNLOADS' } });
+  });
+
   it('opens a switched-off feature to the owner’s download only', async () => {
     const count = (userId: string, download: boolean) =>
       s.patientApp.begin(async (q) => {

@@ -37,6 +37,20 @@ export class DownloadError extends Error {
   override readonly name = 'DownloadError';
 }
 
+/** The server wants a new code first: from the authenticator app, or from an email. */
+export class CodeNeeded extends Error {
+  override readonly name = 'CodeNeeded';
+  constructor(readonly method: 'app' | 'email') {
+    super('Enter a new code first');
+  }
+}
+
+interface Refusal {
+  code?: string;
+  error?: string;
+  method?: 'app' | 'email';
+}
+
 export async function downloadClinic(options: DownloadOptions): Promise<ClinicDownload> {
   const { clinicName, signal, onStep } = options;
   const send = options.fetch ?? ((input, init) => fetch(input, init));
@@ -51,17 +65,21 @@ export async function downloadClinic(options: DownloadOptions): Promise<ClinicDo
   ): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       signal.throwIfAborted();
-      let refused: DownloadError | null = null;
+      let refused: Error | null = null;
       try {
         const res = await send(path, { method, credentials: 'include', signal });
         if (res.ok) return await read(res);
         if (res.status === 404) throw new NotThere();
-        if (res.status === 401)
+        if (res.status === 401) {
           refused = new DownloadError('You were signed out. Sign in and try again.');
-        else if (res.status === 403)
-          refused = new DownloadError('Only the clinic’s owner can download all data.');
-        else if (res.status < 500 && res.status !== 429)
-          refused = new DownloadError('The download could not be finished. Try again.');
+        } else if (res.status < 500) {
+          const body = (await res.json().catch(() => ({}))) as Refusal;
+          if (body.code === 'CODE_NEEDED') refused = new CodeNeeded(body.method ?? 'email');
+          else if (body.code === 'TOO_MANY_DOWNLOADS') refused = new DownloadError(body.error);
+          else if (res.status === 403)
+            refused = new DownloadError('Only the clinic’s owner can download all data.');
+          else refused = new DownloadError('The download could not be finished. Try again.');
+        }
       } catch (err) {
         if (err instanceof NotThere) throw err;
         signal.throwIfAborted();

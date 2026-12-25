@@ -116,6 +116,16 @@ describe('downloadClinic', () => {
     await expect(run(fetch)).rejects.toThrow('the connection was lost');
   });
 
+  it('says which code is needed, and passes on that it was too often', async () => {
+    const code = api({ '/api/clinic-export': [json({ code: 'CODE_NEEDED', method: 'app' }, 403)] });
+    await expect(run(code.fetch)).rejects.toMatchObject({ name: 'CodeNeeded', method: 'app' });
+    const often = api({
+      '/api/clinic-export': [json({ code: 'TOO_MANY_DOWNLOADS', error: 'Too often.' }, 429)],
+    });
+    await expect(run(often.fetch)).rejects.toThrow('Too often.');
+    expect(often.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('does not try again after a refusal', async () => {
     const { fetch } = api({ '/api/clinic-export': [json({}, 403)] });
     await expect(run(fetch)).rejects.toThrow('Only the clinic’s owner');

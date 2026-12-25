@@ -4,6 +4,9 @@
 import { readVitals, type Duration, type RxDraft } from '@clinic-os/schemas';
 import { sql, type SQL } from 'drizzle-orm';
 
+/** What DELETE /api/patients/:id puts in place of an erased patient's number. */
+export const ERASED_PHONE = '+910000000000';
+
 export type Cell = string | number | null;
 export type SheetRow = Record<string, Cell>;
 type Raw = Record<string, unknown>;
@@ -33,6 +36,9 @@ const PATIENT = sql.raw(`p.full_name AS "Patient", p.phone AS "Phone"`);
 /** Every table here has clinic_id, and so have its joins: a row never meets another clinic's. */
 const join = (table: string, as: string, id: string, from = 't') =>
   sql.raw(`LEFT JOIN ${table} ${as} ON ${as}.clinic_id = ${from}.clinic_id AND ${as}.id = ${id}`);
+
+/** The patient `p` was erased (DELETE /api/patients/:id). A booking and a PDF still hold the name. */
+const ERASED = sql.raw(`(p.phone IS NOT DISTINCT FROM '${ERASED_PHONE}')`);
 
 const list = (v: unknown): Raw[] => (Array.isArray(v) ? (v as Raw[]) : []);
 const lines = (v: unknown, key: string): string | null =>
@@ -236,11 +242,12 @@ export const EXPORT_PARTS: readonly ExportPart[] = [
     title: 'Appointments',
     query: (c) => sql`
       SELECT t.created_at AS _at, t.id AS _id, t.slot_date::text AS "Date", to_char(t.slot_time, 'HH24:MI') AS "Time",
-             t.patient_name AS "Patient", t.patient_phone AS "Phone", t.doctor_id AS "Doctor",
-             t.status AS "Status", t.reason AS "Reason",
+             CASE WHEN ${ERASED} THEN p.full_name ELSE t.patient_name END AS "Patient",
+             CASE WHEN ${ERASED} THEN p.phone ELSE t.patient_phone END AS "Phone", t.doctor_id AS "Doctor",
+             t.status AS "Status", CASE WHEN NOT ${ERASED} THEN t.reason END AS "Reason",
              CASE t.source WHEN 'clinic' THEN 'Clinic' ELSE 'Booking page' END AS "Booked through",
              t.encounter_id AS "Visit ID", t.patient_id AS "Patient ID"
-        FROM dk_appointments_bookings t WHERE t.clinic_id = ${c}::uuid`,
+        FROM dk_appointments_bookings t ${join('patients', 'p', 't.patient_id')} WHERE t.clinic_id = ${c}::uuid`,
     people: ['Doctor'],
   },
   {
@@ -395,7 +402,7 @@ export type ExportFileKind = 'prescription' | 'lab';
 
 /**
  * The files that go with the records: the PDF of each approved prescription and the newest report of
- * each lab order. `key` is where the file would be; an old prescription may have none (T-134).
+ * each lab order, except an erased patient's, whose name is printed in them. `key` is where the file would be; an old prescription may have none (T-134).
  */
 export const exportFiles = (clinicId: string): SQL => sql`
   SELECT t.created_at AS _at, t.id AS _id, 'prescription' AS kind, p.full_name AS patient,
@@ -407,14 +414,14 @@ export const exportFiles = (clinicId: string): SQL => sql`
                   'clinics/' || t.clinic_id || '/rx/' || t.id || '/v' || t.version || '.pdf') AS key
     FROM prescriptions t ${join('encounters', 'e', 't.encounter_id')}
          ${join('patients', 'p', 'e.patient_id', 'e')}
-   WHERE t.clinic_id = ${clinicId}::uuid AND t.status = 'approved'
+   WHERE t.clinic_id = ${clinicId}::uuid AND t.status = 'approved' AND NOT ${ERASED}
   UNION ALL
   SELECT t.entered_at, t.id, 'lab', p.full_name,
          ${sql.raw(`to_char(t.entered_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')`)}, t.file_type, t.file_key
     FROM dk_lab_lite_results t
     JOIN dk_lab_lite_orders o ON o.clinic_id = t.clinic_id AND o.id = t.order_id AND o.result_version = t.version
          ${join('patients', 'p', 'o.patient_id')}
-   WHERE t.clinic_id = ${clinicId}::uuid AND t.file_key IS NOT NULL`;
+   WHERE t.clinic_id = ${clinicId}::uuid AND t.file_key IS NOT NULL AND NOT ${ERASED}`;
 
 const EXTENSION: Record<string, string> = {
   'application/pdf': 'pdf',
