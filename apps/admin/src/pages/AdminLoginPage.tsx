@@ -1,3 +1,4 @@
+import { brand } from '@clinic-os/schemas';
 import { useState, type FormEvent } from 'react';
 import { Field, FilledButton, Logo, MessageLine, WordAction } from '@clinic-os/ui';
 import { Problem } from '../components/bits';
@@ -255,7 +256,9 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
           </div>
         )}
 
-        <p className="text-soma-sm text-soma-muted">Soma by AnAtom. Admin changes are recorded.</p>
+        <p className="text-soma-sm text-soma-muted">
+          {brand.productLine}. Admin changes are recorded.
+        </p>
       </main>
     </div>
   );

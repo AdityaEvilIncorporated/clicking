@@ -5,7 +5,7 @@
 // that has committed. A failed email never undoes an invitation. Nothing here logs.
 import type { Tx } from '@clinic-os/db/client';
 import { clinicInvites } from '@clinic-os/db/schema';
-import type { Role } from '@clinic-os/schemas';
+import { brand, type Role } from '@clinic-os/schemas';
 import type { EmailOtpProvider, PlainEmail } from '@clinic-os/station/auth';
 import { eq, sql } from 'drizzle-orm';
 import type { AuthRouteVariables } from './auth-routes';
@@ -153,14 +153,14 @@ export function inviteMail(v: {
   return {
     to: v.to,
     subject: v.added
-      ? `You were added to ${clinic} on Soma by AnAtom`
-      : `You are invited to ${clinic} on Soma by AnAtom`,
+      ? `You were added to ${clinic} on ${brand.productLine}`
+      : `You are invited to ${clinic} on ${brand.productLine}`,
     text: [
       name ? `Hello ${name},` : 'Hello,',
       '',
       v.added
-        ? `${sender} added you to ${clinic} as ${as}. The clinic uses Soma by AnAtom.`
-        : `${sender} invited you to join ${clinic} as ${as}. The clinic uses Soma by AnAtom.`,
+        ? `${sender} added you to ${clinic} as ${as}. The clinic uses ${brand.productLine}.`
+        : `${sender} invited you to join ${clinic} as ${as}. The clinic uses ${brand.productLine}.`,
       '',
       `Sign in at: ${v.signInAt}`,
       `Use this email address: ${v.to}`,
