@@ -4,9 +4,11 @@ import {
   requireRole,
   type DockAiProvider,
   type DockEnv,
+  type DockGoogleScribe,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
 import { postProcess, readEncounter, type ScribeDraft } from '@clinic-os/scribe';
+import { isGoogleRefusal, type GoogleRefusal } from '@clinic-os/scribe/google';
 import {
   AiError,
   createScribeProvider,
@@ -53,7 +55,8 @@ import {
  * every clip (T-065); a refusal is 403 and the clip never leaves memory. repeat-last carries no
  * voice, so it needs neither.
  *
- * Works independently of ambient-scribe and its per-clinic gate (T-023, AGENTS A1.1).
+ * Works independently of ambient-scribe and its per-clinic gate (T-023, AGENTS A1.1). The one
+ * exception is a clinic on paid Google (T-095): its clips take that path, under all its conditions.
  * Audio is PHI (AGENTS A1.3): never persisted long-term, zeroed in `finally`, never logged.
  */
 
@@ -76,6 +79,8 @@ export interface QuickDictateDeps {
   provider: (
     c: Context<DockEnv>,
   ) => ScribeProvider | DockAiProvider | Promise<ScribeProvider | DockAiProvider>;
+  /** Paid Google for this clinic (T-095), or null. Throws when it can't be read. */
+  googleScribe?: (c: Context<DockEnv>) => Promise<DockGoogleScribe | null>;
   now: () => number;
   newId: () => string;
 }
@@ -90,6 +95,7 @@ export const defaultDeps: QuickDictateDeps = {
     if (resolver) return resolver();
     return createScribeProvider(envOf(c));
   },
+  googleScribe: async (c) => (await c.get('googleScribe')?.()) ?? null,
   now: () => Date.now(),
   newId: () => crypto.randomUUID(),
 };
@@ -101,6 +107,8 @@ type ErrorCode =
   | 'clip_too_large'
   | 'encounter_not_found'
   | 'consent_required'
+  | 'scribe_not_live'
+  | GoogleRefusal
   | 'no_prior_approved_rx'
   | 'invalid_source_rx'
   | 'extraction_unavailable'
@@ -173,6 +181,19 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
         return fail(c, 403, encounter && consent ? 'consent_required' : 'encounter_not_found');
       }
 
+      // A clinic on paid Google sends sound there or nowhere, and only while nothing is missing.
+      let google: DockGoogleScribe | null;
+      try {
+        google = (await deps.googleScribe?.(c)) ?? null;
+      } catch {
+        audioBytes.fill(0);
+        return fail(c, 503, 'extraction_unavailable');
+      }
+      if (google?.refusal) {
+        audioBytes.fill(0);
+        return fail(c, 403, isGoogleRefusal(google.refusal) ? google.refusal : 'scribe_not_live');
+      }
+
       const clipId = deps.newId();
       const startedAt = deps.now();
       await repo.createClip({ clipId, encounterId, durationMs: duration.value });
@@ -186,6 +207,8 @@ export function createQuickDictateApi(deps: QuickDictateDeps = defaultDeps) {
         // The model first, with no transaction open while it thinks (T-122).
         const reading = await readEncounter({
           provider,
+          // The way that was tested for paid Google. Elsewhere dictation stays text first.
+          oneStep: google !== null,
           source: { kind: 'audio', bytes: audioBytes, mimeType },
           ...(encounter.formulary.length > 0 ? { formulary: encounter.formulary } : {}),
         });

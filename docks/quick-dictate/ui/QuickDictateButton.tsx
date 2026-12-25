@@ -1,5 +1,6 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
+import { GOOGLE_REFUSALS, isGoogleRefusal } from '@clinic-os/scribe/google';
 import { FilledButton, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createEmptyRxDraft, mergeDictatedDraft } from '../api/merge';
@@ -53,6 +54,7 @@ function pickMimeType(): string | null {
 }
 
 export function errorMessageForCode(code: string): string {
+  if (isGoogleRefusal(code)) return GOOGLE_REFUSALS[code];
   switch (code) {
     case 'mic_denied':
       return 'Microphone access denied. Allow mic permission in browser settings or type manually.';

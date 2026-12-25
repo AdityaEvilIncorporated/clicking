@@ -1,5 +1,6 @@
 import { DockSlot } from '@clinic-os/dock-sdk/react';
 import { RxDraftSchema } from '@clinic-os/schemas';
+import { GOOGLE_REFUSALS, isGoogleRefusal } from '@clinic-os/scribe/google';
 import { cn, WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { CONSULT_TEMPLATES } from '../../consult/presets';
@@ -36,6 +37,8 @@ export function ActionRow({
   const { workspace } = draft;
   const encounterId = workspace.encounter.id;
   const ambient = workspace.scribe_mode === 'ambient';
+  /** On paid Google with something missing: one sentence, and no button that can't work. */
+  const refusal = workspace.scribe_refusal ?? null;
   const busy = recording !== 'idle' || dictating !== 'idle';
   /** One of the clinic's own templates. It is added to the draft like a ready-made one. */
   const applySaved = (raw: unknown, meta: { templateId: string; templateName: string }) => {
@@ -54,7 +57,7 @@ export function ActionRow({
         </p>
       )}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
-        {ambient && workspace.ambient_consent_granted && (
+        {ambient && !refusal && workspace.ambient_consent_granted && (
           <div
             className={cn(
               recording === 'idle' ? 'min-w-0 empty:hidden has-[p]:w-full' : 'w-full',
@@ -67,7 +70,7 @@ export function ActionRow({
             />
           </div>
         )}
-        <div className={cn('min-w-0 empty:hidden', recording !== 'idle' && 'hidden')}>
+        <div className={cn('min-w-0 empty:hidden', (recording !== 'idle' || refusal) && 'hidden')}>
           <DockSlot
             name="consult.dictate"
             props={{
@@ -112,7 +115,14 @@ export function ActionRow({
         </div>
       </div>
 
-      {ambient && !workspace.ambient_consent_granted && !dictateFailed && (
+      {refusal && (
+        <p role="status" className="text-soma-muted">
+          {isGoogleRefusal(refusal)
+            ? GOOGLE_REFUSALS[refusal]
+            : 'Voice is off for this clinic. Type the prescription.'}
+        </p>
+      )}
+      {ambient && !refusal && !workspace.ambient_consent_granted && !dictateFailed && (
         <p role="status" className="text-soma-muted">
           Voice recording is off: the patient has not agreed to it. Type the prescription.
         </p>

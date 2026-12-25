@@ -4,6 +4,7 @@
  *   BETTER_AUTH_SECRET=… pnpm exec tsx infra/server/load/run.ts <site address> [options]
  *     --seconds 60     length of the load phase
  *     --pause 300      milliseconds each clinic waits between two calls (lower = heavier)
+ *     --limit 1000     milliseconds that 95% of the times each screen opens must stay under
  *     --visits         print one visit call by call and stop, without load
  *
  * Every clinic works through whole visits at the same time: check-in, recording, prescription,
@@ -22,6 +23,7 @@ const { positionals, values } = parseArgs({
   options: {
     seconds: { type: 'string', default: '60' },
     pause: { type: 'string', default: '300' },
+    limit: { type: 'string' },
     visits: { type: 'boolean', default: false },
     json: { type: 'string' },
   },
@@ -305,5 +307,14 @@ if (values.json) {
   );
 }
 if (leaks.length > 0) process.stdout.write(`${[...new Set(leaks)].join('\n')}\n`);
+const limit = Number(values.limit ?? Infinity);
+const screens = rows.filter((r) => ['SCREEN Reception', 'SCREEN Consultation'].includes(r.name));
+const slow = screens.length < 2 || screens.some((r) => !(r.p95 < limit));
 // The isolation part only counts when it really ran.
-if (leaks.length > 0 || failures.size > 0 || (!values.visits && refusals === 0)) process.exit(1);
+const bad = leaks.length > 0 || failures.size > 0 || (!values.visits && refusals === 0);
+if (values.limit) {
+  process.stdout.write(
+    bad || slow ? 'LOAD TEST FAILED\n' : `LOAD TEST PASSED: both screens under ${limit} ms\n`,
+  );
+}
+if (bad || (values.limit && slow)) process.exit(1);

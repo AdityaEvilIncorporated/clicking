@@ -14,6 +14,7 @@ import {
   type GateDecision,
   type GateReason,
 } from '../gate';
+import type { GoogleRefusal, GoogleScribeState } from '../google';
 import type { DrugCandidate, DrugMatcher } from '../matcher';
 import { ScribeDraftSchema, type ScribeDraft } from '../schema';
 
@@ -174,10 +175,11 @@ export async function recordScribeEvalRun(
     const rows = (await tx.execute<{ id: string } & Record<string, unknown>>(sql`
       INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn,
                                     predicted_rows, hallucinated_rows, pipeline_version,
-                                    report_sha256, recorded_by)
+                                    report_sha256, model_id, reading, recorded_by)
       VALUES (${input.clinicId}::uuid, ${m.dataset}, ${m.provider}, ${m.aiMode}, ${m.cases},
               ${m.tp}, ${m.fp}, ${m.fn}, ${m.predictedRows}, ${m.hallucinatedRows},
-              ${parsed.pipelineVersion}, ${m.reportSha256}, ${input.recordedBy}::uuid)
+              ${parsed.pipelineVersion}, ${m.reportSha256}, ${m.modelId ?? null},
+              ${m.reading ?? null}, ${input.recordedBy}::uuid)
       RETURNING id`)) as unknown as { id: string }[];
     const id = rows[0]?.id;
     if (!id) throw new ScribeGateError('failed');
@@ -252,6 +254,49 @@ export interface ScribeModeInfo {
   live: boolean;
   evalRunId: string | null;
   gate: GateDecision;
+  /** Set while the clinic uses paid Google (T-095). `mode` above then says nothing about it. */
+  google: GoogleScribeStatus | null;
+}
+
+/** What control 0031 answers for a clinic whose paid Google switch is on. */
+export interface GoogleScribeStatus extends GoogleScribeState {
+  modelId: string;
+  testOnly: boolean;
+}
+
+interface GoogleStatusJson {
+  model_id: string;
+  refusal: GoogleRefusal | null;
+  start_refusal: GoogleRefusal | null;
+  test_only: boolean;
+}
+
+/**
+ * Asks the database for permission to send one recording to paid Google, and writes the call down
+ * with the most it should cost. Call it right before the sound leaves.
+ */
+export async function beginGoogleScribeCall(
+  tx: Tx,
+  input: { modelId: string; seconds: number; reservePaise: number },
+): Promise<{ callId: string } | { refusal: GoogleRefusal | 'scribe_not_live' }> {
+  const rows = (await tx.execute(sql`
+    SELECT app.google_scribe_begin(${input.modelId}, ${input.seconds}::int,
+                                   ${input.reservePaise}::int) AS answer`)) as unknown as {
+    answer: { call_id?: string; refusal?: GoogleRefusal | 'scribe_not_live' };
+  }[];
+  const answer = rows[0]?.answer;
+  if (answer?.call_id) return { callId: answer.call_id };
+  return { refusal: answer?.refusal ?? 'scribe_not_live' };
+}
+
+/** Replaces the reserved cost of a call with the real one. */
+export async function settleGoogleScribeCall(
+  tx: Tx,
+  input: { callId: string; costPaise: number },
+): Promise<void> {
+  await tx.execute(
+    sql`SELECT app.google_scribe_settle(${input.callId}::uuid, ${input.costPaise}::int)`,
+  );
 }
 
 /**
@@ -264,14 +309,20 @@ export async function getScribeMode(
   { appEnv }: { appEnv?: string | undefined } = {},
 ): Promise<ScribeModeInfo> {
   const rows = (await tx.execute<
-    { live: boolean; test_allowed: boolean } & Record<string, unknown>
+    { live: boolean; test_allowed: boolean; google: GoogleStatusJson | null } & Record<
+      string,
+      unknown
+    >
   >(sql`
     SELECT coalesce((SELECT live FROM clinic_scribe_settings
                       WHERE clinic_id = ${clinicId}::uuid), false) AS live,
-           ${TEST_ALLOWED} AS test_allowed`)) as unknown as {
+           ${TEST_ALLOWED} AS test_allowed,
+           app.google_scribe_status(${clinicId}::uuid) AS google`)) as unknown as {
     live: boolean;
     test_allowed: boolean;
+    google: GoogleStatusJson | null;
   }[];
+  const g = rows[0]?.google ?? null;
   const live = rows[0]?.live ?? false;
   const latest = await latestRun(tx, clinicId);
   const testAllowed = Boolean(appEnv) && appEnv !== 'production' && rows[0]?.test_allowed === true;
@@ -283,5 +334,11 @@ export async function getScribeMode(
     live,
     evalRunId: latest?.id ?? null,
     gate,
+    google: g && {
+      modelId: g.model_id,
+      refusal: g.refusal,
+      startRefusal: g.start_refusal,
+      testOnly: g.test_only,
+    },
   };
 }

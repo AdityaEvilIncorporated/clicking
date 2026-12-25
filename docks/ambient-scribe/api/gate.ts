@@ -1,4 +1,5 @@
-import type { DockEnv } from '@clinic-os/dock-sdk/server';
+import type { DockEnv, DockGoogleScribe } from '@clinic-os/dock-sdk/server';
+import { isGoogleRefusal, type GoogleRefusal } from '@clinic-os/scribe/google';
 import type { Context } from 'hono';
 import { DB_WAIT_MS, withLimit } from './limits';
 
@@ -12,3 +13,13 @@ export async function readScribeLive(c: Context<DockEnv>): Promise<boolean> {
   if (!scribeLive) throw new Error('scribe gate: control plane not available');
   return withLimit(DB_WAIT_MS, () => scribeLive());
 }
+
+/** A clinic on paid Google (T-095). null = it doesn't use it. Throws when it can't be read. */
+export async function readGoogleScribe(c: Context<DockEnv>): Promise<DockGoogleScribe | null> {
+  const googleScribe = c.get('googleScribe');
+  return googleScribe ? withLimit(DB_WAIT_MS, () => googleScribe()) : null;
+}
+
+/** An unknown code still refuses: it is shown as "the scribe is off". */
+export const refusalCode = (code: string): GoogleRefusal | 'scribe_not_live' =>
+  isGoogleRefusal(code) ? code : 'scribe_not_live';

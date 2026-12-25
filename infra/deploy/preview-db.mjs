@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 export const PREVIEW_CONTROL_DB = 'cos_preview_control';
 export const PREVIEW_PATIENT_DB = 'cos_preview_patient';
 
-const OPTIONAL_SHARED_SECRETS = [
+const OPTIONAL_SECRETS = [
   'AUTH_DATABASE_URL',
   'BETTER_AUTH_SECRET',
   'BETTER_AUTH_URL',
@@ -20,24 +20,6 @@ const OPTIONAL_SHARED_SECRETS = [
   'UPSTASH_REDIS_REST_TOKEN',
   'WA_PHONE_NUMBER_ID',
   'WA_ACCESS_TOKEN',
-];
-
-const OPTIONAL_PROD_ONLY_SECRETS = [
-  'GCP_PROJECT_ID',
-  'GCP_LOCATION',
-  'GCP_SA_KEY_JSON',
-  'GCS_BUCKET',
-  'AZURE_OPENAI_ENDPOINT',
-  'AZURE_OPENAI_REGION',
-  'AZURE_OPENAI_KEY',
-  'AZURE_OPENAI_TRANSCRIBE_DEPLOYMENT',
-  'AZURE_OPENAI_API_VERSION',
-  'AWS_REGION',
-  'AWS_ACCESS_KEY_ID',
-  'AWS_SECRET_ACCESS_KEY',
-  'AWS_SESSION_TOKEN',
-  'BEDROCK_MODEL_ID',
-  'STORAGE_SWEEPER_DATABASE_URL',
 ];
 
 /** Replaces the database name in a Postgres URL while keeping credentials, host, port and query. */
@@ -79,43 +61,13 @@ export function buildPreviewWorkerSecrets(env) {
       ? { GCS_BUCKET: env.PREVIEW_FILES_BUCKET, GCP_SA_KEY_JSON: env.PREVIEW_FILES_SA_KEY_JSON }
       : {}),
   };
-  for (const key of OPTIONAL_SHARED_SECRETS) base[key] = env[key];
+  for (const key of OPTIONAL_SECRETS) base[key] = env[key];
   // The sites reach the API on their own address (pages-site.mjs), so sign-in belongs to them.
   const site = (app) => `https://dev.${env.PAGES_PROJECT_PREFIX || 'clinic-os'}-${app}.pages.dev`;
   base.BETTER_AUTH_URL ||= site('web');
   base.WEB_ORIGIN ||= `${site('web')},${site('admin')}`;
   // Never from a setting: a preview QR code must not send anyone to the live site.
   base.PUBLIC_ORIGIN = site('public');
-  return collectNonEmptySecrets(base);
-}
-
-/** Not required: without it the desk QR page says that the link is missing. A wrong one stops. */
-function productionPublicOrigin(value) {
-  const raw = value?.trim();
-  if (!raw) return undefined;
-  if (!URL.canParse(raw) || new URL(raw).origin !== raw || !raw.startsWith('https://')) {
-    throw new Error('PUBLIC_ORIGIN must be only https:// and the public site’s name');
-  }
-  return raw;
-}
-
-/**
- * Builds production Worker secret JSON (D-027 / T-017):
- * - ALWAYS sets `APP_ENV=production` and `AI_MODE=vertex_mumbai`
- * - NEVER forwards `GEMINI_DEV_SYNTHETIC_API_KEY` or owner DB URLs
- */
-export function buildProductionWorkerSecrets(env) {
-  const base = {
-    APP_ENV: 'production',
-    CONTROL_DATABASE_URL: env.CONTROL_DATABASE_URL,
-    DEFAULT_PATIENT_DATABASE_URL: env.DEFAULT_PATIENT_DATABASE_URL,
-    CLINIC_DB_ENCRYPTION_KEY: env.CLINIC_DB_ENCRYPTION_KEY,
-    AI_MODE: 'vertex_mumbai',
-    PUBLIC_ORIGIN: productionPublicOrigin(env.PUBLIC_ORIGIN),
-  };
-  for (const key of [...OPTIONAL_SHARED_SECRETS, ...OPTIONAL_PROD_ONLY_SECRETS]) {
-    base[key] = env[key];
-  }
   return collectNonEmptySecrets(base);
 }
 
@@ -205,12 +157,7 @@ function provisionAppRole(previewUrl, githubEnvPath) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const mode = process.argv[2];
   if (mode === 'worker-secrets') {
-    const target = process.argv[3];
-    const secrets =
-      target === 'production'
-        ? buildProductionWorkerSecrets(process.env)
-        : buildPreviewWorkerSecrets(process.env);
-    process.stdout.write(JSON.stringify(secrets));
+    process.stdout.write(JSON.stringify(buildPreviewWorkerSecrets(process.env)));
     process.exit(0);
   }
   const previewUrl = process.env.PREVIEW_DATABASE_URL;
@@ -224,9 +171,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else if (mode === 'provision-app-role') {
     provisionAppRole(previewUrl, githubEnv);
   } else {
-    process.stderr.write(
-      'usage: preview-db.mjs <prepare|provision-app-role|worker-secrets [preview|production]>\n',
-    );
+    process.stderr.write('usage: preview-db.mjs <prepare|provision-app-role|worker-secrets>\n');
     process.exit(2);
   }
 }

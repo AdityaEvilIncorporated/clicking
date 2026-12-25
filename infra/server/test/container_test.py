@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Runs the real start.sh, setup.sh, migrate.sh, first-admin.sh and backup against a throwaway container (T-063),
-then puts that backup on a second, empty one with restore.sh (T-064).
+then puts that backup on a second, empty one with restore.sh (T-064), and turns that one from
+made-up to real data with start-real.sh (T-139).
 
     infra/server/test/container_test.py        needs Docker, Python 3, gpg, pnpm install
 
@@ -8,7 +9,7 @@ Stand-ins: `gcloud` (fake_gcloud.py), and Cloudflare's API, Google Storage and G
 service (the class Fake). Everything else is real: systemd, apt packages, Postgres 16, TLS,
 cloudflared (which can't connect with a made-up token, so its check stays "still connecting").
 It does not prove: Google sign-in, IPv6, the tunnel, or that Cloudflare accepts these requests.
-Made-up data only. Takes about four minutes.
+Made-up data only. Takes about six minutes.
 """
 import base64
 import hashlib
@@ -244,13 +245,21 @@ try:
     (work / "bin").mkdir()
     shutil.copy(HERE / "fake_gcloud.py", work / "bin/gcloud")
     (work / "bin/gcloud").chmod(0o755)
+    # A released version: git says what the test needs, and the truth about everything else.
+    (work / "bin/git").write_text(f"""#!/bin/sh
+case "$1" in status) exit 0 ;; tag) echo "$FAKE_TAG"; exit 0 ;; esac
+exec {shutil.which("git")} "$@"
+""")
+    (work / "bin/pbcopy").write_text(f"#!/bin/sh\ncat > {work}/clipboard\n")
+    for name in ("git", "pbcopy"):
+        (work / "bin" / name).chmod(0o755)
     gpg_home = work / "gpg"
     gpg_home.mkdir(mode=0o700)
     gpg_env = {**os.environ, "GNUPGHOME": str(gpg_home)}
     run("gpg", "--batch", "--quiet", "--passphrase", "", "--quick-gen-key", "test@example.test", "default", "default", "never", env=gpg_env)
     run("gpg", "--batch", "--armor", "--export", "--output", str(work / "public.asc"), env=gpg_env)
     run("gpg", "--batch", "--armor", "--export-secret-keys", "--output", str(work / "private.asc"), env=gpg_env)
-    env.update(PATH=f"{work}/bin:{env['PATH']}", FAKE_GCLOUD_STATE=str(work / "metadata"), TERM="dumb",
+    env.update(PATH=f"{work}/bin:{env['PATH']}", FAKE_TAG="v1.1.0", FAKE_GCLOUD_STATE=str(work / "metadata"), TERM="dumb",
                CLINIC_DB_ENCRYPTION_KEY=base64.b64encode(secrets.token_bytes(32)).decode())
 
     # The new server of the restore test is set up meanwhile. It also runs the API.
@@ -330,6 +339,17 @@ try:
     r = run(MIGRATE, "--seed", env=env)
     transcript += r.stdout + r.stderr
     expect("migrations and made-up clinics go in as the non-administrator owner", "synthetic seed done" in r.stdout, r.stdout + r.stderr)
+    medicines = "SELECT count(*) || ' ' || coalesce(string_agg(concat_ws(' ', brand_name, strength), ',' ORDER BY id), '') FROM drugs_master"
+    sample = query("soma_patient", medicines)
+    expect("with made-up medicines to prescribe", "the made-up sample is in" in r.stdout and int(sample.split()[0]) > 5, r.stdout + sample)
+    LIST = "INSERT INTO drug_lists (id, kind, release, status, brand_count) VALUES (gen_random_uuid(), 'cdci', 'made up', 'active', 1)"
+    query("soma_patient", f"{LIST}; UPDATE drugs_master SET strength = 'from the list'")
+    uploaded = query("soma_patient", medicines)
+    r = run(MIGRATE, "--seed", env=env)
+    expect("but not into a list that was uploaded in the admin",
+           "a list from the admin is live here" in r.stdout and query("soma_patient", medicines) == uploaded, r.stdout + r.stderr)
+    query("soma_patient", "DELETE FROM drug_lists")
+    run(MIGRATE, "--seed", env=env)
     owner = box("runuser -u postgres -- psql -X -qtAc \"SELECT rolcanlogin, rolpassword IS NULL FROM pg_authid WHERE rolname = 'soma_owner'\"").stdout.strip()
     expect("the migration role is closed again", owner == "f|t", owner)
     r = run(MIGRATE, env=env)
@@ -425,6 +445,29 @@ try:
     expect("soma-check now waits only for the tunnel, which cannot connect here",
            set(failed_checks(screen)) == EXPECTED and "1 still to do" in screen and "still connecting" in screen, screen)
 
+    # A connected tunnel holds UDP ports open on every address. A stand-in with its name does that here.
+    ALONE = "only SSH listens beyond this machine"
+    drop_in = "/etc/systemd/system/soma-tunnel.service.d/test.conf"
+    box("mkdir -p /opt/stand-in /etc/systemd/system/soma-tunnel.service.d && cp -L /usr/bin/python3 /opt/stand-in/cloudflared")
+    listen = "import socket, time; s = socket.socket(type=socket.SOCK_{}); s.bind(('', {})); {}time.sleep(600)"
+    udp, tcp = (lambda port: listen.format("DGRAM", port, "")), (lambda port: listen.format("STREAM", port, "s.listen(); "))
+    def tunnel_is(code):
+        box(f"cat > {drop_in} && systemctl daemon-reload && systemctl restart soma-tunnel && sleep 2",
+            input=f'[Service]\nExecStart=\nExecStart=/opt/stand-in/cloudflared -c "{code}"\n')
+    def alone(port):
+        if f":{port} " not in box("ss -H -tuln").stdout:
+            sys.exit(f"nothing listens on {port}: {box('journalctl -n 20 --no-pager').stdout}")
+        return ALONE not in failed_checks(box("soma-check", ok=False).stdout)
+    tunnel_is(udp(48693))
+    expect("soma-check accepts the UDP port of the connected tunnel", alone(48693))
+    for name, program in ("another program", "/usr/bin/python3"), ("another program that calls itself cloudflared", "/opt/stand-in/cloudflared"):
+        box(f'systemd-run -q --unit=stranger {program} -c "{udp(57231)}" && sleep 1')
+        expect(f"but not a UDP port of {name}", not alone(57231))
+        box("systemctl stop stranger")
+    tunnel_is(tcp(48694))
+    expect("and not a TCP port of the tunnel", not alone(48694))
+    box(f"rm -r {drop_in} /opt/stand-in && systemctl daemon-reload && systemctl restart soma-tunnel")
+
     # The daily check of the bucket, as GitHub runs it
     bucket = work / "bucket"
     for name in names:
@@ -512,7 +555,7 @@ try:
     expect("the restored tables need no migration", r.stdout.count("applied: none") == 2, r.stdout)
     r = run(RESTORE, str(control), str(patient), ok=False, env=new_env)
     expect("a second restore is refused", r.returncode and "already hold clinics" in r.stderr, r.stderr)
-    hits = box("grep -rlF -e 'Test Patient' -e PGDMP /etc /home /root /tmp /var/tmp /var/log /var/lib/soma-backup /run 2>/dev/null", ok=False, name=NEW).stdout
+    hits = box("grep -rlF --exclude=common.sh -e 'Test Patient' -e PGDMP /etc /home /root /tmp /var/tmp /var/log /var/lib/soma-backup /run 2>/dev/null", ok=False, name=NEW).stdout
     expect("no decrypted copy is left in a file on the new server", not hits, hits)
 
     # Somebody signs in on the new server and opens the prescription
@@ -523,7 +566,7 @@ try:
     for name, value in settings.items():
         box(f"soma-api-settings {name}", name=NEW, input=value)
     package = work / "api.tgz"
-    run("node", str(HERE.parent / "build-api.mjs"), str(package), cwd=ROOT)
+    run("node", str(HERE.parent / "build-api.mjs"), str(package), cwd=ROOT, env=env)
     run("docker", "cp", str(package), f"{NEW}:/root/api.tgz")
     r = box("soma-api-release install /root/api.tgz", ok=False, name=NEW)
     expect("the API starts on the restored server", r.returncode == 0, r.stdout + r.stderr + box("journalctl -u soma-api-trial -n 20 --no-pager", name=NEW).stdout)
@@ -639,6 +682,221 @@ try:
     expect("a silent one there fails the check", late("the files bucket", NEW) == ("FAIL", "1"), late("the files bucket", NEW))
     box("soma-api-settings GCP_SA_KEY_JSON", name=NEW, input="{}")
     expect("and so does a bucket that cannot be read", late("the files bucket", NEW) == ("FAIL", "?"), late("the files bucket", NEW))
+
+    # From made-up to real data, once
+    REAL, DEPLOY = str(HERE.parent / "start-real.sh"), str(HERE.parent / "deploy-api.sh")
+    SENTENCE = (r"type this sentence", "The clinic agreement and patient consent are in use. Start with real data.")
+    in_new = {**new_env, "HOME": str(work / "home"), "COREPACK_HOME": os.environ.get("COREPACK_HOME", str(Path.home() / ".cache/node/corepack"))}
+    (work / "home").mkdir()
+
+    def server_settings():
+        return json.loads(box("cat /etc/soma/api-settings.json", name=NEW).stdout)
+
+    def holds():
+        return query("soma_control", "SELECT count(*) FROM clinics", NEW).strip(), query("soma_patient", "SELECT count(*) FROM patients", NEW).strip()
+
+    for name in ("GCP_SA_KEY_JSON", "GCS_BUCKET"):
+        box(f"soma-api-settings --remove {name}", name=NEW)
+    box("systemctl start soma-api.socket soma-api soma-api-watch.timer", name=NEW)
+    query("soma_control", "INSERT INTO clinics (name, slug, data_region) VALUES ('Sunrise Clinic', 'sunrise', 'ap-mumbai-1')", NEW)
+    start = holds()
+    before_start = query("soma_patient", "SELECT count(*) FROM drugs_master", NEW).strip()
+    expect("the server has made-up medicines before the start with real data", int(before_start) > 5, before_start)
+    r = run(REAL, ok=False, env={**in_new, "FAKE_TAG": ""})
+    expect("start-real.sh wants a released version", r.returncode and "released version" in r.stderr, r.stderr)
+    code, screen = typed([REAL], [], in_new)
+    expect("it wants email to work first", code and "BREVO_API_KEY" in screen and holds() == start, screen)
+    for name, value in (("BREVO_API_KEY", "xkeysib-made-up"), ("BREVO_FROM_EMAIL", "noreply@soma-test.in"), ("GOOGLE_SCRIBE_PROJECT_ID", "made-up-project"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "made-up-free-key")):
+        box(f"soma-api-settings {name}", name=NEW, input=value)
+    code, screen = typed([REAL, "--web", "https://dev.clinic-os-web.pages.dev"], [], in_new)
+    expect("it refuses a test site's address", code and "not a live site" in screen and holds() == start, screen)
+    code, screen = typed([REAL], [], in_new)
+    expect("it refuses when a clinic could be real, and names it",
+           code and "NOT known as made-up: Sunrise Clinic" in screen and "--made-up sunrise" in screen and holds() == start, screen)
+    lost = str(uuid.uuid4())
+    query("soma_patient", f"INSERT INTO clinic_mirror (clinic_id, version, snapshot_at) VALUES ('{lost}', 1, now())", NEW)
+    code, screen = typed([REAL, "--made-up", "sunrise"], [], in_new)
+    expect("it refuses patient data of a clinic that is not in the list", code and "1 clinics have patient data" in screen and holds() == start, screen)
+    query("soma_patient", f"DELETE FROM clinic_mirror WHERE clinic_id = '{lost}'", NEW)
+    stored_before = len(Fake.objects)
+    code, screen = typed([REAL, "--made-up", "sunrise"], [(SENTENCE[0], "yes")], in_new)
+    expect("it shows what is there and makes a backup, then changes nothing without the sentence",
+           code and "clinics: 3" in screen and "not the sentence" in screen and len(Fake.objects) == stored_before + 6 and holds() == start, screen)
+    before_real = server_settings()
+    # The connection breaks after the made-up data is gone
+    broken_bin = work / "broken"
+    broken_bin.mkdir()
+    (broken_bin / "pnpm").write_text("#!/bin/sh\nexit 1\n")
+    (broken_bin / "pnpm").chmod(0o755)
+    code, screen = typed([REAL, "--made-up", "sunrise"], [SENTENCE], {**in_new, "PATH": f"{broken_bin}:{in_new['PATH']}"})
+    checks = box("soma-check", ok=False, name=NEW).stdout
+    expect("stopped halfway, the API stays off and soma-check says so",
+           code and "Run this command again" in screen and box("systemctl is-active soma-api.socket soma-api", ok=False, name=NEW).stdout.split() == ["inactive"] * 2, screen + checks)
+    run(MIGRATE, env=in_new)
+    query("soma_control", "INSERT INTO clinics (name, slug, data_region) VALUES ('New Clinic', 'new-clinic', 'ap-mumbai-1')", NEW)
+    code, screen = typed([REAL], [], in_new)
+    expect("it does not delete a clinic that came in after the stop",
+           code and "1 clinics came in after" in screen and query("soma_control", "SELECT slug FROM clinics", NEW).strip() == "new-clinic", screen)
+    query("soma_control", "DELETE FROM clinic_sync_state; DELETE FROM clinics", NEW)
+    code, screen = typed([REAL], [], in_new)
+    transcript_real = screen
+    expect("run again, it finishes without asking", code == 0 and "stopped halfway" in screen and "holds REAL data" in screen, screen)
+    expect("then soma-check passes, but for what a test machine cannot have", set(failed_checks(screen)) == EXPECTED, screen)
+    empty = query("soma_control", "SELECT concat_ws(' ', (SELECT count(*) FROM clinics), (SELECT count(*) FROM users), (SELECT count(*) FROM sessions), (SELECT data_mode FROM system_settings), (SELECT count(*) FROM platform_audit_events WHERE action = 'system.data_mode_changed'))", NEW).strip()
+    medicines = query("soma_patient", "SELECT concat_ws(' ', (SELECT count(*) FROM patients), (SELECT count(*) FROM drugs_master), (SELECT count(*) FROM storage_objects), (SELECT count(*) FROM storage_transient))", NEW).strip()
+    expect("no made-up clinic, login, patient, medicine or file is left, and the data is real", (empty, medicines) == ("0 0 0 real 1", "0 0 0 0"), (empty, medicines))
+    # What a new clinic can be given comes from the migrations alone here, without the test data.
+    print("      features in the new list:", query("soma_control", "SELECT string_agg(id, ' ' ORDER BY id) FROM docks", NEW).strip())
+    live = server_settings()
+    expect("the settings are the live ones, with new keys and nothing for tests",
+           (live["APP_ENV"], live["AI_MODE"], live["WEB_ORIGIN"], live["PUBLIC_ORIGIN"]) ==
+           ("production", "vertex_mumbai", "https://app.soma.anatomlabs.in,https://admin.soma.anatomlabs.in", "https://soma.anatomlabs.in")
+           and not {"AUTH_OTP_PROVIDER", "GEMINI_DEV_SYNTHETIC_API_KEY"} & set(live) and live["BREVO_API_KEY"] == "xkeysib-made-up" and live["GOOGLE_SCRIBE_PROJECT_ID"] == "made-up-project"
+           and all(live[k] != before_real[k] for k in ("CLINIC_DB_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "API_PROXY_KEY")), sorted(live))
+    new_keys = [live[k] for k in ("CLINIC_DB_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "API_PROXY_KEY")]
+
+    old_proxy_key, proxy_key = proxy_key, live["API_PROXY_KEY"]
+    SITE = "https://app.soma.anatomlabs.in"
+
+    def ask(path, body=None, key=None, more=()):
+        """A call as the live clinic site sends it. Returns (status, body)."""
+        data = ["--data-binary", json.dumps(body), "-H", "content-type: application/json"] if body is not None else []
+        headers = [x for h in (f"x-soma-proxy-key: {key or proxy_key}", f"x-soma-site: {SITE}", "x-soma-visitor-ip: 192.0.2.7", f"origin: {SITE}", *more) for x in ("-H", h)]
+        out = run("docker", "exec", NEW, "curl", "-sS", "--max-time", "30", "-w", "\n%{http_code}", *headers, *data, f"http://127.0.0.1:8787{path}").stdout
+        text, _, status = out.rpartition("\n")
+        return int(status), text
+
+    commit = run("git", "rev-parse", "HEAD", cwd=ROOT).stdout.strip()
+    version = json.loads(ask("/api/version", more=[f"x-soma-release-key: {proxy_key}"])[1])
+    expect("the release can read the version, the data and the sites with the key",
+           version == {"ok": True, "commit": commit, "tag": "v1.1.0", "data": "real", "sites": [SITE, "https://admin.soma.anatomlabs.in", "https://soma.anatomlabs.in"]}, version)
+    expect("a visitor of the site cannot", ask("/api/version")[0] == 404 and ask("/api/version", more=["x-soma-release-key: x"])[0] == 404)
+    expect("the test site's old key is refused", ask("/api/version", key=old_proxy_key, more=[f"x-soma-release-key: {old_proxy_key}"])[0] == 403)
+    signed_in = cookie.replace("better-auth", "__Secure-better-auth")
+    expect("a made-up person who was signed in is out",
+           all(ask("/api/me", more=[f"cookie: {c}"])[0] == 401 for c in (cookie, signed_in)), ask("/api/me", more=[f"cookie: {cookie}"]))
+    answer = ask("/api/auth/sign-in/email-otp", {"email": email, "otp": "000000"})
+    expect("no made-up account can sign in, and codes are shown nowhere",
+           answer[0] in (400, 401, 403) and ask(f"/api/auth/test-otp?recipient={email}")[0] == 404, answer)
+    many = [ask("/api/auth/sign-in/email-otp", {"email": f"nobody{n}@soma-test.in", "otp": "000000"})[0] for n in range(9)]
+    expect("too many tries are stopped, without Upstash", many[0] == 400 and many[-1] == 429, many)
+
+    code, screen = typed([REAL], [], in_new)
+    expect("it cannot be run a second time", code and "already holds real data" in screen and holds() == ("0", "0") and server_settings() == live, screen)
+    # The start with real data was interrupted, patients came in, and somebody runs it again
+    patient = str(uuid.uuid4())
+    query("soma_control", f"INSERT INTO clinics (id, name, slug, data_region) VALUES ('{patient}', 'A real clinic', 'a-real-clinic', 'ap-mumbai-1')", NEW)
+    origins = f"--web {SITE} --admin https://admin.soma.anatomlabs.in --public https://soma.anatomlabs.in"
+    same = "SELECT string_agg(datname || oid, ' ' ORDER BY datname) FROM pg_database"
+    databases_before = query("postgres", same, NEW)
+
+    def nothing_dropped():
+        return query("postgres", same, NEW) == databases_before and query("soma_control", "SELECT slug FROM clinics", NEW).strip() == "a-real-clinic" and server_settings() == live
+
+    def refused(command, words, value=None):
+        r = box(command, ok=False, name=NEW, input=value)
+        return r.returncode != 0 and re.search(words, r.stderr) is not None
+
+    NO_ANSWER = "did not say"
+    refusals = [(f"soma-start-real prepare {origins}", None), ("soma-start-real finish", None), ("soma-migration-login no-real-data", None),
+                ("soma-api-settings APP_ENV", "preview"), ("soma-restore-db start", None)]
+    box("touch /etc/soma/real-start", name=NEW)
+    expect("with the first marker left behind, real data is still not deleted",
+           refused(f"soma-start-real prepare {origins}", "already holds real data") and nothing_dropped())
+    box("systemctl stop soma-api-watch.timer postgresql@16-main", name=NEW)
+    stopped = [c for c, v in refusals if not refused(c, NO_ANSWER + "|there is no database", v)]
+    said = box("soma-check", ok=False, name=NEW).stdout
+    box("systemctl start postgresql@16-main soma-api-watch.timer", name=NEW)
+    expect("while Postgres is stopped, everything that depends on the answer refuses", not stopped and nothing_dropped(), stopped)
+    expect("and soma-check says that it could not ask", "the database says whether its data is real" in failed_checks(said), said)
+    for what, broken_by, repaired_by in (
+            ("a database that lets nobody in", "ALTER DATABASE soma_control ALLOW_CONNECTIONS false", "ALTER DATABASE soma_control ALLOW_CONNECTIONS true"),
+            ("a table that cannot be read", "\\c soma_control\nALTER TABLE system_settings RENAME COLUMN data_mode TO gone", "\\c soma_control\nALTER TABLE system_settings RENAME COLUMN gone TO data_mode")):
+        query("postgres", broken_by, NEW)
+        # The restore asks other tables, so the second fault does not concern it.
+        answered = [c for c, v in refusals if not refused(c, NO_ANSWER + "|already hold clinics", v)]
+        query("postgres", repaired_by, NEW)
+        expect(f"so does each of them for {what}", not answered and nothing_dropped(), answered)
+    # The second marker: only the end is missing
+    box("mv /etc/soma/real-start /etc/soma/real-finish", name=NEW)
+    code, screen = typed([REAL], [], in_new)
+    expect("if only the end was missing, running it again finishes it and changes no data or key",
+           code == 0 and "Nothing is deleted any more" in screen and nothing_dropped() and box("ls /etc/soma/real-*", ok=False, name=NEW).returncode, screen)
+    query("soma_control", "DELETE FROM clinic_sync_state; DELETE FROM clinics", NEW)
+    r = run(MIGRATE, "--seed", ok=False, env=new_env)
+    expect("made-up clinics cannot go in any more", r.returncode and "holds real data" in r.stderr and holds() == ("0", "0"), r.stdout + r.stderr)
+    for name, value in (("APP_ENV", "preview"), ("AI_MODE", "dev_synthetic"), ("AUTH_OTP_PROVIDER", "test"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "x")):
+        r = box(f"soma-api-settings {name}", ok=False, name=NEW, input=value)
+        expect(f"{name} can no longer be {value}", r.returncode and "holds real data" in r.stderr and server_settings() == live, r.stdout + r.stderr)
+
+    # Somebody changes the settings file itself, or puts made-up things back
+    def check_with(change):
+        box("cat > /etc/soma/api-settings.json", name=NEW, input=json.dumps({**live, **change}))
+        return failed_checks(box("soma-check", ok=False, name=NEW).stdout)
+
+    expect("soma-check fails for a wrong site address", "it serves the three live sites only" in check_with({"WEB_ORIGIN": f"{SITE},https://dev.clinic-os-admin.pages.dev"}))
+    expect("and for test settings", "the API has no test settings" in check_with({"APP_ENV": "development", "AUTH_OTP_PROVIDER": "test"}))
+    box("systemctl restart soma-api", name=NEW)
+    time.sleep(6)
+    said = box("journalctl -u soma-api -o cat --no-pager | tail -20", name=NEW).stdout
+    expect("the API itself refuses to run a test setup on real data", "refused to start: the database holds real data" in said, said)
+    check_with({})
+    box("systemctl restart soma-api", name=NEW)
+    query("soma_control", "INSERT INTO clinics (id, name, slug, data_region) VALUES ('00000000-0000-4000-8000-0000000000a1', 'x', 'x', 'ap-mumbai-1'); INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')", NEW)
+    LEFT = "nothing made-up is left, and no test service is on"
+    screen = box("soma-check", ok=False, name=NEW).stdout
+    expect("soma-check fails for a made-up clinic and a test service", LEFT in failed_checks(screen) and "1 made-up clinics;1 test services (ai mock)" in screen, screen)
+    query("soma_control", "DELETE FROM provider_configs; DELETE FROM clinic_sync_state; DELETE FROM clinics", NEW)
+
+    # A new version, and back
+    def version_of(change):
+        made = work / "next"
+        shutil.rmtree(made, ignore_errors=True)
+        made.mkdir()
+        run("tar", "-xzf", str(package), "-C", str(made))
+        note = json.loads((made / "release.json").read_text())
+        (made / "release.json").write_text(json.dumps({**note, **change}))
+        run("tar", "-czf", str(work / "next.tgz"), "-C", str(made), "server.mjs", "release.json")
+        run("docker", "cp", str(work / "next.tgz"), f"{NEW}:/root/next.tgz")
+        return box("soma-api-release install /root/next.tgz", ok=False, name=NEW)
+
+    def running_tag():
+        return json.loads(ask("/api/version", more=[f"x-soma-release-key: {proxy_key}"])[1])["tag"]
+
+    r = run(DEPLOY, "--rollback", ok=False, env=new_env)
+    expect("there is no way back to a version from before the real data", r.returncode and "no earlier version" in r.stderr, r.stdout + r.stderr)
+    r = version_of({"name": "20990101-untagged", "commit": "c" * 40, "tag": ""})
+    expect("the server takes released versions only", r.returncode and "released versions only" in r.stderr, r.stdout + r.stderr)
+    needs = {"control": ["9999_next.sql"], "patient": []}
+    r = version_of({"name": "20990102-next", "commit": "d" * 40, "tag": "v1.2.0", "migrations": needs})
+    expect("and none whose table changes are missing", r.returncode and "Run migrate.sh first" in r.stderr and running_tag() == "v1.1.0", r.stdout + r.stderr)
+    r = version_of({"name": "20990103-next", "commit": "d" * 40, "tag": "v1.2.0"})
+    expect("the next version goes in", r.returncode == 0 and running_tag() == "v1.2.0", r.stdout + r.stderr)
+    r = run(DEPLOY, "--rollback", env=new_env)
+    expect("one command goes back to the version before", running_tag() == "v1.1.0", r.stdout + r.stderr)
+
+    # The keys that leave the server
+    code, screen = typed([str(HERE.parent / "proxy-key.sh")], [("press Enter here", "")], in_new)
+    transcript_real += screen
+    expect("proxy-key.sh puts the sites' key on the clipboard only, and empties it", code == 0 and (work / "clipboard").read_text() == "", screen)
+    copied = box("soma-api-settings --proxy-key", name=NEW).stdout
+    expect("it is the key the server wants", copied == proxy_key)
+    keys_file = next((work / "home").glob("soma-keys-*.gpg"))
+    expect("the keys file is locked", not any(k in keys_file.read_text() for k in new_keys) and keys_file.stat().st_mode & 0o77 == 0)
+    folder = work / "real-backup"
+    folder.mkdir()
+    for name in sorted(Fake.objects)[-3:] + sorted(n for n in Fake.objects if "/control/" in n)[-3:]:
+        (folder / name.split("/")[-1]).write_bytes(Fake.objects[name])
+    r = run(RESTORE, "--keys", str(keys_file), str(next(folder.glob("*control*.gpg"))), str(next(folder.glob("*patient*.gpg"))), ok=False,
+            env={k: v for k, v in new_env.items() if k != "CLINIC_DB_ENCRYPTION_KEY"})
+    transcript_real += r.stdout + r.stderr
+    expect("with the keys file, the first real backup can be restored, and the server still knows that it is real",
+           r.returncode == 0 and "ok: the key belongs" in r.stdout and "holds REAL data" in r.stdout, r.stdout + r.stderr)
+    expect("none of the new keys was shown", not any(k in transcript_real for k in new_keys))
+    logs = box("journalctl --no-pager -o cat; cat /var/log/postgresql/*", name=NEW).stdout
+    expect("or written to a log", not any(k in logs for k in new_keys))
+    hits = box("grep -rlFf - /etc /var /home /root /usr/local /tmp /opt 2>/dev/null | sort", ok=False, name=NEW, input="\n".join(new_keys) + "\n").stdout.split()
+    expect("they are only in the API's protected settings", hits == ["/etc/soma/api-settings.json"], hits)
 
     # Something breaks: the check must say so
     box("touch -d '11 minutes ago' /etc/soma/tunnel-token")

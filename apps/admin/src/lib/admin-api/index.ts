@@ -8,6 +8,7 @@ export * from './catalog';
 export * from './clinics';
 export * from './common';
 export * from './drugs';
+export * from './google-scribe';
 export * from './history';
 export * from './integrations';
 export * from './overview';

@@ -3,7 +3,7 @@
  *
  *   node infra/server/build-api.mjs <new file.tgz> [other start file]
  *
- * The package holds server.mjs and release.json: a name, the Node version to run it with (.nvmrc)
+ * The package holds server.mjs and release.json: a name, the commit and its release tag, the Node version to run it with (.nvmrc)
  * and the table changes (migrations) that it needs. soma-api-release checks all of it.
  */
 import { execFileSync } from 'node:child_process';
@@ -47,13 +47,17 @@ try {
     },
   });
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const commit = git('rev-parse', 'HEAD');
+  const [tag = ''] = git('tag', '--points-at', 'HEAD', '--list', 'v*').split('\n');
   const stamp = new Date().toISOString().replace(/[-:]|\..*/g, '');
   const migrations = (plane) =>
     readdirSync(join(root, 'packages/db/migrations', plane)).filter((f) => f.endsWith('.sql'));
   writeFileSync(
     join(work, 'release.json'),
     JSON.stringify({
-      name: `${stamp}-${git('rev-parse', '--short=10', 'HEAD')}`,
+      name: `${stamp}-${commit.slice(0, 10)}`,
+      commit,
+      tag,
       node: NODE,
       migrations: { control: migrations('control'), patient: migrations('patient') },
     }),
