@@ -6,8 +6,11 @@ import type {
   Duration,
   EditDiff,
   MissingRxField,
+  RxApprover,
   RxDraft,
+  RxSafetyOverride,
   Sex,
+  Vitals,
 } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
 
@@ -17,6 +20,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue. */
+  with_another_doctor?: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -45,6 +50,8 @@ export interface ConsultLetterheadDto {
   top_margin_mm: number;
   bottom_margin_mm: number;
   left_margin_mm?: number;
+  opening_hours?: string;
+  logo_url?: string | null;
 }
 
 export interface ConsultHistoryItemDto {
@@ -53,6 +60,8 @@ export interface ConsultHistoryItemDto {
   version: number;
   structured_rx: RxDraft;
   approved_at: string | null;
+  /** Safety warnings the doctor overrode, with the typed reasons. */
+  safety_overrides?: RxSafetyOverride[];
 }
 
 export interface ConsultWorkspaceDto {
@@ -60,7 +69,9 @@ export interface ConsultWorkspaceDto {
     id: string;
     token_number: number;
     status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
-    vitals: Record<string, string | number | undefined>;
+    vitals: Vitals;
+    /** Saved long ago in words that can't be read as a measurement, such as "BP 120". */
+    vitals_unread?: string[];
     created_at: string;
   };
   patient: {
@@ -76,6 +87,7 @@ export interface ConsultWorkspaceDto {
   clinic: {
     id: string;
     name: string;
+    address?: string | null;
     city: string | null;
     state: string | null;
     letterhead: ConsultLetterheadDto;
@@ -88,22 +100,22 @@ export interface ConsultWorkspaceDto {
     status: 'draft' | 'approved';
     structured_rx: RxDraft;
     ai_draft_rx: ScribeDraft | null;
+    /** Places of the copied doses the doctor has not confirmed yet (T-144). */
+    doses_to_confirm?: number[];
     approved_at: string | null;
     approved_by: string | null;
+    /** The doctor details saved at approval. Absent or null on a draft. */
+    approver?: RxApprover | null;
   };
   safety_alerts: SafetyAlert[];
   missing: MissingRxField[];
   ambient_consent_granted: boolean;
   scribe_mode: 'ambient' | 'dictation_or_manual';
+  /** The recorder is open on a test system, for made-up speech only. */
+  scribe_test_only?: boolean;
+  /** Why a clinic on paid Google can't use voice now (T-095). The doctor sees one sentence. */
+  scribe_refusal?: string | null;
   history: ConsultHistoryItemDto[];
-}
-
-export interface VitalsPatchPayload {
-  bp?: string;
-  temp_f?: number | null;
-  weight_kg?: number | null;
-  pulse?: number | null;
-  spo2?: number | null;
 }
 
 export interface ConsultSafetyCheckResponseDto {
@@ -142,6 +154,8 @@ export interface ConsultApproveResponseDto {
     edit_diff: EditDiff | null;
     approved_at: string | null;
     approved_by: string | null;
+    /** The doctor details saved with this prescription; print and share use only these. */
+    approver: RxApprover;
   };
   safety_alerts: SafetyAlert[];
   handoff: {
@@ -156,7 +170,12 @@ export class ConsultApiError extends Error {
   readonly code: string;
   readonly payload: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, payload: Record<string, unknown> = {}) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    payload: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = 'ConsultApiError';
     this.status = status;
@@ -177,7 +196,14 @@ export function safetyAlertKey(alert: SafetyAlert): string {
 }
 
 /**
- * Finds indexes of RED UNGROUNDED medications from `aiDraft` that are still present in `rx`
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
+ * Finds indexes of RED UNGROUNDED or QUOTE_UNCHECKED medications from `aiDraft` still in `rx`
  * without explicit doctor confirmation. Matches `apps/api/src/consult-routes.ts`.
  */
 export function findUnconfirmedUngrounded(
@@ -185,12 +211,14 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: ReadonlySet<number>,
 ): number[] {
-  if (!aiDraft) return [];
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
-    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+  aiDraft?.review.forEach((rev, idx) => {
+    if (
+      (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
+      rev.flags.includes('QUOTE_UNCHECKED')
+    ) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
@@ -199,9 +227,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -210,6 +235,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))
@@ -218,6 +244,26 @@ export function findUnconfirmedUngrounded(
     }
   });
   return pending;
+}
+
+/**
+ * What the scribe has written for this visit so far, with a dictated clip added. The earlier rows
+ * stay, or a line that still needs Confirm would stop asking for it.
+ */
+export function addToScribeDraft(earlier: ScribeDraft | null, added: ScribeDraft): ScribeDraft {
+  if (!earlier) return added;
+  const offset = earlier.rx.medications.length;
+  return {
+    ...added,
+    rx: { ...added.rx, medications: [...earlier.rx.medications, ...added.rx.medications] },
+    review: [...earlier.review, ...added.review],
+    alerts: [
+      ...earlier.alerts,
+      ...added.alerts.map((a) => ({ ...a, indexes: a.indexes.map((i) => i + offset) })),
+    ],
+    moved_to_prior_meds: earlier.moved_to_prior_meds + added.moved_to_prior_meds,
+    approvable_as_is: earlier.approvable_as_is && added.approvable_as_is,
+  };
 }
 
 export function emptyRxDraft(): RxDraft {
@@ -244,8 +290,7 @@ export function formatDurationShort(duration: Duration | null): string {
 export function formatDurationLong(duration: Duration | null): string {
   if (!duration) return '';
   if (duration === 'CONTINUE') return 'Continue';
-  const unitLabel =
-    duration.value === 1 ? duration.unit.slice(0, -1) : duration.unit;
+  const unitLabel = duration.value === 1 ? duration.unit.slice(0, -1) : duration.unit;
   return `${duration.value} ${unitLabel}`;
 }
 
@@ -283,6 +328,21 @@ export async function fetchConsultQueue(): Promise<ConsultQueueItemDto[]> {
   return body.items ?? [];
 }
 
+/** The doctor calls a waiting patient in, as "Call now" at the front desk does. */
+export async function callInPatient(encounterId: string): Promise<void> {
+  const res = await fetch(
+    `/api/d/reception-queue/queue/${encodeURIComponent(encounterId)}/call-next`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    },
+  );
+  if (!res.ok)
+    throw new ConsultApiError(res.status, 'CALL_FAILED', 'The patient was not called in');
+}
+
 export async function fetchConsultWorkspace(
   encounterId?: string | null,
 ): Promise<ConsultWorkspaceDto | null> {
@@ -302,8 +362,8 @@ export async function fetchConsultWorkspace(
 
 export async function patchConsultVitals(
   encounterId: string,
-  vitals: VitalsPatchPayload,
-): Promise<Record<string, string | number>> {
+  vitals: Vitals,
+): Promise<{ vitals: Vitals; unread: string[] }> {
   const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/vitals`, {
     method: 'PATCH',
     credentials: 'include',
@@ -314,10 +374,11 @@ export async function patchConsultVitals(
     ok?: boolean;
     code?: string;
     error?: string;
-    vitals?: Record<string, string | number>;
+    vitals?: Vitals;
+    vitals_unread?: string[];
   }>(res);
   assertOk(res, body, 'Could not update vitals');
-  return body.vitals ?? {};
+  return { vitals: body.vitals ?? {}, unread: body.vitals_unread ?? [] };
 }
 
 export async function searchDrugs(query: string): Promise<DrugSearchMatchDto[]> {
@@ -361,11 +422,13 @@ export async function checkConsultSafety(
 export async function saveConsultDraft(
   encounterId: string,
   rx: RxDraft,
-  aiDraft?: ScribeDraft | null,
+  aiDraft: ScribeDraft | null,
+  dosesToConfirm: ReadonlySet<number>,
+  init: { keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<ConsultSaveDraftResponseDto> {
-  const payload: { rx: RxDraft; ai_draft?: ScribeDraft | null } = { rx };
-  if (aiDraft !== undefined) payload.ai_draft = aiDraft;
+  const payload = { rx, ai_draft: aiDraft, doses_to_confirm: [...dosesToConfirm] };
   const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/draft`, {
+    ...init,
     method: 'PUT',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
@@ -407,4 +470,29 @@ export async function approveConsultRx(
     safety_alerts: body.safety_alerts ?? [],
     handoff: body.handoff,
   };
+}
+
+/** Stores an approved version's PDF, so the front desk can print it. Stored once, never replaced. */
+export async function storeRxPdf(prescriptionId: string, pdfBase64: string): Promise<void> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pdfBase64 }),
+  });
+  const body = await readJson<{ ok?: boolean; code?: string; error?: string }>(res);
+  assertOk(res, body, 'The PDF was not saved');
+}
+
+/** True only when the server says there is no PDF. Not knowing is not a reason to worry anyone. */
+export async function rxPdfIsMissing(prescriptionId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
+      method: 'HEAD',
+      credentials: 'include',
+    });
+    return res.status === 404;
+  } catch {
+    return false;
+  }
 }

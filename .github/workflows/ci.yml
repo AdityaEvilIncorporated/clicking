@@ -1,10 +1,13 @@
 name: CI
 
+# Minutes are limited (L-088): one full run when a pull request is ready, none for drafts, for
+# board and document changes, or again after the merge into dev. Run it by hand on dev if needed.
 on:
   pull_request:
     branches: [dev, main]
-  push:
-    branches: [dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['.collab/**', 'docs/**', 'designs/**']
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,6 +23,7 @@ env:
 
 jobs:
   checks:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -36,6 +40,9 @@ jobs:
       - name: Install (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
+      - name: Formatting
+        run: pnpm format:check
+
       - name: Typecheck
         run: pnpm typecheck
 
@@ -44,6 +51,9 @@ jobs:
 
       - name: Unit tests
         run: pnpm test
+
+      - name: Preview deploy scripts
+        run: node --test infra/deploy/*.test.mjs
 
       # Every dock combination (all on, all off, each alone) against the real API + web registries.
       - name: Dock matrix
@@ -68,10 +78,13 @@ jobs:
   # Local Postgres 16 + Redis (+ Upstash-style REST proxy) from docker-compose.dev.yml, the DB/RLS
   # tests (T-005; incl. withClinic inside workerd, T-015) and the backup scripts' round trip.
   dev-services:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the merge commit and its base, to see which files changed
 
       - uses: pnpm/action-setup@v4
 
@@ -118,11 +131,18 @@ jobs:
         run: >
           docker run --rm -v "$PWD/infra/backup:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning lib.sh pg-backup.sh verify-backup.sh pg-restore-check.sh count-rows.sh
-          ci-roundtrip.sh owner-restore.sh
+          ci-roundtrip.sh owner-restore.sh fetch-newest.sh check-newest.sh
 
-      # D-030 role from the owner's SQL snippet, then the same round trip as db-backup.yml's
-      # monthly test: dump as backup_reader, encrypt to a throwaway CI key, decrypt, restore into
-      # a fresh Postgres 16, identical per-table row counts; wrong key / recipient rejected.
+      - name: Shellcheck server scripts
+        run: >
+          docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
+          -x -S warning common.sh setup.sh start.sh migrate.sh first-admin.sh migration-login.sh backup.sh
+          restore.sh restore-db.sh check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
+          start-real.sh start-real-db.sh keys-file.sh proxy-key.sh tunnel.sh record-eval.sh
+
+      # D-030 role from the SQL file, then a round trip: dump as backup_reader, encrypt to a
+      # throwaway CI key, decrypt, restore into a fresh Postgres 16, identical per-table row counts;
+      # wrong key / recipient rejected.
       - name: backup_reader role (D-030) is read-only, on both databases
         run: |
           for target in postgres:clinic_os_dev postgres-patient:clinic_os_patients; do
@@ -151,6 +171,27 @@ jobs:
               infra/backup/ci-roundtrip.sh
           done
           docker rm -f pg-scratch
+
+      # T-125: from the microphone to the approved prescription on the real API and both databases,
+      # with a stand-in for Google. Only when something it covers changed, to save minutes.
+      - name: Did the scribe change?
+        id: scribe
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] || git diff --name-only HEAD^1 HEAD | grep -qE \
+            '^(packages/(scribe|safety|schemas)/|packages/station/src/(ai|storage)/|packages/db/migrations/|docks/(ambient-scribe|quick-dictate)/|apps/web/(src/components/consult/|src/lib/consult|e2e/scribe-)|apps/api/(src/(index|consult-routes|cron)\.ts|test/probe/scribe-live/)|\.github/workflows/ci\.yml)'; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scribe from microphone to prescription (T-122)
+        if: steps.scribe.outputs.run == 'true'
+        timeout-minutes: 6
+        env:
+          E2E_SCRIBE_LIVE: '1'
+        run: |
+          pnpm --filter @clinic-os/db run dev-roles
+          pnpm --filter @clinic-os/drug-import run import
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm exec playwright test apps/web/e2e/scribe-live.spec.ts --project=web
 
       - name: Stop services
         if: always()

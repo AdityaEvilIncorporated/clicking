@@ -11,6 +11,7 @@ export {
   formatInstructions,
   formatPatientDemographics,
   formatRxDate,
+  formatVitals,
   labelsForLanguage,
 } from './format';
 export { ensurePdfDevanagariFont, pdfFontForText, splitPdfScriptRuns } from './fonts';

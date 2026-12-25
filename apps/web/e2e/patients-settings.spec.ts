@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';
 const PATIENT_A_ID = '00000000-0000-4000-8000-0000000000p1';
@@ -15,6 +15,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
   test('patient directory, longitudinal profile, queue check-in, letterhead save, signature upload, and audit viewer', async ({
     page,
   }, testInfo) => {
+    let approverKnown = false;
     const externalCdnRequests: string[] = [];
     page.on('request', (req) => {
       const url = req.url();
@@ -31,6 +32,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       left_margin_mm: 16,
     };
     let savedSignatureUrl: string | null = null;
+    let signatureLinks = false;
     const invites: {
       id: string;
       email: string;
@@ -38,7 +40,20 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       role: string;
       status: string;
       created_at: string;
+      emailed_at: string | null;
     }[] = [];
+
+    const members = [
+      { n: 1, role: 'owner', full_name: 'Dr. Test Owner', email: 'owner.a@example.test' },
+      { n: 2, role: 'nurse', full_name: 'Test Staff Two', email: 'staff.two@example.test' },
+    ].map(({ n, ...m }) => ({
+      id: `00000000-0000-4000-8000-0000000000m${n}`,
+      user_id: `00000000-0000-4000-8000-0000000001a${n}`,
+      doctor_profile: null as unknown,
+      active: true,
+      created_at: '2026-12-19T08:00:00.000Z',
+      ...m,
+    }));
 
     const patients = [
       {
@@ -190,7 +205,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
                 doctor_id: null,
                 token_number: 1,
                 status: 'completed',
-                vitals: { bp_sys: 138, pulse: 82, weight_kg: 72 },
+                vitals: { bp_systolic: 138, bp_diastolic: 88, pulse_bpm: 82, weight_kg: 72 },
                 created_at: '2026-12-19T09:00:00.000Z',
               },
             ],
@@ -203,7 +218,14 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
                 structured_rx: {
                   audio_quality: null,
                   chief_complaints: [],
-                  diagnosis: [{ text: 'Acute Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+                  diagnosis: [
+                    {
+                      text: 'Acute Viral Fever',
+                      certainty: 'confirmed',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
                   medications: [
                     {
                       brand: 'Dolo 650',
@@ -238,6 +260,26 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
           contentType: 'application/json',
           body: JSON.stringify({ ok: true, encounter: { id: ENCOUNTER_ID, token_number: 14 } }),
         });
+        return;
+      }
+
+      if (path.endsWith('/approver') && method === 'GET') {
+        await route.fulfill(
+          approverKnown
+            ? {
+                status: 200,
+                json: {
+                  ok: true,
+                  approver: {
+                    name: 'Dr. Saved Approver',
+                    qualifications: ['MBBS'],
+                    council: 'Test Medical Council',
+                    registration_number: 'TEST-77001',
+                  },
+                },
+              }
+            : { status: 409, json: { ok: false, error: 'The prescribing doctor has no details' } },
+        );
         return;
       }
 
@@ -278,18 +320,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
               },
               updated_at: '2026-12-19T08:00:00.000Z',
             },
-            members: [
-              {
-                id: '00000000-0000-4000-8000-0000000000m1',
-                user_id: '00000000-0000-4000-8000-0000000001a1',
-                role: 'owner',
-                doctor_profile: null,
-                active: true,
-                created_at: '2026-12-19T08:00:00.000Z',
-                full_name: 'Dr. Test Owner',
-                email: 'owner.a@example.test',
-              },
-            ],
+            members,
             invites,
           }),
         });
@@ -333,7 +364,13 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, key, size: TINY_PNG.byteLength, signature_url: savedSignatureUrl }),
+          body: JSON.stringify({
+            ok: true,
+            key,
+            size: TINY_PNG.byteLength,
+            signature_url: savedSignatureUrl,
+            linked: signatureLinks,
+          }),
         });
         return;
       }
@@ -348,7 +385,11 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       }
 
       if (path === '/api/settings/staff/invite' && method === 'POST') {
-        const body = route.request().postDataJSON() as { email: string; full_name: string; role: string };
+        const body = route.request().postDataJSON() as {
+          email: string;
+          full_name: string;
+          role: string;
+        };
         invites.push({
           id: '00000000-0000-4000-8000-0000000000i1',
           email: body.email,
@@ -356,11 +397,49 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
           role: body.role,
           status: 'pending',
           created_at: '2026-12-20T08:31:00.000Z',
+          emailed_at: null,
         });
         await route.fulfill({
           status: 201,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, outcome: 'invited' }),
+          body: JSON.stringify({ ok: true, outcome: 'invited', mail: 'failed' }),
+        });
+        return;
+      }
+
+      const again = invites.find((i) => path === `/api/settings/staff/invites/${i.id}/send`);
+      if (again && method === 'POST') {
+        again.emailed_at = '2026-12-20T08:33:00.000Z';
+        await route.fulfill({ status: 200, json: { ok: true, mail: 'sent' } });
+        return;
+      }
+
+      if (path === '/api/settings/my-name' && method === 'PUT') {
+        await route.fulfill({ status: 200, json: { ok: true, full_name: 'Test' } });
+        return;
+      }
+
+      const member = members.find((m) => path === `/api/settings/staff/members/${m.id}`);
+      if (member && (method === 'PATCH' || method === 'DELETE')) {
+        if (method === 'DELETE') member.active = false;
+        else Object.assign(member, route.request().postDataJSON());
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, id: member.id }),
+        });
+        return;
+      }
+
+      const corrected = members.find(
+        (m) => path === `/api/settings/staff/members/${m.id}/doctor` && method === 'PUT',
+      );
+      if (corrected) {
+        Object.assign(corrected, { doctor_profile: route.request().postDataJSON() });
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true, id: corrected.id }),
         });
         return;
       }
@@ -381,7 +460,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/patients');
     await expect(page.getByRole('heading', { name: 'Patients' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Test Patient Alpha · 48M' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Test Patient Alpha, 48 M' })).toBeVisible();
     await expect(page.getByText('Acute Viral Fever')).toBeVisible();
     await expect(page.getByText('Allergy: Penicillin')).toBeVisible();
 
@@ -391,41 +470,137 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
     await page.getByRole('button', { name: 'Add to Queue' }).first().click();
     await expect(page.getByText('Token #14 added to queue')).toBeVisible();
 
+    // Reprint carries the saved approver, and refuses when there is none (T-088)
+    await page.evaluate(() => {
+      window.print = () => undefined;
+    });
+    await page.getByRole('button', { name: 'Print again' }).click();
+    await expect(page.getByText('The prescribing doctor has no details')).toBeVisible();
+    await expect(page.getByTestId('reprint-approver')).toHaveCount(0);
+    approverKnown = true;
+    await page.getByRole('button', { name: 'Print again' }).click();
+    await expect(page.getByTestId('reprint-approver')).toHaveText(
+      'Dr. Saved Approver, MBBS · Test Medical Council · Reg. No. TEST-77001',
+    );
+
     // 2. Settings: Letterhead Calibrator + Save + Signature Upload + Staff Invite + Audit Log
     await page.goto('/settings');
-    await expect(page.getByRole('heading', { name: 'Letterhead Calibrator' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Letterhead' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'A5' }).click();
-    await expect(page.getByRole('button', { name: 'A5' })).toHaveAttribute('aria-pressed', 'true');
-    const topSlider = page.getByLabel('Top Header Margin (mm)');
+    await page.getByRole('radio', { name: 'A5' }).click();
+    await expect(page.getByRole('radio', { name: 'A5' })).toBeChecked();
+    const topSlider = page.getByLabel('Top space (mm)');
     await topSlider.fill('50');
     await expect(page.locator('#val-top')).toHaveText('50 mm');
 
     await page.screenshot({ path: testInfo.outputPath('a11-settings-letterhead.png') });
 
-    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('Settings saved')).toBeVisible();
     expect(savedLetterhead).toMatchObject({ paper_size: 'A5', top_margin_mm: 50 });
 
     // Doctor Profile & Signature upload
-    await page.getByRole('button', { name: 'Doctor Profile & Signature' }).click();
-    await page.getByLabel('Upload doctor signature').setInputFiles({
-      name: 'signature.png',
-      mimeType: 'image/png',
-      buffer: TINY_PNG,
-    });
-    await expect(page.getByText('Signature uploaded to storage')).toBeVisible();
+    await page.getByRole('button', { name: 'Doctor and signature' }).click();
+    const file = { name: 'signature.png', mimeType: 'image/png', buffer: TINY_PNG };
+    // Stored, but in nobody's details: the screen must not call that "uploaded" (T-141).
+    await page.getByLabel('Upload doctor signature').setInputFiles(file);
+    await expect(page.getByText('This signature is not saved yet.')).toBeVisible();
+    await expect(page.getByText('Signature uploaded')).toHaveCount(0);
+    signatureLinks = true;
+    await page.getByLabel('Upload doctor signature').setInputFiles(file);
+    await expect(page.getByText('Signature uploaded')).toBeVisible();
+    await expect(page.getByText('This signature is not saved yet.')).toHaveCount(0);
     await expect(page.getByAltText('Uploaded doctor signature')).toBeVisible();
 
     // Team & Roles invite
-    await page.getByRole('button', { name: 'Team & Roles' }).click();
+    await page.getByRole('button', { name: 'Team' }).click();
+    await page.getByRole('button', { name: 'Invite someone' }).click();
     await page.getByPlaceholder('Priya Nair').fill('Test Nurse');
     await page.getByPlaceholder('staff@clinic.in').fill('nurse.test@example.test');
-    await page.getByRole('button', { name: 'Send Invite' }).click();
-    await expect(page.getByText('Pending invite')).toBeVisible();
+    await page.getByRole('button', { name: 'Send invitation' }).click();
+    // The email failed: the page says so and keeps the invitation (T-126).
+    await expect(page.getByRole('alert')).toContainText(
+      'Invitation saved. The email to nurse.test@example.test was not sent.',
+    );
+    await expect(page.getByRole('cell', { name: 'Invited, email not sent' })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('t126-email-not-sent.png') });
+    await page.getByRole('button', { name: 'Send the invitation to Test Nurse again' }).click();
+    await expect(page.getByText('An email was sent to nurse.test@example.test.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Invited, emailed 20 Dec' })).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('t126-email-sent.png') });
+
+    await page.getByRole('button', { name: 'Your name' }).click();
+    await page.getByLabel('Full name').fill('Dr. Test Owner');
+    await page.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByText('Your name is saved')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('t126-your-name.png') });
+    await page.getByRole('button', { name: 'Team' }).click();
+
+    // The only owner has no staff actions on their own row (T-082)
+    await expect(
+      page.getByRole('button', { name: /(Remove|Change role for) Dr\. Test Owner/ }),
+    ).toHaveCount(0);
+
+    // On a phone the row's actions are on screen, not behind a sideways swipe
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect
+      .poll(async () => {
+        const box = await page
+          .getByRole('button', { name: 'Change role for Test Staff Two' })
+          .boundingBox();
+        return box ? box.x + box.width : Infinity;
+      })
+      .toBeLessThanOrEqual(390);
+    await page.setViewportSize({ width: 1366, height: 768 });
+
+    // Change a role: a doctor needs registration details
+    await page.getByRole('button', { name: 'Change role for Test Staff Two' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Change role' })).toBeDisabled();
+    await dialog.getByLabel('New role').selectOption('doctor');
+    await dialog.getByLabel('Registration number').fill('TEST-10293');
+    await dialog.getByLabel('Medical council').fill('Test Medical Council');
+    await dialog.getByLabel('Qualifications').fill('MBBS, MD');
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-change-role.png') });
+    await dialog.getByRole('button', { name: 'Change role' }).click();
+    await expect(page.getByText('Role changed')).toBeVisible();
+    expect(members[1]).toMatchObject({
+      role: 'doctor',
+      doctor_profile: { registration_number: 'TEST-10293', qualifications: ['MBBS', 'MD'] },
+    });
+
+    // Correct the doctor's details without changing the role (T-114)
+    await page.getByRole('button', { name: 'Edit details of Test Staff Two' }).click();
+    await expect(dialog.getByLabel('Registration number')).toHaveValue('TEST-10293');
+    await dialog.getByLabel('Registration number').fill('');
+    await dialog.getByRole('button', { name: 'Save details' }).click();
+    await expect(dialog).toBeVisible(); // a registration number is required
+    await dialog.getByLabel('Registration number').fill('TEST-10294');
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-doctor-details.png') });
+    await dialog.getByRole('button', { name: 'Save details' }).click();
+    await expect(page.getByText('Doctor details saved')).toBeVisible();
+    expect(members[1]).toMatchObject({
+      role: 'doctor',
+      doctor_profile: { registration_number: 'TEST-10294', council: 'Test Medical Council' },
+    });
+
+    // Remove: asks first, and Cancel or Escape changes nothing
+    const removeButton = page.getByRole('button', { name: 'Remove Test Staff Two' });
+    await removeButton.click();
+    await expect(dialog.getByRole('heading', { name: 'Remove Test Staff Two?' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    expect(members[1]?.active).toBe(true);
+    await removeButton.click();
+    await page.screenshot({ path: testInfo.outputPath('a11-settings-remove-staff.png') });
+    await dialog.getByRole('button', { name: 'Remove from clinic' }).click();
+    await expect(page.getByText('Staff member removed')).toBeVisible();
+    await expect(removeButton).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: 'Inactive' })).toBeVisible();
 
     // Audit Log viewer
-    await page.getByRole('button', { name: 'Audit Log' }).click();
+    await page.getByRole('button', { name: 'Activity log' }).click();
     await expect(page.getByText('clinic.settings_updated')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('a11-settings-audit.png') });
 

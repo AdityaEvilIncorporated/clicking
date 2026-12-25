@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 // T-023: Fallbacks — Quick Dictation (push-to-talk <= 60 s) + Repeat Last Rx
 // Both must work when ambient-scribe is OFF or its per-clinic gate is closed.
@@ -17,7 +17,12 @@ const PRIOR_APPROVED_RX = {
   audio_quality: null,
   chief_complaints: [{ text: 'BP follow-up', source_quote: null, confidence: null }],
   diagnosis: [
-    { text: 'Essential hypertension', certainty: 'confirmed' as const, source_quote: null, confidence: null },
+    {
+      text: 'Essential hypertension',
+      certainty: 'confirmed' as const,
+      source_quote: null,
+      confidence: null,
+    },
   ],
   medications: [
     {
@@ -52,7 +57,9 @@ const PRIOR_APPROVED_RX = {
 const MANUAL_WORKING_RX = {
   audio_quality: null,
   chief_complaints: [{ text: 'Acidity', source_quote: null, confidence: null }],
-  diagnosis: [{ text: 'Gastritis', certainty: 'provisional' as const, source_quote: null, confidence: null }],
+  diagnosis: [
+    { text: 'Gastritis', certainty: 'provisional' as const, source_quote: null, confidence: null },
+  ],
   medications: [
     {
       brand: 'Pan 40 Tab',
@@ -83,13 +90,16 @@ const EMPTY_RX = {
   prior_meds_mentioned_not_prescribed: [],
 };
 
-function makeWorkspace(opts: { structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX }) {
+function makeWorkspace(opts: {
+  structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX;
+  consent?: boolean;
+}) {
   return {
     encounter: {
       id: ENCOUNTER_ID,
       token_number: 7,
       status: 'in_consult',
-      vitals: { bp: '132/84', temp_f: 99.1, weight_kg: 68 },
+      vitals: { bp_systolic: 132, bp_diastolic: 84, temperature_f: 99.1, weight_kg: 68 },
       created_at: '2026-12-20T09:00:00.000Z',
     },
     patient: {
@@ -134,8 +144,8 @@ function makeWorkspace(opts: { structuredRx: typeof MANUAL_WORKING_RX | typeof E
     },
     safety_alerts: [],
     missing: [],
-    // Ambient scribe gate explicitly CLOSED.
-    ambient_consent_granted: false,
+    // Ambient scribe gate explicitly CLOSED. The patient agreed to voice recording.
+    ambient_consent_granted: opts.consent ?? true,
     scribe_mode: 'dictation_or_manual' as const,
     history: [
       {
@@ -154,9 +164,10 @@ async function setupConsultRoutes(
   opts: {
     enabledDocks: string[];
     structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX;
+    consent?: boolean;
   },
 ) {
-  const workspace = makeWorkspace({ structuredRx: opts.structuredRx });
+  const workspace = makeWorkspace(opts);
   let approvedCount = 0;
   let dictateRequestCount = 0;
   let lastDictateBytes = 0;
@@ -246,6 +257,12 @@ async function setupConsultRoutes(
           edit_diff: { had_ai_draft: false },
           approved_at: new Date().toISOString(),
           approved_by: 'doc-1',
+          approver: {
+            name: 'Dr. Saved Approver',
+            qualifications: ['MBBS'],
+            council: 'Test Medical Council',
+            registration_number: 'TEST-77001',
+          },
         },
         safety_alerts: [],
         handoff: {
@@ -321,27 +338,30 @@ async function setupConsultRoutes(
     });
   });
 
-  await page.route(`**/api/d/quick-dictate/encounters/${ENCOUNTER_ID}/repeat-last`, async (route) => {
-    repeatApiCalled += 1;
-    await route.fulfill({
-      status: 200,
-      json: {
-        ok: true,
-        status: 'draft',
-        auto_approved: false,
-        source_prescription_id: PRIOR_RX_ID,
-        needs_confirm: [0, 1],
-        medication_confirmations: [
-          { index: 0, needs_confirm: true },
-          { index: 1, needs_confirm: true },
-        ],
-        draft: {
-          ...PRIOR_APPROVED_RX,
-          chief_complaints: [],
+  await page.route(
+    `**/api/d/quick-dictate/encounters/${ENCOUNTER_ID}/repeat-last`,
+    async (route) => {
+      repeatApiCalled += 1;
+      await route.fulfill({
+        status: 200,
+        json: {
+          ok: true,
+          status: 'draft',
+          auto_approved: false,
+          source_prescription_id: PRIOR_RX_ID,
+          needs_confirm: [0, 1],
+          medication_confirmations: [
+            { index: 0, needs_confirm: true },
+            { index: 1, needs_confirm: true },
+          ],
+          draft: {
+            ...PRIOR_APPROVED_RX,
+            chief_complaints: [],
+          },
         },
-      },
-    });
-  });
+      });
+    },
+  );
 
   return {
     getApprovedCount: () => approvedCount,
@@ -394,11 +414,25 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     expect(stats.contentType).toMatch(/^audio\//);
 
     // Doctor can finish and approve the merged prescription.
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeEnabled();
     await approveBtn.click();
     await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
     expect(api.getApprovedCount()).toBe(1);
+  });
+
+  test('a patient who said no to recording is not offered Quick Dictate, and a line says why', async ({
+    page,
+  }) => {
+    await setupConsultRoutes(page, {
+      enabledDocks: ['quick-dictate'],
+      structuredRx: EMPTY_RX,
+      consent: false,
+    });
+    await page.goto(`/consult/${ENCOUNTER_ID}`);
+    await expect(page.getByRole('heading', { name: /Test Meera Nair/ })).toBeVisible();
+    await expect(page.getByText('the patient has not agreed to it')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Quick Dictate/ })).toHaveCount(0);
   });
 
   test('Repeat Last Rx copies prior approved Rx, marks every dose tap-to-confirm, blocks approve until confirmed', async ({
@@ -414,21 +448,21 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await expect(page.getByRole('heading', { name: 'Test Meera Nair · 52F' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
 
-    // Trigger Repeat Last Rx via ••• menu
-    await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByRole('button', { name: 'Repeat Last Rx' }).click();
+    await page.getByRole('button', { name: 'Repeat last' }).click();
 
     expect(api.getRepeatApiCalled()).toBe(1);
 
     // Both copied medicines + diagnosis + tests + advice appear
     await expect(page.locator('[data-med-row="0"]')).toContainText('Telma 40');
     await expect(page.locator('[data-med-row="1"]')).toContainText('Amlokind 5');
-    await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Essential hypertension');
+    await expect(page.locator('article[data-rx-lang="en"]')).toContainText(
+      'Essential hypertension',
+    );
     await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Serum Creatinine');
     await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Low salt diet');
 
     // Never auto-approves; Approve stays disabled until every copied dose is confirmed
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.getByText('2 repeated doses to confirm')).toBeVisible();
     expect(api.getApprovedCount()).toBe(0);
@@ -460,12 +494,14 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await page.goto(`/consult/${ENCOUNTER_ID}`);
 
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Quick Dictate up to 60 seconds' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Quick Dictate up to 60 seconds' })).toHaveCount(
+      0,
+    );
 
     await page.getByRole('tab', { name: /History/ }).click();
     await page.getByRole('button', { name: 'Repeat Rx' }).click();
 
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.locator('[data-confirm-repeated-dose="0"]')).toBeVisible();
     await expect(page.locator('[data-confirm-repeated-dose="1"]')).toBeVisible();

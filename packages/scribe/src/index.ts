@@ -3,8 +3,10 @@
 export {
   extractEncounter,
   postProcess,
+  readEncounter,
   NO_PATIENT,
   NO_RULES,
+  type EncounterReading,
   type ExtractEncounterInput,
   type PostProcessInput,
   type ScribeSource,
@@ -36,6 +38,7 @@ export {
   CHECKED_FIELDS,
   checkSupport,
   doseSupported,
+  plainDose,
   durationSupported,
   frequencySupported,
   stripBrandNumbers,
@@ -52,11 +55,13 @@ export {
   type MatchBand,
 } from './matcher';
 export { parseTranscript, renderTranscript, SPEAKERS, type Speaker } from './transcript';
+export { joinWebm, WebmFormatError } from './webm';
 export { baseKey, numbersInTokens, tokenize } from './tokens';
 export {
   EVAL_DATASETS,
   EvalReportJsonSchema,
   GATE_PROVIDERS,
+  TEST_GATE_PROVIDERS,
   SCRIBE_GATE,
   SHA256_HEX,
   doseHallucinationRate,
@@ -72,3 +77,4 @@ export {
   type GateReason,
   type ParsedEvalReport,
 } from './gate';
+export { heardName, NAME_HEARD_MIN, type HeardName } from './heard';

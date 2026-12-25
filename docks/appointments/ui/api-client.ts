@@ -1,0 +1,178 @@
+import type { Delivery } from '@clinic-os/station/messaging/delivery';
+export type AppointmentStatus = 'booked' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
+
+export interface AppointmentDoctor {
+  id: string;
+  name: string;
+  specialty: string | null;
+}
+
+export interface AppointmentBooking {
+  id: string;
+  patientId: string | null;
+  doctorId: string | null;
+  doctorName: string | null;
+  encounterId: string | null;
+  patientPhone: string;
+  maskedPhone: string;
+  patientName: string;
+  slotDate: string;
+  slotTime: string;
+  slotTimeLabel: string;
+  durationMins: number;
+  status: AppointmentStatus;
+  reason: string | null;
+  source: 'clinic' | 'public_web';
+  reminderSentAt: string | null;
+  /** The automatic reminder for this date and time, if there is one. */
+  reminder?: Delivery | null;
+  whatsappUrl: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppointmentSlot {
+  slotDate: string;
+  slotTime: string;
+  slotTimeLabel: string;
+  durationMins: number;
+  doctorId: string | null;
+  doctorName: string;
+  booking: AppointmentBooking | null;
+}
+
+export interface ScheduleDay {
+  date: string;
+  slots: AppointmentSlot[];
+  bookings: AppointmentBooking[];
+}
+
+export interface ScheduleResponse {
+  ok: true;
+  date: string;
+  endDate: string;
+  view: 'day' | 'week';
+  doctors: AppointmentDoctor[];
+  tokenPrefix: string;
+  days: ScheduleDay[];
+  bookings: AppointmentBooking[];
+}
+
+export interface CreateBookingPayload {
+  patientName: string;
+  patientPhone: string;
+  doctorId?: string | null;
+  slotDate: string;
+  slotTime: string;
+  durationMins?: number;
+  reason?: string | null;
+  createPatientIfMissing?: boolean;
+}
+
+export interface CheckInResult {
+  ok: true;
+  encounterId: string;
+  patientId: string;
+  tokenNumber: number;
+  token: string;
+  booking: AppointmentBooking;
+}
+
+export interface ClinicSummary {
+  slug: string;
+  name: string;
+}
+
+export async function fetchSchedule(params: {
+  date: string;
+  view: 'day' | 'week';
+  doctorId?: string;
+}): Promise<ScheduleResponse> {
+  const sp = new URLSearchParams({ date: params.date, view: params.view });
+  if (params.doctorId) sp.set('doctorId', params.doctorId);
+  const res = await fetch(`/api/d/appointments/schedule?${sp.toString()}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      err.error === 'front_desk_only' ? 'front_desk_only' : 'Failed to load appointments schedule',
+    );
+  }
+  return (await res.json()) as ScheduleResponse;
+}
+
+export async function createBooking(payload: CreateBookingPayload): Promise<AppointmentBooking> {
+  const res = await fetch('/api/d/appointments/bookings', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      err.error === 'slot_taken'
+        ? 'That slot is already booked. Choose another time.'
+        : err.error === 'invalid_phone'
+          ? 'Enter a valid 10-digit mobile number.'
+          : 'Could not book appointment.',
+    );
+  }
+  const body = (await res.json()) as { booking: AppointmentBooking };
+  return body.booking;
+}
+
+export async function checkInBooking(bookingId: string): Promise<CheckInResult> {
+  const res = await fetch(
+    `/api/d/appointments/bookings/${encodeURIComponent(bookingId)}/check-in`,
+    {
+      method: 'POST',
+      credentials: 'include',
+    },
+  );
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(
+      err.error === 'already_checked_in' ? 'Already checked in.' : 'Check-in failed.',
+    );
+  }
+  return (await res.json()) as CheckInResult;
+}
+
+export async function updateBooking(
+  bookingId: string,
+  patch: {
+    status?: 'booked' | 'completed' | 'cancelled' | 'no_show';
+    slotDate?: string;
+    slotTime?: string;
+    reason?: string | null;
+  },
+): Promise<AppointmentBooking> {
+  const res = await fetch(`/api/d/appointments/bookings/${encodeURIComponent(bookingId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error === 'slot_taken' ? 'That slot is already booked.' : 'Update failed.');
+  }
+  const body = (await res.json()) as { booking: AppointmentBooking };
+  return body.booking;
+}
+
+export async function fetchClinicSummary(): Promise<ClinicSummary | null> {
+  try {
+    const res = await fetch('/api/settings', { credentials: 'include' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { clinic?: { slug?: string; name?: string } };
+    if (body.clinic?.slug) {
+      return { slug: body.clinic.slug, name: body.clinic.name ?? 'Clinic' };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}

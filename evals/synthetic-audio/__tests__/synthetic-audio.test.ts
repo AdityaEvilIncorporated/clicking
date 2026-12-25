@@ -148,7 +148,9 @@ describe('T-030 TTS client and T-019 residency/egress guard', () => {
         return Promise.resolve();
       },
       fetch: (input, init) => {
-        seenUrls.push(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+        seenUrls.push(
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+        );
         seenHeaders.push(init?.headers);
         seenBodies.push(String(init?.body ?? ''));
         attempt += 1;
@@ -257,7 +259,9 @@ describe('T-030 offline mock manifest & resumable live pipeline (zero PII logged
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: b64 } }] } }],
+              candidates: [
+                { content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: b64 } }] } },
+              ],
             }),
             { status: 200 },
           ),
@@ -289,7 +293,9 @@ describe('T-030 offline mock manifest & resumable live pipeline (zero PII logged
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: b64 } }] } }],
+              candidates: [
+                { content: { parts: [{ inlineData: { mimeType: 'audio/wav', data: b64 } }] } },
+              ],
             }),
             { status: 200 },
           ),
@@ -321,9 +327,9 @@ describe('T-030 offline mock manifest & resumable live pipeline (zero PII logged
     expect(parsed.caseCount).toBe(56);
     expect(parsed.aiMode).toBe('mock');
     expect(parsed.synthesizedCount).toBe(0);
-    expect(parsed.entries.every((e) => e.ttsStatus === 'skipped_mock' && e.audioSha256 === null)).toBe(
-      true,
-    );
+    expect(
+      parsed.entries.every((e) => e.ttsStatus === 'skipped_mock' && e.audioSha256 === null),
+    ).toBe(true);
     expect(new Set(parsed.entries.map((e) => e.noiseType))).toEqual(
       new Set(['fan', 'traffic', 'chatter']),
     );

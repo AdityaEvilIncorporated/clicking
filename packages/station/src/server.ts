@@ -1,8 +1,11 @@
 import {
   createDockRouter,
   enabledDockIds,
+  worksFrontDesk,
   type DockAiProvider,
+  type ClinicPerson,
   type DockEnv,
+  type DockGoogleScribe,
   type ClinicTxRunner,
   type DockObjectStorage,
   type DockServerModule,
@@ -11,9 +14,12 @@ import {
 import type { Db } from '@clinic-os/db/client';
 import { Hono } from 'hono';
 
+export { createCallEntitlements, entitlementsQuery, toEntitlements } from './entitlements';
+
 /*
  * Server ports of the station:
- *   GET /api/docks          the current clinic's enabled dock ids (drives sidebar + slots)
+ *   GET /api/docks          the current clinic's enabled dock ids (drives sidebar + slots), the
+ *                           person's role and whether they work at the front desk
  *   ALL /api/d/<dock>/*     each dock's router, behind requireDock() (port 3)
  * The auth middleware (T-009) must set c.var.clinic before these routes.
  */
@@ -29,6 +35,12 @@ export interface DockApiOptions {
   storage?: DockObjectStorage | null;
   /** Lazy resolver for the active AI scribe provider (IntegrationRegistry / env, T-033). */
   resolveAiProvider?: () => Promise<DockAiProvider>;
+  /** The clinic's scribe gate, read on the request's control-plane connection (T-112). */
+  scribeLive?: () => Promise<boolean>;
+  /** Paid Google for this clinic (see DockVariables). */
+  googleScribe?: () => Promise<DockGoogleScribe | null>;
+  /** The clinic's owners and doctors by name (see DockVariables). */
+  clinicPeople?: () => Promise<readonly ClinicPerson[]>;
 }
 
 export function createDockApi({
@@ -38,6 +50,9 @@ export function createDockApi({
   db,
   storage,
   resolveAiProvider,
+  scribeLive,
+  googleScribe,
+  clinicPeople,
 }: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
   for (const d of docks) {
@@ -54,6 +69,9 @@ export function createDockApi({
     if (db) c.set('db', db);
     if (storage !== undefined) c.set('storage', storage);
     if (resolveAiProvider) c.set('resolveAiProvider', resolveAiProvider);
+    if (scribeLive) c.set('scribeLive', scribeLive);
+    if (googleScribe) c.set('googleScribe', googleScribe);
+    if (clinicPeople) c.set('clinicPeople', clinicPeople);
     await next();
   });
 
@@ -65,7 +83,13 @@ export function createDockApi({
       ctx,
       docks.map((d) => d.manifest),
     );
-    return c.json({ enabled });
+    // The role and the front desk pick the menu. Every route still decides for itself.
+    const role = c.get('role');
+    const front_desk = await worksFrontDesk({ ...ctx, role }, async (fn) => {
+      if (!clinicDb) throw new Error('no patient database');
+      return clinicDb.withClinic(ctx, fn);
+    });
+    return c.json({ enabled, role: role ?? null, front_desk });
   });
 
   for (const d of docks) {

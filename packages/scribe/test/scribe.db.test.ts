@@ -5,17 +5,19 @@ import {
   attempt,
   buildWorld,
   CONTROL_APP_URL,
+  CONTROL_OWNER_URL,
   openStack,
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
 import type { RxDraft } from '@clinic-os/schemas';
 import { createScribeProvider } from '@clinic-os/station/ai';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createDbDrugMatcher,
   getScribeMode,
   loadAiDraft,
+  markTestSystem,
   recordScribeEvalRun,
   saveAiDraft,
   ScribeDbError,
@@ -34,12 +36,13 @@ import { extractEncounter, type EvalRunMetrics } from '../src/index';
 const s = openStack();
 const patientDb = createDb(PATIENT_APP_URL, { max: 1 });
 const controlDb = createDb(CONTROL_APP_URL, { max: 1 });
+const ownerDb = createDb(CONTROL_OWNER_URL, { max: 1 });
 let w: World;
 const tag = randomUUID().slice(0, 8);
 const BRAND = `Testdolo${tag} 650`;
 
 afterAll(async () => {
-  await Promise.all([s.end(), patientDb.sql.end(), controlDb.sql.end()]);
+  await Promise.all([s.end(), patientDb.sql.end(), controlDb.sql.end(), ownerDb.sql.end()]);
 });
 
 beforeAll(async () => {
@@ -464,5 +467,122 @@ describe('control plane: per-clinic scribe gate (no override)', () => {
       ),
     );
     expect(direct.code).toBe('23514');
+  });
+});
+
+// ───────────── Control plane: trying it on a test system (T-125, control 0024) ─────────────
+
+describe('control plane: the scribe on a test system', () => {
+  const TEST_PASS: EvalRunMetrics = { ...PASS, provider: 'gemini_dev', aiMode: 'dev_synthetic' };
+  const mark = (on: boolean) =>
+    s.control`UPDATE system_settings SET test_system = ${on} WHERE id = 1`;
+  const dataMode = (mode: 'real' | 'synthetic') =>
+    s.control`UPDATE system_settings SET data_mode = ${mode} WHERE id = 1`;
+  const turnOn = () =>
+    withClinic(controlDb.db, ownerCtx(w.a), (tx) =>
+      setScribeLive(tx, { clinicId: w.a.clinicId, live: true, changedBy: w.a.ownerId }),
+    );
+  const modeFor = (appEnv?: string) =>
+    withClinic(controlDb.db, ownerCtx(w.a), (tx) => getScribeMode(tx, w.a.clinicId, { appEnv }));
+  /** What the database says, with none of our code in between. */
+  const liveInDb = async () => {
+    const [row] = await s.control<{ live: boolean }[]>`
+      SELECT live FROM clinic_scribe_settings WHERE clinic_id = ${w.a.clinicId}`;
+    return row?.live;
+  };
+  const rawOn = (runId: string) =>
+    s.control.begin((q) =>
+      attempt(
+        q,
+        `UPDATE clinic_scribe_settings SET live = true, eval_run_id = $2 WHERE clinic_id = $1`,
+        [w.a.clinicId, runId],
+      ),
+    );
+
+  beforeAll(async () => {
+    await s.control`INSERT INTO system_settings (id) VALUES (1) ON CONFLICT DO NOTHING`;
+  });
+  beforeEach(async () => {
+    await dataMode('synthetic');
+    await mark(true);
+  });
+  afterAll(async () => {
+    await dataMode('synthetic');
+    await mark(false);
+  });
+
+  it('a passing run on made-up speech opens it, marked as a test, and never on production', async () => {
+    await record(w.a.clinicId, TEST_PASS);
+    expect((await turnOn()).live).toBe(true);
+    expect(await modeFor('preview')).toMatchObject({ mode: 'ambient', testOnly: true });
+    for (const env of ['production', '', undefined]) {
+      expect(await modeFor(env)).toMatchObject({ mode: 'dictation_or_manual', testOnly: false });
+    }
+  });
+
+  it('a run of the India pipeline is not a test, wherever it is', async () => {
+    await record(w.a.clinicId, PASS);
+    await turnOn();
+    for (const env of ['production', 'preview']) {
+      expect(await modeFor(env)).toMatchObject({ mode: 'ambient', testOnly: false });
+    }
+  });
+
+  it('keeps the limits, and the stand-in never counts', async () => {
+    for (const m of [
+      { ...TEST_PASS, hallucinatedRows: 1 },
+      { ...TEST_PASS, tp: 50, fp: 5, fn: 5 }, // 90.9%
+      { ...TEST_PASS, dataset: 'synthetic_gold' as const },
+      { ...TEST_PASS, provider: 'mock' },
+      { ...TEST_PASS, aiMode: 'mock' },
+    ]) {
+      expect((await rawOn(await record(w.a.clinicId, m))).code).toBe('23514');
+    }
+  });
+
+  it('needs the mark, and a newer failing run closes it', async () => {
+    await mark(false);
+    const runId = await record(w.a.clinicId, TEST_PASS);
+    expect((await rawOn(runId)).code).toBe('23514');
+    await withClinic(ownerDb.db, superCtx(), (tx) => markTestSystem(tx));
+    expect((await rawOn(runId)).ok).toBe(true);
+    await record(w.a.clinicId, { ...TEST_PASS, hallucinatedRows: 1 });
+    expect(await liveInDb()).toBe(false);
+  });
+
+  it('real data closes it, clears the mark for good and refuses to open it again', async () => {
+    const runId = await record(w.a.clinicId, TEST_PASS);
+    await turnOn();
+    await dataMode('real');
+    expect(await liveInDb()).toBe(false);
+    expect((await rawOn(runId)).code).toBe('23514');
+    await expect(withClinic(ownerDb.db, superCtx(), (tx) => markTestSystem(tx))).rejects.toThrow(
+      'real data',
+    );
+    await dataMode('synthetic');
+    expect(await liveInDb()).toBe(false);
+    expect((await rawOn(runId)).code).toBe('23514');
+  });
+
+  it('taking the mark away closes it; a clinic opened by the India pipeline stays open', async () => {
+    await record(w.a.clinicId, TEST_PASS);
+    await turnOn();
+    await mark(false);
+    expect(await liveInDb()).toBe(false);
+    await record(w.a.clinicId, PASS);
+    await turnOn();
+    await dataMode('real');
+    expect(await liveInDb()).toBe(true);
+  });
+
+  it('the app login can not mark a system, not even for a super admin', async () => {
+    await mark(false);
+    const tried = await asRole(s.controlApp, superCtx(), (q) =>
+      attempt(q, `UPDATE system_settings SET test_system = true WHERE id = 1`, []),
+    );
+    expect(tried.code).toBe('42501');
+    const [row] = await s.control<{ test_system: boolean }[]>`
+      SELECT test_system FROM system_settings WHERE id = 1`;
+    expect(row?.test_system).toBe(false);
   });
 });

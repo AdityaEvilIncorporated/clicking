@@ -27,7 +27,8 @@ function ms13(ms: number): string {
 }
 
 export function sessionPrefix(clinicId: string, sessionId: string): string {
-  if (!isUuid(clinicId) || !isUuid(sessionId)) throw new TypeError('clinic and session must be uuids');
+  if (!isUuid(clinicId) || !isUuid(sessionId))
+    throw new TypeError('clinic and session must be uuids');
   return `${AUDIO_ROOT}${clinicId}/${sessionId}/`;
 }
 

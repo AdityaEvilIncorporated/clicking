@@ -8,7 +8,7 @@ const VERTEX_ENV = {
   AI_MODE: 'vertex_mumbai',
   GCP_PROJECT_ID: 'cos-synthetic-test',
   GCP_LOCATION: 'asia-south1',
-  VERTEX_MODEL_ID: 'gemini-2.5-flash',
+  VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
   GCP_ACCESS_TOKEN: 'test-token',
 };
 
@@ -25,7 +25,7 @@ const FALLBACK_ENV = {
 const DEV_ENV = {
   AI_MODE: 'dev_synthetic',
   GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-test-key',
-  VERTEX_MODEL_ID: 'gemini-2.5-flash',
+  VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
 };
 
 const codeOf = (fn: () => unknown): string => {
@@ -56,10 +56,10 @@ describe('createScribeProvider: AI_MODE=dev_synthetic', () => {
   it('defaults to the Gemini dev provider and calls the dev endpoint with the key in a header', async () => {
     const f = fakeFetch(() => geminiText(JSON.stringify(MOCK_DRAFT)));
     const p = createScribeProvider(DEV_ENV, { fetch: f.fetch });
-    expect(p.id).toBe('gemini_dev:gemini-2.5-flash');
+    expect(p.id).toBe('gemini_dev:gemini-3.5-flash-lite');
     await p.extract({ text: 'DOCTOR: synthetic line' });
     expect(f.calls[0]?.url).toBe(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
     );
     expect(f.calls[0]?.url).not.toContain('synthetic-test-key');
     expect((f.calls[0]?.init?.headers as Record<string, string>)['x-goog-api-key']).toBe(
@@ -75,7 +75,9 @@ describe('createScribeProvider: AI_MODE=dev_synthetic', () => {
 
   it('also allows vertex, azure_bedrock and mock for synthetic runs', () => {
     const env = { ...DEV_ENV, ...VERTEX_ENV, ...FALLBACK_ENV, AI_MODE: 'dev_synthetic' };
-    expect(createScribeProvider(env, { provider: 'vertex' }).id).toBe('vertex:gemini-2.5-flash');
+    expect(createScribeProvider(env, { provider: 'vertex' }).id).toBe(
+      'vertex:gemini-3.5-flash-lite',
+    );
     expect(createScribeProvider(env, { provider: 'azure_bedrock' }).id).toContain('bedrock:');
     expect(createScribeProvider(env, { provider: 'mock' }).id).toBe('mock');
   });
@@ -87,12 +89,20 @@ describe('createScribeProvider: AI_MODE=vertex_mumbai', () => {
     const p = createScribeProvider(VERTEX_ENV, { fetch: f.fetch });
     await p.extractFromAudio?.(SYNTH_AUDIO, 'audio/webm;codecs=opus');
     expect(f.calls[0]?.url).toBe(
-      'https://asia-south1-aiplatform.googleapis.com/v1/projects/cos-synthetic-test/locations/asia-south1/publishers/google/models/gemini-2.5-flash:generateContent',
+      'https://asia-south1-aiplatform.googleapis.com/v1/projects/cos-synthetic-test/locations/asia-south1/publishers/google/models/gemini-3.5-flash-lite:generateContent',
     );
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       contents: { parts: { inlineData?: { mimeType: string } }[] }[];
+      generationConfig: {
+        responseJsonSchema: {
+          properties: { medications: { items: { properties: Record<string, unknown> } } };
+        };
+      };
     };
     expect(body.contents[0]?.parts[0]?.inlineData?.mimeType).toBe('audio/webm');
+    // The quote comes before the values, so the model writes down what it heard first.
+    const schema = body.generationConfig.responseJsonSchema.properties.medications.items;
+    expect(Object.keys(schema.properties)[0]).toBe('source_quote');
     expect(f.calls[0]?.init?.redirect).toBe('manual');
   });
 

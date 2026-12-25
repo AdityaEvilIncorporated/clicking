@@ -32,6 +32,11 @@ export interface BufferedSession {
   elapsedMs: number;
   /** Last sign of life (a recorded segment or a keepalive the server took). Absent in old rows. */
   lastActivityAt?: number;
+  /**
+   * Send time of the last request the server confirmed for this session. Absent while the server
+   * holds nothing of it, so there is nothing it could have deleted.
+   */
+  lastContactAt?: number;
 }
 
 interface ChunkRow {
@@ -43,10 +48,17 @@ interface ChunkRow {
 }
 
 export interface ChunkBuffer {
-  createSession(input: { sessionId: string; encounterId: string; now: number }): Promise<BufferedSession>;
+  createSession(input: {
+    sessionId: string;
+    encounterId: string;
+    now: number;
+  }): Promise<BufferedSession>;
   getSession(sessionId: string): Promise<BufferedSession | null>;
   listSessions(): Promise<BufferedSession[]>;
-  updateSession(sessionId: string, patch: Partial<Omit<BufferedSession, 'sessionId'>>): Promise<BufferedSession | null>;
+  updateSession(
+    sessionId: string,
+    patch: Partial<Omit<BufferedSession, 'sessionId'>>,
+  ): Promise<BufferedSession | null>;
   putChunk(sessionId: string, seq: number, bytes: Uint8Array, now: number): Promise<void>;
   readChunk(sessionId: string, seq: number): Promise<Uint8Array<ArrayBuffer> | null>;
   /** Buffered (not yet uploaded) seqs, ascending. */
@@ -84,20 +96,26 @@ export async function openChunkBuffer(
   const open = idb.open(opts.dbName ?? DB_NAME, DB_VERSION);
   open.onupgradeneeded = () => {
     const db = open.result;
-    if (!db.objectStoreNames.contains(SESSIONS)) db.createObjectStore(SESSIONS, { keyPath: 'sessionId' });
-    if (!db.objectStoreNames.contains(CHUNKS)) db.createObjectStore(CHUNKS, { keyPath: ['sessionId', 'seq'] });
+    if (!db.objectStoreNames.contains(SESSIONS))
+      db.createObjectStore(SESSIONS, { keyPath: 'sessionId' });
+    if (!db.objectStoreNames.contains(CHUNKS))
+      db.createObjectStore(CHUNKS, { keyPath: ['sessionId', 'seq'] });
   };
   const db = await req(open);
 
   const getSession = async (sessionId: string) =>
-    ((await req(db.transaction(SESSIONS).objectStore(SESSIONS).get(sessionId))) as BufferedSession | undefined) ??
-    null;
+    ((await req(db.transaction(SESSIONS).objectStore(SESSIONS).get(sessionId))) as
+      BufferedSession | undefined) ?? null;
 
-  const range = (sessionId: string) => IDBKeyRange.bound([sessionId, 0], [sessionId, Number.MAX_SAFE_INTEGER]);
+  const range = (sessionId: string) =>
+    IDBKeyRange.bound([sessionId, 0], [sessionId, Number.MAX_SAFE_INTEGER]);
 
   const buffer: ChunkBuffer = {
     async createSession({ sessionId, encounterId, now }) {
-      const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+      const key = await subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+        'encrypt',
+        'decrypt',
+      ]);
       const row: BufferedSession = {
         sessionId,
         encounterId,
@@ -119,7 +137,9 @@ export async function openChunkBuffer(
     getSession,
 
     async listSessions() {
-      return (await req(db.transaction(SESSIONS).objectStore(SESSIONS).getAll())) as BufferedSession[];
+      return (await req(
+        db.transaction(SESSIONS).objectStore(SESSIONS).getAll(),
+      )) as BufferedSession[];
     },
 
     async updateSession(sessionId, patch) {
@@ -157,11 +177,14 @@ export async function openChunkBuffer(
       const s = await getSession(sessionId);
       if (!s?.key) return null;
       const row = (await req(db.transaction(CHUNKS).objectStore(CHUNKS).get([sessionId, seq]))) as
-        | ChunkRow
-        | undefined;
+        ChunkRow | undefined;
       if (!row) return null;
       const plain = await subtle.decrypt(
-        { name: 'AES-GCM', iv: row.iv, additionalData: new TextEncoder().encode(`${sessionId}:${seq}`) },
+        {
+          name: 'AES-GCM',
+          iv: row.iv,
+          additionalData: new TextEncoder().encode(`${sessionId}:${seq}`),
+        },
         s.key,
         row.data,
       );
@@ -202,7 +225,9 @@ export async function openChunkBuffer(
     },
 
     async rawChunks(sessionId) {
-      const rows = (await req(db.transaction(CHUNKS).objectStore(CHUNKS).getAll(range(sessionId)))) as ChunkRow[];
+      const rows = (await req(
+        db.transaction(CHUNKS).objectStore(CHUNKS).getAll(range(sessionId)),
+      )) as ChunkRow[];
       return rows.map((r) => ({ seq: r.seq, data: r.data }));
     },
 

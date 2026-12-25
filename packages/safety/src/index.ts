@@ -2,17 +2,24 @@
 // Pure TypeScript. No LLM, no network, no clock. Rule values come from the curated drug master
 // tables (packages/db), never from a model.
 export {
+  checkAlikeNames,
   checkAllergies,
   checkDuplicateSalts,
   checkMaxDailyDose,
   checkPediatricWeight,
   checkSchedules,
+  checkUnchecked,
   hasBlockingAlert,
   isPediatricLiquid,
+  needsOverrideReason,
   normalizeTerm,
   PEDIATRIC_AGE_YEARS,
   runSafetyChecks,
   SEVERITY,
+  CONTENT_UNKNOWN,
+  uncheckedWhenTyped,
 } from './checks';
-export { adminsPerDay } from './frequency';
+export { parseUnitsPerAdmin, resolveDosing, withDosing } from './dosing';
+export { adminsPerDay, isSosFrequency, sosAdminsPerDay } from './frequency';
+export { SALT_WORDS, SAME_SUBSTANCE_NAMES, withOneName } from './names';
 export type * from './types';

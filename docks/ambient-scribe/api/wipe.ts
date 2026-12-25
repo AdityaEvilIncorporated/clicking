@@ -1,11 +1,7 @@
 import type { ObjectStorage } from '@clinic-os/station/storage';
-import {
-  AUDIO_ROOT,
-  parseAudioKey,
-  sessionOfKey,
-  sessionPrefix,
-  sweptMarkerKey,
-} from './keys';
+import { AUDIO_ROOT, parseAudioKey, sessionOfKey, sessionPrefix, sweptMarkerKey } from './keys';
+import { limitStorage } from './limits';
+import { recordingKeys, type RecordingKeys } from './recording-keys';
 import type { SweepAudit } from './repo';
 
 /*
@@ -20,6 +16,9 @@ import type { SweepAudit } from './repo';
  *   3. GCS lifecycle rule on the bucket: delete scribe-audio/ objects older than 1 day (owner
  *      sets it once; docs in the dock README). Backstop only, if the cron itself stops.
  * Markers are deleted last, so a wipe that fails half way is retried on the next run.
+ *
+ * Layers 1 and 2 destroy the recording's own key before they delete anything (recording-keys.ts),
+ * so bytes that a disk still holds after the deletion can't be opened (T-136).
  */
 
 /** Grace after Finish for extraction to read the audio; the sweeper deletes after this. */
@@ -27,21 +26,29 @@ export const FINISH_GRACE_MS = 3 * 60_000;
 /**
  * Unfinished sessions with no chunk and no keepalive for this long are abandoned. The browser
  * sends a keepalive every KEEPALIVE_MS while the session is open (recording or paused), so a
- * live session never gets here. The SQL check allows ≥ 3.5 min (clock slack between Worker and DB).
+ * live session never gets here, not even when two keepalives in a row are lost. With the one-minute
+ * cron this leaves 30 s of the 5 minutes for the run itself (T-127). The SQL check allows ≥ 3 min
+ * (clock slack between Worker and DB).
  */
-export const IDLE_MS = 4 * 60_000;
+export const IDLE_MS = 3.5 * 60_000;
+/** The law (AGENTS A1.3): no audio this long after the last contact. A run that finds some says so. */
+export const AUDIO_LIMIT_MS = 5 * 60_000;
 /** How often an open session tells the server it is still there. */
 export const KEEPALIVE_MS = 60_000;
 /** Most sessions handled per cron run (each costs ~2 storage calls; Workers Free: 50 per run). */
 export const MAX_SESSIONS_PER_SWEEP = 15;
 
-/** Deletes every object of the session, markers last. Returns how many objects were deleted. */
+/**
+ * Destroys the session's key, then deletes every object, markers last. Returns how many objects
+ * were deleted.
+ */
 export async function deleteSessionAudio(
   storage: ObjectStorage,
   clinicId: string,
   sessionId: string,
-  opts: { keepMarkers?: boolean } = {},
+  opts: { keepMarkers?: boolean; keys?: RecordingKeys } = {},
 ): Promise<{ deleted: number; markers: string[] }> {
+  (opts.keys ?? recordingKeys).destroy(clinicId, sessionId);
   const keys = await storage.list(sessionPrefix(clinicId, sessionId));
   const isMarker = (k: string) => {
     const p = parseAudioKey(k);
@@ -69,6 +76,8 @@ export interface SweepResult {
   deferred: number;
   /** Keys under scribe-audio/ that this dock did not write (deleted, never audited: no session). */
   strays: number;
+  /** Sessions whose audio was still there more than AUDIO_LIMIT_MS after the last contact. */
+  late: number;
 }
 
 interface Group {
@@ -94,9 +103,14 @@ export async function runSweep(deps: {
   audit: SweepAudit;
   now?: () => number;
   maxSessions?: number;
+  /** Defaults to the API's own keys. */
+  keys?: RecordingKeys;
 }): Promise<SweepResult> {
   const now = (deps.now ?? Date.now)();
+  const storage = limitStorage(deps.storage);
   const max = deps.maxSessions ?? MAX_SESSIONS_PER_SWEEP;
+  const keys = deps.keys ?? recordingKeys;
+  keys.expire();
   const result: SweepResult = {
     wiped: 0,
     objects: 0,
@@ -105,14 +119,15 @@ export async function runSweep(deps: {
     auditRefused: 0,
     deferred: 0,
     strays: 0,
+    late: 0,
   };
 
   const groups = new Map<string, Group>();
-  for (const key of await deps.storage.list(AUDIO_ROOT)) {
+  for (const key of await storage.list(AUDIO_ROOT)) {
     const owner = sessionOfKey(key);
     if (!owner) {
       // Not in the session layout at all: not ours to keep. Audio may still be in it, so delete.
-      await deps.storage.delete(key);
+      await storage.delete(key);
       result.strays += 1;
       continue;
     }
@@ -153,6 +168,10 @@ export async function runSweep(deps: {
   type Reason = 'sweeper_finished' | 'sweeper_idle' | 'orphan';
   const due: { g: Group; reason: Reason; since: number }[] = [];
   for (const g of groups.values()) {
+    const lastContactAt = Math.max(g.lastSeenAt ?? 0, g.finishedAt ?? 0);
+    if (g.audio.length > 0 && lastContactAt > 0 && now - lastContactAt > AUDIO_LIMIT_MS) {
+      result.late += 1;
+    }
     let reason: Reason | null = null;
     if (g.finishedAt !== null) {
       if (now - g.finishedAt >= FINISH_GRACE_MS) reason = 'sweeper_finished';
@@ -174,7 +193,8 @@ export async function runSweep(deps: {
   result.deferred = Math.max(0, due.length - max);
 
   for (const { g, reason } of due.slice(0, max)) {
-    for (const k of g.audio) await deps.storage.delete(k);
+    keys.destroy(g.clinicId, g.sessionId);
+    for (const k of g.audio) await storage.delete(k);
     result.objects += g.audio.length;
     if (g.audio.length > 0) result.wiped += 1;
 
@@ -193,10 +213,10 @@ export async function runSweep(deps: {
     }
 
     if (audited) {
-      for (const k of g.markers) await deps.storage.delete(k);
+      for (const k of g.markers) await storage.delete(k);
     } else if (g.markers.length === 0) {
       // Keep a trace so the audit is retried next run (the audio itself is already gone).
-      await deps.storage.put(sweptMarkerKey(g.clinicId, g.sessionId, now), '', {
+      await storage.put(sweptMarkerKey(g.clinicId, g.sessionId, now), '', {
         contentType: 'text/plain',
       });
     }

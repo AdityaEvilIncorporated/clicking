@@ -1,5 +1,5 @@
 import {
-  createCapabilityRegistry,
+  collectCapabilities,
   createDockRouter,
   createStaticEntitlements,
   defineManifest,
@@ -7,14 +7,22 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
-import { api, registerFeeTallyCapabilities } from '../api';
-import { formatInrFromPaise, makeReceiptNumber, todayIstDate } from '../api/schemas';
+import { api } from '../api';
+import {
+  formatInrFromPaise,
+  makeReceiptNumber,
+  parseRupeesToPaise,
+  todayIstDate,
+} from '../api/schemas';
 import { manifest } from '../manifest';
 
 const CLINIC = '00000000-0000-4000-8000-0000000000c1';
 const USER = '00000000-0000-4000-8000-0000000000u1';
 
-function buildApp(enabled: string[], role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist') {
+function buildApp(
+  enabled: string[],
+  role: 'owner' | 'receptionist' | 'doctor' | 'nurse' = 'receptionist',
+) {
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId: CLINIC, userId: USER });
@@ -30,6 +38,11 @@ describe('fee-tally schemas & helpers', () => {
     expect(formatInrFromPaise(50_000)).toBe('₹500');
     expect(formatInrFromPaise(125_050)).toBe('₹1,250.50');
     expect(formatInrFromPaise(0)).toBe('₹0');
+    expect(formatInrFromPaise(-5_050)).toBe('-₹50.50');
+    expect(parseRupeesToPaise('1,250.5')).toBe(125_050);
+    expect(parseRupeesToPaise('19.99')).toBe(1_999);
+    expect(parseRupeesToPaise('-5')).toBeNull();
+    expect(parseRupeesToPaise('')).toBeNull();
   });
 
   it('produces IST YYYY-MM-DD dates and deterministic receipt codes', () => {
@@ -63,6 +76,9 @@ describe('fee-tally API & Port 5 capability', () => {
     // Doctor cannot lock day-close (owner or receptionist only).
     const doc = buildApp(['fee-tally'], 'doctor');
     expect((await doc.request('/api/d/fee-tally/day-close', { method: 'POST' })).status).toBe(403);
+    expect(
+      (await enabled.request('/api/d/fee-tally/day-close/reopen', { method: 'POST' })).status,
+    ).toBe(403);
   });
 
   it('provides payments.record via CapabilityRegistry when fee-tally is enabled', () => {
@@ -81,15 +97,12 @@ describe('fee-tally API & Port 5 capability', () => {
       meters: [],
     });
 
-    const registry = createCapabilityRegistry([manifest, consumerManifest]);
-    registerFeeTallyCapabilities(registry, async () => {
-      throw new Error('not called in unit test');
-    });
+    const registry = collectCapabilities([{ manifest, api }, { manifest: consumerManifest }]);
 
     expect(registry.providerOf('payments.record')).toBe('fee-tally');
     expect(registry.resolve('payments.record', new Set(['sample-consumer']))).toBeNull();
-    expect(
-      registry.resolve('payments.record', new Set(['sample-consumer', 'fee-tally'])),
-    ).toBeTypeOf('function');
+    expect(registry.resolve('payments.record', new Set(['sample-consumer', 'fee-tally']))).toBe(
+      api.capabilities?.['payments.record'],
+    );
   });
 });

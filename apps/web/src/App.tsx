@@ -1,15 +1,93 @@
-import { useEffect, useState } from 'react';
-import { DockProvider, findDockRoute } from '@clinic-os/dock-sdk/react';
-import { StationShell } from '@clinic-os/station/web';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { DockProvider, DockRoute, findDockRoute } from '@clinic-os/dock-sdk/react';
+import { RoleSchema, type Role } from '@clinic-os/schemas';
+import {
+  FilledButton,
+  Frame,
+  MessageLine,
+  OfflineMessage,
+  OpeningSoma,
+  PageGuard,
+  SkeletonRows,
+} from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
+import { NotYourPage } from './components/NotYourPage';
 import { devEnabledDocks } from './dev-docks';
-import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
+
+import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
+import { fetchMe, selectWorkspace } from './lib/auth-client';
+import { AuthOnboardingPage, landingPath } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
+import { DocksPlanPage } from './pages/DocksPlanPage';
+import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
+
+/** Samples that a clinic never sees. They stay reachable in development for the framework tests. */
+const SAMPLE_DOCKS: ReadonlySet<string> = new Set(['hello-dock']);
+
+/** `/` and unknown paths: send each person to where their role starts. */
+function HomeRedirect({ replace }: { replace: (path: string) => void }) {
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setFailed(false);
+    void (async () => {
+      try {
+        const me = await fetchMe();
+        if (cancelled) return;
+        if (!me) return replace('/login');
+        if (me.memberships.length === 0) return replace('/onboarding');
+        if (me.activeRole) return replace(landingPath(me.activeRole));
+        const only = me.memberships.length === 1 ? me.memberships[0] : undefined;
+        if (!only) return replace('/login');
+        await selectWorkspace(only.clinic_id);
+        if (!cancelled) replace(landingPath(only.role));
+      } catch {
+        if (!cancelled) setFailed(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt, replace]);
+
+  return (
+    <div className="flex min-h-screen flex-col bg-soma-wash">
+      <OfflineMessage offline={offline} />
+      <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6">
+        {failed ? (
+          <>
+            <MessageLine tone="danger" lead="Soma could not open.">
+              Check the internet and try again.
+            </MessageLine>
+            <FilledButton onClick={() => setAttempt((n) => n + 1)}>Try again</FilledButton>
+          </>
+        ) : (
+          <OpeningSoma />
+        )}
+      </main>
+    </div>
+  );
+}
 
 export interface AppProps {
   initialPath?: string;
@@ -19,11 +97,55 @@ export interface AppProps {
   devMode?: boolean;
 }
 
-export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
+export function App(props: AppProps = {}) {
+  const [role, setRole] = useState<Role | null>(null);
+  return (
+    <ClinicRoleContext.Provider value={role}>
+      <Pages {...props} onRole={setRole} />
+    </ClinicRoleContext.Provider>
+  );
+}
+
+const ROLE_WORDS: Record<Role, string> = {
+  owner: 'owner',
+  doctor: 'doctor',
+  receptionist: 'reception',
+  nurse: 'nurse',
+};
+
+/** What the frame says about where the person is and who they are. */
+interface FrameNames {
+  clinicName?: string;
+  who?: string;
+}
+
+/** `/consult?repeatRx=1` is the page `/consult`. */
+const pathOf = (address: string) => address.split(/[?#]/)[0] ?? address;
+
+/** Signing in and choosing a clinic happen here, so no clinic's features are known yet. */
+const BEFORE_CLINIC = ['/', '/login', '/onboarding'];
+
+/** Pages for building Soma. They need no sign-in. */
+const DEVELOPER_PAGES = ['ui-kit', 'dev'];
+
+/** A session can run out while Soma is open: how old an answer may be when another page opens. */
+const ASK_AGAIN_MS = 5 * 60_000;
+
+function Pages({
+  initialPath,
+  enabledDocks,
+  devMode,
+  onRole,
+}: AppProps & { onRole: (role: Role | null) => void }) {
+  const clinicRole = useClinicRole();
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
   );
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
+  /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
+  const [docksAsked, setDocksAsked] = useState(false);
+  const [names, setNames] = useState<FrameNames>({});
+  const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(false);
 
   useEffect(() => {
     if (initialPath || typeof window === 'undefined') return;
@@ -32,10 +154,42 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
     return () => window.removeEventListener('popstate', onPopState);
   }, [initialPath]);
 
+  const section = pathname.split('/')[1];
+  const inClinic = !BEFORE_CLINIC.includes(pathname) && !DEVELOPER_PAGES.includes(section ?? '');
+
+  // Replaces the address, so Back does not return to a page that only redirects.
+  const replace = useCallback(
+    (nextPath: string) => {
+      if (typeof window !== 'undefined' && !initialPath) {
+        window.history.replaceState({}, '', nextPath);
+      }
+      setPathname(pathOf(nextPath));
+    },
+    [initialPath],
+  );
+
+  /** The page that was asked for by somebody not signed in. It opens after the sign-in. */
+  const wanted = useRef<string | null>(null);
+  const takeWanted = useCallback((otherwise: string): string => {
+    const path = wanted.current ?? otherwise;
+    wanted.current = null;
+    return path;
+  }, []);
+  /** No page of a clinic can work before the sign-in, or before a clinic is chosen. */
+  const leaveFor = useCallback(
+    (path: '/login' | '/') => {
+      if (initialPath || BEFORE_CLINIC.includes(window.location.pathname)) return;
+      wanted.current = window.location.pathname + window.location.search;
+      replace(path);
+    },
+    [initialPath, replace],
+  );
+
+  // Loads again after each sign-in or choice of clinic, which move here without a page reload.
   // Sync enabled docks from GET /api/docks and listen to /api/realtime/stream so Super Admin
   // DockToggleSwitch updates reflect in the clinic sidebar within < 1 s via SSE (T-010, T-016).
   useEffect(() => {
-    if (enabledDocks !== undefined || typeof window === 'undefined') return;
+    if (!inClinic || enabledDocks !== undefined || typeof window === 'undefined') return;
     if (devEnabledDocks().length > 0) return;
     let closed = false;
     let es: EventSource | null = null;
@@ -44,7 +198,14 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
       try {
         const res = await fetch('/api/docks', { credentials: 'same-origin' });
         if (!res.ok || closed) return false;
-        const body = (await res.json()) as { enabled?: unknown };
+        const body = (await res.json()) as {
+          enabled?: unknown;
+          role?: unknown;
+          front_desk?: unknown;
+        };
+        const known = RoleSchema.safeParse(body.role);
+        if (!closed) onRole(known.success ? known.data : null);
+        if (!closed) setDoctorsFrontDesk(body.front_desk === true);
         if (Array.isArray(body.enabled) && !closed) {
           setLiveDocks(body.enabled.filter((x): x is string => typeof x === 'string'));
         }
@@ -54,7 +215,14 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
       }
     };
 
+    // A trial can end by the clock, and a phone that slept misses messages: ask again on return.
+    const onReturn = () => {
+      if (document.visibilityState === 'visible') void refreshDocks();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+
     void refreshDocks().then((authenticated) => {
+      if (!closed) setDocksAsked(true);
       if (!authenticated || closed || typeof EventSource === 'undefined') return;
       es = new EventSource('/api/realtime/stream');
       const handleDockUpdate = (ev: MessageEvent) => {
@@ -78,14 +246,66 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
 
     return () => {
       closed = true;
+      document.removeEventListener('visibilitychange', onReturn);
       es?.close();
+      setLiveDocks(null);
+      setDocksAsked(false);
+      setDoctorsFrontDesk(false);
+      onRole(null);
     };
-  }, [enabledDocks]);
+  }, [enabledDocks, inClinic, onRole]);
+
+  // Who is here: the names in the frame, and the way to the sign-in when nobody is signed in.
+  const askedAt = useRef(0);
+  const sentToChoose = useRef(false);
+  useEffect(() => {
+    if (!inClinic || initialPath || Date.now() - askedAt.current < ASK_AGAIN_MS) return;
+    let closed = false;
+    void fetchMe()
+      .then((me) => {
+        if (closed) return;
+        if (!me) return leaveFor('/login');
+        if (me.activeClinicId === null) {
+          // Once only, so a clinic that does not stay chosen can't send the person round and round.
+          if (!sentToChoose.current) leaveFor('/');
+          sentToChoose.current = true;
+          return;
+        }
+        sentToChoose.current = false;
+        askedAt.current = Date.now();
+        const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
+        if (!here) return;
+        const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
+        setNames({ clinicName: here.clinic_name, who });
+      })
+      .catch(() => undefined);
+    return () => {
+      closed = true;
+    };
+  }, [inClinic, initialPath, leaveFor, section]);
+  useEffect(() => {
+    if (!inClinic) return;
+    return () => {
+      askedAt.current = 0;
+      setNames({});
+    };
+  }, [inClinic]);
+
+  // Another page starts at its top. Within one page, such as patient to patient, nothing moves.
+  useEffect(() => {
+    if (!initialPath) window.scrollTo(0, 0);
+  }, [section, initialPath]);
 
   const navigate = (nextPath: string) => {
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
-    setPathname(nextPath);
+    setPathname(pathOf(nextPath));
   };
+  // From the sign-in or the choice of a clinic to the page that was asked for, if there was one.
+  const enter = (path: string) => navigate(takeWanted(path));
+  const enterFromHome = useCallback(
+    (path: string) => replace(BEFORE_CLINIC.includes(path) ? path : takeWanted(path)),
+    [replace, takeWanted],
+  );
   const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
   if (is('/ui-kit')) return <UiKitPage />;
@@ -93,78 +313,100 @@ export function App({ initialPath, enabledDocks, devMode }: AppProps = {}) {
     return <DevRecorderPage onNavigate={navigate} />;
   }
   // a1 (T-009, AGY's screens): sign-in, 3-minute setup, then the reception home.
-  if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
-  if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
-  if (is('/reception')) return <ReceptionPage onNavigate={navigate} />;
-  if (is('/consult')) {
-    const seg = pathname.startsWith('/consult/')
-      ? pathname.slice('/consult/'.length).split('/')[0] || null
-      : null;
-    const queryEnc =
-      typeof window !== 'undefined'
-        ? new URLSearchParams(window.location.search).get('encounter')
-        : null;
-    const consultDocks = enabledDocks ?? (devEnabledDocks().length > 0 ? devEnabledDocks() : liveDocks ?? undefined);
-    return (
-      <ConsultPage
-        encounterId={seg ?? queryEnc}
-        onNavigate={navigate}
-        {...(consultDocks ? { enabledDocks: consultDocks } : {})}
-      />
-    );
-  }
-  if (is('/patients')) {
-    const patientId = pathname.startsWith('/patients/')
-      ? pathname.slice('/patients/'.length).split('/')[0] || null
-      : null;
-    return (
-      <PatientsPage
-        selectedPatientId={patientId}
-        onNavigate={navigate}
-        {...(enabledDocks ? { enabledDocks } : {})}
-      />
-    );
-  }
-  if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
-
+  if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={enter} />;
+  if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={enter} />;
   const devDocks = devEnabledDocks();
-  const resolvedDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : (liveDocks ?? []));
+  const givenDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : undefined);
+  const resolvedDocks = givenDocks ?? liveDocks ?? [];
+  const clinicDocks =
+    (devMode ?? import.meta.env.DEV)
+      ? webDocks
+      : webDocks.filter((d) => !SAMPLE_DOCKS.has(d.manifest.id));
 
-  const dockPath = is('/billing') ? '/fee-tally' : pathname;
-  if (findDockRoute(webDocks, dockPath)) {
+  const clinicPage = () => {
+    if (is('/reception')) {
+      return (
+        <ReceptionPage onNavigate={navigate} onReplace={replace} enabledDocks={resolvedDocks} />
+      );
+    }
+    if (is('/consult')) {
+      const seg = pathname.startsWith('/consult/')
+        ? pathname.slice('/consult/'.length).split('/')[0] || null
+        : null;
+      const queryEnc =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('encounter')
+          : null;
+      const consultDocks = givenDocks ?? liveDocks ?? undefined;
+      return (
+        <ConsultPage
+          encounterId={seg ?? queryEnc}
+          onNavigate={navigate}
+          atFrontDesk={clinicRole !== 'doctor' || doctorsFrontDesk}
+          {...(consultDocks ? { enabledDocks: consultDocks } : {})}
+        />
+      );
+    }
+    if (is('/patients')) {
+      const patientId = pathname.startsWith('/patients/')
+        ? pathname.slice('/patients/'.length).split('/')[0] || null
+        : null;
+      return (
+        <PatientsPage
+          selectedPatientId={patientId}
+          onNavigate={navigate}
+          {...(enabledDocks ? { enabledDocks } : {})}
+          liveDocks={liveDocks}
+        />
+      );
+    }
+    if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
+    if (is('/overview')) {
+      if (clinicRole && clinicRole !== 'owner') {
+        return (
+          <NotYourPage
+            words="This page is for the clinic's owner."
+            back={clinicRole === 'doctor' ? 'Back to the consultation' : 'Back to the front desk'}
+            onBack={() => navigate(landingPath(clinicRole))}
+          />
+        );
+      }
+      return <OwnerOverviewPage onNavigate={navigate} />;
+    }
+    if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
+
+    const dockPath = is('/templates') ? '/templates-formulary' : pathname;
+    if (!findDockRoute(clinicDocks, dockPath)) return null;
     return (
-      <DockProvider docks={webDocks} enabled={resolvedDocks}>
-        <div className="min-h-screen bg-light-background text-light-on-background p-gutter-xl">
-          <StationShell path={dockPath} />
-        </div>
-      </DockProvider>
+      <main className="flex min-w-0 flex-1 flex-col">
+        {givenDocks || liveDocks || docksAsked || initialPath ? (
+          <DockRoute path={dockPath} />
+        ) : (
+          <div className="p-5">
+            <SkeletonRows rows={5} label="Opening the page" />
+          </div>
+        )}
+      </main>
     );
-  }
+  };
 
+  const page = clinicPage();
+  if (!page) return <HomeRedirect replace={enterFromHome} />;
+  // One frame for every page of the clinic: it stays in place while the page inside changes.
   return (
-    <main className="min-h-screen bg-light-background text-light-on-background p-gutter-xl flex flex-col gap-gutter-md">
-      <h1 className="font-headline text-headline-lg text-light-on-surface">Hello from web</h1>
-      <p className="font-body text-body-md text-light-on-surface-variant">
-        Doctor and reception app
-      </p>
-      <div className="flex flex-wrap items-center gap-gutter-sm">
-        <a
-          href="/login"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate('/login');
-          }}
-          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg bg-clinical-teal text-light-on-primary hover:bg-clinical-teal-hover font-label text-label-sm transition-colors duration-state-change"
-        >
-          Sign in (/login)
-        </a>
-        <a
-          href="/ui-kit"
-          className="inline-flex items-center min-h-[40px] px-gutter-md rounded-lg border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm transition-colors duration-state-change"
-        >
-          Open UI Kit (/ui-kit)
-        </a>
-      </div>
-    </main>
+    <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
+      <Frame
+        items={clinicMenu({
+          role: clinicRole,
+          docks: givenDocks ?? liveDocks ?? (docksAsked ? [] : null),
+          doctorsFrontDesk,
+        })}
+        current={menuEntry(pathname)}
+        onNavigate={navigate}
+        {...names}
+      >
+        <PageGuard page={pathname}>{page}</PageGuard>
+      </Frame>
+    </DockProvider>
   );
 }

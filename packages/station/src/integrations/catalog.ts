@@ -1,7 +1,16 @@
 import { maskSecretValue } from '@clinic-os/db/crypto';
 import { z } from 'zod';
+import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
+import { DEFAULT_GRAPH_VERSION } from './whatsapp';
 
-export const INTEGRATION_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const INTEGRATION_KINDS = [
+  'ai',
+  'storage',
+  'realtime',
+  'whatsapp',
+  'email',
+  'payments',
+] as const;
 export const IntegrationKindSchema = z.enum(INTEGRATION_KINDS);
 export type IntegrationKind = z.infer<typeof IntegrationKindSchema>;
 
@@ -88,13 +97,13 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
   {
     kind: 'ai',
     providerId: 'gemini_dev',
-    label: 'Google AI Studio (gemini-2.5-flash)',
+    label: 'Google AI Studio (testing)',
     description:
       'Synthetic data only. Uses GEMINI_DEV_SYNTHETIC_API_KEY; blocked automatically in Real mode.',
     residency: 'synthetic_only',
     allowedInRealMode: false,
     settingsSchema: z.object({
-      modelId: z.string().trim().min(1).default('gemini-2.5-flash'),
+      modelId: z.string().trim().min(1).default(DEFAULT_GEMINI_MODEL_ID),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('AI Studio API Key'),
@@ -106,8 +115,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'gemini-2.5-flash',
-        placeholder: 'gemini-2.5-flash',
+        defaultValue: DEFAULT_GEMINI_MODEL_ID,
+        placeholder: DEFAULT_GEMINI_MODEL_ID,
       },
       {
         name: 'apiKey',
@@ -131,7 +140,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     settingsSchema: z.object({
       projectId: nonEmpty('GCP Project ID'),
       location: z.literal('asia-south1').default('asia-south1'),
-      modelId: z.string().trim().min(1).default('gemini-2.5-flash'),
+      modelId: z.string().trim().min(1).default(DEFAULT_GEMINI_MODEL_ID),
     }),
     secretsSchema: z.object({
       serviceAccountJson: serviceAccountJsonSchema,
@@ -160,8 +169,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'gemini-2.5-flash',
-        placeholder: 'gemini-2.5-flash',
+        defaultValue: DEFAULT_GEMINI_MODEL_ID,
+        placeholder: DEFAULT_GEMINI_MODEL_ID,
       },
       {
         name: 'serviceAccountJson',
@@ -404,7 +413,8 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     kind: 'whatsapp',
     providerId: 'wa_me',
     label: 'wa.me Deep Links (Pilot Zero-Account)',
-    description: 'Opens pre-filled WhatsApp share links directly from the browser (no WABA needed).',
+    description:
+      'Opens pre-filled WhatsApp share links directly from the browser (no WABA needed).',
     residency: 'local',
     allowedInRealMode: true,
     settingsSchema: z.object({
@@ -429,9 +439,22 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
   },
   {
     kind: 'whatsapp',
+    providerId: 'fake',
+    label: 'Practice sending (nothing leaves Soma)',
+    description: 'Marks every message as sent without sending it. For trying the screens.',
+    residency: 'synthetic_only',
+    allowedInRealMode: false,
+    settingsSchema: z.object({}),
+    secretsSchema: z.object({}),
+    fields: [],
+  },
+  {
+    kind: 'whatsapp',
     providerId: 'meta_cloud',
-    label: 'Meta WhatsApp Cloud API',
-    description: 'Direct Meta Graph API delivery for approved Rx cards and clinic OTP.',
+    label: 'WhatsApp Business (Meta)',
+    description:
+      'Sends by itself from AnAtom’s number. With test data only the test numbers get a message. With real data nothing leaves until a Super Admin allows real messages in the list below. Meta may handle a message outside India for up to an hour.',
+    // Saving it with real data is fine; sending needs the yes (T-133, resolveWhatsAppProvider).
     residency: 'india',
     allowedInRealMode: true,
     settingsSchema: z.object({
@@ -442,36 +465,65 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
       apiVersion: z
         .string()
         .trim()
-        .regex(/^v[0-9]+\.[0-9]+$/, 'Format: v21.0')
-        .default('v21.0'),
+        .regex(/^v[0-9]+\.[0-9]+$/, `Format: ${DEFAULT_GRAPH_VERSION}`)
+        .default(DEFAULT_GRAPH_VERSION),
     }),
     secretsSchema: z.object({
       accessToken: nonEmpty('Meta Permanent Access Token'),
+      appSecret: z.string().optional(),
+      webhookVerifyToken: z.string().min(16, 'Use at least 16 characters').optional(),
+      testNumbers: z.string().optional(),
     }),
     fields: [
       {
         name: 'phoneNumberId',
-        label: 'Phone Number ID',
+        label: 'Phone number ID',
         type: 'text',
         required: true,
         secret: false,
         placeholder: '123456789012345',
+        helpText: 'In Meta: WhatsApp > API setup. It is not the phone number itself.',
       },
       {
         name: 'apiVersion',
-        label: 'Graph API Version',
+        label: 'Graph API version',
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'v21.0',
-        placeholder: 'v21.0',
+        defaultValue: DEFAULT_GRAPH_VERSION,
+        placeholder: DEFAULT_GRAPH_VERSION,
       },
       {
         name: 'accessToken',
-        label: 'System User Access Token',
+        label: 'System user access token',
         type: 'password',
         required: true,
         secret: true,
+      },
+      {
+        name: 'appSecret',
+        label: 'App secret',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'In Meta: App settings > Basic. Needed for STOP replies and delivery status.',
+      },
+      {
+        name: 'webhookVerifyToken',
+        label: 'Webhook verify token',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'Make up at least 16 characters and type the same ones in Meta’s webhook page.',
+      },
+      {
+        name: 'testNumbers',
+        label: 'Test numbers',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText:
+          'Your own numbers, separated by commas. The test message goes to the first one. With test data, nobody else gets a message.',
       },
     ],
   },
@@ -498,8 +550,10 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     allowedInRealMode: true,
     settingsSchema: z.object({
       fromEmail: z.email('Valid sender email is required'),
-      fromName: z.string().trim().min(1).default('Clinic OS'),
-      apiEndpoint: httpsUrl('ZeptoMail API Endpoint').default('https://api.zeptomail.in/v1.1/email'),
+      fromName: z.string().trim().min(1).default('Soma'),
+      apiEndpoint: httpsUrl('ZeptoMail API Endpoint').default(
+        'https://api.zeptomail.in/v1.1/email',
+      ),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('ZeptoMail Send Mail Token'),
@@ -519,7 +573,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'Clinic OS',
+        defaultValue: 'Soma',
       },
       {
         name: 'apiEndpoint',
@@ -548,7 +602,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     allowedInRealMode: true,
     settingsSchema: z.object({
       fromEmail: z.email('Valid sender email is required'),
-      fromName: z.string().trim().min(1).default('Clinic OS'),
+      fromName: z.string().trim().min(1).default('Soma'),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('Brevo API Key'),
@@ -568,7 +622,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'Clinic OS',
+        defaultValue: 'Soma',
       },
       {
         name: 'apiKey',
@@ -590,6 +644,59 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     settingsSchema: z.object({}),
     secretsSchema: z.object({}),
     fields: [],
+  },
+
+  // ───────────── Autopay: clinics paying AnAtom (T-113) ─────────────
+  {
+    kind: 'payments',
+    providerId: 'fake',
+    label: 'Practice autopay (no money moves)',
+    description:
+      'Approves and charges by itself. For trying the screens. It forgets everything when the server restarts.',
+    residency: 'synthetic_only',
+    allowedInRealMode: false,
+    settingsSchema: z.object({}),
+    secretsSchema: z.object({}),
+    fields: [],
+  },
+  {
+    kind: 'payments',
+    providerId: 'cashfree',
+    label: 'Cashfree UPI Autopay',
+    description:
+      'Clinics approve in their own UPI app. Test keys move no money. Live keys do nothing until a Super Admin turns on real money on the Payments page.',
+    residency: 'india',
+    allowedInRealMode: true,
+    settingsSchema: z.object({ environment: z.enum(['test', 'live']).default('test') }),
+    secretsSchema: z.object({
+      clientId: nonEmpty('App ID'),
+      clientSecret: nonEmpty('Secret key'),
+      webhookSecret: z.string().optional(),
+    }),
+    fields: [
+      {
+        name: 'environment',
+        label: 'Keys are for',
+        type: 'select',
+        required: true,
+        secret: false,
+        defaultValue: 'test',
+        options: [
+          { value: 'test', label: 'Testing' },
+          { value: 'live', label: 'Real payments' },
+        ],
+      },
+      { name: 'clientId', label: 'App ID', type: 'password', required: true, secret: true },
+      { name: 'clientSecret', label: 'Secret key', type: 'password', required: true, secret: true },
+      {
+        name: 'webhookSecret',
+        label: 'Webhook secret',
+        type: 'password',
+        required: false,
+        secret: true,
+        helpText: 'Only if Cashfree shows a separate one. Otherwise the secret key is used.',
+      },
+    ],
   },
 ];
 
@@ -652,7 +759,10 @@ export function validateProviderPayload(
     const submitted = rawSecrets[field.name];
     if (typeof submitted === 'string' && submitted.trim() !== '') {
       mergedSecrets[field.name] = submitted.trim();
-    } else if (typeof existingSecrets[field.name] === 'string' && existingSecrets[field.name] !== '') {
+    } else if (
+      typeof existingSecrets[field.name] === 'string' &&
+      existingSecrets[field.name] !== ''
+    ) {
       mergedSecrets[field.name] = existingSecrets[field.name] as string;
     }
   }

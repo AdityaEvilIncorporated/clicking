@@ -1,8 +1,4 @@
-import {
-  FrequencySchema,
-  type Duration,
-  type Frequency,
-} from '@clinic-os/schemas';
+import { FrequencySchema, type Duration, type Frequency } from '@clinic-os/schemas';
 
 /*
  * Deterministic normalisers used when comparing a prediction with the gold draft.

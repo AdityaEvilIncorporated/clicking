@@ -60,7 +60,9 @@ export async function createSseResponse(
 
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(`retry: ${Math.max(100, Math.floor(retryMs))}\n: connected\n\n`));
+      controller.enqueue(
+        encoder.encode(`retry: ${Math.max(100, Math.floor(retryMs))}\n: connected\n\n`),
+      );
 
       if (heartbeatMs > 0) {
         heartbeatTimer = setInterval(() => {

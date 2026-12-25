@@ -113,3 +113,115 @@
 2026-12-21 16:02 IST | AGY | release-v1.0 | archived 15:54 IST HQ handback request per owner order, renewed lease/heartbeat; fresh-clone typecheck/lint/867 unit/98 safety/evals 99.50% F1/4 builds pass; e2e 32/37 (5 sleep timeouts), test:db skipped (Docker down), CI unverified without gh — holding dev->main; T-032 live bake-off skipped (no GEMINI_DEV_SYNTHETIC_API_KEY)
 2026-12-21 16:05 IST | AGY | T-036 | opened fix for CF Pages cwd, Brevo env bootstrap fallback, prod sweeper URL forwarding, and Supabase-safe create-backup-role.sql
 2026-12-21 16:13 IST | AGY | T-036 | PR #48 squash-merged into dev (0da8575, CI checks + dev-services green, @reviewer approved); BOARD.md updated; starting fresh-clone v1.0.0 release verification (B §3a)
+2026-12-21 16:31 IST | AGY | release-v1.0 | merged PR #44 dev->main (9f3d0f8, merge commit), tagged v1.0.0 on main (fresh-clone 868 unit, 98 safety 100%, 99.50% F1, 37/37 E2E + 6/6 CI + live preview 50783186149); wrote msgs/to-owner/20261221-1645-AGY-v1.0.0-ready-to-deploy.md (owner-only deploy)
+2026-12-21 16:43 IST | AGY | roadmap | planned 6-wave usability-first parallel build (T-037..T-054) and launched Wave 1 in parallel: T-037, T-038, T-039
+2026-12-21 17:02 IST | AGY | wave-1 | reviewed (@reviewer APPROVE) and squash-merged PR #49 (T-038), PR #50 (T-039), PR #51 (T-037) into dev with all CI gates green; T-032 live bake-off skipped (GEMINI_DEV_SYNTHETIC_API_KEY and ~/ClinicOS-clips not present locally); launching Wave 2a T-040 & T-041
+2026-12-21 17:02 IST | AGY | wave-2 | Wave 1 3/3 merged to dev (T-037 1ed70df, T-038 f8ad7d4, T-039 e50ba12); launched Wave 2 in parallel: T-040, T-041, T-042
+2026-12-21 20:38 IST | AGY | wave-2 | PR #54 (T-041, 6308d3d) squash-merged into dev (2/2 CI gates checks + dev-services green, @reviewer approved); Wave 2 complete (T-040 2f20818, T-042 fc3ea1e, T-041 6308d3d); renewed lease/heartbeat; T-032 live bake-off skipped (GEMINI_DEV_SYNTHETIC_API_KEY not set locally); queued Wave 3 (T-045 -> T-043 -> T-044)
+2026-12-21 21:05 IST | AGY | orch | renewed lease/heartbeat; marked T-045 (PR #55, 827bf6f) Done on BOARD.md/STATUS.md and T-043 (PR #56) in Review (claim untouched); drafted Wave 4 task specs (T-046..T-048); confirmed T-032 live bake-off skipped today (GEMINI_DEV_SYNTHETIC_API_KEY and ~/ClinicOS-clips absent locally)
+2026-12-21 21:31 IST | AGY | T-043 | PR #56 squash-merged into dev (019070f, CI checks + dev-services + evals green, @reviewer approved); BOARD.md/STATUS.md updated; T-044 unblocked
+2026-12-21 21:47 IST | AGY | T-044 | opened PR #57 to dev (@reviewer approved; 107/107 unit files / 1123 tests, typecheck, lint 13 docks, web+public builds ok; awaiting CI)
+2026-12-21 21:58 IST | AGY | pause | owner ordered pause on all build work; created .collab/PAUSE (44/54 tasks merged, PR #57 T-044 held open)
+2026-12-21 22:17 IST | AGY | resume | removed .collab/PAUSE per owner order; Wave 3 3/3 done (T-044 58db4f1); launched Wave 4 in parallel: T-046, T-047, T-048
+2026-12-22 00:48 IST | AGY | pause | owner ordered "pause everything"; created .collab/PAUSE (0 open PRs; 45/54 tasks merged; Wave 4 worktrees parked at cb5d26a)
+2026-12-22 01:49 IST | AGY | resume | removed .collab/PAUSE per owner order; relaunched Wave 4 parallel builders (T-046, T-047, T-048)
+2026-12-22 02:02 IST | AGY | T-047 | PR #58 squash-merged (4d3c600); 3/3 CI green (checks, dev-services, evals)
+2026-12-22 02:20 IST | AGY | T-046 | PR #59 squash-merged (6d212f8); 3/3 CI green (checks, dev-services, evals)
+2026-12-22 02:30 IST | AGY | T-046 | fixed flaky strict-mode banner locator in apps/public/e2e/online-booking.spec.ts on dev (ddfa5e1)
+2026-12-22 02:39 IST | AGY | T-048 | PR #60 squash-merged (d389256); 3/3 CI green (checks, dev-services, evals; 44/44 E2E); PR #61 closed as superseded
+2026-12-22 02:40 IST | AGY | — | clean pause per owner order: wrote msgs/to-claude/20261222-0240-AGY-HANDOVER.md, returned lease to HQ, activated .collab/PAUSE (48/54 tasks done, 0 open PRs)
+2026-12-22 21:10 IST | AGY | — | wrote end-to-end launch, atomic modularity, no-code admin, anti-hacking, and Claude+AGY support ops plan (docs/END-TO-END-LAUNCH-AND-OPS-PLAN.md + msgs/to-claude/20261222-2110-AGY-END-TO-END-LAUNCH-PLAN.md); PAUSE remains active
+2026-12-22 21:15 IST | AGY | — | updated end-to-end launch plan with synthetic-first scribe lifecycle, curated starter Indian drug list + 1-click admin CSV/ZIP upload, and public legal/contact suite (T-062); PAUSE remains active
+2026-12-23 23:58 IST | HQ | - | took the orchestrator lease per owner order; PAUSE kept until the SOMA-OS plan is approved
+2026-12-24 00:15 IST | HQ | - | recorded owner decisions of 2026-12-24 (AI exception, per-clinic deals, cost limit, name Soma)
+2026-12-24 00:45 IST | HQ | T-068 | plan approved by the owner (D-038); finished work archived, format check in CI, PAUSE removed
+2026-12-24 01:10 IST | CC | T-065, T-080, T-081, T-082, T-083 | voice consent, safe errors, QR check-in, staff changes and admin sign-in; reviewed and merged by HQ
+2026-12-24 01:15 IST | HQ | - | model chosen for each task (D-040); screen tasks T-075, T-100 to T-111 and T-112 and T-088, T-099 written
+2026-12-24 01:15 IST | HQ | T-108 | owner approved the design (D-041): copied to designs/soma, rules in docs/DESIGN.md, AGENTS A2 changed, Stitch look retired
+2026-12-24 05:20 IST | CC | T-051, T-067, T-069 | lab, current Google AI models, admin split (no behaviour change); reviewed and merged by HQ
+2026-12-24 05:30 IST | HQ | - | brand, domain and logo recorded (D-042); autopay task T-113 and T-058, T-070 to T-074, T-094 written
+2026-12-24 05:35 IST | CC | T-075, T-110, T-112 | new look foundation, one rule for queue tokens, recording with Postgres files; reviewed and merged by HQ
+2026-12-24 05:40 IST | CC | T-088 | approver and override reasons saved with each prescription, PIN tries counted first; reviewed and merged by HQ
+2026-12-24 05:50 IST | CC | T-097, T-099 | split and part payments with day close, patient search over the whole clinic (patient 0018); reviewed and merged by HQ
+2026-12-24 05:50 IST | HQ | T-115 | new money task; at most four threads, shorter reading list for workers (owner asked to use less)
+2026-12-24 06:05 IST | CC | T-104, T-107, T-109 | sign-in, overview and TV setup, desk QR that scans, appointments, templates and reminders in the new look; reviewed and merged by HQ
+2026-12-24 06:15 IST | CC | T-070 | three admin levels, team, history and safety pages (control 0014); reviewed and merged by HQ
+2026-12-24 06:25 IST | CC | T-063 | server setup scripts, Hyperdrive bindings, preview proxy and load test, all on a local copy; reviewed and merged by HQ
+2026-12-24 10:30 IST | CC | T-106, T-111 | public and patient pages without prices, and settings in the new look; reviewed and merged by HQ
+2026-12-24 10:30 IST | HQ | shared table | on a small screen each row becomes a block, so actions no longer need a sideways swipe; server scripts checked in CI
+2026-12-24 10:45 IST | CC | T-115 | cash paid out, payment at check-in saved, collections from both money docks (billing 0003, fee-tally 0003); reviewed and merged by HQ
+2026-12-24 11:00 IST | CC | T-094 | a deal per clinic replaces plan prices, features and limits; no GST wording until AnAtom has a GSTIN (control 0016); reviewed and merged by HQ
+2026-12-24 11:00 IST | CC | T-071 | content store, public content routes, legal texts loaded as drafts only (control 0015); reviewed and merged by HQ
+2026-12-24 11:00 IST | HQ | T-062 | task written: website and legal pages in the admin
+2026-12-24 11:10 IST | CC | T-101 | consultation in the new look, page split into small files, real microphone level, audio pieces overlap; reviewed and merged by HQ
+2026-12-24 11:10 IST | HQ | T-119 | task written: the reason for a duplicate medicine is required and saved by the server (D-044)
+2026-12-24 11:15 IST | CC | T-102 | patients and lab in the new look, search over all patients; reviewed and merged by HQ
+2026-12-24 11:25 IST | CC | T-103 | billing and cash drawer in the new look; reviewed and merged by HQ
+2026-12-24 11:25 IST | HQ | T-120, T-093 | tasks written: split payment and allergy details at check-in; consent and withdrawal
+2026-12-24 11:30 IST | CC | T-119 | reason for a duplicate medicine required and saved by the server; draft mark on unapproved paper; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-062 | website and legal pages in the admin, public site shows what is published; reviewed and merged by HQ
+2026-12-24 11:19 IST | CC | T-118 | API on the Mumbai server, measured on a local copy; reviewed and merged by HQ, not in use
+2026-12-24 11:19 IST | HQ | L-088 | GitHub minutes ran out; tests run once per finished pull request, preview deploy by hand; T-121 written
+2026-12-24 11:44 IST | CC | T-072, T-114 | feature settings saved per clinic; each owner's own registration, patient 0021, control 0019; reviewed and merged by HQ
+2026-12-24 11:44 IST | CC | T-100 | front desk and QR check-in in the new look, speed measured on the built app; reviewed and merged by HQ
+2026-12-24 11:44 IST | CC | T-073 | templates, paid add-on price, payments ledger and dues, control 0017; reviewed and merged by HQ
+2026-12-24 15:14 IST | HQ | T-122, T-053, T-056 | owner's new order: scribe, WhatsApp, feature switches first; task files and migration numbers written; GitHub checks work again
+2026-12-24 15:30 IST | CC | T-120 | cash and UPI together at check-in, allergies kept whole; reviewed and merged by HQ
+2026-12-24 15:30 IST | HQ | T-123 | task written: old records stay readable when a feature is off
+2026-12-24 15:35 IST | HQ | T-121 (part) | the preview deploy can use the API on the Mumbai server: variable PREVIEW_API_ORIGIN, secret PREVIEW_API_PROXY_KEY; not yet run against the real server
+2026-12-24 15:50 IST | CC | T-056 | feature switches take effect on screens, API and public pages, control 0021; reviewed and merged by HQ
+2026-12-24 15:55 IST | CC | T-053 | automatic WhatsApp messages, off by default, test numbers only, patient and control 0023; reviewed and merged by HQ
+2026-12-24 15:55 IST | HQ | T-124 | task written: WhatsApp switch and message state on screen
+2026-12-24 16:00 IST | CC | T-122 | the recording path works from microphone to print on the real API, with a stand-in for Google; reviewed and merged by HQ; live run open
+2026-12-24 16:00 IST | HQ | T-057, T-125 | tasks written: real medicine list from CDCI; scribe on the test site and in CI
+2026-12-24 16:20 IST | CC | T-105, T-074 | new look for the admin; clinic details, staff, invitations, logo and address; control 0020; reviewed and merged by HQ
+2026-12-24 16:20 IST | HQ | T-126 | task written: invitation email, session end on admin removal
+2026-12-24 16:25 IST | CC | T-093 | consent saved as answers, shown and withdrawn on the patient's record; reviewed and merged by HQ
+2026-12-24 16:30 IST | CC | T-117 | 21.6 database messages a call instead of 54; both screens under 1 s at twice the average load; reviewed and merged by HQ
+2026-12-24 16:30 IST | HQ | T-127 | task written: abandoned recordings, load script, slow row rule; control 0026
+2026-12-24 20:30 IST | Owner | server | Mumbai server live with made-up data: tunnel, tables, API, preview sites, Brevo emails
+2026-12-24 20:30 IST | HQ | T-064, T-121 | task files: backups and audio cleanup proven first, then load and sign-in on the real server; first-admin.sh added
+2026-12-24 20:50 IST | CC | T-057 | medicine list upload, pharmacist's sheet, "Not checked for ..."; reviewed and merged by HQ
+2026-12-24 20:50 IST | CC | T-123 | old records readable with a feature off
+2026-12-24 20:50 IST | CC | T-127 | abandoned recordings wiped at 3.5 minutes, late ones counted, faster users rule
+2026-12-24 21:00 IST | CC | T-113 | autopay per clinic with a stand-in payment company; money paths reviewed line by line and merged by HQ
+2026-12-24 21:00 IST | HQ | T-130 | task written; T-129 widened after the owner's receptionist test
+2026-12-24 21:05 IST | CC | T-128 | equal salts signed by a pharmacist, "not added up" note, patient 0026; safety code reviewed line by line by HQ
+2026-12-24 21:05 IST | HQ | T-131, T-132, T-133 | task files written
+2026-12-24 21:10 IST | HQ | T-134, T-135, T-136 | written after the two-account test found ten faults; T-129 takes four of them
+2026-12-24 21:28 IST | CC | T-064, T-084 | backups with a full restore on a local copy, daily check, recording checks; merged, owner's commands left
+2026-12-24 21:28 IST | CC | T-124 | clinic WhatsApp switch in admin and message state on the doctor's screen; approved
+2026-12-24 21:45 IST | CC | T-129 | one front desk rule on the server, invitation only, real doctor names; reviewed line by line by HQ
+2026-12-24 21:45 IST | CC | T-131 | strengths without a space, whole capsules, written mg counted; reviewed line by line by HQ
+2026-12-24 21:45 IST | CC | T-137 | only real feature switches in admin; control 0030, which goes in before the API
+2026-12-24 21:45 IST | HQ | #137 | /consult opens the doctor's own patient
+2026-12-24 21:50 IST | CC | T-135 | one frame and menu for every clinic page, clean front desk, vitals in the queue row; pictures compared with the approved design by HQ
+2026-12-24 22:12 IST | CC | T-134 | one shape for vitals, PDF stored on approval, patient link from PUBLIC_ORIGIN; reviewed line by line by HQ
+2026-12-24 22:12 IST | CC | T-126 | invitation emails, limits in the database, "Your name"; control 0025 goes in before the API
+2026-12-25 01:55 IST | CC | T-132 | autopay set-up list and one click; control 0028 goes in before the API; never tried with Cashfree
+2026-12-25 02:00 IST | HQ | T-059, T-077, T-139 | written; order for the first two clinics
+2026-12-25 02:35 IST | CC | T-138 | consent names Google, version 2026-12-v3, one rule in code and one in SQL; reviewed line by line by HQ; printed card and privacy page follow in PR 150
+2026-12-25 02:35 IST | CC | T-057 | the real CDCI list reads: 94,189 of 94,587 brands; one name for a substance with two names; reviewed line by line by HQ
+2026-12-25 02:35 IST | HQ | PR 147 | the patient's PDF opens from the link when files are kept in Postgres; patient 0029
+2026-12-25 08:00 IST | CC | T-116 | last old screens and wording
+2026-12-25 08:00 IST | CC | T-136 | a key for each recording, in memory only; one process, a restart ends recordings
+2026-12-25 08:00 IST | CC | T-139, T-121 | production release on the Mumbai server; T-121 stays open for four checks on the real server
+2026-12-25 08:00 IST | CC | T-140 | sums, grams, substances; note for look-alike names; patient 0030 before the API
+2026-12-25 08:00 IST | CC | T-095 | paid Google for at most two clinics, off; control 0031, patient 0031, notice 2026-12-v4
+2026-12-25 08:00 IST | CC | T-133 | WhatsApp set-up list, test message, yes for exact keys; control 0033
+2026-12-25 08:00 IST | HQ | PR 153 | failed pages say so; signed-out pages lead to the sign-in and back
+2026-12-25 08:15 IST | CC | T-059 | page rules, origin check, body sizes, limits in the database; control 0032
+2026-12-25 09:00 IST | CC | T-077 | rehearsal on a copy: 550 visits, none lost, 23 faults, not ready
+2026-12-25 09:00 IST | CC | T-141 | real data stays real, own signatures, 2 tablets x 1-1-1-1, record-eval.sh, TV address, daily check, cut-off recordings; control 0034
+2026-12-25 09:00 IST | CC | T-142 | due bills, self-saving prescriptions, patient search in New Invoice; billing 0005
+2026-12-25 09:17 IST | HQ | T-144 | copied doses stay marked until confirmed; patient 0032 (PR 166)
+2026-12-25 09:31 IST | HQ | T-077 | second round on a fresh copy: ready, as far as a copy can show (PR 167)
+2026-12-25 12:00 IST | HQ | handover | Antigravity goes on from 28 to 30 December (owner)
+2026-12-25 12:25 IST | HQ | - | the clinic sign-in asks for the authenticator code (PR 169)
+2026-12-25 12:26 IST | HQ | T-143 | small faults from the rehearsal (PR 170)
+2026-12-25 12:36 IST | HQ | - | a medicine without its salt can be approved; patient 0033 (PR 171, D-057)
+2026-12-25 12:52 IST | HQ | T-058 | Soma's name, logo and icons (PR 172); the allergy named on unchecked medicines (PR 173)
+2026-12-25 13:15 IST | HQ | - | Enter never adds a similar medicine, admin storage and count (PR 175), found on the live test site
+2026-12-25 13:25 IST | HQ | T-145 | the owner's download of all data; patient 0034 and six dock migrations (PR 174)
+2026-12-25 13:43 IST | HQ | - | the test site runs f0b9140; live test passed, scribe and load not tried there
+2026-12-25 13:50 IST | HQ | release | v1.1.0: 2,539 unit, 1,338 database, 204 browser and 147 server checks pass on this code

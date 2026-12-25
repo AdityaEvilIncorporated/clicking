@@ -8,29 +8,38 @@ import { safetyAlertKey, type ConsultWorkspaceDto } from './lib/consult-api';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { ROLEPLAY_SCENARIOS } from './pages/DevRecorderPage';
+import { DocksPlanPage } from './pages/DocksPlanPage';
+import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 describe('web App', () => {
-  it('renders the hello heading on /', () => {
-    expect(renderToString(<App />)).toContain('Hello from web');
+  it('shows the opening screen on / while the role is looked up', () => {
+    expect(renderToString(<App />)).toContain('Opening Soma');
+  });
+
+  it('keeps the sample dock away from a clinic', () => {
+    const html = renderToString(
+      <App initialPath="/hello-dock" devMode={false} enabledDocks={['hello-dock']} />,
+    );
+    expect(html).toContain('Opening Soma');
+    expect(html).not.toContain('Hello dock');
   });
 
   it('renders the /login and /onboarding flows matching Stitch a1', () => {
     const loginHtml = renderToString(<AuthOnboardingPage initialStep={0} skipSessionCheck />);
-    expect(loginHtml).toContain('Calm, 60-second clinic setup.');
     expect(loginHtml).toContain('Sign in');
-    expect(loginHtml).toContain('6-Digit Verification Code');
+    expect(loginHtml).toContain('6-digit code from the email');
 
     const step1Html = renderToString(<AuthOnboardingPage initialStep={1} skipSessionCheck />);
-    expect(step1Html).toContain('Tell us about your clinic');
-    expect(step1Html).toContain('Practice Type');
+    expect(step1Html).toContain('Your clinic');
+    expect(step1Html).toContain('Records are kept in');
 
     const step3Html = renderToString(<AuthOnboardingPage initialStep={3} skipSessionCheck />);
-    expect(step3Html).toContain('Your prescription stationery');
-    expect(step3Html).toContain('Dolo 650 Tab');
-    expect(step3Html).toContain('Open My Clinic');
+    expect(step3Html).toContain('Your letterhead');
+    expect(step3Html).toContain('Dolo 650');
+    expect(step3Html).toContain('Open my clinic');
   });
 
   it('renders /reception with empty queue state', () => {
@@ -61,9 +70,8 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(html).toContain('Test Clinic Alpha');
     expect(html).toContain('No patients waiting');
-    expect(html).toContain('2FA Security');
+    expect(html).toContain('Sign out');
   });
 
   it('renders /patients and /patients/:id longitudinal chart matching Stitch a4', () => {
@@ -72,7 +80,6 @@ describe('web App', () => {
       <PatientsPage
         selectedPatientId={patientId}
         initialData={{
-          clinicName: 'Test Clinic Alpha',
           patients: [
             {
               id: patientId,
@@ -110,7 +117,7 @@ describe('web App', () => {
                 doctor_id: null,
                 token_number: 1,
                 status: 'completed',
-                vitals: { bp_sys: 130, pulse: 78 },
+                vitals: { bp_systolic: 130, bp_diastolic: 85, pulse_bpm: 78 },
                 created_at: '2026-12-19T10:00:00.000Z',
               },
             ],
@@ -123,7 +130,14 @@ describe('web App', () => {
                 structured_rx: {
                   audio_quality: null,
                   chief_complaints: [],
-                  diagnosis: [{ text: 'Viral Fever', certainty: 'confirmed', source_quote: null, confidence: null }],
+                  diagnosis: [
+                    {
+                      text: 'Viral Fever',
+                      certainty: 'confirmed',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
                   medications: [
                     {
                       brand: 'Dolo 650',
@@ -159,7 +173,7 @@ describe('web App', () => {
     expect(html).toContain('Repeat Rx');
   });
 
-  it('renders /settings letterhead calibrator and audit log matching Stitch a11', () => {
+  it('renders the /settings letterhead and activity log sections', () => {
     const baseSettings = {
       ok: true as const,
       role: 'owner' as const,
@@ -187,10 +201,12 @@ describe('web App', () => {
       members: [],
       invites: [],
     };
-    const letterheadHtml = renderToString(<SettingsPage initialState={{ settings: baseSettings }} />);
-    expect(letterheadHtml).toContain('Letterhead Calibrator');
+    const letterheadHtml = renderToString(
+      <SettingsPage initialState={{ settings: baseSettings }} />,
+    );
+    expect(letterheadHtml).toContain('Letterhead');
     expect(letterheadHtml).toContain('42 mm');
-    expect(letterheadHtml).toContain('Test Print');
+    expect(letterheadHtml).toContain('Test print');
 
     const auditHtml = renderToString(
       <SettingsPage
@@ -213,7 +229,7 @@ describe('web App', () => {
         }}
       />,
     );
-    expect(auditHtml).toContain('Audit Log');
+    expect(auditHtml).toContain('Activity log');
     expect(auditHtml).toContain('clinic.settings_updated');
     expect(auditHtml).toContain('Test Owner A');
   });
@@ -242,7 +258,7 @@ describe('web App', () => {
 
     const prodHtml = renderToString(<App initialPath="/dev/recorder" devMode={false} />);
     expect(prodHtml).not.toContain('T-012 Hinglish Role-Play Recorder');
-    expect(prodHtml).toContain('Hello from web');
+    expect(prodHtml).toContain('Opening Soma');
 
     expect(ROLEPLAY_SCENARIOS).toHaveLength(10);
     for (const sc of ROLEPLAY_SCENARIOS) {
@@ -261,7 +277,7 @@ describe('web App', () => {
         id: '00000000-0000-4000-8000-0000000000e2',
         token_number: 4,
         status: 'in_consult',
-        vitals: { bp: '140/90', temp_f: 100.2, weight_kg: 72 },
+        vitals: { bp_systolic: 140, bp_diastolic: 90, temperature_f: 100.2, weight_kg: 72 },
         created_at: '2026-12-19T09:00:00.000Z',
       },
       patient: {
@@ -301,9 +317,16 @@ describe('web App', () => {
         status: 'draft',
         structured_rx: {
           audio_quality: 'ok',
-          chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
+          chief_complaints: [
+            { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+          ],
           diagnosis: [
-            { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+            {
+              text: 'Acute Viral Fever',
+              certainty: 'provisional',
+              source_quote: null,
+              confidence: null,
+            },
           ],
           medications: [
             {
@@ -353,9 +376,16 @@ describe('web App', () => {
           alerts: [],
           rx: {
             audio_quality: 'ok',
-            chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
+            chief_complaints: [
+              { text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null },
+            ],
             diagnosis: [
-              { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+              {
+                text: 'Acute Viral Fever',
+                certainty: 'provisional',
+                source_quote: null,
+                confidence: null,
+              },
             ],
             medications: [
               {
@@ -478,7 +508,6 @@ describe('web App', () => {
       </DockProvider>,
     );
 
-    expect(blockedHtml).toContain('Test Clinic Alpha');
     expect(blockedHtml).toContain('Queue (1)');
     expect(blockedHtml).toContain('Test Patient Consult · 48M');
     expect(blockedHtml).toContain('Allergy: Penicillin');
@@ -490,18 +519,53 @@ describe('web App', () => {
     expect(blockedHtml).toContain('Confirm override');
     expect(blockedHtml).toContain('Keep');
     expect(blockedHtml).toContain('1 missing dose · 1 unconfirmed medicine · 1 allergy alert');
-    expect(blockedHtml).toMatch(/<button[^>]*disabled=""[^>]*data-state="blocked"[^>]*>|data-state="blocked"[^>]*disabled=""/);
-    expect(blockedHtml).toContain('<span>Approve, Print &amp; Send</span>');
+    expect(blockedHtml).toMatch(
+      /<button[^>]*disabled=""[^>]*data-state="blocked"[^>]*>|data-state="blocked"[^>]*disabled=""/,
+    );
+    expect(blockedHtml).toContain('<span>Approve</span>');
     expect(blockedHtml).not.toContain('Verified');
     expect(blockedHtml).not.toContain('material-symbols-outlined');
     expect(blockedHtml).not.toContain('slot:');
+
+    // One-step reading: the doctor sees the words Google wrote down and confirms each medicine.
+    const aiDraft = blockedWorkspace.prescription.ai_draft_rx;
+    if (!aiDraft) throw new Error('the workspace has an AI draft');
+    const oneStepHtml = renderToString(
+      <DockProvider docks={webDocks} enabled={[]}>
+        <ConsultPage
+          initialWorkspace={{
+            ...blockedWorkspace,
+            prescription: {
+              ...blockedWorkspace.prescription,
+              ai_draft_rx: {
+                ...aiDraft,
+                review: aiDraft.review.map((r) => ({
+                  ...r,
+                  status: 'AMBER',
+                  flags: ['QUOTE_UNCHECKED'],
+                })),
+              },
+            },
+          }}
+          initialQueue={[]}
+        />
+      </DockProvider>,
+    );
+    expect(oneStepHtml).toContain('Heard: “Dolo 650 teen baar khane ke baad paanch din”');
+    expect(oneStepHtml).toContain('Confirm');
+    expect(oneStepHtml).not.toContain('Not heard in the recording.');
+    expect(oneStepHtml).toContain('3 unconfirmed medicines');
 
     // Complete workspace (no missing fields, no ungrounded rows, no block alerts) enables Approve
     const readyWorkspace: ConsultWorkspaceDto = {
       ...blockedWorkspace,
       clinic: {
         ...blockedWorkspace.clinic,
-        letterhead: { ...blockedWorkspace.clinic.letterhead, mode: 'preprinted', top_margin_mm: 40 },
+        letterhead: {
+          ...blockedWorkspace.clinic.letterhead,
+          mode: 'preprinted',
+          top_margin_mm: 40,
+        },
       },
       prescription: {
         ...blockedWorkspace.prescription,
@@ -522,7 +586,7 @@ describe('web App', () => {
     expect(readyHtml).toContain('data-letterhead-mode="preprinted"');
     expect(readyHtml).not.toContain('data-approve-blocker');
     expect(readyHtml).toContain('data-state="ready"');
-    expect(readyHtml).toContain('<span>Approve, Print &amp; Send</span>');
+    expect(readyHtml).toContain('<span>Approve</span>');
     expect(readyHtml).not.toMatch(/<button[^>]*disabled=""[^>]*data-state="ready"/);
 
     // Scribe eval gate closed (`dictation_or_manual`) hides Start Recording even when ambient-scribe dock is enabled
@@ -536,8 +600,229 @@ describe('web App', () => {
     );
     expect(gatedHtml).not.toContain('Start Recording');
 
+    // Open on a test system only (T-125): the screen says so above the recorder.
+    const testHtml = (scribe_test_only: boolean) =>
+      renderToString(
+        <DockProvider docks={webDocks} enabled={['ambient-scribe']}>
+          <ConsultPage
+            initialWorkspace={{ ...readyWorkspace, scribe_test_only }}
+            initialQueue={[]}
+          />
+        </DockProvider>,
+      );
+    expect(testHtml(true)).toContain('Test data only. Do not record a real patient.');
+    expect(testHtml(false)).not.toContain('Test data only');
+
+    // Paid Google with something missing (T-095): one sentence and no button that can't work.
+    const refusedHtml = renderToString(
+      <DockProvider docks={webDocks} enabled={['ambient-scribe', 'quick-dictate']}>
+        <ConsultPage
+          initialWorkspace={{ ...readyWorkspace, scribe_refusal: 'google_limit_reached' }}
+          initialQueue={[]}
+        />
+      </DockProvider>,
+    );
+    expect(refusedHtml).toContain('this clinic has reached its monthly voice limit');
+    expect(refusedHtml).not.toContain('Start Recording');
+
     expect(
-      safetyAlertKey({ code: 'ALLERGY', severity: 'block', indexes: [2, 0], allergen: 'Penicillin ' }),
+      safetyAlertKey({
+        code: 'ALLERGY',
+        severity: 'block',
+        indexes: [2, 0],
+        allergen: 'Penicillin ',
+      }),
     ).toBe('ALLERGY:0,2:penicillin');
+  });
+
+  it('renders /overview (Stitch a9) and /docks (Stitch a10) and aliases /templates', () => {
+    const overviewHtml = renderToString(
+      <OwnerOverviewPage
+        initialState={{
+          ok: true,
+          role: 'owner',
+          clinic: {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            name: 'Test Clinic Alpha',
+            city: 'Bengaluru',
+            state: 'Karnataka',
+          },
+          patients_seen: 312,
+          patients_seen_delta_pct: 12,
+          total_collections_paise: 18420000,
+          upi_pct: 76,
+          cash_pct: 24,
+          fee_tally_available: true,
+          avg_wait_minutes: 11,
+          scribe_consults: 262,
+          scribe_adoption_pct: 84,
+          daily_volume: [
+            { date: '2026-12-15', day_label: 'Mon', count: 42 },
+            { date: '2026-12-16', day_label: 'Tue', count: 51 },
+            { date: '2026-12-17', day_label: 'Wed', count: 38 },
+            { date: '2026-12-18', day_label: 'Thu', count: 47 },
+            { date: '2026-12-19', day_label: 'Fri', count: 54 },
+            { date: '2026-12-20', day_label: 'Sat', count: 58 },
+            { date: '2026-12-21', day_label: 'Sun', count: 22 },
+          ],
+          top_diagnoses: [
+            { text: 'Acute Viral Fever', count: 94, pct: 30 },
+            { text: 'Upper Respiratory Infection', count: 68, pct: 22 },
+          ],
+          digest_enabled: true,
+        }}
+      />,
+    );
+    expect(overviewHtml).toContain('Last 7 days');
+    // Hidden until something sends the summary (T-116).
+    expect(overviewHtml).not.toContain('Nightly summary');
+    expect(overviewHtml).toContain('Patients each day');
+    expect(overviewHtml).toContain('312');
+    expect(overviewHtml).toContain('₹1,84,200');
+    expect(overviewHtml).toContain('76%');
+    expect(overviewHtml).toContain('11 min');
+    expect(overviewHtml).toContain('84%');
+    expect(overviewHtml).toContain('Paid by UPI');
+    expect(overviewHtml).toContain('Most common diagnoses');
+    expect(overviewHtml).toContain('Acute Viral Fever');
+    expect(overviewHtml).toContain('tabular-nums');
+    expect(overviewHtml).not.toContain('material-symbols-outlined');
+    expect(overviewHtml).not.toContain('slot:');
+
+    const docksHtml = renderToString(
+      <DocksPlanPage
+        initialState={{
+          ok: true,
+          role: 'owner',
+          period_start: '2026-12-01',
+          clinic: {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            name: 'Test Clinic Alpha',
+            city: 'Bengaluru',
+            state: 'Karnataka',
+          },
+          subscription: {
+            id: '00000000-0000-4000-8000-0000000000s1',
+            status: 'active',
+            starts_at: '2026-12-01T00:00:00.000Z',
+            ends_at: '2027-01-19T00:00:00.000Z',
+            plan: {
+              name: 'Growth Clinic',
+              billing_period: 'monthly',
+              period_price_paise: 199950,
+              monthly_price_paise: 199950,
+              gst: 'none',
+              renews_on: null,
+            },
+          },
+          meters: [
+            {
+              dock_id: 'ambient-scribe',
+              dock_name: 'Ambient scribe',
+              meter_key: 'consults',
+              used: 240,
+              limit: 600,
+            },
+            {
+              dock_id: 'whatsapp-delivery',
+              dock_name: 'WhatsApp delivery',
+              meter_key: 'messages',
+              used: 820,
+              limit: 1000,
+            },
+          ],
+          docks: [
+            {
+              id: 'ambient-scribe',
+              name: 'Ambient AI Scribe',
+              tier: 'mvp',
+              description: 'Hinglish consultation capture with 5-minute audio auto-wipe.',
+              status: 'active',
+              source: 'plan',
+              trial_days_left: null,
+              expires_at: null,
+              has_open_request: false,
+            },
+            {
+              id: 'mini-pharmacy',
+              name: 'Mini Pharmacy',
+              tier: 'v2',
+              description: 'Live e-Rx dispense queue, FEFO batch pick, and Schedule H1 log.',
+              status: 'trial',
+              source: 'trial',
+              trial_days_left: 7,
+              expires_at: '2026-12-28T00:00:00.000Z',
+              has_open_request: false,
+            },
+            {
+              id: 'tv-board',
+              name: 'Waiting Room TV Board',
+              tier: 'v1',
+              description: 'Frameless 16:9 token display for your clinic waiting area.',
+              status: 'locked',
+              source: null,
+              trial_days_left: null,
+              expires_at: null,
+              has_open_request: false,
+            },
+          ],
+          requests: [
+            {
+              id: '00000000-0000-4000-8000-0000000000q1',
+              dock_id: 'lab-lite',
+              dock_name: 'Lab Lite',
+              note: 'Need CBC barcode print',
+              status: 'open',
+              created_at: '2026-12-14T10:00:00.000Z',
+              resolved_at: null,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(docksHtml).toContain('Features and plan');
+    expect(docksHtml).toContain('Growth Clinic, ₹1,999.50 a month');
+    expect(docksHtml).not.toContain('GST');
+    expect(docksHtml).toContain('AI Scribe');
+    expect(docksHtml).toContain('240 of 600 used');
+    expect(docksHtml).toContain('820 of 1,000 used');
+    expect(docksHtml).toContain('Your requests');
+    expect(docksHtml).toContain('Trial, 7 days left');
+    expect(docksHtml).toContain('Ask to keep it');
+    expect(docksHtml).toContain('Ask for this');
+    expect(docksHtml).not.toContain('material-symbols-outlined');
+    expect(docksHtml).not.toContain('slot:');
+
+    // Router checks for /overview, /docks, and /templates alias
+    expect(renderToString(<App initialPath="/overview" />)).toContain('Last 7 days');
+    expect(renderToString(<App initialPath="/docks" />)).toContain('Features and plan');
+    const templatesRoute = renderToString(<App initialPath="/templates" enabledDocks={[]} />);
+    expect(templatesRoute).toContain('Templates and formulary is not active');
+  });
+});
+
+describe('switched-off features on the front desk (T-056)', () => {
+  const state = {
+    ok: true,
+    role: 'owner',
+    clinic: {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      name: 'Test Clinic Alpha',
+      slug: 'test-clinic-alpha',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      data_region: 'ap-mumbai-1',
+    },
+    settings: null,
+    queueCount: 0,
+  } as const;
+  const render = (enabledDocks: string[]) =>
+    renderToString(<ReceptionPage initialState={{ ...state }} enabledDocks={enabledDocks} />);
+
+  it('offers the queue only when it is on', () => {
+    const on = render(['reception-queue', 'appointments']);
+    expect(on).toContain('Open the front desk');
+    const off = render([]);
+    expect(off).not.toContain('Open the front desk');
   });
 });

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./cdci": "./src/cdci.ts",
+    "./review": "./src/review.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -12,6 +14,7 @@
   },
   "dependencies": {
     "@clinic-os/db": "workspace:*",
+    "@clinic-os/safety": "workspace:*",
     "postgres": "3.4.11",
     "zod": "4.6.7"
   },

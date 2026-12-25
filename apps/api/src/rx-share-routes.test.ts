@@ -1,3 +1,4 @@
+import { publicSiteOrigin } from '@clinic-os/dock-sdk/server';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SHARE_EXPIRY_DAYS,
@@ -86,7 +87,8 @@ describe('rx-share-routes helpers (T-024)', () => {
       expiresAt: new Date(now + DEFAULT_SHARE_EXPIRY_DAYS * 86_400_000).toISOString(),
     };
 
-    // Fake patient DB that simulates app.lookup_rx_share_token and app.record_rx_share_attempt.
+    // Fake patient DB that simulates lookup_rx_share_token, begin_rx_share_attempt and
+    // record_rx_share_attempt(hash, true).
     const fakePatientDb = {
       execute: async (query: { queryChunks?: unknown[] }) => {
         const raw = JSON.stringify(query);
@@ -117,7 +119,14 @@ describe('rx-share-routes helpers (T-024)', () => {
               prescription_version: 1,
               structured_rx: {
                 chief_complaints: [],
-                diagnosis: [{ text: 'Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+                diagnosis: [
+                  {
+                    text: 'Viral Fever',
+                    certainty: 'provisional',
+                    source_quote: null,
+                    confidence: null,
+                  },
+                ],
                 medications: [
                   {
                     brand: 'Dolo 650',
@@ -144,24 +153,23 @@ describe('rx-share-routes helpers (T-024)', () => {
             },
           ];
         }
-        if (raw.includes('record_rx_share_attempt')) {
-          const isSuccess = raw.includes('true');
-          if (isSuccess) {
-            state.failedAttempts = 0;
-            state.lockedUntil = null;
-          } else {
-            state.failedAttempts += 1;
-            if (state.failedAttempts >= MAX_PIN_ATTEMPTS) {
-              state.lockedUntil = new Date(now + PIN_LOCK_MINUTES * 60_000).toISOString();
-            }
+        if (raw.includes('begin_rx_share_attempt')) {
+          const allowed = !state.lockedUntil || Date.parse(state.lockedUntil) <= now;
+          if (allowed) {
+            state.failedAttempts = state.lockedUntil ? 1 : state.failedAttempts + 1;
+            state.lockedUntil =
+              state.failedAttempts >= MAX_PIN_ATTEMPTS
+                ? new Date(now + PIN_LOCK_MINUTES * 60_000).toISOString()
+                : null;
           }
           return [
-            {
-              failed_attempts: state.failedAttempts,
-              locked_until: state.lockedUntil,
-              last_accessed_at: isSuccess ? new Date(now).toISOString() : null,
-            },
+            { allowed, failed_attempts: state.failedAttempts, locked_until: state.lockedUntil },
           ];
+        }
+        if (raw.includes('record_rx_share_attempt')) {
+          state.failedAttempts = 0;
+          state.lockedUntil = null;
+          return [];
         }
         return [];
       },
@@ -256,13 +264,13 @@ describe('rx-share-routes helpers (T-024)', () => {
     expect(((await expiredVerify.json()) as { code: string }).code).toBe('TOKEN_EXPIRED');
   });
 
-  it('rejects non-http/https publicOrigin schemes on POST /api/rx/:id/share', async () => {
+  it('refuses an address chosen by the browser, and any sharing without PUBLIC_ORIGIN (T-134)', async () => {
     const app = new Hono<{ Variables: SettingsRouteVariables }>();
     app.use('/api/*', async (c, next) => {
       c.set('session', {
         user: { id: '00000000-0000-4000-8000-0000000000d1' },
         activeClinicId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
-        activeRole: 'doctor',
+        activeRole: 'receptionist',
       } as never);
       c.set('storage', { kind: 'memory' } as never);
       c.set('dbs', {
@@ -274,15 +282,41 @@ describe('rx-share-routes helpers (T-024)', () => {
     });
     registerRxShareRoutes(app);
 
-    const res = await app.request('/api/rx/00000000-0000-4000-8000-000000000002/share', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        pdfBase64: 'JVBERi0xLjQK',
-        publicOrigin: 'javascript:alert(1)',
-      }),
-    });
-    expect(res.status).toBe(400);
-    expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
+    const share = async (body: object, env: Record<string, string>) => {
+      const res = await app.request(
+        '/api/rx/00000000-0000-4000-8000-000000000002/share',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ pdfBase64: 'JVBERi0xLjQK', ...body }),
+        },
+        env,
+      );
+      return { status: res.status, body: (await res.json()) as { code: string; error: string } };
+    };
+    const chosen = await share(
+      { publicOrigin: 'https://elsewhere.test' },
+      { PUBLIC_ORIGIN: 'https://public.clinicos.test' },
+    );
+    expect(chosen.status).toBe(400);
+    expect(chosen.body.code).toBe('VALIDATION_ERROR');
+
+    for (const env of [{}, { PUBLIC_ORIGIN: '' }, { PUBLIC_ORIGIN: 'http://public.test' }]) {
+      const refused = await share({}, env as Record<string, string>);
+      expect(refused.status).toBe(503);
+      expect(refused.body.error).toBe(
+        'Links can’t be sent yet, because the patient website’s address is not set up.',
+      );
+    }
+  });
+
+  it('reads the public site address: https, or http on this machine only', () => {
+    expect(publicSiteOrigin(' https://public.clinicos.test/p/ ')).toBe(
+      'https://public.clinicos.test',
+    );
+    expect(publicSiteOrigin('http://localhost:5175')).toBe('http://localhost:5175');
+    for (const bad of [undefined, '', 'public.test', 'http://public.test', 'javascript:alert(1)']) {
+      expect(publicSiteOrigin(bad)).toBeNull();
+    }
   });
 });

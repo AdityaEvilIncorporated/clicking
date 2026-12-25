@@ -1,17 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { withClinic } from '@clinic-os/db/client';
 import { buildWorld, openStack, type World } from '@clinic-os/db/testing';
-import {
-  createCapabilityRegistry,
-  createDbEntitlements,
-  createDockRouter,
-  type DockEnv,
-} from '@clinic-os/dock-sdk/server';
+import { createDbEntitlements, createDockRouter, type DockEnv } from '@clinic-os/dock-sdk/server';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { api, registerFeeTallyCapabilities } from '../api';
+import { api, visitPayments } from '../api';
 import { todayIstDate } from '../api/schemas';
-import { manifest } from '../manifest';
 
 const s = openStack();
 let w: World;
@@ -24,9 +18,14 @@ afterAll(async () => {
   await s.end();
 });
 
-function appFor(clinicId: string, userId: string, role: 'owner' | 'receptionist' = 'receptionist') {
+function appFor(
+  clinicId: string,
+  userId: string,
+  role: 'owner' | 'receptionist' = 'receptionist',
+  stack = s,
+) {
   const app = new Hono<DockEnv>();
-  const db = s.orm('patientApp');
+  const db = stack.orm('patientApp');
   const controlDb = s.orm('controlApp');
   app.use('*', async (c, next) => {
     c.set('clinic', { clinicId, userId });
@@ -46,23 +45,20 @@ describe('fee-tally DB end-to-end', () => {
       VALUES (${secondEncounter}, ${w.a.clinicId}, ${w.a.patientId}, ${w.a.doctorId}, 2, 'waiting')`;
 
     // 1. Invoke Port 5 payments.record capability for the first encounter (as reception check-in does).
-    const db = s.orm('patientApp');
-    const registry = createCapabilityRegistry([manifest]);
-    registerFeeTallyCapabilities(registry, (clinicId, fn) =>
-      withClinic(db, { clinicId, userId: w.a.ownerId }, fn),
+    const capRes = await withClinic(
+      s.orm('patientApp'),
+      { clinicId: w.a.clinicId, userId: w.a.ownerId },
+      (tx) =>
+        visitPayments.record(tx, {
+          clinicId: w.a.clinicId,
+          encounterId: w.a.encounterId,
+          patientId: w.a.patientId,
+          userId: w.a.ownerId,
+          amountPaise: 50_000,
+          payments: [{ method: 'upi', amountPaise: 50_000 }],
+        }),
     );
-    const recordPayment = registry.resolve('payments.record', new Set(['fee-tally']));
-    expect(recordPayment).not.toBeNull();
-    if (!recordPayment) throw new Error('expected payments.record capability');
-    const capRes = await recordPayment({
-      clinicId: w.a.clinicId,
-      encounterId: w.a.encounterId,
-      patientId: w.a.patientId,
-      method: 'upi',
-      amountPaise: 50_000,
-    });
-    expect(capRes.recorded).toBe(true);
-    expect(capRes.receiptId).toMatch(/^FT-\d{8}-/);
+    expect(capRes).toEqual({ error: null, meter: 'entries_recorded' });
 
     // Verify invoice.paid outbox row was emitted in patient DB.
     const outboxRows = await s.patient`
@@ -111,15 +107,20 @@ describe('fee-tally DB end-to-end', () => {
     const closeRes = await clinicApp.request('/api/d/fee-tally/day-close', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ date }),
+      body: JSON.stringify({
+        date,
+        opening_cash_paise: 100_000,
+        counted_cash_paise: 170_000,
+        seen_cash_paise: 70_000,
+      }),
     });
-    expect(closeRes.status).toBe(200);
-    const closeBody = (await closeRes.json()) as {
-      totals: { total_paise: number; cash_paise: number; upi_paise: number };
-    };
-    expect(closeBody.totals.cash_paise).toBe(70_000);
-    expect(closeBody.totals.upi_paise).toBe(50_000);
-    expect(closeBody.totals.total_paise).toBe(120_000);
+    expect(closeRes.status).toBe(201);
+    const closeBody = (await closeRes.json()) as { day_close: Record<string, unknown> };
+    expect(closeBody.day_close).toMatchObject({
+      cash_received_paise: 70_000,
+      expected_cash_paise: 170_000,
+      difference_paise: 0,
+    });
 
     const sum2 = await clinicApp.request(`/api/d/fee-tally/summary?date=${date}`);
     expect(sum2.status).toBe(200);

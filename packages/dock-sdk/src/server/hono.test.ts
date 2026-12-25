@@ -1,8 +1,9 @@
+import type { Role } from '@clinic-os/schemas';
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { baseManifest } from '../test-fixtures';
 import { createStaticEntitlements } from '../entitlements';
-import { checkMeter, createDockRouter, defineDockApi, type DockEnv } from './hono';
+import { checkMeter, createDockRouter, defineDockApi, requireRole, type DockEnv } from './hono';
 import { collectSubscribers } from './outbox';
 
 const ctx = {
@@ -40,6 +41,62 @@ describe('requireDock()', () => {
 
   it('blocks unknown sub-paths of a disabled dock before routing', async () => {
     expect((await mount([]).app.request('/api/d/demo-dock/anything')).status).toBe(403);
+  });
+});
+
+describe('readableWhenOff (T-123)', () => {
+  const api = defineDockApi(
+    baseManifest,
+    (r) => {
+      r.get('/old/:id', requireRole('doctor'), (c) =>
+        c.json({ id: c.req.param('id'), on: c.get('entitlement')?.enabled }),
+      );
+      r.get('/old/:id/more', (c) => c.json({ ok: true }));
+      r.post('/old/:id', (c) => c.json({ ok: true }));
+      r.get('/new', (c) => c.json({ ok: true }));
+    },
+    { readableWhenOff: ['/old/:id'] },
+  );
+  const call = (path: string, init: { method?: string; role?: Role | null; on?: boolean } = {}) => {
+    const { method = 'GET', role = 'doctor', on = false } = init;
+    const app = new Hono<DockEnv>();
+    app.use('*', async (c, next) => {
+      if (role) {
+        c.set('clinic', ctx);
+        c.set('role', role);
+      }
+      await next();
+    });
+    const source = createStaticEntitlements({ enabled: on ? ['demo-dock'] : [] });
+    app.route('/api/d/demo-dock', createDockRouter(api, source));
+    return app.request(`/api/d/demo-dock${path}`, { method });
+  };
+
+  it('answers the listed GET route and says the dock is off', async () => {
+    const res = await call('/old/7');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ id: '7', on: false });
+    expect(await (await call('/old/7', { on: true })).json()).toEqual({ id: '7', on: true });
+  });
+
+  it('refuses every other path and method, listed or not', async () => {
+    for (const [path, method] of [
+      ['/old/7', 'POST'],
+      ['/old/7', 'DELETE'],
+      ['/old/7/more', 'GET'],
+      ['/old', 'GET'],
+      ['/new', 'GET'],
+      ['/', 'GET'],
+    ] as const) {
+      expect([path, method, (await call(path, { method })).status]).toEqual([path, method, 403]);
+    }
+  });
+
+  it('keeps the sign-in and role checks', async () => {
+    expect((await call('/old/7', { role: null })).status).toBe(401);
+    const res = await call('/old/7', { role: 'receptionist' });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'role_not_allowed' });
   });
 });
 

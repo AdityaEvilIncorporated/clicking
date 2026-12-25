@@ -1,5 +1,6 @@
 import {
   AiError,
+  DEFAULT_GEMINI_MODEL_ID,
   assertVertexModel,
   createScribeProvider,
   parseAiEnv,
@@ -19,7 +20,8 @@ import { DEFAULT_SPEAKER_VOICES, SAMPLE_RATE_HZ, type VoiceProfile } from './typ
  * Never logs transcript text or API keys (AGENTS A1.3).
  */
 
-export const DEFAULT_TTS_MODEL = 'gemini-2.5-flash-preview-tts';
+/** Replaces gemini-2.5-flash-preview-tts, which Google shut down on 2026-11-17 (T-067). */
+export const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-lite-tts';
 export const GEMINI_DEV_HOST = 'generativelanguage.googleapis.com';
 
 const TtsResponseSchema = z.object({
@@ -97,9 +99,7 @@ function decodeBase64(b64: string): Uint8Array {
   return new Uint8Array(Buffer.from(b64, 'base64'));
 }
 
-export function voicesForTranscript(
-  turns: readonly Turn[],
-): Record<string, VoiceProfile> {
+export function voicesForTranscript(turns: readonly Turn[]): Record<string, VoiceProfile> {
   const used: Record<string, VoiceProfile> = {};
   for (const t of turns) {
     if (!used[t.speaker]) {
@@ -111,23 +111,21 @@ export function voicesForTranscript(
   return used;
 }
 
-export function buildMultiSpeakerTtsPayload(
-  turns: readonly Turn[],
-): {
-  prompt: string;
+/** One part per turn, each naming its speaker: the 3.8 speech models refuse a single script. */
+export function buildMultiSpeakerTtsPayload(turns: readonly Turn[]): {
+  parts: { text: string; speechMetadata: { speaker: 'Doctor' | 'Patient' } }[];
   doctorVoice: VoiceProfile;
   patientVoice: VoiceProfile;
 } {
-  const doctorVoice = DEFAULT_SPEAKER_VOICES.doctor;
-  const patientVoice = DEFAULT_SPEAKER_VOICES.patient;
-  const lines = turns.map((t) => {
-    const label = t.speaker === 'doctor' || t.speaker === 'assistant' ? 'Doctor' : 'Patient';
-    return `${label}: ${t.text}`;
-  });
   return {
-    prompt: `Speak naturally in Indian English / Hinglish clinical conversation pace:\n${lines.join('\n')}`,
-    doctorVoice,
-    patientVoice,
+    parts: turns.map((t) => ({
+      text: t.text,
+      speechMetadata: {
+        speaker: t.speaker === 'doctor' || t.speaker === 'assistant' ? 'Doctor' : 'Patient',
+      },
+    })),
+    doctorVoice: DEFAULT_SPEAKER_VOICES.doctor,
+    patientVoice: DEFAULT_SPEAKER_VOICES.patient,
   };
 }
 
@@ -154,7 +152,10 @@ export class GeminiSyntheticTtsClient {
 
     // Gate credentials and residency through the T-019 provider factory.
     createScribeProvider(
-      { ...opts.env, VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || 'gemini-2.5-flash' },
+      {
+        ...opts.env,
+        VERTEX_MODEL_ID: (opts.env.VERTEX_MODEL_ID ?? '').trim() || DEFAULT_GEMINI_MODEL_ID,
+      },
       { provider: 'gemini_dev', ...(opts.fetch ? { fetch: opts.fetch } : {}) },
     );
 
@@ -178,7 +179,10 @@ export class GeminiSyntheticTtsClient {
     return this.model;
   }
 
-  private async callGenerateAudio(body: Record<string, unknown>, caseId: string): Promise<Int16Array> {
+  private async callGenerateAudio(
+    body: Record<string, unknown>,
+    caseId: string,
+  ): Promise<Int16Array> {
     const url = `https://${GEMINI_DEV_HOST}/v1beta/models/${encodeURIComponent(this.model)}:generateContent`;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
@@ -219,11 +223,17 @@ export class GeminiSyntheticTtsClient {
 
       const parsed = TtsResponseSchema.safeParse(rawJson);
       if (!parsed.success) {
-        throw new AiError('provider', `gemini_tts:${this.model}: missing audio payload on ${caseId}`);
+        throw new AiError(
+          'provider',
+          `gemini_tts:${this.model}: missing audio payload on ${caseId}`,
+        );
       }
       const part = parsed.data.candidates[0]?.content.parts.find((p) => p.inlineData?.data);
       if (!part?.inlineData?.data) {
-        throw new AiError('provider', `gemini_tts:${this.model}: empty audio inlineData on ${caseId}`);
+        throw new AiError(
+          'provider',
+          `gemini_tts:${this.model}: empty audio inlineData on ${caseId}`,
+        );
       }
       return decodePcm16(decodeBase64(part.inlineData.data));
     }
@@ -241,10 +251,10 @@ export class GeminiSyntheticTtsClient {
   ): Promise<{ pcm: Int16Array; sampleRate: number }> {
     const distinctSpeakers = new Set(turns.map((t) => t.speaker));
     if (distinctSpeakers.size <= 2) {
-      const { prompt, doctorVoice, patientVoice } = buildMultiSpeakerTtsPayload(turns);
+      const { parts, doctorVoice, patientVoice } = buildMultiSpeakerTtsPayload(turns);
       const pcm = await this.callGenerateAudio(
         {
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          contents: [{ role: 'user', parts }],
           generationConfig: {
             responseModalities: ['AUDIO'],
             speechConfig: {

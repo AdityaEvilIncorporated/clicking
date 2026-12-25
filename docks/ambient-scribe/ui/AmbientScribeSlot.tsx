@@ -1,5 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { AmbientScribeRecorder } from './AmbientScribeRecorder';
+import { AmbientScribeRecorder, type RecorderPhase } from './AmbientScribeRecorder';
 import type { FallbackReason } from './capture/controller';
 import type { ScribeTransport } from './capture/transport';
 
@@ -24,6 +24,10 @@ export default function AmbientScribeSlot(props: DockSlotProps) {
     typeof props.onFallback === 'function'
       ? (props.onFallback as (reason: FallbackReason) => void)
       : undefined;
+  const onPhase =
+    typeof props.onPhase === 'function'
+      ? (props.onPhase as (phase: RecorderPhase) => void)
+      : undefined;
   const transport = props.transport as ScribeTransport | undefined;
 
   return (
@@ -32,6 +36,7 @@ export default function AmbientScribeSlot(props: DockSlotProps) {
       trimSilence={trimSilence}
       {...(onDraft ? { onDraft } : {})}
       {...(onFallback ? { onFallback } : {})}
+      {...(onPhase ? { onPhase } : {})}
       {...(transport ? { transport } : {})}
     />
   );

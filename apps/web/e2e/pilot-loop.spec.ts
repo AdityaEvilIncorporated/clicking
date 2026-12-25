@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import type { ConsultWorkspaceDto } from '../src/lib/consult-api';
 import { idbCounts } from './scribe-harness';
 import { createInMemoryScribeServer } from '@clinic-os/dock-ambient-scribe/testing';
@@ -32,9 +32,7 @@ const PATIENT = {
   weight_kg: 70,
   abha_number: null,
   allergies: [] as string[],
-  ambient_consent_granted: true,
-  whatsapp_consent_granted: true,
-  consent_language: 'en' as const,
+  consents: { ambient_recording: null, whatsapp_rx: null },
 };
 
 const EMPTY_RX = {
@@ -58,10 +56,19 @@ function makeExtractedScribeDraft() {
     rx: {
       audio_quality: 'ok',
       chief_complaints: [
-        { text: 'Fever and body ache x 2 days', source_quote: 'Do din se bukhar aur badan dard hai', confidence: 0.94 },
+        {
+          text: 'Fever and body ache x 2 days',
+          source_quote: 'Do din se bukhar aur badan dard hai',
+          confidence: 0.94,
+        },
       ],
       diagnosis: [
-        { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: 'Viral fever lag raha hai', confidence: 0.9 },
+        {
+          text: 'Acute Viral Fever',
+          certainty: 'provisional',
+          source_quote: 'Viral fever lag raha hai',
+          confidence: 0.9,
+        },
       ],
       medications: [
         {
@@ -78,7 +85,9 @@ function makeExtractedScribeDraft() {
         },
       ],
       investigations: [{ name: 'CBC', source_quote: 'CBC karwa lijiye' }],
-      advice: [{ text: 'Rest and plenty of fluids', source_quote: 'Aaram kijiye aur paani pijiye' }],
+      advice: [
+        { text: 'Rest and plenty of fluids', source_quote: 'Aaram kijiye aur paani pijiye' },
+      ],
       follow_up: { after_days: 3, condition: null, source_quote: 'Teen din baad milna' },
       prior_meds_mentioned_not_prescribed: [],
     },
@@ -108,7 +117,7 @@ function makeWorkspace(): ConsultWorkspaceDto {
       id: ENCOUNTER_ID,
       token_number: 25,
       status: 'in_consult',
-      vitals: { bp: '124/80', temp_f: 100.4, weight_kg: 70 },
+      vitals: { bp_systolic: 124, bp_diastolic: 80, temperature_f: 100.4, weight_kg: 70 },
       created_at: '2026-12-21T09:00:00.000Z',
     },
     patient: {
@@ -163,7 +172,11 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
   test('full synthetic pilot loop: reception check-in -> queue -> consult audio -> resolve nulls -> approve -> PDF -> wa.me/c2 -> audio wiped <= 5 min', async ({
     page,
   }) => {
-    const { fetch: scribeFetch, storage, store } = createInMemoryScribeServer({
+    const {
+      fetch: scribeFetch,
+      storage,
+      store,
+    } = createInMemoryScribeServer({
       clinicId: CLINIC_ID,
       userId: USER_ID,
       encounterIds: [ENCOUNTER_ID],
@@ -213,7 +226,6 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
             settings: {
               default_fee_inr: 500,
               token_prefix: 'A',
-              consent_notice_version: '2026-12-v1',
               require_ambient_consent: true,
             },
             doctors: [{ id: DOCTOR_ID, name: 'Dr. Ananya Sharma' }],
@@ -230,8 +242,8 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
         return;
       }
 
-      if (path === '/patients/search' && method === 'GET') {
-        const q = url.searchParams.get('q') ?? '';
+      if (path === '/patients/search' && method === 'POST') {
+        const { q } = route.request().postDataJSON() as { q: string };
         await route.fulfill({
           status: 200,
           json: { patients: q.includes('98201') ? [PATIENT] : [] },
@@ -274,13 +286,17 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
       if (path.endsWith('/call-next') && method === 'POST') {
         const [picked] = waiting.splice(0, 1);
         if (picked) {
-          inCabin.splice(0, inCabin.length, { ...picked, status: 'in_consult', queue_position: null });
+          inCabin.splice(0, inCabin.length, {
+            ...picked,
+            status: 'in_consult',
+            queue_position: null,
+          });
         }
         await route.fulfill({ status: 200, json: { ok: true } });
         return;
       }
 
-      await route.continue();
+      await route.fallback();
     });
 
     await page.route('**/api/d/ambient-scribe/**', async (route) => {
@@ -384,6 +400,12 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
             edit_diff: { had_ai_draft: true },
             approved_at: '2026-12-21T09:10:00.000Z',
             approved_by: 'doc-1',
+            approver: {
+              name: 'Dr. Saved Approver',
+              qualifications: ['MBBS'],
+              council: 'Test Medical Council',
+              registration_number: 'TEST-77001',
+            },
           },
           safety_alerts: [],
           handoff: { encounter_id: ENCOUNTER_ID, prescription_id: RX_ID, version: 1 },
@@ -420,14 +442,17 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect(page.getByText('No patients waiting')).toBeVisible();
 
     await page.keyboard.press('n');
-    await page.getByLabel('Phone or Name').fill('9820194821');
-    await expect(page.getByRole('button', { name: 'Test 42M' })).toBeVisible();
-    await page.getByRole('button', { name: 'Test 42M' }).click();
-    await page.getByRole('button', { name: /Issue Token/ }).click();
+    await page.getByLabel('Phone or name').fill('9820194821');
+    await page.getByRole('radio', { name: 'Test, 42M' }).click();
+    for (const name of ['Record the visit?', 'Send on WhatsApp?']) {
+      const question = page.getByRole('group', { name });
+      await question.getByRole('radio', { name: 'Agrees' }).click();
+    }
+    await page.getByRole('button', { name: 'Give token' }).click();
 
-    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Aarav Mehta · 42M');
-    await page.getByRole('button', { name: 'Call Next' }).click();
-    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Aarav Mehta · 42M');
+    await expect(page.getByTestId('waiting-queue-list')).toContainText('Test Aarav Mehta, 42M');
+    await page.getByRole('button', { name: 'Call next' }).click();
+    await expect(page.getByTestId('in-cabin-card')).toContainText('Test Aarav Mehta, 42M');
 
     // ── 2. Consult A2 -> Record synthetic audio -> Finish -> Wipe <= 5 min -> Draft with null dose ──
     await page.goto(
@@ -438,7 +463,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await page.getByRole('button', { name: 'Start Recording' }).click();
     await expect(page.locator('[data-scribe-phase="recording"]')).toBeVisible();
     await page.waitForTimeout(1_200);
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
 
     await expect(page.getByText(/Draft ready:.*The audio has been deleted\./)).toBeVisible();
     await expect(page.locator('[data-med-row="0"]')).toContainText('Dolo 650 Tab');
@@ -448,12 +473,11 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     expect(store.audit.map((a) => a.metadata.reason)).toEqual(['extracted']);
 
     // ── 3. Resolve unspoken null dose -> Approve, Print & Send -> Client PDF -> Neutral wa.me ──
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.getByText('1 missing dose')).toBeVisible();
 
-    await page.locator('[data-missing-field="dose"]').click();
-    await page.getByRole('listbox', { name: 'Dose options' }).getByRole('button', { name: '1 tablet', exact: true }).click();
+    await page.locator('[data-missing-field="dose"]').selectOption('1 tablet');
     await expect(approveBtn).toBeEnabled();
 
     await approveBtn.click();
@@ -461,7 +485,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     expect(captured.approvedRx?.medications?.[0]?.dose).toBe('1 tablet');
     await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Send via WhatsApp' }).click();
+    await page.getByRole('button', { name: 'Send on WhatsApp' }).click();
     await expect(page.getByTestId('rx-share-ready')).toBeVisible({ timeout: 15_000 });
 
     expect(uploadedPdfBytes).not.toBeNull();
@@ -518,7 +542,10 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
           },
         });
       } else {
-        await route.fulfill({ status: 401, json: { ok: false, code: 'INVALID_PIN', attemptsRemaining: 4 } });
+        await route.fulfill({
+          status: 401,
+          json: { ok: false, code: 'INVALID_PIN', attemptsRemaining: 4 },
+        });
       }
     });
     await page.route(`**/api/public/rx/${SHARE_TOKEN}/pdf`, async (route) => {
@@ -548,7 +575,11 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
   test('offline drill in /consult: Wi-Fi off mid-recording -> encrypted chunks buffered -> tab reload resumes -> back online -> extraction & wipe', async ({
     page,
   }) => {
-    const { fetch: scribeFetch, storage, store } = createInMemoryScribeServer({
+    const {
+      fetch: scribeFetch,
+      storage,
+      store,
+    } = createInMemoryScribeServer({
       clinicId: CLINIC_ID,
       userId: USER_ID,
       encounterIds: [ENCOUNTER_ID],
@@ -624,7 +655,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     online = false;
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.waitForTimeout(1_000);
-    await page.getByRole('button', { name: 'Pause recording' }).click();
+    await page.getByRole('button', { name: 'Pause' }).click();
 
     await expect.poll(async () => (await idbCounts(page)).chunks).toBe(1);
     expect(await storage.list('scribe-audio/')).toEqual([]);
@@ -638,9 +669,11 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     online = true;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect.poll(async () => (await idbCounts(page)).chunks, { timeout: 40_000 }).toBe(0);
-    expect((await storage.list('scribe-audio/')).length).toBe(1);
+    // One recording. A sign of life (`m-alive-…`, empty) may lie beside it.
+    const kept = await storage.list('scribe-audio/');
+    expect(kept.filter((key) => !key.includes('/m-alive-'))).toHaveLength(1);
 
-    await page.getByRole('button', { name: 'Finish' }).click();
+    await page.getByRole('button', { name: 'Stop and write' }).click();
     await expect(page.getByText(/Draft ready:/)).toBeVisible();
     await expect(page.locator('[data-med-row="0"]')).toBeVisible();
     expect(await storage.list('scribe-audio/')).toEqual([]);

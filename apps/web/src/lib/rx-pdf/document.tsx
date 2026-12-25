@@ -1,4 +1,13 @@
-import { Document, Image, Page, StyleSheet, Text, View, pdf, type TextProps } from '@react-pdf/renderer';
+import {
+  Document,
+  Image,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+  pdf,
+  type TextProps,
+} from '@react-pdf/renderer';
 import type { ReactElement } from 'react';
 import { ensurePdfDevanagariFont, splitPdfScriptRuns } from './fonts';
 import {
@@ -9,15 +18,16 @@ import {
   formatInstructions,
   formatPatientDemographics,
   formatRxDate,
+  formatVitals,
   labelsForLanguage,
 } from './format';
 import type { RxPdfInput } from './types';
 
-const TEAL = '#0F766E';
-const INK = '#0F172A';
-const MUTED = '#475569';
-const HAIRLINE = '#E2E8F0';
-const SURFACE_SUBTLE = '#F8FAFC';
+const PEN = '#1D3FA8';
+const INK = '#14171F';
+const MUTED = '#565D6B';
+const HAIRLINE = '#ECEEF2';
+const SURFACE_SUBTLE = '#F1F5FD';
 
 const styles = StyleSheet.create({
   page: {
@@ -30,7 +40,7 @@ const styles = StyleSheet.create({
   },
   calibrationBar: {
     borderWidth: 1,
-    borderColor: TEAL,
+    borderColor: PEN,
     borderStyle: 'dashed',
     backgroundColor: SURFACE_SUBTLE,
     padding: 6,
@@ -38,11 +48,23 @@ const styles = StyleSheet.create({
   },
   calibrationText: {
     fontSize: 8,
-    color: TEAL,
+    color: PEN,
+  },
+  clinicBlock: {
+    maxWidth: '52%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  // Fixed box, so no logo can push the medicines down the page by its own shape.
+  logo: {
+    width: 40,
+    height: 32,
+    marginRight: 6,
+    objectFit: 'contain',
   },
   header: {
     borderBottomWidth: 1.5,
-    borderBottomColor: TEAL,
+    borderBottomColor: PEN,
     paddingBottom: 8,
     marginBottom: 12,
     flexDirection: 'row',
@@ -52,7 +74,7 @@ const styles = StyleSheet.create({
   clinicName: {
     fontSize: 15,
     fontWeight: 700,
-    color: TEAL,
+    color: PEN,
     marginBottom: 2,
   },
   clinicSub: {
@@ -102,7 +124,7 @@ const styles = StyleSheet.create({
   rxHeading: {
     fontSize: 13,
     fontWeight: 700,
-    color: TEAL,
+    color: PEN,
     marginTop: 6,
     marginBottom: 6,
   },
@@ -227,14 +249,11 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, lang);
   const dateText = formatRxDate(input.issuedAt, lang);
   const followUpText = formatFollowUp(input.rx.follow_up, lang);
+  const vitalsText = formatVitals(input.patient.vitals, lang);
   const patientHeader = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
 
   return (
-    <Document
-      title={`${input.clinic.name} Prescription`}
-      author={input.doctor.name}
-      creator="Clinic OS"
-    >
+    <Document title={`${input.clinic.name} Prescription`} author={input.doctor.name} creator="Soma">
       <Page
         size={margins.paperSize}
         style={[
@@ -262,14 +281,19 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
 
         {margins.showClinicHeader ? (
           <View style={styles.header}>
-            <View style={{ maxWidth: '52%' }}>
-              <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
-              {location ? (
-                <MixedText style={styles.clinicSub} language={lang} text={location} />
+            <View style={styles.clinicBlock}>
+              {input.clinic.logoDataUrl ? (
+                <Image style={styles.logo} src={input.clinic.logoDataUrl} />
               ) : null}
-              {input.clinic.phone ? (
-                <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
-              ) : null}
+              <View style={{ flexShrink: 1 }}>
+                <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
+                {location ? (
+                  <MixedText style={styles.clinicSub} language={lang} text={location} />
+                ) : null}
+                {input.clinic.phone ? (
+                  <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
+                ) : null}
+              </View>
             </View>
             <View style={styles.doctorHeaderRight}>
               <MixedText style={styles.doctorHeaderName} language={lang} text={input.doctor.name} />
@@ -301,6 +325,12 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
             />
           ) : null}
         </View>
+
+        {vitalsText ? (
+          <View style={styles.clinicalBlock}>
+            <MixedText style={styles.clinicalValue} language={lang} text={vitalsText} />
+          </View>
+        ) : null}
 
         {input.rx.chief_complaints.length > 0 ? (
           <View style={styles.clinicalBlock}>

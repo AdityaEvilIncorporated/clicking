@@ -22,6 +22,7 @@ export {
   createPostgresStorage,
   isTransientKey,
   PostgresStorageError,
+  readSharedRxPdf,
   POSTGRES_SWEEPER_MAX_OBJECT_BYTES,
   StorageLimitError,
   POSTGRES_STORAGE_DEFAULT_MAX_CLINIC_AUDIO_BYTES,
@@ -33,4 +34,11 @@ export {
   type PostgresStorageOptions,
   type StorageLimitCode,
 } from './postgres';
-export { deriveStorageKey, StorageCryptoError, type StorageKey } from './postgres-crypto';
+export {
+  decryptObject,
+  deriveStorageKey,
+  encryptObject,
+  generateStorageKey,
+  StorageCryptoError,
+  type StorageKey,
+} from './postgres-crypto';

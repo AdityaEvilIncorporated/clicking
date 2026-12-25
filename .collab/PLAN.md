@@ -1,57 +1,113 @@
-# Plan — Clinic OS
-project: Clinic OS (AI-native OPD clinic OS for 1–5 doctor Indian clinics)
-repo: AdityaEvilIncorporated/clicking (codename for secrecy)
-source of truth: docs/MASTER-PLAN.md · screens: designs/stitch/ · screen behaviour: docs/FRONTEND-DESIGN-SPEC.md
+# Plan: Soma, from v1.0.0 to 10-15 paying clinics
 
-## Stack (plan v4, D-023 to D-028; no credit card anywhere)
-pnpm monorepo, TypeScript strict. Zero vendor lock-in:
-- **DB topology (D-024):** control plane DB (zero PHI: clinics, users, Better Auth, memberships, plans/docks/entitlements, meters, flags) on Supabase Free Mumbai `cos-control`; patient DB per clinic via `getClinicDb(clinicId)`, default shared Supabase Free Mumbai `cos-patients`, or a clinic's own Mumbai Postgres (encrypted `patient_db_url`). Preview/test = Aiven Free (Asia Pacific, synthetic only). Plain Postgres 16 + Drizzle/postgres.js; Supabase anon/authenticated revoked; no Supabase SDKs.
-- **Backups:** 6-hourly GPG-encrypted `pg_dump` of control plane + shared patient DB → GCS asia-south1 via GitHub Actions, monthly restore test, daily keep-alive (T-015)
-- **Auth:** Better Auth (email/WhatsApp OTP + admin TOTP 2FA) in the control plane
-- **Realtime:** SSE + Upstash Redis Free ap-south-1 (`packages/station/realtime`; fan-out by T-016)
-- **Storage:** `packages/station/storage` → GCS asia-south1 (signatures, Rx PDFs)
-- **Frontends:** Cloudflare Pages · **API:** Hono on Cloudflare Workers Free
-- **Deploys:** preview (Aiven) by agents; production (two Supabase projects) owner-only (D-020, T-017)
-- **AI (D-027):** Vertex AI asia-south1 `gemini-2.5-flash` (generateContent, ephemeral Opus audio). `AI_MODE` mock | dev_synthetic | vertex_mumbai, dev key hard-blocked in vertex_mumbai. Fallbacks: Azure OpenAI centralindia, Bedrock India. Prod egress allowlist (T-019).
-- **WhatsApp:** `wa.me` in pilot week 1, then direct Meta Cloud API
-- **Browser-side:** Silero VAD + `@react-pdf/renderer`
-- **UI:** lucide-react · **Testing:** Vitest + Playwright (pinned); tests start at T-004
-No Supabase/Firebase SDKs anywhere. Oracle Cloud, Cloudflare R2 and WAL-G are removed.
+Approved by the owner on 2026-12-24 (D-038). The v1.0.0 pilot plan is in `archive/PLAN-v1.md`. Product laws: `AGENTS.md` Part A. Decisions: `DECISIONS.md`. Architecture: `docs/ARCHITECTURE.md`.
 
-## Architecture
-"Main Station + Docks" modular monolith (MASTER-PLAN §6): `packages/station` kernel, 20 docks in `docks/<id>`, six ports (event_outbox, DockSlot, /api/d/<dock>, dk_<dock>_* tables with RLS has_dock(), capability registry, settings + meters). No cross-dock imports.
+## Rules for this plan
+- A task starts only when everything it needs is merged and no running task shares its files (owner, 2026-12-24). Waiting tasks are not opened.
+- At most four build threads at once, and one thread for neighbouring tasks on the same files: T-105 with T-074, T-072 with T-114, T-064 with T-084 (owner, 2026-12-24: tasks use too much).
+- Tasks that run at the same time never share files. Each task file lists what it may touch.
+- Migration numbers are reserved. Patient: `0018` T-099, `0019` T-110, `0020` T-088, `0021` T-072. Control: `0014` T-070, `0015` T-071, `0016` T-094, `0017` T-073, `0018` T-113, `0019` T-114.
+- Made-up data only until the owner confirms the pilot agreement and consent flow are live.
+- No fixed prices anywhere: each clinic has its own deal (D-034). Total running cost stays within the limit in D-035.
+- Safety checks can never be switched off (D-037).
 
-## v1.0 pilot sprint (owner goal: pilot-ready by 2026-12-27, ambient scribe = launch feature)
-Scribe goes live per clinic only when evals on the owner's clips show 0% hallucinated doses and ≥ 92% drug F1 (T-021 gate). Quick Dictation + Repeat Last Rx are the fallbacks. CC = scribe path + infra; AGY = reception, admin, patients/settings, fee-tally in parallel.
+## Which model does what (owner, 2026-12-24, D-040)
+- **Opus 5.6** (`claude-opus-5-6`): patient safety, privacy, sign-in and access, database changes, voice prescriptions, billing maths, final review.
+- **Sonnet 5.6** (`claude-sonnet-5-6`): well-specified screens, ordinary features, tests and documents.
+- **Haiku 5.5** (`claude-haiku-5-5`): renames, copying, wording, formatting, board updates.
 
-| Day | Date | CC (cloud runs) | AGY | Owner |
-|---|---|---|---|---|
-| 1 | Sat Dec 20 | T-019 AI guard, T-018 DB router, T-015 fixes → merge | T-009 auth | accounts + secrets (msgs/to-owner), record 30 synthetic Hinglish clips |
-| 2 | Sun Dec 21 | T-012 model ID + bake-off on owner clips, T-020 capture/VAD/wipe, T-021 extraction starts, T-016, T-017 | T-011 reception a3 (+ consent) | review gold labels for the clips |
-| 3 | Mon Dec 22 | T-021, T-022 consult a2 | T-011, T-010 admin, T-026 patients/settings | — |
-| 4 | Tue Dec 23 | T-022, T-023 fallbacks, T-024 PDF/print/wa.me | T-010, T-026, a2 screenshot check | letterhead + signature sample |
-| 5 | Wed Dec 24 | integration, live eval on owner clips → scribe gate | T-027 fee-tally | pilot agreement + consent flow confirmed |
-| 6 | Thu Dec 25 | T-025 hardening, offline drill, preview E2E | fixes | shadow run on preview |
-| 7 | Fri–Sun Dec 26–27 | fixes, v1.0.0 release PR + tag | fixes | production deploy (D-020) |
+Every task passes the same tests and the same Opus review, whichever model wrote it. A task that fails its checks comes back to HQ, who splits it, writes it more clearly or gives it another model. Nothing switches model by itself. A Sonnet or Haiku task that turns out to need a change to safety, privacy, access, the database or money stops and reports it.
 
-## After v1.0 (MASTER-PLAN milestones)
-- **M3 leftovers:** templates-formulary a5, full bilingual-rx, vitals-panel dock, Meta WhatsApp Cloud API (replaces wa.me), SOS max-dose rule, alias learning from doctor corrections.
-- **M4 hardening:** admin b5 plans/catalog + b6 system/drug master/AI ops, dock store a10, owner overview a9, shell docks, signed RLS context before clinic #2 (D-014), BYO patient-DB onboarding UI, real drug master (NRCeS + pharmacist CSV), restore drill with the owner's key.
-- **V1 docks:** tv-board c3, qr-checkin c4, appointments a7 + booking c5, billing, followup-reminders, paper-rx-scan; public landing c1.
-- **V2–V3:** mini-pharmacy + lab-lite a8, analytics, multi-location, abdm/patient-portal/teleconsult/specialty-pack shells.
-- **M5:** Go/No-Go (≥ 70% daily use, ≥ 75% Rx approved with ≤ 2 edits, 0 unflagged hallucinations, < 25 s Finish→Approve), then clinics #2–#10; paid Postgres with PITR at 15–20 clinics.
+## Order from 2026-12-24 (owner: large work first, then small)
+1. **Now, before anything new:** the ten faults of the two-account test: T-129 (separate accounts, real doctors to choose), T-134 (vitals, PDF, patient link), T-135 (one menu, clean front desk). Then T-131 ("500mg"), T-124, T-064 with T-084 (backups before any real data), T-122's last part (the scribe in one step). T-057, T-113, T-123, T-127, T-128, T-056 (feature switches), T-053 (WhatsApp, off by default) and T-122 (scribe, without the live Google run), T-105 with T-074 (new admin) T-093 (consent) and T-117 (fewer queries) are done.
+2. **The scribe, for the first launch (D-052):** T-122's last part, T-125, T-138, T-136, T-095. Beside it, what the first two clinics need: T-116, T-139 with T-121, T-059, then T-077 and the release.
+3. **Then:** T-133, T-087 with T-066, T-054, T-085, T-130.
+4. **Small, last:** T-058, T-060, T-089, T-090, T-091, T-092, T-098.
 
-## Milestones (maps to the MASTER-PLAN 10-week roadmap)
-| M | Weeks | Engineering (agents) | Owner (human) |
+At most four build threads at once.
+
+## Step 1: safe foundations
+| Task | Model | What | Needs |
 |---|---|---|---|
-| M0 Foundations | 1 | T-001 monorepo + CI, T-002 Ruflo trial | no-card accounts: Supabase Mumbai ×2, Aiven preview, Upstash, Cloudflare, GCP India UPI (msgs/to-owner), shadow 3 clinics, recruit pilot GP |
-| M1 Contracts + evals | 1–2 | T-003 ui tokens/motion kit, T-004 schemas, T-005 DB (Drizzle) + RLS, T-015 zero-card infra (replaces T-013), T-018 control plane + patient DB router, T-019 AI residency guard, T-016 realtime spike, T-017 preview/prod deploy workflows, T-006 dock-sdk + `dock:new`, T-007 eval harness (synthetic), T-008 drug master + deterministic safety checks, T-012 ASR/LLM bake-off | Record 30 consented/synthetic Hinglish clips, collect pilot formulary + letterhead |
-| M2 Station + reception | 3–4 | T-009 auth/roles/onboarding (a1), T-010 admin core (b1–b4), T-011 reception-queue dock (a3) | — |
-| M3 Consultation cockpit | 5–7 | a2 cockpit + live A4 preview, ambient-scribe (5-min wipe), quick-dictate, safety-checks, bilingual-rx, client-side PDF + letterhead calibration, whatsapp-delivery (c2 PIN), fee-tally (a6), templates (a5) | Meta WABA verification |
-| M4 Hardening | 8 | admin b5–b6, dock store a10, shell docks, offline drills, RLS + dock matrix, shadow mode | 2 days shadow mode in clinic, pg_dump restore drill |
-| M5 Pilot | 9–10 | nightly formulary tuning, bug fixes | On-site days 1–3, go/no-go |
+| T-068 | - | Clean repo, format check, new plan | done with this change |
+| T-080 | Opus 5.6 | Safe errors and logs | T-068 |
+| T-065 | Opus 5.6 | Consent enforced on the server for all voice features | T-068 |
+| T-081 | Opus 5.6 | Safe QR check-in | T-068 |
+| T-082 | Opus 5.6 | Remove staff and change roles | T-068 |
+| T-083 | Opus 5.6 | Admin sign-in fixes | T-068 |
+| T-069 | Opus 5.6 | Split the admin into one file per section | T-068 |
+| T-067 | Opus 5.6 | Current Google AI models, compared on made-up consultations | T-068 |
+| T-051 | Opus 5.6 | Lab: orders, samples, results | T-068 |
+| T-097 | Opus 5.6 | Cash and UPI payments that add up: split, part payment, change, day close | T-068 |
+| T-063 | Opus 5.6 | Working preview on the Mumbai server (`docs/HOSTING.md`) | server created; T-080 for the last part |
+| T-118 | Opus 5.6 | Try the API on the Mumbai server, to avoid the $5 plan | T-063 |
+| T-117 | Opus 5.6 | Less database and processor work per call, before the first clinic | T-070, T-118, T-072 |
+| T-121 | Opus 5.6 | Use the API on the Mumbai server instead of the $5 plan | T-063 on the real server, T-118, the owner's yes |
+| T-064 | Opus 5.6 | Backups on the server, restore proven, GitHub check without a key | T-063 |
+| T-112  | Opus 5.6 | Voice recording works with files kept in Postgres | T-065 |
+| T-084 | Opus 5.6 | Audio cleanup proven when deployed | T-063 |
+| T-059 | Opus 5.6 | Web protection: headers, limits, origin check | T-063 |
+| T-139 | Opus 5.6 | The production release runs on the Mumbai server, with T-121's code | T-064, T-118 |
+| T-070 | Opus 5.6 | Admin access levels and audit | T-069 |
+| T-071 | Opus 5.6 | Content store for editable text | T-069 |
+| T-094 | Opus 5.6 | Each clinic's own price and features | T-070 |
+| T-093 | Opus 5.6 | Consent and withdrawal screens | T-065, T-100, T-120 |
 
-Tasks for M2–M5 are written by the orchestrator as each milestone starts.
+## Step 2: complete product
+| Task | Model | What | Needs |
+|---|---|---|---|
+| T-075 | Sonnet 5.6 | New look, foundation: colours, fonts, controls, animations, name and logo slot | T-069 |
+| T-107 | Sonnet 5.6 | Desk QR code that scans (before any clinic uses QR check-in) | T-081 |
+| T-110 | Opus 5.6 | One rule for queue tokens, and QR arrivals shown at once | T-081 |
+| T-115 | Opus 5.6 | Cash paid out, payment at check-in saved, full collections for the owner | T-097 |
+| T-100 | Sonnet 5.6 | New look: front desk | T-075, T-099, T-107, T-110, T-115 |
+| T-101 | Opus 5.6 | New look: consultation (replaces T-076) | T-075, T-065 |
+| T-119 | Opus 5.6 | Keep the reason for a duplicate medicine | T-101 |
+| T-102 | Sonnet 5.6 | New look: patients and lab | T-075, T-051, T-099 |
+| T-109 | Sonnet 5.6 | New look: appointments, templates, reminders | T-075 |
+| T-103 | Sonnet 5.6 | New look: billing and cash drawer | T-075, T-115 |
+| T-120 | Opus 5.6 | Front desk: cash and UPI together, allergies kept whole | T-100, T-103, T-072 |
+| T-104 | Sonnet 5.6 | New look: sign in, home, overview (replaces T-055) | T-075, T-082 |
+| T-111 | Sonnet 5.6 | New look: settings, features and plan | T-075, T-082 |
+| T-105 | Sonnet 5.6 | New look: admin | T-075, T-070 |
+| T-106 | Sonnet 5.6 | New look: public and patient pages | T-075, T-081 |
+| T-116 | Sonnet 5.6 | One menu on every screen, and the last wording | T-100 to T-103, T-109, T-111 |
+| T-058 | Haiku 5.5 | Soma name and logo everywhere, AnAtom on bills | T-116 |
+| T-099 | Opus 5.6 | Patient search that finds every patient | T-080 |
+| T-062 | Sonnet 5.6 | Website and legal pages, edited in the admin (publishing the legal texts waits for the lawyer) | T-071, T-106 |
+| T-087, T-066 | Opus 5.6 | Health store; event processing, and closing open live-update connections when someone loses access | T-080 |
+| T-072 | Opus 5.6 | Feature settings that are saved (GSTIN, UPI ID, fees) | T-094 |
+| T-073 | Sonnet 5.6 | Admin: templates and payments | T-094 |
+| T-122 | Opus 5.6 | The AI scribe works from end to end | T-065, T-067, T-101, T-112 |
+| T-053 | Opus 5.6 | WhatsApp for clinics, sent by itself | T-065, T-072 |
+| T-056 | with T-105 | Switch any feature on or off for a clinic | T-094, T-072 |
+| T-123 | Opus 5.6 | Old records stay readable when a feature is off | T-056, T-120, T-122, T-053 |
+| T-124 | Sonnet 5.6 | WhatsApp switch and message state on screen | T-053, T-105 |
+| T-113 | Opus 5.6 | Autopay for each clinic, from its own deal | T-073, T-094, T-105 |
+| T-074 | Sonnet 5.6 | Admin: clinics and their owners | T-070 |
+| T-057 | Opus 5.6 | A real Indian medicine list | T-070 |
+| T-134 | Opus 5.6 | Vitals reach the doctor, the prescription reaches the patient | T-128 |
+| T-135 | Opus 5.6 | One clean front desk and one menu | T-129's branch |
+| T-137 | Sonnet 5.6 | Only real switches in the admin | T-124's thread |
+| T-136 | Opus 5.6 | No readable trace of a deleted recording | T-064, T-122 |
+| T-131 | Opus 5.6 | "500mg" without a space is a strength | T-128 |
+| T-132, T-133 | Opus 5.6 | Autopay, then automatic WhatsApp, one click away | T-113, T-124 |
+| T-130 | Opus 5.6 | Autopay tried against Cashfree's test mode | T-113, the owner's Cashfree account |
+| T-127 | Opus 5.6 | Delete abandoned recordings well inside five minutes | T-117 |
+| T-126 | Opus 5.6 | Email the invitation | T-105, T-074 |
+| T-125 | Opus 5.6 | The scribe on the test site, its tests in CI | T-122 |
+| T-060 | Sonnet 5.6 | Operations screen | T-070 |
+| T-054 | Opus 5.6 | Signed database access context | T-082 |
+| T-085 | Opus 5.6 | Patient erasure, and how long unconfirmed QR check-ins are kept | lawyer's retention answer |
+| T-088 | Opus 5.6 | Prescription records: the approving doctor's own registration, PIN safety, override reasons | T-080, T-082 |
+| T-114 | Opus 5.6 | Registration details for each owner (before any clinic with two owners) | T-088, T-111 |
+| T-089, T-090 | Sonnet 5.6 | Alerts, support instructions for AI agents | T-087 |
+| T-138 | Opus 5.6 | The consent notice names Google, and an old agreement counts nowhere | T-093, T-134 |
+| T-136 | Opus 5.6 | No readable trace of a deleted recording | T-064, T-122 |
+| T-095 | Opus 5.6 | Google AI for one or two consenting clinics (D-033, D-052) | T-125, T-138 |
 
-## Go/No-Go (end of week 10)
-≥70% daily use · ≥75% Rx approved with ≤2 edits · 0 unflagged hallucinated doses · <25 s Finish→Approve.
+## Step 3: polish and launch
+T-091 shared error codes on every screen, and patient search text out of the last addresses (Sonnet 5.6, runs alone), T-092 support desk (Sonnet 5.6), T-098 smooth under heavy use (Sonnet 5.6 measures, server fixes go to Opus 5.6), T-077 launch rehearsal (Opus 5.6), T-078 release v2.0.0 (HQ). The owner then deploys production (D-020).
+
+## After launch
+T-050 pharmacy (owner: can wait), T-049 paper scan, T-052 analytics and branches, T-079 message wording.

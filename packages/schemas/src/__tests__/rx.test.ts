@@ -92,7 +92,7 @@ describe('FrequencySchema', () => {
 });
 
 describe('null dose: valid draft, blocked approval (AGENTS A1.3)', () => {
-  for (const field of ['generic_salt', 'dose', 'frequency', 'duration'] as const) {
+  for (const field of ['dose', 'frequency', 'duration'] as const) {
     it(`a null ${field} is a valid RxDraft but not an ApprovableRx`, () => {
       const draft = rx({ medications: [drug(), drug({ [field]: null })] });
       expect(RxDraftSchema.safeParse(draft).success).toBe(true);
@@ -123,9 +123,12 @@ describe('null dose: valid draft, blocked approval (AGENTS A1.3)', () => {
     expect(ApprovableRxSchema.safeParse(rx({ medications: [typedByDoctor] })).success).toBe(true);
   });
 
-  it('missingForApproval flags an unmatched brand with no generic_salt', () => {
+  it('a medicine without a salt can be approved, one without any name can not (D-057)', () => {
     const draft = RxDraftSchema.parse(rx({ medications: [drug({ generic_salt: null })] }));
-    expect(missingForApproval(draft)).toEqual([{ index: 0, field: 'generic_salt' }]);
+    expect(missingForApproval(draft)).toEqual([]);
+    expect(ApprovableRxSchema.safeParse(draft).success).toBe(true);
+    const nameless = rx({ medications: [drug({ brand: null, generic_salt: null })] });
+    expect(ApprovableRxSchema.safeParse(nameless).success).toBe(false);
   });
 
   it('missingForApproval lists exactly the blocking cells', () => {

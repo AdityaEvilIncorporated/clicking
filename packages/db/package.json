@@ -7,9 +7,11 @@
     ".": "./src/index.ts",
     "./testing": "./test/world.ts",
     "./client": "./src/client.ts",
+    "./deals": "./src/deals.ts",
     "./crypto": "./src/crypto.ts",
     "./schema": "./src/schema.ts",
     "./router": "./src/router.ts",
+    "./mirror": "./src/mirror.ts",
     "./drugs": "./src/drugs/index.ts"
   },
   "scripts": {

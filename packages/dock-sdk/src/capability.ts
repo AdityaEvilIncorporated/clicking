@@ -1,3 +1,4 @@
+import type { Tx } from '@clinic-os/db/client';
 import type { DockManifest } from '@clinic-os/schemas';
 
 /*
@@ -15,16 +16,100 @@ import type { DockManifest } from '@clinic-os/schemas';
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
 export interface CapabilityMap {}
 
-type Impl<N extends string> = N extends keyof CapabilityMap ? CapabilityMap[N] : unknown;
+/** What came in by one method. Whole paise. */
+export interface VisitPaymentPart {
+  method: 'cash' | 'upi' | 'card' | 'other';
+  amountPaise: number;
+}
+
+/** Money taken for a visit's fee. */
+export interface VisitPayment {
+  encounterId: string;
+  /** What the clinic has kept, after refunds. */
+  amountPaise: number;
+  /** What came in, one entry per method. */
+  payments: VisitPaymentPart[];
+  /** What is still owed on it. Left out: nothing. */
+  duePaise?: number;
+}
+
+/**
+ * Is the fee already paid the way it is being asked for? One method matches by method alone: its
+ * amount is corrected in the money dock. A split must match in both amounts.
+ */
+export function samePayments(
+  saved: readonly VisitPaymentPart[],
+  asked: readonly VisitPaymentPart[],
+): boolean {
+  return (
+    saved.length === asked.length &&
+    asked.every((a) =>
+      saved.some(
+        (s) => s.method === a.method && (asked.length === 1 || s.amountPaise === a.amountPaise),
+      ),
+    )
+  );
+}
+
+/**
+ * What a money dock offers the front desk (T-115). Each money dock provides this under its own
+ * capability name; the caller uses the first one the clinic has on. All functions run in the
+ * caller's transaction.
+ */
+export interface VisitPayments {
+  /**
+   * Can one fee be paid by several methods together, or only in part? If not, the caller must not ask
+   * `record` for it.
+   */
+  takesSplit: boolean;
+  /**
+   * Saves the fee as paid, part paid or due. Asking twice saves it once. All the payments are saved
+   * or none is. A refusal undoes only its own writes and returns a code, so the caller's
+   * transaction can go on.
+   */
+  record(
+    tx: Tx,
+    input: {
+      clinicId: string;
+      encounterId: string;
+      patientId: string;
+      userId: string;
+      /** The whole fee. */
+      amountPaise: number;
+      /**
+       * How it was paid, one entry per method, adding up to the fee. With `takesSplit` it can be
+       * less, and the rest stays due. Empty: all of it is due.
+       */
+      payments: readonly { method: 'cash' | 'upi'; amountPaise: number }[];
+    },
+  ): Promise<{
+    error: string | null;
+    /** The provider's meter to count, if a row was added. */ meter?: string;
+  }>;
+  /**
+   * The visit will not take place (its token was cancelled or skipped): what is still due on its fee
+   * is not asked for any more. Money already taken stays until it is refunded in the money dock.
+   */
+  release?(
+    tx: Tx,
+    input: { clinicId: string; encounterId: string; userId: string; reason: string },
+  ): Promise<void>;
+  /** The fees saved for these visits. A visit left out has nothing saved, so its fee is due. */
+  saved(tx: Tx, clinicId: string, encounterIds: readonly string[]): Promise<VisitPayment[]>;
+}
+
+export type CapabilityImpl<N extends string> = N extends keyof CapabilityMap
+  ? CapabilityMap[N]
+  : unknown;
 
 export interface CapabilityRegistry {
   /** Registers `impl` as dock `dockId`'s provider of `name`. */
-  provide<N extends string>(dockId: string, name: N, impl: Impl<N>): void;
+  provide<N extends string>(dockId: string, name: N, impl: CapabilityImpl<N>): void;
   /**
    * Resolves `name` among the enabled docks. Returns null when no enabled dock provides it, so the
    * caller degrades gracefully (e.g. hides the "Record payment" button).
    */
-  resolve<N extends string>(name: N, enabledDocks: ReadonlySet<string>): Impl<N> | null;
+  resolve<N extends string>(name: N, enabledDocks: ReadonlySet<string>): CapabilityImpl<N> | null;
   /** Which dock provides `name`, if any (enabled or not). */
   providerOf(name: string): string | null;
 }
@@ -58,7 +143,7 @@ export function createCapabilityRegistry(manifests: readonly DockManifest[]): Ca
     resolve(name, enabledDocks) {
       const dock = declared.get(name);
       if (!dock || !enabledDocks.has(dock) || !impls.has(name)) return null;
-      return impls.get(name) as Impl<typeof name>;
+      return impls.get(name) as CapabilityImpl<typeof name>;
     },
     providerOf(name) {
       return declared.get(name) ?? null;

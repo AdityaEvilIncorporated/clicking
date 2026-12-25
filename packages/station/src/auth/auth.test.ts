@@ -10,6 +10,8 @@ import {
   TestEmailOtpProvider,
   TestOtpInbox,
   UnconfiguredEmailOtpProvider,
+  ADMIN_PERMISSIONS,
+  assertAdmin,
   assertClinicRole,
   assertSuperAdmin,
   buildClinicSlug,
@@ -140,11 +142,35 @@ describe('session helpers', () => {
     const fresh = new Date(now - 60_000).toISOString();
     expect(isTotpFresh(fresh, now)).toBe(true);
     expect(
-      assertSuperAdmin(
-        ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', fresh),
-        now,
-      ).userId,
+      assertSuperAdmin(ctx({ is_super_admin: true, two_factor_enabled: true }, 'owner', fresh), now)
+        .userId,
     ).toBeTruthy();
+  });
+
+  it('assertAdmin lets each level do only its own part, with the same fresh TOTP check', () => {
+    const now = Date.now();
+    const fresh = new Date(now - 60_000).toISOString();
+    const as = (admin_level: 'editor' | 'support' | null, at: string | null = fresh) =>
+      ctx({ admin_level, two_factor_enabled: true }, 'owner', at);
+    const allowed = (admin_level: 'editor' | 'support') =>
+      (Object.keys(ADMIN_PERMISSIONS) as (keyof typeof ADMIN_PERMISSIONS)[]).filter((p) => {
+        try {
+          return assertAdmin(as(admin_level), p, now).level === admin_level;
+        } catch {
+          return false;
+        }
+      });
+    expect(allowed('editor')).toEqual(['admin.open', 'content.draft']);
+    expect(allowed('support')).toEqual([
+      'admin.open',
+      'clinics.view',
+      'requests.view',
+      'requests.decline',
+      'safety.view',
+    ]);
+    expect(() => assertAdmin(as(null), 'admin.open', now)).toThrow(/no admin access/);
+    expect(() => assertAdmin(as('support', null), 'admin.open', now)).toThrow(/authenticator/);
+    expect(() => assertSuperAdmin(as('support'), now)).toThrow(/Super admin/);
   });
 });
 

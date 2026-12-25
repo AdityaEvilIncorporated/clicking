@@ -1,0 +1,115 @@
+name: Backup check
+
+# T-064: once a day, is the newest backup of each database at most 13 hours old, undamaged and
+# locked with the owner's key? The server makes the backups itself (infra/server/backup.sh). When
+# this run fails, GitHub emails the owner. What to do then: docs/BACKUPS.md.
+#
+# No stored key: GitHub signs in to Google as soma-backup-check, which can only read the backups
+# bucket, and Google accepts the branch `main` only. GitHub starts schedules on the default branch,
+# which is `dev`. So the daily run on `dev` starts the check on `main` and waits for its result.
+#
+# T-141: the same day's run also asks through each live site whether it gets to the API and its
+# databases, and whether the server's disk is under 80% full (the job "sites"). The outside alarm asks /api/health only, which stays well when the
+# server refuses the sites. It needs no key and no sign-in to Google, so it runs where it starts.
+# Off until the three PROD_*_ORIGIN variables exist.
+#
+# The backup check is off until the repository VARIABLE BACKUP_GPG_PUBLIC_KEY exists (the public key, not secret). The
+# owner adds it last, after the Google side: .collab/reports/T-064.md.
+
+on:
+  schedule:
+    - cron: '47 3 * * *' # 09:17 in India
+  workflow_dispatch:
+    inputs:
+      asked_by:
+        description: Leave empty (the daily run fills this in)
+        default: ''
+
+run-name: Backup check ${{ inputs.asked_by }}
+
+permissions: {}
+
+jobs:
+  sites:
+    name: The sites reach the API
+    # Not a second time in the run that `daily` starts on main.
+    if: inputs.asked_by == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PROD_WEB_ORIGIN: ${{ vars.PROD_WEB_ORIGIN }}
+      PROD_ADMIN_ORIGIN: ${{ vars.PROD_ADMIN_ORIGIN }}
+      PROD_PUBLIC_ORIGIN: ${{ vars.PROD_PUBLIC_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open each site and ask the API through it
+        run: |
+          if [ -z "$PROD_WEB_ORIGIN$PROD_ADMIN_ORIGIN$PROD_PUBLIC_ORIGIN" ]; then
+            echo "::notice title=The sites are not checked yet::The variables PROD_WEB_ORIGIN, PROD_ADMIN_ORIGIN and PROD_PUBLIC_ORIGIN are not set"
+            exit 0
+          fi
+          node infra/deploy/production.mjs daily
+
+  daily:
+    name: Start the check on main
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write # start a workflow, and read its result
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      KEY: ${{ vars.BACKUP_GPG_PUBLIC_KEY }}
+      ASKED_BY: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: |
+          if [ -z "$KEY" ]; then
+            echo "::notice title=Backups are not checked yet::The variable BACKUP_GPG_PUBLIC_KEY is not set. Steps: .collab/reports/T-064.md"
+            exit 0
+          fi
+          gh workflow run backup-check.yml --ref main -f asked_by="$ASKED_BY" ||
+            { echo "::error::The check could not be started on main. Is this version released to main?"; exit 1; }
+          id=''
+          for _ in $(seq 24); do
+            sleep 5
+            id=$(gh run list --workflow backup-check.yml --branch main --limit 20 --json databaseId,displayTitle \
+              --jq "[.[] | select(.displayTitle == \"Backup check $ASKED_BY\")][0].databaseId // empty")
+            [ -z "$id" ] || break
+          done
+          [ -n "$id" ] || { echo "::error::The check on main did not start"; exit 1; }
+          echo "The check: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$id"
+          gh run watch "$id" --interval 10 --exit-status > /dev/null ||
+            { echo "::error title=Backup problem::The daily backup check failed. Open the run above, then docs/BACKUPS.md"; exit 1; }
+
+  check:
+    name: Newest backups
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # sign in to Google without a key
+    env:
+      BACKUP_GPG_PUBLIC_KEY: ${{ vars.BACKUP_GPG_PUBLIC_KEY }}
+    steps:
+      - name: Is it set up?
+        id: ready
+        run: |
+          if [ -n "$BACKUP_GPG_PUBLIC_KEY" ]; then echo "yes=1" >> "$GITHUB_OUTPUT"; else
+            echo "::notice title=Backups are not checked yet::The variable BACKUP_GPG_PUBLIC_KEY is not set. Steps: .collab/reports/T-064.md"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.yes
+      - uses: google-github-actions/auth@v3
+        if: steps.ready.outputs.yes
+        with:
+          workload_identity_provider: projects/594874279420/locations/global/workloadIdentityPools/github-actions/providers/clicking-repo
+          service_account: soma-backup-check@soma-518619.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+        if: steps.ready.outputs.yes
+      - name: At most 13 hours old, undamaged, locked with the owner's key
+        if: steps.ready.outputs.yes
+        run: infra/backup/check-newest.sh

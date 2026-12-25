@@ -1,17 +1,17 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 const isPageChunk = (url: string) => url.includes('FeeTallyPage');
 
 test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
-  test('billing route is locked and chunk not downloaded when dock is off', async ({ page }) => {
+  test('fee-tally route is locked and chunk not downloaded when dock is off', async ({ page }) => {
     const requested: string[] = [];
     page.on('request', (r) => requested.push(r.url()));
-    await page.goto('/billing');
+    await page.goto('/fee-tally');
     await expect(page.getByRole('heading', { name: 'Fee Tally is not active' })).toBeVisible();
     expect(requested.filter(isPageChunk)).toEqual([]);
   });
 
-  test('check-in with fee -> /billing unpaid settlement -> day close total with zero external fonts', async ({
+  test('check-in with fee -> /fee-tally unpaid settlement -> day close total with zero external fonts', async ({
     page,
   }) => {
     const externalFonts: string[] = [];
@@ -56,6 +56,7 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
         },
       ],
       closedAt: null as string | null,
+      close: null as Record<string, unknown> | null,
     };
 
     // Mock reception-queue endpoints so check-in -> fee-tally flow runs cleanly in one browser flow.
@@ -77,12 +78,9 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
             settings: {
               default_fee_inr: 500,
               token_prefix: 'A',
-              consent_notice_version: '2026-12-v1',
               require_ambient_consent: true,
             },
-            doctors: [
-              { id: '00000000-0000-4000-8000-00000000d001', full_name: 'Dr Ananya Rao' },
-            ],
+            doctors: [{ id: '00000000-0000-4000-8000-00000000d001', full_name: 'Dr Ananya Rao' }],
             in_cabin: [],
             waiting: [],
             print_tray: [],
@@ -91,7 +89,7 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
         });
       }
       if (path === '/patients/search') {
-        const q = url.searchParams.get('q') ?? '';
+        const { q } = route.request().postDataJSON() as { q: string };
         const patients = q.includes('98201')
           ? [
               {
@@ -101,9 +99,7 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
                 age_years: 62,
                 sex: 'male',
                 allergies: [],
-                ambient_consent_granted: true,
-                whatsapp_consent_granted: true,
-                consent_language: 'en',
+                consents: { ambient_recording: null, whatsapp_rx: null },
               },
             ]
           : [];
@@ -183,6 +179,9 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
             unpaid: state.unpaid,
             day_closed: Boolean(state.closedAt),
             closed_at: state.closedAt,
+            day_close: state.close,
+            can_reopen_day: true,
+            billing_active: false,
           }),
         });
       }
@@ -221,12 +220,40 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
       }
 
       if (path === '/day-close' && method === 'POST') {
+        const input = JSON.parse(route.request().postData() ?? '{}') as {
+          opening_cash_paise: number;
+          counted_cash_paise: number;
+          seen_cash_paise: number;
+          note: string | null;
+        };
+        const expected = input.opening_cash_paise + input.seen_cash_paise;
         state.closedAt = new Date().toISOString();
+        state.close = {
+          ...input,
+          id: '00000000-0000-4000-8000-00000000c101',
+          business_date: today,
+          carried_over: false,
+          cash_received_paise: input.seen_cash_paise,
+          expected_cash_paise: expected,
+          difference_paise: input.counted_cash_paise - expected,
+          closed_at: state.closedAt,
+        };
         state.entries = state.entries.map((e) => ({ ...e, closed_at: state.closedAt }));
         return route.fulfill({
           status: 200,
           contentType: 'application/json',
-          body: JSON.stringify({ ok: true, date: today, closed_at: state.closedAt }),
+          body: JSON.stringify({ ok: true }),
+        });
+      }
+
+      if (path === '/day-close/reopen' && method === 'POST') {
+        state.closedAt = null;
+        state.close = null;
+        state.entries = state.entries.map((e) => ({ ...e, closed_at: null }));
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true }),
         });
       }
 
@@ -236,17 +263,17 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
     // 1. Walk-in check-in on reception-queue with UPI fee ₹500.
     await page.goto('/reception-queue?docks=reception-queue,fee-tally');
     await expect(page.locator('[data-dock-page="reception-queue"]')).toBeVisible();
-    await page.getByLabel('Phone or Name').fill('9820144120');
-    await page.getByRole('button', { name: 'Test 62M' }).click();
-    await page.getByRole('button', { name: 'UPI' }).click();
+    await page.getByLabel('Phone or name').fill('9820144120');
+    await page.getByRole('radio', { name: 'Test, 62M' }).click();
+    await page.getByRole('radio', { name: 'UPI' }).click();
     const checkInDone = page.waitForResponse(
       (r) => r.url().includes('/api/d/reception-queue/check-in') && r.status() === 201,
     );
-    await page.getByRole('button', { name: /Issue Token/i }).click();
+    await page.getByRole('button', { name: 'Give token' }).click();
     await checkInDone;
 
-    // 2. Navigate to /billing day close and verify UPI ₹500 + Unpaid ₹500.
-    await page.goto('/billing?docks=reception-queue,fee-tally');
+    // 2. Navigate to /fee-tally day close and verify UPI ₹500 + Unpaid ₹500.
+    await page.goto('/fee-tally?docks=reception-queue,fee-tally');
     await expect(page.getByRole('heading', { name: 'Billing & Day Close' })).toBeVisible();
     await expect(page.getByTestId('upi-total')).toHaveText('₹500');
     await expect(page.getByTestId('pending-total')).toHaveText('₹500');
@@ -255,6 +282,8 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
     // 3. Collect Cash ₹700 for the unpaid visit and close the day.
     const unpaidRow = page.getByTestId(`unpaid-row-${encDue}`);
     await unpaidRow.getByLabel('Fee amount for Test Sunita Kulkarni').fill('700');
+    await unpaidRow.getByLabel('Cash received from Test Sunita Kulkarni').fill('1000');
+    await expect(unpaidRow.getByText('Give back ₹300')).toBeVisible();
     await unpaidRow.getByRole('button', { name: 'Cash' }).click();
 
     await expect(page.getByTestId('cash-total')).toHaveText('₹700');
@@ -262,8 +291,23 @@ test.describe('Fee Tally & Day Close (a6 / fee-tally)', () => {
     await expect(page.getByTestId('total-collected')).toHaveText('₹1,200');
     await expect(page.getByTestId('pending-total')).toHaveText('₹0');
 
-    await page.getByRole('button', { name: 'Close Day' }).click();
-    await expect(page.getByRole('button', { name: 'Day Closed' })).toBeDisabled();
+    // 4. Count the drawer: ₹200 opening + ₹700 cash, ₹10 short, so a note is needed.
+    const closeDay = page.getByRole('button', { name: 'Close Day' });
+    await page.getByLabel('Opening cash (₹)').fill('200');
+    await expect(page.getByTestId('expected-cash')).toHaveText('₹900');
+    await page.getByLabel('Counted cash (₹)').fill('890');
+    await expect(page.getByTestId('cash-difference')).toHaveText('-₹10');
+    await expect(closeDay).toBeDisabled();
+    await page.getByLabel('Why does it differ?').fill('Gave extra change');
+    await closeDay.click();
+    await expect(page.getByText('Day Closed', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('closed-difference')).toHaveText('-₹10');
+    await expect(page.getByRole('button', { name: /Switch to/ })).toHaveCount(0);
+
+    // 5. An owner reopens it with a reason.
+    await page.getByLabel('Reason to reopen').fill('Counted again');
+    await page.getByRole('button', { name: 'Reopen day' }).click();
+    await expect(closeDay).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print Summary' })).toBeVisible();
 
     expect(externalFonts).toEqual([]);

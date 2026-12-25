@@ -1,5 +1,5 @@
 import type { RxDraft } from '@clinic-os/schemas';
-import { AlertCircle, Check, RotateCcw } from 'lucide-react';
+import { WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { createEmptyRxDraft } from '../api/merge';
 import { confirmRepeatedDose, type RepeatLastRxResult } from '../api/repeat';
@@ -14,7 +14,9 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  */
 export default function QuickDictatePage() {
   const fromUrl =
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('encounter');
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('encounter');
   const [encounterId] = useState<string | null>(fromUrl && UUID_RE.test(fromUrl) ? fromUrl : null);
   const [draft, setDraft] = useState<RxDraft>(() => createEmptyRxDraft());
   const [needsConfirm, setNeedsConfirm] = useState<number[]>([]);
@@ -37,8 +39,7 @@ export default function QuickDictatePage() {
         { method: 'POST', credentials: 'same-origin' },
       );
       const body = (await res.json().catch(() => null)) as
-        | ({ ok?: boolean; error?: string } & Partial<RepeatLastRxResult>)
-        | null;
+        ({ ok?: boolean; error?: string } & Partial<RepeatLastRxResult>) | null;
       if (!res.ok || !body?.ok || !body.draft) {
         setRepeatError(
           body?.error === 'no_prior_approved_rx'
@@ -59,91 +60,65 @@ export default function QuickDictatePage() {
   return (
     <section
       data-dock-page="quick-dictate"
-      className="max-w-3xl p-gutter-xl flex flex-col gap-gutter-md bg-light-surface border border-light-outline-variant rounded-xl"
+      className="flex max-w-3xl flex-col gap-4 bg-white p-6 font-soma text-soma-md text-soma-ink"
     >
-      <header className="flex flex-col gap-1">
-        <h1 className="font-headline text-headline-lg text-light-on-surface">{manifest.name}</h1>
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          Push-to-talk short dictation (up to 60 s) and Repeat Last Rx fallback — works even when
-          ambient scribe is off.
-        </p>
-      </header>
-
+      <h1 className="font-soma-head text-soma-title">{manifest.name}</h1>
       {encounterId ? (
-        <div className="flex flex-col gap-gutter-md">
-          <div className="flex flex-wrap items-center gap-3">
+        <>
+          <p>Speak for up to 60 seconds, or copy the last prescription of this patient.</p>
+          <div className="flex flex-wrap items-start gap-x-6">
             <QuickDictateButton
               encounterId={encounterId}
               currentDraft={draft}
               onMergedDraft={handleMerged}
             />
-            <button
-              type="button"
+            <WordAction
+              busy={repeatLoading}
+              busyLabel="Loading"
               onClick={() => void handleRepeatLast()}
-              disabled={repeatLoading}
-              className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-full border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-sm transition-colors duration-state-change disabled:opacity-50"
             >
-              <RotateCcw className="w-4 h-4" aria-hidden="true" />
-              <span>{repeatLoading ? 'Loading…' : 'Repeat Last Rx'}</span>
-            </button>
+              Repeat Last Rx
+            </WordAction>
           </div>
 
-          {lastClipWipedAt && (
-            <p className="text-xs text-light-on-surface-variant font-mono tabular-nums">
-              Audio processed and wiped.
-            </p>
-          )}
+          {lastClipWipedAt && <p role="status">Audio processed and wiped.</p>}
 
           {repeatError && (
-            <p
-              role="alert"
-              className="inline-flex items-center gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-2.5 py-1.5"
-            >
-              <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>{repeatError}</span>
+            <p role="alert" className="font-semibold text-soma-red">
+              {repeatError}
             </p>
           )}
 
           {draft.medications.length > 0 && (
-            <div className="flex flex-col gap-2 border-t border-light-outline-variant pt-4">
-              <h2 className="font-label text-label-sm text-light-on-surface">Working draft</h2>
-              <ul className="flex flex-col gap-2">
-                {draft.medications.map((med, idx) => {
-                  const unconfirmed = needsConfirm.includes(idx);
-                  return (
-                    <li
-                      key={`${med.brand ?? med.generic_salt ?? 'med'}-${idx}`}
-                      className="flex items-center justify-between gap-3 rounded-lg border border-light-outline-variant px-3 py-2 bg-light-background"
-                    >
-                      <div className="flex flex-col">
-                        <span className="font-body text-body-md text-light-on-surface">
-                          {med.brand ?? med.generic_salt}
-                        </span>
-                        <span className="text-xs text-light-on-surface-variant font-mono tabular-nums">
-                          {[med.dose ?? 'Select dose', med.frequency ?? 'Select frequency'].join(' · ')}
-                        </span>
-                      </div>
-                      {unconfirmed && (
-                        <button
-                          type="button"
-                          onClick={() => setNeedsConfirm((prev) => confirmRepeatedDose(prev, idx))}
-                          className="inline-flex items-center gap-1.5 min-h-[32px] px-3 rounded-md bg-amber-50 border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-label transition-colors duration-state-change"
-                        >
-                          <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Tap to confirm dose</span>
-                        </button>
-                      )}
-                    </li>
-                  );
-                })}
+            <div>
+              <h2 className="font-soma-head text-soma-h2">Working draft</h2>
+              <ul>
+                {draft.medications.map((med, idx) => (
+                  <li
+                    key={`${med.brand ?? med.generic_salt ?? 'med'}-${idx}`}
+                    className="flex min-h-[56px] flex-wrap items-center gap-x-6 border-b border-soma-row"
+                  >
+                    <span className="font-bold">{med.brand ?? med.generic_salt}</span>
+                    <span className="tabular-nums">
+                      {[med.dose ?? 'Select dose', med.frequency ?? 'Select frequency'].join(' · ')}
+                    </span>
+                    {needsConfirm.includes(idx) && (
+                      <WordAction
+                        className="ml-auto"
+                        onClick={() => setNeedsConfirm((prev) => confirmRepeatedDose(prev, idx))}
+                      >
+                        Tap to confirm dose
+                      </WordAction>
+                    )}
+                  </li>
+                ))}
               </ul>
             </div>
           )}
-        </div>
+        </>
       ) : (
-        <p className="font-body text-body-md text-light-on-surface-variant">
-          Open an active consultation to dictate a short clip or repeat the patient&apos;s last
-          approved prescription.
+        <p>
+          Open a consultation to dictate, or to repeat the patient’s last approved prescription.
         </p>
       )}
     </section>

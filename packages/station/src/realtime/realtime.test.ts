@@ -7,6 +7,7 @@ import {
   createMemoryRedis,
   createPostgresRealtime,
   createRateLimitStorage,
+  createServerRateLimitStorage,
   createRealtimeBroker,
   createRedisRateLimitStorage,
   createSseResponse,
@@ -119,7 +120,10 @@ function createFakePostgresStore(): PostgresRealtimeStore {
       return Promise.resolve(
         rows
           .filter((r) => r.clinicId === clinicId && Date.parse(r.occurredAt) >= sinceMs)
-          .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id))
+          .sort(
+            (a, b) =>
+              Date.parse(a.occurredAt) - Date.parse(b.occurredAt) || a.id.localeCompare(b.id),
+          )
           .slice(0, limit),
       );
     },
@@ -447,9 +451,12 @@ describe('Provider selection (D-022 & D-031)', () => {
 });
 
 describe('Auth rate-limit storage (T-031)', () => {
-  it('counts requests in memory Redis and resets after the window expires', async () => {
+  it.each([
+    ['memory Redis', (now: () => number) => createMemoryRateLimitStorage(now)],
+    ['our own server', (now: () => number) => createServerRateLimitStorage({ now })],
+  ])('counts requests in %s and resets after the window expires', async (_name, create) => {
     let now = 1_000_000;
-    const storage = createMemoryRateLimitStorage(() => now);
+    const storage = create(() => now);
     const rule = { window: 60, max: 3 };
     expect(await storage.consume('1.2.3.4|/sign-in/email-otp', rule)).toEqual({
       allowed: true,
@@ -475,6 +482,27 @@ describe('Auth rate-limit storage (T-031)', () => {
     });
   });
 
+  it('keeps each count apart on our own server, and never more than its limit of them', async () => {
+    let now = 0;
+    const storage = createServerRateLimitStorage({ now: () => now, maxKeys: 3 });
+    const rule = { window: 60, max: 1 };
+    const allowed = async (key: string) => (await storage.consume(key, rule)).allowed;
+    expect([await allowed('a'), await allowed('b'), await allowed('c')]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(await allowed('a')).toBe(false);
+    expect(await allowed('d')).toBe(true); // full: only the oldest, a, was forgotten
+    expect([await allowed('b'), await allowed('c'), await allowed('d')]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    now = 30_000;
+    expect(await storage.consume('d', rule)).toEqual({ allowed: false, retryAfter: 30 });
+  });
+
   it('uses Upstash REST INCR/EXPIRE/TTL when UPSTASH_REDIS_REST_* are configured', async () => {
     const mem = createMemoryRedis();
     const commands: string[][] = [];
@@ -494,15 +522,22 @@ describe('Auth rate-limit storage (T-031)', () => {
       },
       fakeFetch,
     );
-    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+    expect(
+      await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 }),
+    ).toEqual({
       allowed: true,
       retryAfter: null,
     });
-    expect(await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 })).toEqual({
+    expect(
+      await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 }),
+    ).toEqual({
       allowed: true,
       retryAfter: null,
     });
-    const third = await storage.consume('ip|/email-otp/send-verification-otp', { window: 60, max: 2 });
+    const third = await storage.consume('ip|/email-otp/send-verification-otp', {
+      window: 60,
+      max: 2,
+    });
     expect(third).toEqual({ allowed: false, retryAfter: 60 });
     expect(commands.map((c) => c[0])).toEqual(['INCR', 'EXPIRE', 'INCR', 'INCR', 'TTL']);
     expect(createRedisRateLimitStorage(mem)).toBeDefined();

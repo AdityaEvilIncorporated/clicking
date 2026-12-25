@@ -47,12 +47,8 @@ export async function ensurePdfDevanagariFont(): Promise<void> {
   if (!registerPromise) {
     registerPromise = (async () => {
       const [regularMod, boldMod] = await Promise.all([
-        import(
-          '@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff?inline'
-        ),
-        import(
-          '@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-600-normal.woff?inline'
-        ),
+        import('@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff?inline'),
+        import('@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-600-normal.woff?inline'),
       ]);
       Font.register({
         family: PDF_DEVANAGARI_FONT,

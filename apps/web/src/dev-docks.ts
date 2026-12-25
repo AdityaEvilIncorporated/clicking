@@ -6,5 +6,8 @@
 export function devEnabledDocks(): string[] {
   if (!import.meta.env.DEV || typeof window === 'undefined') return [];
   const raw = new URLSearchParams(window.location.search).get('docks') ?? '';
-  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }

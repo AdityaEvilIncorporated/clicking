@@ -1,7 +1,7 @@
 // Settings, letterhead calibration, signature upload (GCS / memory storage), staff invite, and
 // audit log routes (T-026, a11). Every route enforces verified clinic membership + role, and
 // delegates data isolation to Postgres RLS on both control and patient DBs.
-import { withClinic } from '@clinic-os/db/client';
+import { withClinic, type ClinicContext, type Tx } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -9,8 +9,10 @@ import {
   clinicMemberships,
   clinics,
   clinicSettings,
+  ownerRegistrations,
   users,
 } from '@clinic-os/db/schema';
+import { DOCTORS_FRONT_DESK, doctorsWorkFrontDesk } from '@clinic-os/dock-sdk/server';
 import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 import {
   AuthError,
@@ -23,14 +25,23 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
+import {
+  inviteMailer,
+  markEmailed,
+  sendInviteEmail,
+  startInviteEmail,
+  type InviteEmail,
+  type MailResult,
+} from './invite-email';
 
 export interface SettingsRouteVariables extends AuthRouteVariables {
   storage?: ObjectStorage | null;
 }
 
-type C = Context<{ Variables: SettingsRouteVariables }>;
+export type SettingsContext = Context<{ Variables: SettingsRouteVariables }>;
+type C = SettingsContext;
 
-const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+export const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const MAX_SIGNATURE_BYTES = 512 * 1024;
 const ALLOWED_SIGNATURE_MIME: Record<string, string> = {
   'image/png': 'png',
@@ -38,32 +49,56 @@ const ALLOWED_SIGNATURE_MIME: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+/** The invite form used to store this when the number was left empty. It is never a registration. */
+const PLACEHOLDER_REGISTRATION = 'PENDING-REG';
+
+const DoctorDetailsSchema = DoctorProfileSchema.refine(
+  (p) => p.registration_number.toUpperCase() !== PLACEHOLDER_REGISTRATION,
+  { message: 'Enter the real registration number', path: ['registration_number'] },
+);
+
+const PHONE_WORDS = 'Enter the phone as ten digits, with or without +91.';
+
+/**
+ * Ten digits are enough: +91 is put in front. A leading 0 or 91 is taken too, and spaces and dashes
+ * are dropped. A number typed with another country's code stays as it is.
+ */
+export const ClinicPhoneSchema = z
+  .string()
+  .transform((typed) => {
+    const bare = typed.replace(/[\s().-]/g, '');
+    const indian = /^(?:\+91|91|0)?([1-9][0-9]{9})$/.exec(bare);
+    return indian ? `+91${indian[1]}` : bare;
+  })
+  .pipe(z.string().regex(/^\+(91[1-9][0-9]{9}|(?!91)[1-9][0-9]{7,14})$/, PHONE_WORDS));
+
 const UpdateSettingsSchema = z.strictObject({
   clinic: z
     .strictObject({
       name: z.string().trim().min(1).max(120),
       city: z.string().trim().min(1).max(80).nullable(),
       state: z.string().trim().min(1).max(80).nullable(),
+      address: z.string().trim().min(1).max(240).nullable().optional(),
     })
     .optional(),
   practice_type: z.enum(['solo', 'polyclinic', 'specialty']).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+[1-9][0-9]{7,14}$/, 'Phone must be in +91… format')
-    .nullable()
-    .optional(),
+  phone: ClinicPhoneSchema.nullable().optional(),
   letterhead: LetterheadConfigSchema.optional(),
-  owner_doctor_profile: DoctorProfileSchema.nullable().optional(),
+  /** The signed-in owner's own details, never another owner's. */
+  owner_doctor_profile: DoctorDetailsSchema.optional(),
   doctor_full_name: z.string().trim().min(1).max(120).optional(),
 });
 
-const InviteStaffSchema = z
+const MyNameSchema = z.strictObject({ full_name: z.string().trim().min(1).max(120) });
+
+const FrontDeskSchema = z.strictObject({ doctors: z.boolean() });
+
+export const InviteStaffSchema = z
   .strictObject({
     email: z.email().transform((s) => s.trim().toLowerCase()),
     full_name: z.string().trim().min(1, 'Staff name is required').max(120),
     role: RoleSchema,
-    doctor_profile: DoctorProfileSchema.nullable().default(null),
+    doctor_profile: DoctorDetailsSchema.nullable().default(null),
   })
   .refine((v) => v.role !== 'doctor' || v.doctor_profile !== null, {
     message: 'Doctor role requires registration details',
@@ -74,9 +109,27 @@ const InviteStaffSchema = z
     path: ['doctor_profile'],
   });
 
+export const ChangeRoleSchema = z
+  .strictObject({
+    role: RoleSchema,
+    doctor_profile: DoctorDetailsSchema.nullable().default(null),
+  })
+  .refine((v) => (v.role === 'doctor') === (v.doctor_profile !== null), {
+    message: 'Registration details are required for a doctor, and only for a doctor',
+    path: ['doctor_profile'],
+  });
+
+/** The signature is not part of it: that is the doctor's own upload. */
+const EditDoctorSchema = z.strictObject({
+  registration_number: DoctorProfileSchema.shape.registration_number,
+  council: DoctorProfileSchema.shape.council,
+  qualifications: DoctorProfileSchema.shape.qualifications,
+  specialty: DoctorProfileSchema.shape.specialty,
+});
+
 class DbNotConfiguredError extends Error {}
 
-function fail(
+export function fail(
   c: C,
   status: 400 | 401 | 403 | 404 | 409 | 413 | 503,
   code: string,
@@ -85,13 +138,35 @@ function fail(
   return c.json({ ok: false, code, error }, status);
 }
 
-function handleError(c: C, err: unknown): Response {
+/** Refusals raised by the staff functions and the last-owner trigger (control 0013). */
+const STAFF_REFUSALS: Record<string, readonly [403 | 409, string, string]> = {
+  last_owner: [
+    409,
+    'LAST_OWNER',
+    'A clinic needs at least one owner. Make someone else an owner first.',
+  ],
+  self_removal: [409, 'SELF_REMOVAL', 'You cannot remove yourself. Ask another owner to do it.'],
+  not_owner: [403, 'FORBIDDEN', 'Only a clinic owner can manage staff'],
+};
+
+export function staffRefusal(err: unknown) {
+  // Drizzle wraps the Postgres error as `cause` (L-044).
+  const hint = (err as { cause?: { hint?: unknown } } | null)?.cause?.hint;
+  return typeof hint === 'string' && Object.hasOwn(STAFF_REFUSALS, hint)
+    ? STAFF_REFUSALS[hint]
+    : undefined;
+}
+
+export function handleError(c: C, err: unknown): Response {
+  const refusal = staffRefusal(err);
+  if (refusal) return fail(c, ...refusal);
   if (err instanceof DbNotConfiguredError) {
     return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
   }
   if (err instanceof AuthError) return fail(c, err.status, err.code, err.message);
   if (err instanceof z.ZodError) {
     const path = err.issues[0]?.path.join('.') ?? '';
+    if (path === 'phone') return fail(c, 400, 'VALIDATION_ERROR', PHONE_WORDS);
     return fail(c, 400, 'VALIDATION_ERROR', path ? `Check the field: ${path}` : 'Invalid input');
   }
   if (err instanceof ClinicDbError) {
@@ -100,10 +175,74 @@ function handleError(c: C, err: unknown): Response {
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
 }
 
-function needDbs(c: C) {
+export function needDbs(c: C) {
   const dbs = c.get('dbs');
   if (!dbs) throw new DbNotConfiguredError('Database is not configured');
   return dbs;
+}
+
+interface StaffAudit {
+  action: string;
+  entity_type: 'membership' | 'invite' | 'clinic';
+  entity_id: string;
+  /** Codes and sizes only, never a name or an email. */
+  metadata: Record<string, string | number>;
+}
+
+/**
+ * Runs a staff change in the control plane together with its audit row in the patient DB. The
+ * audit row is written before the change commits, so a change is never left without one.
+ * `change` returns null when there is nothing to record (not found, or already so).
+ */
+async function runStaffChange(
+  dbs: ReturnType<typeof needDbs>,
+  ctx: ClinicContext,
+  change: (tx: Tx) => Promise<StaffAudit | null>,
+): Promise<void> {
+  // Resolved first: the request has one control-plane connection, and the transaction holds it.
+  const patientDb = await dbs.clinicDb.ensureFresh(ctx);
+  const changed = await withClinic(dbs.control.db, ctx, async (tx) => {
+    const audit = await change(tx);
+    if (!audit) return false;
+    await withClinic(patientDb, ctx, (ptx) =>
+      ptx
+        .insert(auditLogs)
+        .values({ clinic_id: ctx.clinicId, actor_user_id: ctx.userId, ...audit }),
+    );
+    return true;
+  });
+  if (!changed) return;
+  try {
+    // Push the new member list into the patient DB's signed mirror now.
+    await dbs.clinicDb.ensureFresh(ctx);
+  } catch {
+    // The change is committed, and every request checks the control plane and refreshes a stale
+    // mirror before it reads patient data, so the old mirror can't let anyone in.
+  }
+}
+
+/** Sends a started email, and records a failure or, for an invitation, that it went out. */
+function deliver(
+  dbs: ReturnType<typeof needDbs>,
+  ctx: ClinicContext,
+  email: InviteEmail,
+  to: { invite_id: string | null; member_user_id: string | null },
+): Promise<MailResult> {
+  return sendInviteEmail(email, {
+    sent: async () => {
+      if (to.invite_id) {
+        const id = to.invite_id;
+        await withClinic(dbs.control.db, ctx, (tx) => markEmailed(tx, id));
+      }
+    },
+    failed: () =>
+      runStaffChange(dbs, ctx, async () => ({
+        action: 'clinic.staff_invite_email_failed',
+        entity_type: to.invite_id ? 'invite' : 'membership',
+        entity_id: to.invite_id ?? to.member_user_id ?? ctx.clinicId,
+        metadata: {},
+      })),
+  });
 }
 
 const DEFAULT_LETTERHEAD: LetterheadConfig = {
@@ -113,6 +252,20 @@ const DEFAULT_LETTERHEAD: LetterheadConfig = {
   bottom_margin_mm: 24,
   left_margin_mm: 16,
 };
+
+/** The details of one owner, or null when they have not entered any. */
+async function ownRegistration(tx: Tx, ctx: ClinicContext): Promise<DoctorProfile | null> {
+  const [row] = await tx
+    .select({ profile: ownerRegistrations.doctor_profile })
+    .from(ownerRegistrations)
+    .where(
+      and(
+        eq(ownerRegistrations.clinic_id, ctx.clinicId),
+        eq(ownerRegistrations.user_id, ctx.userId),
+      ),
+    );
+  return row ? DoctorProfileSchema.parse(row.profile) : null;
+}
 
 function sanitizeAuditMetadata(raw: unknown): Record<string, string | number | boolean | null> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -145,6 +298,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             slug: clinics.slug,
             city: clinics.city,
             state: clinics.state,
+            address: clinics.address,
             data_region: clinics.data_region,
           })
           .from(clinics)
@@ -174,6 +328,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             role: clinicInvites.role,
             status: clinicInvites.status,
             created_at: clinicInvites.created_at,
+            emailed_at: clinicInvites.emailed_at,
           })
           .from(clinicInvites)
           .where(
@@ -184,13 +339,28 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         return { clinic: clinic ?? null, members, invites };
       });
 
-      const settingsRow = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(clinicSettings)
-          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-        return row ?? null;
-      });
+      const { settingsRow, registration, doctorsFrontDesk } = await dbs.clinicDb.withClinic(
+        ctx,
+        async (tx) => {
+          const [row] = await tx
+            .select()
+            .from(clinicSettings)
+            .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+          return {
+            settingsRow: row ?? null,
+            registration: ctx.role === 'owner' ? await ownRegistration(tx, ctx) : null,
+            doctorsFrontDesk: await doctorsWorkFrontDesk(tx, ctx.clinicId),
+          };
+        },
+      );
+      // Only the reader's own details, so nobody sees another person's as theirs (T-114).
+      const own = controlData.members.find((m) => m.user_id === ctx.userId);
+      const ownDetails =
+        ctx.role === 'owner'
+          ? registration
+          : own?.doctor_profile
+            ? DoctorProfileSchema.parse(own.doctor_profile)
+            : null;
 
       return c.json({
         ok: true,
@@ -201,20 +371,19 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: settingsRow.practice_type,
               phone: settingsRow.phone,
               letterhead: LetterheadConfigSchema.parse(settingsRow.letterhead),
-              owner_doctor_profile: settingsRow.owner_doctor_profile
-                ? DoctorProfileSchema.parse(settingsRow.owner_doctor_profile)
-                : null,
+              owner_doctor_profile: ownDetails,
               updated_at: settingsRow.updated_at,
             }
           : {
               practice_type: 'solo' as const,
               phone: null,
               letterhead: DEFAULT_LETTERHEAD,
-              owner_doctor_profile: null,
+              owner_doctor_profile: ownDetails,
               updated_at: null,
             },
         members: controlData.members,
         invites: controlData.invites,
+        doctors_front_desk: doctorsFrontDesk,
       });
     } catch (err) {
       return handleError(c, err);
@@ -237,6 +406,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
                 name: input.clinic.name,
                 city: input.clinic.city,
                 state: input.clinic.state,
+                ...(input.clinic.address !== undefined ? { address: input.clinic.address } : {}),
               })
               .where(eq(clinics.id, ctx.clinicId));
           }
@@ -257,17 +427,33 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
         const nextPracticeType = input.practice_type ?? existing?.practice_type ?? 'solo';
         const nextPhone = input.phone !== undefined ? input.phone : (existing?.phone ?? null);
+        const current = existing?.letterhead
+          ? LetterheadConfigSchema.parse(existing.letterhead)
+          : DEFAULT_LETTERHEAD;
+        // The form does not send the logo: only the logo routes set or clear it.
+        const sent = { ...input.letterhead };
+        delete sent.logo_url;
         const nextLetterhead = input.letterhead
-          ? LetterheadConfigSchema.parse(input.letterhead)
-          : existing?.letterhead
-            ? LetterheadConfigSchema.parse(existing.letterhead)
-            : DEFAULT_LETTERHEAD;
-        const nextOwnerDoctorProfile: DoctorProfile | null =
-          input.owner_doctor_profile !== undefined
-            ? input.owner_doctor_profile
-            : existing?.owner_doctor_profile
-              ? DoctorProfileSchema.parse(existing.owner_doctor_profile)
-              : null;
+          ? LetterheadConfigSchema.parse({
+              ...sent,
+              opening_hours: input.letterhead.opening_hours ?? current.opening_hours,
+              logo_url: current.logo_url,
+            })
+          : current;
+
+        if (input.owner_doctor_profile) {
+          await tx
+            .insert(ownerRegistrations)
+            .values({
+              clinic_id: ctx.clinicId,
+              user_id: ctx.userId,
+              doctor_profile: input.owner_doctor_profile,
+            })
+            .onConflictDoUpdate({
+              target: [ownerRegistrations.clinic_id, ownerRegistrations.user_id],
+              set: { doctor_profile: input.owner_doctor_profile, updated_at: sql`now()` },
+            });
+        }
 
         const [row] = await tx
           .insert(clinicSettings)
@@ -276,7 +462,6 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             practice_type: nextPracticeType,
             phone: nextPhone,
             letterhead: nextLetterhead,
-            owner_doctor_profile: nextOwnerDoctorProfile,
           })
           .onConflictDoUpdate({
             target: clinicSettings.clinic_id,
@@ -284,7 +469,6 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: nextPracticeType,
               phone: nextPhone,
               letterhead: nextLetterhead,
-              owner_doctor_profile: nextOwnerDoctorProfile,
               updated_at: sql`now()`,
             },
           })
@@ -294,7 +478,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           input.clinic ? 'clinic' : null,
           input.practice_type !== undefined || input.phone !== undefined ? 'contact' : null,
           input.letterhead ? 'letterhead' : null,
-          input.owner_doctor_profile !== undefined || input.doctor_full_name ? 'doctor_profile' : null,
+          input.owner_doctor_profile !== undefined || input.doctor_full_name
+            ? 'doctor_profile'
+            : null,
         ].filter((x): x is string => x !== null);
 
         await tx.insert(auditLogs).values({
@@ -306,7 +492,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           metadata: { sections: sections.join(',') || 'none' },
         });
 
-        return row;
+        return row ? { ...row, registration: await ownRegistration(tx, ctx) } : null;
       });
 
       return c.json({
@@ -316,13 +502,67 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               practice_type: saved.practice_type,
               phone: saved.phone,
               letterhead: LetterheadConfigSchema.parse(saved.letterhead),
-              owner_doctor_profile: saved.owner_doctor_profile
-                ? DoctorProfileSchema.parse(saved.owner_doctor_profile)
-                : null,
+              owner_doctor_profile: saved.registration,
               updated_at: saved.updated_at,
             }
           : null,
       });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Everyone's own name, as colleagues see it. A new account is "New user" until its owner is named.
+  r.put('/api/settings/my-name', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const input = MyNameSchema.parse(await c.req.json().catch(() => ({})));
+      await runStaffChange(needDbs(c), ctx, async (tx) => {
+        await tx
+          .update(users)
+          .set({ full_name: input.full_name, updated_at: sql`now()` })
+          .where(eq(users.id, ctx.userId));
+        return {
+          action: 'clinic.own_name_changed',
+          entity_type: 'membership',
+          entity_id: ctx.userId,
+          metadata: { role: ctx.role },
+        };
+      });
+      return c.json({ ok: true, full_name: input.full_name });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Settings > Team: "Doctors can also work at the front desk" (T-129).
+  r.put('/api/settings/front-desk', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const { doctors } = FrontDeskSchema.parse(await c.req.json().catch(() => ({})));
+      await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
+        // The same lock as the feature settings, so the audit row's old value is what it replaced.
+        await tx.execute(sql`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`dock-settings:${ctx.clinicId}`}, 0))`);
+        const old = await doctorsWorkFrontDesk(tx, ctx.clinicId);
+        if (old === doctors) return;
+        const { dock_id, key } = DOCTORS_FRONT_DESK;
+        await tx.execute(sql`
+          INSERT INTO dock_settings (clinic_id, dock_id, key, value, updated_by)
+          VALUES (${ctx.clinicId}::uuid, ${dock_id}, ${key},
+                  ${JSON.stringify(doctors)}::text::jsonb, ${ctx.userId}::uuid)
+          ON CONFLICT (clinic_id, dock_id, key) DO UPDATE
+            SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`);
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.feature_setting_changed',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { feature: 'clinic', setting: key, old: String(old), new: String(doctors) },
+        });
+      });
+      return c.json({ ok: true, doctors_front_desk: doctors });
     } catch (err) {
       return handleError(c, err);
     }
@@ -372,39 +612,64 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         c.req.url,
       ).toString();
 
+      // False: the picture is stored, but no prescription will carry it. The screen must say so.
+      let linked = false;
       const dbs = c.get('dbs');
       if (dbs) {
-        await dbs.clinicDb.withClinic(ctx, async (tx) => {
-          if (ctx.role === 'owner') {
-            const [existing] = await tx
-              .select({ profile: clinicSettings.owner_doctor_profile })
-              .from(clinicSettings)
-              .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-            if (existing?.profile) {
-              const parsed = DoctorProfileSchema.safeParse(existing.profile);
-              if (parsed.success) {
-                await tx
-                  .update(clinicSettings)
-                  .set({
-                    owner_doctor_profile: { ...parsed.data, signature_url: signatureUrl },
-                    updated_at: sql`now()`,
-                  })
-                  .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-              }
+        const audit: StaffAudit = {
+          action: 'clinic.signature_uploaded',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { storage_kind: storage.kind, bytes: meta.size },
+        };
+        if (ctx.role === 'owner') {
+          linked = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+            // An owner without saved details gets the signature with their first Save.
+            const mine = await ownRegistration(tx, ctx);
+            if (mine) {
+              await tx
+                .update(ownerRegistrations)
+                .set({
+                  doctor_profile: { ...mine, signature_url: signatureUrl },
+                  updated_at: sql`now()`,
+                })
+                .where(
+                  and(
+                    eq(ownerRegistrations.clinic_id, ctx.clinicId),
+                    eq(ownerRegistrations.user_id, ctx.userId),
+                  ),
+                );
             }
-          }
-          await tx.insert(auditLogs).values({
-            clinic_id: ctx.clinicId,
-            actor_user_id: ctx.userId,
-            action: 'clinic.signature_uploaded',
-            entity_type: 'clinic',
-            entity_id: ctx.clinicId,
-            metadata: { storage_kind: storage.kind, bytes: meta.size },
+            await tx
+              .insert(auditLogs)
+              .values({ clinic_id: ctx.clinicId, actor_user_id: ctx.userId, ...audit });
+            return mine !== null;
           });
-        });
+        } else {
+          // A doctor's details are on their membership, which only this function lets them change,
+          // and only their own (control 0034).
+          await runStaffChange(dbs, ctx, async (tx) => {
+            const [row] = await tx.execute<{ linked: boolean }>(
+              sql`SELECT app.set_own_signature(${ctx.clinicId}::uuid, ${signatureUrl}) AS linked`,
+            );
+            linked = row?.linked === true;
+            return linked ? audit : null;
+          });
+          if (!linked) {
+            return fail(
+              c,
+              409,
+              'SIGNATURE_NOT_LINKED',
+              'Your signature was not saved. Ask the clinic owner to check your doctor details under Team.',
+            );
+          }
+        }
       }
 
-      return c.json({ ok: true, key: meta.key, size: meta.size, signature_url: signatureUrl }, 201);
+      return c.json(
+        { ok: true, key: meta.key, size: meta.size, signature_url: signatureUrl, linked },
+        201,
+      );
     } catch (err) {
       return handleError(c, err);
     }
@@ -438,14 +703,107 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
     }
   });
 
+  /** Saves or clears the logo's address in the letterhead. */
+  async function setLogo(c: C, ctx: ClinicContext, logoUrl: string | null) {
+    await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(clinicSettings)
+        .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+      const letterhead = LetterheadConfigSchema.parse({
+        ...(existing?.letterhead ?? DEFAULT_LETTERHEAD),
+        logo_url: logoUrl,
+      });
+      await tx
+        .insert(clinicSettings)
+        .values({ clinic_id: ctx.clinicId, letterhead })
+        .onConflictDoUpdate({
+          target: clinicSettings.clinic_id,
+          set: { letterhead, updated_at: sql`now()` },
+        });
+      await tx.insert(auditLogs).values({
+        clinic_id: ctx.clinicId,
+        actor_user_id: ctx.userId,
+        action: 'clinic.settings_updated',
+        entity_type: 'clinic',
+        entity_id: ctx.clinicId,
+        metadata: { sections: 'logo' },
+      });
+    });
+  }
+
+  r.post('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+      const mime = (c.req.header('content-type') ?? '').split(';')[0]?.trim() ?? '';
+      const ext = ALLOWED_SIGNATURE_MIME[mime];
+      if (!ext) return fail(c, 400, 'VALIDATION_ERROR', 'Logo must be PNG, JPEG, or WebP');
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      if (bytes.byteLength === 0) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Logo file cannot be empty');
+      }
+      if (bytes.byteLength > MAX_SIGNATURE_BYTES) {
+        return fail(c, 413, 'FILE_TOO_LARGE', 'Logo image must be 512 KB or smaller');
+      }
+      const key = `clinics/${ctx.clinicId}/logos/${crypto.randomUUID()}.${ext}`;
+      const meta = await storage.put(key, bytes, { contentType: mime });
+      const logoUrl = `/api/settings/logo?key=${encodeURIComponent(meta.key)}`;
+      await setLogo(c, ctx, logoUrl);
+      return c.json({ ok: true, logo_url: logoUrl }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.delete('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      await setLogo(c, ctx, null);
+      return c.json({ ok: true });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/settings/logo', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const storage = c.get('storage');
+      if (!storage) {
+        return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
+      }
+      const key = c.req.query('key') ?? '';
+      if (!key.startsWith(`clinics/${ctx.clinicId}/logos/`)) {
+        return fail(c, 403, 'FORBIDDEN', 'You do not have access to this logo');
+      }
+      const obj = await storage.get(key);
+      if (!obj) return fail(c, 404, 'NOT_FOUND', 'Logo not found');
+      return new Response(new Uint8Array(obj.body), {
+        status: 200,
+        headers: {
+          'content-type': obj.contentType,
+          'cache-control': 'private, max-age=300',
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
   r.post('/api/settings/staff/invite', async (c) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
       const dbs = needDbs(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = InviteStaffSchema.parse(raw);
+      const mailer = await inviteMailer(c, 'clinic');
 
-      const outcome = await withClinic(dbs.control.db, ctx, async (tx) => {
+      const { row: outcome, email } = await withClinic(dbs.control.db, ctx, async (tx) => {
         const profileJson =
           input.doctor_profile === null ? null : JSON.stringify(input.doctor_profile);
         const rows = await tx.execute<{
@@ -463,7 +821,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             )`);
         const row = rows[0];
         if (!row) throw new Error('invite_clinic_member returned no row');
-        return row;
+        return { row, email: await startInviteEmail(tx, mailer, ctx.clinicId, row) };
       });
 
       await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -473,9 +831,10 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           action: 'clinic.staff_invited',
           entity_type: outcome.outcome === 'member' ? 'membership' : 'invite',
           entity_id: outcome.member_user_id ?? outcome.invite_id,
-          metadata: { role: input.role, outcome: outcome.outcome },
+          metadata: { role: input.role, outcome: outcome.outcome, mail: email.state },
         });
       });
+      const mail = await deliver(dbs, ctx, email, outcome);
 
       return c.json(
         {
@@ -483,9 +842,39 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           outcome: outcome.outcome,
           member_user_id: outcome.member_user_id,
           invite_id: outcome.invite_id,
+          mail,
         },
         201,
       );
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.post('/api/settings/staff/invites/:id/send', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const inviteId = z.uuid().safeParse(c.req.param('id'));
+      if (!inviteId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid invite id');
+      const dbs = needDbs(c);
+      const mailer = await inviteMailer(c, 'clinic');
+      const invite = { invite_id: inviteId.data, member_user_id: null };
+
+      let email: InviteEmail | undefined;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        email = await startInviteEmail(tx, mailer, ctx.clinicId, invite);
+        if (email.state !== 'sending') return null;
+        return {
+          action: 'clinic.staff_invite_emailed',
+          entity_type: 'invite',
+          entity_id: inviteId.data,
+          metadata: { role: email.role },
+        };
+      });
+      if (!email || email.state === 'not_found') {
+        return fail(c, 404, 'NOT_FOUND', 'This invitation is not waiting any more');
+      }
+      return c.json({ ok: true, mail: await deliver(dbs, ctx, email, invite) });
     } catch (err) {
       return handleError(c, err);
     }
@@ -498,8 +887,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       if (!inviteId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid invite id');
       const dbs = needDbs(c);
 
-      const revoked = await withClinic(dbs.control.db, ctx, async (tx) => {
-        const rows = await tx
+      let revoked = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx
           .update(clinicInvites)
           .set({ status: 'revoked' })
           .where(
@@ -509,12 +899,129 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
               eq(clinicInvites.status, 'pending'),
             ),
           )
-          .returning({ id: clinicInvites.id });
-        return rows[0] ?? null;
+          .returning({ id: clinicInvites.id, role: clinicInvites.role });
+        if (!row) return null;
+        revoked = true;
+        return {
+          action: 'clinic.staff_invite_revoked',
+          entity_type: 'invite',
+          entity_id: row.id,
+          metadata: { role: row.role },
+        };
       });
 
       if (!revoked) return fail(c, 404, 'NOT_FOUND', 'Pending invite not found');
-      return c.json({ ok: true, id: revoked.id });
+      return c.json({ ok: true, id: inviteId.data });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.patch('/api/settings/staff/members/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = ChangeRoleSchema.parse(raw);
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const profileJson = input.doctor_profile ? JSON.stringify(input.doctor_profile) : null;
+        const [row] = await tx.execute<{ member_user_id: string; previous_role: Role }>(sql`
+          SELECT member_user_id, previous_role
+            FROM app.change_clinic_member_role(
+              ${ctx.clinicId}::uuid, ${memberId.data}::uuid, ${input.role}, ${profileJson}::text::jsonb
+            )`);
+        if (!row) return null;
+        found = true;
+        if (row.previous_role === input.role) return null;
+        return {
+          action: 'clinic.staff_role_changed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { from_role: row.previous_role, to_role: input.role },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true, id: memberId.data, role: input.role });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Corrects a doctor's registration details. Their role, name and signature stay as they are.
+  r.put('/api/settings/staff/members/:id/doctor', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = DoctorDetailsSchema.parse({
+        ...EditDoctorSchema.parse(raw),
+        signature_url: null,
+      });
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx.execute<{
+          member_user_id: string;
+          previous_profile: Record<string, unknown>;
+        }>(sql`
+          SELECT member_user_id, previous_profile
+            FROM app.set_doctor_details(
+              ${ctx.clinicId}::uuid, ${memberId.data}::uuid, ${JSON.stringify(input)}::text::jsonb
+            )`);
+        if (!row) return null;
+        found = true;
+        const changed = Object.keys(EditDoctorSchema.shape).filter(
+          (key) =>
+            JSON.stringify(row.previous_profile[key] ?? null) !==
+            JSON.stringify(input[key as keyof typeof input]),
+        );
+        if (changed.length === 0) return null;
+        return {
+          action: 'clinic.doctor_details_changed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { changed: changed.join(',') },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Doctor not found');
+      return c.json({ ok: true, id: memberId.data });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.delete('/api/settings/staff/members/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const memberId = z.uuid().safeParse(c.req.param('id'));
+      if (!memberId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid member id');
+      const dbs = needDbs(c);
+
+      let found = false;
+      await runStaffChange(dbs, ctx, async (tx) => {
+        const [row] = await tx.execute<{ member_user_id: string; previous_role: Role }>(sql`
+          SELECT member_user_id, previous_role
+            FROM app.remove_clinic_member(${ctx.clinicId}::uuid, ${memberId.data}::uuid)`);
+        if (!row) return null;
+        found = true;
+        return {
+          action: 'clinic.staff_removed',
+          entity_type: 'membership',
+          entity_id: row.member_user_id,
+          metadata: { role: row.previous_role },
+        };
+      });
+
+      if (!found) return fail(c, 404, 'NOT_FOUND', 'Staff member not found');
+      return c.json({ ok: true, id: memberId.data });
     } catch (err) {
       return handleError(c, err);
     }
@@ -527,7 +1034,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const actionFilter = (c.req.query('action') ?? '').trim();
       const entityTypeFilter = (c.req.query('entity_type') ?? '').trim();
       const limitRaw = Number(c.req.query('limit') ?? '50');
-      const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(100, Math.floor(limitRaw))) : 50;
+      const limit = Number.isFinite(limitRaw)
+        ? Math.max(1, Math.min(100, Math.floor(limitRaw)))
+        : 50;
 
       const rows = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const conditions = [eq(auditLogs.clinic_id, ctx.clinicId)];

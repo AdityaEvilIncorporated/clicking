@@ -4,22 +4,33 @@ export { AiError, type AiErrorCode } from './errors';
 export {
   AI_MODES,
   AiModeSchema,
+  GOOGLE_CLINIC_MODE,
   parseAiEnv,
   type AiEnv,
   type AiMode,
   type AiStartupConfig,
+  type GoogleClinicMode,
 } from './mode';
 export { createScribeProvider, type CreateScribeProviderOptions } from './factory';
+export {
+  createGoogleClinicProvider,
+  readGoogleClinicConfig,
+  type GoogleClinicConfig,
+  type GoogleClinicOptions,
+} from './google-clinic';
+export { DEFAULT_INR_PER_USD, geminiListPrice, geminiPrice, type GeminiPrice } from './pricing';
 export {
   PROVIDER_IDS,
   type ExtractOptions,
   type Extractor,
   type FetchLike,
+  type ModelUsage,
   type ProviderId,
   type ScribeProvider,
   type Transcriber,
   type Transcript,
 } from './types';
+export { DEFAULT_GEMINI_MODEL_ID } from './models';
 export { SCRIBE_SYSTEM_PROMPT, TRANSCRIBE_PROMPT, buildExtractUserPrompt } from './prompt';
 export { parseDraftText } from './draft';
 export { SUPPORTED_AUDIO_MIME_TYPES, MAX_INLINE_AUDIO_BYTES } from './audio';

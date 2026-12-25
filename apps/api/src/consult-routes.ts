@@ -3,14 +3,21 @@
 // clinic isolation. All clinical safety checks (allergy, max daily dose, duplicate salt, schedule,
 // paediatric weight) are 100% deterministic via @clinic-os/safety + curated DB tables (AGENTS A1.3).
 // Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
-import { withClinic, type Tx } from '@clinic-os/db/client';
-import { loadSafetyRules, matchDrug, recordFormularyUse, toSafetyMed } from '@clinic-os/db/drugs';
+import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
+import {
+  loadSafetyRules,
+  matchDrug,
+  recordFormularyUse,
+  toSafetyMed,
+  type DrugMatch,
+} from '@clinic-os/db/drugs';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
   clinicMemberships,
   clinics,
   clinicSettings,
+  ownerRegistrations,
   consents,
   encounters,
   eventOutbox,
@@ -20,58 +27,68 @@ import {
   type LetterheadSettings,
 } from '@clinic-os/db/schema';
 import {
-  adminsPerDay,
+  needsOverrideReason,
   runSafetyChecks,
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
+  CONTENT_UNKNOWN,
+  uncheckedWhenTyped,
+  withDosing,
 } from '@clinic-os/safety';
 import {
   AllergySchema,
   ApprovableRxSchema,
   DoctorProfileSchema,
+  mergeVitals,
   missingForApproval,
+  readVitals,
   RxApprovedPayloadSchema,
+  RxApproverSchema,
   RxDraftSchema,
+  VitalsSchema,
   type Allergy,
   type ApprovableRx,
   type DoctorProfile,
   type EditDiff,
   type MissingRxField,
+  type RxApprover,
   type RxDraft,
+  type RxSafetyOverride,
   type Sex,
+  consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
-import { getScribeMode } from '@clinic-os/scribe/db';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { AiEnv } from '@clinic-os/station/ai';
 import type { AuthRouteVariables } from './auth-routes';
+import { openCopiedDoses, placesIn } from './copied-doses';
+import { readClinicScribe } from './scribe/google';
 
 type C = Context<{ Variables: AuthRouteVariables }>;
 
 export interface ConsultRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. rx.approved) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
+  /** APP_ENV (without it the scribe never opens for a test, T-125) and the paid Google settings. */
+  getAiEnv?: (c: C) => AiEnv;
 }
 
 const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+/** The consultation itself. Reception has its own screens (T-129). */
+const CONSULT_ROLES = ['owner', 'doctor', 'nurse'] as const;
 const PRESCRIBE_ROLES = ['owner', 'doctor'] as const;
 const UuidSchema = z.uuid();
-
-const VitalsPatchSchema = z.strictObject({
-  bp: z.string().trim().max(24).optional(),
-  temp_f: z.number().min(85).max(115).nullable().optional(),
-  weight_kg: z.number().positive().max(400).nullable().optional(),
-  pulse: z.number().int().min(20).max(260).nullable().optional(),
-  spo2: z.number().int().min(40).max(100).nullable().optional(),
-});
 
 const SaveDraftBodySchema = z.strictObject({
   rx: RxDraftSchema,
   ai_draft: ScribeDraftSchema.nullable().optional(),
+  /** Places of the copied doses not confirmed yet. Left out: the saved ones stay open (T-144). */
+  doses_to_confirm: z.array(z.number().int().min(0)).max(200).optional(),
 });
 
 const SafetyCheckBodySchema = z.strictObject({
@@ -81,7 +98,7 @@ const SafetyCheckBodySchema = z.strictObject({
 const ApproveBodySchema = z.strictObject({
   rx: RxDraftSchema,
   ai_draft: ScribeDraftSchema.nullable().optional(),
-  /** Map of deterministic alert key -> doctor override reason (required for every block alert). */
+  /** Map of deterministic alert key -> doctor override reason (required where needsOverrideReason). */
   overrides: z.record(z.string().min(1).max(512), z.string().trim().min(3).max(240)).default({}),
   /** Indexes of RED ungrounded rows the doctor explicitly confirmed keeping. */
   confirmed_ungrounded_indexes: z.array(z.number().int().min(0)).max(50).default([]),
@@ -120,7 +137,7 @@ function handleError(c: C, err: unknown): Response {
       c,
       400,
       'INCOMPLETE_RX',
-      'Every medicine must have generic salt, dose, frequency, and duration before approval',
+      'Every medicine must have a dose, frequency, and duration before approval',
     );
   }
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
@@ -147,44 +164,15 @@ function parseAllergies(raw: unknown): Allergy[] {
   return out;
 }
 
+/** The dose readers live with the other safety rules (T-128). */
+export { parseUnitsPerAdmin, resolveDosing as resolveDosingForSafety } from '@clinic-os/safety';
+
 /** Stable deterministic key for a SafetyAlert so frontend & API agree on override mapping. */
 export function safetyAlertKey(alert: SafetyAlert): string {
   const idx = [...alert.indexes].sort((a, b) => a - b).join(',');
   const detail = (alert.allergen ?? alert.salt ?? '').toLowerCase().trim();
   const doseTag = alert.total_mg !== undefined ? `@${alert.total_mg}` : '';
   return detail ? `${alert.code}:${idx}:${detail}${doseTag}` : `${alert.code}:${idx}${doseTag}`;
-}
-
-/**
- * Extracts numeric units per administration from a dose string (e.g. "1 tablet" -> 1, "0.5 tab" -> 0.5).
- * Returns null for mass/concentration strength strings (e.g. "500 mg", "1 g") so strength numbers are
- * never multiplied as tablet counts in MAX_DAILY_DOSE checks (AGENTS A1.3).
- */
-export function parseUnitsPerAdmin(dose: string | null): number | null {
-  if (!dose) return null;
-  const s = dose.trim().toLowerCase();
-  if (/\b(mg|mcg|ug|g|gm|iu|%)\b/i.test(s)) return null;
-  if (s === 'half' || s.startsWith('half ')) return 0.5;
-  const m = /^(\d+(?:\.\d+)?)/.exec(s);
-  if (!m?.[1]) return null;
-  const n = Number(m[1]);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-/**
- * Resolves `(units_per_admin, admins_per_day)` for deterministic MAX_DAILY_DOSE checks.
- * For `n-n-n` patterns (e.g. `2-0-2`, `0.5-0-0.5`), `adminsPerDay` already sums the daily units,
- * so `units_per_admin` MUST be `1` (matching `packages/safety/src/frequency.ts` and `packages/scribe`).
- */
-export function resolveDosingForSafety(
-  dose: string | null,
-  frequency: RxDraft['medications'][number]['frequency'],
-): { units_per_admin: number | null; admins_per_day: number | null } {
-  const isPatternFreq = Boolean(frequency && /-/.test(frequency));
-  return {
-    units_per_admin: isPatternFreq ? 1 : parseUnitsPerAdmin(dose),
-    admins_per_day: frequency ? adminsPerDay(frequency) : null,
-  };
 }
 
 /** Parses fallback salt strings like "Paracetamol 650 mg + Ibuprofen 400 mg" when not in master. */
@@ -204,6 +192,36 @@ function parseFallbackSalts(genericSalt: string): { salt: string; strength_mg: n
       return { salt: salt || part.toLowerCase(), strength_mg };
     });
 }
+
+const TABLET = /\b(tab|cap)/i;
+
+/**
+ * Many strengths of one name fit "Dolo" equally well. Within such a tie the clinic's own medicines
+ * come first, then tablets and capsules, then the smaller strength. The order is otherwise the matcher's.
+ */
+export function tabletsFirst(hits: readonly DrugMatch[]): DrugMatch[] {
+  const rank = ({ drug }: DrugMatch) => [
+    drug.clinic_id === null ? 1 : 0,
+    TABLET.test(drug.dosage_form ?? '') ? 0 : 1,
+    drug.ingredients.reduce((sum, i) => sum + (i.strength_mg ?? 0), 0),
+  ];
+  const out: DrugMatch[] = [];
+  for (let i = 0; i < hits.length;) {
+    let end = i + 1;
+    while (end < hits.length && sameFit(hits[i], hits[end])) end++;
+    out.push(
+      ...hits.slice(i, end).sort((a, b) => {
+        const [x, y] = [rank(a), rank(b)];
+        return x.reduce((d, v, k) => d || v - (y[k] ?? 0), 0);
+      }),
+    );
+    i = end;
+  }
+  return out;
+}
+
+const sameFit = (a: DrugMatch | undefined, b: DrugMatch | undefined): boolean =>
+  a?.score === b?.score && a?.band === b?.band;
 
 export interface SafetyEvalResult {
   alerts: SafetyAlert[];
@@ -228,24 +246,33 @@ export async function evaluateRxSafety(
 
   for (const med of rx.medications) {
     const query = (med.brand ?? med.generic_salt ?? '').trim();
-    const hits = query ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 }) : [];
+    const hits = query
+      ? await matchDrug(tx, { text: query, doctorId: doctorId ?? null, limit: 1 })
+      : [];
     const top = hits[0];
-    const dosing = resolveDosingForSafety(med.dose, med.frequency);
+    const notYet = { units_per_admin: null, admins_per_day: null };
+    const addMed = (m: SafetyMed) => meds.push(withDosing(m, med.dose, med.frequency, rules));
 
     if (top && top.score >= 0.65) {
       matchedDrugIds.push(top.drug.id);
-      meds.push(toSafetyMed(top.drug, dosing));
+      // Without a salt from the doctor, a name that is only alike does not say what is in the
+      // medicine (D-057). It is checked as the medicine it looks like, and said to be not checked.
+      const guessed = med.generic_salt === null && !top.stages.includes('exact');
+      addMed({
+        ...toSafetyMed(top.drug, notYet),
+        ...(guessed ? { unchecked: CONTENT_UNKNOWN } : {}),
+      });
     } else {
       matchedDrugIds.push(null);
       const salts = med.generic_salt ? parseFallbackSalts(med.generic_salt) : [];
-      meds.push({
+      addMed({
         brand: med.brand ?? med.generic_salt ?? 'Unknown medicine',
         salts,
         schedule: 'OTC',
         drug_classes: [],
         form: med.route ?? null,
-        units_per_admin: dosing.units_per_admin,
-        admins_per_day: dosing.admins_per_day,
+        ...notYet,
+        unchecked: uncheckedWhenTyped(salts, rules),
       });
     }
   }
@@ -270,7 +297,12 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, after: unknown): void {
+function collectJsonPointerDiff(
+  out: EditDiff,
+  path: string,
+  before: unknown,
+  after: unknown,
+): void {
   if (Object.is(before, after)) return;
   if (Array.isArray(before) && Array.isArray(after)) {
     const len = Math.max(before.length, after.length);
@@ -300,10 +332,7 @@ function collectJsonPointerDiff(out: EditDiff, path: string, before: unknown, af
  * (stored in `prescriptions.edit_diff`, matching `EditDiffSchema` and DB array CHECK).
  * Returns `null` when there was no AI draft.
  */
-export function computeRxEditDiff(
-  aiDraft: RxDraft | null,
-  signed: ApprovableRx,
-): EditDiff | null {
+export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx): EditDiff | null {
   if (!aiDraft) return null;
   const out: EditDiff = [];
   collectJsonPointerDiff(out, '', aiDraft, signed);
@@ -311,7 +340,14 @@ export function computeRxEditDiff(
 }
 
 /**
- * Checks whether any RED UNGROUNDED medication from `ai_draft` is still present in `rx` without
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
+ * Checks whether any RED UNGROUNDED or QUOTE_UNCHECKED medication from `ai_draft` is still in `rx` without
  * explicit doctor confirmation.
  */
 export function findUnconfirmedUngrounded(
@@ -319,13 +355,15 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: readonly number[],
 ): number[] {
-  if (!aiDraft) return [];
   const confirmed = new Set(confirmedIndexes);
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
-    if (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) {
+  aiDraft?.review.forEach((rev, idx) => {
+    if (
+      (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
+      rev.flags.includes('QUOTE_UNCHECKED')
+    ) {
       const m = aiDraft.rx.medications[idx];
       if (m?.source_quote) ungroundedQuotes.add(m.source_quote.trim().toLowerCase());
       if (m?.brand) ungroundedBrands.add(m.brand.trim().toLowerCase());
@@ -334,9 +372,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -345,6 +380,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))
@@ -353,6 +389,90 @@ export function findUnconfirmedUngrounded(
     }
   });
   return pending;
+}
+
+/** The invite form stored this when the number was left empty, until T-114. */
+const PLACEHOLDER_REGISTRATION = 'PENDING-REG';
+
+export type ApproverResult =
+  { ok: true; approver: RxApprover } | { ok: false; code: string; error: string };
+
+export interface ApproverMember {
+  name: string | null;
+  role: string | null;
+  profile: unknown;
+  /** The clinic's name, which heads every prescription. */
+  clinicName?: string | null;
+}
+
+/** Reads a (possibly removed) member's name, role and doctor details from the control plane. */
+export async function readApproverMember(
+  controlDb: Db,
+  ctx: { userId: string; clinicId: string },
+  approverId: string,
+): Promise<ApproverMember> {
+  const row = await withClinic(controlDb, ctx, async (tx) => {
+    const [r] = await tx
+      .select({
+        name: users.full_name,
+        role: clinicMemberships.role,
+        profile: clinicMemberships.doctor_profile,
+        clinicName: clinics.name,
+      })
+      .from(clinicMemberships)
+      .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+      .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
+      .where(
+        and(
+          eq(clinicMemberships.clinic_id, ctx.clinicId),
+          eq(clinicMemberships.user_id, approverId),
+        ),
+      )
+      .limit(1);
+    return r;
+  });
+  return row ?? { name: null, role: null, profile: null };
+}
+
+/** An owner's own registration details in this clinic (patient 0021), or null. */
+async function ownerProfileOf(tx: Tx, clinicId: string, ownerId: string): Promise<unknown> {
+  const [row] = await tx
+    .select({ profile: ownerRegistrations.doctor_profile })
+    .from(ownerRegistrations)
+    .where(and(eq(ownerRegistrations.clinic_id, clinicId), eq(ownerRegistrations.user_id, ownerId)))
+    .limit(1);
+  return row?.profile ?? null;
+}
+
+/**
+ * The details to print next to a prescription this person approves (or approved). Never falls back
+ * to another person's registration: anything missing is a refusal.
+ */
+export async function resolveApprover(
+  tx: Tx,
+  clinicId: string,
+  approverId: string,
+  member: ApproverMember,
+): Promise<ApproverResult> {
+  const isOwner = member.role === 'owner';
+  const profile = isOwner ? await ownerProfileOf(tx, clinicId, approverId) : member.profile;
+  const parsed = DoctorProfileSchema.safeParse(profile);
+  const approver = RxApproverSchema.safeParse({
+    name: member.name?.trim(),
+    qualifications: parsed.data?.qualifications,
+    council: parsed.data?.council,
+    registration_number: parsed.data?.registration_number,
+  });
+  if (!approver.success || approver.data.registration_number === PLACEHOLDER_REGISTRATION) {
+    return {
+      ok: false,
+      code: 'APPROVER_DETAILS_MISSING',
+      error: isOwner
+        ? 'The prescribing owner has not entered their own name, council and registration number. They can add them in Settings, under Doctor and signature.'
+        : 'The prescribing doctor has no name, council or registration number saved. A clinic owner can add them in Settings, under Team.',
+    };
+  }
+  return { ok: true, approver: approver.data };
 }
 
 const DEFAULT_LETTERHEAD: LetterheadSettings = {
@@ -382,6 +502,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue: not who is next for this doctor. */
+  with_another_doctor: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -400,7 +522,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 1. Doctor Queue Popover ───────────────────────────────────────────────────
   r.get('/api/consult/queue', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
 
       const items = await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -411,6 +533,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             status: encounters.status,
             queue_position: encounters.queue_position,
             created_at: encounters.created_at,
+            doctor_id: encounters.doctor_id,
             patient_id: patients.id,
             full_name: patients.full_name,
             age_years: patients.age_years,
@@ -439,6 +562,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           status: row.status,
           queue_position: row.queue_position,
           created_at: row.created_at,
+          with_another_doctor:
+            ctx.role === 'doctor' && row.doctor_id !== null && row.doctor_id !== ctx.userId,
           patient: {
             id: row.patient_id,
             full_name: row.full_name,
@@ -464,7 +589,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       if (!q) return c.json({ ok: true, matches: [] });
 
       const matches = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const hits = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 8 });
+        const found = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 40 });
+        const hits = tabletsFirst(found).slice(0, 8);
         return hits.map((m) => ({
           drug_id: m.drug.id,
           brand_name: m.drug.brand_name,
@@ -485,10 +611,10 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
     }
   });
 
-  // ── 3. Load Consultation Workspace (active or by :encounterId) ────────────────
+  // ── 3. Load Consultation Workspace (who was called in, or by :encounterId) ────
   const loadWorkspace = async (c: C, rawEncounterId: string | null) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
 
       const controlInfo = await withClinic(dbs.control.db, ctx, async (tx) => {
@@ -498,48 +624,44 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             name: clinics.name,
             city: clinics.city,
             state: clinics.state,
+            address: clinics.address,
           })
           .from(clinics)
           .where(eq(clinics.id, ctx.clinicId))
           .limit(1);
 
-        const [memberRow] = await tx
-          .select({
-            full_name: users.full_name,
-            role: clinicMemberships.role,
-            doctor_profile: clinicMemberships.doctor_profile,
-          })
-          .from(clinicMemberships)
-          .innerJoin(users, eq(clinicMemberships.user_id, users.id))
-          .where(
-            and(
-              eq(clinicMemberships.clinic_id, ctx.clinicId),
-              eq(clinicMemberships.user_id, ctx.userId),
-            ),
-          )
-          .limit(1);
-
-        const scribeMode = await getScribeMode(tx, ctx.clinicId).catch(() => ({
+        const scribeMode = await readClinicScribe(
+          tx,
+          ctx.clinicId,
+          options.getAiEnv?.(c) ?? {},
+        ).catch(() => ({
           mode: 'dictation_or_manual' as const,
+          testOnly: false,
+          google: null,
         }));
 
-        return { clinicRow, memberRow, scribeMode };
+        return { clinicRow, scribeMode };
       });
+      const viewer = await readApproverMember(dbs.control.db, ctx, ctx.userId);
 
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         let encounterId = rawEncounterId;
         if (!encounterId) {
+          const mine = or(isNull(encounters.doctor_id), eq(encounters.doctor_id, ctx.userId));
           const [first] = await tx
             .select({ id: encounters.id })
             .from(encounters)
             .where(
               and(
                 eq(encounters.clinic_id, ctx.clinicId),
-                inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+                // Nobody is opened who was not called in: writing into the wrong visit is easy.
+                eq(encounters.status, 'in_consult'),
+                // With several doctors, never the patient in another doctor's cabin.
+                ctx.role === 'doctor' ? mine : undefined,
               ),
             )
             .orderBy(
-              sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
+              sql`CASE WHEN ${mine} THEN 0 ELSE 1 END`,
               asc(encounters.queue_position),
               asc(encounters.token_number),
               desc(encounters.created_at),
@@ -576,16 +698,13 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(prescriptions)
           .where(
-            and(
-              eq(prescriptions.clinic_id, ctx.clinicId),
-              eq(prescriptions.encounter_id, enc.id),
-            ),
+            and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.encounter_id, enc.id)),
           )
           .orderBy(desc(prescriptions.version))
           .limit(1);
 
         const [latestConsent] = await tx
-          .select({ granted: consents.granted })
+          .select({ granted: consents.granted, notice_version: consents.notice_version })
           .from(consents)
           .where(
             and(
@@ -594,7 +713,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               eq(consents.purpose, 'ambient_recording'),
             ),
           )
-          .orderBy(desc(consents.recorded_at))
+          .orderBy(desc(consents.recorded_at), consents.granted)
           .limit(1);
 
         const historyRows = await tx
@@ -604,6 +723,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: prescriptions.version,
             structured_rx: prescriptions.structured_rx,
             approved_at: prescriptions.approved_at,
+            safety_overrides: prescriptions.safety_overrides,
           })
           .from(prescriptions)
           .innerJoin(encounters, eq(prescriptions.encounter_id, encounters.id))
@@ -636,8 +756,12 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           ctx.userId,
         );
 
-        const ownerProfileParsed = DoctorProfileSchema.safeParse(
-          controlInfo.memberRow?.doctor_profile ?? settingsRow?.owner_doctor_profile ?? null,
+        const { vitals, unread } = readVitals(enc.vitals);
+        // The viewer's own details only: never the owner's registration under someone else's name.
+        const viewerProfileParsed = DoctorProfileSchema.safeParse(
+          viewer.role === 'owner'
+            ? await ownerProfileOf(tx, ctx.clinicId, ctx.userId)
+            : viewer.profile,
         );
 
         return {
@@ -645,7 +769,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             id: enc.id,
             token_number: enc.token_number,
             status: enc.status,
-            vitals: (enc.vitals ?? {}) as Record<string, string | number | undefined>,
+            vitals,
+            vitals_unread: unread,
             created_at: enc.created_at,
           },
           patient: {
@@ -660,13 +785,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           },
           clinic: {
             id: ctx.clinicId,
-            name: controlInfo.clinicRow?.name ?? 'Clinic OS',
+            name: controlInfo.clinicRow?.name ?? '',
             city: controlInfo.clinicRow?.city ?? null,
             state: controlInfo.clinicRow?.state ?? null,
+            address: controlInfo.clinicRow?.address ?? null,
             letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
-            doctor_name: controlInfo.memberRow?.full_name ?? 'Doctor',
-            doctor_profile: (ownerProfileParsed.success
-              ? ownerProfileParsed.data
+            doctor_name: viewer.name ?? 'Doctor',
+            doctor_profile: (viewerProfileParsed.success
+              ? viewerProfileParsed.data
               : null) as DoctorProfile | null,
           },
           prescription: latestRx
@@ -676,8 +802,10 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 status: latestRx.status,
                 structured_rx: workingRx,
                 ai_draft_rx: aiDraft,
+                doses_to_confirm: placesIn(workingRx, latestRx.doses_to_confirm),
                 approved_at: latestRx.approved_at ?? null,
                 approved_by: latestRx.approved_by,
+                approver: latestRx.approver ?? null,
               }
             : {
                 id: null,
@@ -685,24 +813,44 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 status: 'draft' as const,
                 structured_rx: workingRx,
                 ai_draft_rx: null,
+                doses_to_confirm: [],
                 approved_at: null,
                 approved_by: null,
+                approver: null,
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
-          ambient_consent_granted: latestConsent?.granted ?? false,
+          ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
+          scribe_test_only: controlInfo.scribeMode.testOnly,
+          scribe_refusal: controlInfo.scribeMode.google?.startRefusal ?? null,
           history: historyRows.map((h) => ({
             id: h.id,
             encounter_id: h.encounter_id,
             version: h.version,
             structured_rx: h.structured_rx as RxDraft,
             approved_at: h.approved_at ?? null,
+            safety_overrides: h.safety_overrides ?? [],
           })),
         };
       });
 
       if (payload === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      const prescription = payload?.prescription;
+      // Older prescriptions saved no approver: then that doctor's own current details, never the
+      // reader's. A doctor without details leaves the line empty.
+      if (
+        prescription?.status === 'approved' &&
+        !prescription.approver &&
+        prescription.approved_by
+      ) {
+        const approverId = prescription.approved_by;
+        const approver = await readApproverMember(dbs.control.db, ctx, approverId);
+        const resolved = await dbs.clinicDb.withClinic(ctx, (tx) =>
+          resolveApprover(tx, ctx.clinicId, approverId, approver),
+        );
+        if (resolved.ok) prescription.approver = resolved.approver;
+      }
       return c.json({ ok: true, workspace: payload });
     } catch (err) {
       return handleError(c, err);
@@ -719,11 +867,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 4. Update Vitals Inline ───────────────────────────────────────────────────
   r.patch('/api/consult/:encounterId/vitals', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const encounterId = parseUuid(c.req.param('encounterId'));
       if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
 
-      const body = VitalsPatchSchema.parse(await c.req.json());
+      const body = VitalsSchema.parse(await c.req.json());
       const dbs = needDbs(c);
 
       const updated = await dbs.clinicDb.withClinic(ctx, async (tx) => {
@@ -731,33 +879,12 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          // Two people saving at once: the second adds to what the first saved.
+          .for('update');
         if (!enc) return null;
 
-        const nextVitals: Record<string, string | number> = {
-          ...((enc.vitals ?? {}) as Record<string, string | number>),
-        };
-        if (body.bp !== undefined) {
-          if (body.bp) nextVitals.bp = body.bp;
-          else delete nextVitals.bp;
-        }
-        if (body.temp_f !== undefined) {
-          if (body.temp_f !== null) nextVitals.temp_f = body.temp_f;
-          else delete nextVitals.temp_f;
-        }
-        if (body.weight_kg !== undefined) {
-          if (body.weight_kg !== null) nextVitals.weight_kg = body.weight_kg;
-          else delete nextVitals.weight_kg;
-        }
-        if (body.pulse !== undefined) {
-          if (body.pulse !== null) nextVitals.pulse = body.pulse;
-          else delete nextVitals.pulse;
-        }
-        if (body.spo2 !== undefined) {
-          if (body.spo2 !== null) nextVitals.spo2 = body.spo2;
-          else delete nextVitals.spo2;
-        }
-
+        const nextVitals = mergeVitals(enc.vitals, body);
         await tx
           .update(encounters)
           .set({ vitals: nextVitals })
@@ -770,11 +897,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, enc.patient_id)));
         }
 
-        return nextVitals;
+        return readVitals(nextVitals);
       });
 
       if (!updated) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
-      return c.json({ ok: true, vitals: updated });
+      return c.json({ ok: true, vitals: updated.vitals, vitals_unread: updated.unread });
     } catch (err) {
       return handleError(c, err);
     }
@@ -783,7 +910,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
   // ── 5. Live Deterministic Safety Check ────────────────────────────────────────
   r.post('/api/consult/:encounterId/safety-check', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, [...READ_ROLES]);
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const encounterId = parseUuid(c.req.param('encounterId'));
       if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
 
@@ -843,7 +970,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          // Saves and an approval at the same moment go one after the other.
+          .for('update');
         if (!enc) return null;
 
         const [pat] = await tx
@@ -865,8 +994,28 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .orderBy(desc(prescriptions.version))
           .limit(1);
 
+        const storedRx = RxDraftSchema.safeParse(latest?.structured_rx);
+        const toConfirm = body.doses_to_confirm
+          ? placesIn(body.rx, body.doses_to_confirm)
+          : latest && storedRx.success
+            ? openCopiedDoses(storedRx.data, latest.doses_to_confirm, body.rx)
+            : [];
+
+        // Saved again with nothing changed since the approval: that is still the approved version.
+        const asApproved =
+          latest?.status === 'approved' &&
+          toConfirm.length === 0 &&
+          (
+            await tx.execute<{ same: boolean }>(sql`
+              SELECT structured_rx = ${JSON.stringify(body.rx)}::text::jsonb AS same
+                FROM prescriptions
+               WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${latest.id}::uuid`)
+          )[0]?.same === true;
+
         let rxRow: typeof latest;
-        if (!latest) {
+        if (asApproved) {
+          rxRow = latest;
+        } else if (!latest) {
           const [inserted] = await tx
             .insert(prescriptions)
             .values({
@@ -876,6 +1025,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               status: 'draft',
               structured_rx: body.rx,
               ai_draft_rx: body.ai_draft ?? null,
+              doses_to_confirm: toConfirm,
             })
             .returning();
           rxRow = inserted;
@@ -884,6 +1034,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .update(prescriptions)
             .set({
               structured_rx: body.rx,
+              doses_to_confirm: toConfirm,
               ...(body.ai_draft !== undefined && latest.ai_draft_rx === null
                 ? { ai_draft_rx: body.ai_draft }
                 : {}),
@@ -901,6 +1052,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               status: 'draft',
               structured_rx: body.rx,
               ai_draft_rx: body.ai_draft ?? latest.ai_draft_rx,
+              doses_to_confirm: toConfirm,
             })
             .returning();
           rxRow = inserted;
@@ -939,6 +1091,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           version: saved.prescription.version,
           status: saved.prescription.status,
           structured_rx: body.rx,
+          doses_to_confirm: placesIn(body.rx, saved.prescription.doses_to_confirm),
           approved_at: saved.prescription.approved_at ?? null,
           approved_by: saved.prescription.approved_by,
         },
@@ -966,19 +1119,29 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           c,
           400,
           'INCOMPLETE_RX',
-          'Fill every missing dose, frequency, duration, and generic salt before approval',
+          'Fill every missing dose, frequency, and duration before approval',
           { missing: missingForApproval(body.rx) },
         );
       }
       const signedRx = approvableParsed.data;
       const dbs = needDbs(c);
+      const member = await readApproverMember(dbs.control.db, ctx, ctx.userId);
+      if (!member.clinicName?.trim()) {
+        return fail(
+          c,
+          409,
+          'CLINIC_NAME_MISSING',
+          'This clinic has no name saved. A clinic owner can add it in Settings, under Clinic.',
+        );
+      }
 
       const outcome = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const [enc] = await tx
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          .for('update');
         if (!enc) return { kind: 'not_found' as const };
 
         const [pat] = await tx
@@ -1023,6 +1186,15 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           return { kind: 'ungrounded' as const, unconfirmed_indexes: unconfirmed };
         }
 
+        // Doses copied from an earlier visit must be confirmed on the saved draft (T-144).
+        if (latest && latest.doses_to_confirm.length > 0) {
+          const savedRx = RxDraftSchema.safeParse(latest.structured_rx);
+          const open = savedRx.success
+            ? openCopiedDoses(savedRx.data, latest.doses_to_confirm, body.rx)
+            : body.rx.medications.map((_, i) => i);
+          if (open.length > 0) return { kind: 'copied_dose' as const, unconfirmed_indexes: open };
+        }
+
         // 3. Deterministic clinical safety checks (D-006, D-015).
         const safety = await evaluateRxSafety(
           tx,
@@ -1034,8 +1206,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           },
           ctx.userId,
         );
-        const missingOverrides = safety.alerts
-          .filter((a) => a.severity === 'block')
+        const toAnswer = safety.alerts.filter(needsOverrideReason);
+        const missingOverrides = toAnswer
           .map((a) => safetyAlertKey(a))
           .filter((k) => !body.overrides[k] || body.overrides[k].trim().length < 3);
 
@@ -1047,8 +1219,17 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           };
         }
 
+        // 4. The approving doctor's details are saved with the prescription (T-088).
+        const resolved = await resolveApprover(tx, ctx.clinicId, ctx.userId, member);
+        if (!resolved.ok) return { kind: 'no_approver' as const, refusal: resolved };
+
         const editDiff = computeRxEditDiff(baselineAiRx, signedRx);
-        const overrideCount = Object.keys(body.overrides).length;
+        const safetyOverrides = toAnswer.map<RxSafetyOverride>((a) => ({
+          code: a.code,
+          indexes: a.indexes,
+          subject: a.allergen ?? a.salt ?? null,
+          reason: body.overrides[safetyAlertKey(a)] ?? '',
+        }));
         const approvedAt = new Date().toISOString();
 
         let approvedRow: typeof latest;
@@ -1062,6 +1243,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               edit_diff: editDiff,
               approved_at: approvedAt,
               approved_by: ctx.userId,
+              approver: resolved.approver,
+              safety_overrides: safetyOverrides,
+              doses_to_confirm: [],
             })
             .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
             .returning();
@@ -1080,6 +1264,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               edit_diff: editDiff,
               approved_at: approvedAt,
               approved_by: ctx.userId,
+              approver: resolved.approver,
+              safety_overrides: safetyOverrides,
             })
             .returning();
           approvedRow = inserted;
@@ -1133,7 +1319,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             encounter_id: encounterId,
             version: approvedRow.version,
             med_count: signedRx.medications.length,
-            override_count: overrideCount,
+            override_count: safetyOverrides.length,
             had_ai_draft: baselineAiRx !== null,
           },
         });
@@ -1148,6 +1334,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (outcome.kind === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      if (outcome.kind === 'no_approver') {
+        return fail(c, 409, outcome.refusal.code, outcome.refusal.error);
+      }
       if (outcome.kind === 'ungrounded') {
         return fail(
           c,
@@ -1157,12 +1346,21 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           { unconfirmed_indexes: outcome.unconfirmed_indexes },
         );
       }
+      if (outcome.kind === 'copied_dose') {
+        return fail(
+          c,
+          409,
+          'COPIED_DOSE_UNCONFIRMED',
+          'Confirm each dose copied from the last visit, or change it, before approval',
+          { unconfirmed_indexes: outcome.unconfirmed_indexes },
+        );
+      }
       if (outcome.kind === 'safety_blocked') {
         return fail(
           c,
           409,
           'SAFETY_OVERRIDE_REQUIRED',
-          'Provide a doctor override reason for every blocking safety alert before approval',
+          'Type a reason for every allergy, daily dose and duplicate medicine warning before approval',
           {
             safety_alerts: outcome.alerts,
             missing_override_keys: outcome.missing_override_keys,
@@ -1194,6 +1392,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           edit_diff: outcome.editDiff,
           approved_at: outcome.prescription.approved_at ?? null,
           approved_by: outcome.prescription.approved_by,
+          approver: outcome.prescription.approver,
         },
         safety_alerts: outcome.alerts,
         handoff: {

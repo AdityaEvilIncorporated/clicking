@@ -9,12 +9,15 @@ import {
   PrescriptionStatusSchema,
   RoleSchema,
   SexSchema,
+  type RxApprover,
+  type RxSafetyOverride,
 } from '@clinic-os/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
   customType,
+  date,
   integer,
   jsonb,
   numeric,
@@ -26,10 +29,13 @@ import {
 import {
   ALLERGY_GROUP_SOURCES,
   createdAt,
+  DRUG_LIST_KINDS,
+  DRUG_LIST_STATUSES,
   DRUG_SCHEDULES,
   DRUG_SOURCES,
   id,
   SALT_SOURCES,
+  SIGNED_SCHEDULES,
   tz,
   updatedAt,
   values,
@@ -120,6 +126,15 @@ export const prescriptions = pgTable('prescriptions', {
   edit_diff: jsonb('edit_diff'),
   approved_at: tz('approved_at'),
   approved_by: uuid('approved_by'),
+  /** The approving doctor's details at approval (0020); null on older approved rows. */
+  approver: jsonb('approver').$type<RxApprover>(),
+  /** Overridden safety warnings with the doctor's typed reasons (0020). */
+  safety_overrides: jsonb('safety_overrides').$type<RxSafetyOverride[]>(),
+  /** Medicines (places from 0) whose dose was copied and not confirmed yet (0032). */
+  doses_to_confirm: integer('doses_to_confirm')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   created_at: createdAt(),
 });
 
@@ -141,6 +156,15 @@ export const salts = pgTable('salts', {
     .default(sql`'{}'`),
   max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
   source: text('source', { enum: SALT_SOURCES }).notNull(),
+  /** The signature behind the facts above and below (T-057). Without one they stay empty. */
+  review_id: uuid('review_id'),
+  schedule: text('schedule', { enum: SIGNED_SCHEDULES }),
+  allergy_reviewed: boolean('allergy_reviewed').notNull().default(false),
+  dose_reviewed: boolean('dose_reviewed').notNull().default(false),
+  /** The main substance this one is the same medicine as, signed (T-128). */
+  same_as: text('same_as'),
+  /** Signed: a mg of this substance counts as a mg of `same_as`. */
+  same_strength: boolean('same_strength'),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
@@ -170,11 +194,94 @@ export const drugsMaster = pgTable('drugs_master', {
     .array()
     .notNull()
     .default(sql`'{}'`),
+  /** The medicine list's own code for the brand (T-057). */
+  cdci_code: text('cdci_code').unique(),
+  /** The name on the pack, when brand_name also carries a strength or form. */
+  product_name: text('product_name'),
+  /** false = in an earlier medicine list, not in the live one. */
+  listed: boolean('listed').notNull().default(true),
   brand_key: text('brand_key').generatedAlwaysAs(sql`app.drug_key(brand_name)`),
-  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(sql`app.drug_phonetic(brand_name)`),
+  base_key: text('base_key').generatedAlwaysAs(
+    sql`regexp_replace(app.drug_key(coalesce(product_name, brand_name)), '[0-9]+', '', 'g')`,
+  ),
+  brand_phonetic: text('brand_phonetic').generatedAlwaysAs(
+    sql`app.drug_phonetic(coalesce(product_name, brand_name))`,
+  ),
   created_at: createdAt(),
   updated_at: updatedAt(),
 });
+
+// ───────────── Medicine lists and pharmacist signatures (T-057) ─────────────
+
+/** What a registered pharmacist signed for one substance. Rows are only ever added. */
+export const saltReviews = pgTable('salt_reviews', {
+  id: id(),
+  salt: text('salt')
+    .notNull()
+    .references(() => salts.name),
+  /** NULL = left open. */
+  schedule: text('schedule', { enum: SIGNED_SCHEDULES }),
+  schedule_source: text('schedule_source'),
+  /** NULL = left open; empty = signed as no allergy group. */
+  allergy_groups: text('allergy_groups').array(),
+  allergy_words: text('allergy_words')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
+  allergy_source: text('allergy_source'),
+  dose_reviewed: boolean('dose_reviewed').notNull(),
+  max_daily_mg: numeric('max_daily_mg', { mode: 'number' }),
+  dose_source: text('dose_source'),
+  same_as: text('same_as').references(() => salts.name),
+  same_as_source: text('same_as_source'),
+  same_strength: boolean('same_strength'),
+  pharmacist_name: text('pharmacist_name').notNull(),
+  pharmacist_reg_no: text('pharmacist_reg_no').notNull(),
+  signed_on: date('signed_on').notNull(),
+  recorded_by: uuid('recorded_by').notNull(),
+  created_at: createdAt(),
+});
+
+export const drugLists = pgTable('drug_lists', {
+  id: uuid('id').primaryKey(),
+  /** `before` = a copy of what was live before the first upload. */
+  kind: text('kind', { enum: DRUG_LIST_KINDS }).notNull(),
+  release: text('release').notNull(),
+  status: text('status', { enum: DRUG_LIST_STATUSES }).notNull(),
+  brand_count: integer('brand_count').notNull(),
+  left_out_count: integer('left_out_count').notNull().default(0),
+  uploaded_by: uuid('uploaded_by'),
+  uploaded_at: tz('uploaded_at').notNull().defaultNow(),
+  activated_by: uuid('activated_by'),
+  activated_at: tz('activated_at'),
+});
+
+export const drugListRows = pgTable(
+  'drug_list_rows',
+  {
+    list_id: uuid('list_id')
+      .notNull()
+      .references(() => drugLists.id, { onDelete: 'cascade' }),
+    brand_name: text('brand_name').notNull(),
+    brand_key: text('brand_key')
+      .notNull()
+      .generatedAlwaysAs(sql`app.drug_key(brand_name)`),
+    product_name: text('product_name'),
+    cdci_code: text('cdci_code'),
+    generic_salt: text('generic_salt').notNull(),
+    strength: text('strength'),
+    dosage_form: text('dosage_form'),
+    manufacturer: text('manufacturer'),
+    ingredients: jsonb('ingredients').$type<DrugIngredient[]>().notNull(),
+    source: text('source', { enum: DRUG_SOURCES }).notNull().default('cdci'),
+    schedule: text('schedule', { enum: DRUG_SCHEDULES }),
+    drug_classes: text('drug_classes')
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+  },
+  (t) => [primaryKey({ columns: [t.list_id, t.brand_key] })],
+);
 
 export const aliasPhonetics = pgTable('alias_phonetics', {
   id: id(),
@@ -249,9 +356,39 @@ export const clinicSettings = pgTable('clinic_settings', {
     .$type<LetterheadSettings>()
     .notNull()
     .default({ mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 }),
+  /** Retired by patient 0021. See ownerRegistrations. */
   owner_doctor_profile: jsonb('owner_doctor_profile'),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull().default({}),
   updated_at: updatedAt(),
 });
+
+// ───────────── Feature settings, and each owner's registration (patient 0021) ─────────────
+
+/** Read through clinicSettings() from @clinic-os/dock-sdk/server, which checks every value. */
+export const dockSettings = pgTable(
+  'dock_settings',
+  {
+    clinic_id: clinicId(),
+    dock_id: text('dock_id').notNull(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+    updated_by: uuid('updated_by').notNull(),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.dock_id, t.key] })],
+);
+
+/** An owner's own DoctorProfile. A doctor's is on their membership in the control plane. */
+export const ownerRegistrations = pgTable(
+  'owner_registrations',
+  {
+    clinic_id: clinicId(),
+    user_id: uuid('user_id').notNull(),
+    doctor_profile: jsonb('doctor_profile').notNull(),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.user_id] })],
+);
 
 // ───────────── Object storage (patient 0010, T-029) ─────────────
 // AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
@@ -315,6 +452,48 @@ export const rxShareTokens = pgTable('rx_share_tokens', {
   last_accessed_at: tz('last_accessed_at'),
 });
 
+// ───────────── WhatsApp messages (patient 0023, T-053) ─────────────
+
+export const whatsappClinics = pgTable('whatsapp_clinics', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinicMirror.clinic_id),
+  clinic_name: text('clinic_name').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  monthly_limit: integer('monthly_limit').notNull(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+export const whatsappMessages = pgTable('whatsapp_messages', {
+  id: id(),
+  clinic_id: clinicId(),
+  patient_id: uuid('patient_id').notNull(),
+  kind: text('kind', {
+    enum: ['rx_ready', 'followup_reminder', 'appointment_reminder', 'lab_ready'],
+  }).notNull(),
+  entity_id: uuid('entity_id').notNull(),
+  language: text('language', { enum: values(LanguageSchema.options) }).notNull(),
+  details: jsonb('details').$type<{ date?: string; time?: string }>().notNull().default({}),
+  idempotency_key: text('idempotency_key').notNull(),
+  status: text('status', {
+    enum: ['waiting', 'sending', 'sent', 'delivered', 'read', 'failed'],
+  }).notNull(),
+  reason: text('reason'),
+  attempts: integer('attempts').notNull().default(0),
+  next_attempt_at: tz('next_attempt_at').notNull().defaultNow(),
+  provider_message_id: text('provider_message_id').unique(),
+  provider_user_id: text('provider_user_id'),
+  created_by: uuid('created_by'),
+  created_at: createdAt(),
+  sent_at: tz('sent_at'),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+export const whatsappOptOuts = pgTable('whatsapp_opt_outs', {
+  phone: text('phone').primaryKey(),
+  opted_out_at: tz('opted_out_at').notNull().defaultNow(),
+});
+
 /** Every patient-DB table, keyed by its SQL name (drift, isolation and placement tests). */
 export const patientTables = {
   clinic_mirror: clinicMirror,
@@ -326,13 +505,21 @@ export const patientTables = {
   prescriptions,
   salts,
   allergy_groups: allergyGroups,
+  salt_reviews: saltReviews,
+  drug_lists: drugLists,
+  drug_list_rows: drugListRows,
   drugs_master: drugsMaster,
   alias_phonetics: aliasPhonetics,
   doctor_formulary: doctorFormulary,
   event_outbox: eventOutbox,
   audit_logs: auditLogs,
   clinic_settings: clinicSettings,
+  dock_settings: dockSettings,
+  owner_registrations: ownerRegistrations,
   storage_objects: storageObjects,
   storage_transient: storageTransient,
   rx_share_tokens: rxShareTokens,
+  whatsapp_clinics: whatsappClinics,
+  whatsapp_messages: whatsappMessages,
+  whatsapp_opt_outs: whatsappOptOuts,
 } as const;

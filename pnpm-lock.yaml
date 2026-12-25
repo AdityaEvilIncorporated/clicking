@@ -72,6 +72,9 @@ importers:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@clinic-os/drug-import':
+        specifier: workspace:*
+        version: link:../../tools/drug-import
       '@types/react':
         specifier: 19.3.4
         version: 19.3.4
@@ -99,15 +102,36 @@ importers:
       '@clinic-os/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@clinic-os/dock-abdm':
+        specifier: workspace:*
+        version: link:../../docks/abdm
       '@clinic-os/dock-ambient-scribe':
         specifier: workspace:*
         version: link:../../docks/ambient-scribe
+      '@clinic-os/dock-appointments':
+        specifier: workspace:*
+        version: link:../../docks/appointments
+      '@clinic-os/dock-billing':
+        specifier: workspace:*
+        version: link:../../docks/billing
       '@clinic-os/dock-fee-tally':
         specifier: workspace:*
         version: link:../../docks/fee-tally
+      '@clinic-os/dock-followup-reminders':
+        specifier: workspace:*
+        version: link:../../docks/followup-reminders
       '@clinic-os/dock-hello-dock':
         specifier: workspace:*
         version: link:../../docks/hello-dock
+      '@clinic-os/dock-lab-lite':
+        specifier: workspace:*
+        version: link:../../docks/lab-lite
+      '@clinic-os/dock-patient-portal':
+        specifier: workspace:*
+        version: link:../../docks/patient-portal
+      '@clinic-os/dock-qr-checkin':
+        specifier: workspace:*
+        version: link:../../docks/qr-checkin
       '@clinic-os/dock-quick-dictate':
         specifier: workspace:*
         version: link:../../docks/quick-dictate
@@ -117,6 +141,21 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/dock-specialty-packs':
+        specifier: workspace:*
+        version: link:../../docks/specialty-packs
+      '@clinic-os/dock-teleconsult':
+        specifier: workspace:*
+        version: link:../../docks/teleconsult
+      '@clinic-os/dock-templates-formulary':
+        specifier: workspace:*
+        version: link:../../docks/templates-formulary
+      '@clinic-os/dock-tv-board':
+        specifier: workspace:*
+        version: link:../../docks/tv-board
+      '@clinic-os/dock-vitals-panel':
+        specifier: workspace:*
+        version: link:../../docks/vitals-panel
       '@clinic-os/safety':
         specifier: workspace:*
         version: link:../../packages/safety
@@ -197,15 +236,36 @@ importers:
 
   apps/web:
     dependencies:
+      '@clinic-os/dock-abdm':
+        specifier: workspace:*
+        version: link:../../docks/abdm
       '@clinic-os/dock-ambient-scribe':
         specifier: workspace:*
         version: link:../../docks/ambient-scribe
+      '@clinic-os/dock-appointments':
+        specifier: workspace:*
+        version: link:../../docks/appointments
+      '@clinic-os/dock-billing':
+        specifier: workspace:*
+        version: link:../../docks/billing
       '@clinic-os/dock-fee-tally':
         specifier: workspace:*
         version: link:../../docks/fee-tally
+      '@clinic-os/dock-followup-reminders':
+        specifier: workspace:*
+        version: link:../../docks/followup-reminders
       '@clinic-os/dock-hello-dock':
         specifier: workspace:*
         version: link:../../docks/hello-dock
+      '@clinic-os/dock-lab-lite':
+        specifier: workspace:*
+        version: link:../../docks/lab-lite
+      '@clinic-os/dock-patient-portal':
+        specifier: workspace:*
+        version: link:../../docks/patient-portal
+      '@clinic-os/dock-qr-checkin':
+        specifier: workspace:*
+        version: link:../../docks/qr-checkin
       '@clinic-os/dock-quick-dictate':
         specifier: workspace:*
         version: link:../../docks/quick-dictate
@@ -215,6 +275,21 @@ importers:
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
+      '@clinic-os/dock-specialty-packs':
+        specifier: workspace:*
+        version: link:../../docks/specialty-packs
+      '@clinic-os/dock-teleconsult':
+        specifier: workspace:*
+        version: link:../../docks/teleconsult
+      '@clinic-os/dock-templates-formulary':
+        specifier: workspace:*
+        version: link:../../docks/templates-formulary
+      '@clinic-os/dock-tv-board':
+        specifier: workspace:*
+        version: link:../../docks/tv-board
+      '@clinic-os/dock-vitals-panel':
+        specifier: workspace:*
+        version: link:../../docks/vitals-panel
       '@clinic-os/safety':
         specifier: workspace:*
         version: link:../../packages/safety
@@ -239,6 +314,9 @@ importers:
       better-auth:
         specifier: 1.7.31
         version: 1.7.31(drizzle-orm@0.45.4(@cloudflare/workers-types@5.20261217.1)(kysely@0.29.10)(postgres@3.4.11))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       lucide-react:
         specifier: 1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -273,6 +351,49 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)
+
+  docks/abdm:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
 
   docks/ambient-scribe:
     dependencies:
@@ -332,6 +453,95 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
+  docks/appointments:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/billing:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
   docks/fee-tally:
     dependencies:
       '@clinic-os/dock-sdk':
@@ -340,6 +550,52 @@ importers:
       '@clinic-os/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/followup-reminders:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
       '@clinic-os/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -415,6 +671,147 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
+  docks/lab-lite:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/patient-portal:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/qr-checkin:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/station':
+        specifier: workspace:*
+        version: link:../../packages/station
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      qrcode-generator:
+        specifier: 2.0.4
+        version: 2.0.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      jsqr:
+        specifier: 1.4.0
+        version: 1.4.0
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
   docks/quick-dictate:
     dependencies:
       '@clinic-os/db':
@@ -478,6 +875,221 @@ importers:
       '@clinic-os/station':
         specifier: workspace:*
         version: link:../../packages/station
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/specialty-packs:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/teleconsult:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/templates-formulary:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/tv-board:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      lucide-react:
+        specifier: 1.94.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@clinic-os/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      hono:
+        specifier: 5.0.3
+        version: 5.0.3
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  docks/vitals-panel:
+    dependencies:
+      '@clinic-os/dock-sdk':
+        specifier: workspace:*
+        version: link:../../packages/dock-sdk
+      '@clinic-os/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       '@clinic-os/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -700,9 +1312,15 @@ importers:
 
   packages/ui:
     dependencies:
+      '@fontsource/anek-latin':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/inter':
         specifier: 5.3.2
         version: 5.3.2
+      '@fontsource/mukta':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/noto-sans-devanagari':
         specifier: 5.3.2
         version: 5.3.2
@@ -780,6 +1398,9 @@ importers:
       '@clinic-os/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@clinic-os/safety':
+        specifier: workspace:*
+        version: link:../../packages/safety
       postgres:
         specifier: 3.4.11
         version: 3.4.11
@@ -1189,8 +1810,14 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
+  '@fontsource/anek-latin@5.3.1':
+    resolution: {integrity: sha512-pCqEFXCjKcILnkWecP+MfGv9piw5w59VVgTdou8K8e1hFTFGYaJOmlP9QuJm+5CYofRjoF6bQD/PB7/c0xO8Mg==}
+
   '@fontsource/inter@5.3.2':
     resolution: {integrity: sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w==}
+
+  '@fontsource/mukta@5.3.1':
+    resolution: {integrity: sha512-sBs+y62PNRLg0fZ0EhwN+nWf4y1RBZae/yCRcfkDPH9j/uOFGzwW96Co8NMuy6ySn6s+9fWjTlCkg0o5ouMyNw==}
 
   '@fontsource/noto-sans-devanagari@5.3.2':
     resolution: {integrity: sha512-+Xavw/t+nCMCdfY/SF0HSkObUjBK09I60fKTy4JMK8jEHKy1ihXJksO47qyiwN9ZH3JviQubvIKJCA3yfHiPHA==}
@@ -2415,6 +3042,9 @@ packages:
   json-stable-stringify-without-jsonify@1.0.1:
     resolution: {integrity: sha512-Bdboy+l7tA3OGW6FjyFHWkP5LuByj1Tk33Ljyq0axyzdk9//JSi2u3fP1QSmd1KNwq6VOKYGlAu87CisVir6Pw==}
 
+  jsqr@1.4.0:
+    resolution: {integrity: sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==}
+
   keyv@5.6.0:
     resolution: {integrity: sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw==}
 
@@ -2781,6 +3411,9 @@ packages:
   qified@0.13.4:
     resolution: {integrity: sha512-LaDq8WI96p84Ep/TLtUevOKqrf5SNG1F/tGWIqNvWXpJVUoxED4BFYEs0aPxqDGTkHhp8flRhVzIEiO7F9GOPA==}
     engines: {node: '>=22'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   queue-microtask@1.2.3:
     resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
@@ -3379,7 +4012,11 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
+  '@fontsource/anek-latin@5.3.1': {}
+
   '@fontsource/inter@5.3.2': {}
+
+  '@fontsource/mukta@5.3.1': {}
 
   '@fontsource/noto-sans-devanagari@5.3.2': {}
 
@@ -4467,6 +5104,8 @@ snapshots:
 
   json-stable-stringify-without-jsonify@1.0.1: {}
 
+  jsqr@1.4.0: {}
+
   keyv@5.6.0:
     dependencies:
       '@keyv/serialize': 1.1.1
@@ -4775,6 +5414,8 @@ snapshots:
   qified@0.13.4:
     dependencies:
       hookified: 3.3.0
+
+  qrcode-generator@2.0.4: {}
 
   queue-microtask@1.2.3: {}
 

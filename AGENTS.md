@@ -32,24 +32,25 @@ Read this whole file at the start of every session, before touching code.
    - **No credit card anywhere.** Oracle Cloud, Cloudflare R2, WAL-G and `infra/oracle-docker` are removed. Pick providers only after checking payment requirements and India-region availability.
    - **Vendor-Agnostic Rule (Swappable in 15 Mins):** NEVER import proprietary Supabase/Firebase/AWS DB or Auth SDKs (no `@supabase/supabase-js`, no Supabase Auth/Realtime/Storage). Use standard **PostgreSQL 16** (Drizzle ORM / `postgres.js`) via connection URLs, **Better Auth** (Email/WhatsApp OTP + Admin TOTP 2FA), **SSE + Upstash Redis** (`packages/station/realtime`), and `packages/station/storage` → **GCS Mumbai `asia-south1`** (UPI-prepaid GCP India).
    - **Hybrid DB topology (D-024):** a **control plane DB** with zero PHI (clinics with AES-256-GCM-encrypted `patient_db_url`, users, Better Auth tables, memberships, plans/docks/entitlements, meters, flags) and a **patient DB per clinic** reached only via `getClinicDb(clinicId)` (patients, consents, encounters, prescriptions, audit_logs, event_outbox, drug master, formulary, every `dk_<dock>_*` table). Default = shared Mumbai patient DB; a clinic may bring its own Mumbai Postgres. Same schema, RLS (`clinic_id` + `has_dock()`) and isolation tests on both. The patient DB mirrors dock entitlements (`clinic_docks_cache`) and active memberships so RLS stays SQL-only. PHI never goes in the control plane.
-   - **Placement:** control plane = Supabase Free Mumbai `cos-control`; shared patient DB = Supabase Free Mumbai `cos-patients` (both plain Postgres, `anon`/`authenticated` revoked from schema public, tables and default privileges); preview/test = Aiven Free (Asia Pacific, synthetic data only).
-   - **Hosting & realtime:** Cloudflare Pages (web/admin/public) + Cloudflare Workers/Hono (api); SSE + Upstash Redis Free (ap-south-1). Production deploys are owner-only (D-020).
-   - **Storage & backups:** GCS asia-south1 holds signatures and Rx PDFs. 6-hourly GPG-encrypted `pg_dump` of the control plane + shared patient DB via GitHub Actions → `gs://<GCS_BUCKET>/backups/`, monthly restore test in CI, daily keep-alive ping.
+   - **Placement:** control plane DB and shared patient DB = two databases in the Postgres 16 on our own server in Mumbai (`soma-db`, D-053, `infra/server/`). Made-up data only until `start-real.sh` has run there.
+   - **Hosting & realtime:** Cloudflare Pages (web/admin/public) + the Hono API on the same server behind a Cloudflare tunnel, as **one process** (T-136 keeps recording keys in its memory). The API also builds for Workers; the scribe must not run there. SSE. Production deploys are owner-only (D-020).
+   - **Storage & backups:** GCS asia-south1 holds signatures and Rx PDFs. 6-hourly GPG-encrypted `pg_dump` of the control plane + shared patient DB made on the server → its own backup bucket, a daily check, and a monthly restore by the owner (D-051).
    - **DB Access Hygiene:** no browser-to-DB path. Every query flows through `apps/api` with verified Better Auth sessions + Postgres RLS (`clinic_id` + `has_dock()`). App roles are NOSUPERUSER/NOBYPASSRLS.
-   - **India-Only AI Inference (Zero Data Retention, D-027):** Primary = **Vertex AI Mumbai (`asia-south1`) `gemini-2.5-flash` via `generateContent` with ephemeral Opus audio** (never the retired native-audio Live endpoint). `AI_MODE` = `mock` | `dev_synthetic` | `vertex_mumbai`; `GEMINI_DEV_SYNTHETIC_API_KEY` works only in `dev_synthetic` and is hard-blocked (throws) under `vertex_mumbai`. Fallback ASR = **Azure OpenAI `centralindia`** (`gpt-4o-transcribe`); fallback LLM = **AWS Bedrock India (`in.anthropic.claude-*`)**. Production Workers block `api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io` and `generativelanguage.googleapis.com` through a tested egress allowlist.
+   - **India-Only AI Inference (Zero Data Retention, D-027):** Primary = **Vertex AI Mumbai (`asia-south1`) `gemini-2.5-flash` via `generateContent` with ephemeral Opus audio** (never the retired native-audio Live endpoint). `AI_MODE` = `mock` | `dev_synthetic` | `vertex_mumbai`; `GEMINI_DEV_SYNTHETIC_API_KEY` works only in `dev_synthetic` and is hard-blocked (throws) under `vertex_mumbai`. Fallback ASR = **Azure OpenAI `centralindia`** (`gpt-4o-transcribe`); fallback LLM = **AWS Bedrock India (`in.anthropic.claude-*`)**. Production Workers block `api.openai.com`, `api.anthropic.com`, `api.elevenlabs.io` and `generativelanguage.googleapis.com` through a tested egress allowlist. **Exception (D-033, D-056):** at most two clinics that a Super Admin switched on may use paid Google Cloud outside India (`google-clinic.ts`). Google doesn't train on it, but may keep a flagged recording for up to 90 days and its staff may listen to it. "Zero data retention" is not true for this path.
    - **WhatsApp:** `wa.me` links in pilot week 1, then the direct Meta Cloud API.
    - **Testing Gate:** T-001 (monorepo scaffolding) has no locked tests; automated unit, RLS isolation, and dock-matrix tests start from **T-004**.
-   - **Browser Compute Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser** (keeps Cloudflare Workers well under 10ms CPU).
+   - **Browser Compute Rule:** Run Silero VAD silence trimming and `@react-pdf/renderer` PDF generation **in the browser** (keeps the small server free).
    - Never scrape 1mg/PharmEasy for the drug master. Use NRCeS CDCI / SNOMED CT India + pharmacist-reviewed brand CSV.
 
 ---
 
-## A2. Visual, UX & Motion Laws (Matched to `designs/stitch/`)
+## A2. Visual, UX & Motion Laws (`docs/DESIGN.md`, screens in `designs/soma/`)
 
-- Follow the locked Stitch visual tokens (`clinical-teal #0F766E`, `obsidian #0B1120` Super Admin sidebar, `ai-indigo #4F46E5`, `#F8FAFC`/`#FFFFFF` surfaces, `Inter` + `Source Code Pro` `tabular-nums`, `Noto Sans Devanagari` only when Hindi is selected).
-- Use bundled **`lucide-react`** SVG icons (zero external icon font CDN) so icons work 100% offline.
-- **Anti-Clutter Guardrails:** Zero `slot:` debug text in UI, zero trial/quota banners on clinical screens, zero permanent pill clouds under inputs, zero `Verified` badges on normal medicine rows (silence = verified!), strictly **ONE language at a time** on Rx views.
-- **Minimal Motion (`packages/ui/src/styles/motion.css`):** CSS-only GPU-composited (`transform`, `opacity`), exact timings (`100ms` state-change, `150ms` exit, `200ms` enter, `320ms` approve feedback), zero-CLS skeletons, mandatory `prefers-reduced-motion` support.
+- Follow `docs/DESIGN.md`: flat blue areas, underlined fields, one filled button per area, plain words instead of icons, pills and cards. Approved by the owner on 2026-12-24 (D-041).
+- The old Stitch look (`designs/stitch/`, teal, Inter, lucide icons) is retired. A screen keeps it only until its own task moves it. Do not mix the two looks on one screen.
+- All styles come from `packages/ui`. Fonts are bundled; nothing loads from another site.
+- **Anti-clutter:** no `slot:` or debug text, no trial or quota banners on clinical screens, no "Verified" badges (silence means verified), strictly **ONE language at a time** on prescription views.
+- **Motion:** only `transform` and `opacity`, zero layout shift, long lists draw 20 rows at a time, and `prefers-reduced-motion` is always respected.
 
 ---
 
@@ -83,7 +84,7 @@ The repo is the single source of truth. Agents talk **only through files in `.co
 | Worker (CC, AGY) | Claim a task, code on its own branch, run tests, open a PR to `dev`, write its report | Edit `BOARD.md`, edit locked tests, merge anything, touch another agent's branch |
 
 ## 0. Read before any work
-1. `.collab/STATUS.md`: what works right now, tool versions, environment.
+1. `.collab/STATUS.md`: what works right now, tool versions, environment. With a named task, search it and `LESSONS.md` for the parts you touch: they are long.
 2. `.collab/LESSONS.md`: every problem already hit and its fix. **Check it before debugging anything.**
 When you hit a new problem and solve it, add it to `LESSONS.md` in the same PR (symptom → cause → fix → how to prevent).
 When you change what works, update `STATUS.md`.
@@ -126,15 +127,16 @@ Merge with a merge commit, tag `vX.Y.Z`, and log it. If anything fails, don't re
 1. Read the task file `.collab/tasks/T-###.md` fully: goal, acceptance, files in scope.
 2. Branch from latest `dev`.
 3. Acceptance tests listed under **Locked tests** must not be edited by workers. If one is wrong, write `msgs/to-<orchestrator>/` and stop that part.
-4. Run the full test command from `docs/TESTING.md` (or the task) before opening the PR.
+4. Run the full test command from `docs/TESTING.md` (or the task), including `pnpm format:check`, before opening the PR.
 5. Write `.collab/reports/T-###.md` (template below) and include it in the PR.
-6. Open the PR to `dev`, then append one line to `LOG.md`.
-7. Delete your claim file in the same PR.
+6. Open the PR to `dev`, once, when it is finished: every push to an open PR costs about 8 of the month's GitHub minutes, a draft costs none (L-088). Put anything for `LOG.md`, `STATUS.md` or `LESSONS.md` in your report under "For HQ"; the orchestrator copies it over after the merge, so parallel PRs don't conflict.
+7. If you made a claim file, delete it in the same PR. Tasks HQ dispatches directly need no claim.
 
 ## 6. Messages
 - A file in `.collab/msgs/to-<who>/` named `YYYYMMDD-HHMM-<from>-<topic>.md`.
 - Content: what you need, the task id, options if a choice is needed.
 - The recipient handles it, then moves it to `.collab/msgs/done/` in a commit.
+- Finished tasks, reports and old messages move to `.collab/archive/`.
 - `to-owner/` is for things only a human can do: sign-ups, secrets, payments, approvals, decisions. Keep these short and give exact steps.
 
 ## 7. Files in `.collab/`

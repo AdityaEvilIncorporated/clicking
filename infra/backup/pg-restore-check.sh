@@ -13,7 +13,7 @@
 #   - schema_migrations has rows; every public table except it has RLS enabled and forced;
 #   - tables in BACKUP_EXCLUDE_TABLE_DATA (raw audio, T-029) restored with no rows;
 #   - per-table row counts (printed as "table<TAB>count", no data). If expected-counts.tsv is
-#     given (from count-rows.sh on the source), the counts must match exactly.
+#     given (from count-rows.sh on the source, or the .rows file next to a stored backup), the counts must match exactly.
 # KEEP_RESTORED=1 leaves the restored database in place (owner-restore.sh).
 set -euo pipefail
 
@@ -97,7 +97,8 @@ done
 PG_ENV=TARGET_URL "$here/count-rows.sh" TARGET_URL > "$work/counts.tsv"
 tables=$(wc -l < "$work/counts.tsv" | tr -d ' ')
 if [ -n "$expected" ]; then
-  if ! diff -u "$expected" "$work/counts.tsv"; then
+  # Sorted the same way: the two lists may come from computers with different languages.
+  if ! diff -u <(LC_ALL=C sort "$expected") <(LC_ALL=C sort "$work/counts.tsv"); then
     echo "restore check failed: row counts differ from the source" >&2
     exit 1
   fi

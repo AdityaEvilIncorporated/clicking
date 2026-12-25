@@ -1,12 +1,21 @@
-import { DockSlot } from '@clinic-os/dock-sdk/react';
-import { ClipboardList, Receipt, Search, Settings, Users } from 'lucide-react';
+import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ClinicalToast, OfflineHairlineBar, QueueSkeleton } from '@clinic-os/ui';
+import {
+  Dialog,
+  MessageLine,
+  OfflineMessage,
+  SelectField,
+  SkeletonRows,
+  Tabs,
+  WordAction,
+} from '@clinic-os/ui';
 import {
   callNextEncounter,
   cancelEncounter,
   checkInPatient,
+  createRxLink,
   fetchReceptionState,
+  fetchRxPdf,
   markPrescriptionPrinted,
   reorderQueue,
   searchPatients,
@@ -15,14 +24,19 @@ import {
   subscribeQueueStream,
   type CheckInRequest,
 } from './api-client';
-import { LiveQueueColumn } from './LiveQueueColumn';
-import { PrintTrayColumn } from './PrintTrayColumn';
-import { QuickCheckInCard } from './QuickCheckInCard';
-import type { PatientMatchDto, ReceptionStateDto } from './types';
+import { NewTokenForm, type ChosenPayment } from './NewTokenForm';
+import { checkInNotice, type CheckInNotice } from './payment';
+import { printPdf } from './print-pdf';
+import { PrintList } from './PrintList';
+import { QueueList } from './QueueList';
+import {
+  formatToken,
+  type PatientMatchDto,
+  type QueueItemDto,
+  type ReceptionStateDto,
+} from './types';
 
 export interface ReceptionQueuePageProps {
-  clinicName?: string;
-  userInitials?: string;
   initialState?: ReceptionStateDto;
   skipInitialFetch?: boolean;
 }
@@ -31,7 +45,6 @@ const EMPTY_STATE: ReceptionStateDto = {
   settings: {
     default_fee_inr: 500,
     token_prefix: 'A',
-    consent_notice_version: '2026-12-v1',
     require_ambient_consent: true,
   },
   doctors: [],
@@ -46,8 +59,6 @@ const EMPTY_STATE: ReceptionStateDto = {
 };
 
 export function ReceptionQueueDesk({
-  clinicName = 'Clinic OS',
-  userInitials = 'RX',
   initialState,
   skipInitialFetch = false,
 }: ReceptionQueuePageProps) {
@@ -57,7 +68,17 @@ export function ReceptionQueueDesk({
   const [searchQuery, setSearchQuery] = useState('');
   const [familyMatches, setFamilyMatches] = useState<PatientMatchDto[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<PatientMatchDto | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<CheckInNotice | null>(null);
+  const [tab, setTab] = useState<'waiting' | 'print' | 'followups'>('waiting');
+  const [doctorFilter, setDoctorFilter] = useState('all');
+  /** A patient called in with no doctor chosen, in a clinic with several. */
+  const [choosingFor, setChoosingFor] = useState<QueueItemDto | null>(null);
+  const searchSeq = useRef(0);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const qrDock = useDock('qr-checkin').enabled;
+  const tvDock = useDock('tv-board').enabled;
+  const followUpsDock = useDock('followup-reminders').enabled;
+  const [followUpsDue, setFollowUpsDue] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
     typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
@@ -66,10 +87,15 @@ export function ReceptionQueueDesk({
   );
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3200);
+  // A warning stays until it is closed or replaced; anything else goes by itself.
+  const show = useCallback((next: CheckInNotice | null) => {
+    clearTimeout(noticeTimer.current);
+    setNotice(next);
+    if (next?.tone === 'info' && !next.text.startsWith('Give back')) {
+      noticeTimer.current = setTimeout(() => setNotice(null), 4000);
+    }
   }, []);
+  const say = useCallback((lead: string) => show({ tone: 'info', lead, text: '' }), [show]);
 
   const refreshState = useCallback(async () => {
     try {
@@ -126,287 +152,295 @@ export function ReceptionQueueDesk({
       setSelectedPatient(null);
     }
     const trimmed = q.trim();
+    const seq = (searchSeq.current += 1);
     if (trimmed.length < 2) {
       setFamilyMatches([]);
       return;
     }
     void searchPatients(trimmed)
-      .then((matches) => setFamilyMatches(matches))
+      .then((matches) => {
+        // A slower, older search must not replace a newer one.
+        if (seq === searchSeq.current) setFamilyMatches(matches);
+      })
       .catch(() => undefined);
   };
 
-  const handleCheckIn = async (payload: CheckInRequest) => {
+  const tokenLabel = (n: number) => formatToken(n, state.settings.token_prefix);
+
+  const handleCheckIn = async (payload: CheckInRequest, chosen: ChosenPayment) => {
     setBusy(true);
+    show(null);
     try {
       const res = await checkInPatient(payload);
+      searchSeq.current += 1;
       setSearchQuery('');
       setFamilyMatches([]);
       setSelectedPatient(null);
       await refreshState();
-      showToast(`Token ${state.settings.token_prefix}-${String(res.token_number).padStart(2, '0')} issued`);
+      show(checkInNotice(res, tokenLabel(res.token_number), chosen));
+      return res;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleCallNext = async (encounterId: string) => {
-    await callNextEncounter(encounterId);
-    await refreshState();
-    showToast('Patient called to cabin');
-  };
-
-  const handleSkip = async (encounterId: string) => {
-    await skipEncounter(encounterId);
-    await refreshState();
-    showToast('Token skipped');
-  };
-
-  const handleCancel = async (encounterId: string) => {
-    await cancelEncounter(encounterId);
-    await refreshState();
-    showToast('Token cancelled');
-  };
-
-  const handleReorder = async (orderedIds: string[]) => {
-    await reorderQueue(orderedIds);
-    await refreshState();
-  };
-
-  const printBlobViaIframe = (blob: Blob): void => {
-    const url = URL.createObjectURL(blob);
-    const iframe = document.createElement('iframe');
-    iframe.style.position = 'fixed';
-    iframe.style.width = '0';
-    iframe.style.height = '0';
-    iframe.style.border = '0';
-    iframe.style.visibility = 'hidden';
-    iframe.src = url;
-    iframe.addEventListener('load', () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        window.setTimeout(() => {
-          iframe.remove();
-          URL.revokeObjectURL(url);
-        }, 60_000);
-      }
-    });
-    document.body.appendChild(iframe);
-  };
-
-  const blobToBase64 = async (blob: Blob): Promise<string> => {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.byteLength; i += chunkSize) {
-      const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
-      binary += String.fromCharCode(...slice);
+  /** Runs a queue or print action. A failure is said in words, never dropped. */
+  /** `false` from the action: it is not done yet, because it asks for something first. */
+  const attempt = async (action: () => Promise<unknown>, done?: string) => {
+    try {
+      const finished = (await action()) !== false;
+      await refreshState();
+      if (done && finished) say(done);
+    } catch (err) {
+      await refreshState();
+      show({
+        tone: 'warn',
+        lead: 'That did not work.',
+        text: err instanceof Error ? err.message : 'Try again.',
+      });
     }
-    return btoa(binary);
   };
 
-  const handlePrint = async (prescriptionId: string) => {
-    let printedStoredPdf = false;
-    if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      try {
-        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
-          credentials: 'include',
-        });
-        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
-          const blob = await pdfRes.blob();
-          printBlobViaIframe(blob);
-          printedStoredPdf = true;
+  const handleCallNext = (item: QueueItemDto, doctorId?: string) =>
+    attempt(
+      async () => {
+        try {
+          await callNextEncounter(item.encounter_id, doctorId);
+        } catch (err) {
+          if (!(err instanceof Error) || err.message !== 'choose_doctor') throw err;
+          setChoosingFor(item);
+          return false;
         }
-      } catch {
-        // Fall back to browser print when no stored PDF exists yet.
-      }
-    }
-    await markPrescriptionPrinted(prescriptionId);
-    if (!printedStoredPdf && typeof window !== 'undefined' && typeof window.print === 'function') {
-      try {
-        window.print();
-      } catch {
-        // Headless test environments may stub or omit print.
-      }
-    }
+      },
+      `Token ${tokenLabel(item.token_number)} called to the cabin.`,
+    );
+  const handleSkip = (item: QueueItemDto) =>
+    attempt(
+      () => skipEncounter(item.encounter_id),
+      `Token ${tokenLabel(item.token_number)} skipped.`,
+    );
+  const handleCancel = (item: QueueItemDto) =>
+    attempt(
+      () => cancelEncounter(item.encounter_id),
+      `Token ${tokenLabel(item.token_number)} cancelled.`,
+    );
+  const handleVitalsSaved = async (item: QueueItemDto) => {
+    say(`Vitals saved for ${item.patient_name}.`);
     await refreshState();
-    showToast(printedStoredPdf ? 'Official PDF sent to printer' : 'Prescription sent to printer');
+  };
+  const handleReorder = (orderedIds: string[]) => attempt(() => reorderQueue(orderedIds));
+
+  /** Opens the print window with the stored PDF. Whether it printed is for the person to say. */
+  const handlePrint = async (prescriptionId: string) => printPdf(await fetchRxPdf(prescriptionId));
+
+  const handlePrinted = async (prescriptionId: string) => {
+    await markPrescriptionPrinted(prescriptionId);
+    await refreshState();
+    say('Marked as printed.');
   };
 
   const handleWhatsApp = async (prescriptionId: string) => {
-    let targetUrl: string | null = null;
-    if (typeof fetch === 'function') {
-      try {
-        const pdfRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/pdf`, {
-          credentials: 'include',
-        });
-        if (pdfRes.ok && (pdfRes.headers.get('content-type') ?? '').includes('application/pdf')) {
-          const pdfBase64 = await blobToBase64(await pdfRes.blob());
-          const shareRes = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/share`, {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ pdfBase64, language: 'en' }),
-          });
-          if (shareRes.ok) {
-            const shareJson = (await shareRes.json().catch(() => null)) as {
-              ok?: boolean;
-              whatsappUrl?: string;
-            } | null;
-            if (shareJson?.ok && shareJson.whatsappUrl) {
-              targetUrl = shareJson.whatsappUrl;
-            }
-          }
-        }
-      } catch {
-        // Fall back to reception-queue wa.me link when no PDF was uploaded yet.
-      }
-    }
-
-    const res = await sendPrescriptionWhatsApp(prescriptionId);
-    const finalUrl = targetUrl ?? res.wa_me_url;
-    if (typeof window !== 'undefined') {
-      window.open(finalUrl, '_blank', 'noopener,noreferrer');
-    }
+    const { whatsappUrl } = await createRxLink(prescriptionId);
+    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    await sendPrescriptionWhatsApp(prescriptionId);
     await refreshState();
-    showToast('WhatsApp link opened');
+    say('WhatsApp opened with the patient’s link.');
   };
+
+  const frontDesk = state.front_desk !== false;
+  const mine = (x: QueueItemDto) => doctorFilter === 'all' || x.doctor_id === doctorFilter;
+  const waitingCount = state.waiting.filter(mine).length;
+  const footerLink =
+    'flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen md:min-h-[40px]';
+
+  const actFailed = (err: unknown) =>
+    show({
+      tone: 'warn',
+      lead: 'That did not work.',
+      text: err instanceof Error ? err.message : 'Try again.',
+    });
 
   return (
     <div
       data-dock-page="reception-queue"
-      className="min-h-screen bg-light-background text-light-on-background font-body flex flex-col -m-gutter-xl"
+      className="flex flex-1 flex-col font-soma text-soma-md text-soma-ink"
     >
-      <OfflineHairlineBar offline={isOffline} />
+      <OfflineMessage offline={isOffline} />
+      {errorMsg && (
+        <MessageLine tone="danger" lead="The queue did not load.">
+          {errorMsg} <WordAction onClick={() => void refreshState()}>Try again</WordAction>
+        </MessageLine>
+      )}
+      {notice && (
+        <MessageLine tone={notice.tone} lead={notice.lead}>
+          {notice.text}{' '}
+          {notice.tone === 'warn' && <WordAction onClick={() => show(null)}>OK</WordAction>}
+        </MessageLine>
+      )}
 
-      {/* Whisper-quiet 52px Top Bar */}
-      <header className="h-[52px] bg-light-surface border-b border-light-outline-variant px-gutter-xl flex items-center justify-between gap-gutter-lg sticky top-0 z-30">
-        <div className="flex items-center gap-gutter-sm">
-          <div className="w-7 h-7 rounded bg-light-primary text-light-on-primary flex items-center justify-center font-headline text-label-lg">
-            C
-          </div>
-          <span className="font-title text-title-md text-light-on-surface">{clinicName}</span>
+      {loading ? (
+        <div className="p-5">
+          <SkeletonRows rows={5} label="Loading the front desk" />
         </div>
+      ) : (
+        <div className="flex flex-1 flex-col lg:flex-row">
+          {frontDesk && (
+            <NewTokenForm
+              searchInputRef={searchInputRef}
+              doctors={state.doctors}
+              defaultFeeInr={state.settings.default_fee_inr}
+              takesSplit={state.takes_split ?? false}
+              searchQuery={searchQuery}
+              familyMatches={familyMatches}
+              selectedPatient={selectedPatient}
+              busy={busy}
+              offline={isOffline}
+              onSearchChange={handleSearchChange}
+              onSelectFamilyMember={(p) => {
+                setSelectedPatient(p);
+                setSearchQuery(p.phone);
+              }}
+              onAddNewMember={() => setSelectedPatient(null)}
+              onSubmitCheckIn={handleCheckIn}
+            />
+          )}
 
-        <div className="flex items-center gap-gutter-md">
-          <DockSlot name="reception.toolbar" />
-          <button
-            type="button"
-            onClick={() => searchInputRef.current?.focus()}
-            className="inline-flex items-center gap-gutter-sm h-9 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant hover:border-light-primary font-body text-body-sm"
+          <section
+            aria-label="Live queue"
+            className="flex min-w-0 flex-1 flex-col gap-3 p-5 min-[1400px]:px-7"
           >
-            <Search className="w-4 h-4" aria-hidden="true" />
-            <span>Search patient...</span>
-            <span className="font-mono text-mono-sm ml-gutter-sm">⌘K</span>
-          </button>
-          <div
-            className="w-8 h-8 rounded-full bg-light-primary-container text-light-on-primary-container flex items-center justify-center font-label text-label-sm"
-            title="Reception Desk"
-          >
-            {userInitials}
-          </div>
-        </div>
-      </header>
-
-      <div className="flex-1 flex min-h-0">
-        {/* Ultra-Quiet 56px Left Icon Rail */}
-        <nav
-          aria-label="Reception navigation"
-          className="w-14 bg-light-surface border-r border-light-outline-variant flex flex-col items-center py-gutter-lg gap-gutter-md shrink-0"
-        >
-          <a
-            href="/reception-queue"
-            title="Front Desk"
-            aria-current="page"
-            className="w-10 h-10 rounded-lg flex items-center justify-center bg-light-primary-container text-light-on-primary-container"
-          >
-            <ClipboardList className="w-5 h-5" aria-hidden="true" />
-          </a>
-          <a
-            href="/patients"
-            title="Patients"
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"
-          >
-            <Users className="w-5 h-5" aria-hidden="true" />
-          </a>
-          <a
-            href="/billing"
-            title="Billing"
-            className="w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"
-          >
-            <Receipt className="w-5 h-5" aria-hidden="true" />
-          </a>
-          <a
-            href="/settings"
-            title="Settings"
-            className="mt-auto w-10 h-10 rounded-lg flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container"
-          >
-            <Settings className="w-5 h-5" aria-hidden="true" />
-          </a>
-        </nav>
-
-        {loading ? (
-          <main className="flex-1 p-gutter-xl">
-            <QueueSkeleton rows={4} />
-          </main>
-        ) : (
-          <div className="flex-1 flex flex-col min-h-0">
-            {errorMsg && (
-              <div
-                role="alert"
-                className="mx-gutter-lg mt-gutter-md rounded-lg bg-safety-red-bg text-on-safety-red-bg border border-safety-red/20 px-gutter-md py-gutter-sm text-body-sm"
-              >
-                {errorMsg}
+            <Tabs
+              label="Front desk lists"
+              value={tab}
+              onChange={setTab}
+              aside={
+                tab === 'waiting' && state.doctors.length > 1 ? (
+                  <SelectField
+                    label="Show"
+                    value={doctorFilter}
+                    onChange={(e) => setDoctorFilter(e.target.value)}
+                    className="[&>label]:sr-only [&>select]:border-b-0 [&>select]:font-semibold"
+                  >
+                    <option value="all">All doctors</option>
+                    {state.doctors.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                ) : null
+              }
+              tabs={[
+                {
+                  id: 'waiting',
+                  label: `${waitingCount} waiting`,
+                  content: (
+                    <div className="flex flex-col gap-2">
+                      {frontDesk && (
+                        <DockSlot
+                          name="reception.waiting"
+                          props={{ onQueued: () => void refreshState() }}
+                        />
+                      )}
+                      <QueueList
+                        frontDesk={frontDesk}
+                        doctors={state.doctors}
+                        doctorFilter={doctorFilter}
+                        inCabin={state.in_cabin}
+                        waiting={state.waiting}
+                        tokenPrefix={state.settings.token_prefix}
+                        onCallNext={handleCallNext}
+                        onSkip={handleSkip}
+                        onCancel={handleCancel}
+                        onReorder={handleReorder}
+                        onVitalsSaved={handleVitalsSaved}
+                      />
+                    </div>
+                  ),
+                },
+                {
+                  id: 'print',
+                  label: `${state.print_tray.length} to print`,
+                  content: (
+                    <PrintList
+                      items={state.print_tray}
+                      onPrint={handlePrint}
+                      onPrinted={(id) => handlePrinted(id).catch(actFailed)}
+                      onWhatsApp={handleWhatsApp}
+                    />
+                  ),
+                },
+                ...(followUpsDock
+                  ? [
+                      {
+                        id: 'followups' as const,
+                        label:
+                          followUpsDue === null
+                            ? 'Follow-ups'
+                            : `${followUpsDue} follow-up${followUpsDue === 1 ? '' : 's'}`,
+                        content: (
+                          <DockSlot
+                            name="reception.side-panel"
+                            props={{ onDueCount: setFollowUpsDue }}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            {/* Only the number for the tab. The list loads when the tab is opened. */}
+            {followUpsDock && tab !== 'followups' && (
+              <div hidden>
+                <DockSlot
+                  name="reception.side-panel"
+                  props={{ onDueCount: setFollowUpsDue, countOnly: true }}
+                />
               </div>
             )}
-            <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
-              <QuickCheckInCard
-                searchInputRef={searchInputRef}
-                doctors={state.doctors}
-                defaultFeeInr={state.settings.default_fee_inr}
-                noticeVersion={state.settings.consent_notice_version}
-                searchQuery={searchQuery}
-                familyMatches={familyMatches}
-                selectedPatient={selectedPatient}
-                busy={busy}
-                onSearchChange={handleSearchChange}
-                onSelectFamilyMember={(p) => {
-                  setSelectedPatient(p);
-                  setSearchQuery(p.phone);
-                }}
-                onAddNewMember={() => setSelectedPatient(null)}
-                onSubmitCheckIn={handleCheckIn}
-              />
 
-              <LiveQueueColumn
-                doctors={state.doctors}
-                inCabin={state.in_cabin}
-                waiting={state.waiting}
-                avgWaitMinutes={state.stats.avg_wait_minutes}
-                tokenPrefix={state.settings.token_prefix}
-                onFocusCheckIn={() => searchInputRef.current?.focus()}
-                onCallNext={handleCallNext}
-                onSkip={handleSkip}
-                onCancel={handleCancel}
-                onReorder={handleReorder}
-              />
-
-              <PrintTrayColumn
-                items={state.print_tray}
-                onPrint={handlePrint}
-                onWhatsApp={handleWhatsApp}
-              />
-            </main>
-          </div>
-        )}
-      </div>
-
-      <ClinicalToast
-        visible={Boolean(toastMsg)}
-        message={toastMsg ?? ''}
-        onDismiss={() => setToastMsg(null)}
-      />
+            <div className="mt-auto flex flex-wrap gap-x-6 pt-6">
+              <DockSlot name="reception.toolbar" />
+              {qrDock && frontDesk && (
+                <a href="/qr-checkin" className={footerLink}>
+                  Self check-in QR
+                </a>
+              )}
+              {tvDock && (
+                <a href="/tv-board" className={footerLink}>
+                  Waiting room TV
+                </a>
+              )}
+              {state.waiting.length > 0 && (
+                <span className="ml-auto flex min-h-[44px] items-center text-soma-muted md:min-h-[40px]">
+                  Average wait {state.stats.avg_wait_minutes} min
+                </span>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+      <Dialog
+        open={choosingFor !== null}
+        title="Which doctor sees them?"
+        onClose={() => setChoosingFor(null)}
+        actions={<WordAction onClick={() => setChoosingFor(null)}>Not now</WordAction>}
+      >
+        <p>{choosingFor?.patient_name}</p>
+        <div className="flex flex-col items-start">
+          {state.doctors.map((d) => (
+            <WordAction
+              key={d.id}
+              onClick={() => {
+                if (choosingFor) void handleCallNext(choosingFor, d.id);
+                setChoosingFor(null);
+              }}
+            >
+              {d.name}
+            </WordAction>
+          ))}
+        </div>
+      </Dialog>
     </div>
   );
 }

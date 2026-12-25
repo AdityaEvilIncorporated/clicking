@@ -61,7 +61,7 @@ export async function runBakeoffCandidate(
   const scores: CaseScore[] = [];
   const latencies: number[] = [];
   const costsInr: number[] = [];
-  const pricing = CANDIDATE_PRICING[adapter.id];
+  const pricing = adapter.pricing ?? CANDIDATE_PRICING[adapter.id];
 
   for (const item of items) {
     const gold = toGoldCase(item.clip);
@@ -128,6 +128,7 @@ const GATE_PROVIDER_OF: Record<BakeoffCandidateId, string> = {
   'mock-azure-bedrock': 'mock',
   'gemini-dev': 'gemini_dev',
   'vertex-audio': 'vertex',
+  'google-paid': 'vertex',
   'azure-asr-bedrock-llm': 'azure_bedrock',
 };
 
@@ -139,7 +140,9 @@ export function toScribeEvalReportJson(
   report: BakeoffCandidateReport,
   opts: {
     dataset: EvalDataset;
-    aiMode: 'mock' | 'dev_synthetic' | 'vertex_mumbai';
+    aiMode: 'mock' | 'dev_synthetic' | 'vertex_mumbai' | 'vertex_global';
+    /** The model that ran; the paid Google gate wants the same one (T-095). */
+    modelId?: string;
     pipelineVersion: string;
   },
 ): EvalReportJson {
@@ -149,6 +152,7 @@ export function toScribeEvalReportJson(
     dataset: opts.dataset,
     provider,
     aiMode: opts.aiMode,
+    ...(opts.modelId ? { modelId: opts.modelId, reading: 'one_step' as const } : {}),
     pipelineVersion: opts.pipelineVersion,
     summary: {
       cases: report.summary.cases,

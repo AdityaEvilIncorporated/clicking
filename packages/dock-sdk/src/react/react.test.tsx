@@ -1,7 +1,16 @@
 import { prerender } from 'react-dom/static';
 import { describe, expect, it, vi } from 'vitest';
 import { baseManifest } from '../test-fixtures';
-import { defineDockUi, DockProvider, DockRoute, DockSlot, sidebarItems, type DockLoader } from './index';
+import {
+  defineDockUi,
+  DockProvider,
+  DockRoute,
+  DockSlot,
+  hasPastRecords,
+  PastRecords,
+  sidebarItems,
+  type DockLoader,
+} from './index';
 
 async function html(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -26,7 +35,12 @@ describe('dock UI (port 2)', () => {
   it('a disabled dock shows its lock card and never calls the page loader', async () => {
     const { ui, page } = makeUi();
     const out = await html(
-      <DockProvider docks={[ui]} enabled={[]} onRequestDock={() => undefined} requested={['demo-dock']}>
+      <DockProvider
+        docks={[ui]}
+        enabled={[]}
+        onRequestDock={() => undefined}
+        requested={['demo-dock']}
+      >
         <DockRoute path="/demo-dock" />
       </DockProvider>,
     );
@@ -114,8 +128,42 @@ describe('dock UI (port 2)', () => {
 
   it('defineDockUi rejects routes or slots missing from the manifest', () => {
     const { ui } = makeUi();
-    expect(() => defineDockUi(baseManifest, { ...ui, routes: { ...ui.routes, '/demo-dock/x': ui.routes['/demo-dock'] as DockLoader } })).toThrow(/not in the manifest/);
+    expect(() =>
+      defineDockUi(baseManifest, {
+        ...ui,
+        routes: { ...ui.routes, '/demo-dock/x': ui.routes['/demo-dock'] as DockLoader },
+      }),
+    ).toThrow(/not in the manifest/);
     expect(() => defineDockUi(baseManifest, { ...ui, routes: {} })).toThrow(/has no page/);
-    expect(() => defineDockUi(baseManifest, { ...ui, slots: { 'other.slot': ui.routes['/demo-dock'] as DockLoader } })).toThrow(/slot/);
+    expect(() =>
+      defineDockUi(baseManifest, {
+        ...ui,
+        slots: { 'other.slot': ui.routes['/demo-dock'] as DockLoader },
+      }),
+    ).toThrow(/slot/);
+  });
+});
+
+describe('past records of a switched-off dock (T-123)', () => {
+  const load = vi.fn<DockLoader>(async () => ({
+    default: ({ patientId }) => <p>{`past of ${String(patientId)}`}</p>,
+  }));
+  const { ui: plain } = makeUi();
+  const ui = { ...plain, pastRecords: load };
+  const show = (docks: (typeof plain)[], enabled: string[]) =>
+    html(
+      <DockProvider docks={docks} enabled={enabled}>
+        <PastRecords patientId="p1" />
+      </DockProvider>,
+    );
+
+  it('shows them only while the dock is off, and only for a dock that has them', async () => {
+    expect(await show([ui], ['demo-dock'])).toBe('');
+    expect(await show([plain], [])).toBe('');
+    expect(load).not.toHaveBeenCalled();
+    expect(await show([ui], [])).toContain('past of p1');
+    expect(hasPastRecords([ui], [])).toBe(true);
+    expect(hasPastRecords([ui], ['demo-dock'])).toBe(false);
+    expect(hasPastRecords([plain], [])).toBe(false);
   });
 });

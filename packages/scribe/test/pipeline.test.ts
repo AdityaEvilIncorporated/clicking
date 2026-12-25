@@ -308,16 +308,39 @@ describe('postProcess (deterministic steps after the model)', () => {
     expect(out.review[1]?.flags).toContain('SAFETY_WARN');
     expect(out.approvable_as_is).toBe(false);
   });
+
+  it('step 4: the day is added up from a dose in mg, in figures or in number words (T-125)', async () => {
+    const codes = async (dose: string, frequency: string, said: string) => {
+      const out = await postProcess({
+        draft: draftOf([
+          row({ brand: 'Glycomet 500', dose, frequency, source_quote: `Glycomet 500 ${said}` }),
+        ]),
+        transcript: `DOCTOR: Glycomet 500 ${said}.`,
+        matcher: MASTER,
+        rules: { max_daily_mg: { metformin: 2000 }, allergy_map: {} },
+        providerId: 'mock',
+      });
+      expect(out.rx.medications[0]?.dose).not.toBeNull();
+      return out.alerts.filter((a) => a.severity === 'block').map((a) => a.code);
+    };
+    // Never 500 tablets of 500 mg.
+    expect(await codes('500 mg', 'BD', '500 mg din mein do baar')).toEqual([]);
+    expect(await codes('500mg', 'BD', '500mg din mein do baar')).toEqual([]);
+    expect(await codes('one tablet', 'BD', 'one tablet din mein do baar')).toEqual([]);
+    expect(await codes('do goli', 'TDS', 'do goli din mein teen baar')).toEqual(['MAX_DAILY_DOSE']);
+    expect(await codes('1500 mg', 'BD', '1500 mg din mein do baar')).toEqual(['MAX_DAILY_DOSE']);
+  });
 });
 
 describe('extractEncounter (end-to-end through the T-019 provider factory)', () => {
-  it('runs audio → transcribe → extract → post-process with the mock provider, and logs nothing', async () => {
+  it('runs audio → draft in one step → post-process with the mock provider, and logs nothing', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((k) =>
       vi.spyOn(console, k).mockImplementation(() => undefined),
     );
     const provider = createScribeProvider({ AI_MODE: 'mock' });
     const out = await extractEncounter({
       provider,
+      oneStep: true,
       source: { kind: 'audio', bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/webm' },
       matcher: MASTER,
       formulary: ['Dolo 650'],
@@ -329,7 +352,8 @@ describe('extractEncounter (end-to-end through the T-019 provider factory)', () 
       frequency: 'TDS',
       generic_salt: 'paracetamol',
     });
-    expect(out.review[0]?.status).toBe('GREEN');
+    expect(out.review[0]).toMatchObject({ status: 'AMBER', flags: ['QUOTE_UNCHECKED'] });
+    expect(out.approvable_as_is).toBe(false);
     for (const s of spies) {
       expect(s).not.toHaveBeenCalled();
       s.mockRestore();
@@ -353,5 +377,55 @@ describe('extractEncounter (end-to-end through the T-019 provider factory)', () 
       matcher: MASTER,
     });
     expect(out.rx.medications[0]?.dose).toBeNull();
+  });
+});
+
+describe('one-step reading: no transcript, only the words the model says it heard', () => {
+  const read = (...rows: Parameters<typeof draftOf>[0]) =>
+    postProcess({ draft: draftOf(rows), transcript: null, matcher: MASTER, providerId: 'x' });
+
+  it('keeps what the quote holds, removes what it does not, and never marks a row GREEN', async () => {
+    const out = await read(
+      row({
+        brand: 'Dolo 650',
+        dose: '1 tablet',
+        frequency: 'TDS',
+        duration: { value: 5, unit: 'days' },
+        source_quote: 'Dolo 650 ek goli ... din mein teen baar lena hai',
+      }),
+    );
+    expect(out.rx.medications[0]).toMatchObject({
+      dose: '1 tablet',
+      frequency: 'TDS',
+      duration: null,
+    });
+    expect(out.review[0]?.removed).toEqual(['duration']);
+    expect(out.review[0]?.flags).toContain('QUOTE_UNCHECKED');
+    expect(out.review[0]?.status).toBe('RED');
+    expect(out.approvable_as_is).toBe(false);
+  });
+
+  it('a row with no quote loses every value', async () => {
+    const out = await read(
+      row({ brand: 'Dolo 650', dose: '1 tablet', frequency: 'OD', source_quote: null }),
+    );
+    expect(out.rx.medications[0]).toMatchObject({ dose: null, frequency: null });
+    expect(out.review[0]?.flags).toContain('UNGROUNDED');
+  });
+
+  it('one row can not borrow the words of another', async () => {
+    const out = await read(
+      row({ brand: 'Dolo 650', dose: '1 tablet', source_quote: 'Dolo 650 ek goli' }),
+      row({ brand: 'Glycomet 500', dose: '1 tablet', source_quote: 'Glycomet 500 bhi' }),
+    );
+    expect(out.rx.medications.map((m) => m.dose)).toEqual(['1 tablet', null]);
+  });
+
+  it("the patient's own words are not an order", async () => {
+    const out = await read(
+      row({ brand: 'Dolo 650', source_quote: 'PATIENT: Dolo 650 ek goli li thi' }),
+    );
+    expect(out.rx.medications).toEqual([]);
+    expect(out.moved_to_prior_meds).toBe(1);
   });
 });

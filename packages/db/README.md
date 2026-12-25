@@ -64,4 +64,6 @@ pnpm test:db                            # recreates the test DBs, migrates as a 
 A non-local patient DB needs `CLINIC_DB_ENCRYPTION_KEY` for `migrate` (mirror key) and `seed`.
 
 ## Drug master (T-008)
-Lives in each patient DB. `salts`, `allergy_groups`, `drugs_master`, `alias_phonetics` are global (written by the owner/importer); `doctor_formulary` is clinic-scoped. `src/drugs`: `matchDrug`, `addCustomBrand`, `recordFormularyUse`, `loadSafetyRules`. Data: `PATIENT_OWNER_DATABASE_URL=… pnpm --filter @clinic-os/drug-import run import` once per patient DB (tools/drug-import/README.md).
+Lives in each patient DB. `salts`, `allergy_groups`, `drugs_master`, `alias_phonetics` are global (written by the owner/importer); `doctor_formulary` is clinic-scoped. `src/drugs`: `matchDrug`, `addCustomBrand`, `recordFormularyUse`, `loadSafetyRules`. Data: tools/drug-import/README.md.
+
+Whole lists (T-057, patient 0024): `drug_lists` and `drug_list_rows` hold an uploaded list and the one before it; `salt_reviews` holds what a pharmacist signed. `clinic_app` can't write any of them: changes go through `app.apply_drug_command()`, signed like the mirror refresh (`src/drugs/lists.ts`). Brands are never deleted, only `listed = false`. `app.drug_unchecked()` says what nobody confirmed. `matchDrug` searches through `app.drug_candidates()`.

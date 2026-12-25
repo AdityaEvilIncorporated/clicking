@@ -215,7 +215,11 @@ function formatIcsDate(date: Date): string {
 }
 
 function escapeIcsText(value: string): string {
-  return value.replaceAll('\\', '\\\\').replaceAll(',', '\\,').replaceAll(';', '\\;').replace(/\r?\n/g, '\\n');
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll(',', '\\,')
+    .replaceAll(';', '\\;')
+    .replace(/\r?\n/g, '\\n');
 }
 
 /**
@@ -243,7 +247,7 @@ export function buildFollowUpIcs(opts: {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Clinic OS//Follow-up Reminder//EN',
+    'PRODID:-//Soma by AnAtom//Follow-up Reminder//EN',
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:followup-${formatIcsDate(target)}@clinicos.local`,

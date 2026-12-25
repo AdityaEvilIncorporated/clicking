@@ -11,6 +11,7 @@ import {
   meterPeriodStart,
   meterStatus,
   routeBelongsToDock,
+  samePayments,
 } from './index';
 import { baseManifest } from './test-fixtures';
 
@@ -18,6 +19,20 @@ const ctx = {
   userId: '00000000-0000-4000-8000-00000000d001',
   clinicId: '00000000-0000-4000-8000-00000000d0c1',
 };
+
+describe('samePayments', () => {
+  it('matches one method by method, and a split by both amounts', () => {
+    const cash = (amountPaise: number) => ({ method: 'cash' as const, amountPaise });
+    const upi = (amountPaise: number) => ({ method: 'upi' as const, amountPaise });
+    expect(samePayments([], [])).toBe(true);
+    expect(samePayments([cash(500)], [cash(400)])).toBe(true);
+    expect(samePayments([cash(500)], [upi(500)])).toBe(false);
+    expect(samePayments([upi(200), cash(300)], [cash(300), upi(200)])).toBe(true);
+    expect(samePayments([cash(200), upi(300)], [cash(300), upi(200)])).toBe(false);
+    expect(samePayments([cash(500)], [cash(300), upi(200)])).toBe(false);
+    expect(samePayments([cash(300), upi(200)], [cash(300)])).toBe(false);
+  });
+});
 
 describe('manifest helpers', () => {
   it('defineManifest accepts a valid manifest and freezes it', () => {
@@ -53,9 +68,9 @@ describe('entitlements and meters', () => {
     expect(ent.meters).toEqual([{ key: 'pings', period: 'month', limit: null, used: 0 }]);
     const off = await createStaticEntitlements({ enabled: [] }).get(ctx, baseManifest);
     expect(off.enabled).toBe(false);
-    expect(await enabledDockIds(src, ctx, [baseManifest, { ...baseManifest, id: 'other' }])).toEqual([
-      'demo-dock',
-    ]);
+    expect(
+      await enabledDockIds(src, ctx, [baseManifest, { ...baseManifest, id: 'other' }]),
+    ).toEqual(['demo-dock']);
   });
 
   it('meterStatus: limit, remaining, unlimited, undeclared and disabled', async () => {
@@ -65,12 +80,22 @@ describe('entitlements and meters', () => {
     });
     await src.recordUsage(ctx, 'demo-dock', 'pings', 1);
     const ent = await src.get(ctx, baseManifest);
-    expect(meterStatus(ent, 'pings')).toEqual({ key: 'pings', limit: 2, used: 1, remaining: 1, allowed: true });
+    expect(meterStatus(ent, 'pings')).toEqual({
+      key: 'pings',
+      limit: 2,
+      used: 1,
+      remaining: 1,
+      allowed: true,
+    });
     expect(meterStatus(ent, 'pings', 2).allowed).toBe(false);
     expect(meterStatus(ent, 'undeclared').allowed).toBe(false);
     expect(meterStatus({ ...ent, enabled: false }, 'pings').allowed).toBe(false);
     const unl = await createStaticEntitlements({ enabled: ['demo-dock'] }).get(ctx, baseManifest);
-    expect(meterStatus(unl, 'pings')).toMatchObject({ limit: null, remaining: null, allowed: true });
+    expect(meterStatus(unl, 'pings')).toMatchObject({
+      limit: null,
+      remaining: null,
+      allowed: true,
+    });
   });
 
   it('meterPeriodStart uses the IST month', () => {
@@ -80,7 +105,11 @@ describe('entitlements and meters', () => {
 });
 
 describe('capability registry', () => {
-  const other: DockManifest = { ...baseManifest, id: 'other-dock', capabilities: { provides: [], requires: ['demo.ping'] } };
+  const other: DockManifest = {
+    ...baseManifest,
+    id: 'other-dock',
+    capabilities: { provides: [], requires: ['demo.ping'] },
+  };
 
   it('resolves a capability only while its provider dock is enabled', () => {
     const reg = createCapabilityRegistry([baseManifest, other]);
@@ -98,7 +127,10 @@ describe('capability registry', () => {
     reg.provide('demo-dock', 'demo.ping', () => 1);
     expect(() => reg.provide('demo-dock', 'demo.ping', () => 2)).toThrow(/already/);
     expect(() =>
-      createCapabilityRegistry([baseManifest, { ...other, capabilities: { provides: ['demo.ping'], requires: [] } }]),
+      createCapabilityRegistry([
+        baseManifest,
+        { ...other, capabilities: { provides: ['demo.ping'], requires: [] } },
+      ]),
     ).toThrow(/provided by both/);
   });
 });

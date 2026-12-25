@@ -301,7 +301,7 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 → Give the background job a NOLOGIN role in the clinic_outbox pattern (no superuser/BYPASSRLS, member of nothing, only the grants it needs; here T-029's clinic_storage_sweeper gets EXECUTE on the one function), add a "caller's clinic context must match" guard inside the function, and a DB test that A is refused for B's due session with B's row unchanged. Roles created in dock migrations must also be listed in `packages/db/test/global-setup.ts` and found by `infra/backup/pg-restore-check.sh` (`docks/*/db/migrations`).
 
 ### L-063 "Audio ≤ 5 min after the last upload" needs a keepalive, not just a short idle rule
-→ A pure 4-min idle rule would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
+→ A pure idle rule (3.5 minutes since T-127) would wipe a paused consult. The browser pings every 60 s while the session is open; the sweeper's idle clock runs from the last chunk or keepalive (`m-alive-<ms>` marker + `last_seen_at`), with a hard 90-min cap. Trade-off: an outage > ~4 min mid-consult closes the session (browser falls back).
 
 
 ### L-064 Supabase `postgres` rejects `ALTER ROLE ... NOSUPERUSER` with `42501`
@@ -312,3 +312,259 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 ### L-065 Running `wrangler pages` from `apps/api/` fails because `wrangler.jsonc` is a Worker config
 → `pnpm --filter @clinic-os/app-api exec wrangler pages project create/deploy` ran with cwd `apps/api/`, where Wrangler picked up the Worker `wrangler.jsonc` (missing `pages_build_output_dir`) and failed after Cloudflare Pages project creation errored (`code: 8000000`).
 → Invoke `$PWD/apps/api/node_modules/.bin/wrangler` from inside `apps/<app>` (no Worker `wrangler.jsonc`), and support `PAGES_PROJECT_PREFIX` repo variable in case `clinic-os-{web,admin,public}` collides globally on `*.pages.dev`.
+
+### L-066 Hono's default error handler prints the raw error, and a Drizzle error's text holds the query values (T-080)
+→ An app reached through `sub.fetch()` does not inherit the outer `onError`.
+→ Add `safeErrors()` and `onError(handleUnexpectedError)` to every Hono app that is fetched on its own.
+
+### L-067 Calling `clinicDb.withClinic` or `ensureFresh` inside a control transaction waits for itself forever (T-082)
+→ A request has one control-plane connection (`max: 1`).
+→ Resolve the patient DB before opening the transaction (`runStaffChange` in `settings-routes.ts`).
+
+### L-068 Better Auth's two-factor lockout covers sign-in only, not checks from an existing session (T-083)
+→ A plugin can add endpoints that the guards do not know.
+→ After any Better Auth plugin or upgrade, compare its endpoint list with `guards.ts`.
+
+### L-069 A public form that looks people up by phone number leaks who attends a clinic (T-081)
+→ The reply differed for known and unknown numbers.
+→ Store what was typed as a request, let staff link it, and test that both cases get the same reply.
+
+### L-070 Storage calls inside a dock transaction hang with the Postgres storage fallback (T-065)
+→ `clinicTx` holds the request's only patient DB connection (`poolSize: 1`), and `createPostgresStorage` needs one too. Tests with memory storage or a bigger pool don't show it.
+→ Do storage calls before or after the transaction, and test storage-backed dock routes with `createPostgresStorage` and `poolSize: 1`.
+
+### L-071 manifest-lint refused `BEFORE UPDATE ON` in a dock's own trigger (T-051)
+→ The check read "UPDATE ON" as an update of a table called "on".
+→ Fixed in `tools/manifest-lint/checks.ts`: triggers are read as triggers, and one on another table is still refused. Write triggers normally.
+
+### L-072 A numbering rule copied into several routes gave two people the same token (T-110)
+→ Each copy of `max(n) + 1` drifted, and one copy without the lock breaks them all.
+→ Put the rule in a database trigger and read the number back with `RETURNING`.
+
+### L-073 Moving storage out of a transaction: check again, and never reuse a key (T-112)
+→ Another request can upload, finish or wipe between the check and the save. Check again under the lock, and save only if the row still points at the object you started from.
+→ Two uploads in the same millisecond got the same key. Reserve the key's time under the lock.
+→ A test that throws inside a mocked storage call proves nothing where storage errors are swallowed. Count violations and assert at the end.
+
+### L-074 Database tests share one control database (T-112)
+→ `createApp` tests see AI settings left by `integrations.db.test.ts`.
+→ Pass an `IntegrationRegistry` primed with `DEFAULT_SNAPSHOT`.
+
+### L-075 A speed test was far slower than the app (T-075)
+→ React's development build is several times slower. Build and preview inside the spec, and measure only built apps.
+→ "webServer was not able to start" means another Vite server for the same app is running. Stop it first.
+
+### L-076 Five PIN tries became many when they arrived together (T-088)
+→ "Check, then count" lets simultaneous tries through even when the counter itself is atomic.
+→ Count first under the row lock, then check, and take the try back on success.
+
+### L-077 Patient search was slow under row security (T-099)
+→ Postgres will not use a trigram index for `LIKE` as `clinic_app`: the operator is not leakproof.
+→ In a SQL function, mark CTEs that clean up a parameter `MATERIALIZED`, or they run again for every row (220 ms became 54 ms).
+
+### L-078 Day totals did not match the cash drawer (T-097)
+→ Count money on the India day it moved, not on the visit's or bill's day, and take a refund off the method it was paid out by.
+
+### L-079 Two first voice uploads at once: one failed with a 500 now and then (T-112)
+→ `ON CONFLICT (id)` still raises an error when the table has a second unique key holding the same column, here `UNIQUE (clinic_id, id)`.
+→ Leave the target out (`ON CONFLICT DO NOTHING`). Repeated with 16 clients: 15 errors with the target, none without.
+
+### L-080 An admin could not record a change to their own rights (T-070)
+→ Write the history row before the change, in the same transaction. Afterwards the row rules no longer allow it (`apps/api/src/admin/people.ts`).
+
+### L-081 Traps in the Mumbai server setup (T-063)
+→ A migration through a tunnel looks like `localhost`, so `packages/db` accepts its public development key silently. `migrate.sh` refuses to run without the real key.
+→ A password changed in two places needs a "half done" marker, or a failed run leaves them different and the next run sees nothing wrong.
+→ Workers VPC needs the tunnel on QUIC. Over HTTP/2 the tunnel looks healthy but the private route fails.
+
+### L-082 One dock using another's action without importing it (T-115)
+→ List it under `capabilities` on the dock's `api` export and run it in a savepoint, so a refusal does not undo the caller's work (`docks/reception-queue/api/visit-fee.ts`).
+
+### L-083 A row test got a different refusal than expected (T-094)
+→ A BEFORE trigger runs before the row rules, so a badly shaped row gives the trigger's error (23514), not 42501. Isolation tests must send a valid row.
+
+### L-084 The text "123" came back from jsonb as a number (T-071)
+→ Drizzle parses a jsonb string a second time when it reads it. Store an object, never a bare string.
+
+### L-085 Recorded audio slightly shorter than the timer (T-101)
+→ A new MediaRecorder hears nothing for its first 20 to 30 ms. Pieces now overlap by 100 ms. Compare the decoded length with the timer.
+
+### L-086 An `absolute` control lands on the wrong box (T-101)
+→ `soma-in` uses a transform, which makes a new containing block. Put the control outside the animated part.
+
+### L-087 A `hidden` block still shows (T-103)
+→ A Tailwind display class on the same element wins over the `hidden` attribute. Put `hidden` on a wrapper.
+
+### L-088 GitHub's test minutes ran out (2026-12-24)
+→ About 3,000 minutes in 6 days: 48% tests on pull requests, 39% the same tests again after each merge, 8% a preview deploy that was not set up. Now tests run once, on a finished pull request with code in it. Drafts, board changes and merges cost nothing. Open a pull request once and don't push small fixes one at a time.
+
+### L-089 An in-memory event hub must number its events from the clock (T-118)
+→ After a restart that starts again at 1, a returning browser misses the reload message.
+
+### L-090 "Healthy once" is not healthy (T-118)
+→ A new version must answer for some seconds without a break before it takes over.
+
+### L-091 A speed limit measured on the development server fails on a slower machine (T-100)
+→ React's development build is several times slower than the real one. Measure speed on the built app, and keep the limit.
+
+### L-092 A catch-all browser mock of `**/api/**` breaks the page (T-072)
+→ Vite serves `docks/*/api/*.ts` from paths that match it. Mock the server's own paths, or end with `route.continue()`.
+
+### L-093 A new start date must not make old payments count again (T-073)
+→ Money that covered an earlier schedule stays used. Only what was left over is carried forward.
+
+### L-094 A switch in the control database does not reach public pages by itself (T-056)
+→ The patient database's feature list is refreshed only by a signed-in clinic request. Send it as part of the change (`apps/api/src/admin/push-switches.ts`), and save nothing if it can't be sent.
+
+### L-095 A dock's `subscriptions` never run in production (T-053)
+→ Nothing delivers `event_outbox` there, so the follow-up list stayed empty while its tests passed. Read the source tables, or build the delivery first.
+
+### L-096 Recorder pieces are whole files (T-122)
+→ WebM files put one behind the other lose sound without an error. Join them with `joinWebm`.
+
+### L-097 Don't ask the AI inside a database transaction (T-122)
+→ The server ends a transaction that sits idle for 60 seconds. Ask first (`readEncounter`), then open it (`postProcess`).
+
+### L-098 `NULL AND x` does not stop early in a row rule (T-117)
+→ Postgres still runs `x`, here a scan of every membership. Wrap a level that can be NULL in `coalesce`.
+
+### L-099 Don't read arrays with drizzle's `parsePgArray` (T-117)
+→ It drops backslashes. Use the array types in `packages/db/src/client.ts`.
+
+### L-100 One message, one transaction (T-117)
+→ `readTogether` writes values into the text. Pass only checked uuids and constants from the code, never something a person typed.
+
+### L-101 A crash loop always looks young
+→ A service that restarts has a new start time, so "started a moment ago" hides a wrong token for ever. Judge by the age of the setting (the token file), as `infra/server/check.sh` does.
+
+### L-102 Browser frame times are multiples of 16.68 ms
+→ Six frames read 100.1, so a limit of exactly 100 fails now and then. Set limits between two frame counts.
+
+### L-103 Row rules call their functions once per row (T-057, T-127)
+→ Wrap a function that reads only the session: `(SELECT app.current_clinic_id())`. Postgres does not use a trigram index under a row rule, so a search needs a SECURITY DEFINER function that returns ids only.
+
+### L-104 Readable when a feature is off needs two things (T-123)
+→ `app.keep_dock_records_readable()` in the feature's migration, and the route in `readableWhenOff`. With one of the two it is empty or refused.
+
+### L-105 Load tests need real samples (T-127)
+→ Made-up bytes break the test as soon as the server starts to read them.
+
+### L-106 A Playwright route `**/api/**` also catches the dev server's own files (T-113)
+→ `docks/*/api/*.ts` match too. Let paths that don't start with `/api/` fall through.
+
+### L-107 A new server function may lack rights only on the real server (T-057)
+→ `setup.sh` takes all PUBLIC rights from the databases, so temporary tables need `GRANT TEMPORARY`. Test with the same rights taken away.
+
+### L-108 Data loaded once at start stays empty after signing in (T-129)
+→ `/api/docks` answered 401 on `/login` and was never asked again, so the front desk looked empty until a refresh. Load it again after sign-in, and test sign-in without a reload.
+
+### L-109 `\b(mg)\b` does not match "500mg" (T-128)
+→ There is no word boundary between a digit and a letter. Match the unit after the number instead.
+
+### L-110 Green tests with a mocked server hid three broken hand-overs (T-134)
+→ Vitals, the stored PDF and the patient link each worked on their own side. A flow that crosses two people needs one browser test with two accounts on the real API.
+
+### L-111 A restore with the right row counts can still be broken (T-064)
+→ `pg_dump` leaves out rights between roles and the default rights of schema `public`, so the next migration fails. Compare `pg_dump --schema-only`, `pg_auth_members` and `datacl` of both servers.
+
+### L-112 A schedule runs on the default branch, here `dev` (T-064)
+→ A cloud sign-in limited to `main` refuses it. Let the scheduled run start the same workflow on `main` and wait.
+
+### L-113 `DELETE` in Postgres leaves the bytes behind (T-064)
+→ They stay in the write-ahead log and the table file until reused. Raw audio must not rely on `DELETE` alone (T-136).
+
+### L-114 `getByText('Payment company')` also matches longer sentences (T-113)
+→ It ignores case and matches parts, so the test failed when the page was slow. Use `{ exact: true }`.
+
+### L-115 A new clinic route fails the database tests until its roles are decided (T-129)
+→ Add it to the table in `apps/api/src/front-desk.db.test.ts`.
+
+### L-116 "The first patient in a cabin" is somebody else's patient in a clinic with two doctors (T-129)
+→ Any default choice of a visit filters by the signed-in doctor. Test with two doctors.
+
+### L-117 One database connection per request: never call file storage inside a `withClinic` transaction (T-134)
+→ It waits for itself. Take a turn in one short transaction, write the file, then record the result.
+
+### L-118 Playwright's default headless browser downloads PDFs instead of showing them (T-134)
+→ A test that prints one needs `test.use({ channel: 'chromium' })`.
+
+### L-119 `db migrate` and `pnpm test:db` at the same time collide (T-134)
+→ Both create the same roles. Run one after the other.
+
+### L-120 An outside company's webhook uses the clinic site's address, not the API's (T-132)
+→ The Mumbai API answers only calls that come through our sites.
+
+### L-121 A new control table with a `clinic_id` fails `pnpm test:db` until it is listed (T-126)
+→ Add it to `packages/db/test/isolation.db.test.ts`.
+
+### L-122 A public route has no signed-in clinic, so storage in Postgres is empty there (PR 147)
+→ Give it one narrow SECURITY DEFINER read for exactly that row. Test it with the app's own storage: a test with injected memory storage hid the fault.
+
+### L-123 A systemd unit with `DynamicUser` and a blocked metadata service hung for 5 minutes at start (2026-12-25)
+→ Programs that look up their home run `getent`, and Google's login module waits for the metadata service. Set `Environment=HOME=/nonexistent`.
+
+### L-124 The CDCI medicine list uses American names and ends each line with one more, empty cell (T-057)
+→ `packages/safety/src/names.ts` gives one name; never put salts, hydrates or groups in it.
+
+### L-125 A right given `ON DATABASE` is not in a `pg_dump` of that database (T-136, T-139)
+→ A migration that gives one needs the same line in `infra/server/restore-db.sh`. `infra/server/test/container_test.py` compares both servers. It does not run in CI: run it once per release and after migrations that touch rights.
+
+### L-126 Inside a SQL function `LIKE x || '%'` can't use an index (T-140)
+→ Compare a range with `~>~` and `~<~`.
+
+### L-127 A check that hides its error answers "no" when it could not ask (T-139)
+→ Before anything is deleted, only a clear answer from the database counts. `common.sh` stops otherwise.
+
+### L-128 A connected cloudflared holds UDP ports open on every address (2026-12-25)
+→ `soma-check` leaves out only those of the tunnel service's own process. A container without a real tunnel does not show this.
+
+### L-129 "Google does not train on it" is not "nobody reads it" (T-095)
+→ Flagged prompts can be read by staff and kept for 90 days, unless the customer has a Master Agreement.
+
+### L-130 `INSERT … ON CONFLICT DO UPDATE` also runs BEFORE INSERT triggers (T-095)
+→ A trigger that refuses a new row refuses the update of an existing one too. Use a plain UPDATE where the row exists.
+
+### L-131 A new outside script, frame, font or host is refused by the page rules (T-059)
+→ Allow it in `apps/<site>/public/_headers`. The dev server does not send that file; `web-protection.spec.ts` does.
+
+### L-132 Tests that call the API like a browser must send the right origin (T-059)
+→ The origin of the address they call, or a localhost one with `APP_ENV=test`. A visitor's address is `cf-connecting-ip`, never `x-forwarded-for`.
+
+### L-133 A page that asks who is signed in needs that answer in its browser test (PR 153)
+→ Import `test` from `apps/web/e2e/signed-in.ts`; without it the page goes to the sign-in.
+
+### L-134 A mark that protects data must not be one click in the admin (T-077)
+→ "Back to test data" was also the lock of the script that deletes everything. The database refuses it now (T-141).
+
+### L-135 `/api/health` stays `ok` when every other call through a site is refused (T-077)
+→ It needs no site key. A check must also ask something that does.
+
+### L-136 Reading a guide does not show its gaps, following it does (T-077)
+→ Follow it word for word on an empty copy. The missing key in `BACKUPS.md` showed after two minutes.
+
+### L-137 `/health` must stay exactly `{"ok":true}` (T-141)
+→ `api-watch.sh`, `api-release.sh` and `start-real-db.sh` compare the whole text, and the watcher restarts the API on anything else. New facts go behind `/health?…`.
+
+### L-138 Container tests use the files in the working folder, and the server's own mark (T-141)
+→ Don't merge while `container_test.py` runs. A test that stops Postgres must first move `/etc/soma/holds-real-data` away.
+
+### L-139 Playwright's `page.route` can't answer the `keepalive` request of a closing page (T-142)
+→ The request does reach a real server. Note the page's own `fetch` call instead.
+
+### L-140 "Invalid code" for the right code: the account has an authenticator (PR 169)
+→ Better Auth answers a right email code with `twoFactorRedirect` and uses the code up. A sign-in page that ignores that answer shows the next try as wrong. Every sign-in page must handle it.
+
+### L-141 Compiled `.js` files beside the `.ts` configs got committed (T-143)
+→ A stray `tsc` without `--noEmit` wrote `playwright.config.js` and others, and tools may then read the old copy. Look at `git status` before `git add -A`.
+
+### L-142 Offline recording tests that fail now and then (PR 171)
+→ They counted the empty `m-alive-` marker as a recording. Count recordings without it. The app was right.
+
+### L-143 A small sample list hides faults that the real list shows (PR 175)
+→ With 94,189 brands there is nearly always some match, so "take the first match" added a different medicine. Test every search with names that are not in the list, and with many near matches. Only a GREEN match may be taken without a choice.
+
+### L-144 A new kind of record must be added to the owner's download (T-145)
+→ Add it to `EXPORT_PARTS` in `apps/api/src/clinic-export.ts`. If its table belongs to a dock, its migration also calls `app.let_owner_download('<table>')`. No test catches a forgotten table.
+
+### L-145 An admin page must resolve a provider the way the API does (PR 175)
+→ The storage card left out the Postgres store and showed "memory", and Save would have moved new files there.

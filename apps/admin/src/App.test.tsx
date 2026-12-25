@@ -1,10 +1,15 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { App } from './App';
+import { describeChange } from './pages/history/describe-change';
+import { sectionsFor } from './sections';
 import type {
+  AdminAiOpsResponse,
+  AdminCatalogResponse,
   AdminClinicDetail,
   AdminClinicListItem,
   AdminDockRequestItem,
+  AdminDrugsResponse,
   AdminIntegrationsResponse,
   AdminOverviewResponse,
 } from './lib/admin-api';
@@ -34,7 +39,9 @@ const OVERVIEW: AdminOverviewResponse = {
     },
   ],
   quota_alerts: [],
-  plans: [{ id: 'plan-1', key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true }],
+  plans: [
+    { id: 'plan-1', key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+  ],
 };
 
 const CLINICS: AdminClinicListItem[] = [
@@ -67,16 +74,34 @@ const DETAIL: AdminClinicDetail = {
     slug: 'test-clinic-alpha',
     city: 'Bengaluru',
     state: 'Karnataka',
+    address: null,
     timezone: 'Asia/Kolkata',
     data_region: 'ap-mumbai-1',
     created_at: '2026-12-20T00:00:00Z',
   },
   subscription: {
     id: 'sub-1',
-    plan_id: 'plan-1',
     status: 'active',
     starts_at: '2026-12-20T00:00:00Z',
     ends_at: null,
+  },
+  deal: {
+    id: 'deal-1',
+    version: 1,
+    effective_from: '2026-12-20T00:00:00Z',
+    template_plan_id: 'plan-1',
+    name: 'Alpha deal',
+    billing_period: 'quarterly',
+    amount_paise: 600000,
+    monthly_price_paise: 200000,
+    gst: 'none',
+    setup_fee_paise: 0,
+    discount_paise: 0,
+    discount_ends_on: null,
+    features: {},
+    trial_ends_on: null,
+    starts_on: '2026-12-20',
+    renews_on: null,
   },
   plans: OVERVIEW.plans,
   docks: [
@@ -106,6 +131,7 @@ const DETAIL: AdminClinicDetail = {
     },
   ],
   members: [],
+  invites: [],
   requests: [],
   scribe: {
     live: false,
@@ -138,25 +164,25 @@ const REQUESTS: AdminDockRequestItem[] = [
 describe('admin App (T-010, Stitch B1-B4)', () => {
   it('renders B1 Admin Login & mandatory TOTP 2FA gate when unauthenticated', () => {
     const html = renderToString(<App initialAuthState="unauthenticated" initialPath="/login" />);
-    expect(html).toContain('Clinic OS · Super Admin');
-    expect(html).toContain('Mandatory TOTP verification');
+    expect(html).toContain('Admin sign-in');
+    expect(html).toContain('then your authenticator app');
     expect(html).toContain('Send Sign-In Code');
 
     const totpHtml = renderToString(
       <App initialAuthState="unauthenticated" initialLoginPhase="totp" initialPath="/login" />,
     );
-    expect(totpHtml).toContain('6-Digit Authenticator Code');
+    expect(totpHtml).toContain('Authenticator digit 1');
     expect(totpHtml).not.toContain('material-symbols-outlined');
   });
 
-  it('renders B2 Overview with Obsidian sidebar and 5 KPIs', () => {
+  it('renders B2 Overview with the admin menu and totals', () => {
     const html = renderToString(
       <App initialAuthState="authenticated" initialPath="/" initialOverview={OVERVIEW} />,
     );
-    expect(html).toContain('bg-obsidian');
-    expect(html).toContain('Executive Command Overview');
-    expect(html).toContain('Active Clinics');
-    expect(html).toContain('AI + WA COGS');
+    expect(html).toContain('aria-label="Admin navigation"');
+    expect(html).toContain('Overview');
+    expect(html).toContain('Active clinics');
+    expect(html).toContain('AI and WhatsApp cost this month');
     expect(html).not.toContain('material-symbols-outlined');
   });
 
@@ -164,7 +190,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     const dirHtml = renderToString(
       <App initialAuthState="authenticated" initialPath="/clinics" initialClinics={CLINICS} />,
     );
-    expect(dirHtml).toContain('Clinics Directory');
+    expect(dirHtml).toContain('Search clinic or city');
     expect(dirHtml).toContain('Test Clinic Alpha');
 
     const detailHtml = renderToString(
@@ -174,10 +200,13 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
         initialClinicDetail={DETAIL}
       />,
     );
-    expect(detailHtml).toContain('Dock Switchboard');
-    expect(detailHtml).toContain('Ambient Scribe Live Gate (T-021)');
-    expect(detailHtml).toContain('Gate Blocked');
-    expect(detailHtml).toContain('Live Clinic Sidebar Preview');
+    expect(detailHtml).toContain('Features');
+    expect(detailHtml).toContain('Alpha deal');
+    expect(detailHtml).toContain('₹2,000');
+    expect(detailHtml).toContain('Ambient Scribe Live');
+    expect(detailHtml).toContain('Voice test not passed.');
+    expect(detailHtml).toContain('Clinic menu');
+    expect(detailHtml).toContain('No switch here turns them off.');
     expect(detailHtml).toContain('disabled=""');
   });
 
@@ -189,6 +218,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('Approve Included');
     expect(html).toContain('Grant 14-Day Trial');
     expect(html).toContain('Decline');
+    expect(html).not.toContain('₹499');
   });
 
   it('renders B6 System & Integrations with write-only secret hints and Real Mode guard', () => {
@@ -261,11 +291,291 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
         initialIntegrations={integrations}
       />,
     );
-    expect(html).toContain('System, AI Ops &amp; Integrations');
-    expect(html).toContain('Data Mode &amp; India Residency Gate');
+    expect(html).toContain('AI and connections');
+    expect(html).toContain('Test or real data');
     expect(html).toContain('set · …9876');
     expect(html).toContain('AI Scribe Pipeline');
     expect(html).toContain('Email OTP');
     expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('renders B5 Plans & Dock Catalog matrix with tier badges and Create Plan CTA (T-039)', () => {
+    const catalog: AdminCatalogResponse = {
+      ok: true,
+      plans: [
+        {
+          id: 'plan-1',
+          key: 'starter',
+          name: 'Starter',
+          monthly_price_paise: 149900,
+          active: true,
+          dock_ids: ['ambient-scribe'],
+          active_clinics_count: 1,
+        },
+        {
+          id: 'plan-2',
+          key: 'growth',
+          name: 'Growth',
+          monthly_price_paise: 249900,
+          active: true,
+          dock_ids: ['ambient-scribe', 'reception-queue'],
+          active_clinics_count: 2,
+        },
+      ],
+      docks: [
+        {
+          id: 'ambient-scribe',
+          name: 'Ambient Scribe',
+          tier: 'mvp',
+          description: 'AI Scribe dock',
+          plan_count: 2,
+        },
+        {
+          id: 'reception-queue',
+          name: 'Reception Queue',
+          tier: 'v1',
+          description: 'Queue dock',
+          plan_count: 1,
+        },
+      ],
+      plan_docks: [],
+    };
+    const html = renderToString(
+      <App initialAuthState="authenticated" initialPath="/catalog" initialCatalog={catalog} />,
+    );
+    expect(html).toContain('Plans and features');
+    expect(html).toContain('Create Plan');
+    expect(html).toContain('Ambient Scribe');
+
+    expect(html).toContain('Included');
+    expect(html).toContain('OFF');
+    expect(html).not.toContain('material-symbols-outlined');
+  });
+
+  it('accepts initialAiOps and initialDrugs on B6 /system without regressing Integrations tab (T-039)', () => {
+    const integrations: AdminIntegrationsResponse = {
+      ok: true,
+      data_mode: 'synthetic',
+      real_mode_confirmed_at: null,
+      real_mode_eligible: {
+        ok: false,
+        checks: {
+          india_ai_configured: false,
+          india_ai_tested: false,
+          scribe_eval_passed: true,
+          no_synthetic_providers: true,
+        },
+        reasons: [],
+      },
+      catalog: [],
+      configs: [],
+      resolved: {
+        ai: { provider_id: 'mock', source: 'default' },
+        storage: { provider_id: 'postgres', source: 'default' },
+        realtime: { provider_id: 'postgres', source: 'default' },
+        whatsapp: { provider_id: 'wa_me', source: 'default' },
+        email: { provider_id: 'dev_display', source: 'default' },
+      },
+      audit: [],
+    };
+    const aiOps: AdminAiOpsResponse = {
+      ok: true,
+      summary: {
+        total_runs: 1,
+        passing_runs: 1,
+        latest_f1: 0.96,
+        best_f1: 0.96,
+        total_hallucinated_rows: 0,
+        latest_passing_run: null,
+        scribe_live_clinics: 1,
+        gate_threshold: { min_f1: 0.92, max_hallucinated_rows: 0 },
+      },
+      runs: [],
+      health: {
+        data_mode: 'synthetic',
+        scribe_live_clinics: 1,
+        total_clinics: 2,
+        pending_requests: 0,
+        audit_events_count: 5,
+      },
+    };
+    const drugs: AdminDrugsResponse = {
+      ok: true,
+      stats: {
+        total_drugs: 1,
+        total_salts: 1,
+        total_aliases: 2,
+        schedule_counts: { H: 1, H1: 0, X: 0, otc: 0 },
+      },
+      items: [],
+      page: 1,
+      page_size: 20,
+      total: 1,
+      total_pages: 1,
+    };
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={integrations}
+        initialAiOps={aiOps}
+        initialDrugs={drugs}
+      />,
+    );
+    expect(html).toContain('Voice tests');
+    expect(html).toContain('Medicines');
+    expect(html).toContain('Health');
+    expect(html).toContain('Test or real data');
+    expect(html).toContain('Switch to real data');
+    expect(html).toContain('There is no way back to test data afterwards.');
+    expect(html).not.toContain('material-symbols-outlined');
+    // Real data stays real: nothing to click (T-141).
+    const real = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={{ ...integrations, data_mode: 'real' }}
+        initialAiOps={aiOps}
+        initialDrugs={drugs}
+      />,
+    );
+    expect(real).toContain('This system stays on real data.');
+    expect(real).not.toMatch(/Switch (back )?to/);
+  });
+});
+
+describe('T-070: admin levels, Team, History and Safety', () => {
+  it('shows each level only its own menu', () => {
+    const keys = (level: 'super_admin' | 'editor' | 'support') =>
+      sectionsFor(level).map((s) => s.key);
+    expect(keys('super_admin')).toEqual([
+      'overview',
+      'clinics',
+      'requests',
+      'catalog',
+      'payments',
+      'system',
+      'team',
+      'website',
+      'legal',
+      'history',
+      'safety',
+    ]);
+    expect(keys('support')).toEqual(['clinics', 'requests', 'safety']);
+    expect(keys('editor')).toEqual(['website', 'legal']);
+  });
+
+  it('opens nothing by address that the level may not see', () => {
+    const support = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/system"
+        initialClinics={CLINICS}
+      />,
+    );
+    expect(support).toContain('Search clinic or city');
+    expect(support).not.toContain('Add clinic');
+    expect(support).not.toContain('AI and connections');
+    const editor = renderToString(
+      <App initialAuthState="authenticated" initialLevel="editor" initialPath="/clinics" />,
+    );
+    expect(editor).toContain('Words, contact details and logo');
+    expect(editor).not.toContain('Search clinic or city');
+  });
+
+  it('lets Support look at a clinic and decline a request, and nothing more', () => {
+    const detail = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/clinics/clinic-1"
+        initialClinicDetail={DETAIL}
+      />,
+    );
+    expect(detail).toContain('<fieldset disabled=""');
+    const inbox = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialLevel="support"
+        initialPath="/requests"
+        initialRequests={REQUESTS}
+      />,
+    );
+    expect(inbox).toContain('Decline');
+    expect(inbox).not.toContain('Approve Included');
+    expect(inbox).not.toContain('Grant 14-Day Trial');
+  });
+
+  it('Team lists people, what they can do and open invitations', () => {
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/team"
+        initialPeople={{
+          ok: true,
+          people: [
+            {
+              user_id: 'u1',
+              name: 'Test Founder',
+              email: 'founder@example.test',
+              level: 'super_admin',
+              two_factor_enabled: true,
+              is_you: true,
+            },
+          ],
+          invites: [
+            {
+              id: 'i1',
+              email: 'helper@example.test',
+              level: 'support',
+              expires_at: '2026-12-31T00:00:00Z',
+              expired: false,
+            },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Invite someone');
+    expect(html).toContain('Test Founder');
+    expect(html).toContain('Everything except the safety locks');
+    expect(html).toContain('helper@example.test');
+  });
+
+  it('Safety shows the state of each lock and has nothing to switch', () => {
+    const html = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/safety"
+        initialSafety={{
+          ok: true,
+          locks: [
+            { key: 'a', title: 'History cannot be changed', state: 'on', detail: 'Test' },
+            { key: 'b', title: 'Recordings are deleted', state: 'problem', detail: 'Test' },
+          ],
+        }}
+      />,
+    );
+    expect(html).toContain('Needs fixing');
+    const main = html.slice(html.indexOf('<main'));
+    expect(main).not.toMatch(/<(button|input|select)/);
+  });
+
+  it('History says old and new values in plain words', () => {
+    expect(
+      describeChange(
+        { plan: 'Growth', status: 'active', ends_at: null },
+        { plan: 'Growth', status: 'past_due', ends_at: null },
+      ),
+    ).toEqual(['Status: active to past due']);
+    expect(describeChange(null, { monthly_price_paise: 149900, active: true })).toEqual([
+      'Price a month: ₹1,499',
+      'Active: on',
+    ]);
+    expect(describeChange({ level: 'editor' }, null)).toEqual(['Level: was Editor']);
+    expect(describeChange({ enabled: true }, { enabled: true })).toEqual([]);
+    expect(describeChange({ settings: {} }, { settings: {}, keys: { apiKey: 'changed' } })).toEqual(
+      ['Keys: ApiKey changed'],
+    );
   });
 });

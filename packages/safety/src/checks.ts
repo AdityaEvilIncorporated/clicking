@@ -1,5 +1,6 @@
 // Deterministic clinical-safety checks (AGENTS A1.3, D-006, D-015). Pure functions: no LLM, no
 // network, no clock, no randomness, and the input is never mutated. Same input → same output.
+import { shareAWord, withOneName } from './names';
 import type {
   SafetyAlert,
   SafetyCode,
@@ -8,6 +9,8 @@ import type {
   SafetyPatient,
   SafetyRules,
   SafetySeverity,
+  SameMedicine,
+  UncheckedFact,
 } from './types';
 
 export const SEVERITY: Readonly<Record<SafetyCode, SafetySeverity>> = {
@@ -15,6 +18,7 @@ export const SEVERITY: Readonly<Record<SafetyCode, SafetySeverity>> = {
   MAX_DAILY_DOSE: 'block',
   DUPLICATE_SALT: 'warn',
   PEDIATRIC_WEIGHT_MISSING: 'warn',
+  NOT_CHECKED: 'warn',
   SCHEDULE_X: 'info',
   SCHEDULE_H1: 'info',
 };
@@ -25,6 +29,7 @@ const CODE_ORDER: readonly SafetyCode[] = [
   'MAX_DAILY_DOSE',
   'DUPLICATE_SALT',
   'PEDIATRIC_WEIGHT_MISSING',
+  'NOT_CHECKED',
   'SCHEDULE_X',
   'SCHEDULE_H1',
 ];
@@ -34,10 +39,10 @@ export const PEDIATRIC_AGE_YEARS = 12;
 
 /** Lower case, trimmed, inner whitespace collapsed. `"  Clavulanic   Acid "` → `"clavulanic acid"`. */
 export function normalizeTerm(s: string): string {
-  return s.trim().replace(/\s+/g, ' ').toLowerCase();
+  return withOneName(s.trim().replace(/\s+/g, ' ').toLowerCase());
 }
 
-const isPositive = (n: number | null): n is number =>
+const isPositive = (n: number | null | undefined): n is number =>
   typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /** Rounds to 6 decimals so float noise (0.1 + 0.2) can't push an exact limit over. */
@@ -47,6 +52,40 @@ const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 function saltsOf(med: SafetyMed): string[] {
   return [...new Set(med.salts.map((s) => normalizeTerm(s.salt)).filter((s) => s !== ''))];
 }
+
+const NO_RULES: SafetyRules = { max_daily_mg: {}, allergy_map: {} };
+
+/** Which salts are one medicine, and which of those have strengths that add up (T-128). */
+function sameMedicines(rules: SafetyRules) {
+  const entries = new Map<string, SameMedicine>();
+  for (const [salt, same] of Object.entries(rules.same_medicine ?? {})) {
+    entries.set(normalizeTerm(salt), { ...same, main: normalizeTerm(same.main) });
+  }
+  return {
+    /** The medicine a salt belongs to: its group's main name, or itself. */
+    medicineOf: (salt: string): string => entries.get(salt)?.main ?? salt,
+    /** What its mg are added to: the main name only when the strengths were signed as equal. */
+    doseKeyOf: (salt: string): string => {
+      const same = entries.get(salt);
+      return same?.strengths_added ? same.main : salt;
+    },
+    /** Every name and allergy group an allergy to this salt may be recorded under. */
+    allergyTermsOf: (salt: string): string[] => {
+      const main = entries.get(salt)?.main;
+      if (main === undefined) return [salt];
+      const group = [...entries].filter(([, e]) => e.main === main);
+      return [
+        salt,
+        main,
+        ...group.flatMap(([name, e]) => [name, ...e.drug_classes.map(normalizeTerm)]),
+      ];
+    },
+  };
+}
+
+/** The salt's own name when only that one is meant, else the group's main name. */
+const nameFor = (key: string, salts: ReadonlySet<string>): string =>
+  salts.size === 1 ? ([...salts][0] ?? key) : key;
 
 function makeAlert(
   code: SafetyCode,
@@ -71,7 +110,8 @@ function allergyIndex(rules: SafetyRules): Map<string, Set<string>> {
 
 /**
  * One alert per recorded allergy that hits at least one medicine. An allergy covers itself (a
- * salt, class or brand name) plus everything the allergy map lists for it.
+ * salt, class or brand name) plus everything the allergy map lists for it. A salt also answers to
+ * the names and allergy groups of the salts signed as the same medicine.
  */
 export function checkAllergies(
   patient: SafetyPatient,
@@ -79,6 +119,7 @@ export function checkAllergies(
   rules: SafetyRules,
 ): SafetyAlert[] {
   const index = allergyIndex(rules);
+  const { allergyTermsOf } = sameMedicines(rules);
   const allergens = [...new Set(patient.allergies.map(normalizeTerm).filter((a) => a !== ''))];
   const alerts: SafetyAlert[] = [];
   for (const allergen of allergens) {
@@ -88,7 +129,7 @@ export function checkAllergies(
     meds.forEach((med, i) => {
       const terms = [
         normalizeTerm(med.brand),
-        ...saltsOf(med),
+        ...saltsOf(med).flatMap(allergyTermsOf),
         ...med.drug_classes.map(normalizeTerm),
       ];
       if (terms.some((t) => covered.has(t))) hits.push(i);
@@ -100,32 +141,51 @@ export function checkAllergies(
 
 // ───────────── Duplicate salt across brands / FDCs (warn) ─────────────
 
-/** Indexes of the medicines containing each salt, in first-seen salt order. */
-function rowsBySalt(meds: readonly SafetyMed[]): Map<string, number[]> {
-  const map = new Map<string, number[]>();
+interface MedicineRows {
+  rows: number[];
+  /** The salts found, by the names they were written with. */
+  salts: Set<string>;
+}
+
+/** The rows containing each medicine, in first-seen order. Equal salts are one medicine. */
+function rowsByMedicine(
+  meds: readonly SafetyMed[],
+  medicineOf: (salt: string) => string,
+): Map<string, MedicineRows> {
+  const map = new Map<string, MedicineRows>();
   meds.forEach((med, i) => {
     for (const salt of saltsOf(med)) {
-      const rows = map.get(salt) ?? [];
-      rows.push(i);
-      map.set(salt, rows);
+      const key = medicineOf(salt);
+      const found = map.get(key) ?? { rows: [], salts: new Set<string>() };
+      if (!found.rows.includes(i)) found.rows.push(i);
+      found.salts.add(salt);
+      map.set(key, found);
     }
   });
   return map;
 }
 
-export function checkDuplicateSalts(meds: readonly SafetyMed[]): SafetyAlert[] {
+export function checkDuplicateSalts(
+  meds: readonly SafetyMed[],
+  rules: SafetyRules = NO_RULES,
+): SafetyAlert[] {
   const alerts: SafetyAlert[] = [];
-  for (const [salt, rows] of rowsBySalt(meds)) {
-    if (rows.length > 1) alerts.push(makeAlert('DUPLICATE_SALT', rows, { salt }));
+  for (const [key, { rows, salts }] of rowsByMedicine(meds, sameMedicines(rules).medicineOf)) {
+    if (rows.length > 1) {
+      alerts.push(makeAlert('DUPLICATE_SALT', rows, { salt: nameFor(key, salts) }));
+    }
   }
   return alerts;
 }
 
 // ───────────── Max daily dose, summed across brands (block) ─────────────
 
-function limitIndex(rules: SafetyRules): Map<string, number> {
+function positiveLimitMap(
+  source: Readonly<Record<string, number>> | undefined,
+): Map<string, number> {
   const map = new Map<string, number>();
-  for (const [salt, limit] of Object.entries(rules.max_daily_mg)) {
+  if (source === undefined) return map;
+  for (const [salt, limit] of Object.entries(source)) {
     if (!isPositive(limit)) continue;
     const key = normalizeTerm(salt);
     const prev = map.get(key);
@@ -135,36 +195,87 @@ function limitIndex(rules: SafetyRules): Map<string, number> {
   return map;
 }
 
+/** The daily limits. Salts whose strengths were signed as equal share the strictest one. */
+export function doseLimits(rules: SafetyRules) {
+  const { doseKeyOf } = sameMedicines(rules);
+  const byKey = new Map<string, number>();
+  for (const [salt, limit] of positiveLimitMap(rules.max_daily_mg)) {
+    const key = doseKeyOf(salt);
+    byKey.set(key, Math.min(limit, byKey.get(key) ?? limit));
+  }
+  return { byKey, of: (salt: string) => byKey.get(doseKeyOf(normalizeTerm(salt))) };
+}
+
+function resolveRowAdmins(med: SafetyMed, isSos: boolean): number | null {
+  const base = isPositive(med.admins_per_day) ? med.admins_per_day : null;
+  if (!isSos || !isPositive(med.max_admins_per_day)) return base;
+  return base === null ? med.max_admins_per_day : Math.max(base, med.max_admins_per_day);
+}
+
 /**
  * mg/day per salt = strength × units per administration × administrations per day, summed over
- * every row that contains the salt. A row whose strength, units or frequency is unknown adds
- * nothing (no claim is made from a guess), but rows that are known still count.
+ * every row that contains the salt, or one whose strengths were signed as equal. A row whose
+ * strength, units or frequency is unknown adds nothing (no claim is made from a guess), but rows
+ * that are known still count.
+ *
+ * For SOS/PRN rows (`is_sos: true`), an explicit ceiling is used when present (`max_admins_per_day`
+ * on the row, or curated `rules.max_sos_admins_per_day` per salt). If no ceiling is provided, no
+ * frequency is invented; only a single administration that alone exceeds `max_daily_mg` is flagged.
  */
 export function checkMaxDailyDose(meds: readonly SafetyMed[], rules: SafetyRules): SafetyAlert[] {
-  const limits = limitIndex(rules);
-  const totals = new Map<string, { mg: number; rows: number[] }>();
+  const { doseKeyOf } = sameMedicines(rules);
+  const limits = doseLimits(rules).byKey;
+  const sosCeilings = positiveLimitMap(rules.max_sos_admins_per_day);
+  const totals = new Map<
+    string,
+    { mg: number; rows: number[]; salts: Set<string>; hasSos: boolean }
+  >();
   meds.forEach((med, i) => {
-    if (!isPositive(med.units_per_admin) || !isPositive(med.admins_per_day)) return;
-    const perDay = med.units_per_admin * med.admins_per_day;
-    const mgBySalt = new Map<string, number>();
+    if (!isPositive(med.units_per_admin)) return;
+    const isSos = med.is_sos === true;
+    const rowAdmins = resolveRowAdmins(med, isSos);
+    const mgByKey = new Map<string, number>();
+    const saltsByKey = new Map<string, string[]>();
     for (const s of med.salts) {
       const salt = normalizeTerm(s.salt);
-      if (!limits.has(salt) || !isPositive(s.strength_mg)) continue;
-      mgBySalt.set(salt, (mgBySalt.get(salt) ?? 0) + s.strength_mg * perDay);
+      const key = doseKeyOf(salt);
+      const limit = limits.get(key);
+      if (limit === undefined || !isPositive(s.strength_mg)) continue;
+      let admins = rowAdmins;
+      if (admins === null && isSos) {
+        const curated = sosCeilings.get(salt);
+        if (curated !== undefined) {
+          admins = curated;
+        } else if (round6(s.strength_mg * med.units_per_admin) > limit) {
+          admins = 1;
+        }
+      }
+      if (admins === null) continue;
+      mgByKey.set(key, (mgByKey.get(key) ?? 0) + s.strength_mg * med.units_per_admin * admins);
+      saltsByKey.set(key, [...(saltsByKey.get(key) ?? []), salt]);
     }
-    for (const [salt, mg] of mgBySalt) {
-      const t = totals.get(salt) ?? { mg: 0, rows: [] };
+    for (const [key, mg] of mgByKey) {
+      const t = totals.get(key) ?? { mg: 0, rows: [], salts: new Set<string>(), hasSos: false };
+      for (const salt of saltsByKey.get(key) ?? []) t.salts.add(salt);
       t.mg += mg;
       t.rows.push(i);
-      totals.set(salt, t);
+      if (isSos) t.hasSos = true;
+      totals.set(key, t);
     }
   });
   const alerts: SafetyAlert[] = [];
-  for (const [salt, t] of totals) {
-    const limit = limits.get(salt);
+  for (const [key, t] of totals) {
+    const limit = limits.get(key);
     const total = round6(t.mg);
     if (limit !== undefined && total > limit) {
-      alerts.push(makeAlert('MAX_DAILY_DOSE', t.rows, { salt, total_mg: total, limit_mg: limit }));
+      alerts.push(
+        makeAlert('MAX_DAILY_DOSE', t.rows, {
+          salt: nameFor(key, t.salts),
+          total_mg: total,
+          limit_mg: limit,
+          ...(t.hasSos ? { includes_sos: true } : {}),
+        }),
+      );
     }
   }
   return alerts;
@@ -208,6 +319,90 @@ export function checkSchedules(meds: readonly SafetyMed[]): SafetyAlert[] {
   return alerts;
 }
 
+// ───────────── Not checked (warn) ─────────────
+
+const UNCHECKED_ORDER: readonly UncheckedFact[] = ['allergy', 'dose', 'schedule', 'same_medicine'];
+
+/** Nobody said what is in the medicine, so nothing about it can be checked (D-057). */
+export const CONTENT_UNKNOWN: readonly UncheckedFact[] = UNCHECKED_ORDER;
+
+/**
+ * Rows that hold one medicine under names whose strengths nobody signed as equal. Each name is
+ * still checked against its own limit, but the day's total of the medicine is not known (T-128).
+ */
+function rowsNotAddedUp(meds: readonly SafetyMed[], rules: SafetyRules): Set<number> {
+  const { medicineOf, doseKeyOf } = sameMedicines(rules);
+  const limits = doseLimits(rules);
+  const out = new Set<number>();
+  for (const { rows, salts } of rowsByMedicine(meds, medicineOf).values()) {
+    const separate = new Set([...salts].map(doseKeyOf)).size > 1;
+    if (separate && [...salts].some((s) => limits.of(s) !== undefined)) {
+      for (const i of rows) out.add(i);
+    }
+  }
+  return out;
+}
+
+/** One alert per medicine with an unconfirmed fact, so silence always means checked. */
+export function checkUnchecked(
+  meds: readonly SafetyMed[],
+  rules: SafetyRules = NO_RULES,
+): SafetyAlert[] {
+  const notAddedUp = rowsNotAddedUp(meds, rules);
+  return meds.flatMap((med, i) => {
+    const facts = UNCHECKED_ORDER.filter(
+      (f) => med.unchecked?.includes(f) || (f === 'dose' && notAddedUp.has(i)),
+    );
+    return facts.length > 0 ? [makeAlert('NOT_CHECKED', [i], { not_checked: facts })] : [];
+  });
+}
+
+/**
+ * Two rows whose substance names share a word, while no pharmacist has said whether they are one
+ * medicine (T-128): amlodipine in one, amlodipine besylate in the other. It is a note for the
+ * doctor, who decides. Names that were signed as equal are a duplicate, and names signed with two
+ * different main names are two medicines, so neither gets the note.
+ */
+export function checkAlikeNames(
+  meds: readonly SafetyMed[],
+  rules: SafetyRules = NO_RULES,
+): SafetyAlert[] {
+  const signed = new Set(Object.keys(rules.same_medicine ?? {}).map(normalizeTerm));
+  const { medicineOf } = sameMedicines(rules);
+  const settled = (a: string, b: string): boolean =>
+    medicineOf(a) === medicineOf(b) || (signed.has(a) && signed.has(b));
+  const salts = meds.map(saltsOf);
+  const alerts: SafetyAlert[] = [];
+  for (const [i, mine] of salts.entries()) {
+    for (const [j, others] of salts.entries()) {
+      if (j <= i) continue;
+      const alike = mine.flatMap((a) =>
+        others.filter((b) => !settled(a, b) && shareAWord(a, b)).flatMap((b) => [a, b]),
+      );
+      if (alike.length > 0) {
+        const names = [...new Set(alike)];
+        alerts.push(makeAlert('NOT_CHECKED', [i, j], { not_checked: ['same_medicine'], names }));
+      }
+    }
+  }
+  return alerts;
+}
+
+/**
+ * What stays unchecked for a medicine that is not in the medicine list and was typed by hand. Its
+ * name and salts are still compared with the patient's allergies, but its allergy group and legal
+ * schedule are unknown. The daily dose is checked only if every salt has a strength and a limit.
+ * Without a salt nothing is checked, not even whether it is in the prescription twice.
+ */
+export function uncheckedWhenTyped(salts: SafetyMed['salts'], rules: SafetyRules): UncheckedFact[] {
+  if (salts.length === 0) return [...CONTENT_UNKNOWN];
+  const limits = doseLimits(rules);
+  const doseChecked = salts.every(
+    (s) => isPositive(s.strength_mg) && limits.of(s.salt) !== undefined,
+  );
+  return doseChecked ? ['allergy', 'schedule'] : ['allergy', 'dose', 'schedule'];
+}
+
 // ───────────── Entry point ─────────────
 
 const SEVERITY_RANK: Readonly<Record<SafetySeverity, number>> = { block: 0, warn: 1, info: 2 };
@@ -233,8 +428,10 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
   return [
     ...checkAllergies(patient, meds, rules),
     ...checkMaxDailyDose(meds, rules),
-    ...checkDuplicateSalts(meds),
+    ...checkDuplicateSalts(meds, rules),
     ...checkPediatricWeight(patient, meds),
+    ...checkUnchecked(meds, rules),
+    ...checkAlikeNames(meds, rules),
     ...checkSchedules(meds),
   ].sort(compareAlerts);
 }
@@ -242,4 +439,12 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
 /** True when any alert blocks `Approve, Print & Send` (until the doctor overrides with a reason). */
 export function hasBlockingAlert(alerts: readonly SafetyAlert[]): boolean {
   return alerts.some((a) => a.severity === 'block');
+}
+
+/**
+ * Warnings the doctor must answer before approval: remove the medicine or type a reason (D-044).
+ * Every blocking one, and a duplicate salt, which stays severity `warn` (D-015).
+ */
+export function needsOverrideReason(alert: SafetyAlert): boolean {
+  return alert.severity === 'block' || alert.code === 'DUPLICATE_SALT';
 }

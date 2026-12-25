@@ -1,3 +1,5 @@
+> **The look in this file is retired (2026-12-24, D-041).** Colours, type, layout and movement come from `docs/DESIGN.md` and `designs/soma/`. What each screen does still applies.
+
 # Clinic OS — Final Minimalist Frontend Design Specification
 
 *Paste this entire file into your frontend design model (v0, Stitch, Claude, Gemini, Figma AI). Pairs with `MASTER-PLAN.md`.*
@@ -78,7 +80,7 @@ Indian clinics are noisy and fast (40–80 patients/day, 3–5 min/consult on 13
 - **Left (34%) — Instant Walk-In Card:** Phone/Name search → shows **Family Member Chips** (`Ramesh 62M`, `Sunita 58F`, `+ Add Member`) → flat 1-row new patient fields → optional inline vitals (`vitals-panel`) → `Cash / UPI / Unpaid` pill (`fee-tally`) → consent check → big **"Issue Token (Enter)"**.
 - **Center (42%) — Live Draggable Queue:** Doctor filter tabs, green **"In Cabin"** card at top, clean draggable waiting cards (`A-14`, wait time, vitals dot, fee dot) with quiet hover actions (**Call Next / Skip / Cancel**).
 - **Right (24%) — Ready to Print Tray:** Approved prescriptions pop in live with big **"Print"** and **"WhatsApp"** buttons.
-- Slots: `reception.toolbar`, `reception.sidePanel`, `queue.card.badge`.
+- Slots: `reception.toolbar`, `reception.side-panel`, `queue.card.badge`.
 
 ### A4. Patients Directory & Slide-Over Profile (`/patients`, `/patients/:id`) · *All clinical roles*
 - Clean search table (Name, Phone, Family group, Allergies red pill, Last visit) + **1-click "Add to Queue"**.

@@ -39,6 +39,11 @@ export interface ClinicRealtimeHubOptions {
   heartbeatMs?: number;
   /** SSE retry directive in ms. Default 1_000. */
   retryMs?: number;
+  /**
+   * Number events from here on, for a store that starts empty after a restart (local-hub.ts). A
+   * browser that comes back with an older number is told to load everything again. Default 0.
+   */
+  firstSeq?: number;
 }
 
 interface StoredRow extends Record<string, SqlValue> {
@@ -67,9 +72,13 @@ export class ClinicRealtimeHubCore {
   private readonly maxBuffer: number;
   private readonly heartbeatMs: number;
   private readonly retryMs: number;
+  private readonly firstSeq: number;
   private readonly clients = new Map<
     number,
-    { controller: ReadableStreamDefaultController<Uint8Array>; timer?: ReturnType<typeof setInterval> }
+    {
+      controller: ReadableStreamDefaultController<Uint8Array>;
+      timer?: ReturnType<typeof setInterval>;
+    }
   >();
   private nextClientId = 1;
   private initialized = false;
@@ -79,6 +88,7 @@ export class ClinicRealtimeHubCore {
     this.maxBuffer = options.maxBuffer ?? 200;
     this.heartbeatMs = options.heartbeatMs ?? 15_000;
     this.retryMs = options.retryMs ?? 1_000;
+    this.firstSeq = options.firstSeq ?? 0;
   }
 
   private ensureSchema(): void {
@@ -93,6 +103,12 @@ export class ClinicRealtimeHubCore {
         occurred_at TEXT NOT NULL
       )`,
     );
+    if (this.firstSeq > 0) {
+      this.sql.exec(
+        `INSERT INTO sqlite_sequence (name, seq) VALUES ('rt_events', ?)`,
+        this.firstSeq - 1,
+      );
+    }
     this.initialized = true;
   }
 
@@ -179,14 +195,13 @@ export class ClinicRealtimeHubCore {
     if (lastEventId !== null && lastEventId !== '') {
       const lastSeq = Number(lastEventId);
       if (Number.isInteger(lastSeq) && lastSeq >= 0) {
-        const minRow = [...this.sql.exec<MinSeqRow>(`SELECT MIN(seq) AS min_seq FROM rt_events`)][0];
-        if (
-          minRow &&
-          typeof minRow.min_seq === 'number' &&
-          minRow.min_seq > lastSeq + 1
-        ) {
+        const minRow = [
+          ...this.sql.exec<MinSeqRow>(`SELECT MIN(seq) AS min_seq FROM rt_events`),
+        ][0];
+        if (minRow && typeof minRow.min_seq === 'number' && minRow.min_seq > lastSeq + 1) {
           gapDetected = true;
         }
+        if (lastSeq < this.firstSeq) gapDetected = true;
         const rows = this.sql.exec<StoredRow>(
           `SELECT seq, event_id, clinic_id, type, payload, occurred_at
              FROM rt_events
@@ -257,8 +272,7 @@ export class ClinicRealtimeHubCore {
         clinicId: r.clinic_id,
         eventId: r.event_id,
         type: r.type,
-        payload:
-          payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {},
+        payload: payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {},
         occurredAt: r.occurred_at,
       };
     } catch {
@@ -283,15 +297,16 @@ export class ClinicRealtimeHubCore {
 /**
  * `RealtimeBroker` backed by one Cloudflare Durable Object (`ClinicRealtimeHub`) per clinic.
  */
-export function createDurableObjectRealtime(
-  namespace: DurableObjectNamespaceLike,
-): RealtimeBroker {
+export function createDurableObjectRealtime(namespace: DurableObjectNamespaceLike): RealtimeBroker {
   function stubFor(clinicId: string): DurableObjectStubLike {
     assertClinicId(clinicId);
     return namespace.get(namespace.idFromName(clinicId));
   }
 
-  async function streamResponse(clinicId: string, options: SseStreamOptions = {}): Promise<Response> {
+  async function streamResponse(
+    clinicId: string,
+    options: SseStreamOptions = {},
+  ): Promise<Response> {
     const params = new URLSearchParams({ clinicId });
     if (options.heartbeatMs !== undefined) params.set('heartbeatMs', String(options.heartbeatMs));
     if (options.retryMs !== undefined) params.set('retryMs', String(options.retryMs));
@@ -326,7 +341,10 @@ export function createDurableObjectRealtime(
 
     streamResponse,
 
-    async subscribe(clinicId: string, options: SubscribeOptions = {}): Promise<RealtimeSubscription> {
+    async subscribe(
+      clinicId: string,
+      options: SubscribeOptions = {},
+    ): Promise<RealtimeSubscription> {
       const res = await streamResponse(clinicId, options);
       if (!res.ok || !res.body) {
         throw new RealtimeError(`Durable Object stream failed: HTTP ${res.status}`);

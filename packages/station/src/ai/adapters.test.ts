@@ -3,15 +3,21 @@ import { MOCK_DRAFT, MockProvider } from './adapters/mock';
 import { VertexProvider } from './adapters/vertex';
 import { parseDraftText } from './draft';
 import { AiError } from './errors';
-import { SYNTH_AUDIO, fakeFetch, geminiText } from './test-helpers';
+import { SYNTH_AUDIO, fakeFetch, geminiText, json } from './test-helpers';
+import type { ModelUsage } from './types';
 
-const vertex = (fetch: ReturnType<typeof fakeFetch>['fetch']): VertexProvider =>
+const vertex = (
+  fetch: ReturnType<typeof fakeFetch>['fetch'],
+  onUsage?: (usage: ModelUsage) => void,
+): VertexProvider =>
   new VertexProvider({
     projectId: 'cos-synthetic-test',
     location: 'asia-south1',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     getAccessToken: () => Promise.resolve('t'),
     fetch,
+    onUsage,
+    sleep: () => Promise.resolve(),
   });
 
 describe('parseDraftText', () => {
@@ -67,13 +73,27 @@ describe('VertexProvider', () => {
     expect(draft).toEqual(MOCK_DRAFT);
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       systemInstruction: unknown;
-      generationConfig: { responseJsonSchema: unknown; temperature: number };
+      generationConfig: { responseJsonSchema: unknown; temperature?: number };
       contents: { parts: { text: string }[] }[];
     };
     expect(body.systemInstruction).toBeDefined();
     expect(body.generationConfig.responseJsonSchema).toBeDefined();
-    expect(body.generationConfig.temperature).toBe(0);
+    // Gemini 3.x ignores sampling settings and later models refuse them (T-067).
+    expect(body.generationConfig.temperature).toBeUndefined();
     expect(body.contents[0]?.parts[0]?.text).toContain("Doctor's formulary: Dolo 650");
+  });
+
+  it('reports billed tokens, thinking included, even when the answer is unusable', async () => {
+    const seen: ModelUsage[] = [];
+    const f = fakeFetch(() =>
+      json({
+        candidates: [],
+        usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 40, thoughtsTokenCount: 60 },
+      }),
+    );
+    const p = vertex(f.fetch, (u) => seen.push(u));
+    await expect(p.extract({ text: 'DOCTOR: synthetic' })).rejects.toThrow(AiError);
+    expect(seen).toEqual([{ inputTokens: 900, outputTokens: 100 }]);
   });
 
   it('rejects empty audio, unsupported types and empty transcripts before any request', async () => {
@@ -92,6 +112,58 @@ describe('VertexProvider', () => {
     await expect(
       vertex(fakeFetch(() => new Response('{"x":1}')).fetch).extract({ text: 'a' }),
     ).rejects.toThrow(/unexpected response shape/);
+  });
+});
+
+describe('a busy or careless model (T-122)', () => {
+  const draft = () => geminiText(JSON.stringify(MOCK_DRAFT));
+  const inTurn = (...answers: (() => Response)[]) => {
+    let n = 0;
+    return fakeFetch(() => {
+      const answer = answers[Math.min(n++, answers.length - 1)];
+      if (!answer) throw new Error('no answer planned');
+      return answer();
+    });
+  };
+  const status = (s: number) => () => new Response('x', { status: s });
+
+  it.each([429, 500, 503])('asks again after HTTP %i', async (s) => {
+    const f = inTurn(status(s), status(s), draft);
+    await expect(vertex(f.fetch).extract({ text: 'a' })).resolves.toEqual(MOCK_DRAFT);
+    expect(f.calls).toHaveLength(3);
+  });
+
+  it('asks again when the connection drops, and gives up after three tries', async () => {
+    const down = fakeFetch(() => Promise.reject(new TypeError('fetch failed')));
+    await expect(vertex(down.fetch).extract({ text: 'a' })).rejects.toThrow(/connection failed/);
+    expect(down.calls).toHaveLength(3);
+  });
+
+  it.each([400, 403, 404])('does not repeat a question refused with HTTP %i', async (s) => {
+    const f = inTurn(status(s));
+    await expect(vertex(f.fetch).extract({ text: 'a' })).rejects.toThrow(`HTTP ${s}`);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('asks once more for a draft that does not fit, then fails', async () => {
+    const mended = inTurn(() => geminiText('{"medications":'), draft);
+    await expect(vertex(mended.fetch).extract({ text: 'a' })).resolves.toEqual(MOCK_DRAFT);
+    const broken = inTurn(() => geminiText('sorry'));
+    await expect(vertex(broken.fetch).extract({ text: 'a' })).rejects.toThrow(/not valid JSON/);
+    expect(broken.calls).toHaveLength(2);
+  });
+
+  it('refuses a transcript that was cut short: medicines said later would be missing', async () => {
+    const f = fakeFetch(() =>
+      json({
+        candidates: [
+          { content: { parts: [{ text: 'DOCTOR: Dolo' }] }, finishReason: 'MAX_TOKENS' },
+        ],
+      }),
+    );
+    await expect(vertex(f.fetch).transcribe(SYNTH_AUDIO, 'audio/webm')).rejects.toThrow(
+      /cut short/,
+    );
   });
 });
 

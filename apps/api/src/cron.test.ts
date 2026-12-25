@@ -8,7 +8,7 @@ const SESSION = '00000000-0000-4000-8000-00000005e551';
 afterEach(() => vi.restoreAllMocks());
 
 describe('Workers Cron: ambient-scribe sweeper (T-020)', () => {
-  it('deletes audio past its Finish grace even without a database, logging counts only', async () => {
+  it('deletes audio past its Finish grace even without a database, logging codes only', async () => {
     const errors: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));
     const storage = createMemoryStorage();
@@ -23,7 +23,7 @@ describe('Workers Cron: ambient-scribe sweeper (T-020)', () => {
     expect(errors.join('\n')).not.toContain('SYNTHAUDIO');
   });
 
-  it('warns with a count only when due sessions are deferred to the next run', async () => {
+  it('warns with a code only when due sessions are deferred to the next run', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const warns: string[] = [];
     vi.spyOn(console, 'warn').mockImplementation((...a: unknown[]) => warns.push(a.join(' ')));
@@ -36,15 +36,32 @@ describe('Workers Cron: ambient-scribe sweeper (T-020)', () => {
     }
     const r = await runScheduled({}, undefined, { storage, now: () => t0 + 4 * 60_000 });
     expect(r).toMatchObject({ deferred: 2 });
-    expect(warns).toEqual(['scribe sweeper: deferred=2 due sessions to the next run']);
+    expect(warns.map((w) => JSON.parse(w) as unknown)).toEqual([
+      { level: 'warn', code: 'SWEEPER_DEFERRED' },
+    ]);
+  });
+
+  it('reports how many recordings outlived 5 minutes, without ids', async () => {
+    const errors: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));
+    const storage = createMemoryStorage();
+    const t0 = Date.UTC(2026, 11, 21, 4, 30);
+    await storage.put(`scribe-audio/${CLINIC}/${SESSION}/a-${t0}.bin`, 'SYNTHAUDIO');
+    await runScheduled({}, undefined, { storage, now: () => t0 + 6 * 60_000 });
+    expect(errors.map((e) => JSON.parse(e) as unknown)).toContainEqual({
+      level: 'error',
+      code: 'SWEEPER_AUDIO_LATE',
+      count: 1,
+    });
+    expect(errors.join()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
   });
 
   it('says so (and does nothing) when storage is not configured', async () => {
     const errors: string[] = [];
     vi.spyOn(console, 'error').mockImplementation((...a: unknown[]) => errors.push(a.join(' ')));
     expect(await runScheduled({}, undefined)).toBeNull();
-    expect(errors).toEqual([
-      'scribe sweeper: no audio storage configured (GCS, or STORAGE_SWEEPER_DATABASE_URL + CLINIC_DB_ENCRYPTION_KEY)',
+    expect(errors.map((e) => JSON.parse(e) as unknown)).toEqual([
+      { level: 'error', code: 'SWEEPER_STORAGE_NOT_CONFIGURED' },
     ]);
   });
 

@@ -105,3 +105,50 @@ export const EntitlementSchema = z
     path: ['expires_at'],
   });
 export type Entitlement = z.infer<typeof EntitlementSchema>;
+
+/**
+ * Features that are no switch: no code asks for them and they are part of every prescription.
+ * Automatic WhatsApp has its own switch (T-124).
+ */
+export const BUILT_IN_FEATURE_IDS: readonly string[] = [
+  'safety-checks',
+  'bilingual-rx',
+  'whatsapp-delivery',
+];
+
+/**
+ * Catalogued but not built (no page at all, or only a placeholder), so the server refuses to switch
+ * them on or sell them.
+ */
+export const UNBUILT_FEATURE_IDS: readonly string[] = [
+  'paper-rx-scan',
+  'mini-pharmacy',
+  'analytics',
+  'multi-location',
+  'abdm',
+  'patient-portal',
+  'teleconsult',
+  'specialty-packs',
+];
+
+export const isBuiltInFeature = (id: string) => BUILT_IN_FEATURE_IDS.includes(id);
+export const isUnbuiltFeature = (id: string) => UNBUILT_FEATURE_IDS.includes(id);
+/** Can be offered for a plan, a deal or a new clinic. */
+export const isSwitchableFeature = (id: string) => !isBuiltInFeature(id) && !isUnbuiltFeature(id);
+
+/** Why the server refuses this feature, in words, or null. */
+export function featureRefusal(id: string): { code: string; message: string } | null {
+  if (isBuiltInFeature(id)) {
+    return {
+      code: 'FEATURE_BUILT_IN',
+      message: 'This is part of every prescription, so there is no switch for it.',
+    };
+  }
+  if (isUnbuiltFeature(id)) {
+    return {
+      code: 'FEATURE_NOT_BUILT',
+      message: 'This feature is not built yet, so it can’t be switched on or sold.',
+    };
+  }
+  return null;
+}

@@ -17,8 +17,12 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
     scriptHint:
       'DOCTOR: Do din se bukhar hai? Patient: Haan ji. DOCTOR: Dolo 650 de raha hoon bukhar aane par lena, aur subah khaali pet Pan-D le lena paanch din. Paani khoob piyo, teen din baad dikhana.',
     expected: {
-      chief_complaints: [{ text: 'Fever for 2 days', source_quote: 'Do din se bukhar hai', confidence: null }],
-      diagnosis: [{ text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Fever for 2 days', source_quote: 'Do din se bukhar hai', confidence: null },
+      ],
+      diagnosis: [
+        { text: 'Viral fever', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       medications: [
         {
           brand: 'Dolo 650',
@@ -60,7 +64,14 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
         { text: 'Sore throat', source_quote: 'Gala kharab', confidence: null },
         { text: 'Cough', source_quote: 'khansi hai', confidence: null },
       ],
-      diagnosis: [{ text: 'Upper respiratory infection', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        {
+          text: 'Upper respiratory infection',
+          certainty: 'provisional',
+          source_quote: null,
+          confidence: null,
+        },
+      ],
       medications: [
         {
           brand: 'Azithral 500',
@@ -88,7 +99,14 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
       'PATIENT: Pehle se Metformin 500 le raha hoon. DOCTOR: Theek hai, Glycomet GP 2 ek goli subah-shaam nashte aur raat ke khane ke baad chalu rakho, aur HbA1c karwana hai.',
     expected: {
       chief_complaints: [{ text: 'Diabetes follow-up', source_quote: null, confidence: null }],
-      diagnosis: [{ text: 'Type 2 diabetes mellitus', certainty: 'confirmed', source_quote: null, confidence: null }],
+      diagnosis: [
+        {
+          text: 'Type 2 diabetes mellitus',
+          certainty: 'confirmed',
+          source_quote: null,
+          confidence: null,
+        },
+      ],
       medications: [
         {
           brand: 'Glycomet GP 2',
@@ -98,7 +116,8 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
           duration: 'CONTINUE',
           route: 'oral',
           instructions: 'after food',
-          source_quote: 'Glycomet GP 2 ek goli subah-shaam nashte aur raat ke khane ke baad chalu rakho',
+          source_quote:
+            'Glycomet GP 2 ek goli subah-shaam nashte aur raat ke khane ke baad chalu rakho',
           confidence: null,
         },
       ],
@@ -149,7 +168,9 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
         { text: 'Epigastric burning', source_quote: 'Pet mein jalan', confidence: null },
         { text: 'Gas', source_quote: 'gas hai', confidence: null },
       ],
-      diagnosis: [{ text: 'Acute gastritis', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        { text: 'Acute gastritis', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       medications: [
         {
           brand: 'Pantocid-D',
@@ -191,7 +212,14 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
         { text: 'Sneezing', source_quote: 'chheenk aati hai', confidence: null },
         { text: 'Rhinorrhea', source_quote: 'naak behti hai', confidence: null },
       ],
-      diagnosis: [{ text: 'Allergic rhinitis', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        {
+          text: 'Allergic rhinitis',
+          certainty: 'provisional',
+          source_quote: null,
+          confidence: null,
+        },
+      ],
       medications: [
         {
           brand: 'Montair LC',
@@ -218,8 +246,12 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
     scriptHint:
       'DOCTOR: BP thoda high hai 150/94. Telma 40 ek goli roz subah lena aur ek mahine baad BP check karana. Fasting lipid profile karwa lena.',
     expected: {
-      chief_complaints: [{ text: 'Elevated blood pressure', source_quote: 'BP thoda high hai', confidence: null }],
-      diagnosis: [{ text: 'Hypertension', certainty: 'provisional', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Elevated blood pressure', source_quote: 'BP thoda high hai', confidence: null },
+      ],
+      diagnosis: [
+        { text: 'Hypertension', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       medications: [
         {
           brand: 'Telma 40',
@@ -233,9 +265,15 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
           confidence: null,
         },
       ],
-      investigations: [{ name: 'Fasting lipid profile', source_quote: 'Fasting lipid profile karwa lena' }],
+      investigations: [
+        { name: 'Fasting lipid profile', source_quote: 'Fasting lipid profile karwa lena' },
+      ],
       advice: [{ text: 'Low salt diet', source_quote: null }],
-      follow_up: { after_days: 30, condition: 'BP check', source_quote: 'ek mahine baad BP check karana' },
+      follow_up: {
+        after_days: 30,
+        condition: 'BP check',
+        source_quote: 'ek mahine baad BP check karana',
+      },
       prior_meds_mentioned_not_prescribed: [],
       audio_quality: 'ok',
     },
@@ -246,8 +284,12 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
     scriptHint:
       'DOCTOR: Kamar mein moch aur dard hai. Zerodol-SP ek goli subah-shaam khane ke baad lena jab tak dard kam ho. Garam sek karna.',
     expected: {
-      chief_complaints: [{ text: 'Low back pain', source_quote: 'Kamar mein moch aur dard hai', confidence: null }],
-      diagnosis: [{ text: 'Muscular sprain', certainty: 'provisional', source_quote: null, confidence: null }],
+      chief_complaints: [
+        { text: 'Low back pain', source_quote: 'Kamar mein moch aur dard hai', confidence: null },
+      ],
+      diagnosis: [
+        { text: 'Muscular sprain', certainty: 'provisional', source_quote: null, confidence: null },
+      ],
       medications: [
         {
           brand: 'Zerodol-SP',
@@ -274,7 +316,9 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
     scriptHint:
       'DOCTOR: Bachche ko bukhar hai, wazan pandrah kilo hai. Calpol 250 syrup dard ya bukhar ho tab dena, doctor se pooch ke dose fix karenge.',
     expected: {
-      chief_complaints: [{ text: 'Pediatric fever', source_quote: 'Bachche ko bukhar hai', confidence: null }],
+      chief_complaints: [
+        { text: 'Pediatric fever', source_quote: 'Bachche ko bukhar hai', confidence: null },
+      ],
       diagnosis: [],
       medications: [
         {
@@ -306,7 +350,14 @@ export const ROLEPLAY_SCENARIOS: readonly RoleplayScenario[] = [
         { text: 'Weakness', source_quote: 'Kamzori', confidence: null },
         { text: 'Dizziness', source_quote: 'chakkar aa rahe hain', confidence: null },
       ],
-      diagnosis: [{ text: 'Suspected anemia', certainty: 'provisional', source_quote: null, confidence: null }],
+      diagnosis: [
+        {
+          text: 'Suspected anemia',
+          certainty: 'provisional',
+          source_quote: null,
+          confidence: null,
+        },
+      ],
       medications: [
         {
           brand: 'Orofer XT',
@@ -418,7 +469,9 @@ export function DevRecorderPage({ onNavigate }: DevRecorderPageProps) {
         });
         setRecording(false);
         const kb = (blob.size / 1024).toFixed(1);
-        setStatus(`Recorded ${totalSec}s (${kb} KB, 24 kbps Opus). Save both files into ~/ClinicOS-clips/.`);
+        setStatus(
+          `Recorded ${totalSec}s (${kb} KB, 24 kbps Opus). Save both files into ~/ClinicOS-clips/.`,
+        );
       };
 
       startedAtRef.current = Date.now();
@@ -483,7 +536,7 @@ export function DevRecorderPage({ onNavigate }: DevRecorderPageProps) {
             className="inline-flex items-center gap-1.5 text-label-sm font-label text-light-on-surface-variant hover:text-light-on-surface"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Clinic OS
+            Back to Soma
           </button>
           <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-light-surface-container text-label-sm font-mono tabular-nums text-light-on-surface-variant">
             DEV ONLY · T-012 / T-030

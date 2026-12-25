@@ -27,6 +27,7 @@ export {
   parseSseStream,
   SSE_HEADERS,
 } from './sse';
+export { createLocalHubNamespace } from './local-hub';
 export { createMemoryRealtime, type MemoryRealtimeOptions } from './broker-memory';
 export { createUpstashRealtime, type UpstashRealtimeOptions } from './broker-upstash';
 export {
@@ -52,10 +53,12 @@ export {
   type CreateRealtimeBrokerOptions,
   type RealtimeSelectionEnv,
 } from './select';
+export { notifyClinic, realtimeFromEnv } from './notify';
 export {
   createMemoryRateLimitStorage,
   createRateLimitStorage,
   createRedisRateLimitStorage,
+  createServerRateLimitStorage,
   type RateLimitConsumeResult,
   type RateLimitRule,
   type RateLimitStorage,

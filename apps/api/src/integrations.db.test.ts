@@ -164,6 +164,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // The files that run after this one expect made-up data.
+  await s.control`UPDATE system_settings SET data_mode = 'synthetic'`;
   await s.end();
 });
 
@@ -176,7 +178,9 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const sysRows = await tx`SELECT * FROM system_settings`;
       expect(sysRows).toEqual([]);
       await expect(
-        tx.savepoint((sp) => sp`INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')`),
+        tx.savepoint(
+          (sp) => sp`INSERT INTO provider_configs (kind, provider_id) VALUES ('ai', 'mock')`,
+        ),
       ).rejects.toMatchObject({ code: '42501' });
       const updatedSys = await tx.savepoint(
         (sp) => sp`UPDATE system_settings SET data_mode = 'real' WHERE id = 1 RETURNING id`,
@@ -209,7 +213,10 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const enr = await browser.call('/api/auth/two-factor/enable', { body: {} });
       expect(enr.status).toBe(200);
       const secret = new URL(enr.body.totpURI as string).searchParams.get('secret') ?? '';
-      expect((await browser.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } })).status).toBe(200);
+      expect(
+        (await browser.call('/api/auth/two-factor/verify-totp', { body: { code: totp(secret) } }))
+          .status,
+      ).toBe(200);
 
       // Non-admin clinic owner is refused (403).
       const [ownerUser] = await s.control<{ email: string }[]>`
@@ -254,7 +261,25 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
       const getRes = await browser.call('/api/admin/integrations');
       expect(getRes.status).toBe(200);
       expect(JSON.stringify(getRes.body)).not.toContain(secretKey);
-      expect(getRes.body.resolved?.ai).toMatchObject({ provider_id: 'gemini_dev', source: 'config' });
+      expect(getRes.body.resolved?.ai).toMatchObject({
+        provider_id: 'gemini_dev',
+        source: 'config',
+      });
+      // Files are in the clinics' own databases, and nobody can move them into memory.
+      const got = getRes.body as unknown as {
+        resolved: Record<string, unknown>;
+        catalog: { kind: string; providerId: string }[];
+      };
+      expect(got.resolved.storage).toEqual({ provider_id: 'postgres', source: 'default' });
+      expect(got.catalog.filter((d) => d.kind === 'storage').map((d) => d.providerId)).toEqual([
+        'postgres',
+        'gcs',
+      ]);
+      const inMemory = await browser.call('/api/admin/integrations/storage', {
+        method: 'PUT',
+        body: { provider_id: 'memory', settings: {}, secrets: {} },
+      });
+      expect(inMemory.status).toBe(400);
 
       // Runtime status & extractEncounter use the newly saved AI Studio provider without restart.
       const statusRes = await browser.call('/api/admin/integrations/runtime-status');
@@ -297,7 +322,8 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         type: 'service_account',
         project_id: 'clinic-os-india',
         private_key_id: 'k1',
-        private_key: '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n',
+        private_key:
+          '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----\n',
         client_email: 'sa@clinic-os-india.iam.gserviceaccount.com',
         token_uri: 'https://oauth2.googleapis.com/token',
       });
@@ -305,7 +331,11 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         method: 'PUT',
         body: {
           provider_id: 'vertex',
-          settings: { projectId: 'clinic-os-india', location: 'asia-south1', modelId: 'gemini-2.5-flash' },
+          settings: {
+            projectId: 'clinic-os-india',
+            location: 'asia-south1',
+            modelId: 'gemini-2.5-flash',
+          },
           secrets: { serviceAccountJson: fakeSa },
         },
       });
@@ -344,13 +374,30 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         ),
       ).rejects.toBeInstanceOf(IntegrationModeError);
 
-      // Switching back to synthetic is allowed.
-      const backToSynth = await browser.call('/api/admin/system/data-mode', {
+      // Real data stays real (T-141): not through the API, and not in the database.
+      const back = await browser.call('/api/admin/system/data-mode', {
         method: 'PUT',
         body: { data_mode: 'synthetic' },
       });
-      expect(backToSynth.status).toBe(200);
-      expect(backToSynth.body.data_mode).toBe('synthetic');
+      expect(back.status).toBe(409);
+      expect(back.body.code).toBe('REAL_DATA_STAYS');
+      const asAdmin = (statement: string) =>
+        s.controlApp.begin(async (tx) => {
+          await tx`SELECT set_config('app.user_id', ${adminId}, true)`;
+          await tx.unsafe(statement);
+        });
+      for (const statement of [
+        `UPDATE system_settings SET data_mode = 'synthetic'`,
+        `INSERT INTO system_settings (id, data_mode) VALUES (1, 'synthetic')
+           ON CONFLICT (id) DO UPDATE SET data_mode = 'synthetic'`,
+        `DELETE FROM system_settings`,
+      ]) {
+        await expect(asAdmin(statement)).rejects.toMatchObject({ code: '42501' });
+      }
+      // The same person may change the rest of the row, so it is the way back that is refused.
+      await asAdmin(`UPDATE system_settings SET version = version + 1`);
+      const [mode] = await s.control`SELECT data_mode FROM system_settings`;
+      expect(mode?.data_mode).toBe('real');
 
       expect(logs.join('\n')).not.toContain(secretKey);
       expect(logs.join('\n')).not.toContain('BEGIN PRIVATE KEY');

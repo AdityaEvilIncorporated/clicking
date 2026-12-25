@@ -24,6 +24,8 @@ export interface UploaderDeps {
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   onProgress?: (pending: number) => void;
+  /** The server took a chunk that was sent at `sentAt`. */
+  onContact?: (sessionId: string, sentAt: number) => void;
 }
 
 export function backoffDelay(attempt: number): number {
@@ -52,14 +54,17 @@ export async function drainSession(
       await deps.buffer.deleteChunk(sessionId, seq);
       continue;
     }
+    const sentAt = deps.now();
     const out = await deps.transport.putChunk(session.encounterId, sessionId, seq, bytes);
     if (out.ok) {
       attempt = 0;
+      deps.onContact?.(sessionId, sentAt);
       await deps.buffer.deleteChunk(sessionId, seq);
       const fresh = await deps.buffer.getSession(sessionId);
       if (fresh && !fresh.uploadedSeqs.includes(seq)) {
         await deps.buffer.updateSession(sessionId, {
           uploadedSeqs: [...fresh.uploadedSeqs, seq].sort((a, b) => a - b),
+          lastContactAt: sentAt,
         });
       }
       continue;

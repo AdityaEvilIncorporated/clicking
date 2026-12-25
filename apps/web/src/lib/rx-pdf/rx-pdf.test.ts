@@ -39,7 +39,9 @@ const BASE_INPUT: RxPdfInput = {
   },
   rx: {
     chief_complaints: [{ text: 'Fever, dry cough x 3 days', source_quote: null, confidence: null }],
-    diagnosis: [{ text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null }],
+    diagnosis: [
+      { text: 'Acute Viral Fever', certainty: 'provisional', source_quote: null, confidence: null },
+    ],
     medications: [
       {
         brand: 'Dolo 650',
@@ -130,6 +132,19 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     expect(lines.join('\n')).not.toContain('After food');
   });
 
+  it('prints the visit’s vitals under the patient, in one language, and nothing when none (T-134)', () => {
+    const vitals = { bp_systolic: 142, bp_diastolic: 88, pulse_bpm: 86, weight_kg: 72 };
+    const patient = { ...BASE_INPUT.patient, vitals };
+    const line = (language: 'en' | 'hi') =>
+      extractRxPdfTextLines({ ...BASE_INPUT, patient, language }).filter((l) =>
+        l.includes('142/88'),
+      );
+    expect(line('en')).toHaveLength(1);
+    expect(line('en')[0]).not.toMatch(/[\u0900-\u097F]/);
+    expect(line('hi')).toHaveLength(1);
+    expect(extractRxPdfTextLines(BASE_INPUT).join()).not.toContain('142/88');
+  });
+
   it('computes exact mm-to-pt margins and omits clinic header in pre-printed letterhead mode', () => {
     const preprintedMargins = computePageMarginsPt({
       mode: 'preprinted',
@@ -177,9 +192,51 @@ describe('Rx PDF formatting, letterhead margins & generation (T-024)', () => {
     ]);
 
     await ensurePdfDevanagariFont();
+    const hiDocument = buildRxPdfDocument({ ...BASE_INPUT, language: 'hi' });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
-    const hiBuffer = await renderToBuffer(buildRxPdfDocument({ ...BASE_INPUT, language: 'hi' }) as any);
+    const hiBuffer = await renderToBuffer(hiDocument as any);
     expect(hiBuffer.byteLength).toBeGreaterThan(500);
     expect(hiBuffer.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
+});
+
+describe('logo and address on the letterhead (T-074)', () => {
+  /** A 1x1 PNG. */
+  const LOGO =
+    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const pages = async (input: RxPdfInput) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
+    const pdf = await renderToBuffer(buildRxPdfDocument(input) as any);
+    return {
+      count: pdf.toString('latin1').match(/\/Type \/Page\b/g)?.length ?? 0,
+      images: pdf.toString('latin1').match(/\/Subtype \/Image/g)?.length ?? 0,
+    };
+  };
+
+  it.each(['A4', 'A5'] as const)(
+    'adds the logo on %s blank paper without a new page',
+    async (size) => {
+      const plain: RxPdfInput = {
+        ...BASE_INPUT,
+        clinic: { ...BASE_INPUT.clinic, address: '14 Test Road, Shivajinagar' },
+        letterhead: { ...BASE_INPUT.letterhead, paper_size: size },
+      };
+      const withLogo = { ...plain, clinic: { ...plain.clinic, logoDataUrl: LOGO } };
+      const before = await pages(plain);
+      const after = await pages(withLogo);
+      expect(after.images).toBeGreaterThan(before.images);
+      expect(after.count).toBe(before.count);
+      expect(extractRxPdfTextLines(withLogo).join('\n')).toContain('14 Test Road, Shivajinagar');
+    },
+  );
+
+  it('keeps both off pre-printed stationery', async () => {
+    const input: RxPdfInput = {
+      ...BASE_INPUT,
+      clinic: { ...BASE_INPUT.clinic, address: '14 Test Road', logoDataUrl: LOGO },
+      letterhead: { ...BASE_INPUT.letterhead, mode: 'preprinted' },
+    };
+    expect((await pages(input)).images).toBe(0);
+    expect(extractRxPdfTextLines(input).join('\n')).not.toContain('14 Test Road');
   });
 });

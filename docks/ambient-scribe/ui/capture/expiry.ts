@@ -7,11 +7,21 @@ import type { ScribeTransport } from './transport';
  *  - tombstones of discarded sessions (and tells the server to wipe, until it confirms);
  *  - sessions finished ≥ FINISH_UPLOAD_WINDOW_MS ago (their upload window is over);
  *  - unfinished sessions with no activity for ABANDONED_MS: the server's sweeper wipes such a
- *    session 4 min after its last contact, so their buffered chunks could never be used.
+ *    session 3.5 min after its last contact, so their buffered chunks could never be used.
  */
 
 export const FINISH_UPLOAD_WINDOW_MS = 5 * 60_000;
 export const ABANDONED_MS = 10 * 60_000;
+/**
+ * The server deletes its part of a recording after 3.5 minutes without contact (IDLE_MS in
+ * api/wipe.ts; its job runs every minute, so 4 to 4.5 at most). A little before that the recording
+ * can no longer be completed, so this side stops it and deletes its own part too (T-141).
+ */
+export const CUT_OFF_MS = 3.25 * 60_000;
+
+/** The server has part of this recording and has not been reached for too long to add the rest. */
+export const isCutOff = (lastContactAt: number | undefined, now: number): boolean =>
+  lastContactAt !== undefined && now - lastContactAt >= CUT_OFF_MS;
 
 export interface ExpiryDeps {
   buffer: ChunkBuffer;
@@ -42,7 +52,8 @@ export async function sweepExpiredSessions(deps: ExpiryDeps): Promise<BufferedSe
   const keep: BufferedSession[] = [];
   for (const s of await deps.buffer.listSessions()) {
     if (s.status === 'discarded') {
-      if (await deps.transport.discard(s.encounterId, s.sessionId)) await deps.buffer.clearSession(s.sessionId);
+      if (await deps.transport.discard(s.encounterId, s.sessionId))
+        await deps.buffer.clearSession(s.sessionId);
       continue;
     }
     if (s.finishedAt !== null && deps.now - s.finishedAt >= FINISH_UPLOAD_WINDOW_MS) {

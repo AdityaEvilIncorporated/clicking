@@ -1,0 +1,6 @@
+Identifier	Dose Form	last_updated_on
+901	Conventional release oral tablet	2026-01-01	
+902	Oral suspension	2026-01-01	
+903	Cutaneous cream	2026-01-01	
+904	Oral capsule	2026-01-01	
+905	Powder for solution for injection	2026-01-01	

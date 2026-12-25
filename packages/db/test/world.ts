@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres, { type Sql, type TransactionSql } from 'postgres';
 import { encryptPatientDbUrl, importClinicDbKeys, type ClinicDbKeys } from '../src/crypto';
@@ -211,6 +212,18 @@ export async function makeClinic(
           (${c.clinicId}, ${c.doctorId}, 'doctor', ${o.json(doctorProfile)})`;
   await o`INSERT INTO clinic_subscriptions (clinic_id, plan_id, status)
           VALUES (${c.clinicId}, ${SEED_IDS.planMvp}, 'active')`;
+  // Autopay terms that ran once and ended, long before any test's own dates (control 0018).
+  const [autopay] = await o<{ id: string }[]>`
+          INSERT INTO clinic_autopays (clinic_id, provider, live, amount_paise, max_paise, billing_period,
+                                       first_charge_on, status, mandate_ref, approved_at)
+          VALUES (${c.clinicId}, 'fake', false, 100, 100, 'monthly', '2020-01-01', 'active',
+                  ${`soma-${randomUUID()}`}, now()) RETURNING id`;
+  const autopayId = autopay?.id ?? '';
+  await o`INSERT INTO clinic_autopay_charges
+            (clinic_id, autopay_id, period_from, period_to, charge_on, amount_paise, status)
+          VALUES (${c.clinicId}, ${autopayId}, '2020-01-01', '2020-02-01', '2020-01-01', 100, 'skipped')`;
+  await o`UPDATE clinic_autopays SET status = 'ended', end_reason = 'admin', ended_at = now(),
+            provider_closed_at = now() WHERE id = ${autopayId}`;
   await o`INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
           VALUES (${c.clinicId}, 'ambient-scribe', 'consults', '2026-12-01', 3)`;
   await o`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)
@@ -227,6 +240,8 @@ export async function makeClinic(
   await o`INSERT INTO clinic_scribe_settings (clinic_id, live) VALUES (${c.clinicId}, false)`;
   await o`INSERT INTO clinic_invites (clinic_id, email, full_name, role, invited_by, status)
           VALUES (${c.clinicId}, ${`invite-${c.clinicId.slice(0, 8)}@example.test`}, 'Test Invite', 'nurse', ${c.ownerId}, 'pending')`;
+  await o`INSERT INTO clinic_invite_emails (clinic_id, email)
+          VALUES (${c.clinicId}, ${`invite-${c.clinicId.slice(0, 8)}@example.test`})`;
 
   await refreshMirror(s, c.clinicId, target);
 
@@ -235,7 +250,7 @@ export async function makeClinic(
           VALUES (${c.patientId}, ${c.clinicId}, ${`+9190000${String(90000 + n).slice(-5)}`},
                   ${`Test Patient ${tag}`}, 30, 'other')`;
   await p`INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-          VALUES (${c.clinicId}, ${c.patientId}, 'ambient_recording', true, '2026-12-v1', 'en', ${c.ownerId})`;
+          VALUES (${c.clinicId}, ${c.patientId}, 'ambient_recording', true, ${CONSENT_NOTICE_VERSION}, 'en', ${c.ownerId})`;
   await p`INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status)
           VALUES (${c.encounterId}, ${c.clinicId}, ${c.patientId}, ${c.doctorId}, 1, 'in_consult')`;
   await p`INSERT INTO prescriptions (id, clinic_id, encounter_id, version, status, structured_rx)
@@ -254,6 +269,11 @@ export async function makeClinic(
           VALUES (${c.clinicId}, ${c.doctorId}, ${c.drugId}, 3)`;
   await p`INSERT INTO clinic_settings (clinic_id, practice_type, phone)
           VALUES (${c.clinicId}, 'solo', ${`+9180000${String(90000 + n).slice(-5)}`})`;
+  // Patient 0021: a changed setting that no dock defines, and the details of an owner who has left.
+  await p`INSERT INTO dock_settings (clinic_id, dock_id, key, value, updated_by)
+          VALUES (${c.clinicId}, 'hello-dock', 'removed_setting', 'true', ${c.ownerId})`;
+  await p`INSERT INTO owner_registrations (clinic_id, user_id, doctor_profile)
+          VALUES (${c.clinicId}, ${randomUUID()}, '{}')`;
   // T-029 object storage: one durable file and one raw-audio object (well-formed fake ciphertext:
   // version byte 1, then IV + body + tag of zeros; the DB never sees a real key).
   for (const [table, dir] of [
@@ -266,6 +286,9 @@ export async function makeClinic(
       [c.clinicId, `clinics/${c.clinicId}/${dir}/test.bin`],
     );
   }
+  await p`INSERT INTO whatsapp_clinics (clinic_id, clinic_name, monthly_limit) VALUES (${c.clinicId}, 'Test Clinic', 100)`;
+  await p`INSERT INTO whatsapp_messages (clinic_id, patient_id, kind, entity_id, language, idempotency_key, status, sent_at)
+          VALUES (${c.clinicId}, ${c.patientId}, 'lab_ready', ${randomUUID()}, 'en', ${`test-${c.clinicId}`}, 'sent', now())`;
   // T-024 rx_share_tokens: one share token row per clinic pointing at its approved Rx.
   const seedTokenHash = `${c.clinicId.replaceAll('-', '')}${c.approvedPrescriptionId.replaceAll('-', '')}`;
   await p`INSERT INTO rx_share_tokens (clinic_id, prescription_id, patient_id, token_hash, pin_hash, pdf_storage_key, language, clinic_name, created_by)

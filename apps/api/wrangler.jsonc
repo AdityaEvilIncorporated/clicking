@@ -1,6 +1,8 @@
 // Cloudflare Workers config for the API (T-015, D-018). No secrets here: DATABASE_URL and
 // friends are Worker secrets set by the owner (`wrangler secret put`, names in .env.example).
-// Deploys are owner-only (D-020); preview deploys come with T-017.
+// Deploys are owner-only (D-020); preview deploys come with T-017. The four Hyperdrive bindings are
+// not here: their ids belong to one Cloudflare account, so infra/deploy/api-config.mjs adds them
+// at deploy time from GitHub variables. Without them the API uses the plain addresses (T-063).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "clinic-os-api",
@@ -8,11 +10,18 @@
   "compatibility_date": "2026-12-01",
   // postgres.js's workerd build imports node:buffer / node:events.
   "compatibility_flags": ["nodejs_compat"],
-  // Run fetch handlers next to the Mumbai data (Supabase Mumbai and Upstash Mumbai are AWS
-  // ap-south-1). If the DB ends up elsewhere in India, change this to its cloud region (D-019).
-  "placement": { "region": "aws:ap-south-1" },
+  // Run fetch handlers next to the database server in Google's Mumbai region (docs/HOSTING.md).
+  // Scheduled jobs are not placed: Cloudflare runs them wherever it has room.
+  "placement": { "region": "gcp:asia-south1" },
   "workers_dev": false,
-  "observability": { "enabled": true },
+  // Request addresses can hold search text and prescription link tokens (T-080). So: no log line
+  // per request, query strings removed everywhere, no traces. Our own safe log lines still arrive.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false },
+  },
   // Every minute: the ambient-scribe audio sweeper (T-020; audio gone <= 5 min after Finish).
   "triggers": { "crons": ["* * * * *"] },
   // SQLite-backed Durable Objects work on the Workers Free Tier (T-016, D-022).
@@ -23,8 +32,15 @@
   "env": {
     "preview": {
       "name": "clinic-os-api-preview",
-      "placement": { "region": "aws:ap-south-1" },
+      "placement": { "region": "gcp:asia-south1" },
       "workers_dev": true,
+      // Same as production, spelled out so that neither can change alone.
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true,
+        "logs": { "enabled": true, "invocation_logs": false },
+        "traces": { "enabled": false },
+      },
       "triggers": { "crons": ["* * * * *"] },
       "durable_objects": {
         "bindings": [{ "name": "REALTIME_HUB", "class_name": "ClinicRealtimeHub" }],

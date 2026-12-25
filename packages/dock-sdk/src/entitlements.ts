@@ -2,8 +2,8 @@ import { EntitlementSchema, type DockManifest, type Entitlement } from '@clinic-
 
 /*
  * Entitlements: the ONLY way app code learns whether a clinic may use a dock (AGENTS A1.2).
- * Nobody branches on plan names. The database decides (app.has_dock(), plan_docks,
- * clinic_dock_overrides); this module asks it through an EntitlementSource.
+ * Nobody branches on plan names. The database decides (app.has_dock(): the clinic's
+ * own deal and clinic_dock_overrides); this module asks it through an EntitlementSource.
  */
 
 /** Who is asking: the signed-in user acting in one clinic (set by the auth middleware, T-009). */
@@ -17,6 +17,11 @@ export interface EntitlementSource {
   get(ctx: ClinicContext, manifest: DockManifest): Promise<Entitlement>;
   /** Adds `amount` to this month's usage of one meter. */
   recordUsage(ctx: ClinicContext, dockId: string, meterKey: string, amount: number): Promise<void>;
+  /**
+   * The clinic's name, as read by the last `get` for it (requireDock calls that on every request,
+   * so this costs no query). null when this source doesn't know it.
+   */
+  clinicName?(ctx: ClinicContext): string | null;
 }
 
 export interface MeterStatus {

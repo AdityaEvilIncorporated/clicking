@@ -12,7 +12,12 @@
     "./ai": "./src/ai/index.ts",
     "./egress": "./src/egress/index.ts",
     "./auth": "./src/auth/index.ts",
-    "./integrations": "./src/integrations/index.ts"
+    "./integrations": "./src/integrations/index.ts",
+    "./messaging": "./src/messaging/index.ts",
+    "./messaging/delivery": "./src/messaging/delivery.ts",
+    "./autopay": "./src/autopay/index.ts",
+    "./content": "./src/content/index.ts",
+    "./observability": "./src/observability/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

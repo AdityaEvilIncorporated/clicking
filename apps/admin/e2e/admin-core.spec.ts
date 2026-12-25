@@ -3,13 +3,32 @@ import { expect, test } from '@playwright/test';
 const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';
 const PLAN_ID = '00000000-0000-4000-8000-000000000001';
 const REQ_ID = '00000000-0000-4000-8000-000000000901';
+const DEAL = {
+  id: '00000000-0000-4000-8000-000000000701',
+  version: 1,
+  effective_from: '2026-12-20T00:00:00Z',
+  template_plan_id: PLAN_ID,
+  name: 'Growth',
+  billing_period: 'monthly',
+  amount_paise: 249900,
+  monthly_price_paise: 249900,
+  gst: 'none',
+  setup_fee_paise: 0,
+  discount_paise: 0,
+  discount_ends_on: null,
+  features: { 'ambient-scribe': { addon_price_paise: null, limits: { consults: 600 } } },
+  trial_ends_on: null,
+  starts_on: '2026-12-20',
+  renews_on: null,
+};
 
 test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scribe gate, and requests', async ({
   page,
 }) => {
   let authed = false;
-  let miniPharmacyOn = false;
+  let appointmentsOn = false;
   let reqStatus: 'open' | 'approved' | 'declined' = 'open';
+  const dealPayloads: unknown[] = [];
   const togglePayloads: Array<{ enabled: boolean | null }> = [];
 
   await page.route('**/api/**', async (route) => {
@@ -33,7 +52,11 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
     }
 
     if (path === '/api/auth/email-otp/send-verification-otp') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":true}' });
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '{"status":true}',
+      });
     }
     if (path === '/api/auth/test-otp') {
       return route.fulfill({
@@ -91,7 +114,13 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               : [],
           quota_alerts: [],
           plans: [
-            { id: PLAN_ID, key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+            {
+              id: PLAN_ID,
+              key: 'growth',
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              active: true,
+            },
           ],
         }),
       });
@@ -116,7 +145,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               plan_id: PLAN_ID,
               plan_name: 'Growth',
               monthly_price_paise: 249900,
-              active_docks_count: miniPharmacyOn ? 3 : 2,
+              active_docks_count: appointmentsOn ? 3 : 2,
               doctor_count: 2,
               staff_count: 3,
               month_consults: 240,
@@ -146,13 +175,19 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
           },
           subscription: {
             id: 'sub-1',
-            plan_id: PLAN_ID,
             status: 'active',
             starts_at: '2026-12-20T00:00:00Z',
             ends_at: null,
           },
+          deal: DEAL,
           plans: [
-            { id: PLAN_ID, key: 'growth', name: 'Growth', monthly_price_paise: 249900, active: true },
+            {
+              id: PLAN_ID,
+              key: 'growth',
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              active: true,
+            },
           ],
           docks: [
             {
@@ -168,12 +203,24 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
               meter_limit: 600,
             },
             {
-              id: 'mini-pharmacy',
-              name: 'Mini Pharmacy',
+              id: 'lab-lite',
+              name: 'Lab Lite',
+              tier: 'mvp',
+              description: 'Lab orders',
+              enabled: true,
+              source: 'plan',
+              expires_at: null,
+              reason: null,
+              meter_used: 0,
+              meter_limit: null,
+            },
+            {
+              id: 'appointments',
+              name: 'Appointments',
               tier: 'v2',
-              description: 'FEFO pharmacy',
-              enabled: miniPharmacyOn,
-              source: miniPharmacyOn ? 'admin' : 'off',
+              description: 'Booked visits',
+              enabled: appointmentsOn,
+              source: appointmentsOn ? 'admin' : 'off',
               expires_at: null,
               reason: null,
               meter_used: 0,
@@ -208,17 +255,53 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
       });
     }
 
-    if (path === `/api/admin/clinics/${CLINIC_ID}/docks/mini-pharmacy` && method === 'PUT') {
-      const body = JSON.parse(route.request().postData() ?? '{}') as { enabled: boolean | null };
-      togglePayloads.push(body);
-      miniPharmacyOn = Boolean(body.enabled);
+    if (path === `/api/admin/clinics/${CLINIC_ID}/deals` && method === 'POST') {
+      dealPayloads.push(JSON.parse(route.request().postData() ?? '{}'));
+      return route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({ ok: true, version: 2, enabled_docks: ['ambient-scribe'] }),
+      });
+    }
+
+    if (path === `/api/admin/clinics/${CLINIC_ID}/deals`) {
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
-          dock_id: 'mini-pharmacy',
-          enabled_docks: miniPharmacyOn ? ['ambient-scribe', 'mini-pharmacy'] : ['ambient-scribe'],
+          versions: [{ ...DEAL, notes: null, state: 'current' }],
+          features: [
+            {
+              id: 'ambient-scribe',
+              name: 'Ambient Scribe',
+              meters: [{ key: 'consults', label: 'Scribed consultations' }],
+            },
+            { id: 'billing', name: 'Billing', meters: [] },
+          ],
+          templates: [
+            {
+              id: PLAN_ID,
+              name: 'Growth',
+              monthly_price_paise: 249900,
+              features: { billing: { addon_price_paise: null, limits: {} } },
+            },
+          ],
+        }),
+      });
+    }
+
+    if (path === `/api/admin/clinics/${CLINIC_ID}/docks/appointments` && method === 'PUT') {
+      const body = JSON.parse(route.request().postData() ?? '{}') as { enabled: boolean | null };
+      togglePayloads.push(body);
+      appointmentsOn = Boolean(body.enabled);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          dock_id: 'appointments',
+          enabled_docks: appointmentsOn ? ['ambient-scribe', 'appointments'] : ['ambient-scribe'],
         }),
       });
     }
@@ -265,9 +348,9 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
 
   // B1: Email OTP + mandatory 6-digit TOTP verification.
   await page.goto('/login');
-  await page.getByPlaceholder('ops@clinicos.in').fill('superadmin@example.test');
+  await page.getByLabel('Admin email').fill('superadmin@example.test');
   await page.getByRole('button', { name: 'Send Sign-In Code' }).click();
-  await page.getByPlaceholder('000000').fill('123456');
+  await page.getByLabel('6-digit email code').fill('123456');
   await page.getByRole('button', { name: 'Continue to 2FA' }).click();
 
   for (let i = 0; i < 6; i += 1) {
@@ -276,37 +359,65 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   await page.getByRole('button', { name: 'Verify & Sign In' }).click();
 
   // B2: Overview KPIs.
-  await expect(page.getByRole('heading', { name: 'Executive Command Overview' })).toBeVisible();
-  await expect(page.getByText('Active Clinics')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByText('Active clinics')).toBeVisible();
 
   // B3a: Clinics directory.
   await page.getByRole('link', { name: 'Clinics' }).click();
-  await expect(page.getByRole('heading', { name: 'Clinics Directory' })).toBeVisible();
-  await page.getByRole('link', { name: 'Manage →' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Clinics', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Test Clinic Alpha' }).first().click();
 
-  // B3: Dock switchboard + disabled Ambient Scribe gate + live sidebar preview.
+  // B3: Dock switchboard + disabled Ambient Scribe gate + the clinic's menu.
   await expect(page.getByRole('heading', { name: 'Test Clinic Alpha' })).toBeVisible();
   const scribeSwitch = page.getByRole('switch', { name: 'Ambient Scribe Live' });
   await expect(scribeSwitch).toBeDisabled();
-  await expect(page.getByText('Gate Blocked')).toBeVisible();
+  await expect(page.getByText('Voice test not passed.')).toBeVisible();
 
-  const pharmSwitch = page.getByRole('switch', { name: 'Mini Pharmacy' });
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
-  await pharmSwitch.click();
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toBeVisible();
+  // T-123: past lab results stay readable, and the words say so.
+  await page.getByRole('switch', { name: 'Lab Lite' }).click();
+  await expect(page.getByText('Past lab results can still be read')).toBeVisible();
+  await expect(page.getByText('will not see this feature or the records')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Keep it on' }).click();
 
-  await pharmSwitch.click();
-  await expect(pharmSwitch).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('[data-dock-item="mini-pharmacy"]')).toHaveCount(0);
+  const apptSwitch = page.getByRole('switch', { name: 'Appointments' });
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'false');
+  await apptSwitch.click();
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'true');
+  await expect(page.locator('[data-dock-item="appointments"]')).toBeVisible();
+
+  // Switching off says what is hidden before it happens.
+  await apptSwitch.click();
+  await expect(page.getByText('Nothing is deleted')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch off' }).click();
+  await expect(apptSwitch).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('[data-dock-item="appointments"]')).toHaveCount(0);
   expect(togglePayloads).toEqual([
     { enabled: true, source: 'override' },
     { enabled: false, source: 'override' },
   ]);
 
+  // T-094: the clinic's own deal, saved as a new version.
+  await page.getByRole('tab', { name: 'Deal and billing' }).click();
+  await page.getByLabel(/^Agreed amount/).fill('1999.50');
+  await page.getByLabel('Ambient Scribe: Scribed consultations').fill('300');
+  await page.getByRole('checkbox', { name: 'Billing' }).check();
+  await page.getByLabel('Add-on price for Billing').fill('250');
+  await page.getByRole('button', { name: 'Save Deal' }).click();
+  await expect(page.getByText('Deal saved')).toBeVisible();
+  expect(dealPayloads).toHaveLength(1);
+  expect(dealPayloads[0]).toMatchObject({
+    based_on_version: 1,
+    effective_on: null,
+    amount_paise: 199950,
+    features: {
+      'ambient-scribe': { addon_price_paise: null, limits: { consults: 300 } },
+      billing: { addon_price_paise: 25000, limits: {} },
+    },
+  });
+
   // B4: Requests inbox.
   await page.getByRole('link', { name: /Requests/ }).click();
   await expect(page.getByRole('heading', { name: 'Lab Lite Request' })).toBeVisible();
   await page.getByRole('button', { name: 'Approve Included' }).click();
-  await expect(page.getByText('Dock enabled live for clinic via SSE')).toBeVisible();
+  await expect(page.getByText('Switched on for the clinic')).toBeVisible();
 });

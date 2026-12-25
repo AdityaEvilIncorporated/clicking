@@ -235,10 +235,10 @@ test('T-028: Super Admin configures AI Studio, tests connection, saves masked se
   });
 
   await page.goto('/');
-  await page.getByRole('link', { name: 'System & AI' }).click();
+  await page.getByRole('link', { name: 'AI and connections' }).click();
 
-  await expect(page.getByRole('heading', { name: 'System, AI Ops & Integrations' })).toBeVisible();
-  await expect(page.getByTestId('resolved-badge-ai')).toContainText('mock · default');
+  await expect(page.getByRole('heading', { name: 'AI and connections' })).toBeVisible();
+  await expect(page.getByTestId('resolved-badge-ai')).toContainText('mock (the default)');
 
   const aiCard = page.getByTestId('integration-card-ai');
   await aiCard.getByLabel('Provider').selectOption('gemini_dev');
@@ -252,15 +252,14 @@ test('T-028: Super Admin configures AI Studio, tests connection, saves masked se
   await aiCard.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByTestId('secret-hint-ai-apiKey')).toContainText('set · …4321');
   await expect(aiCard.getByLabel('AI Studio API Key')).toHaveValue('');
-  await expect(page.getByTestId('resolved-badge-ai')).toContainText('gemini_dev · config');
+  await expect(page.getByTestId('resolved-badge-ai')).toContainText('gemini_dev (set here)');
 
   // Switch to AI Operations tab to verify active scribe provider switched live.
-  await page.getByRole('button', { name: 'AI Operations' }).click();
-  await expect(page.getByText('gemini_dev', { exact: true })).toBeVisible();
-  await expect(page.getByText('Source: config · Mode: synthetic')).toBeVisible();
+  await page.getByRole('tab', { name: 'Voice tests' }).click();
+  await expect(page.getByText('gemini_dev (set here)')).toBeVisible();
 
   // Switch to System Health & Audit tab to verify audit entry is visible without secrets.
-  await page.getByRole('button', { name: 'System Health & Audit' }).click();
-  await expect(page.getByText('integration.saved')).toBeVisible();
+  await page.getByRole('tab', { name: 'Health' }).click();
+  await expect(page.getByText('Changed a connection')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(fakeKey);
 });

@@ -18,6 +18,11 @@ export type ReviewStatus = z.infer<typeof ReviewStatusSchema>;
 export const ReviewFlagSchema = z.enum([
   /** source_quote overlap with the transcript < 70%: doctor must confirm or delete. */
   'UNGROUNDED',
+  /**
+   * One-step reading: the quote is the model's own account of the recording and there is no
+   * transcript to check it against. The doctor confirms or removes the row.
+   */
+  'QUOTE_UNCHECKED',
   /** No drug master candidate at all. */
   'NOT_IN_MASTER',
   /** Best master match is AMBER or RED: doctor picks from the candidates. */
@@ -67,6 +72,7 @@ export const SafetyAlertSchema = z.strictObject({
     'MAX_DAILY_DOSE',
     'DUPLICATE_SALT',
     'PEDIATRIC_WEIGHT_MISSING',
+    'NOT_CHECKED',
     'SCHEDULE_H1',
     'SCHEDULE_X',
   ]),
@@ -77,6 +83,8 @@ export const SafetyAlertSchema = z.strictObject({
   allergen: z.string().optional(),
   total_mg: z.number().optional(),
   limit_mg: z.number().optional(),
+  not_checked: z.array(z.enum(['allergy', 'dose', 'schedule', 'same_medicine'])).optional(),
+  names: z.array(z.string()).optional(),
 });
 
 export const ScribeDraftSchema = z

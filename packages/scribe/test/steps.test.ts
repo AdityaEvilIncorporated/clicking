@@ -8,6 +8,7 @@ import {
   groundQuote,
   numbersInTokens,
   parseTranscript,
+  plainDose,
   renderTranscript,
   stripBrandNumbers,
   tokenize,
@@ -295,5 +296,30 @@ describe('scribe gate decision (pure, mirrors the SQL trigger)', () => {
     expect(drugF1(46, 4, 4)).toBeCloseTo(0.92, 10);
     expect(scribeGateDecision({ ...pass, tp: 46, fp: 4, fn: 4 }).allowed).toBe(true);
     expect(drugF1(0, 0, 0)).toBe(1);
+  });
+});
+
+describe('doses in plain form (T-122)', () => {
+  it.each([
+    ['1 goli', '1 tablet'],
+    ['ek goli', '1 tablet'],
+    ['do goli', '2 tablets'],
+    ['aadhi goli', '0.5 tablet'],
+    ['two tablets', '2 tablets'],
+    ['ek chammach', '1 spoon'],
+    ['1 tablet', '1 tablet'],
+    ['1/2 tablet', '1/2 tablet'],
+    ['5ml', '5ml'],
+    ['500 mg', '500 mg'],
+    ['thoda thoda', 'thoda thoda'],
+    ['ek do goli', 'ek do goli'],
+    ['1 goli (650 mg)', '1 goli (650 mg)'],
+  ])('%s → %s', (said, plain) => {
+    expect(plainDose(said)).toBe(plain);
+  });
+
+  it('a made-up "do goli" is taken out like any other number', () => {
+    expect(doseSupported('do goli', ev('Dolo 650 din mein teen baar'))).toBe(false);
+    expect(doseSupported('do goli', ev('Dolo 650 do goli din mein teen baar'))).toBe(true);
   });
 });

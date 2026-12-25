@@ -322,6 +322,23 @@ export function createPostgresStorage(options: PostgresStorageOptions): ObjectSt
   };
 }
 
+/**
+ * The PDF behind a patient's link, for a caller without a clinic session. The database returns only
+ * the file of that link (patient 0029). Check the PIN first.
+ */
+export async function readSharedRxPdf(
+  db: Pick<Tx, 'execute'>,
+  tokenHash: string,
+  encryptionKey: string,
+): Promise<Uint8Array | null> {
+  const [row] = await db.execute<{ key: string; content_type: string; b64: string }>(
+    sql`SELECT * FROM app.read_shared_rx_pdf(${tokenHash})`,
+  );
+  if (!row) return null;
+  const blob = base64ToBytes(row.b64.replace(/\s+/g, ''));
+  return decryptObject(await deriveStorageKey(encryptionKey), row.key, row.content_type, blob);
+}
+
 export interface PostgresAudioSweeperOptions {
   /**
    * Runs fn in one transaction on a connection that logs in as clinic_storage_sweeper (one per

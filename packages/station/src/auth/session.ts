@@ -1,10 +1,10 @@
 // Who is calling (T-009): the verified Better Auth session → user, their active memberships and
-// the selected clinic + role, read from the control plane as clinic_app under RLS (withUser).
+// the selected clinic + role, read from the control plane as clinic_app under RLS.
 // Worker-safe (no node:*). Errors carry codes only, never PII.
-import { and, eq } from 'drizzle-orm';
-import { withUser, type Db } from '@clinic-os/db/client';
-import { clinicMemberships, clinics, users } from '@clinic-os/db/schema';
+import { sql, type SQLWrapper } from 'drizzle-orm';
+import { readTogether, type Db, type Row } from '@clinic-os/db/client';
 import type { Role } from '@clinic-os/schemas';
+import { ADMIN_PERMISSIONS, type AdminLevel, type AdminPermission } from './admin-access';
 import type { ClinicAuth } from './better-auth';
 
 export const CLINIC_COOKIE = 'clinic_os_clinic_id';
@@ -36,6 +36,8 @@ export interface AuthenticatedContext {
     full_name: string;
     is_super_admin: boolean;
     two_factor_enabled: boolean;
+    /** Admin level (T-070), read again on every request. null = no admin access. */
+    admin_level?: AdminLevel | null;
   };
   memberships: WorkspaceMembership[];
   /** The selected clinic (header, cookie, or the only membership); null if none/invalid. */
@@ -43,6 +45,8 @@ export interface AuthenticatedContext {
   activeRole: Role | null;
   /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
   totp_verified_at?: string | null;
+  /** When THIS session began, which is when its code was entered (ISO timestamp). */
+  signed_in_at?: string | null;
 }
 
 export type AuthErrorCode =
@@ -88,6 +92,39 @@ export function requestedClinicId(headers: Headers): string | null {
 }
 
 /**
+ * Other control-plane reads of the same call, sent together with the session's own (T-117). They
+ * run as the signed-in user in the clinic that the request asks for.
+ */
+export interface SessionReads {
+  /** Checked uuids and constants only: see readTogether(). */
+  queries: (ctx: { userId: string; clinicId: string }) => SQLWrapper[] | Promise<SQLWrapper[]>;
+  /** Called only when the user is an active member of that clinic. Rows in the queries' order. */
+  use: (ctx: { userId: string; clinicId: string }, rows: Row[][]) => void | Promise<void>;
+}
+
+/**
+ * The user's rights and every active membership: one row for each, or one with an empty clinic.
+ * The user's own row is not read again here: Better Auth has just read it for this call. (Under
+ * its row rules, reading `users` also goes through every clinic's memberships.)
+ */
+const rightsQuery = (userId: string) => sql`
+  SELECT app.is_super_admin() AS is_super_admin, app.admin_level() AS admin_level,
+         m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role
+    FROM (SELECT 1) AS one
+    LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
+      ON m.user_id = ${userId}::uuid AND m.active
+   ORDER BY c.name`;
+
+type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_level'> &
+  (WorkspaceMembership | { [K in keyof WorkspaceMembership]: null });
+
+/** The database refused a query (SQLSTATE), as opposed to not being reachable. */
+function refusedByDatabase(err: unknown): boolean {
+  const code = (err as { cause?: { code?: unknown } }).cause?.code;
+  return typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code);
+}
+
+/**
  * Verifies the session cookie with Better Auth and loads the caller's context from the control
  * plane. null = not signed in (or the session's user is gone).
  */
@@ -95,6 +132,7 @@ export async function getAuthenticatedContext(
   auth: ClinicAuth,
   control: Db,
   headers: Headers,
+  alongside?: SessionReads,
 ): Promise<AuthenticatedContext | null> {
   const session = await auth.api.getSession({ headers });
   const userId = session?.user?.id;
@@ -106,48 +144,77 @@ export async function getAuthenticatedContext(
       : typeof rawTotp === 'string' && rawTotp
         ? rawTotp
         : null;
+  const signedInAt = new Date(session.session.createdAt);
   const wanted = requestedClinicId(headers);
 
-  return withUser(control, { userId }, async (tx) => {
-    const [dbUser] = await tx
-      .select({
-        id: users.id,
-        email: users.email,
-        full_name: users.full_name,
-        is_super_admin: users.is_super_admin,
-        two_factor_enabled: users.two_factor_enabled,
-      })
-      .from(users)
-      .where(eq(users.id, userId));
-    if (!dbUser) return null;
+  const asked = { userId, clinicId: wanted };
+  const extra = alongside && wanted ? await alongside.queries({ userId, clinicId: wanted }) : [];
+  let results: Row[][];
+  try {
+    results = await readTogether(control, asked, [rightsQuery(userId), ...extra]);
+  } catch (err) {
+    if (extra.length === 0 || !refusedByDatabase(err)) throw err;
+    // One of the other reads failed. Who is signed in doesn't depend on it: whoever needs that
+    // read makes it on its own, and reports its own error.
+    results = await readTogether(control, asked, [rightsQuery(userId)]);
+  }
+  const rows = (results[0] ?? []) as unknown as RightsRow[];
+  const [first] = rows;
+  if (!first) return null;
 
-    const memberships = await tx
-      .select({
-        clinic_id: clinicMemberships.clinic_id,
-        clinic_name: clinics.name,
-        clinic_slug: clinics.slug,
-        city: clinics.city,
-        role: clinicMemberships.role,
-      })
-      .from(clinicMemberships)
-      .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
-      .where(and(eq(clinicMemberships.user_id, userId), eq(clinicMemberships.active, true)))
-      .orderBy(clinics.name);
+  const memberships = rows.flatMap((r): WorkspaceMembership[] =>
+    r.clinic_id === null
+      ? []
+      : [
+          {
+            clinic_id: r.clinic_id,
+            clinic_name: r.clinic_name,
+            clinic_slug: r.clinic_slug,
+            city: r.city,
+            role: r.role,
+          },
+        ],
+  );
+  const active = wanted
+    ? memberships.find((m) => m.clinic_id === wanted)
+    : memberships.length === 1
+      ? memberships[0]
+      : undefined;
+  if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
+    await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
+  }
 
-    const active = wanted
-      ? memberships.find((m) => m.clinic_id === wanted)
-      : memberships.length === 1
-        ? memberships[0]
-        : undefined;
+  return {
+    user: {
+      id: userId,
+      email: session.user.email,
+      full_name: session.user.name,
+      is_super_admin: first.is_super_admin,
+      two_factor_enabled:
+        (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
+      admin_level: first.admin_level ?? null,
+    },
+    memberships,
+    activeClinicId: active?.clinic_id ?? null,
+    activeRole: active?.role ?? null,
+    totp_verified_at: totpVerifiedAt,
+    signed_in_at: Number.isNaN(signedInAt.getTime()) ? null : signedInAt.toISOString(),
+  };
+}
 
-    return {
-      user: dbUser,
-      memberships,
-      activeClinicId: active?.clinic_id ?? null,
-      activeRole: active?.role ?? null,
-      totp_verified_at: totpVerifiedAt,
-    };
-  });
+/** How recent a code must be before something that an unlocked computer must not be enough for. */
+export const RECENT_CODE_MS = 10 * 60 * 1000;
+
+/**
+ * Which code this person must enter first, or null when they just did: the authenticator's where
+ * it is on, otherwise a new sign-in with an emailed code.
+ */
+export function codeNeeded(ctx: AuthenticatedContext, now = Date.now()): 'app' | 'email' | null {
+  const app = ctx.user.two_factor_enabled;
+  const at = Date.parse((app ? ctx.totp_verified_at : ctx.signed_in_at) ?? '');
+  // Not a number is not recent either.
+  if (at <= now && now - at <= RECENT_CODE_MS) return null;
+  return app ? 'app' : 'email';
 }
 
 export function assertSignedIn(ctx: AuthenticatedContext | null): AuthenticatedContext {
@@ -181,6 +248,28 @@ export function assertSuperAdmin(
 ): { userId: string } {
   const c = assertSignedIn(ctx);
   if (!c.user.is_super_admin) throw new AuthError(403, 'FORBIDDEN', 'Super admin only');
+  assertFreshAuthenticator(c, now);
+  return { userId: c.user.id };
+}
+
+/** Any admin level that has the permission, with the same authenticator rule as a super admin. */
+export function assertAdmin(
+  ctx: AuthenticatedContext | null,
+  permission: AdminPermission,
+  now = Date.now(),
+): { userId: string; level: AdminLevel } {
+  const c = assertSignedIn(ctx);
+  const level = c.user.is_super_admin ? 'super_admin' : (c.user.admin_level ?? null);
+  if (!level) throw new AuthError(403, 'FORBIDDEN', 'This account has no admin access');
+  const allowed: readonly AdminLevel[] = ADMIN_PERMISSIONS[permission];
+  if (!allowed.includes(level)) {
+    throw new AuthError(403, 'FORBIDDEN', 'Your admin level cannot do this');
+  }
+  assertFreshAuthenticator(c, now);
+  return { userId: c.user.id, level };
+}
+
+function assertFreshAuthenticator(c: AuthenticatedContext, now: number): void {
   if (!c.user.two_factor_enabled) {
     throw new AuthError(403, 'TWO_FACTOR_REQUIRED', 'Turn on authenticator-app 2FA first');
   }
@@ -191,5 +280,4 @@ export function assertSuperAdmin(
       'Verify your authenticator-app code again to continue',
     );
   }
-  return { userId: c.user.id };
 }

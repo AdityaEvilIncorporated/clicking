@@ -9,7 +9,14 @@ import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { withClinic, withUser, type Db } from '@clinic-os/db/client';
 import type { ClinicDbRouter } from '@clinic-os/db/router';
-import { auditLogs, clinics, clinicSettings, encounters, users } from '@clinic-os/db/schema';
+import {
+  auditLogs,
+  clinics,
+  clinicSettings,
+  encounters,
+  ownerRegistrations,
+  users,
+} from '@clinic-os/db/schema';
 import { DoctorProfileSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 
 export const LetterheadConfigSchema = z.strictObject({
@@ -18,6 +25,14 @@ export const LetterheadConfigSchema = z.strictObject({
   top_margin_mm: z.number().int().min(12).max(64).default(28),
   bottom_margin_mm: z.number().int().min(12).max(48).default(24),
   left_margin_mm: z.number().int().min(8).max(40).default(16),
+  opening_hours: z.string().trim().max(200).optional(),
+  /** Set by the logo upload only. Never an outside address: a printed page must not call out. */
+  logo_url: z
+    .string()
+    .max(500)
+    .regex(/^\/api\/settings\/logo\?key=[A-Za-z0-9%._-]+$/)
+    .nullable()
+    .optional(),
 });
 export type LetterheadConfig = z.infer<typeof LetterheadConfigSchema>;
 
@@ -94,6 +109,7 @@ export interface ClinicSettingsDto {
   practice_type: 'solo' | 'polyclinic' | 'specialty';
   phone: string | null;
   letterhead: LetterheadConfig;
+  /** The signed-in owner's own details. */
   owner_doctor_profile: DoctorProfile | null;
 }
 
@@ -152,7 +168,6 @@ export async function ensureClinicWorkspace(
         practice_type: settings.practice_type,
         phone: settings.phone,
         letterhead: settings.letterhead,
-        owner_doctor_profile: settings.owner_doctor_profile,
       })
       .onConflictDoUpdate({
         target: clinicSettings.clinic_id,
@@ -160,10 +175,22 @@ export async function ensureClinicWorkspace(
           practice_type: settings.practice_type,
           phone: settings.phone,
           letterhead: settings.letterhead,
-          owner_doctor_profile: settings.owner_doctor_profile,
           updated_at: sql`now()`,
         },
       });
+    if (settings.owner_doctor_profile) {
+      await tx
+        .insert(ownerRegistrations)
+        .values({
+          clinic_id: ctx.clinicId,
+          user_id: ctx.userId,
+          doctor_profile: settings.owner_doctor_profile,
+        })
+        .onConflictDoUpdate({
+          target: [ownerRegistrations.clinic_id, ownerRegistrations.user_id],
+          set: { doctor_profile: settings.owner_doctor_profile, updated_at: sql`now()` },
+        });
+    }
     const [done] = await tx
       .select({ n: count() })
       .from(auditLogs)
@@ -283,9 +310,16 @@ export async function getClinicBootstrapState(
         practice_type: clinicSettings.practice_type,
         phone: clinicSettings.phone,
         letterhead: clinicSettings.letterhead,
-        owner_doctor_profile: clinicSettings.owner_doctor_profile,
+        owner_doctor_profile: ownerRegistrations.doctor_profile,
       })
       .from(clinicSettings)
+      .leftJoin(
+        ownerRegistrations,
+        and(
+          eq(ownerRegistrations.clinic_id, clinicSettings.clinic_id),
+          eq(ownerRegistrations.user_id, ctx.userId),
+        ),
+      )
       .where(eq(clinicSettings.clinic_id, ctx.clinicId));
     const [q] = await tx
       .select({ n: count() })

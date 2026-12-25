@@ -1,7 +1,7 @@
 import { assertVertexModel } from '../region';
 import { AiError } from '../errors';
-import type { FetchLike } from '../types';
-import { GenerateContentProvider } from './gemini-common';
+import type { FetchLike, ModelUsage } from '../types';
+import { GenerateContentProvider, type Sleep } from './gemini-common';
 
 export const GEMINI_DEV_HOST = 'generativelanguage.googleapis.com';
 
@@ -9,6 +9,8 @@ export interface GeminiDevConfig {
   apiKey: string;
   model: string;
   fetch: FetchLike;
+  onUsage?: ((usage: ModelUsage) => void) | undefined;
+  sleep?: Sleep | undefined;
 }
 
 /**
@@ -19,16 +21,18 @@ export interface GeminiDevConfig {
 export class GeminiDevProvider extends GenerateContentProvider {
   readonly id: string;
   protected readonly fetchImpl: FetchLike;
+  protected readonly onUsage: ((usage: ModelUsage) => void) | undefined;
   private readonly url: string;
   private readonly apiKey: string;
 
   constructor(cfg: GeminiDevConfig) {
-    super();
+    super(cfg.sleep);
     if (!cfg.apiKey) throw new AiError('config', 'GEMINI_DEV_SYNTHETIC_API_KEY is not set');
     const model = assertVertexModel(cfg.model);
     this.id = `gemini_dev:${model}`;
     this.apiKey = cfg.apiKey;
     this.fetchImpl = cfg.fetch;
+    this.onUsage = cfg.onUsage;
     this.url = `https://${GEMINI_DEV_HOST}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   }
 

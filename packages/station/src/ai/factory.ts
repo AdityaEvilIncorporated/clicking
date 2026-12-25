@@ -13,6 +13,7 @@ import { VERTEX_LOCATION } from './region';
 import {
   PROVIDER_IDS,
   type FetchLike,
+  type ModelUsage,
   type ProviderId,
   type ScribeProvider,
   type Transcript,
@@ -50,6 +51,10 @@ export interface CreateScribeProviderOptions {
   getVertexAccessToken?: () => Promise<string>;
   /** Extra hosts for the vertex_mumbai egress allowlist. */
   allowHosts?: readonly string[];
+  /** Called with the token counts of each Google call (the evals use it to work out cost). */
+  onUsage?: (usage: ModelUsage) => void;
+  /** Waits between retries of a busy model (tests make it instant). */
+  sleep?: (ms: number) => Promise<void>;
   /** Mock provider output. */
   mock?: { transcript?: Transcript; draft?: RxDraft };
 }
@@ -119,6 +124,8 @@ export function createScribeProvider(
         apiKey: required(env, 'GEMINI_DEV_SYNTHETIC_API_KEY'),
         model: required(env, 'VERTEX_MODEL_ID'),
         fetch: egressFetch,
+        onUsage: options.onUsage,
+        sleep: options.sleep,
       });
 
     case 'vertex': {
@@ -129,6 +136,8 @@ export function createScribeProvider(
         model: required(env, 'VERTEX_MODEL_ID'),
         getAccessToken,
         fetch: egressFetch,
+        onUsage: options.onUsage,
+        sleep: options.sleep,
       });
     }
 

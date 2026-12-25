@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TimestampSchema, UuidSchema } from './common';
+import { NonEmptyStringSchema, TimestampSchema, UuidSchema } from './common';
 import { ApprovableRxSchema, RxDraftSchema } from './rx';
 
 /**
@@ -29,6 +29,27 @@ export type EditDiff = z.infer<typeof EditDiffSchema>;
 
 export const PrescriptionStatusSchema = z.enum(['draft', 'approved']);
 
+/** The approving doctor's details, saved at approval and never changed afterwards. */
+export const RxApproverSchema = z.strictObject({
+  name: NonEmptyStringSchema,
+  qualifications: z.array(NonEmptyStringSchema).min(1),
+  council: NonEmptyStringSchema,
+  registration_number: NonEmptyStringSchema,
+});
+export type RxApprover = z.infer<typeof RxApproverSchema>;
+
+/** A safety warning the doctor had to answer (`needsOverrideReason`), with the reason they typed. */
+export const RxSafetyOverrideSchema = z.strictObject({
+  /** SafetyAlert code, e.g. ALLERGY. */
+  code: NonEmptyStringSchema,
+  /** Indexes into `structured_rx.medications`. */
+  indexes: z.array(z.number().int().min(0)),
+  /** The allergen or salt the warning was about. */
+  subject: z.string().nullable(),
+  reason: NonEmptyStringSchema,
+});
+export type RxSafetyOverride = z.infer<typeof RxSafetyOverrideSchema>;
+
 /**
  * A prescription version. Approved versions are immutable; changes create version + 1.
  * `structured_rx` is the doctor's working copy; once approved it must pass ApprovableRxSchema.
@@ -46,10 +67,21 @@ export const PrescriptionSchema = z
     edit_diff: EditDiffSchema.nullable(),
     approved_at: TimestampSchema.nullable(),
     approved_by: UuidSchema.nullable(),
+    /** Null on drafts and on prescriptions approved before T-088. */
+    approver: RxApproverSchema.nullable().default(null),
+    safety_overrides: z.array(RxSafetyOverrideSchema).nullable().default(null),
+    /** Medicines (places from 0) whose dose was copied and not confirmed yet (T-144). */
+    doses_to_confirm: z.array(z.number().int().min(0)).default([]),
     created_at: TimestampSchema,
   })
   .superRefine((p, ctx) => {
     if (p.status === 'approved') {
+      if (p.doses_to_confirm.length > 0)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'every copied dose must be confirmed',
+          path: ['doses_to_confirm'],
+        });
       if (p.approved_at === null)
         ctx.addIssue({
           code: 'custom',
@@ -72,7 +104,12 @@ export const PrescriptionSchema = z
           });
         }
       }
-    } else if (p.approved_at !== null || p.approved_by !== null) {
+    } else if (
+      p.approved_at !== null ||
+      p.approved_by !== null ||
+      p.approver !== null ||
+      p.safety_overrides !== null
+    ) {
       ctx.addIssue({
         code: 'custom',
         message: 'a draft has no approval fields',

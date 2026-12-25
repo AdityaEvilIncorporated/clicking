@@ -1,4 +1,9 @@
-import { ApprovableRxSchema, RxDraftSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schemas';
+import {
+  ApprovableRxSchema,
+  RxDraftSchema,
+  type RxDraft,
+  type RxDraftDrug,
+} from '@clinic-os/schemas';
 
 /*
  * Repeat Last Rx helper (T-023).

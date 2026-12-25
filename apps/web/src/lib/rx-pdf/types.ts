@@ -1,4 +1,4 @@
-import type { ApprovableRx, Language, RxDraft, Sex } from '@clinic-os/schemas';
+import type { ApprovableRx, Language, RxDraft, Sex, Vitals } from '@clinic-os/schemas';
 
 export interface RxPdfClinicInfo {
   name: string;
@@ -6,6 +6,8 @@ export interface RxPdfClinicInfo {
   state?: string | null;
   phone?: string | null;
   address?: string | null;
+  /** PNG data URL of the clinic's logo. Printed on blank paper only. */
+  logoDataUrl?: string | null;
 }
 
 export interface RxPdfDoctorInfo {
@@ -23,6 +25,7 @@ export interface RxPdfPatientInfo {
   ageYears?: number | null;
   sex?: Sex | null;
   weightKg?: number | null;
+  vitals?: Vitals;
 }
 
 export interface RxPdfLetterhead {

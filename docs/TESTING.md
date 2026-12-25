@@ -12,6 +12,7 @@ pnpm exec playwright install --with-deps chromium   # matches pinned @playwright
 
 ## Full suite (what CI runs, in order)
 ```bash
+pnpm format:check # Prettier, whole repo (`pnpm format` fixes it)
 pnpm typecheck   # tsc strict: root configs + every workspace package
 pnpm lint        # eslint . (incl. clinic-os/dock-isolation) + the rule's fixture test + manifest-lint
 pnpm test        # vitest run: all *.test.ts(x) under apps/ packages/ docks/ tools/ evals/ + tests/locked/
@@ -20,7 +21,7 @@ pnpm e2e         # playwright: smoke test per app (web 5173, admin 5174, public 
 pnpm test:safety # safety library + T-008 locked tests with coverage (fails under 95% branches)
 pnpm test:db     # Postgres 16 RLS/isolation tests (needs the dev compose stack, below)
 ```
-One line: `pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
+One line: `pnpm format:check && pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`, then `pnpm test:db` with Postgres up.
 
 ## Local Postgres + Redis (dev only)
 Needs Docker with `docker compose`. Services bind to 127.0.0.1 only. The credentials in `docker-compose.dev.yml` are non-secret placeholders for a throwaway local DB.
@@ -47,10 +48,10 @@ pnpm --filter @clinic-os/db seed          # synthetic seed, both DBs
 - Set `WRANGLER_SEND_METRICS=false` (L-022).
 - Auth (T-009): for sign-in in dev also set `AUTH_DATABASE_URL` (clinic_auth dev URL on the control DB), `BETTER_AUTH_SECRET` (any 32+ chars locally), `BETTER_AUTH_URL=http://localhost:5173`, `APP_ENV=development`, `AUTH_OTP_PROVIDER=test`. The web dev server proxies `/api` to :8787, so cookies are same-origin. Read a sign-in code with `GET /api/auth/test-otp?recipient=<email>` (test provider only; codes are never logged).
 - `pnpm test:db` also runs `apps/api/src/auth.db.test.ts` (email OTP sign-up → onboarding → reception bootstrap, admin TOTP, clinic limit, retries, no PII in logs) and the same sign-up inside workerd (`workers-rls.db.test.ts`).
-- Live a1 e2e (optional, local): start the API as above against the test or dev DBs, then `E2E_LIVE_DB=1 pnpm exec playwright test apps/web/e2e/auth-onboarding.spec.ts --project=web`. CI's e2e runs the same spec with `/api` mocked.
+- Live a1 e2e (optional, local): start the API as above against the test or dev DBs, then `E2E_LIVE_DB=1 pnpm exec playwright test apps/web/e2e/auth-onboarding.spec.ts --project=web`. CI's e2e runs the same spec with `/api` mocked. The two-account story (owner invites reception, reception adds a patient, the doctor calls them in) is `apps/web/e2e/two-accounts.spec.ts`, live only: same start, plus the seed.
 
 ## Backups (T-015)
-- Scripts in `infra/backup/`, workflows `db-backup.yml` and `keepalive.yml`; setup and owner restore in `docs/BACKUPS.md`.
+- Scripts in `infra/backup/`, workflow `backup-check.yml`; setup and owner restore in `docs/BACKUPS.md`.
 - Local round trip (needs Docker + gpg; dev stack up and migrated): run `create-backup-role.sql` in each dev DB, set a throwaway password, start a scratch Postgres on 127.0.0.1:5433, then `SOURCE_URL=<backup_reader URL> COUNT_URL=<dev URL> RESTORE_ADMIN_URL=<scratch URL> infra/backup/ci-roundtrip.sh` (exactly what CI's `dev-services` job does).
 
 ## Other commands

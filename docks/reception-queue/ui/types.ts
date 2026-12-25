@@ -3,10 +3,12 @@ import {
   type CapabilityMap,
   type DockManifest,
 } from '@clinic-os/dock-sdk';
-import type { Allergy, Sex, Vitals } from '@clinic-os/schemas';
+import type { Allergy, AskedConsent, ConsentAnswer, Sex, Vitals } from '@clinic-os/schemas';
 import type {} from '../manifest';
 
 export type FeeStatus = 'upi' | 'cash' | 'due';
+/** What can be chosen at check-in. `split` is part cash, part UPI. */
+export type CheckInPayment = FeeStatus | 'split';
 
 export interface PatientMatchDto {
   id: string;
@@ -15,9 +17,8 @@ export interface PatientMatchDto {
   age_years: number | null;
   sex: Sex | null;
   allergies: Allergy[];
-  ambient_consent_granted: boolean | null;
-  whatsapp_consent_granted: boolean | null;
-  consent_language: 'en' | 'hi' | null;
+  /** The latest answer to each question; null when it was never answered. */
+  consents?: Partial<Record<AskedConsent, ConsentAnswer | null>>;
 }
 
 export interface QueueItemDto {
@@ -64,42 +65,29 @@ export interface DoctorOptionDto {
 }
 
 export interface ReceptionStateDto {
+  /** false: this person only calls patients in (a doctor). The front desk does the rest. */
+  front_desk?: boolean;
+  /** false: this person has no consultation page (reception). */
+  consultation?: boolean;
   settings: {
     default_fee_inr: number;
     token_prefix: string;
-    consent_notice_version: string;
     require_ambient_consent: boolean;
   };
   doctors: DoctorOptionDto[];
   in_cabin: QueueItemDto[];
   waiting: QueueItemDto[];
   print_tray: PrintTrayItemDto[];
+  /** QR check-ins nobody has confirmed. null or missing: the clinic has no QR check-in. */
+  qr_checkins_waiting?: number | null;
+  /** The clinic's money dock can save one fee paid part in cash and part by UPI. */
+  takes_split?: boolean;
   stats: {
     total_waiting: number;
     in_cabin_count: number;
     avg_wait_minutes: number;
   };
 }
-
-export const CONSENT_NOTICES: Record<
-  'en' | 'hi',
-  {
-    ambientLabel: string;
-    whatsappLabel: string;
-    retentionNote: string;
-  }
-> = {
-  en: {
-    ambientLabel: 'Voice scribe consent (DPDP · audio deleted within 5 minutes)',
-    whatsappLabel: 'Send approved prescription on WhatsApp',
-    retentionNote: 'Consult recording stays disabled unless consent is granted.',
-  },
-  hi: {
-    ambientLabel: 'आवाज़ रिकॉर्डिंग सहमति (DPDP · ऑडियो 5 मिनट में हटा दिया जाएगा)',
-    whatsappLabel: 'स्वीकृत पर्चा WhatsApp पर भेजें',
-    retentionNote: 'सहमति के बिना परामर्श ऑडियो रिकॉर्डिंग बंद रहेगी।',
-  },
-};
 
 export function formatToken(tokenNumber: number, prefix = 'A'): string {
   return `${prefix}-${String(tokenNumber).padStart(2, '0')}`;
@@ -120,35 +108,40 @@ export function parseAgeSex(raw: string): { age_years: number | null; sex: Sex |
   const ageNum = Number(match[1]);
   const age_years = Number.isInteger(ageNum) && ageNum >= 0 && ageNum <= 130 ? ageNum : null;
   const code = match[2]?.toUpperCase();
-  const sex: Sex | null = code === 'M' ? 'male' : code === 'F' ? 'female' : code === 'O' ? 'other' : null;
+  const sex: Sex | null =
+    code === 'M' ? 'male' : code === 'F' ? 'female' : code === 'O' ? 'other' : null;
   return { age_years, sex };
 }
 
-export function parseVitalsDraft(draft: {
-  bp: string;
-  temp: string;
-  pulse: string;
-  weight: string;
-}): Vitals | undefined {
-  const out: Vitals = {};
-  const bpMatch = /^(\d{2,3})\s*\/\s*(\d{2,3})$/.exec(draft.bp.trim());
-  if (bpMatch) {
-    const sys = Number(bpMatch[1]);
-    const dia = Number(bpMatch[2]);
-    if (sys >= 40 && sys <= 300 && dia >= 20 && dia <= 200 && dia < sys) {
-      out.bp_systolic = sys;
-      out.bp_diastolic = dia;
-    }
+/** Allergy names as shown in the form's one field. */
+export const allergyNames = (allergies: readonly Allergy[]): string =>
+  allergies.map((a) => a.substance).join(', ');
+
+/**
+ * Reads the allergy field back into a list. Only the names are sent: the server keeps the reaction
+ * and severity on record. A known name with a comma in it stays one allergy.
+ */
+export function parseAllergies(text: string, known: readonly Allergy[]): Allergy[] {
+  const split = (s: string) =>
+    s
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+  const words = split(text);
+  const names = known
+    .map((a) => ({ substance: a.substance, words: split(a.substance) }))
+    .sort((a, b) => b.words.length - a.words.length);
+  const found: Allergy[] = [];
+  for (let i = 0; i < words.length;) {
+    const name = names.find(
+      (n) =>
+        n.words.length > 0 &&
+        n.words.every((word, j) => word.toLowerCase() === words[i + j]?.toLowerCase()),
+    );
+    found.push({ substance: name?.substance ?? words[i] ?? '', reaction: null, severity: null });
+    i += name?.words.length ?? 1;
   }
-  const tempNum = Number(draft.temp.replace(/[^\d.]/g, ''));
-  if (draft.temp.trim() && tempNum >= 85 && tempNum <= 115) out.temperature_f = tempNum;
-  const pulseNum = Number(draft.pulse.trim());
-  if (draft.pulse.trim() && Number.isInteger(pulseNum) && pulseNum >= 20 && pulseNum <= 250) {
-    out.pulse_bpm = pulseNum;
-  }
-  const weightNum = Number(draft.weight.trim());
-  if (draft.weight.trim() && weightNum > 0 && weightNum <= 400) out.weight_kg = weightNum;
-  return Object.keys(out).length > 0 ? out : undefined;
+  return found;
 }
 
 export function formatWaitMinutes(createdAtIso: string, nowMs: number = Date.now()): number {

@@ -1,15 +1,18 @@
-import { defineManifest, defineSettings } from '@clinic-os/dock-sdk';
+import {
+  defineManifest,
+  defineSettings,
+  consultationFeeSetting,
+  lockedSetting,
+  tokenPrefixSetting,
+  type VisitPayments,
+} from '@clinic-os/dock-sdk';
+import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { z } from 'zod';
 
 declare module '@clinic-os/dock-sdk' {
   interface CapabilityMap {
-    'payments.record': (input: {
-      clinicId: string;
-      encounterId: string;
-      patientId: string;
-      method: 'cash' | 'upi' | 'due';
-      amountPaise: number;
-    }) => Promise<{ recorded: boolean; receiptId?: string }>;
+    'payments.bill': VisitPayments;
+    'payments.record': VisitPayments;
   }
 }
 
@@ -25,7 +28,7 @@ export const manifest = defineManifest({
   routes: [{ path: '/reception-queue', title: 'Front Desk' }],
   sidebar: [{ label: 'Front Desk', path: '/reception-queue', icon: 'clipboard-list' }],
   slots: [],
-  capabilities: { provides: [], requires: ['payments.record'] },
+  capabilities: { provides: [], requires: ['payments.bill', 'payments.record'] },
   events: { emits: ['encounter.created'], consumes: ['rx.approved'] },
   tables: ['dk_reception_queue_checkins', 'dk_reception_queue_print_tray'],
   meters: [{ key: 'tokens_issued', label: 'Tokens issued', unit: 'tokens' }],
@@ -34,9 +37,12 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
-    default_fee_inr: z.number().int().min(0).max(50000).default(500),
-    token_prefix: z.string().min(1).max(3).default('A'),
-    consent_notice_version: z.string().min(1).max(40).default('2026-12-v1'),
-    require_ambient_consent: z.boolean().default(true),
+    default_fee_inr: consultationFeeSetting(),
+    token_prefix: tokenPrefixSetting(),
+    // Consent is the same in every clinic: these two can never be changed (T-072).
+    consent_notice_version: lockedSetting(
+      z.string().min(1).max(40).default(CONSENT_NOTICE_VERSION),
+    ),
+    require_ambient_consent: lockedSetting(z.boolean().default(true)),
   }),
 );

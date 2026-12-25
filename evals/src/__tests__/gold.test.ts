@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApprovableRxSchema, RxDraftSchema, missingForApproval } from '@clinic-os/schemas';
+import { RxDraftSchema, missingForApproval } from '@clinic-os/schemas';
 import { loadCases, loadFormulary } from '../load';
 import { EXPECTED_CASE_COUNT, validateGold } from '../validate-gold';
 
@@ -20,13 +20,9 @@ describe('gold set', () => {
     }
   });
 
-  it('generic_salt is null on every gold medicine (D-007), so no gold draft is approvable as-is', () => {
+  it('generic_salt is null on every gold medicine: it comes from the medicine list, never from the AI (D-007)', () => {
     for (const c of cases) {
       for (const m of c.expected.medications) expect(m.generic_salt, c.id).toBeNull();
-      if (c.expected.medications.length > 0) {
-        expect(ApprovableRxSchema.safeParse(c.expected).success, c.id).toBe(false);
-        expect(missingForApproval(c.expected).length, c.id).toBeGreaterThan(0);
-      }
     }
   });
 
@@ -34,7 +30,7 @@ describe('gold set', () => {
     const tagged = cases.filter((c) => c.tags.includes('unspoken-dose'));
     expect(tagged.length).toBeGreaterThanOrEqual(10);
     for (const c of tagged) {
-      const gaps = missingForApproval(c.expected).filter((m) => m.field !== 'generic_salt');
+      const gaps = missingForApproval(c.expected);
       expect(gaps.length, c.id).toBeGreaterThan(0);
     }
   });

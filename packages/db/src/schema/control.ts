@@ -123,6 +123,7 @@ export const clinics = pgTable('clinics', {
   slug: text('slug').notNull().unique(),
   city: text('city'),
   state: text('state'),
+  address: text('address'),
   timezone: text('timezone', { enum: ['Asia/Kolkata'] })
     .notNull()
     .default('Asia/Kolkata'),
@@ -195,13 +196,191 @@ export const planDocks = pgTable(
 export const clinicSubscriptions = pgTable('clinic_subscriptions', {
   id: id(),
   clinic_id: clinicId(),
-  plan_id: uuid('plan_id')
-    .notNull()
-    .references(() => plans.id),
+  /** The plan at sign-up. Copied into the clinic's first deal and not read after that (T-094). */
+  plan_id: uuid('plan_id').references(() => plans.id),
   status: text('status', { enum: SUBSCRIPTION_STATUSES }).notNull(),
   starts_at: tz('starts_at').notNull().defaultNow(),
   ends_at: tz('ends_at'),
   created_at: createdAt(),
+});
+
+// ───────────── Each clinic's own deal (control 0016, T-094): one row per version, never changed ─────────────
+
+export const DEAL_BILLING_PERIODS = ['monthly', 'quarterly', 'yearly'] as const;
+/** 'none' until AnAtom has a GSTIN: then no clinic is told anything about GST. */
+export const DEAL_GST = ['none', 'included', 'extra'] as const;
+
+export interface DealFeature {
+  /** Per billing period, on top of the amount. null = part of the amount. */
+  addon_price_paise: number | null;
+  /** Monthly limit per meter. null = unlimited. */
+  limits: Record<string, number | null>;
+}
+
+export const clinicDeals = pgTable('clinic_deals', {
+  id: id(),
+  clinic_id: clinicId(),
+  version: integer('version').notNull(),
+  effective_from: tz('effective_from').notNull().defaultNow(),
+  template_plan_id: uuid('template_plan_id').references(() => plans.id),
+  name: text('name').notNull(),
+  billing_period: text('billing_period', { enum: DEAL_BILLING_PERIODS }).notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  gst: text('gst', { enum: DEAL_GST }).notNull(),
+  setup_fee_paise: integer('setup_fee_paise').notNull().default(0),
+  discount_paise: integer('discount_paise').notNull().default(0),
+  discount_ends_on: date('discount_ends_on', { mode: 'string' }),
+  /** Keyed by dock id. */
+  features: jsonb('features').$type<Record<string, DealFeature>>().notNull(),
+  trial_ends_on: date('trial_ends_on', { mode: 'string' }),
+  starts_on: date('starts_on', { mode: 'string' }).notNull(),
+  renews_on: date('renews_on', { mode: 'string' }),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+});
+
+/** Only a Super Admin can read or add these (row security). */
+export const clinicDealNotes = pgTable('clinic_deal_notes', {
+  deal_id: uuid('deal_id')
+    .primaryKey()
+    .references(() => clinicDeals.id),
+  notes: text('notes').notNull(),
+});
+
+// What each clinic has paid (control 0017, T-073). Rows never change; a wrong one is reversed.
+/** What a person can enter. Autopay payments are written by the database only (control 0018). */
+export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'cash', 'card'] as const;
+
+export const clinicPayments = pgTable('clinic_payments', {
+  id: id(),
+  clinic_id: clinicId(),
+  amount_paise: integer('amount_paise').notNull(),
+  paid_on: date('paid_on', { mode: 'string' }).notNull(),
+  method: text('method', { enum: [...PAYMENT_METHODS, 'autopay'] }).notNull(),
+  reference: text('reference'),
+  note: text('note'),
+  reverses_id: uuid('reverses_id'),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+});
+
+export const AUTOPAY_PERIODS = ['monthly', 'quarterly', 'half_yearly', 'yearly'] as const;
+
+/** One set of autopay terms of a clinic (control 0018, T-113). */
+export const clinicAutopays = pgTable('clinic_autopays', {
+  id: id(),
+  clinic_id: clinicId(),
+  provider: text('provider').notNull(),
+  live: boolean('live').notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  max_paise: integer('max_paise').notNull(),
+  billing_period: text('billing_period', { enum: AUTOPAY_PERIODS }).notNull(),
+  first_charge_on: date('first_charge_on', { mode: 'string' }).notNull(),
+  ends_on: date('ends_on', { mode: 'string' }),
+  status: text('status', {
+    enum: ['awaiting_approval', 'approving', 'active', 'paused', 'ended'],
+  })
+    .notNull()
+    .default('awaiting_approval'),
+  paused_by: text('paused_by', { enum: ['admin', 'clinic'] }),
+  end_reason: text('end_reason', { enum: ['admin', 'clinic', 'replaced', 'finished'] }),
+  mandate_ref: text('mandate_ref'),
+  approved_by: uuid('approved_by').references(() => users.id),
+  approved_at: tz('approved_at'),
+  ended_at: tz('ended_at'),
+  provider_closed_at: tz('provider_closed_at'),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** One charge per clinic and period, ever. Written by the database's autopay functions only. */
+export const clinicAutopayCharges = pgTable('clinic_autopay_charges', {
+  id: id(),
+  clinic_id: clinicId(),
+  autopay_id: uuid('autopay_id')
+    .notNull()
+    .references(() => clinicAutopays.id),
+  period_from: date('period_from', { mode: 'string' }).notNull(),
+  period_to: date('period_to', { mode: 'string' }).notNull(),
+  charge_on: date('charge_on', { mode: 'string' }).notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  status: text('status', {
+    enum: ['planned', 'scheduled', 'paid', 'failed', 'cancelled', 'skipped'],
+  }).notNull(),
+  reason: text('reason'),
+  payment_id: uuid('payment_id').references(() => clinicPayments.id),
+  created_at: createdAt(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** What the daily check against the payment company found. */
+export const clinicAutopayDifferences = pgTable('clinic_autopay_differences', {
+  id: id(),
+  clinic_id: clinicId(),
+  autopay_id: uuid('autopay_id')
+    .notNull()
+    .references(() => clinicAutopays.id),
+  charge_id: uuid('charge_id').references(() => clinicAutopayCharges.id),
+  kind: text('kind', {
+    enum: [
+      'approval_missing',
+      'paid_only_there',
+      'paid_only_here',
+      'amount_differs',
+      'unknown_charge',
+    ],
+  }).notNull(),
+  ours_paise: integer('ours_paise'),
+  theirs_paise: integer('theirs_paise'),
+  found_at: tz('found_at').notNull().defaultNow(),
+});
+
+/** A Super Admin's yes to real money, for one saved version of the payment connection. */
+export const autopayLive = pgTable('autopay_live', {
+  id: integer('id').primaryKey().default(1),
+  config_version: integer('config_version'),
+  last_check_on: date('last_check_on', { mode: 'string' }),
+  // Set-up done at the payment company, for its test or its real account (control 0028, T-132).
+  webhook_set_for: text('webhook_set_for', { enum: ['test', 'live'] }),
+  upi_on_for: text('upi_on_for', { enum: ['test', 'live'] }),
+  upi_high_on_for: text('upi_high_on_for', { enum: ['test', 'live'] }),
+  tried_at: tz('tried_at'),
+  keys_state: text('keys_state', { enum: ['ok', 'refused', 'unreachable'] }),
+  keys_version: integer('keys_version'),
+  keys_checked_at: tz('keys_checked_at'),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** Whether Soma sends WhatsApp messages for a clinic, and how many a month (control 0023, T-053). */
+export const clinicWhatsapp = pgTable('clinic_whatsapp', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  enabled: boolean('enabled').notNull().default(false),
+  monthly_limit: integer('monthly_limit').notNull().default(1000),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** The set-up at Meta, and a Super Admin's yes to real messages (control 0033, T-133). */
+export const whatsappLive = pgTable('whatsapp_live', {
+  id: integer('id').primaryKey().default(1),
+  config_version: integer('config_version'),
+  business_verified_at: tz('business_verified_at'),
+  india_storage_for: text('india_storage_for'),
+  webhook_set_for: text('webhook_set_for'),
+  texts_approved_for: text('texts_approved_for'),
+  arrived_for: text('arrived_for'),
+  webhook_seen_for: text('webhook_seen_for'),
+  test_id: uuid('test_id'),
+  test_for: text('test_for'),
+  test_status: text('test_status', { enum: ['waiting', 'sent', 'delivered', 'read', 'failed'] }),
+  test_reason: text('test_reason'),
+  test_at: tz('test_at'),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
 export const clinicDockOverrides = pgTable(
@@ -278,7 +457,7 @@ export const clinicSyncState = pgTable('clinic_sync_state', {
 // ───────────── Per-clinic scribe gate (control 0007, T-021): counts only, no PHI ─────────────
 
 export const SCRIBE_EVAL_DATASETS = ['owner_clips', 'synthetic_gold'] as const;
-export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
+export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai', 'vertex_global'] as const;
 
 export const scribeEvalRuns = pgTable('scribe_eval_runs', {
   id: id(),
@@ -294,6 +473,9 @@ export const scribeEvalRuns = pgTable('scribe_eval_runs', {
   hallucinated_rows: integer('hallucinated_rows').notNull(),
   pipeline_version: text('pipeline_version').notNull(),
   report_sha256: text('report_sha256'),
+  /** Set for `vertex_global` runs (control 0031). */
+  model_id: text('model_id'),
+  reading: text('reading', { enum: ['one_step', 'text_first'] }),
   recorded_by: uuid('recorded_by').references(() => users.id),
   recorded_at: tz('recorded_at').notNull().defaultNow(),
 });
@@ -306,6 +488,33 @@ export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
   eval_run_id: uuid('eval_run_id').references(() => scribeEvalRuns.id),
   changed_by: uuid('changed_by').references(() => users.id),
   changed_at: tz('changed_at').notNull().defaultNow(),
+});
+
+// ───────────── Paid Google for one or two consenting clinics (control 0031, T-095) ─────────────
+
+export const clinicGoogleScribe = pgTable('clinic_google_scribe', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  enabled: boolean('enabled').notNull().default(false),
+  model_id: text('model_id'),
+  monthly_limit_inr: integer('monthly_limit_inr'),
+  agreement_in_use: boolean('agreement_in_use').notNull().default(false),
+  consent_in_use: boolean('consent_in_use').notNull().default(false),
+  memory_copy_off: boolean('memory_copy_off').notNull().default(false),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** One row per call to Google: how long, which model, how much. Never what or who. */
+export const googleScribeCalls = pgTable('google_scribe_calls', {
+  id: id(),
+  clinic_id: clinicId(),
+  model_id: text('model_id').notNull(),
+  seconds: integer('seconds').notNull(),
+  cost_paise: integer('cost_paise').notNull(),
+  started_at: tz('started_at').notNull().defaultNow(),
+  settled_at: tz('settled_at'),
 });
 
 // ───────────── Clinic staff invites (control 0008, T-026) ─────────────
@@ -325,11 +534,28 @@ export const clinicInvites = pgTable('clinic_invites', {
   status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
   created_at: createdAt(),
   accepted_at: tz('accepted_at'),
+  /** When the email provider last accepted the invitation email. null = never (control 0025). */
+  emailed_at: tz('emailed_at'),
+});
+
+/** Counts invitation emails. Only app.start_invite_email() reads or writes it (control 0025). */
+export const clinicInviteEmails = pgTable('clinic_invite_emails', {
+  id: id(),
+  clinic_id: clinicId(),
+  email: text('email').notNull(),
+  started_at: tz('started_at').notNull().defaultNow(),
 });
 
 // ───────────── No-code provider configs & data mode (control 0010, T-028, D-031) ─────────────
 
-export const PROVIDER_KINDS = ['ai', 'storage', 'realtime', 'whatsapp', 'email'] as const;
+export const PROVIDER_KINDS = [
+  'ai',
+  'storage',
+  'realtime',
+  'whatsapp',
+  'email',
+  'payments',
+] as const;
 export const SYSTEM_DATA_MODES = ['synthetic', 'real'] as const;
 
 export const providerConfigs = pgTable('provider_configs', {
@@ -347,6 +573,8 @@ export const providerConfigs = pgTable('provider_configs', {
 export const systemSettings = pgTable('system_settings', {
   id: integer('id').primaryKey().default(1),
   data_mode: text('data_mode', { enum: SYSTEM_DATA_MODES }).notNull().default('synthetic'),
+  /** Set only by the migration login (control 0024): this database holds test data for good. */
+  test_system: boolean('test_system').notNull().default(false),
   real_mode_confirmed_at: tz('real_mode_confirmed_at'),
   real_mode_confirmed_by: uuid('real_mode_confirmed_by').references(() => users.id),
   version: integer('version').notNull().default(1),
@@ -363,6 +591,63 @@ export const platformAuditEvents = pgTable('platform_audit_events', {
   created_at: createdAt(),
 });
 
+// ───────────── Admin access levels (control 0014, T-070) ─────────────
+// A Super Admin is users.is_super_admin; admin_staff holds the other levels.
+
+export const ADMIN_STAFF_LEVELS = ['editor', 'support'] as const;
+export const ADMIN_INVITE_LEVELS = ['super_admin', ...ADMIN_STAFF_LEVELS] as const;
+
+export const adminStaff = pgTable('admin_staff', {
+  user_id: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  level: text('level', { enum: ADMIN_STAFF_LEVELS }).notNull(),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
+export const adminInvites = pgTable('admin_invites', {
+  id: id(),
+  email: text('email').notNull(),
+  level: text('level', { enum: ADMIN_INVITE_LEVELS }).notNull(),
+  invited_by: uuid('invited_by')
+    .notNull()
+    .references(() => users.id),
+  status: text('status', { enum: INVITE_STATUSES }).notNull().default('pending'),
+  created_at: createdAt(),
+  expires_at: tz('expires_at').notNull(),
+  accepted_at: tz('accepted_at'),
+});
+
+// ───────────── Content store (control 0015, T-071) ─────────────
+// What each key may hold is set in packages/station/src/content.
+
+export const contentDrafts = pgTable(
+  'content_drafts',
+  {
+    key: text('key').notNull(),
+    lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+    value: jsonb('value').$type<object>().notNull(),
+    revision: uuid('revision').notNull().defaultRandom(),
+    updated_by: uuid('updated_by').references(() => users.id),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.lang] })],
+);
+
+export const contentVersions = pgTable('content_versions', {
+  id: id(),
+  key: text('key').notNull(),
+  lang: text('lang', { enum: ['en', 'hi'] }).notNull(),
+  version: integer('version').notNull(),
+  value: jsonb('value').$type<object>().notNull(),
+  restored_from: integer('restored_from'),
+  published_by: uuid('published_by')
+    .notNull()
+    .references(() => users.id),
+  published_at: tz('published_at').notNull().defaultNow(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -377,6 +662,15 @@ export const controlTables = {
   plans,
   plan_docks: planDocks,
   clinic_subscriptions: clinicSubscriptions,
+  clinic_deals: clinicDeals,
+  clinic_deal_notes: clinicDealNotes,
+  clinic_payments: clinicPayments,
+  clinic_autopays: clinicAutopays,
+  clinic_autopay_charges: clinicAutopayCharges,
+  clinic_autopay_differences: clinicAutopayDifferences,
+  autopay_live: autopayLive,
+  whatsapp_live: whatsappLive,
+  clinic_whatsapp: clinicWhatsapp,
   clinic_dock_overrides: clinicDockOverrides,
   dock_requests: dockRequests,
   usage_meters: usageMeters,
@@ -384,8 +678,15 @@ export const controlTables = {
   clinic_sync_state: clinicSyncState,
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
+  clinic_google_scribe: clinicGoogleScribe,
+  google_scribe_calls: googleScribeCalls,
   clinic_invites: clinicInvites,
+  clinic_invite_emails: clinicInviteEmails,
   provider_configs: providerConfigs,
   system_settings: systemSettings,
   platform_audit_events: platformAuditEvents,
+  admin_staff: adminStaff,
+  admin_invites: adminInvites,
+  content_drafts: contentDrafts,
+  content_versions: contentVersions,
 } as const;

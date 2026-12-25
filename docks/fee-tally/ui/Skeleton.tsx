@@ -1,15 +1,6 @@
-import { TableSkeleton } from '@clinic-os/ui';
+import { SkeletonRows } from '@clinic-os/ui';
 
+// Zero-CLS placeholder while the page chunk loads.
 export function FeeTallySkeleton() {
-  return (
-    <TableSkeleton
-      rows={5}
-      columns={[
-        { label: 'Token', widthClass: 'w-20' },
-        { label: 'Patient', widthClass: 'flex-1' },
-        { label: 'Mode', widthClass: 'w-24' },
-        { label: 'Amount', widthClass: 'w-24', align: 'right' },
-      ]}
-    />
-  );
+  return <SkeletonRows label="Loading fee tally" />;
 }

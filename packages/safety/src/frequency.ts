@@ -22,6 +22,30 @@ const CODES: Readonly<Record<string, number | null>> = {
 
 const PATTERN = /^\d+(\.5)?(-\d+(\.5)?){2,3}$/;
 
+const SOS_CODES: ReadonlySet<string> = new Set(['SOS', 'PRN']);
+
+/** True when `frequency` denotes an as-needed (`SOS` or `PRN`) prescription. */
+export function isSosFrequency(frequency: string | null): boolean {
+  if (frequency === null) return false;
+  return SOS_CODES.has(frequency.trim().toUpperCase());
+}
+
+/**
+ * Administrations on a dosing day, preserving `adminsPerDay` behavior for scheduled codes while
+ * allowing an explicit positive worst-day ceiling for `SOS`/`PRN` rows. Never guesses a ceiling.
+ */
+export function sosAdminsPerDay(
+  frequency: string | null,
+  maxAdminsPerDay?: number | null,
+): number | null {
+  if (!isSosFrequency(frequency)) return adminsPerDay(frequency);
+  return typeof maxAdminsPerDay === 'number' &&
+    Number.isFinite(maxAdminsPerDay) &&
+    maxAdminsPerDay > 0
+    ? maxAdminsPerDay
+    : null;
+}
+
 /**
  * `"BD"` → 2, `"1-0-1"` → 2 (units per day from the pattern), `"0.5-0-0.5"` → 1, `"SOS"` → null.
  * Unknown text → null. For an n-n-n pattern the figures are units, so pair it with

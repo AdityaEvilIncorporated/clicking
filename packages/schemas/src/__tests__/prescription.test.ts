@@ -53,6 +53,13 @@ describe('PrescriptionSchema', () => {
     expect(PrescriptionSchema.safeParse({ ...base, approved_at: NOW }).success).toBe(false);
   });
 
+  it('allows a copied dose to confirm on a draft only (T-144)', () => {
+    expect(PrescriptionSchema.safeParse({ ...base, doses_to_confirm: [0] }).success).toBe(true);
+    expect(PrescriptionSchema.safeParse({ ...approved, doses_to_confirm: [0] }).success).toBe(
+      false,
+    );
+  });
+
   it('rejects version 0 and an unknown status', () => {
     expect(PrescriptionSchema.safeParse({ ...base, version: 0 }).success).toBe(false);
     expect(PrescriptionSchema.safeParse({ ...base, status: 'printed' }).success).toBe(false);

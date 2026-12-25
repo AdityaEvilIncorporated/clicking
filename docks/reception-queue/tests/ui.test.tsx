@@ -1,4 +1,5 @@
 import { DockProvider, DockRoute } from '@clinic-os/dock-sdk/react';
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { ui } from '../ui';
@@ -18,7 +19,6 @@ const sampleState: ReceptionStateDto = {
   settings: {
     default_fee_inr: 500,
     token_prefix: 'A',
-    consent_notice_version: '2026-12-v1',
     require_ambient_consent: true,
   },
   doctors: [{ id: '00000000-0000-4000-8000-00000000d001', name: 'Dr. Sharma' }],
@@ -99,24 +99,28 @@ describe('reception-queue ui', () => {
     expect(out).toContain('data-dock-page="reception-queue"');
   });
 
-  it('renders the 3-column Stitch A3 front desk without clutter or CDN icons', async () => {
+  it('renders the new token form beside one list, with consent unticked and no icons', async () => {
     const { prelude } = await prerender(
       <DockProvider docks={[ui]} enabled={['reception-queue']}>
-        <ReceptionQueueDesk clinicName="Test Swasthya Clinic" initialState={sampleState} skipInitialFetch />
+        <ReceptionQueueDesk initialState={sampleState} skipInitialFetch />
       </DockProvider>,
     );
     const out = await new Response(prelude).text();
-    expect(out).toContain('Quick Check-In');
+    expect(out).toContain('New token');
     expect(out).toContain('Ramesh Verma');
     expect(out).toContain('A-12');
-    expect(out).toContain('In Cabin');
+    expect(out).toContain('<p>With <!-- -->Dr. Sharma');
     expect(out).toContain('Sunita Deshmukh');
     expect(out).toContain('A-13');
-    expect(out).toContain('Call Next');
-    expect(out).toContain('Ready to Print');
-    expect(out).toContain('Meena Devi');
-    expect(out).toContain('3 medicines');
-    expect(out).toContain('DPDP Consent');
+    expect(out).toContain('Cash ₹500');
+    expect(out).toContain('Call next');
+    expect(out).toContain('1 to print');
+    expect(out).toContain(CONSENT_NOTICES.en.ambient_recording);
+    expect(out).toContain(CONSENT_NOTICES.en.whatsapp_rx);
+    // Both questions start open.
+    expect(out.match(/aria-checked="false"[^>]*>(Agrees|Says no)</g)).toHaveLength(4);
+    expect(out.match(/No answer yet\. This counts as not agreed\./g)).toHaveLength(1);
+    expect(out).not.toContain('<svg');
     expect(out).not.toContain('material-symbols-outlined');
     expect(out).not.toContain('slot:');
   });

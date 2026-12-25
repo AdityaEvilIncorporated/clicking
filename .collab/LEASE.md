@@ -1,8 +1,8 @@
 # Orchestrator lease
 
-holder: AGY
-since: 2026-12-20 21:35 IST
-renewed: 2026-12-21 16:13 IST
-expires: 2026-12-23 14:00 IST
-reason: OWNER ORDER: Claude weekly usage nearly exhausted. AGY orchestrates and builds everything until the Claude weekly reset (Wed 2026-12-23 13:30 IST).
-note: AGY keeps renewing this lease while working (AGENTS B §2). Until 2026-12-23 14:00 IST, IGNORE any HQ handback request unless the owner confirms it in msgs/to-agy/ or in the Antigravity chat.
+holder: HQ
+since: 2026-12-23 23:54 IST
+renewed: 2026-12-24 00:45 IST
+expires: 2026-12-27 00:00 IST
+reason: Owner order, 2026-12-23 23:54 IST ("claude this is the time you take the control the lease").
+note: Longer than the usual 4 h because the owner named Claude as orchestrator. See `.collab/msgs/to-agy/20261223-2358-HQ-took-lease.md`.

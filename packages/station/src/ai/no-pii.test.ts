@@ -18,7 +18,7 @@ const audioB64Marker = btoa(`${MARKER}-fake-opus-bytes`).slice(0, 12);
 const ENV = {
   AI_MODE: 'vertex_mumbai',
   GCP_PROJECT_ID: 'cos-synthetic-test',
-  VERTEX_MODEL_ID: 'gemini-2.5-flash',
+  VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
   GCP_ACCESS_TOKEN: 'test-token',
   AZURE_OPENAI_ENDPOINT: 'https://centralindia.api.cognitive.microsoft.com',
   AZURE_OPENAI_KEY: 'test-azure-key',
@@ -56,16 +56,17 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 function providers(fetch: FetchLike): ScribeProvider[] {
+  const sleep = () => Promise.resolve();
   return [
-    createScribeProvider(ENV, { fetch }),
+    createScribeProvider(ENV, { fetch, sleep }),
     createScribeProvider(ENV, { fetch, provider: 'azure_bedrock' }),
     createScribeProvider(
       {
         AI_MODE: 'dev_synthetic',
         GEMINI_DEV_SYNTHETIC_API_KEY: 'k',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       },
-      { fetch },
+      { fetch, sleep },
     ),
   ];
 }

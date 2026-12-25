@@ -1,10 +1,15 @@
 // Drug master: matcher, custom brands, formulary, safety inputs (T-008, docs/05).
-export { NOISE_WORDS, normalizeDrugQuery, numbersIn, type DrugQuery } from './normalize';
+export {
+  NOISE_WORDS,
+  normalizeDrugQuery,
+  numbersIn,
+  sumOfStrengths,
+  type DrugQuery,
+} from './normalize';
 export {
   AMBER_MIN,
   bandFor,
   FORMULARY_TRGM_MIN,
-  GREEN_MIN,
   isRelevant,
   scoreCandidate,
   stagesFor,
@@ -28,3 +33,29 @@ export {
   type DrugMatch,
   type DrugRow,
 } from './repo';
+export {
+  extractBrandAliasCandidates,
+  isSafeAliasText,
+  learnAliasesFromEditDiff,
+  normalizeAliasText,
+  type AliasSkipReason,
+  type BrandAliasCandidate,
+  type LearnAliasesInput,
+  type LearnAliasesResult,
+} from './alias-learning';
+export {
+  drugListChanges,
+  drugReviewSheet,
+  DrugListRowSchema,
+  listDrugLists,
+  runDrugCommandAsOwner,
+  SaltSignatureSchema,
+  sendDrugCommand,
+  type DrugCommand,
+  type DrugCommandResult,
+  type DrugListChange,
+  type DrugListRow,
+  type DrugListSummary,
+  type ReviewSheetRow,
+  type SaltSignature,
+} from './lists';

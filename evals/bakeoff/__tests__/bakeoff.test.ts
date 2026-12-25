@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { parseEvalReport } from '@clinic-os/scribe';
+import { joinWebm, parseEvalReport } from '@clinic-os/scribe';
 import { loadCases, loadFormulary } from '../../src/load';
 import { MockBakeoffAdapter } from '../adapters/mock';
 import { liveCandidate, verifyGeminiDev, verifyVertex } from '../adapters/provider';
@@ -28,7 +28,7 @@ describe('T-012 bakeoff goes through the T-019 provider factory (egress.ts retir
       liveCandidate('vertex-audio', ['Dolo 650'], {
         AI_MODE: 'vertex_mumbai',
         GCP_PROJECT_ID: 'synthetic-proj',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
         GCP_LOCATION: 'us-central1',
         GCP_ACCESS_TOKEN: 'fake',
       }),
@@ -54,8 +54,8 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       CANDIDATE_PRICING['vertex-audio'],
       86,
     );
-    expect(vertexCost).toBeGreaterThan(0.3);
-    expect(vertexCost).toBeLessThan(1.2);
+    // 5,760 audio + 500 text tokens in at $0.30/1M, 300 out at $2.50/1M, Rs 86 a dollar.
+    expect(vertexCost).toBeCloseTo(0.226, 3);
 
     const fallbackCost = estimateCostInr(
       { audioSeconds: 180, inputTextTokens: 900, outputTextTokens: 300 },
@@ -79,7 +79,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       {
         AI_MODE: 'vertex_mumbai',
         GCP_PROJECT_ID: 'synthetic-proj',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       },
       {
         getVertexAccessToken: () => Promise.resolve('fake-token'),
@@ -117,7 +117,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       {
         AI_MODE: 'vertex_mumbai',
         GCP_PROJECT_ID: 'synthetic-proj',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       },
       {
         getVertexAccessToken: () => Promise.resolve('fake-token'),
@@ -162,7 +162,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
     const report = await runBakeoffCandidate(
       new MockBakeoffAdapter({
         id: 'mock-vertex',
-        label: 'Mock: Vertex asia-south1 (gemini-2.5-flash)',
+        label: 'Mock: Vertex asia-south1 (gemini-3.5-flash-lite)',
         baseLatencyMs: 2400,
         expectedByCaseId: expectedMap,
       }),
@@ -201,7 +201,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       liveCandidate('gemini-dev', ['Dolo 650'], {
         AI_MODE: 'vertex_mumbai',
         GCP_PROJECT_ID: 'synthetic-proj',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
       }),
     ).toThrow(/not allowed when AI_MODE=vertex_mumbai/);
 
@@ -218,7 +218,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       loadFormulary().brands,
       {
         AI_MODE: 'dev_synthetic',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
         GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-test-key',
       },
       {
@@ -235,7 +235,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
         },
       },
     );
-    expect(devAdapter.label).toBe('AI Studio, synthetic (gemini-2.5-flash)');
+    expect(devAdapter.label).toBe('AI Studio, synthetic (gemini-3.5-flash-lite)');
     const out = await devAdapter.extractAudio({
       caseId: gold.id,
       audioBytes: new Uint8Array([1, 2, 3]),
@@ -249,7 +249,7 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
     const verified = await verifyGeminiDev(
       {
         AI_MODE: 'dev_synthetic',
-        VERTEX_MODEL_ID: 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: 'gemini-3.5-flash-lite',
         GEMINI_DEV_SYNTHETIC_API_KEY: 'synthetic-test-key',
       },
       {
@@ -297,6 +297,38 @@ describe('T-012 bakeoff adapters, pricing, and runner', () => {
       expect(items).toHaveLength(1);
       expect(items[0]?.clip.id).toBe(gold.id);
       expect(items[0]?.audioBytes).toHaveLength(3);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a clip in 10-second pieces is joined as the server joins it (T-125)', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bakeoff-pieces-'));
+    try {
+      const gold = loadCases()[0];
+      if (!gold) throw new Error('expected at least one gold case');
+      const pieces = [0, 1, 2].map(
+        (n) =>
+          new Uint8Array(
+            readFileSync(
+              new URL(`../../../packages/scribe/test/fixtures/piece-${n}.webm`, import.meta.url),
+            ),
+          ),
+      );
+      pieces.forEach((bytes, n) => writeFileSync(join(dir, `p${n}.webm`), bytes));
+      writeFileSync(
+        join(dir, `${gold.id}.json`),
+        JSON.stringify({
+          id: gold.id,
+          synthetic: true,
+          title: gold.title,
+          audioFile: ['p0.webm', 'p1.webm', 'p2.webm'],
+          mimeType: 'audio/webm',
+          durationSeconds: 3,
+          expected: gold.expected,
+        }),
+      );
+      expect(loadLocalClipItems(dir)[0]?.audioBytes).toEqual(joinWebm(pieces));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createListMatcher, type EvalDataset } from '@clinic-os/scribe';
+import { createListMatcher, joinWebm, type EvalDataset } from '@clinic-os/scribe';
+import { DEFAULT_GEMINI_MODEL_ID } from '@clinic-os/station/ai';
+import { retryingFetch } from '../src/compare';
 import { loadCases, loadFormulary } from '../src/load';
+import { inrPerUsdFromEnv } from '../src/pricing';
 import { MockBakeoffAdapter } from './adapters/mock';
 import {
   liveCandidate,
@@ -16,7 +19,6 @@ import {
   type BakeoffCandidateReport,
   type BakeoffClipItem,
 } from './metrics';
-import { DEFAULT_INR_PER_USD } from './pricing';
 import { buildMasterDrugs, OWNER_SET_SAFETY_RULES } from './safety-rules';
 import { AudioClipCaseSchema, BakeoffCandidateIdSchema, type BakeoffCandidateId } from './types';
 
@@ -106,8 +108,11 @@ export function loadLocalClipItems(clipsDir: string): BakeoffClipItem[] {
     const parsed = AudioClipCaseSchema.parse(
       JSON.parse(readFileSync(resolve(clipsDir, file), 'utf8')) as unknown,
     );
-    const audioPath = resolve(clipsDir, parsed.audioFile);
-    const audioBytes = new Uint8Array(readFileSync(audioPath));
+    const read = (name: string) => new Uint8Array(readFileSync(resolve(clipsDir, name)));
+    // Joined the way the server joins them, so the score covers that step too.
+    const audioBytes = Array.isArray(parsed.audioFile)
+      ? joinWebm(parsed.audioFile.map(read))
+      : read(parsed.audioFile);
     return { clip: parsed, audioBytes };
   });
 }
@@ -160,13 +165,13 @@ async function main(): Promise<void> {
   const allBrands = masterDrugs.map((d) => d.brand);
   const matcher = createListMatcher(masterDrugs);
   const expectedById = new Map(items.map((item) => [item.clip.id, item.clip.expected]));
-  const inrPerUsd = Number(process.env.BAKEOFF_INR_PER_USD ?? DEFAULT_INR_PER_USD);
+  const inrPerUsd = inrPerUsdFromEnv(process.env);
 
   const adapters: AudioBakeoffAdapter[] = opts.candidates.map((id) => {
     if (id === 'mock-vertex') {
       return new MockBakeoffAdapter({
         id: 'mock-vertex',
-        label: 'Mock: Vertex asia-south1 (gemini-2.5-flash)',
+        label: `Mock: Vertex asia-south1 (${DEFAULT_GEMINI_MODEL_ID})`,
         baseLatencyMs: 2400,
         expectedByCaseId: expectedById,
         matcher,
@@ -184,7 +189,8 @@ async function main(): Promise<void> {
     if (isCi) {
       throw new Error(`bakeoff: live network candidate "${id}" is refused when CI is set`);
     }
-    return liveCandidate(id, masterDrugs);
+    // Waits when Google is busy or the key's limit is reached: that is not a wrong answer.
+    return liveCandidate(id, masterDrugs, process.env, { fetch: retryingFetch() });
   });
 
   const reports: BakeoffCandidateReport[] = [];
@@ -195,7 +201,10 @@ async function main(): Promise<void> {
   }
 
   const hasIndiaLive = reports.some(
-    (r) => r.candidateId === 'vertex-audio' || r.candidateId === 'azure-asr-bedrock-llm',
+    (r) =>
+      r.candidateId === 'vertex-audio' ||
+      r.candidateId === 'google-paid' ||
+      r.candidateId === 'azure-asr-bedrock-llm',
   );
   const mode: 'mock' | 'dev_synthetic' | 'live' = hasIndiaLive
     ? 'live'
@@ -234,10 +243,15 @@ async function main(): Promise<void> {
         ? 'dev_synthetic'
         : chosen.candidateId === 'vertex-audio' || chosen.candidateId === 'azure-asr-bedrock-llm'
           ? 'vertex_mumbai'
-          : 'mock';
+          : chosen.candidateId === 'google-paid'
+            ? 'vertex_global'
+            : 'mock';
     const jsonReport = toScribeEvalReportJson(chosen, {
       dataset: opts.dataset,
       aiMode,
+      ...(aiMode === 'vertex_global'
+        ? { modelId: (process.env.GOOGLE_SCRIBE_MODEL_ID ?? '').trim() }
+        : {}),
       pipelineVersion: opts.pipelineVersion,
     });
     writeFileSync(opts.jsonPath, `${JSON.stringify(jsonReport, null, 2)}\n`, 'utf8');

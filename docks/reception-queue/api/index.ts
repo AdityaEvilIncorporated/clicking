@@ -1,38 +1,62 @@
 import {
   checkMeter,
+  clinicSettings,
+  clinicDoctorIds,
   clinicTx,
   defineDockApi,
+  FRONT_DESK_ONLY,
+  maySendPrescription,
+  ownPrescription,
   publish,
+  requireFrontDesk,
   requireRole,
   sql,
-  type CapabilityRegistry,
+  worksFrontDesk,
   type DockEnv,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import {
+  AskedConsentSchema,
+  mergeVitals,
+  readVitals,
+  type Allergy,
+  type Vitals,
+} from '@clinic-os/schemas';
+import {
+  createSseResponse,
+  notifyClinic,
+  realtimeFromEnv,
+  type RealtimeBroker,
+  type RealtimeSelectionEnv,
+} from '@clinic-os/station/realtime';
 import type { Context } from 'hono';
 import { manifest, settings } from '../manifest';
-import {
-  createQueueRealtimeHub,
-  createQueueSseResponse,
-  resolveRedisFromEnv,
-  type QueueRealtimeHub,
-} from './realtime';
+import { keepAllergyDetails } from './allergies';
+import { agrees, latestAnswer, type LatestAnswers } from './consent';
 import {
   CallNextInputSchema,
   CheckInInputSchema,
   isRecordingConsentGranted,
   normalizePatientPhone,
+  PatientSearchTextSchema,
   ReorderQueueInputSchema,
   UpdateFeeInputSchema,
+  type FeeStatus,
 } from './schemas';
+import {
+  askedPayments,
+  feeOutcome,
+  moneyDocks,
+  notedFee,
+  releaseFee,
+  savedFees,
+  shownFeeStatus,
+  takeFee,
+} from './visit-fee';
 
 export interface ReceptionApiOptions {
-  /** Override realtime hub for isolated tests. */
-  realtimeHub?: QueueRealtimeHub;
-  /** Optional capability registry for optional `payments.record` delegation. */
-  capabilities?: CapabilityRegistry;
-  /** Optional enabled docks set used with `capabilities`. */
-  enabledDocks?: ReadonlySet<string>;
+  /** Override the clinic event channel for isolated tests. */
+  realtime?: RealtimeBroker;
 }
 
 interface PatientSearchRow {
@@ -43,9 +67,7 @@ interface PatientSearchRow {
   age_years: number | null;
   sex: 'male' | 'female' | 'other' | null;
   allergies: unknown;
-  ambient_consent_granted: boolean | null;
-  whatsapp_consent_granted: boolean | null;
-  consent_language: 'en' | 'hi' | null;
+  consents: LatestAnswers;
 }
 
 interface QueueRow {
@@ -56,7 +78,7 @@ interface QueueRow {
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
-  vitals: Record<string, unknown>;
+  vitals: Vitals;
   created_at: string;
   patient_name: string;
   patient_age_years: number | null;
@@ -88,22 +110,16 @@ interface PrintTrayRow {
   structured_rx: Record<string, unknown>;
 }
 
-interface DoctorOption {
-  id: string;
-  name: string;
-}
+/** Events the front desk screen listens for. They carry no ids or names: the screen refetches. */
+type FrontDeskEvent = 'queue.updated' | 'print_tray.updated';
 
-function getHub(c: Context<DockEnv>, override?: QueueRealtimeHub): QueueRealtimeHub {
-  if (override) return override;
-  const env = (c as unknown as { env?: Record<string, unknown> }).env;
-  const redis = resolveRedisFromEnv(env);
-  return createQueueRealtimeHub(redis);
+function envOf(c: Context<DockEnv>): RealtimeSelectionEnv | undefined {
+  return c.env as unknown as RealtimeSelectionEnv | undefined;
 }
-
-const defaultHub = createQueueRealtimeHub();
 
 export function createReceptionApi(opts: ReceptionApiOptions = {}) {
-  const hub = opts.realtimeHub ?? defaultHub;
+  const notify = (c: Context<DockEnv>, clinicId: string, type: FrontDeskEvent) =>
+    notifyClinic(envOf(c), clinicId, { type, payload: {} }, opts.realtime);
 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -111,10 +127,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/stream', (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const activeHub = opts.realtimeHub ?? getHub(c, hub);
-      return createQueueSseResponse({
-        hub: activeHub,
-        clinicId: ctx.clinicId,
+      return createSseResponse(opts.realtime ?? realtimeFromEnv(envOf(c)), ctx.clinicId, {
+        lastEventId: c.req.header('last-event-id') ?? null,
         signal: c.req.raw.signal,
       });
     });
@@ -122,9 +136,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
     r.get('/state', async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const defaults = settings.parse({});
-
+      const people = (await c.get('clinicPeople')?.()) ?? [];
       const state = await clinicTx(c, async (tx) => {
+        const frontDesk = await worksFrontDesk({ ...ctx, role: c.get('role') }, (fn) => fn(tx));
         const queueRows = await tx.execute<QueueRow>(sql`
           SELECT e.id AS encounter_id,
                  e.patient_id,
@@ -141,20 +155,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  p.allergies,
                  chk.fee_status,
                  chk.fee_amount_paise,
-                 coalesce(
-                   (SELECT c1.granted FROM consents c1
-                     WHERE c1.patient_id = e.patient_id AND c1.purpose = 'ambient_recording'
-                     ORDER BY c1.recorded_at DESC LIMIT 1),
-                   chk.consent_ambient,
-                   false
-                 ) AS consent_ambient,
-                 coalesce(
-                   (SELECT c2.granted FROM consents c2
-                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                     ORDER BY c2.recorded_at DESC LIMIT 1),
-                   chk.consent_whatsapp,
-                   false
-                 ) AS consent_whatsapp,
+                 coalesce(${agrees('ambient_recording')}, false) AS consent_ambient,
+                 coalesce(${agrees('whatsapp_rx')}, false) AS consent_whatsapp,
                  chk.consent_language
             FROM encounters e
             JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
@@ -166,6 +168,18 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                     e.created_at ASC
            LIMIT 100
         `);
+        for (const row of queueRows) row.vitals = readVitals(row.vitals).vitals;
+        const docks = await moneyDocks(c, tx);
+        if (docks.length > 0) {
+          const ids = queueRows.map((row) => row.encounter_id);
+          const fees = await savedFees(tx, docks, ctx.clinicId, ids);
+          for (const row of queueRows) {
+            const fee = fees.get(row.encounter_id);
+            row.fee_status = shownFeeStatus(fee);
+            // While some of it is due, the list says how much.
+            row.fee_amount_paise = fee ? fee.duePaise || fee.amountPaise : row.fee_amount_paise;
+          }
+        }
 
         const trayRows = await tx.execute<PrintTrayRow>(sql`
           SELECT pr.id AS prescription_id,
@@ -180,9 +194,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  coalesce(pt.status, 'ready') AS tray_status,
                  pt.printed_at::text AS printed_at,
                  pt.whatsapp_sent_at::text AS whatsapp_sent_at,
-                 (SELECT c2.granted FROM consents c2
-                   WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
+                 ${agrees('whatsapp_rx')} AS whatsapp_consent_granted,
                  pr.structured_rx
             FROM prescriptions pr
             JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
@@ -191,14 +203,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ON pt.clinic_id = pr.clinic_id AND pt.prescription_id = pr.id
            WHERE pr.status = 'approved'
              AND (pt.status IS NULL OR pt.status = 'ready')
+             ${frontDesk ? sql`` : sql`AND ${ownPrescription(ctx.userId)}`}
            ORDER BY pr.approved_at DESC
            LIMIT 30
         `);
 
-        const [settingsRow] = await tx.execute<{
-          owner_doctor_profile: { qualifications?: string[] } | null;
-        }>(sql`
-          SELECT owner_doctor_profile FROM clinic_settings WHERE clinic_id = ${ctx.clinicId}::uuid LIMIT 1
+        const doctorIds = await clinicDoctorIds(tx);
+
+        const [qr] = await tx.execute<{ waiting: number | null }>(sql`
+          SELECT app.qr_checkins_waiting(${ctx.clinicId}::uuid) AS waiting
         `);
 
         const inCabin = queueRows.filter((row) => row.status === 'in_consult');
@@ -215,26 +228,27 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                 ) / waiting.length,
               );
 
-        const doctorMap = new Map<string, DoctorOption>();
-        doctorMap.set(ctx.userId, {
-          id: ctx.userId,
-          name: settingsRow?.owner_doctor_profile ? 'Clinic Doctor' : 'Duty Doctor',
-        });
-        for (const row of queueRows) {
-          if (row.doctor_id && !doctorMap.has(row.doctor_id)) {
-            doctorMap.set(row.doctor_id, {
-              id: row.doctor_id,
-              name: `Doctor ${doctorMap.size + 1}`,
-            });
-          }
-        }
+        // The screen saves the version of the words it shows, never one that the server names: a page
+        // left open over an update would otherwise report the new version for the old words (T-138).
+        const shownSettings = {
+          ...(await clinicSettings(tx, ctx.clinicId, manifest.id, settings)),
+          consent_notice_version: undefined,
+        };
 
         return {
-          settings: defaults,
-          doctors: [...doctorMap.values()],
+          // false: a doctor who only calls patients in. The screen then offers nothing else.
+          front_desk: frontDesk,
+          // Reception has no consultation page.
+          consultation: c.get('role') !== 'receptionist',
+          settings: shownSettings,
+          doctors: people.filter((p) => doctorIds.has(p.id)),
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
+          // Can a fee be taken part in cash and part by UPI? Only some money docks can save that.
+          takes_split: docks[0]?.impl.takesSplit ?? false,
+          // QR check-ins to confirm on /qr-checkin. null = the clinic doesn't have that feature.
+          qr_checkins_waiting: qr?.waiting ?? null,
           stats: {
             total_waiting: waiting.length,
             in_cabin_count: inCabin.length,
@@ -246,13 +260,14 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       return c.json({ ok: true, ...state });
     });
 
-    r.get('/patients/search', async (c) => {
-      const q = (c.req.query('q') ?? '').trim();
+    // Same database search as the patient directory (patient migration 0018), plus consent.
+    // The text travels in the body: addresses end up in logs and browser history (T-080).
+    r.post('/patients/search', async (c) => {
+      const body = (await c.req.json().catch(() => null)) as { q?: unknown } | null;
+      const parsed = PatientSearchTextSchema.safeParse(body?.q);
+      if (!parsed.success) return c.json({ error: 'invalid_body', field: 'q' }, 400);
+      const q = parsed.data;
       if (!q) return c.json({ patients: [] });
-      const normalized = normalizePatientPhone(q);
-      const digitSuffix = q.replace(/\D/g, '');
-      const namePattern = `%${q}%`;
-      const phonePattern = digitSuffix.length >= 4 ? `%${digitSuffix}` : `%${q}%`;
 
       const patients = await clinicTx(c, (tx) =>
         tx.execute<PatientSearchRow>(sql`
@@ -262,37 +277,33 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  p.age_years,
                  p.sex,
                  p.allergies,
-                 (SELECT c1.granted FROM consents c1
-                   WHERE c1.patient_id = p.id AND c1.purpose = 'ambient_recording'
-                   ORDER BY c1.recorded_at DESC LIMIT 1) AS ambient_consent_granted,
-                 (SELECT c2.granted FROM consents c2
-                   WHERE c2.patient_id = p.id AND c2.purpose = 'whatsapp_rx'
-                   ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_consent_granted,
-                 (SELECT c3.language FROM consents c3
-                   WHERE c3.patient_id = p.id AND c3.purpose = 'ambient_recording'
-                   ORDER BY c3.recorded_at DESC LIMIT 1) AS consent_language
-            FROM patients p
-           WHERE (${normalized}::text IS NOT NULL AND p.phone = ${normalized})
-              OR p.phone LIKE ${phonePattern}
-              OR p.full_name ILIKE ${namePattern}
-           ORDER BY p.created_at ASC
-           LIMIT 15
+                 jsonb_build_object(
+                   'ambient_recording', ${latestAnswer('ambient_recording', sql`p.id`)},
+                   'whatsapp_rx', ${latestAnswer('whatsapp_rx', sql`p.id`)}
+                 ) AS consents
+            FROM app.search_patients(${q}) hit
+            JOIN patients p ON p.id = hit.patient_id
+           ORDER BY hit.rank
         `),
       );
-
       return c.json({ patients });
     });
 
     r.get('/consent-status/:patientId', async (c) => {
       const patientId = c.req.param('patientId');
       const [latest] = await clinicTx(c, (tx) =>
-        tx.execute<{ granted: boolean; notice_version: string; language: string; recorded_at: string }>(
+        tx.execute<{
+          granted: boolean;
+          notice_version: string;
+          language: string;
+          recorded_at: string;
+        }>(
           sql`
             SELECT granted, notice_version, language, recorded_at::text AS recorded_at
               FROM consents
              WHERE patient_id = ${patientId}::uuid
                AND purpose = 'ambient_recording'
-             ORDER BY recorded_at DESC
+             ORDER BY recorded_at DESC, granted ASC
              LIMIT 1
           `,
         ),
@@ -306,14 +317,17 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.post(
       '/check-in',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       checkMeter(manifest, 'tokens_issued'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const body = CheckInInputSchema.safeParse(await c.req.json().catch(() => null));
         if (!body.success) {
-          return c.json({ error: 'invalid_body', field: body.error.issues[0]?.path.join('.') ?? '' }, 400);
+          return c.json(
+            { error: 'invalid_body', field: body.error.issues[0]?.path.join('.') ?? '' },
+            400,
+          );
         }
 
         const input = body.data;
@@ -326,6 +340,47 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         }
 
         const result = await clinicTx(c, async (tx) => {
+          const docks = await moneyDocks(c, tx);
+          const requestId = input.request_id ?? null;
+          const asked = askedPayments(input.fee_status, input.fee_amount_paise, input.fee_split);
+          if (requestId) {
+            // The request id becomes the visit's id, so a check-in sent twice is one visit.
+            await tx.execute(
+              sql`SELECT pg_advisory_xact_lock(hashtextextended(${`check-in:${requestId}`}, 0))`,
+            );
+            const [earlier] = await tx.execute<{
+              encounter_id: string;
+              patient_id: string;
+              token_number: number;
+              queue_position: number | null;
+              fee_status: FeeStatus;
+              fee_amount_paise: number;
+            }>(sql`
+              SELECT e.id AS encounter_id, e.patient_id, e.token_number, e.queue_position,
+                     chk.fee_status, chk.fee_amount_paise
+                FROM encounters e
+                JOIN dk_reception_queue_checkins chk
+                  ON chk.clinic_id = e.clinic_id AND chk.encounter_id = e.id
+               WHERE e.clinic_id = ${ctx.clinicId}::uuid AND e.id = ${requestId}::uuid
+            `);
+            if (earlier) {
+              const fee = docks.length
+                ? (await savedFees(tx, docks, ctx.clinicId, [requestId])).get(requestId)
+                : undefined;
+              const outcome = docks.length
+                ? feeOutcome(fee, asked, earlier.fee_amount_paise, null)
+                : { ...notedFee(asked, earlier.fee_amount_paise), fee_status: earlier.fee_status };
+              return {
+                visit: { ...earlier, ...outcome },
+                count: async () => {},
+              };
+            }
+          }
+
+          if (input.doctor_id && !(await clinicDoctorIds(tx)).has(input.doctor_id)) {
+            return 'unknown_doctor' as const;
+          }
+
           let patientId = input.patient_id ?? null;
 
           if (input.new_patient && normalizedPhone) {
@@ -344,68 +399,82 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             `);
             patientId = createdPatient?.id ?? null;
           } else if (patientId && input.allergies) {
+            const [onRecord] = await tx.execute<{ allergies: Allergy[] }>(sql`
+              SELECT allergies FROM patients
+               WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+                 FOR UPDATE
+            `);
+            const allergies = keepAllergyDetails(
+              onRecord?.allergies ?? [],
+              input.allergies,
+              input.allergies_shown ?? [],
+            );
             await tx.execute(sql`
               UPDATE patients
-                 SET allergies = ${JSON.stringify(input.allergies)}::text::jsonb
+                 SET allergies = ${JSON.stringify(allergies)}::text::jsonb
                WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
             `);
           }
 
           if (!patientId) return null;
 
-          // Record DPDP consent rows (append-only).
-          await tx.execute(sql`
-            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${patientId}::uuid,
-              'ambient_recording',
-              ${input.consent.ambient_recording},
-              ${input.consent.notice_version},
-              ${input.consent.language},
-              ${ctx.userId}::uuid
-            )
-          `);
-          await tx.execute(sql`
-            INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${patientId}::uuid,
-              'whatsapp_rx',
-              ${input.consent.whatsapp_rx},
-              ${input.consent.notice_version},
-              ${input.consent.language},
-              ${ctx.userId}::uuid
-            )
-          `);
+          // One new row for each question the patient answered now. No answer writes nothing (T-093).
+          for (const purpose of AskedConsentSchema.options) {
+            const granted = input.consent[purpose];
+            if (granted === null) continue;
+            await tx.execute(sql`
+              INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+              VALUES (
+                ${ctx.clinicId}::uuid,
+                ${patientId}::uuid,
+                ${purpose},
+                ${granted},
+                ${input.consent.notice_version},
+                ${input.consent.language},
+                ${ctx.userId}::uuid
+              )
+            `);
+          }
 
-          const [nextNumbers] = await tx.execute<{ token_number: number; queue_position: number }>(sql`
-            SELECT (coalesce(max(token_number), 0) + 1)::int AS token_number,
-                   (coalesce(max(queue_position) FILTER (WHERE status = 'waiting'), -1) + 1)::int AS queue_position
-              FROM encounters
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-          `);
-
-          const tokenNumber = nextNumbers?.token_number ?? 1;
-          const queuePosition = nextNumbers?.queue_position ?? 0;
-          const vitals = input.vitals ?? {};
+          const vitals = mergeVitals({}, input.vitals ?? {});
+          // The dose checks use the patient's weight, so it must be the one measured now (T-134).
+          if (input.vitals?.weight_kg != null) {
+            await tx.execute(sql`
+              UPDATE patients SET weight_kg = ${input.vitals.weight_kg}
+               WHERE id = ${patientId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+            `);
+          }
           const doctorId = input.doctor_id ?? null;
 
-          const [encounter] = await tx.execute<{ id: string }>(sql`
-            INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position, vitals)
+          // The database gives the token and the place in the queue (patient migration 0019).
+          const [encounter] = await tx.execute<{
+            id: string;
+            token_number: number;
+            queue_position: number;
+          }>(sql`
+            INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, status, vitals)
             VALUES (
+              coalesce(${requestId}::uuid, gen_random_uuid()),
               ${ctx.clinicId}::uuid,
               ${patientId}::uuid,
               ${doctorId}::uuid,
-              ${tokenNumber},
               'waiting',
-              ${queuePosition},
               ${JSON.stringify(vitals)}::text::jsonb
             )
-            RETURNING id
+            RETURNING id, token_number, queue_position
           `);
 
           if (!encounter) return null;
+          const tokenNumber = encounter.token_number;
+
+          const { outcome, count } = await takeFee(c, tx, docks, {
+            clinicId: ctx.clinicId,
+            encounterId: encounter.id,
+            patientId,
+            userId: ctx.userId,
+            amountPaise: input.fee_amount_paise,
+            payments: asked,
+          });
 
           await tx.execute(sql`
             INSERT INTO dk_reception_queue_checkins (
@@ -416,10 +485,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${ctx.clinicId}::uuid,
               ${encounter.id}::uuid,
               ${patientId}::uuid,
-              ${input.fee_status},
-              ${input.fee_amount_paise},
-              ${input.consent.ambient_recording},
-              ${input.consent.whatsapp_rx},
+              ${outcome.fee_status ?? 'due'},
+              ${outcome.fee_amount_paise},
+              ${input.consent.ambient_recording === true},
+              ${input.consent.whatsapp_rx === true},
               ${input.consent.language},
               ${input.consent.notice_version},
               ${ctx.userId}::uuid
@@ -449,58 +518,55 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               ${encounter.id}::uuid,
               ${JSON.stringify({
                 token_number: tokenNumber,
-                fee_status: input.fee_status,
+                fee_status: outcome.fee_status,
+                payment_saved: outcome.payment_saved,
                 consent_ambient: input.consent.ambient_recording,
               })}::text::jsonb
             )
           `);
 
           return {
-            encounter_id: encounter.id,
-            patient_id: patientId,
-            token_number: tokenNumber,
-            queue_position: queuePosition,
+            visit: {
+              encounter_id: encounter.id,
+              patient_id: patientId,
+              token_number: tokenNumber,
+              queue_position: encounter.queue_position,
+              ...outcome,
+            },
+            count,
           };
         });
 
+        if (result === 'unknown_doctor') return c.json({ error: result }, 400);
         if (!result) return c.json({ error: 'patient_not_found' }, 404);
 
-        if (opts.capabilities && opts.enabledDocks && input.fee_status !== 'due') {
-          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
-          if (recordPayment) {
-            await recordPayment({
-              clinicId: ctx.clinicId,
-              encounterId: result.encounter_id,
-              patientId: result.patient_id,
-              method: input.fee_status,
-              amountPaise: input.fee_amount_paise,
-            });
-          }
-        }
-
-        await hub.publish(ctx.clinicId, 'queue.updated');
-        return c.json({ ok: true, ...result }, 201);
+        await result.count();
+        await notify(c, ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true, ...result.visit }, 201);
       },
     );
 
-    r.patch('/queue/reorder', requireRole('owner', 'receptionist', 'nurse', 'doctor'), async (c) => {
-      const ctx = c.get('clinic');
-      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-      const body = ReorderQueueInputSchema.safeParse(await c.req.json().catch(() => null));
-      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+    r.patch(
+      '/queue/reorder',
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
+      async (c) => {
+        const ctx = c.get('clinic');
+        if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+        const body = ReorderQueueInputSchema.safeParse(await c.req.json().catch(() => null));
+        if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-      await clinicTx(c, async (tx) => {
-        for (let idx = 0; idx < body.data.ordered_encounter_ids.length; idx += 1) {
-          const encounterId = body.data.ordered_encounter_ids[idx];
-          await tx.execute(sql`
+        await clinicTx(c, async (tx) => {
+          for (let idx = 0; idx < body.data.ordered_encounter_ids.length; idx += 1) {
+            const encounterId = body.data.ordered_encounter_ids[idx];
+            await tx.execute(sql`
             UPDATE encounters
                SET queue_position = ${idx}
              WHERE id = ${encounterId}::uuid
                AND clinic_id = ${ctx.clinicId}::uuid
                AND status = 'waiting'
           `);
-        }
-        await tx.execute(sql`
+          }
+          await tx.execute(sql`
           INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
           VALUES (
             ${ctx.clinicId}::uuid,
@@ -511,11 +577,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             ${JSON.stringify({ count: body.data.ordered_encounter_ids.length })}::text::jsonb
           )
         `);
-      });
+        });
 
-      await hub.publish(ctx.clinicId, 'queue.updated');
-      return c.json({ ok: true });
-    });
+        await notify(c, ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true });
+      },
+    );
 
     r.post(
       '/queue/:encounterId/call-next',
@@ -536,7 +603,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           `);
           if (!target) return null;
 
-          const doctorId = body.data.doctor_id ?? target.doctor_id ?? ctx.userId;
+          // A visit's doctor is always one of the clinic's doctors, never the person at the desk.
+          const doctors = await clinicDoctorIds(tx);
+          if (body.data.doctor_id && !doctors.has(body.data.doctor_id)) return 'unknown_doctor';
+          const only = doctors.size === 1 ? [...doctors][0] : undefined;
+          const doctorId =
+            body.data.doctor_id ??
+            [target.doctor_id, ctx.userId].find((id) => id && doctors.has(id)) ??
+            only;
+          if (!doctorId) return 'choose_doctor';
 
           await tx.execute(sql`
             UPDATE encounters
@@ -569,8 +644,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           return { encounter_id: encounterId, doctor_id: doctorId };
         });
 
+        if (updated === 'unknown_doctor') return c.json({ error: updated }, 400);
+        if (updated === 'choose_doctor') return c.json({ error: updated }, 409);
         if (!updated) return c.json({ error: 'encounter_not_waiting' }, 404);
-        await hub.publish(ctx.clinicId, 'queue.updated');
+        await notify(c, ctx.clinicId, 'queue.updated');
         return c.json({ ok: true, ...updated });
       },
     );
@@ -580,7 +657,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       const auditAction = action === 'skip' ? 'encounter.skipped' : 'encounter.cancelled';
       r.post(
         `/queue/:encounterId/${action}`,
-        requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+        requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
         async (c) => {
           const ctx = c.get('clinic');
           if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -595,6 +672,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                RETURNING id
             `);
             if (updated.length > 0) {
+              await releaseFee(tx, await moneyDocks(c, tx), {
+                clinicId: ctx.clinicId,
+                encounterId,
+                userId: ctx.userId,
+                reason: action === 'skip' ? 'Token skipped' : 'Token cancelled',
+              });
               await tx.execute(sql`
                 INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
                 VALUES (
@@ -610,7 +693,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             return updated;
           });
           if (!row) return c.json({ error: 'encounter_not_waiting' }, 404);
-          await hub.publish(ctx.clinicId, 'queue.updated');
+          await notify(c, ctx.clinicId, 'queue.updated');
           return c.json({ ok: true, status: nextStatus });
         },
       );
@@ -618,7 +701,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
     r.patch(
       '/queue/:encounterId/fee',
-      requireRole('owner', 'receptionist', 'nurse', 'doctor'),
+      requireFrontDesk('owner', 'receptionist', 'nurse', 'doctor'),
       async (c) => {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -626,16 +709,29 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const body = UpdateFeeInputSchema.safeParse(await c.req.json().catch(() => null));
         if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
-        const updated = await clinicTx(c, async (tx) => {
-          const rows = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
-            UPDATE dk_reception_queue_checkins
-               SET fee_status = ${body.data.fee_status},
-                   fee_amount_paise = coalesce(${body.data.fee_amount_paise ?? null}::int, fee_amount_paise)
+        const result = await clinicTx(c, async (tx) => {
+          // Locks the visit's check-in, so two people changing its fee go one after the other.
+          const [checkin] = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
+            SELECT patient_id, fee_amount_paise
+              FROM dk_reception_queue_checkins
              WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
-             RETURNING patient_id, fee_amount_paise
+               FOR UPDATE
           `);
-          const row = rows[0];
-          if (!row) return null;
+          if (!checkin) return null;
+          const amountPaise = body.data.fee_amount_paise ?? checkin.fee_amount_paise;
+          const { outcome, count } = await takeFee(c, tx, await moneyDocks(c, tx), {
+            clinicId: ctx.clinicId,
+            encounterId,
+            patientId: checkin.patient_id,
+            userId: ctx.userId,
+            amountPaise,
+            payments: askedPayments(body.data.fee_status, amountPaise),
+          });
+          await tx.execute(sql`
+            UPDATE dk_reception_queue_checkins
+               SET fee_status = ${outcome.fee_status ?? 'due'}, fee_amount_paise = ${outcome.fee_amount_paise}
+             WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+          `);
           await tx.execute(sql`
             INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
             VALUES (
@@ -644,27 +740,19 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
               'encounter.fee_updated',
               'encounter',
               ${encounterId}::uuid,
-              ${JSON.stringify({ fee_status: body.data.fee_status })}::text::jsonb
+              ${JSON.stringify({
+                fee_status: outcome.fee_status,
+                payment_saved: outcome.payment_saved,
+              })}::text::jsonb
             )
           `);
-          return row;
+          return { outcome, count };
         });
 
-        if (!updated) return c.json({ error: 'checkin_not_found' }, 404);
-        if (opts.capabilities && opts.enabledDocks && body.data.fee_status !== 'due') {
-          const recordPayment = opts.capabilities.resolve('payments.record', opts.enabledDocks);
-          if (recordPayment) {
-            await recordPayment({
-              clinicId: ctx.clinicId,
-              encounterId,
-              patientId: updated.patient_id,
-              method: body.data.fee_status,
-              amountPaise: updated.fee_amount_paise,
-            });
-          }
-        }
-        await hub.publish(ctx.clinicId, 'queue.updated');
-        return c.json({ ok: true, fee_status: body.data.fee_status });
+        if (!result) return c.json({ error: 'checkin_not_found' }, 404);
+        await result.count();
+        await notify(c, ctx.clinicId, 'queue.updated');
+        return c.json({ ok: true, ...result.outcome });
       },
     );
 
@@ -675,9 +763,17 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const done = await clinicTx(c, async (tx) => {
-          const [rx] = await tx.execute<{ id: string; encounter_id: string; patient_id: string }>(sql`
+          const [rx] = await tx.execute<{
+            id: string;
+            encounter_id: string;
+            patient_id: string;
+          }>(sql`
             SELECT pr.id, pr.encounter_id, e.patient_id
               FROM prescriptions pr
               JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
@@ -715,7 +811,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         });
 
         if (!done) return c.json({ error: 'prescription_not_found' }, 404);
-        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        await notify(c, ctx.clinicId, 'print_tray.updated');
         return c.json({ ok: true });
       },
     );
@@ -727,6 +823,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         const ctx = c.get('clinic');
         if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
         const prescriptionId = c.req.param('prescriptionId');
+        const caller = { ...ctx, role: c.get('role') };
+        if (!(await maySendPrescription(caller, prescriptionId, (fn) => clinicTx(c, fn)))) {
+          return c.json({ error: FRONT_DESK_ONLY }, 403);
+        }
 
         const result = await clinicTx(c, async (tx) => {
           const [rx] = await tx.execute<{
@@ -740,9 +840,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                    pr.encounter_id,
                    e.patient_id,
                    p.phone AS patient_phone,
-                   (SELECT c2.granted FROM consents c2
-                     WHERE c2.patient_id = e.patient_id AND c2.purpose = 'whatsapp_rx'
-                     ORDER BY c2.recorded_at DESC LIMIT 1) AS whatsapp_granted
+                   ${agrees('whatsapp_rx')} AS whatsapp_granted
               FROM prescriptions pr
               JOIN encounters e ON e.clinic_id = pr.clinic_id AND e.id = pr.encounter_id
               JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
@@ -782,7 +880,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         });
 
         if (result.status === 'not_found') return c.json({ error: 'prescription_not_found' }, 404);
-        await hub.publish(ctx.clinicId, 'print_tray.updated');
+        await notify(c, ctx.clinicId, 'print_tray.updated');
         return c.json({ ok: true, wa_me_url: result.wa_me_url });
       },
     );
@@ -791,10 +889,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
 export const api = createReceptionApi();
 
-export function createReceptionSubscriptions(hub: QueueRealtimeHub = defaultHub): DockSubscriptions {
+export function createReceptionSubscriptions(realtime?: RealtimeBroker): DockSubscriptions {
   return {
     'rx.approved': async (event) => {
-      await hub.publish(event.clinic_id, 'print_tray.updated');
+      await notifyClinic(
+        undefined,
+        event.clinic_id,
+        { type: 'print_tray.updated', payload: {} },
+        realtime,
+      );
     },
   };
 }

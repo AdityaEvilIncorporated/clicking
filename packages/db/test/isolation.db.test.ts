@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -149,6 +150,22 @@ const PATIENT_TABLES: TableCase[] = [
     touch: 'practice_type',
   },
   {
+    table: 'dock_settings',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'dock_id', 'key', 'value', 'updated_by'],
+      vals: [x.b.clinicId, 'billing', 'upi_vpa', { intruder: true }, x.a.ownerId],
+    }),
+    touch: 'value',
+  },
+  {
+    table: 'owner_registrations',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'user_id', 'doctor_profile'],
+      vals: [x.b.clinicId, x.a.ownerId, {}],
+    }),
+    touch: 'doctor_profile',
+  },
+  {
     table: 'rx_share_tokens',
     insertB: (x) => ({
       cols: [
@@ -170,6 +187,30 @@ const PATIENT_TABLES: TableCase[] = [
         `clinics/${x.b.clinicId}/rx/${x.b.approvedPrescriptionId}/v1.pdf`,
         'en',
         x.a.ownerId,
+      ],
+    }),
+    touch: 'language',
+  },
+  {
+    table: 'whatsapp_messages',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'patient_id',
+        'kind',
+        'entity_id',
+        'language',
+        'idempotency_key',
+        'status',
+      ],
+      vals: [
+        x.b.clinicId,
+        x.b.patientId,
+        'rx_ready',
+        x.b.approvedPrescriptionId,
+        'en',
+        'intruder-key-0001',
+        'waiting',
       ],
     }),
     touch: 'language',
@@ -201,6 +242,57 @@ const CONTROL_TABLES: TableCase[] = [
       vals: [x.b.clinicId, x.planId, 'cancelled'],
     }),
     touch: 'status',
+  },
+  {
+    table: 'clinic_deals',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'version',
+        'name',
+        'billing_period',
+        'amount_paise',
+        'gst',
+        'features',
+        'starts_on',
+        'created_by',
+      ],
+      vals: [x.b.clinicId, 99, 'intruder', 'monthly', 0, 'extra', {}, '2026-12-01', x.a.ownerId],
+    }),
+    touch: 'name',
+  },
+  {
+    table: 'clinic_autopays',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'provider',
+        'live',
+        'amount_paise',
+        'max_paise',
+        'billing_period',
+        'first_charge_on',
+        'created_by',
+      ],
+      vals: [x.b.clinicId, 'fake', false, 100, 100, 'monthly', '2026-12-01', x.a.ownerId],
+    }),
+    touch: 'amount_paise',
+  },
+  {
+    table: 'clinic_autopay_charges',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'autopay_id',
+        'period_from',
+        'period_to',
+        'charge_on',
+        'amount_paise',
+        'status',
+      ],
+      vals: [x.b.clinicId, randomUUID(), '2026-12-01', '2027-01-01', '2026-12-01', 100, 'planned'],
+    }),
+    touch: 'amount_paise',
   },
   {
     table: 'clinic_dock_overrides',
@@ -242,7 +334,19 @@ const CONTROL_TABLES: TableCase[] = [
         'hallucinated_rows',
         'pipeline_version',
       ],
-      vals: [x.b.clinicId, 'owner_clips', 'vertex', 'vertex_mumbai', 30, 60, 0, 0, 60, 0, 'intruder'],
+      vals: [
+        x.b.clinicId,
+        'owner_clips',
+        'vertex',
+        'vertex_mumbai',
+        30,
+        60,
+        0,
+        0,
+        60,
+        0,
+        'intruder',
+      ],
     }),
     touch: 'cases',
   },
@@ -263,9 +367,18 @@ const CONTROL_TABLES: TableCase[] = [
 
 /** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */
 const NO_APP_ACCESS = {
-  patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror'],
-  control: ['clinic_sync_state'],
+  patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror', 'whatsapp_clinics'],
+  control: ['clinic_invite_emails', 'clinic_sync_state'],
 };
+
+/** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
+const ADMIN_ONLY = [
+  'clinic_payments',
+  'clinic_whatsapp',
+  'clinic_autopay_differences',
+  'clinic_google_scribe',
+  'google_scribe_calls',
+];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(
@@ -377,10 +490,35 @@ function suite(
   }
 }
 
+/** Dock tables that stay readable, never writable, while their dock is off (T-123). */
+const OLD_RECORDS = new Set([
+  'dk_vitals_panel_entries',
+  'dk_lab_lite_orders',
+  'dk_lab_lite_order_items',
+  'dk_lab_lite_results',
+  'dk_billing_invoices',
+  'dk_billing_line_items',
+  'dk_billing_payments',
+  'dk_billing_refunds',
+]);
+
+/** The owner's download reads them, also while the dock is off (T-145). */
+const OWNER_DOWNLOAD = new Set([
+  'dk_billing_day_closes',
+  'dk_billing_cash_outs',
+  'dk_fee_tally_entries',
+  'dk_fee_tally_day_closes',
+  'dk_fee_tally_cash_outs',
+  'dk_appointments_bookings',
+  'dk_followup_reminders_items',
+  'dk_reception_queue_checkins',
+  'dk_templates_formulary_templates',
+]);
+
 describe('coverage: every clinic-scoped table is in a suite', () => {
   it('control plane', async () => {
     expect(await clinicIdTables(s.control)).toEqual(
-      [...CONTROL_TABLES.map((t) => t.table), ...NO_APP_ACCESS.control].sort(),
+      [...CONTROL_TABLES.map((t) => t.table), ...NO_APP_ACCESS.control, ...ADMIN_ONLY].sort(),
     );
   });
   it('shared patient DB and BYO patient DB (same schema)', async () => {
@@ -390,7 +528,7 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
   });
 
   for (const target of ['patient', 'byo'] as const) {
-    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner)`, async () => {
+    it(`${target}: every dk_ table (dock migrations) has forced RLS and only the has_dock policy (+ owner, + reading old records)`, async () => {
       const tables = await s.owner(target)<
         {
           relname: string;
@@ -408,10 +546,49 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
       expect(tables.length).toBeGreaterThan(0);
       for (const t of tables) {
         expect(t, t.relname).toMatchObject({ relrowsecurity: true, relforcerowsecurity: true });
-        expect(t.policies, t.relname).toEqual(['dock_isolation', 'migration_owner']);
+        expect(t.policies, t.relname).toEqual([
+          'dock_isolation',
+          'migration_owner',
+          ...(OLD_RECORDS.has(t.relname) ? ['old_records_read'] : []),
+          ...(OWNER_DOWNLOAD.has(t.relname) ? ['owner_download'] : []),
+        ]);
       }
     });
   }
+
+  it('a clinic never sees a payment; nobody can change, delete or wrongly reverse one', async () => {
+    const id = randomUUID();
+    await s.control`INSERT INTO clinic_payments (id, clinic_id, amount_paise, paid_on, method)
+      VALUES (${id}, ${w.a.clinicId}, 100, '2026-12-01', 'cash')`;
+    const owner = { userId: w.a.ownerId, clinicId: w.a.clinicId };
+    const boss = { userId: w.superAdminId, clinicId: null };
+    const insert = `INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+      VALUES ($1, 100, '2026-12-01', 'cash', app.current_user_id())`;
+    await asRole(s.controlApp, owner, async (q) => {
+      expect(await q`SELECT id FROM clinic_payments`).toHaveLength(0);
+      expect((await attempt(q, insert, [w.a.clinicId])).code).toBe('42501');
+    });
+    await asRole(s.controlApp, boss, async (q) => {
+      for (const text of [
+        'UPDATE clinic_payments SET amount_paise = 1',
+        'DELETE FROM clinic_payments',
+      ]) {
+        expect((await attempt(q, text)).code).toBe('42501');
+      }
+    });
+    // A reversal matches one payment of the same clinic, in full, once.
+    const reverse = (clinicId: string, paise: number, target: string) =>
+      s.control`INSERT INTO clinic_payments
+        (clinic_id, amount_paise, paid_on, method, note, reverses_id)
+        VALUES (${clinicId}, ${paise}, '2026-12-01', 'cash', 'Test', ${target}) RETURNING id`;
+    await expect(reverse(w.b.clinicId, 100, id)).rejects.toMatchObject({ code: '23514' });
+    await expect(reverse(w.a.clinicId, 99, id)).rejects.toMatchObject({ code: '23514' });
+    const [done] = await reverse(w.a.clinicId, 100, id);
+    await expect(reverse(w.a.clinicId, 100, id)).rejects.toMatchObject({ code: '23505' });
+    await expect(reverse(w.a.clinicId, 100, String(done?.id))).rejects.toMatchObject({
+      code: '23514',
+    });
+  });
 
   it('clinic_app has no privilege on the mirror and sync tables', async () => {
     for (const [owner, app, tables] of [

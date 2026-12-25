@@ -1,4 +1,12 @@
-import type { Allergy, DoctorProfile, Role, RxDraft, Sex } from '@clinic-os/schemas';
+import type {
+  Allergy,
+  DoctorProfile,
+  Role,
+  RxApprover,
+  RxDraft,
+  Sex,
+  Vitals,
+} from '@clinic-os/schemas';
 import type { LetterheadConfig } from '@clinic-os/station/auth';
 
 export interface PatientSummary {
@@ -30,7 +38,9 @@ export interface PatientEncounterItem {
   doctor_id: string | null;
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
-  vitals: Record<string, string | number | undefined>;
+  vitals: Vitals;
+  /** Saved in words that can't be read as a measurement. */
+  vitals_unread?: string[];
   created_at: string;
 }
 
@@ -42,6 +52,8 @@ export interface PatientPrescriptionItem {
   structured_rx: RxDraft;
   approved_at: string | null;
   approved_by: string | null;
+  /** false: another doctor's patient, so this doctor doesn't print or send it. */
+  may_send?: boolean;
   created_at: string;
 }
 
@@ -69,6 +81,9 @@ export interface ClinicMemberDto {
   email: string;
 }
 
+/** What happened to the invitation email. Only `sent` means that it was sent. */
+export type InviteMail = 'sent' | 'failed' | 'not_set_up' | 'wait' | 'limit';
+
 export interface ClinicInviteDto {
   id: string;
   email: string;
@@ -76,6 +91,8 @@ export interface ClinicInviteDto {
   role: Role;
   status: 'pending' | 'accepted' | 'revoked';
   created_at: string;
+  /** null = the invitation email was never sent. */
+  emailed_at: string | null;
 }
 
 export interface SettingsResponseDto {
@@ -87,6 +104,7 @@ export interface SettingsResponseDto {
     slug: string;
     city: string | null;
     state: string | null;
+    address?: string | null;
     data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
   } | null;
   settings: {
@@ -98,6 +116,7 @@ export interface SettingsResponseDto {
   };
   members: ClinicMemberDto[];
   invites: ClinicInviteDto[];
+  doctors_front_desk?: boolean;
 }
 
 export interface AuditLogEntryDto {
@@ -118,7 +137,11 @@ async function readJson<T>(res: Response): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-function assertOk<T extends { ok?: boolean; error?: string }>(res: Response, body: T, fallback: string): T {
+function assertOk<T extends { ok?: boolean; error?: string }>(
+  res: Response,
+  body: T,
+  fallback: string,
+): T {
   if (!res.ok || !body.ok) {
     throw new Error(body.error || fallback);
   }
@@ -140,9 +163,43 @@ export function resolveSignatureImgSrc(url: string | null | undefined): string |
   }
 }
 
+export interface PatientPage {
+  patients: PatientSummary[];
+  /** Pass to `fetchPatientPage` for the next page. Null on the last page. */
+  next_cursor: string | null;
+  /** May this person add patients and give tokens? A doctor may not, unless the owner says so. */
+  front_desk: boolean;
+}
+
+/** One page of all the clinic's patients, newest first. */
+export async function fetchPatientPage(
+  options: { cursor?: string | null; limit?: number } = {},
+): Promise<PatientPage> {
+  const params = new URLSearchParams();
+  if (options.cursor) params.set('cursor', options.cursor);
+  if (options.limit) params.set('limit', String(options.limit));
+  const qs = params.toString();
+  const res = await fetch(`/api/patients${qs ? `?${qs}` : ''}`, { credentials: 'include' });
+  const body = await readJson<{ ok: boolean; error?: string } & Partial<PatientPage>>(res);
+  assertOk(res, body, 'Failed to load patients');
+  return {
+    patients: body.patients ?? [],
+    next_cursor: body.next_cursor ?? null,
+    front_desk: body.front_desk !== false,
+  };
+}
+
+/** Searches all the clinic's patients (at most 50, best first). No text: the newest patients. */
 export async function fetchPatients(query = ''): Promise<PatientSummary[]> {
-  const q = query.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-  const res = await fetch(`/api/patients${q}`, { credentials: 'include' });
+  const q = query.trim();
+  if (!q) return (await fetchPatientPage()).patients;
+  // Search text goes in the body, never in the address, which can end up in logs (T-080).
+  const res = await fetch('/api/patients/search', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ q }),
+  });
   const body = await readJson<{ ok: boolean; error?: string; patients?: PatientSummary[] }>(res);
   assertOk(res, body, 'Failed to load patients');
   return body.patients ?? [];
@@ -169,9 +226,36 @@ export async function createPatient(payload: {
   return body.patient;
 }
 
+/** Adds one allergy. The server never changes or removes one here. Returns the whole list. */
+export async function addPatientAllergy(id: string, substance: string): Promise<Allergy[]> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}/allergies`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ substance }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; allergies?: Allergy[] }>(res);
+  assertOk(res, body, 'The allergy was not saved. Try again.');
+  return body.allergies ?? [];
+}
+
+/** Settings > Team: may doctors also work at the front desk? */
+export async function saveDoctorsFrontDesk(doctors: boolean): Promise<void> {
+  const res = await fetch('/api/settings/front-desk', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ doctors }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'This was not saved. Try again.');
+}
+
 export async function fetchPatientDetail(id: string): Promise<PatientDetailDto> {
   const res = await fetch(`/api/patients/${encodeURIComponent(id)}`, { credentials: 'include' });
-  const body = await readJson<(PatientDetailDto & { ok: true }) | { ok: false; error?: string }>(res);
+  const body = await readJson<(PatientDetailDto & { ok: true }) | { ok: false; error?: string }>(
+    res,
+  );
   assertOk(res, body, 'Failed to load patient chart');
   return body as PatientDetailDto;
 }
@@ -183,9 +267,11 @@ export async function addPatientToQueue(id: string): Promise<{ token_number: num
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({}),
   });
-  const body = await readJson<{ ok: boolean; error?: string; encounter?: { token_number: number } }>(
-    res,
-  );
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    encounter?: { token_number: number };
+  }>(res);
   assertOk(res, body, 'Could not add patient to queue');
   return body.encounter ?? { token_number: 1 };
 }
@@ -211,6 +297,17 @@ export async function deleteOrErasePatient(id: string): Promise<'deleted' | 'era
   return body.mode ?? 'erased';
 }
 
+/** The approving doctor's details for a reprint; rejects with a clear message if there are none. */
+export async function fetchRxApprover(prescriptionId: string): Promise<RxApprover> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/approver`, {
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; approver?: RxApprover }>(res);
+  assertOk(res, body, 'Could not load the prescribing doctor');
+  if (!body.approver) throw new Error('Could not load the prescribing doctor');
+  return body.approver;
+}
+
 export async function fetchSettings(): Promise<SettingsResponseDto> {
   const res = await fetch('/api/settings', { credentials: 'include' });
   const body = await readJson<SettingsResponseDto | { ok: false; error?: string }>(res);
@@ -219,11 +316,11 @@ export async function fetchSettings(): Promise<SettingsResponseDto> {
 }
 
 export async function saveSettings(payload: {
-  clinic?: { name: string; city: string | null; state: string | null };
+  clinic?: { name: string; city: string | null; state: string | null; address?: string | null };
   practice_type?: 'solo' | 'polyclinic' | 'specialty';
   phone?: string | null;
   letterhead?: LetterheadConfig;
-  owner_doctor_profile?: DoctorProfile | null;
+  owner_doctor_profile?: DoctorProfile;
   doctor_full_name?: string;
 }): Promise<SettingsResponseDto['settings']> {
   const res = await fetch('/api/settings', {
@@ -242,7 +339,10 @@ export async function saveSettings(payload: {
   return body.settings;
 }
 
-export async function uploadSignatureFile(file: File): Promise<{ key: string; signature_url: string }> {
+/** `linked`: it is saved in the person's own details, so their prescriptions carry it. */
+export async function uploadSignatureFile(
+  file: File,
+): Promise<{ key: string; signature_url: string; linked: boolean }> {
   const form = new FormData();
   form.set('file', file);
   const res = await fetch('/api/settings/signature', {
@@ -255,9 +355,14 @@ export async function uploadSignatureFile(file: File): Promise<{ key: string; si
     error?: string;
     key?: string;
     signature_url?: string;
+    linked?: boolean;
   }>(res);
   assertOk(res, body, 'Could not upload signature');
-  return { key: body.key ?? '', signature_url: body.signature_url ?? '' };
+  return {
+    key: body.key ?? '',
+    signature_url: body.signature_url ?? '',
+    linked: body.linked === true,
+  };
 }
 
 export async function inviteClinicStaff(payload: {
@@ -265,16 +370,44 @@ export async function inviteClinicStaff(payload: {
   full_name: string;
   role: Role;
   doctor_profile: DoctorProfile | null;
-}): Promise<{ outcome: string }> {
+}): Promise<{ outcome: string; mail: InviteMail }> {
   const res = await fetch('/api/settings/staff/invite', {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const body = await readJson<{ ok: boolean; error?: string; outcome?: string }>(res);
-  assertOk(res, body, 'Could not send staff invite');
-  return { outcome: body.outcome ?? 'invited' };
+  const body = await readJson<{
+    ok: boolean;
+    error?: string;
+    outcome?: string;
+    mail?: InviteMail;
+  }>(res);
+  assertOk(res, body, 'Could not save the invitation');
+  return { outcome: body.outcome ?? 'invited', mail: body.mail ?? 'failed' };
+}
+
+/** Sends the invitation email again. */
+export async function sendClinicInvite(id: string): Promise<InviteMail> {
+  const res = await fetch(`/api/settings/staff/invites/${encodeURIComponent(id)}/send`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string; mail?: InviteMail }>(res);
+  assertOk(res, body, 'The email was not sent. Try again.');
+  return body.mail ?? 'failed';
+}
+
+/** The signed-in person's own name. */
+export async function saveMyName(fullName: string): Promise<void> {
+  const res = await fetch('/api/settings/my-name', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ full_name: fullName }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Your name was not saved. Try again.');
 }
 
 export async function revokeClinicInvite(id: string): Promise<void> {
@@ -284,6 +417,84 @@ export async function revokeClinicInvite(id: string): Promise<void> {
   });
   const body = await readJson<{ ok: boolean; error?: string }>(res);
   assertOk(res, body, 'Could not revoke invite');
+}
+
+export async function changeStaffRole(
+  memberId: string,
+  payload: { role: Role; doctor_profile: DoctorProfile | null },
+): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not change the role');
+}
+
+/** Corrects a doctor's registration details; their role and signature stay as they are (T-114). */
+export async function changeDoctorDetails(
+  memberId: string,
+  details: Omit<DoctorProfile, 'signature_url'>,
+): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}/doctor`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(details),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not save the details');
+}
+
+export interface FeatureSettingDto {
+  dock_id: string;
+  key: string;
+  label: string;
+  help?: string;
+  warning?: { on: boolean; title: string; text: string; accept: string };
+  kind: 'switch' | 'number' | 'choice' | 'list' | 'text';
+  options?: string[];
+  min?: number;
+  max?: number;
+  maxLength?: number;
+  value: unknown;
+}
+
+export interface FeatureSettingsDto {
+  can_edit: boolean;
+  groups: { id: string; name: string; fields: FeatureSettingDto[] }[];
+}
+
+export async function fetchFeatureSettings(): Promise<FeatureSettingsDto> {
+  const res = await fetch('/api/settings/features', { credentials: 'include' });
+  const body = await readJson<FeatureSettingsDto & { ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not load feature settings');
+  return body;
+}
+
+export async function saveFeatureSettings(
+  changes: { dock_id: string; key: string; value: unknown }[],
+): Promise<FeatureSettingsDto> {
+  const res = await fetch('/api/settings/features', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ changes }),
+  });
+  const body = await readJson<FeatureSettingsDto & { ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not save settings');
+  return body;
+}
+
+export async function removeStaffMember(memberId: string): Promise<void> {
+  const res = await fetch(`/api/settings/staff/members/${encodeURIComponent(memberId)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'Could not remove this person');
 }
 
 export async function fetchAuditLogs(filters?: {

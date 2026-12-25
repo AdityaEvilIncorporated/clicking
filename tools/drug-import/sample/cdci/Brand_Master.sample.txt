@@ -1,0 +1,15 @@
+Identifier	Brand Name	Product Identifier	Supplier Identifier	Generic Identifier	License Status	last_updated_on
+500001	Madol 500 mg oral tablet	701	801	600001	UNKNOWN	2026-01-01	
+500002	Madol 650 mg oral tablet	701	801	600002	UNKNOWN	2026-01-01	
+500003	Madol 250 mg/5 ml oral suspension	701	801	600003	UNKNOWN	2026-01-01	
+500004	Samplic Duo 500 mg + 125 mg oral tablet	702	802	600004	UNKNOWN	2026-01-01	
+500005	Testop 40 mg oral capsule	703	802	600005	UNKNOWN	2026-01-01	
+500006	Fakederm 0.1 % cutaneous cream	704	801	600006	UNKNOWN	2026-01-01	
+500007	Mockvit 1500 mcg oral tablet	705	801	600007	UNKNOWN	2026-01-01	
+500008	Unclear Plus 325 mg oral tablet	707	801	600008	UNKNOWN	2026-01-01	
+500009	Oldbrand 10 mg oral tablet	707	801	600010	UNKNOWN	2026-01-01	
+500010	Testop 40 mg oral capsule	703	802	600005	UNKNOWN	2026-01-01	
+500011	Mismatch 250 mg oral tablet	708	801	600001	UNKNOWN	2026-01-01	
+500012	Orphan oral tablet	707	801	699999	UNKNOWN	2026-01-01	
+500013	Clearname 1 g/vial powder for solution for injection	707	802	600011	UNKNOWN	2026-01-01	
+500014	Clearname two	oral tablet	707	802	600001	UNKNOWN	2026-01-01	

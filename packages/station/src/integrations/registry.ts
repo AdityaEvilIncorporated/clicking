@@ -4,8 +4,15 @@ import {
   deriveIntegrationsKey,
   type IntegrationCryptoKey,
 } from '@clinic-os/db/crypto';
+import {
+  createCashfreeAutopayProvider,
+  createFakeAutopayProvider,
+  type AutopayProvider,
+  type KeysState,
+} from '../autopay';
 import { createScribeProvider } from '../ai/factory';
 import type { AiEnv } from '../ai/mode';
+import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
 import type { ProviderId as AiProviderId, ScribeProvider } from '../ai/types';
 import {
   TestEmailOtpProvider,
@@ -22,15 +29,16 @@ import { createGcsStorage, createGcsStorageFromEnv } from '../storage/gcs';
 import { parseServiceAccountKey, serviceAccountTokenProvider } from '../storage/gcs-auth';
 import { createMemoryStorage } from '../storage/memory';
 import type { ObjectStorage } from '../storage/types';
-import {
-  findProviderDefinition,
-  type DataMode,
-  type IntegrationKind,
-} from './catalog';
+import { findProviderDefinition, type DataMode, type IntegrationKind } from './catalog';
 import { BrevoEmailOtpProvider, ZeptoMailEmailOtpProvider, type FetchLike } from './email-adapters';
 import {
+  createFakeWhatsAppProvider,
   createMetaCloudWhatsAppProvider,
   createWaMeProvider,
+  DEFAULT_GRAPH_VERSION,
+  noticeNamesOutsideIndia,
+  type SendOutcome,
+  type TemplateMessage,
   type WhatsAppProvider,
 } from './whatsapp';
 
@@ -57,6 +65,8 @@ export interface RuntimeIntegrationsSnapshot {
   data_mode: DataMode;
   settings_version: number;
   configs: StoredProviderConfig[];
+  /** The saved WhatsApp version a Super Admin allowed real messages for (control 0033). */
+  whatsapp_real_version?: number | null;
 }
 
 export const DEFAULT_SNAPSHOT: RuntimeIntegrationsSnapshot = {
@@ -118,6 +128,8 @@ export interface ResolveRealtimeOptions {
 
 export interface ResolveWhatsAppOptions {
   fetch?: FetchLike;
+  /** The consent text; only tests pass another one. */
+  notices?: Parameters<typeof noticeNamesOutsideIndia>[0];
 }
 
 export interface ResolveEmailOptions {
@@ -134,11 +146,7 @@ export interface ResolvedProviderMeta {
 
 const val = (s: unknown): string => (typeof s === 'string' ? s.trim() : '');
 
-function assertAllowedInMode(
-  kind: IntegrationKind,
-  providerId: string,
-  dataMode: DataMode,
-): void {
+function assertAllowedInMode(kind: IntegrationKind, providerId: string, dataMode: DataMode): void {
   if (dataMode !== 'real') return;
   const def = findProviderDefinition(kind, providerId);
   if (!def || !def.allowedInRealMode) {
@@ -147,6 +155,12 @@ function assertAllowedInMode(
     );
   }
 }
+
+const testNumbersOf = (secrets: Record<string, string>): string[] =>
+  val(secrets.testNumbers)
+    .split(/[,;\n]/)
+    .map((n) => n.trim())
+    .filter((n) => n !== '');
 
 export class IntegrationRegistry {
   private cached: { snapshot: RuntimeIntegrationsSnapshot; expiresAt: number } | null = null;
@@ -233,7 +247,7 @@ export class IntegrationRegistry {
           : envAiMode || (val(env.GEMINI_DEV_SYNTHETIC_API_KEY) ? 'dev_synthetic' : 'mock');
       const aiEnv: AiEnv = {
         AI_MODE: effectiveMode,
-        VERTEX_MODEL_ID: val(env.VERTEX_MODEL_ID) || 'gemini-2.5-flash',
+        VERTEX_MODEL_ID: val(env.VERTEX_MODEL_ID) || DEFAULT_GEMINI_MODEL_ID,
         ...(env.GEMINI_DEV_SYNTHETIC_API_KEY !== undefined
           ? { GEMINI_DEV_SYNTHETIC_API_KEY: env.GEMINI_DEV_SYNTHETIC_API_KEY }
           : {}),
@@ -279,7 +293,8 @@ export class IntegrationRegistry {
           : {}),
         ...(options.allowHosts ? { allowHosts: options.allowHosts } : {}),
       });
-      const resolvedId = providerOverride ?? (effectiveMode === 'dev_synthetic' ? 'gemini_dev' : 'mock');
+      const resolvedId =
+        providerOverride ?? (effectiveMode === 'dev_synthetic' ? 'gemini_dev' : 'mock');
       assertAllowedInMode('ai', resolvedId, dataMode);
       return {
         provider,
@@ -301,7 +316,7 @@ export class IntegrationRegistry {
         case 'gemini_dev':
           aiEnv = {
             AI_MODE: 'dev_synthetic',
-            VERTEX_MODEL_ID: val(s.modelId) || 'gemini-2.5-flash',
+            VERTEX_MODEL_ID: val(s.modelId) || DEFAULT_GEMINI_MODEL_ID,
             GEMINI_DEV_SYNTHETIC_API_KEY: secrets.apiKey,
           };
           break;
@@ -310,7 +325,7 @@ export class IntegrationRegistry {
             AI_MODE: 'vertex_mumbai',
             GCP_PROJECT_ID: val(s.projectId),
             GCP_LOCATION: val(s.location) || 'asia-south1',
-            VERTEX_MODEL_ID: val(s.modelId) || 'gemini-2.5-flash',
+            VERTEX_MODEL_ID: val(s.modelId) || DEFAULT_GEMINI_MODEL_ID,
             GCP_SA_KEY_JSON: secrets.serviceAccountJson,
           };
           break;
@@ -379,7 +394,10 @@ export class IntegrationRegistry {
           tokens: serviceAccountTokenProvider(key, options.fetch ? { fetch: options.fetch } : {}),
           ...(options.fetch ? { fetch: options.fetch } : {}),
         });
-        return { storage, meta: { kind: 'storage', providerId: 'gcs', source: 'config', dataMode } };
+        return {
+          storage,
+          meta: { kind: 'storage', providerId: 'gcs', source: 'config', dataMode },
+        };
       }
       if (cfg.provider_id === 'postgres') {
         if (options.createPostgresStorage) {
@@ -510,10 +528,17 @@ export class IntegrationRegistry {
   ): Promise<{ provider: WhatsAppProvider; meta: ResolvedProviderMeta }> {
     const dataMode = snapshot.data_mode;
     if (val(env.WA_PHONE_NUMBER_ID) && val(env.WA_ACCESS_TOKEN)) {
+      if (dataMode === 'real') {
+        throw new IntegrationModeError(
+          'WhatsApp keys from the server settings are refused in real mode. Save them in Soma',
+        );
+      }
       return {
         provider: createMetaCloudWhatsAppProvider({
           phoneNumberId: val(env.WA_PHONE_NUMBER_ID),
           accessToken: val(env.WA_ACCESS_TOKEN),
+          // The saved connection is where test numbers are listed; from here there are none.
+          allowedNumbers: [],
           ...(options.fetch ? { fetch: options.fetch } : {}),
         }),
         meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'env', dataMode },
@@ -524,15 +549,31 @@ export class IntegrationRegistry {
     if (cfg) {
       assertAllowedInMode('whatsapp', cfg.provider_id, dataMode);
       if (cfg.provider_id === 'meta_cloud') {
+        if (
+          dataMode === 'real' &&
+          (snapshot.whatsapp_real_version !== cfg.version ||
+            !noticeNamesOutsideIndia(options.notices))
+        ) {
+          throw new IntegrationModeError(
+            'WhatsApp messages are off in real mode until a Super Admin allows them for these keys',
+          );
+        }
         const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
         return {
           provider: createMetaCloudWhatsAppProvider({
             phoneNumberId: val(cfg.settings.phoneNumberId),
-            apiVersion: val(cfg.settings.apiVersion) || 'v21.0',
+            apiVersion: val(cfg.settings.apiVersion),
             accessToken: secrets.accessToken ?? '',
+            allowedNumbers: dataMode === 'real' ? null : testNumbersOf(secrets),
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
           meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'config', dataMode },
+        };
+      }
+      if (cfg.provider_id === 'fake') {
+        return {
+          provider: createFakeWhatsAppProvider(),
+          meta: { kind: 'whatsapp', providerId: 'fake', source: 'config', dataMode },
         };
       }
       if (cfg.provider_id === 'wa_me') {
@@ -548,6 +589,118 @@ export class IntegrationRegistry {
       provider: createWaMeProvider('91'),
       meta: { kind: 'whatsapp', providerId: 'wa_me', source: 'default', dataMode },
     };
+  }
+
+  /**
+   * One test message, to the first saved test number and never to anybody else. It also works
+   * before real messages are allowed. Null = no saved Meta connection, or no test number in it.
+   */
+  async sendWhatsAppTest(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    message: TemplateMessage,
+    reference: string,
+    options: ResolveWhatsAppOptions = {},
+  ): Promise<SendOutcome | null> {
+    const cfg = this.activeConfig(snapshot, 'whatsapp');
+    if (cfg?.provider_id !== 'meta_cloud') return null;
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    const allowedNumbers = testNumbersOf(secrets);
+    const [to] = allowedNumbers;
+    if (!to) return null;
+    const provider = createMetaCloudWhatsAppProvider({
+      phoneNumberId: val(cfg.settings.phoneNumberId),
+      apiVersion: val(cfg.settings.apiVersion),
+      accessToken: secrets.accessToken ?? '',
+      allowedNumbers,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    return (await provider.sendTemplate?.(to, message, reference)) ?? null;
+  }
+
+  /** What Meta's callback is checked with, or null while that part is not set up. */
+  async resolveWhatsAppWebhook(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+  ): Promise<{ phoneNumberId: string; appSecret: string; verifyToken: string } | null> {
+    const cfg = this.activeConfig(snapshot, 'whatsapp');
+    if (cfg?.provider_id !== 'meta_cloud') return null;
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    const phoneNumberId = val(cfg.settings.phoneNumberId);
+    const appSecret = val(secrets.appSecret);
+    const verifyToken = val(secrets.webhookVerifyToken);
+    return phoneNumberId && appSecret && verifyToken
+      ? { phoneNumberId, appSecret, verifyToken }
+      : null;
+  }
+
+  /**
+   * The payment company for autopay (T-113). No connection saved = an error, never a stand-in.
+   * `liveVersion` is the version of the saved connection for which a Super Admin turned on real
+   * money (control 0018). Live keys without it are refused, and so are other keys saved later.
+   */
+  async resolveAutopayProvider(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    options: { liveVersion: number | null; fetch?: FetchLike },
+  ): Promise<{ provider: AutopayProvider; meta: ResolvedProviderMeta }> {
+    const dataMode = snapshot.data_mode;
+    const cfg = this.activeConfig(snapshot, 'payments');
+    if (!cfg) throw new IntegrationConfigError('No payment company is connected');
+    assertAllowedInMode('payments', cfg.provider_id, dataMode);
+    const meta: ResolvedProviderMeta = {
+      kind: 'payments',
+      providerId: cfg.provider_id,
+      source: 'config',
+      dataMode,
+    };
+    if (cfg.provider_id === 'fake') return { provider: createFakeAutopayProvider(), meta };
+    if (cfg.provider_id !== 'cashfree') {
+      throw new IntegrationConfigError(`Unknown payment provider: ${cfg.provider_id}`);
+    }
+    const live = cfg.settings.environment === 'live';
+    if (live && options.liveVersion !== cfg.version) {
+      throw new IntegrationModeError('Real money is off until a Super Admin turns it on');
+    }
+    if (!live && dataMode === 'real') {
+      throw new IntegrationModeError('Test payment keys are refused in real mode');
+    }
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    return {
+      provider: createCashfreeAutopayProvider({
+        live,
+        clientId: secrets.clientId ?? '',
+        clientSecret: secrets.clientSecret ?? '',
+        ...(secrets.webhookSecret ? { webhookSecret: secrets.webhookSecret } : {}),
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+      }),
+      meta,
+    };
+  }
+
+  /**
+   * Whether the payment company accepts the saved keys, also while real money is off. null: there
+   * are no keys of a real company, or they can't be read.
+   */
+  async checkAutopayKeys(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    fetch?: FetchLike,
+  ): Promise<KeysState | null> {
+    const cfg = this.activeConfig(snapshot, 'payments');
+    if (cfg?.provider_id !== 'cashfree') return null;
+    let secrets: Record<string, string>;
+    try {
+      secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    } catch {
+      return null;
+    }
+    return createCashfreeAutopayProvider({
+      live: cfg.settings.environment === 'live',
+      clientId: secrets.clientId ?? '',
+      clientSecret: secrets.clientSecret ?? '',
+      ...(fetch ? { fetch } : {}),
+    }).checkKeys();
   }
 
   async resolveEmailOtpProvider(
@@ -591,7 +744,7 @@ export class IntegrationRegistry {
           provider: new ZeptoMailEmailOtpProvider({
             apiKey: secrets.apiKey ?? '',
             fromEmail: val(cfg.settings.fromEmail),
-            fromName: val(cfg.settings.fromName) || 'Clinic OS',
+            fromName: val(cfg.settings.fromName) || 'Soma',
             apiEndpoint: val(cfg.settings.apiEndpoint) || 'https://api.zeptomail.in/v1.1/email',
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
@@ -604,7 +757,7 @@ export class IntegrationRegistry {
           provider: new BrevoEmailOtpProvider({
             apiKey: secrets.apiKey ?? '',
             fromEmail: val(cfg.settings.fromEmail),
-            fromName: val(cfg.settings.fromName) || 'Clinic OS',
+            fromName: val(cfg.settings.fromName) || 'Soma',
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
           meta: { kind: 'email', providerId: 'brevo', source: 'config', dataMode },
@@ -626,7 +779,7 @@ export class IntegrationRegistry {
         provider: new BrevoEmailOtpProvider({
           apiKey: val(env.BREVO_API_KEY),
           fromEmail: val(env.BREVO_FROM_EMAIL),
-          fromName: val(env.BREVO_FROM_NAME) || 'Clinic OS',
+          fromName: val(env.BREVO_FROM_NAME) || 'Soma',
           ...(options.fetch ? { fetch: options.fetch } : {}),
         }),
         meta: { kind: 'email', providerId: 'brevo', source: 'env', dataMode },
@@ -708,7 +861,7 @@ export async function testProviderConnection(
       } else if (providerId === 'gemini_dev') {
         aiEnv = {
           AI_MODE: 'dev_synthetic',
-          VERTEX_MODEL_ID: val(settings.modelId) || 'gemini-2.5-flash',
+          VERTEX_MODEL_ID: val(settings.modelId) || DEFAULT_GEMINI_MODEL_ID,
           GEMINI_DEV_SYNTHETIC_API_KEY: secrets.apiKey,
         };
       } else if (providerId === 'vertex') {
@@ -716,7 +869,7 @@ export async function testProviderConnection(
           AI_MODE: 'vertex_mumbai',
           GCP_PROJECT_ID: val(settings.projectId),
           GCP_LOCATION: val(settings.location) || 'asia-south1',
-          VERTEX_MODEL_ID: val(settings.modelId) || 'gemini-2.5-flash',
+          VERTEX_MODEL_ID: val(settings.modelId) || DEFAULT_GEMINI_MODEL_ID,
           GCP_SA_KEY_JSON: secrets.serviceAccountJson,
         };
       } else if (providerId === 'azure_bedrock') {
@@ -848,7 +1001,7 @@ export async function testProviderConnection(
 
     case 'whatsapp': {
       if (providerId === 'meta_cloud') {
-        const version = val(settings.apiVersion) || 'v21.0';
+        const version = val(settings.apiVersion) || DEFAULT_GRAPH_VERSION;
         const phoneId = val(settings.phoneNumberId);
         const res = await doFetch(
           `https://graph.facebook.com/${encodeURIComponent(version)}/${encodeURIComponent(phoneId)}?fields=id,verified_name`,
@@ -869,14 +1022,51 @@ export async function testProviderConnection(
           detail: 'Meta WhatsApp Cloud API phone number verified',
         };
       }
+      if (providerId === 'fake') {
+        return {
+          ok: true,
+          kind,
+          provider_id: providerId,
+          latency_ms: Date.now() - started,
+          detail: 'Practice sending is ready. Nothing leaves Soma.',
+        };
+      }
       const wa = createWaMeProvider(val(settings.defaultCountryCode) || '91');
-      const link = wa.createShareLink('+919000000000', 'Clinic OS probe');
+      const link = wa.createShareLink('+919000000000', 'Soma probe');
       return {
         ok: link.startsWith('https://wa.me/'),
         kind,
         provider_id: providerId,
         latency_ms: Date.now() - started,
         detail: 'wa.me deep-link builder ready',
+      };
+    }
+
+    case 'payments': {
+      if (providerId === 'cashfree') {
+        const keys = await createCashfreeAutopayProvider({
+          live: settings.environment === 'live',
+          clientId: secrets.clientId ?? '',
+          clientSecret: secrets.clientSecret ?? '',
+          fetch: doFetch,
+        }).checkKeys();
+        if (keys !== 'ok') {
+          throw new IntegrationConfigError(
+            keys === 'refused'
+              ? 'Cashfree did not accept these keys'
+              : 'Cashfree could not be reached. Try again',
+          );
+        }
+      }
+      return {
+        ok: true,
+        kind,
+        provider_id: providerId,
+        latency_ms: Date.now() - started,
+        detail:
+          providerId === 'cashfree'
+            ? 'Cashfree accepted the keys. Nothing was charged.'
+            : 'Practice autopay is ready. No money moves.',
       };
     }
 
@@ -901,9 +1091,7 @@ export async function testProviderConnection(
       if (providerId === 'zeptomail') {
         const endpoint = val(settings.apiEndpoint) || 'https://api.zeptomail.in/v1.1/email';
         const token = secrets.apiKey ?? '';
-        const authHeader = token.startsWith('Zoho-enczapikey')
-          ? token
-          : `Zoho-enczapikey ${token}`;
+        const authHeader = token.startsWith('Zoho-enczapikey') ? token : `Zoho-enczapikey ${token}`;
         const res = await doFetch(endpoint, {
           method: 'POST',
           headers: {

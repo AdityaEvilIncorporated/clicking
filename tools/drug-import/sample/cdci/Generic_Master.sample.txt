@@ -1,0 +1,12 @@
+Identifier	Generic Name	Substance Identifier	Route of Administration	Dose Form	Classification of Drugs	last_updated_on
+600001	Madeupamol 500 mg oral tablet	900101	1	901		2026-01-01	
+600002	Madeupamol 650 mg oral tablet	900101	1	901		2026-01-01	
+600003	Madeupamol 250 mg/5 ml oral suspension	900101	1	902		2026-01-01	
+600004	Samplicillin 500 mg and examplavulanic acid 125 mg oral tablet	900102+900103	1	901		2026-01-01	
+600005	Testoprazole 40 mg oral capsule	900104	1	904		2026-01-01	
+600006	Fakesteroid 0.1 % w/w cutaneous cream	900105	1	903		2026-01-01	
+600007	Mocktamin B12 1500 mcg oral tablet	900106	1	901		2026-01-01	
+600008	Madeupamol 325 mg and testoprazole oral tablet	900101+900104	1	901		2026-01-01	
+600009	Madeupamol oral suspension 125 mg	900101	1	902		2026-01-01	
+600010	Oldazine 10 mg oral tablet	900107	1	901		2026-01-01	
+600011	Samplicillin 1 g powder for solution for injection	900102	1	905		2026-01-01	

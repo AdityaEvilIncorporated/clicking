@@ -8,7 +8,7 @@ export interface AppBootLoaderProps {
 }
 
 export function AppBootLoader({
-  label = 'Clinic OS',
+  label = 'Soma',
   fullScreen = true,
   className,
 }: AppBootLoaderProps) {

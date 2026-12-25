@@ -77,7 +77,7 @@ export function mockPipelineAdapter(
 }
 
 /**
- * Live runs (manual, never in CI): `pnpm evals --adapter vertex` (or azure_bedrock). The env
+ * Live runs (manual, never in CI): `pnpm evals --adapter gemini_dev` (or vertex, azure_bedrock). The env
  * (AI_MODE, GCP_PROJECT_ID, VERTEX_MODEL_ID, GCP_SA_KEY_JSON or GCP_ACCESS_TOKEN …) decides what
  * the factory allows; synthetic cases only (D-004, D-008).
  */

@@ -18,7 +18,6 @@ export interface CandidateSignals {
 }
 
 export const WEIGHTS = { trgm: 0.45, phonetic: 0.25, strength: 0.15, prior: 0.15 } as const;
-export const GREEN_MIN = 0.88;
 export const AMBER_MIN = 0.72;
 /** Below these a candidate is not returned at all. */
 export const TRGM_MIN = 0.3;
@@ -37,13 +36,23 @@ export function scoreCandidate(s: CandidateSignals): number {
 }
 
 /**
- * GREEN (auto-select) needs an agreeing strength and either an exact key or score ≥ 0.88.
- * AMBER (pre-filled, top-3 dropdown) from 0.72. Otherwise RED (doctor must pick).
+ * GREEN (auto-select) needs the exact name (the brand's or a known mishearing) and an agreeing
+ * strength. A name that is only similar is never GREEN, however often the doctor uses it: with a
+ * full medicine list it may be another real brand (T-057). AMBER (pre-filled, the doctor confirms)
+ * from 0.72. Otherwise RED (the doctor must pick).
  */
 export function bandFor(score: number, s: CandidateSignals): MatchBand {
-  if (s.strengthMatch === 1 && (s.exact || score >= GREEN_MIN)) return 'GREEN';
+  if (s.strengthMatch === 1 && s.exact) return 'GREEN';
   return score >= AMBER_MIN ? 'AMBER' : 'RED';
 }
+
+/**
+ * Below what a caller takes as "this is the medicine" (0.65 in the consultation): a brand offered
+ * for its substance was never named, so nothing may be worked out from it until the doctor picks it.
+ */
+export const SUBSTANCE_SCORE = 0.64;
+/** Just above an exact name in the wrong strength, still RED: the doctor must pick. */
+export const LONGER_NAME_SCORE = 0.71;
 
 /** Whether a candidate is close enough to return. Formulary drugs get a looser trigram floor. */
 export function isRelevant(s: CandidateSignals): boolean {
