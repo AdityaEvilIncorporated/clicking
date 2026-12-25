@@ -3,7 +3,6 @@ import {
   Dialog,
   FilledButton,
   MessageLine,
-  PAGE_ROWS,
   SelectField,
   SkeletonRows,
   Table,
@@ -90,7 +89,6 @@ export function UploadMedicinesDialog({
   const [preview, setPreview] = useState<UploadPreviewResponse | null>(null);
   const [choices, setChoices] = useState<Record<number, string>>({});
   const [filter, setFilter] = useState<RowFilter>('all');
-  const [visibleLimit, setVisibleLimit] = useState(PAGE_ROWS);
   const [doctors, setDoctors] = useState<UploadDoctor[]>([]);
   const [selectedDoctorIds, setSelectedDoctorIds] = useState<string[]>([]);
   const [loadingDoctors, setLoadingDoctors] = useState(false);
@@ -116,7 +114,9 @@ export function UploadMedicinesDialog({
         setSelectedDoctorIds(list.map((d) => d.id));
       })
       .catch(() => {
-        if (active) setDoctors([]);
+        if (!active) return;
+        setDoctors([]);
+        setError('Could not load the clinic doctors. Close and try again.');
       })
       .finally(() => {
         if (active) setLoadingDoctors(false);
@@ -131,13 +131,6 @@ export function UploadMedicinesDialog({
     if (filter === 'all') return preview.rows;
     return preview.rows.filter((r) => r.status === filter);
   }, [preview, filter]);
-
-  const visible = filteredRows.slice(0, visibleLimit);
-  const remaining = Math.max(0, filteredRows.length - visible.length);
-
-  useEffect(() => {
-    setVisibleLimit(PAGE_ROWS);
-  }, [filter, preview]);
 
   const selectedCount = useMemo(() => {
     if (!preview) return 0;
@@ -291,14 +284,14 @@ export function UploadMedicinesDialog({
               <a
                 href={sampleUploadUrl('csv')}
                 download="soma-medicines-sample.csv"
-                className="font-semibold text-soma-action underline-offset-4 hover:text-soma-action-hover hover:underline"
+                className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]"
               >
                 Sample CSV
               </a>
               <a
                 href={sampleUploadUrl('xlsx')}
                 download="soma-medicines-sample.xlsx"
-                className="font-semibold text-soma-action underline-offset-4 hover:text-soma-action-hover hover:underline"
+                className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]"
               >
                 Sample Excel (.xlsx)
               </a>
@@ -310,7 +303,7 @@ export function UploadMedicinesDialog({
                 ref={inputRef}
                 type="file"
                 accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                className="min-h-[40px] border-b border-soma-field py-2 text-soma-md text-soma-ink file:mr-4 file:border-0 file:bg-soma-wash file:px-3 file:py-1.5 file:text-soma-sm file:font-semibold file:text-soma-action"
+                className="min-h-[40px] border-b border-soma-field py-2 text-soma-md text-soma-ink file:mr-4 file:border-0 file:bg-soma-wash file:px-3 file:py-1.5 file:text-soma-sm file:font-semibold file:text-soma-pen"
                 onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
               />
             </label>
@@ -333,7 +326,11 @@ export function UploadMedicinesDialog({
             {preview.summary.unclear > 0 && (
               <MessageLine
                 tone="warn"
-                lead={`${preview.summary.unclear} similar names were not matched automatically.`}
+                lead={
+                  preview.summary.unclear === 1
+                    ? '1 similar name was not matched automatically.'
+                    : `${preview.summary.unclear} similar names were not matched automatically.`
+                }
               >
                 Choose a listed medicine, add as new for this clinic, or leave on Skip.
               </MessageLine>
@@ -354,7 +351,7 @@ export function UploadMedicinesDialog({
                         type="checkbox"
                         checked={selectedDoctorIds.includes(doc.id)}
                         onChange={() => toggleDoctor(doc.id)}
-                        className="h-4 w-4 accent-soma-action"
+                        className="h-4 w-4 accent-soma-pen"
                       />
                       <span>{doc.name}</span>
                     </label>
@@ -375,14 +372,15 @@ export function UploadMedicinesDialog({
               ]}
             />
 
-            {visible.length === 0 ? (
+            {filteredRows.length === 0 ? (
               <p className="py-3 text-soma-muted">No lines in this group.</p>
             ) : (
               <div className="max-h-[24rem] overflow-y-auto">
                 <Table<UploadPreviewRow>
+                  key={filter}
                   caption="Preview of medicines to save"
                   minWidth={620}
-                  rows={visible}
+                  rows={filteredRows}
                   rowKey={(row) => String(row.line)}
                   columns={[
                     {
@@ -403,7 +401,7 @@ export function UploadMedicinesDialog({
                               .join(' · ')}
                           </span>
                           {row.duplicate_of_line !== null && (
-                            <span className="block text-soma-sm text-soma-warn">
+                            <span className="block text-soma-sm text-soma-amber">
                               Same name as line {row.duplicate_of_line}
                             </span>
                           )}
@@ -417,7 +415,7 @@ export function UploadMedicinesDialog({
                         <div>
                           <span
                             className={
-                              row.status === 'unclear' ? 'font-semibold text-soma-warn' : undefined
+                              row.status === 'unclear' ? 'font-semibold text-soma-amber' : undefined
                             }
                           >
                             {statusLabel(row)}
@@ -427,8 +425,8 @@ export function UploadMedicinesDialog({
                               {row.match.brand_name} ({row.match.generic_salt})
                             </span>
                           )}
-                          {row.not_checked && row.status !== 'found' && (
-                            <span className="block text-soma-sm text-soma-warn">Not checked</span>
+                          {row.not_checked && (
+                            <span className="block text-soma-sm text-soma-amber">Not checked</span>
                           )}
                         </div>
                       ),
@@ -462,13 +460,6 @@ export function UploadMedicinesDialog({
                     },
                   ]}
                 />
-                {remaining > 0 && (
-                  <div className="pt-2">
-                    <WordAction onClick={() => setVisibleLimit((n) => n + PAGE_ROWS)}>
-                      Show {Math.min(PAGE_ROWS, remaining)} more
-                    </WordAction>
-                  </div>
-                )}
               </div>
             )}
           </>
@@ -490,7 +481,7 @@ export function UploadMedicinesDialog({
             )}
             {result.skipped > 0 && <p className="text-soma-muted">{result.skipped} skipped.</p>}
             {result.not_checked_count > 0 && (
-              <p className="text-soma-warn">
+              <p className="text-soma-amber">
                 {result.not_checked_count} new entries have no known salt and show Not checked.
               </p>
             )}

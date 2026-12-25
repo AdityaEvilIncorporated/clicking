@@ -1084,7 +1084,12 @@ export function createTemplatesFormularyApi() {
                 if (existingOwn) {
                   drugId = existingOwn.id;
                 } else {
-                  const parsedComp = parseOptionalIngredients(item.salt, item.strength);
+                  let parsedComp: ReturnType<typeof parseOptionalIngredients>;
+                  try {
+                    parsedComp = parseOptionalIngredients(item.salt, item.strength);
+                  } catch {
+                    throw new UploadAbortError(400, 'invalid_body');
+                  }
                   try {
                     const created = await addCustomBrand(tx, {
                       brand_name: item.name,

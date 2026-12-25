@@ -4,6 +4,7 @@
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024; // 1 MB
 export const MAX_UPLOAD_ROWS = 1000;
+export const MAX_SALTS_PER_MEDICINE = 8;
 const MAX_ZIP_ENTRIES = 200;
 const MAX_UNCOMPRESSED_BYTES = 10 * 1024 * 1024;
 
@@ -367,7 +368,7 @@ function writeStoredZip(entries: readonly { name: string; data: Uint8Array }[]):
   return out;
 }
 
-// ───────────── XLSX XML readers ─────────────
+// ───────────── XLSX XML readers (linear indexOf scanning, no ReDoS) ─────────────
 
 function decodeXmlEntities(text: string): string {
   return text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (_m, ent: string) => {
@@ -392,14 +393,91 @@ function decodeXmlEntities(text: string): string {
   });
 }
 
+function isNameChar(ch: string): boolean {
+  return /[A-Za-z0-9_:-]/.test(ch);
+}
+
+/**
+ * Linear-time XML element iterator matching `<tag ...>...</tag>` or `<ns:tag ...>...</ns:tag>`
+ * (and self-closing `<tag .../>`). Stops safely on unclosed tags with no regex backtracking.
+ */
+function forEachXmlElement(
+  xml: string,
+  localName: string,
+  cb: (attrs: string, body: string) => void,
+): void {
+  let cursor = 0;
+  const len = xml.length;
+  while (cursor < len) {
+    const lt = xml.indexOf('<', cursor);
+    if (lt < 0) break;
+    const next = xml[lt + 1];
+    if (next === '/' || next === '?' || next === '!') {
+      cursor = lt + 2;
+      continue;
+    }
+
+    let nameEnd = lt + 1;
+    while (nameEnd < len && isNameChar(xml[nameEnd] ?? '')) nameEnd++;
+    const fullName = xml.slice(lt + 1, nameEnd);
+    const colon = fullName.indexOf(':');
+    const shortName = colon >= 0 ? fullName.slice(colon + 1) : fullName;
+
+    const gt = xml.indexOf('>', nameEnd);
+    if (gt < 0) break;
+    if (shortName !== localName) {
+      cursor = gt + 1;
+      continue;
+    }
+
+    const selfClosing = xml[gt - 1] === '/';
+    const attrs = xml.slice(nameEnd, selfClosing ? gt - 1 : gt);
+    if (selfClosing) {
+      cb(attrs, '');
+      cursor = gt + 1;
+      continue;
+    }
+
+    const closeStart = findClosingTag(xml, fullName, gt + 1);
+    if (closeStart < 0) {
+      break;
+    }
+    const closeEnd = xml.indexOf('>', closeStart + 2);
+    if (closeEnd < 0) break;
+    cb(attrs, xml.slice(gt + 1, closeStart));
+    cursor = closeEnd + 1;
+  }
+}
+
+function findClosingTag(xml: string, fullName: string, from: number): number {
+  const closeToken = `</${fullName}`;
+  let pos = from;
+  while (pos < xml.length) {
+    const idx = xml.indexOf(closeToken, pos);
+    if (idx < 0) return -1;
+    const after = xml[idx + closeToken.length];
+    if (after === '>' || after === ' ' || after === '\t' || after === '\n' || after === '\r') {
+      return idx;
+    }
+    pos = idx + closeToken.length;
+  }
+  return -1;
+}
+
 function extractTextTags(xml: string): string {
   const parts: string[] = [];
-  const re = /<(?:[A-Za-z0-9_]+:)?t(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?t>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) {
-    parts.push(decodeXmlEntities(m[1] ?? ''));
-  }
+  forEachXmlElement(xml, 't', (_attrs, body) => {
+    parts.push(decodeXmlEntities(body));
+  });
   return parts.join('');
+}
+
+function extractFirstTagText(xml: string, localName: string): string | null {
+  let found: string | null = null;
+  forEachXmlElement(xml, localName, (_attrs, body) => {
+    if (found === null) found = decodeXmlEntities(body);
+  });
+  return found;
 }
 
 function colRefToIndex(ref: string): number | null {
@@ -416,11 +494,9 @@ function colRefToIndex(ref: string): number | null {
 
 function parseSharedStrings(xml: string): string[] {
   const out: string[] = [];
-  const siRe = /<(?:[A-Za-z0-9_]+:)?si(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?si>/g;
-  let m: RegExpExecArray | null;
-  while ((m = siRe.exec(xml)) !== null) {
-    out.push(extractTextTags(m[1] ?? ''));
-  }
+  forEachXmlElement(xml, 'si', (_attrs, body) => {
+    out.push(extractTextTags(body));
+  });
   return out;
 }
 
@@ -436,21 +512,21 @@ function findFirstSheetPath(files: Record<string, Uint8Array>): string | null {
   if (wbBytes && relsBytes) {
     const wbXml = utf8Decoder.decode(wbBytes);
     const relsXml = utf8Decoder.decode(relsBytes);
-    const sheetMatch = /<(?:[A-Za-z0-9_]+:)?sheet\s+([^>]*?)\/?>/.exec(wbXml);
-    const rId = sheetMatch ? attrValue(sheetMatch[1] ?? '', 'r:id') : null;
+    let rId: string | null = null;
+    forEachXmlElement(wbXml, 'sheet', (attrs) => {
+      if (rId === null) rId = attrValue(attrs, 'r:id');
+    });
     if (rId) {
-      const relRe = /<Relationship\s+([^>]*?)\/?>/g;
-      let rm: RegExpExecArray | null;
-      while ((rm = relRe.exec(relsXml)) !== null) {
-        const attrs = rm[1] ?? '';
-        if (attrValue(attrs, 'Id') === rId) {
-          const target = attrValue(attrs, 'Target');
-          if (target) {
-            const normalized = target.replace(/^\/+/, '').replace(/^xl\//, '');
-            const candidate = `xl/${normalized}`;
-            if (files[candidate]) return candidate;
-          }
+      let target: string | null = null;
+      forEachXmlElement(relsXml, 'Relationship', (attrs) => {
+        if (target === null && attrValue(attrs, 'Id') === rId) {
+          target = attrValue(attrs, 'Target');
         }
+      });
+      if (target) {
+        const normalized = String(target).replace(/^\/+/, '').replace(/^xl\//, '');
+        const candidate = `xl/${normalized}`;
+        if (files[candidate]) return candidate;
       }
     }
   }
@@ -466,26 +542,18 @@ function parseSheetRows(
   sharedStrings: readonly string[],
 ): { line: number; cells: string[] }[] {
   const rows: { line: number; cells: string[] }[] = [];
-  const rowRe = /<(?:[A-Za-z0-9_]+:)?row(?:\s+([^>]*?))?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?row>/g;
-  let rm: RegExpExecArray | null;
   let fallbackLine = 0;
 
-  while ((rm = rowRe.exec(sheetXml)) !== null) {
+  forEachXmlElement(sheetXml, 'row', (rowAttrs, inner) => {
     fallbackLine++;
-    const rAttr = attrValue(rm[1] ?? '', 'r');
+    const rAttr = attrValue(rowAttrs, 'r');
     const parsedLine = rAttr ? Number.parseInt(rAttr, 10) : fallbackLine;
     const line = Number.isInteger(parsedLine) && parsedLine > 0 ? parsedLine : fallbackLine;
-    const inner = rm[2] ?? '';
 
     const cells: string[] = [];
-    const cellRe =
-      /<(?:[A-Za-z0-9_]+:)?c(?:\s+([^>]*?))?(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?c>)/g;
-    let cm: RegExpExecArray | null;
     let nextIdx = 0;
 
-    while ((cm = cellRe.exec(inner)) !== null) {
-      const attrs = cm[1] ?? '';
-      const body = cm[2] ?? '';
+    forEachXmlElement(inner, 'c', (attrs, body) => {
       const ref = attrValue(attrs, 'r');
       const idx = ref ? colRefToIndex(ref) : nextIdx;
       const col = idx !== null && idx >= 0 && idx < 64 ? idx : nextIdx;
@@ -496,10 +564,7 @@ function parseSheetRows(
       if (type === 'inlineStr') {
         value = extractTextTags(body);
       } else {
-        const vm = /<(?:[A-Za-z0-9_]+:)?v(?:\s[^>]*)?>([\s\S]*?)<\/(?:[A-Za-z0-9_]+:)?v>/.exec(
-          body,
-        );
-        const rawV = vm ? decodeXmlEntities(vm[1] ?? '') : '';
+        const rawV = extractFirstTagText(body, 'v') ?? '';
         if (type === 's') {
           const sIdx = Number.parseInt(rawV, 10);
           value = Number.isInteger(sIdx) && sIdx >= 0 ? (sharedStrings[sIdx] ?? '') : '';
@@ -510,7 +575,7 @@ function parseSheetRows(
         }
       }
       cells[col] = value;
-    }
+    });
 
     for (let i = 0; i < cells.length; i++) {
       if (cells[i] === undefined) cells[i] = '';
@@ -518,7 +583,7 @@ function parseSheetRows(
     if (cells.some((c) => c.trim() !== '')) {
       rows.push({ line, cells });
     }
-  }
+  });
   return rows;
 }
 
@@ -613,6 +678,10 @@ function validateTableRows(
 
     if (salt.length > 240) {
       problems.push(`Line ${String(row.line)}: salt is too long (max 240 characters).`);
+    } else if (salt && splitSaltParts(salt).length > MAX_SALTS_PER_MEDICINE) {
+      problems.push(
+        `Line ${String(row.line)}: at most ${String(MAX_SALTS_PER_MEDICINE)} salts are allowed per medicine.`,
+      );
     }
     if (strength.length > 120) {
       problems.push(`Line ${String(row.line)}: strength is too long (max 120 characters).`);
@@ -704,10 +773,17 @@ function parseStrengthMg(raw: string): number | null {
   return Math.round((mg / perMl) * 1e6) / 1e6;
 }
 
+function splitSaltParts(saltText: string): string[] {
+  return saltText
+    .split('+')
+    .map((p) => p.replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter((p) => p !== '' && HAS_ALNUM.test(p));
+}
+
 /**
  * Converts optional `salt` + `strength` columns into `addCustomBrand()` ingredients.
  * Empty salt returns `[]` so the row is saved as "Not checked" per D-057.
- * Never guesses an unspoken salt or strength.
+ * Never guesses an unspoken salt or strength. Throws if more than 8 salts are given.
  */
 export function parseOptionalIngredients(
   saltRaw: string | null | undefined,
@@ -719,11 +795,12 @@ export function parseOptionalIngredients(
     return { ingredients: [], strength: strengthText || null };
   }
 
-  const parts = saltText
-    .split('+')
-    .map((p) => p.replace(/\s+/g, ' ').trim().toLowerCase())
-    .filter((p) => p !== '' && HAS_ALNUM.test(p))
-    .slice(0, 8);
+  const parts = splitSaltParts(saltText);
+  if (parts.length > MAX_SALTS_PER_MEDICINE) {
+    throw new RangeError(
+      `At most ${String(MAX_SALTS_PER_MEDICINE)} salts are allowed per medicine.`,
+    );
+  }
 
   if (parts.length === 0) {
     return { ingredients: [], strength: strengthText || null };

@@ -998,6 +998,9 @@ importers:
 
   docks/templates-formulary:
     dependencies:
+      '@clinic-os/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@clinic-os/dock-sdk':
         specifier: workspace:*
         version: link:../../packages/dock-sdk
@@ -1023,9 +1026,6 @@ importers:
       '@clinic-os/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@clinic-os/db':
-        specifier: workspace:*
-        version: link:../../packages/db
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8

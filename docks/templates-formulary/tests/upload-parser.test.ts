@@ -251,6 +251,29 @@ describe('parseMedicineUpload (CSV & XLSX)', () => {
       expect(blank.problems).toEqual(['Line 3: name is required.']);
       expect(JSON.stringify(blank.problems)).not.toContain('secret');
     }
+
+    // Rejects more than 8 salts instead of silently truncating.
+    const nineSalts = 's1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9';
+    const tooManySalts = await parseMedicineUpload(
+      enc.encode(`name,salt\nComboMed,${nineSalts}`),
+      'combo.csv',
+    );
+    expect(tooManySalts).toEqual({
+      ok: false,
+      error: 'invalid_file',
+      problems: ['Line 2: at most 8 salts are allowed per medicine.'],
+    });
+  });
+
+  it('handles malformed unclosed XML tags in linear time without throwing', async () => {
+    const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+    const badSheet = `${head}<worksheet><sheetData>` + '<row><c t="inlineStr"><is><t>x'.repeat(200);
+    const xlsx = await zipDeflated({
+      '[Content_Types].xml': `${head}<Types/>`,
+      'xl/worksheets/sheet1.xml': badSheet,
+    });
+    const res = await parseMedicineUpload(xlsx, 'unclosed.xlsx');
+    expect(res).toMatchObject({ ok: false, error: 'file_empty' });
   });
 });
 
@@ -284,6 +307,9 @@ describe('parseOptionalIngredients & normalizeBrandKey', () => {
       ingredients: [{ salt: 'novel extract', strength_mg: null }],
       strength: null,
     });
+    expect(() =>
+      parseOptionalIngredients('s1 + s2 + s3 + s4 + s5 + s6 + s7 + s8 + s9', null),
+    ).toThrow(RangeError);
   });
 
   it('normalizes brand keys to match app.drug_key', () => {

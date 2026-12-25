@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@clinic-os/db": "workspace:*",
     "@clinic-os/dock-sdk": "workspace:*",
     "@clinic-os/schemas": "workspace:*",
     "@clinic-os/ui": "workspace:*",
@@ -22,7 +23,6 @@
   },
   "devDependencies": {
     "@clinic-os/config": "workspace:*",
-    "@clinic-os/db": "workspace:*",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
