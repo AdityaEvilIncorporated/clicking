@@ -156,26 +156,27 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         `);
 
         const bookingRows = await tx.execute<BookingRow>(sql`
-          SELECT id,
-                 patient_id,
-                 doctor_id,
-                 encounter_id,
-                 patient_phone,
-                 patient_name,
-                 slot_date::text AS slot_date,
-                 slot_time::text AS slot_time,
-                 duration_mins,
-                 status,
-                 reason,
-                 source,
-                 reminder_sent_at::text AS reminder_sent_at,
-                 created_at::text AS created_at,
-                 updated_at::text AS updated_at
-            FROM dk_appointments_bookings
-           WHERE slot_date >= ${anchorDate}::date
-             AND slot_date <= ${endDate}::date
-             AND (${doctorId}::uuid IS NULL OR doctor_id = ${doctorId}::uuid)
-           ORDER BY slot_date ASC, slot_time ASC, created_at ASC
+          SELECT b.id,
+                 b.patient_id,
+                 b.doctor_id,
+                 b.encounter_id,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN '+910000000000' ELSE b.patient_phone END AS patient_phone,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN 'Erased Patient' ELSE b.patient_name END AS patient_name,
+                 b.slot_date::text AS slot_date,
+                 b.slot_time::text AS slot_time,
+                 b.duration_mins,
+                 b.status,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN NULL ELSE b.reason END AS reason,
+                 b.source,
+                 b.reminder_sent_at::text AS reminder_sent_at,
+                 b.created_at::text AS created_at,
+                 b.updated_at::text AS updated_at
+            FROM dk_appointments_bookings b
+            LEFT JOIN patients p ON p.clinic_id = b.clinic_id AND p.id = b.patient_id
+           WHERE b.slot_date >= ${anchorDate}::date
+             AND b.slot_date <= ${endDate}::date
+             AND (${doctorId}::uuid IS NULL OR b.doctor_id = ${doctorId}::uuid)
+           ORDER BY b.slot_date ASC, b.slot_time ASC, b.created_at ASC
         `);
 
         const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
@@ -456,29 +457,34 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       }
 
       const result = await clinicTx(c, async (tx) => {
-        const rows = await tx.execute<BookingRow>(sql`
-          SELECT id,
-                 patient_id,
-                 doctor_id,
-                 encounter_id,
-                 patient_phone,
-                 patient_name,
-                 slot_date::text AS slot_date,
-                 slot_time::text AS slot_time,
-                 duration_mins,
-                 status,
-                 reason,
-                 source,
-                 reminder_sent_at::text AS reminder_sent_at,
-                 created_at::text AS created_at,
-                 updated_at::text AS updated_at
-            FROM dk_appointments_bookings
-           WHERE id = ${idCheck.data}::uuid
-             AND clinic_id = ${ctx.clinicId}::uuid
-           FOR UPDATE
+        const rows = await tx.execute<BookingRow & { patient_erased: boolean }>(sql`
+          SELECT b.id,
+                 b.patient_id,
+                 b.doctor_id,
+                 b.encounter_id,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN '+910000000000' ELSE b.patient_phone END AS patient_phone,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN 'Erased Patient' ELSE b.patient_name END AS patient_name,
+                 b.slot_date::text AS slot_date,
+                 b.slot_time::text AS slot_time,
+                 b.duration_mins,
+                 b.status,
+                 CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN NULL ELSE b.reason END AS reason,
+                 b.source,
+                 b.reminder_sent_at::text AS reminder_sent_at,
+                 b.created_at::text AS created_at,
+                 b.updated_at::text AS updated_at,
+                 (coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000') AS patient_erased
+            FROM dk_appointments_bookings b
+            LEFT JOIN patients p ON p.clinic_id = b.clinic_id AND p.id = b.patient_id
+           WHERE b.id = ${idCheck.data}::uuid
+             AND b.clinic_id = ${ctx.clinicId}::uuid
+           FOR UPDATE OF b
         `);
         const booking = rows[0];
         if (!booking) return { kind: 'not_found' as const };
+        if (booking.patient_erased) {
+          return { kind: 'patient_erased' as const };
+        }
         if (booking.status === 'checked_in' && booking.encounter_id) {
           return { kind: 'already_checked_in' as const, booking };
         }
@@ -593,6 +599,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       if (result.kind === 'not_found') {
         return c.json({ ok: false, error: 'not_found' }, 404);
       }
+      if (result.kind === 'patient_erased') {
+        return c.json({ ok: false, error: 'patient_erased' }, 409);
+      }
       if (result.kind === 'already_checked_in') {
         return c.json({ ok: false, error: 'already_checked_in' }, 409);
       }
@@ -654,12 +663,17 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
 
       try {
         const result = await clinicTx(c, async (tx) => {
-          const [existing] = await tx.execute<{ status: BookingRow['status'] }>(sql`
-            SELECT status
-              FROM dk_appointments_bookings
-             WHERE id = ${idCheck.data}::uuid
-               AND clinic_id = ${ctx.clinicId}::uuid
-             FOR UPDATE
+          const [existing] = await tx.execute<{
+            status: BookingRow['status'];
+            patient_erased: boolean;
+          }>(sql`
+            SELECT b.status,
+                   (coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000') AS patient_erased
+              FROM dk_appointments_bookings b
+              LEFT JOIN patients p ON p.clinic_id = b.clinic_id AND p.id = b.patient_id
+             WHERE b.id = ${idCheck.data}::uuid
+               AND b.clinic_id = ${ctx.clinicId}::uuid
+             FOR UPDATE OF b
           `);
           if (!existing) return { kind: 'not_found' as const };
 
@@ -686,7 +700,13 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                    slot_date = coalesce(${parsed.data.slotDate ?? null}::date, slot_date),
                    slot_time = coalesce(${nextTime}::time, slot_time),
                    doctor_id = CASE WHEN ${hasDoctor}::boolean THEN ${parsed.data.doctorId ?? null}::uuid ELSE doctor_id END,
-                   reason = CASE WHEN ${hasReason}::boolean THEN ${parsed.data.reason ?? null} ELSE reason END,
+                   reason = CASE
+                     WHEN ${existing.patient_erased}::boolean THEN NULL
+                     WHEN ${hasReason}::boolean THEN ${parsed.data.reason ?? null}
+                     ELSE reason
+                   END,
+                   patient_name = CASE WHEN ${existing.patient_erased}::boolean THEN 'Erased Patient' ELSE patient_name END,
+                   patient_phone = CASE WHEN ${existing.patient_erased}::boolean THEN '+910000000000' ELSE patient_phone END,
                    updated_at = now()
              WHERE id = ${idCheck.data}::uuid
                AND clinic_id = ${ctx.clinicId}::uuid

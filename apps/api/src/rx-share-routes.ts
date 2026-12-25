@@ -42,6 +42,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { IntegrationRouteVariables } from './admin/integrations-shared';
+import { ERASED_PHONE } from './clinic-export';
 import { readApproverMember, resolveApprover, type ApproverResult } from './consult-routes';
 import type { SettingsRouteVariables } from './settings-routes';
 
@@ -688,6 +689,9 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
       if (!rx) {
         return fail(c, 404, 'NOT_FOUND', 'Prescription not found');
       }
+      if (rx.patient_phone === ERASED_PHONE) {
+        return fail(c, 409, 'PATIENT_ERASED', 'Cannot share a prescription for an erased patient');
+      }
       if (rx.status !== 'approved') {
         return fail(
           c,
@@ -841,12 +845,23 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
             id: prescriptions.id,
             version: prescriptions.version,
             status: prescriptions.status,
+            patient_phone: patients.phone,
           })
           .from(prescriptions)
+          .innerJoin(encounters, eq(encounters.id, prescriptions.encounter_id))
+          .innerJoin(patients, eq(patients.id, encounters.patient_id))
           .where(and(eq(prescriptions.id, id.data), eq(prescriptions.clinic_id, ctx.clinicId)))
           .limit(1),
       );
       if (!rx) return fail(c, 404, 'NOT_FOUND', 'Prescription not found');
+      if (rx.patient_phone === ERASED_PHONE) {
+        return fail(
+          c,
+          409,
+          'PATIENT_ERASED',
+          'Cannot store a prescription PDF for an erased patient',
+        );
+      }
       if (rx.status !== 'approved') {
         return fail(
           c,

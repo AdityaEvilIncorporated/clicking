@@ -8,6 +8,7 @@ import {
   DEV_CLINIC_DB_ENCRYPTION_KEY,
   openStack,
   PATIENT_APP_URL,
+  refreshMirror,
   type World,
 } from '@clinic-os/db/testing';
 import { createApp } from './index';
@@ -49,15 +50,29 @@ class Browser {
     path: string,
     init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
   ) {
+    const res = await this.callRaw(path, init);
+    const text = await res.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
+    return { status: res.status, body: text ? (JSON.parse(text) as Record<string, any>) : {} };
+  }
+
+  async callRaw(
+    path: string,
+    init: { method?: string; body?: unknown; headers?: Record<string, string> } = {},
+  ) {
     const headers: Record<string, string> = { origin: ORIGIN, ...init.headers };
     if (init.body !== undefined) headers['content-type'] = 'application/json';
     const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
     if (cookie) headers.cookie = cookie;
-    const res = await app.request(path, {
-      method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
-      headers,
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-    });
+    const res = await app.request(
+      path,
+      {
+        method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
+        headers,
+        ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+      },
+      { PUBLIC_ORIGIN: 'https://public.clinicos.test' },
+    );
     for (const sc of res.headers.getSetCookie()) {
       const [pair] = sc.split(';');
       const eq = pair?.indexOf('=') ?? -1;
@@ -67,9 +82,7 @@ class Browser {
       if (!value || /max-age=0/i.test(sc)) this.jar.delete(name);
       else this.jar.set(name, value);
     }
-    const text = await res.text();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
-    return { status: res.status, body: text ? (JSON.parse(text) as Record<string, any>) : {} };
+    return res;
   }
 
   async signIn(email: string) {
@@ -154,7 +167,7 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
     expect(deleted.body.mode).toBe('deleted');
     expect((await ownerA.call(`/api/patients/${freshId}`)).status).toBe(404);
 
-    // Add Clinic A's existing patient to queue & export DPDP bundle, then erase PII
+    // Add Clinic A's existing patient to queue & export DPDP bundle, then share Rx PDF & link booking
     const queued = await ownerA.call(`/api/patients/${w.a.patientId}/queue`, { body: {} });
     expect(queued.status).toBe(201);
     expect(queued.body.encounter.status).toBe('waiting');
@@ -163,13 +176,180 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
     expect(exported.status).toBe(200);
     expect(exported.body.export.patient.id).toBe(w.a.patientId);
 
-    // Existing patient with consents/encounters is PII-erased rather than FK-broken
+    const samplePdfB64 = Buffer.from(
+      new TextEncoder().encode('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n'),
+    ).toString('base64');
+    const shared = await ownerA.call(`/api/rx/${w.a.approvedPrescriptionId}/share`, {
+      body: { pdfBase64: samplePdfB64, pin: '4821' },
+    });
+    expect(shared.status).toBe(201);
+    const shareToken = shared.body.token as string;
+    const pdfStorageKey = shared.body.pdfStorageKey as string;
+    expect(await storage.head(pdfStorageKey)).not.toBeNull();
+    expect((await ownerA.callRaw(`/api/rx/${w.a.approvedPrescriptionId}/pdf`)).status).toBe(200);
+    expect((await app.request(`/api/public/rx/${shareToken}/meta`)).status).toBe(200);
+
+    // Enable appointments for Clinic A and link a booking with PII to w.a.patientId
+    await s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${w.a.clinicId}, 'appointments', true, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = true`;
+    await refreshMirror(s, w.a.clinicId);
+    const slotDate = '2026-12-26';
+    const [linkedBooking] = await s.patient<{ id: string }[]>`
+      INSERT INTO dk_appointments_bookings
+        (clinic_id, patient_id, patient_phone, patient_name, slot_date, slot_time, reason, source)
+      VALUES
+        (${w.a.clinicId}, ${w.a.patientId}, '+919000000111', 'Test Patient A',
+         ${slotDate}::date, '10:00'::time, 'Private follow-up', 'clinic')
+      RETURNING id`;
+    const linkedBookingId = linkedBooking?.id ?? '';
+    expect(linkedBookingId).toBeTruthy();
+
+    // Existing patient with consents/encounters is PII-erased, plus stored PDF, share link, and booking scrubbed
     const erased = await ownerA.call(`/api/patients/${w.a.patientId}`, { method: 'DELETE' });
     expect(erased.status).toBe(200);
     expect(erased.body.mode).toBe('erased');
     const afterErase = await ownerA.call(`/api/patients/${w.a.patientId}`);
     expect(afterErase.body.patient.full_name).toBe('Erased Patient');
     expect(afterErase.body.patient.phone).toBe('+910000000000');
+
+    expect(await storage.head(pdfStorageKey)).toBeNull();
+    expect((await ownerA.callRaw(`/api/rx/${w.a.approvedPrescriptionId}/pdf`)).status).toBe(404);
+    expect((await app.request(`/api/public/rx/${shareToken}/meta`)).status).toBe(404);
+    expect(
+      (await app.request(`/api/public/rx/${shareToken}/pdf`, { headers: { 'x-rx-pin': '4821' } }))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await ownerA.call(`/api/rx/${w.a.approvedPrescriptionId}/share`, {
+          body: { pdfBase64: samplePdfB64, pin: '4821' },
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      (
+        await ownerA.call(`/api/rx/${w.a.approvedPrescriptionId}/pdf`, {
+          body: { pdfBase64: samplePdfB64 },
+        })
+      ).status,
+    ).toBe(409);
+
+    const [scrubbedRow] = await s.patient<
+      { patient_name: string; patient_phone: string; reason: string | null }[]
+    >`
+      SELECT patient_name, patient_phone, reason
+        FROM dk_appointments_bookings
+       WHERE id = ${linkedBookingId}::uuid`;
+    expect(scrubbedRow).toEqual({
+      patient_name: 'Erased Patient',
+      patient_phone: '+910000000000',
+      reason: null,
+    });
+    const scheduleAfter = await ownerA.call(`/api/d/appointments/schedule?date=${slotDate}&days=1`);
+    expect(scheduleAfter.status).toBe(200);
+    const shownBooking = (scheduleAfter.body.bookings as Array<Record<string, unknown>>).find(
+      (b) => b.id === linkedBookingId,
+    );
+    expect(shownBooking).toMatchObject({
+      patientName: 'Erased Patient',
+      patientPhone: '+910000000000',
+      reason: null,
+    });
+    expect(
+      (await ownerA.call(`/api/d/appointments/bookings/${linkedBookingId}/check-in`, { body: {} }))
+        .status,
+    ).toBe(409);
+
+    // Patient with only a booking (appointments ON) deletes cleanly and scrubs the booking
+    const bookedOnlyOn = await ownerA.call('/api/patients', {
+      body: { full_name: 'Booking Only One', phone: '+919000088222' },
+    });
+    expect(bookedOnlyOn.status).toBe(201);
+    const bookedOnlyOnId = bookedOnlyOn.body.patient.id as string;
+    const [bOnRow] = await s.patient<{ id: string }[]>`
+      INSERT INTO dk_appointments_bookings
+        (clinic_id, patient_id, patient_phone, patient_name, slot_date, slot_time, reason, source)
+      VALUES
+        (${w.a.clinicId}, ${bookedOnlyOnId}, '+919000088222', 'Booking Only One',
+         ${slotDate}::date, '10:30'::time, 'Headache', 'clinic')
+      RETURNING id`;
+    const delOn = await ownerA.call(`/api/patients/${bookedOnlyOnId}`, { method: 'DELETE' });
+    expect(delOn.status).toBe(200);
+    expect(delOn.body.mode).toBe('deleted');
+    const [bOnAfter] = await s.patient<
+      {
+        patient_id: string | null;
+        patient_name: string;
+        patient_phone: string;
+        reason: string | null;
+      }[]
+    >`
+      SELECT patient_id, patient_name, patient_phone, reason
+        FROM dk_appointments_bookings
+       WHERE id = ${bOnRow?.id ?? ''}::uuid`;
+    expect(bOnAfter).toEqual({
+      patient_id: null,
+      patient_name: 'Erased Patient',
+      patient_phone: '+910000000000',
+      reason: null,
+    });
+    const bOnCheckin = await ownerA.call(
+      `/api/d/appointments/bookings/${bOnRow?.id ?? ''}/check-in`,
+      { body: {} },
+    );
+    expect(bOnCheckin.status).toBe(409);
+    expect(bOnCheckin.body.error).toBe('patient_erased');
+    const bOnPatch = await ownerA.call(`/api/d/appointments/bookings/${bOnRow?.id ?? ''}`, {
+      method: 'PATCH',
+      body: { status: 'cancelled', reason: 'Should stay null' },
+    });
+    expect(bOnPatch.status).toBe(200);
+    expect(bOnPatch.body.booking).toMatchObject({
+      patientName: 'Erased Patient',
+      patientPhone: '+910000000000',
+      reason: null,
+      status: 'cancelled',
+    });
+
+    // Patient with only a booking while appointments is OFF falls back to erased and stays masked once re-enabled
+    const bookedOnlyOff = await ownerA.call('/api/patients', {
+      body: { full_name: 'Booking Only Two', phone: '+919000088333' },
+    });
+    expect(bookedOnlyOff.status).toBe(201);
+    const bookedOnlyOffId = bookedOnlyOff.body.patient.id as string;
+    const [bOffRow] = await s.patient<{ id: string }[]>`
+      INSERT INTO dk_appointments_bookings
+        (clinic_id, patient_id, patient_phone, patient_name, slot_date, slot_time, reason, source)
+      VALUES
+        (${w.a.clinicId}, ${bookedOnlyOffId}, '+919000088333', 'Booking Only Two',
+         ${slotDate}::date, '11:00'::time, 'Cough', 'clinic')
+      RETURNING id`;
+    await s.control`
+      UPDATE clinic_dock_overrides SET enabled = false
+       WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'appointments'`;
+    await refreshMirror(s, w.a.clinicId);
+
+    const delOff = await ownerA.call(`/api/patients/${bookedOnlyOffId}`, { method: 'DELETE' });
+    expect(delOff.status).toBe(200);
+    expect(delOff.body.mode).toBe('erased');
+
+    await s.control`
+      UPDATE clinic_dock_overrides SET enabled = true
+       WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'appointments'`;
+    await refreshMirror(s, w.a.clinicId);
+    const scheduleReenabled = await ownerA.call(
+      `/api/d/appointments/schedule?date=${slotDate}&days=1`,
+    );
+    const shownReenabled = (scheduleReenabled.body.bookings as Array<Record<string, unknown>>).find(
+      (b) => b.id === bOffRow?.id,
+    );
+    expect(shownReenabled).toMatchObject({
+      patientName: 'Erased Patient',
+      patientPhone: '+910000000000',
+      reason: null,
+    });
 
     // Clinic B's patient remained untouched
     const detailB = await ownerB.call(`/api/patients/${w.b.patientId}`);
