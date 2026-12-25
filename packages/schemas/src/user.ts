@@ -10,7 +10,7 @@ export const UserSchema = z.strictObject({
 });
 export type User = z.infer<typeof UserSchema>;
 
-export const RoleSchema = z.enum(['owner', 'doctor', 'receptionist', 'nurse']);
+export const RoleSchema = z.enum(['owner', 'doctor', 'receptionist', 'nurse', 'lab']);
 export type Role = z.infer<typeof RoleSchema>;
 
 /** Mandatory NMC/IMC fields printed on every prescription. */

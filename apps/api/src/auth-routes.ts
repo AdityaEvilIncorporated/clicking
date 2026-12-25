@@ -214,6 +214,7 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
         'doctor',
         'receptionist',
         'nurse',
+        'lab',
       ]);
       const dbs = needDbs(c);
       const state = await getClinicBootstrapState(

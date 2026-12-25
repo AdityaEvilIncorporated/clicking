@@ -14,6 +14,7 @@ export const ROLE_WORDS: Record<ClinicRole, string> = {
   doctor: 'Doctor',
   receptionist: 'Front desk',
   nurse: 'Nurse',
+  lab: 'Lab technician',
 };
 
 export type StaffSubject =

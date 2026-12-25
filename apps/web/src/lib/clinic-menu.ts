@@ -22,6 +22,13 @@ export interface MenuFor {
  */
 export function clinicMenu({ role, docks, doctorsFrontDesk = false }: MenuFor): FrameItem[] {
   const has = (dock: string) => docks?.includes(dock) === true;
+  if (role === 'lab') {
+    const items: (FrameItem & { show: boolean })[] = [
+      { id: 'lab', label: 'Lab', href: '/lab-lite', show: docks === null || has('lab-lite') },
+      { id: 'settings', label: 'Settings', href: '/settings', show: true },
+    ];
+    return items.filter((item) => item.show).map(({ id, label, href }) => ({ id, label, href }));
+  }
   const frontDesk = role !== null && (role !== 'doctor' || doctorsFrontDesk);
   const consults = role !== null && role !== 'receptionist';
   const money = has('billing') ? '/billing' : '/fee-tally';

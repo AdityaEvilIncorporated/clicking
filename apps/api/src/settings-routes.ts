@@ -41,7 +41,7 @@ export interface SettingsRouteVariables extends AuthRouteVariables {
 export type SettingsContext = Context<{ Variables: SettingsRouteVariables }>;
 type C = SettingsContext;
 
-export const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
+export const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse', 'lab'] as const;
 const MAX_SIGNATURE_BYTES = 512 * 1024;
 const ALLOWED_SIGNATURE_MIME: Record<string, string> = {
   'image/png': 'png',

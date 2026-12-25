@@ -4,6 +4,7 @@ import type { Role } from '@clinic-os/schemas';
 export function landingPath(role: Role): string {
   if (role === 'owner') return '/overview';
   if (role === 'doctor') return '/consult';
+  if (role === 'lab') return '/lab-lite';
   return '/reception';
 }
 
@@ -23,6 +24,9 @@ const CONSULT_ROOTS = new Set([
   '/templates',
   '/templates-formulary',
 ]);
+
+/** Routes a lab technician may open. */
+const LAB_ALLOWED_ROOTS = new Set(['/lab-lite', '/settings']);
 
 /** Front-desk routes a doctor without front-desk access redirects away from on sign-in. */
 const FRONT_DESK_ONLY_ROOTS = new Set([
@@ -80,6 +84,7 @@ export function canOpenAfterSignIn(
 ): boolean {
   const root = rootOf(pathname);
   if (BEFORE_CLINIC_ROOTS.has(root)) return false;
+  if (role === 'lab') return LAB_ALLOWED_ROOTS.has(root);
   if (OWNER_ONLY_ROOTS.has(root) && role !== 'owner') return false;
   if (CONSULT_ROOTS.has(root) && role === 'receptionist') return false;
   if (FRONT_DESK_ONLY_ROOTS.has(root) && role === 'doctor' && !options.doctorsFrontDesk) {
