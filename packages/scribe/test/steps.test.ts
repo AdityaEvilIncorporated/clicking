@@ -392,4 +392,12 @@ describe('doses in plain form (T-122)', () => {
     expect(doseSupported('do goli', ev('Dolo 650 din mein teen baar'))).toBe(false);
     expect(doseSupported('do goli', ev('Dolo 650 do goli din mein teen baar'))).toBe(true);
   });
+
+  it('rejects scheduled TDS/BD on upper-bound "tak" / "up to" caps while allowing SOS (T-125)', () => {
+    const cap = ev('ek goli jab dard zyada ho, din mein do ya teen baar tak le sakti ho');
+    expect(frequencySupported('TDS', cap)).toBe(false);
+    expect(frequencySupported('BD', cap)).toBe(false);
+    expect(frequencySupported('SOS', cap)).toBe(true);
+    expect(frequencySupported('TDS', ev('take up to 3 times a day when needed'))).toBe(false);
+  });
 });

@@ -132,7 +132,9 @@ export function SettingsPage({
           <WordAction
             className="px-3"
             onClick={() => {
-              void signOut().finally(() => go('/login'));
+              void signOut()
+                .catch(() => undefined)
+                .finally(() => go('/login'));
             }}
           >
             Sign out

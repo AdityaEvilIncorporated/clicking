@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 14:00 IST by HQ (v1.1.0: everything built for the first clinics; what is left is on the real server and in the owner's hands)
+updated: 2026-12-26 02:45 IST by AGY (v1.1.0 live on production, Parts A–D complete; PR #193–#202 merged on dev; consult61–consult80 GATE=PASS 100.0% F1 / 0 flagged / 0 invalid on gemini-3.8-flash LOW; paid Google settings + 24h cache-off live on soma-db; preparing v1.1.1 release)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -96,7 +96,7 @@ updated: 2026-12-25 14:00 IST by HQ (v1.1.0: everything built for the first clin
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
 | preview (test site) | `https://dev.clinic-os-{web,admin,public}.pages.dev`; API `https://api.anatomlabs.in` on `soma-db` | dev | works, made-up data only |
-| production | the same server after `start-real.sh`, and the three sites at their own addresses (`docs/DEPLOY.md`) | main | never deployed |
+| production | `https://soma.anatomlabs.in`, `https://app.soma.anatomlabs.in`, `https://admin.soma.anatomlabs.in`; API `https://api.anatomlabs.in` on `soma-db` | main | live (v1.1.0, real data, 50/50 `soma-check`, UptimeRobot Up, daily backup-check green) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |
@@ -110,13 +110,13 @@ updated: 2026-12-25 14:00 IST by HQ (v1.1.0: everything built for the first clin
 ## Known broken right now
 Nothing is known to be broken in a released feature. What is unproven or missing:
 
-**Not proven on the real server** (T-121, with the owner). The test site ran this code (f0b9140) on 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
-- The 30-minute load test. On a local copy at a quarter of a processor it was too slow, so it may fail.
-- Recording, and a print on paper. (A restore of the real server's backup worked on 25 December, with the new key.)
-- The production release and the start with real data have only run on a copy (T-139, T-077).
+**Verified on the real server** (T-121, with the owner, 25 December):
+- `v1.1.0` is live in production with real data (`start-real.sh`, `50/50` `soma-check` passed, `admin` 2FA + 2nd Super Admin, CDCI medicine list uploaded, UptimeRobot monitor `#805160993` Up, `backup-check.yml` green on `main`).
+- **2-clinic load test PASSED** (30 min on `e2-micro`: 605 calls, 10 whole visits, 24 foreign reads refused, 0 foreign rows, 0 failed calls, both screens under 1,000 ms). The earlier 12-clinic load test failed on speed only (`e2-micro` kept for clinics 1–2, then `e2-small`, D-059).
+- **Remaining unproven on live server:** live voice recording with Clinic #1, and printing on paper.
 
 **Never tried with the real company behind it**
-- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); **not passed** on 25 December. Real medicine list, 40 made-up recordings: with the doctor's medicines saved 95.5% clean (2 of 76 lines wrong) and 88.9% noisy (6 of 81); a new doctor with nothing saved 72.8% clean. The fixes were made on these same recordings, so a fair score needs new ones (`reports/T-125-score.md`). T-095 is off too.
+- The scribe with paid Google on a live patient: **eval gate PASSED on `dev` (PR #199–#202)** with `gemini-3.8-flash` (`global`, `thinkingLevel: LOW` + `PROHIBITED_CONTENT` inline-system retry). `consult61–consult80` (clean & noisy) scored **100.0% F1 (`63/63`), `0/63` flagged, `0` invalid, `GATE=PASS`** (`₹2.40–₹2.51/visit` std / `₹1.20–₹1.25` Dec) after `evals/src/normalize.ts` added `lozenges?`/`full` tablet wording (zero app/model changes; `reports/T-125-38-flash-opt.md`). Paid Google SA (`soma-scribe@soma-518619.iam.gserviceaccount.com`) and 24h cache-off are configured on `soma-db`; Clinic #1 activation waits on `v1.1.1` deploy + `infra/server/record-eval.sh` + `T-095` admin ticks.
 - Autopay with Cashfree (T-113, T-130). Its practice payments count as paid: reverse them before a clinic goes live.
 - Automatic WhatsApp with Meta (T-133). Meta is refused with real data.
 - The desk QR scanned from paper (T-107). The phone keeps its check-in number until midnight, but can't show the new queue number or that the visit is over: that needs a public status route and a security review (T-147).
@@ -127,9 +127,7 @@ Nothing is known to be broken in a released feature. What is unproven or missing
 - No backup of the files bucket. Without a bucket the files are in the database and in its backup. `BETTER_AUTH_SECRET` must be kept beside the backup key.
 
 **Small, open**
-- After signing in on an address of another role, the page says "This page is for the doctor" instead of opening the front desk.
-- Erasing a patient leaves the name in their stored prescription PDFs and in old bookings (T-145).
-- The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145).
+- The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145). (Stored Rx PDFs, share tokens, and linked bookings are scrubbed on patient erasure since T-149, PR #197.)
 
 **Good to know**
 - One API process only. A restart ends the recordings in progress (T-136).

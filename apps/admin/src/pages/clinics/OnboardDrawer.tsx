@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Dialog, Field, FilledButton, OnOff, SelectField, WordAction } from '@clinic-os/ui';
 import { isUnbuiltFeature } from '@clinic-os/schemas';
 import { Problem } from '../../components/bits';
@@ -32,6 +32,12 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [planId, setPlanId] = useState(plans[0]?.id ?? '');
+
+  useEffect(() => {
+    if (!planId && plans[0]?.id) {
+      setPlanId(plans[0].id);
+    }
+  }, [planId, plans]);
   const [selectedDocks, setSelectedDocks] = useState<Record<string, boolean>>({
     'ambient-scribe': true,
     'reception-queue': true,

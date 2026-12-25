@@ -1,4 +1,10 @@
-import { RxDraftSchema, type RxDraft } from '@clinic-os/schemas';
+import {
+  DurationSchema,
+  FrequencySchema,
+  RouteSchema,
+  RxDraftSchema,
+  type RxDraft,
+} from '@clinic-os/schemas';
 import { AiError } from './errors';
 
 /** The model answered, but not with a usable draft. */
@@ -9,11 +15,51 @@ export class DraftFormatError extends AiError {
   }
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * Unparseable frequency, route, or non-CONTINUE duration strings become `null` instead of
+ * discarding the whole consultation draft. The UI keeps Approve blocked until the doctor picks.
+ */
+function nullUnusableMedFields(raw: unknown): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.medications)) return raw;
+  return {
+    ...raw,
+    medications: raw.medications.map((med) => {
+      if (!isRecord(med)) return med;
+      const next: Record<string, unknown> = { ...med };
+      if (
+        typeof next.frequency === 'string' &&
+        !FrequencySchema.safeParse(next.frequency).success
+      ) {
+        next.frequency = null;
+      }
+      if (typeof next.route === 'string' && !RouteSchema.safeParse(next.route).success) {
+        next.route = null;
+      }
+      if (typeof next.duration === 'string' && !DurationSchema.safeParse(next.duration).success) {
+        next.duration = null;
+      }
+      return next;
+    }),
+  };
+}
+
+export interface ParseDraftOptions {
+  /** Audio-only extraction asks for `conversation` first and discards it immediately in memory. */
+  stripConversation?: boolean;
+}
+
 /**
  * Turn a model's text answer into a validated RxDraft. Errors name the provider and the
  * schema paths only: JSON.parse and Zod messages can quote the transcript, so they are dropped.
  */
-export function parseDraftText(text: string, providerId: string): RxDraft {
+export function parseDraftText(
+  text: string,
+  providerId: string,
+  options?: ParseDraftOptions,
+): RxDraft {
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -24,7 +70,12 @@ export function parseDraftText(text: string, providerId: string): RxDraft {
   } catch {
     throw new DraftFormatError(`${providerId}: response was not valid JSON`);
   }
-  const parsed = RxDraftSchema.safeParse(raw);
+  if (options?.stripConversation && isRecord(raw) && 'conversation' in raw) {
+    const rest = { ...raw };
+    delete rest.conversation;
+    raw = rest;
+  }
+  const parsed = RxDraftSchema.safeParse(nullUnusableMedFields(raw));
   if (!parsed.success) {
     const paths = parsed.error.issues.map((i) => i.path.map(String).join('.') || '(root)');
     const shown = paths.slice(0, 3).join(', ');

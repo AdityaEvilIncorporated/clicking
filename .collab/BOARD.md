@@ -8,13 +8,17 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - (none)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The production start: the owner, by `msgs/to-owner/20261225-ready-v1.1.0.md`
-- T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
-- T-146: A clinic uploads its own medicines (Antigravity builds, Claude reviews and merges)
-- From 28 December Antigravity goes on: `msgs/to-agy/20261225-HQ-handover.md`
+- The production start: Parts A–D complete (`msgs/to-owner/20261225-go-live.md`); Step E (add Clinic #1) next with owner
+- T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
+- Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
+- T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
+- From 25 December Antigravity goes on and holds the lease: `msgs/done/20261225-HQ-handover.md`
+- T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify & enroll reload soft-lock fix) — owner: cc (waits for Claude)
+- T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 
 ## Review
-- (none)
+- T-146: A clinic uploads its own medicines (PR #196 open; Antigravity built, Claude reviews and merges)
+- PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
@@ -24,6 +28,15 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-125, 3.8-flash-opt: Gemini 3.8 Flash thinkingLevel LOW (~45% cheaper), Vertex PROHIBITED_CONTENT inline-prompt fallback, eval normalizer & formulary dedup (PR 201); c041–c060 unsealed for diagnostics so consult61–consult80 unseen holdout required before Clinic #1
+- T-125, words-in-app: words-first audio extraction, tak max-cap, unmatched heardName, and owner importer fixes (PR 199)
+- T-125, form & draft: invalid frequency/route/duration strings recover as null instead of dropping the visit, and formulary form/spoken-qualifier alignment (PR 200)
+- T-151: fix 6 production UI/wiring bugs from audit + review follow-ups (PR 198)
+- T-149: scrub stored Rx PDFs, share tokens, and old bookings on patient erasure (PR 197)
+- T-148: post-sign-in cross-role redirect goes to the signed-in role's home instead of NotYourPage (PR 195)
+- T-147: fix QR check-in E2E mock race on other-clinic info route (PR 194)
+- T-125, spelling: deterministic post-extraction brand spelling fix against formulary and common brands (PR 193)
+- T-125, notes: the scribe writes only what the doctor said (PR 185, after v1.1.0)
 - T-147: the QR number stays on the phone, and the front desk takes the fee of anyone in the queue (PR 181)
 - T-125, scores: the scribe reads more, all 40 recordings scored, gate not passed (PR 179)
 - T-145: The clinic's owner downloads all data (PR 174)

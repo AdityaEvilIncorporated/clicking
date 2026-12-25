@@ -57,6 +57,7 @@ export {
 } from './matcher';
 export { parseTranscript, renderTranscript, SPEAKERS, type Speaker } from './transcript';
 export { COMMON_BRANDS } from './common-brands';
+export { adviceWasGiven, diagnosisWasNamed, isErrand, readable } from './notes';
 export { joinWebm, WebmFormatError } from './webm';
 export { baseKey, numbersInTokens, tokenize } from './tokens';
 export {
@@ -80,3 +81,9 @@ export {
   type ParsedEvalReport,
 } from './gate';
 export { heardName, NAME_HEARD_MIN, type HeardName } from './heard';
+export {
+  alignFormularyBrand,
+  correctBrandSpelling,
+  isSafeSpellingFix,
+  type SpellingPools,
+} from './spelling';

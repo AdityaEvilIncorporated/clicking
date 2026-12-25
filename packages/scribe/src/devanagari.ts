@@ -77,6 +77,15 @@ const ROMAN: Readonly<Record<string, string>> = Object.fromEntries(
     band: 'बंद बन्द',
     mat: 'मत',
     nahi: 'नहीं',
+    // Max-cap, SOS and count cues used by support checks (T-125)
+    zyada: 'ज्यादा ज़्यादा',
+    se: 'से',
+    tak: 'तक',
+    mein: 'में मे',
+    kam: 'कम',
+    sakte: 'सकते सकती',
+    bhi: 'भी',
+    goli: 'गोली गोलियां गोलियाँ',
     // Before `do` these make it the verb "give", not the number 2 (tokens.ts)
     de: 'दे',
     kar: 'कर',

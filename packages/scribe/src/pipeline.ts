@@ -25,6 +25,8 @@ import {
 } from './schema';
 import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
+import { adviceWasGiven, diagnosisWasNamed, isErrand, readable } from './notes';
+import { alignFormularyBrand, correctBrandSpelling } from './spelling';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
@@ -67,13 +69,18 @@ export interface PostProcessInput {
   patient?: SafetyPatient;
   rules?: SafetyRules;
   providerId: string;
+  /** Optional doctor formulary names used only for safe post-extraction spelling fixes (T-125). */
+  formulary?: readonly string[];
 }
 
 /** A doctor with this many saved medicines gets their own names only, as measured in T-125. */
 const OWN_LIST_IS_ENOUGH = 40;
 
 /** What the model answered, before any of it is checked. Hand it to `postProcess`. */
-export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | 'providerId'>;
+export type EncounterReading = Pick<
+  PostProcessInput,
+  'draft' | 'transcript' | 'providerId' | 'formulary'
+>;
 
 /**
  * The model half of the pipeline: seconds to minutes of waiting on the network, no database. The
@@ -84,20 +91,21 @@ export async function readEncounter(
   input: Pick<ExtractEncounterInput, 'provider' | 'source' | 'formulary' | 'oneStep'>,
 ): Promise<EncounterReading> {
   const options = input.formulary ? { formulary: input.formulary } : {};
+  const carryFormulary = input.formulary ? { formulary: input.formulary } : {};
   if (input.oneStep && input.source.kind === 'audio' && input.provider.extractFromAudio) {
     const { bytes, mimeType } = input.source;
     const draft = await input.provider.extractFromAudio(bytes, mimeType, {
       ...options,
       ...((input.formulary?.length ?? 0) < OWN_LIST_IS_ENOUGH ? { spellings: COMMON_BRANDS } : {}),
     });
-    return { draft, transcript: null, providerId: input.provider.id };
+    return { draft, transcript: null, providerId: input.provider.id, ...carryFormulary };
   }
   const transcript =
     input.source.kind === 'audio'
       ? await input.provider.transcribe(input.source.bytes, input.source.mimeType)
       : input.source.transcript;
   const draft = await input.provider.extract(transcript, options);
-  return { draft, transcript: transcript.text, providerId: input.provider.id };
+  return { draft, transcript: transcript.text, providerId: input.provider.id, ...carryFormulary };
 }
 
 /** Both halves in one call, for the evals and anything else without a database to hold open. */
@@ -135,6 +143,28 @@ function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]
     distinct.size === 1 && same.length > 0 && brandNumbers(same[0]?.drug.brand ?? '').includes(n);
 }
 
+const SPOKEN_FORMS: ReadonlySet<string> = new Set([
+  'cream',
+  'lotion',
+  'gel',
+  'ointment',
+  'drops',
+  'spray',
+  'inhaler',
+  'syrup',
+  'suspension',
+  'powder',
+  'sachet',
+]);
+
+function hasContiguousTokens(spoken: readonly string[], phrase: readonly string[]): boolean {
+  if (phrase.length === 0 || phrase.length > spoken.length) return false;
+  for (let i = 0; i <= spoken.length - phrase.length; i += 1) {
+    if (phrase.every((t, j) => spoken[i + j] === t)) return true;
+  }
+  return false;
+}
+
 /** A model once wrote the word "null" as a dose. That is an empty field, and must block Approve. */
 function realText<T extends string>(value: T | null): T | null {
   return value !== null && /^\s*(null|none|nil|undefined|unknown|n\/?a|-*)\s*$/i.test(value)
@@ -146,6 +176,7 @@ async function processRow(
   given: RxDraftDrug,
   transcript: readonly TranscriptLine[] | null,
   matcher: DrugMatcher,
+  formulary?: readonly string[],
 ): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
   const raw: RxDraftDrug = {
     ...given,
@@ -172,19 +203,112 @@ async function processRow(
   if (support.med.brand !== name) {
     candidates = await matcher.match(support.med.brand ?? '', MATCH_LIMIT);
   }
+  // Safe formulary & spelling alignment (T-125): align dosage-form differences when grounded
+  // against verified transcript evidence, then run spelling correction if not exact in master.
+  const spoken =
+    grounding.grounded && grounding.line !== null ? (lines[grounding.line]?.tokens ?? []) : [];
+  let activeBrand = support.med.brand ?? '';
+  if (grounding.grounded && activeBrand !== '' && formulary && formulary.length > 0) {
+    const aligned = alignFormularyBrand(activeBrand, formulary, grounding.evidence.join(' '));
+    if (aligned !== null) {
+      support.med.brand = aligned;
+      activeBrand = aligned;
+      candidates = await matcher.match(aligned, MATCH_LIMIT);
+    }
+  }
+  if (
+    grounding.grounded &&
+    activeBrand !== '' &&
+    !candidates.some((c) => c.band === 'GREEN') &&
+    spoken.length > 0
+  ) {
+    const baseTokens = tokenize(activeBrand);
+    const formMatches = candidates.filter((c) => {
+      const candTokens = tokenize(c.drug.brand);
+      const last = candTokens[candTokens.length - 1] ?? '';
+      return (
+        candTokens.length === baseTokens.length + 1 &&
+        SPOKEN_FORMS.has(last) &&
+        baseTokens.every((t, i) => candTokens[i] === t) &&
+        hasContiguousTokens(spoken, candTokens)
+      );
+    });
+    const uniqueForms = [...new Set(formMatches.map((c) => c.drug.brand))];
+    if (uniqueForms.length === 1 && uniqueForms[0]) {
+      support.med.brand = uniqueForms[0];
+      activeBrand = uniqueForms[0];
+      candidates = await matcher.match(uniqueForms[0], MATCH_LIMIT);
+    }
+  }
+  const exactBaseInMaster =
+    activeBrand !== '' && candidates.some((c) => baseKey(c.drug.brand) === baseKey(activeBrand));
+  if (grounding.grounded && !exactBaseInMaster && activeBrand !== '') {
+    const corrected = correctBrandSpelling(activeBrand, {
+      ...(formulary ? { formulary } : {}),
+      spellings: COMMON_BRANDS,
+    });
+    if (corrected !== null && baseKey(corrected) !== baseKey(activeBrand)) {
+      support.med.brand = corrected;
+      activeBrand = corrected;
+      candidates = await matcher.match(corrected, MATCH_LIMIT);
+    }
+  }
   const best = candidates[0];
   let match = grounding.grounded && best?.band === 'GREEN' ? best : null;
   if (match !== null) {
-    const spoken = grounding.line === null ? [] : (lines[grounding.line]?.tokens ?? []);
     const name = await heardName(match.drug.brand, spoken, matcher);
     if (name.verdict !== 'heard') {
       // The doctor picks. A product that was not named is not even shown as the medicine.
       match = null;
       if (name.verdict === 'not_said' && name.words !== null) {
-        support.med.brand = name.words;
-        candidates = await matcher.match(name.words, MATCH_LIMIT);
+        const correctedWords =
+          formulary && formulary.length > 0
+            ? correctBrandSpelling(name.words, {
+                formulary,
+                spellings: COMMON_BRANDS,
+              })
+            : null;
+        const nextBrand = correctedWords ?? name.words;
+        support.med.brand = nextBrand;
+        candidates = await matcher.match(nextBrand, MATCH_LIMIT);
       }
       candidates = candidates.map((c) => (c.band === 'GREEN' ? { ...c, band: 'AMBER' } : c));
+    } else {
+      support.med.brand = match.drug.brand;
+    }
+  } else if (grounding.grounded && activeBrand !== '' && spoken.length > 0) {
+    // Also reject unspoken brands that weren't a GREEN match (e.g. Electral when doctor said ORS).
+    const name = await heardName(activeBrand, spoken, matcher);
+    if (name.verdict === 'not_said') {
+      let replacement = name.words;
+      if (replacement === null && formulary && formulary.length > 0) {
+        const spokenKeys = [
+          ...new Set(
+            formulary
+              .filter((f) => {
+                const ft = tokenize(f);
+                return ft.length > 0 && hasContiguousTokens(spoken, ft);
+              })
+              .map((f) => f.trim()),
+          ),
+        ];
+        const uniqueBases = new Set(spokenKeys.map(baseKey));
+        if (uniqueBases.size === 1 && spokenKeys[0]) replacement = spokenKeys[0];
+      }
+      if (replacement !== null) {
+        const correctedWords =
+          formulary && formulary.length > 0
+            ? correctBrandSpelling(replacement, {
+                formulary,
+                spellings: COMMON_BRANDS,
+              })
+            : null;
+        const nextBrand = correctedWords ?? replacement;
+        support.med.brand = nextBrand;
+        candidates = (await matcher.match(nextBrand, MATCH_LIMIT)).map((c) =>
+          c.band === 'GREEN' ? { ...c, band: 'AMBER' } : c,
+        );
+      }
     }
   }
   return {
@@ -268,7 +392,7 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     const out =
       lines === null && isPatientsOwn(raw, input.draft.prior_meds_mentioned_not_prescribed)
         ? { prior: { name: raw.brand ?? raw.generic_salt ?? '', source_quote: raw.source_quote } }
-        : await processRow(raw, lines, input.matcher);
+        : await processRow(raw, lines, input.matcher, input.formulary);
     if ('prior' in out) {
       moved += 1;
       const key = baseKey(out.prior.name);
@@ -302,17 +426,27 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     rules,
   }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
 
-  const chiefComplaints = input.draft.chief_complaints.filter(
-    (c) => speakerOf(c.source_quote) !== null,
+  // Notes the doctor did not say are left out, never reworded (T-125).
+  const chiefComplaints = input.draft.chief_complaints
+    .filter((c) => speakerOf(c.source_quote) !== null)
+    .map((c) => ({ ...c, text: readable(c.text, c.source_quote) }));
+  const diagnosis = input.draft.diagnosis.filter(
+    (d) =>
+      speakerOf(d.source_quote) === 'doctor' && diagnosisWasNamed(d.text, d.source_quote ?? ''),
   );
-  const diagnosis = input.draft.diagnosis.filter((d) => speakerOf(d.source_quote) === 'doctor');
-  const advice = input.draft.advice.filter((a) => speakerOf(a.source_quote) === 'doctor');
+  const advice = input.draft.advice
+    .filter(
+      (a) => speakerOf(a.source_quote) === 'doctor' && adviceWasGiven(a.text, a.source_quote ?? ''),
+    )
+    .map((a) => ({ ...a, text: readable(a.text, a.source_quote) }));
+  const investigations = input.draft.investigations.filter((i) => !isErrand(i.source_quote ?? ''));
 
   const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts, lines === null));
   const rx: RxDraft = {
     ...input.draft,
     chief_complaints: chiefComplaints,
     diagnosis,
+    investigations,
     advice,
     prior_meds_mentioned_not_prescribed: prior,
     medications: rows.map((r) => r.med),

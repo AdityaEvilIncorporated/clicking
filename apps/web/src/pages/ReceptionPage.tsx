@@ -96,7 +96,9 @@ export function ReceptionPage({
           </div>
           <WordAction
             onClick={() => {
-              void signOut().finally(() => navigate('/login'));
+              void signOut()
+                .catch(() => undefined)
+                .finally(() => navigate('/login'));
             }}
           >
             Sign out

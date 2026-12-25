@@ -43,9 +43,43 @@ describe('parseDraftText', () => {
     expect(draft.medications[0]).toMatchObject({ dose: null, frequency: null, duration: null });
   });
 
+  it('turns unparseable medication frequency/route/duration strings into null instead of dropping the draft', () => {
+    const d = structuredClone(MOCK_DRAFT);
+    const bad = {
+      ...d,
+      medications: d.medications.map((m) => ({
+        ...m,
+        frequency: '2-3 times a day' as never,
+        route: 'by mouth' as never,
+        duration: 'few days' as never,
+      })),
+    };
+    const draft = parseDraftText(JSON.stringify(bad), 'test');
+    expect(draft.medications[0]).toMatchObject({ frequency: null, route: null, duration: null });
+  });
+
   it('rejects extra keys and names only the path', () => {
     const bad = { ...MOCK_DRAFT, suggested_dose: 'x' };
     expect(() => parseDraftText(JSON.stringify(bad), 'test')).toThrow(/RxDraft validation/);
+  });
+
+  it('coerces malformed frequency, route, and duration to null instead of dropping the draft', () => {
+    const d = structuredClone(MOCK_DRAFT);
+    const bad = {
+      ...d,
+      medications: d.medications.map((m) => ({
+        ...m,
+        frequency: '2-3 times a day',
+        route: 'mouth',
+        duration: 'three days',
+      })),
+    };
+    const draft = parseDraftText(JSON.stringify(bad), 'test');
+    expect(draft.medications[0]).toMatchObject({
+      frequency: null,
+      route: null,
+      duration: null,
+    });
   });
 });
 
@@ -56,9 +90,10 @@ describe('VertexProvider', () => {
     expect(t.text).toBe('DOCTOR: synthetic');
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       contents: { parts: { inlineData?: { data: string } }[] }[];
-      generationConfig: { responseMimeType: string };
+      generationConfig: { responseMimeType: string; thinkingConfig?: { thinkingLevel: string } };
     };
     expect(body.generationConfig.responseMimeType).toBe('text/plain');
+    expect(body.generationConfig.thinkingConfig).toBeUndefined();
     expect(body.contents[0]?.parts[0]?.inlineData?.data).toBe(
       btoa(String.fromCharCode(...SYNTH_AUDIO)),
     );
@@ -73,14 +108,97 @@ describe('VertexProvider', () => {
     expect(draft).toEqual(MOCK_DRAFT);
     const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
       systemInstruction: unknown;
-      generationConfig: { responseJsonSchema: unknown; temperature?: number };
+      generationConfig: {
+        responseJsonSchema: unknown;
+        temperature?: number;
+        thinkingConfig?: { thinkingLevel: string };
+      };
       contents: { parts: { text: string }[] }[];
     };
     expect(body.systemInstruction).toBeDefined();
     expect(body.generationConfig.responseJsonSchema).toBeDefined();
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
     // Gemini 3.x ignores sampling settings and later models refuse them (T-067).
     expect(body.generationConfig.temperature).toBeUndefined();
     expect(body.contents[0]?.parts[0]?.text).toContain("Doctor's formulary: Dolo 650");
+  });
+
+  it('extractFromAudio asks for conversation first and strips it before returning RxDraft', async () => {
+    const f = fakeFetch(() =>
+      geminiText(JSON.stringify({ conversation: 'D: Dolo 650', ...MOCK_DRAFT })),
+    );
+    const draft = await vertex(f.fetch).extractFromAudio(SYNTH_AUDIO, 'audio/webm', {
+      formulary: ['Dolo 650'],
+    });
+    expect('conversation' in draft).toBe(false);
+    expect(draft).toEqual(MOCK_DRAFT);
+    const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
+      generationConfig: {
+        thinkingConfig?: { thinkingLevel: string };
+        responseJsonSchema: {
+          properties: Record<string, { items?: { properties: Record<string, unknown> } }>;
+          required: string[];
+        };
+      };
+    };
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
+    const schema = body.generationConfig.responseJsonSchema;
+    expect(Object.keys(schema.properties)[0]).toBe('conversation');
+    expect(schema.required[0]).toBe('conversation');
+    expect(Object.keys(schema.properties.medications?.items?.properties ?? {})[0]).toBe(
+      'source_quote',
+    );
+  });
+
+  it('retries once with SCRIBE_SYSTEM_PROMPT in the user part when promptFeedback blocks', async () => {
+    const seen: ModelUsage[] = [];
+    let call = 0;
+    const f = fakeFetch(() => {
+      call += 1;
+      if (call === 1) {
+        return json({
+          promptFeedback: { blockReason: 'PROHIBITED_CONTENT' },
+          usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 0 },
+        });
+      }
+      return geminiText(JSON.stringify({ conversation: 'D: Dolo 650', ...MOCK_DRAFT }));
+    });
+    const draft = await vertex(f.fetch, (u) => seen.push(u)).extractFromAudio(
+      SYNTH_AUDIO,
+      'audio/webm',
+      { formulary: ['Dolo 650'] },
+    );
+    expect(draft).toEqual(MOCK_DRAFT);
+    expect(f.calls).toHaveLength(2);
+    const first = JSON.parse(String(f.calls[0]?.init?.body)) as { systemInstruction?: unknown };
+    const second = JSON.parse(String(f.calls[1]?.init?.body)) as {
+      systemInstruction?: unknown;
+      generationConfig: { thinkingConfig?: { thinkingLevel: string } };
+      contents: { parts: ({ text?: string } | { inlineData?: unknown })[] }[];
+    };
+    expect(first.systemInstruction).toBeDefined();
+    expect(second.systemInstruction).toBeUndefined();
+    expect(second.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
+    expect(second.contents[0]?.parts[0]).toHaveProperty('inlineData');
+    expect(second.contents[0]?.parts[1]).toHaveProperty('text');
+    expect((second.contents[0]?.parts[1] as { text: string }).text).toContain(
+      'clinical transcription extractor',
+    );
+    expect(seen[0]).toEqual({ inputTokens: 100, outputTokens: 0 });
+  });
+
+  it('throws unexpected response shape if promptFeedback retry is also blocked', async () => {
+    const f = fakeFetch(() => json({ promptFeedback: { blockReason: 'PROHIBITED_CONTENT' } }));
+    await expect(vertex(f.fetch).extractFromAudio(SYNTH_AUDIO, 'audio/webm')).rejects.toThrow(
+      /unexpected response shape/,
+    );
+    expect(f.calls).toHaveLength(2);
+  });
+
+  it('extract(transcript) still rejects an unexpected conversation key', () => {
+    expect(() =>
+      parseDraftText(JSON.stringify({ conversation: 'D: Dolo 650', ...MOCK_DRAFT }), 'test'),
+    ).toThrow(/RxDraft validation/);
   });
 
   it('reports billed tokens, thinking included, even when the answer is unusable', async () => {

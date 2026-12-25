@@ -86,8 +86,9 @@ function timesADay(text: string): number | null {
   return said.size === 1 ? ([...said][0] ?? null) : null;
 }
 
-/** "zyada se zyada 3 baar", "2 se zyada mat": the most that is allowed, not how often to take it. */
-const AT_MOST = /\b(zyada se zyada|zyaada se zyaada|jyada se jyada|maximum|max|at most)\b/;
+/** "zyada se zyada 3 baar", "do ya teen baar tak", "2 se zyada mat": the most that is allowed, not how often to take it. */
+const AT_MOST =
+  /\b(zyada se zyada|zyaada se zyaada|jyada se jyada|maximum|max|at most|(\d+ (ya|or|to|se) )?\d+ (baar|bar|times?) tak|up to \d+ (baar|bar|times?))\b/;
 /** "hafte mein ek baar" is not once a day, and "sirf ek baar" alone is one dose, not a daily one. */
 const OTHER_PERIOD =
   /\b(hafte|hafta|week|mahine|mahina|month) (mein |me |main )?(sirf |bas )?1 (baar|bar|time)\b/;

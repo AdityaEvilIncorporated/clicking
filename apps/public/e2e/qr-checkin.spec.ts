@@ -115,7 +115,7 @@ test('C4 keeps the number on the phone for the day, and the form does not come b
   page,
 }) => {
   let given = 6;
-  await page.route('**/api/public/checkin/test-clinic/**', (route) => {
+  await page.route('**/api/public/checkin/*/**', (route) => {
     if (route.request().url().endsWith('/info')) {
       return route.fulfill({ json: { ok: true, clinic: { name: 'Test Clinic' } } });
     }

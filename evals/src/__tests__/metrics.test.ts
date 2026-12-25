@@ -76,12 +76,34 @@ describe('normalisers', () => {
     expect(doseMatches('10 ml (2 spoons)', '10 ml')).toBe(true);
     expect(doseMatches('60,000 IU (1 capsule)', '60000 IU')).toBe(true);
     expect(doseMatches('2 drops in each nostril', '2 drops')).toBe(true);
+    expect(doseMatches('2 teaspoons (do chammach)', '2 spoons in 1 glass of water')).toBe(true);
+    expect(doseMatches('1 effervescent tablet', '1 tablet')).toBe(true);
+    expect(doseMatches('1 full tablet', '1 tablet')).toBe(true);
+    expect(doseMatches('1 lozenge', '1 tablet')).toBe(true);
+    expect(doseMatches('1 teaspoon / 5 ml (ek chammach yaani paanch ml)', '5 ml')).toBe(true);
+    expect(
+      doseMatches(
+        'half cup after each loose motion (prepared as 1 full sachet in 1 liter boiled cooled water)',
+        '0.5 cup',
+      ),
+    ).toBe(true);
 
     expect(doseMatches('650 mg (1 tablet)', '500 mg')).toBe(false);
     expect(doseMatches('650 mg (1 tablet)', '2 tablets')).toBe(false);
     expect(doseMatches('650 mg (1 tablet)', '500 mg (1 tablet)')).toBe(false);
     expect(doseMatches('650 mg (1 tablet)', '650 mg (2 tablets)')).toBe(false);
     expect(doseMatches('2 drops in each nostril', '1 drop')).toBe(false);
+    expect(doseMatches('2 teaspoons (do chammach)', '1 spoon in 1 glass of water')).toBe(false);
+    expect(doseMatches('1 effervescent tablet', '2 tablets')).toBe(false);
+    expect(doseMatches('1 full tablet', '2 tablets')).toBe(false);
+    expect(doseMatches('1 lozenge', '2 tablets')).toBe(false);
+    expect(doseMatches('1 teaspoon / 5 ml (ek chammach yaani paanch ml)', '10 ml')).toBe(false);
+    expect(
+      doseMatches(
+        'half cup after each loose motion (prepared as 1 full sachet in 1 liter boiled cooled water)',
+        '1 cup',
+      ),
+    ).toBe(false);
   });
 
   it('T-032: normalises owner-set frequency, duration, and follow-up strings', () => {

@@ -125,7 +125,7 @@ Screen delay, 95% of the time, without the distance to Mumbai:
 
 ## Without the $5 plan: the API on the same server (T-118, 2026-12-24)
 
-**Status: in use, and what production runs on.** Measured on a local copy; the 30-minute test on the real server is still to do (`.collab/reports/T-121.md`).
+**Status: in use, and what production runs on.** Measured on a local copy. On the real `e2-micro`, twice the average for 30 minutes was too slow (25 December: 95% of the screens within 4.8 s and 8.5 s, limit 1 s; `.collab/STATUS.md`).
 
 ```mermaid
 flowchart LR

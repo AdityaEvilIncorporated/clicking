@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createListMatcher } from '@clinic-os/scribe';
+import { normalizeDurationString } from '../../src/normalize';
 import { encodeWav } from '../../synthetic-audio/noise';
 import { MockBakeoffAdapter } from '../adapters/mock';
 import { loadLocalClipItems } from '../cli';
-import { importOwnerSyntheticSet } from '../import-owner-set';
+import { importOwnerSyntheticSet, normalizeRouteString } from '../import-owner-set';
 import { formatBenchmarkMarkdown, runBakeoffCandidate } from '../metrics';
 import { buildMasterDrugs, OWNER_SET_SAFETY_RULES } from '../safety-rules';
 
@@ -231,5 +232,17 @@ describe('T-032 import-owner-set and flag-aware bake-off scoring', () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it('normalizes drop/inhaler route labels to canonical RouteSchema values', () => {
+    expect(normalizeRouteString('ear drops')).toBe('otic');
+    expect(normalizeRouteString('Eye Drops')).toBe('ophthalmic');
+    expect(normalizeRouteString('nasal spray')).toBe('nasal');
+    expect(normalizeRouteString('inhaler')).toBe('inhalation');
+    expect(normalizeRouteString('oral')).toBe('oral');
+    expect(normalizeDurationString('first 3 days of period (period ke pehle teen din)')).toEqual({
+      value: 3,
+      unit: 'days',
+    });
   });
 });

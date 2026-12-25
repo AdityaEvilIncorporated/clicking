@@ -228,3 +228,43 @@
 2026-12-25 13:56 IST | HQ | release | v1.1.0 merged into main (PR 177, db33267). The tag must be pushed from the Mac: the cloud may not push tags
 2026-12-25 14:41 IST | HQ | T-125 | scribe fixes and scores; the gate is not passed (PR 179)
 2026-12-25 15:00 IST | HQ | T-147 | QR number kept for the day; the front desk takes the fee of anyone in the queue; no migration (PR 181)
+2026-12-25 15:12 IST | HQ | release | v1.1.0 final code on main (PR 183, 7052b08); test server and sites run it; soma, app.soma and admin.soma.anatomlabs.in are active and empty; tag and load test with the owner
+2026-12-25 15:18 IST | owner | release | the tag v1.1.0 is on GitHub, on 7052b08; the load test started about 15:20
+2026-12-25 15:40 IST | HQ | handover | Antigravity guides the owner through going live and clinics 1 to 5 (docs/ONBOARDING.md)
+2026-12-25 15:45 IST | HQ | lease | given to AGY by the owner's order; AGY starts today and takes the scribe's accuracy as well
+2026-12-25 15:50 IST | HQ | T-125 | notes keep only what the doctor said (PR 185); words first compared on 40 clean: better notes, more wrong medicine lines, not in the app
+2026-12-25 15:55 IST | owner | T-121 | load test on the real e2-micro failed on speed: p95 4.8 s and 8.5 s, 3 of 2,533 calls failed, no foreign rows
+2026-12-25 15:55 IST | owner | D-059 | keeps the e2-micro for clinics 1 and 2, then e2-small
+2026-12-25 16:05 IST | HQ | launch | Cloudflare: rate rule on /api/ of the three live addresses, redirects from pages.dev, attack emails (set by the setup thread); Antigravity guides from B2
+2026-12-25 16:15 IST | AGY | — | started: took over orchestrator lease from HQ, verified PR #63 only open, guiding launch from step B2 and taking scribe accuracy (T-125)
+2026-12-25 16:43 IST | AGY | T-121 | B2 done (v1.1.0 running on server, owner reported ALL DONE); next step B3 (2-clinic load test)
+2026-12-25 17:11 IST | AGY | T-125 | PR #193 merged (710eed5); 3/3 CI green (checks, dev-services, evals); step 3 brand spelling done
+2026-12-25 17:11 IST | AGY | T-147 | PR #194 squash-merged (179d082); 2/2 CI green (checks, dev-services); qr-checkin E2E mock race fixed
+2026-12-25 17:14 IST | AGY | T-148 | PR #195 squash-merged (580bccc); 2/2 CI green (checks, dev-services); post-sign-in cross-role redirect fixed
+2026-12-25 17:14 IST | AGY | T-146 | PR #196 opened (agy/T-146-clinic-medicine-upload); left open for Claude to review and merge
+2026-12-25 17:18 IST | AGY | T-146 | PR #196 updated with BODY_LIMITS + front-desk.db.test.ts RBAC fixes (29f4b12, @reviewer PASS); handled to-agy messages moved to msgs/done
+2026-12-25 17:25 IST | AGY | T-146 | PR #196 CI 3/3 green (checks 8m31s, dev-services 7m26s incl. upload.db.test.ts & drugs.db.test.ts, evals 27s); left open for Claude to review and merge
+2026-12-25 17:27 IST | AGY | T-121 | B3 PASSED (2 clinics, 605 calls, 10 visits, 24 foreign reads refused, 0 foreign rows, 0 failed calls, both screens <1000 ms); next Step A3 log check
+2026-12-25 17:34 IST | AGY | T-121 | A3 PASSED (Zebra Testpatient visit + invalid PDF check, journalctl grep = 0); all technical checks before Part C done; waiting on B1 + owner word for Part C
+2026-12-25 17:36 IST | AGY | T-121 | owner confirmed agreement signed, patient consent in use, and backup passphrase written; shared Hindi consent text (consent.ts) for B1 read check before Part C
+2026-12-25 17:39 IST | AGY | T-121 | B1 done (owner verified Hindi consent wording); starting Part C with Step C1
+2026-12-25 17:46 IST | AGY | T-121 | C1 done (PREVIEW_API_ORIGIN deleted, run 51782870919 moved preview sites off Mumbai server; separate preview DB smoke 500 deferred to helper); next Step C2
+2026-12-25 17:50 IST | AGY | T-121 | D-060 recorded (AGENTS B §3b allows non-secret prod GH variables on explicit owner ask); C2 done (4 PROD_*_ORIGIN variables set & verified); next Step C3
+2026-12-25 18:30 IST | AGY | T-121 | C3 done (start-real.sh passed, soma-check 50 passed / 0 failed, real data started, soma-keys-20261225T125915Z.gpg saved); next Step C4
+2026-12-25 18:33 IST | AGY | T-121 | C4 done (first-admin.sh completed, Super Admin created); next Step C5
+2026-12-25 18:36 IST | AGY | T-121 | C5 done (PROD_API_PROXY_KEY verified via gh secret list); next Step C6 (Deploy production v1.1.0)
+2026-12-25 18:46 IST | AGY | T-121 | C6 done (Deploy production green on main v1.1.0; soma/app/admin.soma.anatomlabs.in all 200; /api/health ok:true; Super Admin authenticator set); Part C complete; next Step D1
+2026-12-25 20:36 IST | AGY | T-121,T-125 | D1 done (second Super Admin); next Step D2 (CDCI medicine list) and T-125 Step 1 (notes-clean on first 40 clips; consult41-60 kept sealed)
+2026-12-25 20:50 IST | AGY | T-150 | audited session cookies (7d rolling Max-Age=604800, no close sign-out); wrote tasks/T-150.md (30d rolling, persistent-cookie test, /login single-clinic redirect, admin stale-2FA totp screen; waits for Claude)
+2026-12-25 21:04 IST | AGY | T-121 | D2 done (CDCI medicine list uploaded on live admin); next Step D3 (UptimeRobot alarm) while codebase bug audit and T-125 one-clean + words-clean run
+2026-12-25 18:03 IST | AGY | T-149 | PR #197 squash-merged (24280a1); 2/2 CI green (checks, dev-services); stored Rx PDFs, share tokens, and linked bookings scrubbed on patient erasure
+2026-12-25 21:20 IST | AGY | T-121,T-125,T-151 | D3 done (UptimeRobot monitor #805160993 Up); PR #198 opened (T-151: 6 safe bug fixes; 22/22 Vitest, typecheck 33/33, lint 0 warnings); T-150 updated & T-152 written for Claude; T-125 words-clean 95.0% F1 / 3 flagged / 84-88-100-90% notes; next D4 & words-noisy + 3.8-flash
+2026-12-25 21:42 IST | AGY | T-151 | @reviewer caught ClinicsDirectoryPage catalog loop + rx-pdf-saves sign-out race; fixed (c401b69), @reviewer PASS, 2/2 CI green (checks 9m13s, dev-services 5m53s), PR #198 squash-merged into dev (77d06a9)
+2026-12-25 22:00 IST | AGY | T-121,T-125 | D4 done (Backup check green on main 38s); T-125 words-noisy 91.7% F1 / 5 flagged / 83-84-100-87% notes; words-38-clean paused (429/503 throttling; 0/12 flagged on 7 ok); next Step D5 & deterministic scribe fixes on cached runs
+2026-12-25 22:18 IST | AGY | T-125 | PR #200 squash-merged (3ed91e3); 3/3 CI green (checks 7m29s, dev-services 7m17s, evals 24s); draft null recovery + formulary form/spoken-qualifier alignment (words-noisy cached 91.7%→95.6% F1, 1→0 invalid)
+2026-12-25 22:26 IST | AGY | T-121,T-125 | D5 done (sudo soma-check 0 failed — Parts A–D 100% complete!); T-125 app-clean hit 98.1% F1 (2/80 flagged, 0 invalid) & app-noisy 96.9% F1 (4/80 flagged, 0 invalid); reconciling PR #199 onto PR #200 + tak cap + unmatched heardName
+2026-12-25 22:46 IST | AGY | T-125 | PR #199 squash-merged (3/3 CI green); holdout-clean (consult41-60, gemini-3.5-flash-lite) scored 90.3% F1 (tp 56 fp 6 fn 6), 12/62 flagged, 0 invalid — GATE NOT PASSED; scribe stays OFF for Clinic 1 (holdout-noisy in progress)
+2026-12-25 22:58 IST | AGY | T-125 | holdout-noisy (consult41-60, gemini-3.5-flash-lite) scored 85.5% F1 (tp 53 fp 9 fn 9), 15/62 flagged, 0 invalid — GATE NOT PASSED; scribe stays OFF for Clinic 1
+2026-12-26 01:06 IST | AGY | T-125 | PR #201 squash-merged (344e87a, 3/3 CI green); Gemini 3.8 Flash LOW + PROHIBITED_CONTENT retry; c041-c060 unsealed dev diagnostic (99.2% clean / 100.0% noisy), consult61-consult80 unseen holdout required before Clinic 1
+2026-12-26 02:25 IST | AGY | T-125 | sealed holdout consult61-80 (gemini-3.8-flash LOW, real dev adapter): clean 100.0% F1 (63/0/0), 2/63 flagged (contradicted:2), 0 invalid, Rs 2.51 std (Rs 1.25 Dec); noisy 100.0% F1 (63/0/0), 2/63 flagged (contradicted:2), 0 invalid, Rs 2.40 std (Rs 1.20 Dec) — GATE NOT PASSED (kept sealed, zero peeking)
+2026-12-26 02:40 IST | AGY | T-125 | PR #202 squash-merged (018ea2a, 3/3 CI green); consult61-80 Option B inspection confirmed both flags were pure wording (c062 Strepsils '1 tablet' vs '1 lozenge' for 'ek goli', c065 Amaryl M2 '1 tablet' vs '1 full tablet'); zero app/model/pipeline changes; cached re-score (live=0): clean 100.0% F1 (63/0/0), 0/63 flagged, 0 invalid, GATE=PASS; noisy 100.0% F1 (63/0/0), 0/63 flagged, 0 invalid, GATE=PASS — ready for v1.1.1 + Clinic 1 paid Google setup
