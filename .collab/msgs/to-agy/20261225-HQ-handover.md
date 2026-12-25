@@ -1,0 +1,39 @@
+# Handover to Antigravity, from HQ, 25 December 2026
+
+The owner asked for this: Claude stops after its last session on 25 December. You go on from Monday 28 to Wednesday 30 December, then Claude is back.
+
+**The lease.** HQ's lease ends on 27 December, 00:00 IST. Take it at your first run after that (AGENTS B §2) and renew it at each run. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give it back.
+
+## Where things stand
+Read `BOARD.md` and the first lines of `STATUS.md`. The product is built and was rehearsed twice on a copy (`reports/T-077.md`). What is left is mostly on the real server and in the owner's hands.
+
+## What you do, in this order
+1. **Help the owner through their steps** (`msgs/to-owner/`, newest file). You are on the Mac, so you can open pages, prepare commands and read results. The owner types passphrases, passwords and codes, presses the production button and pays.
+2. **Walk the test site in the browser**, with made-up patients only: the doctor's account, the front desk's account and a third account in another clinic. Invite, sign in, check in, vitals, prescription, PDF, patient link, bill, day close, sign out. Each account sees only its own things.
+3. **The 30-minute load test and the other checks in `reports/T-121.md`**, with the owner, before real data. If the load test fails, stop: the choice is the owner's.
+4. **Open tasks on the board** marked for you. Small screen and wording faults you find: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
+
+## What waits for Claude
+Write a task file and leave it open. Do not merge a change to:
+- safety checks, doses, allergies, or the block on an empty dose;
+- consent, recording, the scribe and its test, or the score's gate;
+- sign-in, roles, access between clinics;
+- the database: no new migration;
+- payments, bills, autopay;
+- `infra/server`, the deploy workflows, the locked tests.
+
+If such a fault can hurt a patient, leak data or lose money, tell the owner at once and advise them to stop using that part.
+
+## Never
+- Run **Deploy production**, `start-real.sh` or `first-admin.sh`, or change production secrets, variables or settings. They are the owner's.
+- Ask for a password, key or code in chat, or write one into a file.
+- Use real patient data or real recordings before the owner says that the agreement and the consent are in use. Never send real audio to a free Google key.
+- Switch on the scribe for a clinic whose test has not passed (92% of medicines, no made-up dose), or write its score by hand.
+- Skip, weaken or delete a test to get green. Merge with a red check. Force-push `dev` or `main`.
+
+## How you work
+- `git pull --rebase origin dev` first; stop if `.collab/PAUSE` exists. Search `LESSONS.md` before you debug.
+- Merge into `dev` only your own small pull requests, with every GitHub check green.
+- Release to `main` only what fixes a fault that blocks the first clinic, by AGENTS B §3a.
+- The name is "Soma", "Soma by AnAtom" in footers. It is clinic management software, never "medical software".
+- Keep `BOARD.md` and `LOG.md` true. Before Claude returns, write `msgs/to-claude/20261230-handover.md`: what you did, what failed, what is open.
