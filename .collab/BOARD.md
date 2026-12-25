@@ -6,13 +6,13 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 
 ## In progress
 - T-143: The rehearsal's small faults (Sonnet)
-- T-144: A copied dose stays marked until the doctor confirms it (the T-142 thread)
 - The next update of the test server: the owner, with one block of commands from the setup thread
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The release to `main` and its tag (HQ), after T-143, T-144 and the repeated parts of the rehearsal. Only the owner deploys production
+- The release to `main` and its tag (HQ), after T-143 and T-058. Only the owner deploys production
 - T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
-- T-058: small clean-up, alone, last
+- T-058: Soma's name and logo everywhere, alone, after T-143
+- From 28 December Antigravity goes on: `msgs/to-agy/20261225-HQ-handover.md`
 
 ## Review
 - (none)
@@ -25,6 +25,8 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-144: A copied dose stays marked until the doctor confirms it, on the server too (PR 166)
+- T-077, second round: ready, as far as a copy can show (PR 167)
 - T-142: Unpaid visits are due bills, prescriptions save themselves, any patient can be billed (PR 164)
 - T-141: Real data stays real, own signatures, doses, the score's way in, cut-off recordings (PR 163)
 - T-077: Launch rehearsal: 23 faults, the verdict was not ready (PR 162). The parts that failed are repeated on a fresh copy
