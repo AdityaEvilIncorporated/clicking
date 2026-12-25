@@ -1,3 +1,4 @@
+import { brand } from '@clinic-os/schemas';
 // Autopay (T-113): the payment company's messages, and the clinic owner's own side.
 //
 // A message is only a hint to look: a proven one makes us ask the company itself, so repeats, old
@@ -207,7 +208,7 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
               ref: found.ref,
               maxPaise: found.a.max_paise,
               endsOn: found.a.ends_on,
-              title: `Soma by AnAtom, ${PERIOD_WORDS[found.a.billing_period]}`,
+              title: `${brand.productLine}, ${PERIOD_WORDS[found.a.billing_period]}`,
               payer: { name: found.clinicName, email, phone: input.phone },
               returnUrl: `${webOrigin(c)}/api/public/autopay/return`,
             });

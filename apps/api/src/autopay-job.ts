@@ -1,3 +1,4 @@
+import { brand } from '@clinic-os/schemas';
 import { createDb, type Db } from '@clinic-os/db/client';
 import { istToday, type ClinicDeal } from '@clinic-os/db/deals';
 import type { clinicAutopayCharges, clinicAutopays } from '@clinic-os/db/schema';
@@ -128,7 +129,7 @@ export async function loadItem(db: Db, ref: string): Promise<AutopayItem | null>
 export const isWith = (provider: AutopayProvider, a: Pick<Autopay, 'provider' | 'live'>) =>
   a.provider === provider.id && a.live === provider.live;
 
-const reasonFor = (from: string) => `Soma by AnAtom, period from ${from}`;
+const reasonFor = (from: string) => `${brand.productLine}, period from ${from}`;
 
 /** Hands a booked charge to the company. An unclear answer leaves it for the next run. */
 async function raise(db: Db, provider: AutopayProvider, ref: string, c: Charge): Promise<void> {
