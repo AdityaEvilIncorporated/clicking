@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DockProvider, DockRoute, findDockRoute } from '@clinic-os/dock-sdk/react';
 import { RoleSchema, type Role } from '@clinic-os/schemas';
 import {
@@ -125,6 +125,9 @@ const pathOf = (address: string) => address.split(/[?#]/)[0] ?? address;
 /** Signing in and choosing a clinic happen here, so no clinic's features are known yet. */
 const BEFORE_CLINIC = ['/', '/login', '/onboarding'];
 
+/** A session can run out while Soma is open: how old an answer may be when another page opens. */
+const ASK_AGAIN_MS = 5 * 60_000;
+
 function Pages({
   initialPath,
   enabledDocks,
@@ -149,6 +152,35 @@ function Pages({
   }, [initialPath]);
 
   const inClinic = !BEFORE_CLINIC.includes(pathname);
+  const section = pathname.split('/')[1];
+
+  // Replaces the address, so Back does not return to a page that only redirects.
+  const replace = useCallback(
+    (nextPath: string) => {
+      if (typeof window !== 'undefined' && !initialPath) {
+        window.history.replaceState({}, '', nextPath);
+      }
+      setPathname(pathOf(nextPath));
+    },
+    [initialPath],
+  );
+
+  /** The page that was asked for by somebody not signed in. It opens after the sign-in. */
+  const wanted = useRef<string | null>(null);
+  const takeWanted = useCallback((otherwise: string): string => {
+    const path = wanted.current ?? otherwise;
+    wanted.current = null;
+    return path;
+  }, []);
+  /** No page of a clinic can work before the sign-in, or before a clinic is chosen. */
+  const leaveFor = useCallback(
+    (path: '/login' | '/') => {
+      if (initialPath || BEFORE_CLINIC.includes(window.location.pathname)) return;
+      wanted.current = window.location.pathname + window.location.search;
+      replace(path);
+    },
+    [initialPath, replace],
+  );
 
   // Loads again after each sign-in or choice of clinic, which move here without a page reload.
   // Sync enabled docks from GET /api/docks and listen to /api/realtime/stream so Super Admin
@@ -214,23 +246,41 @@ function Pages({
     };
   }, [enabledDocks, inClinic, onRole]);
 
-  // The clinic's and the person's name in the frame. The page works without them.
+  // Who is here: the names in the frame, and the way to the sign-in when nobody is signed in.
+  const askedAt = useRef(0);
+  const sentToChoose = useRef(false);
   useEffect(() => {
-    if (!inClinic || initialPath) return;
+    if (!inClinic || initialPath || Date.now() - askedAt.current < ASK_AGAIN_MS) return;
     let closed = false;
     void fetchMe()
       .then((me) => {
-        const here = me?.memberships.find((m) => m.clinic_id === me.activeClinicId);
-        if (closed || !me || !here) return;
+        if (closed) return;
+        if (!me) return leaveFor('/login');
+        if (!me.activeClinicId) {
+          // Once only, so a clinic that does not stay chosen can't send the person round and round.
+          if (!sentToChoose.current) leaveFor('/');
+          sentToChoose.current = true;
+          return;
+        }
+        sentToChoose.current = false;
+        askedAt.current = Date.now();
+        const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
+        if (!here) return;
         const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
         setNames({ clinicName: here.clinic_name, who });
       })
       .catch(() => undefined);
     return () => {
       closed = true;
+    };
+  }, [inClinic, initialPath, leaveFor, section]);
+  useEffect(() => {
+    if (!inClinic) return;
+    return () => {
+      askedAt.current = 0;
       setNames({});
     };
-  }, [inClinic, initialPath]);
+  }, [inClinic]);
 
   // Only a doctor's menu depends on this choice of the clinic's owner.
   useEffect(() => {
@@ -248,7 +298,6 @@ function Pages({
   }, [clinicRole, initialPath]);
 
   // Another page starts at its top. Within one page, such as patient to patient, nothing moves.
-  const section = pathname.split('/')[1];
   useEffect(() => {
     if (!initialPath) window.scrollTo(0, 0);
   }, [section, initialPath]);
@@ -257,15 +306,11 @@ function Pages({
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
     setPathname(pathOf(nextPath));
   };
-  // Replaces the address, so Back does not return to a page that only redirects.
-  const replace = useCallback(
-    (nextPath: string) => {
-      if (typeof window !== 'undefined' && !initialPath) {
-        window.history.replaceState({}, '', nextPath);
-      }
-      setPathname(pathOf(nextPath));
-    },
-    [initialPath],
+  // From the sign-in or the choice of a clinic to the page that was asked for, if there was one.
+  const enter = (path: string) => navigate(takeWanted(path));
+  const enterFromHome = useCallback(
+    (path: string) => replace(BEFORE_CLINIC.includes(path) ? path : takeWanted(path)),
+    [replace, takeWanted],
   );
   const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
 
@@ -274,8 +319,8 @@ function Pages({
     return <DevRecorderPage onNavigate={navigate} />;
   }
   // a1 (T-009, AGY's screens): sign-in, 3-minute setup, then the reception home.
-  if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={navigate} />;
-  if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={navigate} />;
+  if (is('/login')) return <AuthOnboardingPage initialStep={0} onNavigate={enter} />;
+  if (is('/onboarding')) return <AuthOnboardingPage initialStep={1} onNavigate={enter} />;
   const devDocks = devEnabledDocks();
   const givenDocks = enabledDocks ?? (devDocks.length > 0 ? devDocks : undefined);
   const resolvedDocks = givenDocks ?? liveDocks ?? [];
@@ -351,7 +396,7 @@ function Pages({
   };
 
   const page = clinicPage();
-  if (!page) return <HomeRedirect replace={replace} />;
+  if (!page) return <HomeRedirect replace={enterFromHome} />;
   // One frame for every page of the clinic: it stays in place while the page inside changes.
   return (
     <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
