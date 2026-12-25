@@ -247,3 +247,4 @@
 2026-12-25 17:27 IST | AGY | T-121 | B3 PASSED (2 clinics, 605 calls, 10 visits, 24 foreign reads refused, 0 foreign rows, 0 failed calls, both screens <1000 ms); next Step A3 log check
 2026-12-25 17:34 IST | AGY | T-121 | A3 PASSED (Zebra Testpatient visit + invalid PDF check, journalctl grep = 0); all technical checks before Part C done; waiting on B1 + owner word for Part C
 2026-12-25 17:36 IST | AGY | T-121 | owner confirmed agreement signed, patient consent in use, and backup passphrase written; shared Hindi consent text (consent.ts) for B1 read check before Part C
+2026-12-25 17:39 IST | AGY | T-121 | B1 done (owner verified Hindi consent wording); starting Part C with Step C1
