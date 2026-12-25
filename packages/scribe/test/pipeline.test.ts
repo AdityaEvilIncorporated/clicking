@@ -449,9 +449,10 @@ describe('one-step reading: no transcript, only the words the model says it hear
       }),
       row({ brand: 'Dolo 650', source_quote: 'Dolo 650 jo chal rahi hai wahi lete rehna' }),
       row({ brand: 'Combiflam', dose: '1 tablet', source_quote: 'Combiflam ek goli leti ho' }),
+      row({ brand: 'Glycomet 850', source_quote: 'Glycomet 850 leti hoon, teen baar lena pada' }),
     );
     expect(out.rx.medications.map((m) => m.brand)).toEqual(['Dolo 650', 'Combiflam']);
-    expect(out.moved_to_prior_meds).toBe(1);
+    expect(out.moved_to_prior_meds).toBe(2);
   });
 
   it('the same words filed twice, as an old medicine and as an order, are not an order', async () => {

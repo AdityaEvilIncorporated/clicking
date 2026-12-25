@@ -178,6 +178,8 @@ async function processRow(
 /** "leta hoon", "roz leti ho", "chal rahi hai": what the patient takes already. */
 const ALREADY_TAKEN =
   /\b((leta|leti|lete|khata|khati|khate) (hoon|hu|hun|ho|hain|hai)|(le|kha) (raha|rahi|rahe) (hoon|hu|hun|ho|hain|hai)|(chal|chalu) (hi |to )?(raha|rahi|rahe) (hai|hain|thi|tha))\b/;
+/** "teen baar lena pada": had to take it, in the past. */
+const HAD_TO = /\b(lena|leni|khana|khani) (pada|padi|padta|padti|pad)\b/g;
 /** Any word that could be the doctor's order, "keep taking it" included. */
 const ORDERED =
   /\b(lena|leni|lene|lijiye|lijiyega|lo|dena|deni|dijiye|do|de|karna|karo|rakhna|rakho|rakhiye|rehna|raho|rahiye|continue|chalu|jaari|jari|chalne|likh|likha|likhta|lagana|lagao|khana|khani|piyo|peena|shuru|start|badha|badhao)\b/;
@@ -193,7 +195,7 @@ function isPatientsOwn(raw: RxDraftDrug, prior: RxDraft['prior_meds_mentioned_no
   if (raw.duration !== null && raw.duration !== 'CONTINUE') return false;
   const said = tokenize(raw.source_quote).join(' ');
   return (
-    (ALREADY_TAKEN.test(said) && !ORDERED.test(said)) ||
+    (ALREADY_TAKEN.test(said) && !ORDERED.test(said.replace(HAD_TO, ''))) ||
     prior.some(
       (p) =>
         p.source_quote !== null &&
