@@ -30,7 +30,6 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
   const [city, setCity] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [ownerName, setOwnerName] = useState('');
-  const [dataRegion, setDataRegion] = useState<'ap-mumbai-1' | 'ap-hyderabad-1'>('ap-mumbai-1');
   const [planId, setPlanId] = useState(plans[0]?.id ?? '');
   const [selectedDocks, setSelectedDocks] = useState<Record<string, boolean>>({
     'ambient-scribe': true,
@@ -85,7 +84,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
       const created = await onboardAdminClinic({
         name: name.trim(),
         city: city.trim() || null,
-        data_region: dataRegion,
+        data_region: 'ap-mumbai-1',
         owner_email: ownerEmail.trim().toLowerCase(),
         ...(ownerName.trim() ? { owner_name: ownerName.trim() } : {}),
         ...(planId ? { plan_id: planId } : {}),
@@ -194,14 +193,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
               ))
             )}
           </SelectField>
-          <SelectField
-            label="India region"
-            value={dataRegion}
-            onChange={(e) => setDataRegion(e.target.value as 'ap-mumbai-1' | 'ap-hyderabad-1')}
-          >
-            <option value="ap-mumbai-1">Mumbai</option>
-            <option value="ap-hyderabad-1">Hyderabad</option>
-          </SelectField>
+          <p className="text-soma-sm text-soma-muted">Records are kept in Mumbai.</p>
         </div>
         <fieldset>
           <legend className="text-soma-sm text-soma-muted">Starting features</legend>

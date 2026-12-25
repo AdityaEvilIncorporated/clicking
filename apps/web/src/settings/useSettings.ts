@@ -1,5 +1,5 @@
 import type { Role } from '@clinic-os/schemas';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMe } from '../lib/auth-client';
 import {
   fetchSettings,
@@ -86,6 +86,9 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
+  /** The form is filled once: a later read must not throw away what is typed but not saved. */
+  const filled = useRef(Boolean(initial));
+
   /** Fetches and applies everything. Throws if the settings cannot be read. */
   const reload = useCallback(async (isCancelled: () => boolean = () => false) => {
     const [res, user] = await Promise.all([fetchSettings(), fetchMe().catch(() => null)]);
@@ -94,10 +97,13 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     setHasDetails(Boolean(res.settings?.owner_doctor_profile));
     if (res.clinic) setDataRegion(res.clinic.data_region);
     if (user) setMe({ id: user.user.id, name: user.user.full_name });
-    setForm((prev) => ({
-      ...formFrom(res, prev),
-      ...(user?.user.full_name ? { doctorName: user.user.full_name } : {}),
-    }));
+    if (!filled.current) {
+      filled.current = true;
+      setForm((prev) => ({
+        ...formFrom(res, prev),
+        ...(user?.user.full_name ? { doctorName: user.user.full_name } : {}),
+      }));
+    }
     setMembers(res.members);
     setInvites(res.invites);
     setDoctorsFrontDesk(res.doctors_front_desk === true);

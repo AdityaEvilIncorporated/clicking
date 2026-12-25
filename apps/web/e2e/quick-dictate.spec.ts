@@ -410,7 +410,7 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     expect(stats.contentType).toMatch(/^audio\//);
 
     // Doctor can finish and approve the merged prescription.
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeEnabled();
     await approveBtn.click();
     await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
@@ -444,7 +444,7 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await expect(page.locator('article[data-rx-lang="en"]')).toContainText('Low salt diet');
 
     // Never auto-approves; Approve stays disabled until every copied dose is confirmed
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.getByText('2 repeated doses to confirm')).toBeVisible();
     expect(api.getApprovedCount()).toBe(0);
@@ -483,7 +483,7 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await page.getByRole('tab', { name: /History/ }).click();
     await page.getByRole('button', { name: 'Repeat Rx' }).click();
 
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(page.locator('[data-confirm-repeated-dose="0"]')).toBeVisible();
     await expect(page.locator('[data-confirm-repeated-dose="1"]')).toBeVisible();

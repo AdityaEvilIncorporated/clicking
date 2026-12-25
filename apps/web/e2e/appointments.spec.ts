@@ -48,9 +48,9 @@ test('book, check in, cancel and the week view', async ({ page }) => {
 
   await page.getByRole('button', { name: /^Book 10:15/ }).click();
   await expect(page.getByLabel('Time', { exact: true })).toHaveValue('10:15');
-  await page.getByLabel('Patient Phone').fill('9000000001');
-  await page.getByLabel('Patient Name').fill('Ravi Test');
-  await page.getByRole('button', { name: 'Confirm & Send WhatsApp' }).press('Enter');
+  await page.getByLabel('Phone', { exact: true }).fill('9000000001');
+  await page.getByLabel('Name', { exact: true }).fill('Ravi Test');
+  await page.getByRole('button', { name: 'Book', exact: true }).press('Enter');
   await expect(page.getByRole('link', { name: 'Open WhatsApp Confirmation' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Check in' }).click();

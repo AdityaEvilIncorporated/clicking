@@ -251,7 +251,7 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
   ).toBeVisible();
   await page.getByRole('tab', { name: 'Prescription' }).click();
 
-  await page.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
   await expect(page.getByTestId('consult-print-share-bar')).toBeVisible();
 

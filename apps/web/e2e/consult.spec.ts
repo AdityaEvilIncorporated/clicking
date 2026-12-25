@@ -49,7 +49,7 @@ test.describe('Consultation Workspace A2 (T-022)', () => {
     await page.getByRole('tab', { name: 'Prescription' }).click();
 
     // Approve button is blocked initially
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
     await expect(
       page.getByText('1 missing dose · 1 unconfirmed medicine · 1 allergy alert'),
@@ -101,7 +101,7 @@ test.describe('Consultation Workspace A2 (T-022)', () => {
       .first()
       .click();
 
-    const approveBtn = page.getByRole('button', { name: 'Approve, Print & Send' });
+    const approveBtn = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approveBtn).toBeDisabled();
 
     // Resolve dose, frequency, days

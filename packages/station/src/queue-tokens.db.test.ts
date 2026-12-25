@@ -169,9 +169,9 @@ describe('queue tokens', () => {
     const walk = (await (await walkIn(w.a)).json()) as Record<string, unknown>;
     expect(walk).toMatchObject({ token_number: 2, queue_position: 0 });
     const booked = await checkInBooking(w.a, await newBooking(w.a));
-    expect(await booked.json()).toMatchObject({ tokenNumber: 3, token: 'A-3' });
+    expect(await booked.json()).toMatchObject({ tokenNumber: 3, token: 'A-03' });
     const qr = await confirmQr(w.a, await newQrRequest(w.a));
-    expect(await qr.json()).toMatchObject({ queueToken: 'A-4' });
+    expect(await qr.json()).toMatchObject({ queueToken: 'A-04' });
   });
 
   it('starts again each day at midnight in India, whatever number the caller sends', async () => {

@@ -49,7 +49,7 @@ async function open(page: Page, answer: Delivery, later: Delivery = answer) {
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/consult/${ENCOUNTER_ID}`);
-  await page.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
   const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
   return { shares, opened };
 }
