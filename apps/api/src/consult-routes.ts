@@ -4,7 +4,13 @@
 // paediatric weight) are 100% deterministic via @clinic-os/safety + curated DB tables (AGENTS A1.3).
 // Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
-import { loadSafetyRules, matchDrug, recordFormularyUse, toSafetyMed } from '@clinic-os/db/drugs';
+import {
+  loadSafetyRules,
+  matchDrug,
+  recordFormularyUse,
+  toSafetyMed,
+  type DrugMatch,
+} from '@clinic-os/db/drugs';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -186,6 +192,36 @@ function parseFallbackSalts(genericSalt: string): { salt: string; strength_mg: n
       return { salt: salt || part.toLowerCase(), strength_mg };
     });
 }
+
+const TABLET = /\b(tab|cap)/i;
+
+/**
+ * Many strengths of one name fit "Dolo" equally well. Within such a tie the clinic's own medicines
+ * come first, then tablets and capsules, then the smaller strength. The order is otherwise the matcher's.
+ */
+export function tabletsFirst(hits: readonly DrugMatch[]): DrugMatch[] {
+  const rank = ({ drug }: DrugMatch) => [
+    drug.clinic_id === null ? 1 : 0,
+    TABLET.test(drug.dosage_form ?? '') ? 0 : 1,
+    drug.ingredients.reduce((sum, i) => sum + (i.strength_mg ?? 0), 0),
+  ];
+  const out: DrugMatch[] = [];
+  for (let i = 0; i < hits.length;) {
+    let end = i + 1;
+    while (end < hits.length && sameFit(hits[i], hits[end])) end++;
+    out.push(
+      ...hits.slice(i, end).sort((a, b) => {
+        const [x, y] = [rank(a), rank(b)];
+        return x.reduce((d, v, k) => d || v - (y[k] ?? 0), 0);
+      }),
+    );
+    i = end;
+  }
+  return out;
+}
+
+const sameFit = (a: DrugMatch | undefined, b: DrugMatch | undefined): boolean =>
+  a?.score === b?.score && a?.band === b?.band;
 
 export interface SafetyEvalResult {
   alerts: SafetyAlert[];
@@ -553,7 +589,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       if (!q) return c.json({ ok: true, matches: [] });
 
       const matches = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const hits = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 8 });
+        const found = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 40 });
+        const hits = tabletsFirst(found).slice(0, 8);
         return hits.map((m) => ({
           drug_id: m.drug.id,
           brand_name: m.drug.brand_name,

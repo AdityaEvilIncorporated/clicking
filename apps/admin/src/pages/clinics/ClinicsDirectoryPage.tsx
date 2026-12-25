@@ -133,7 +133,8 @@ export function ClinicsDirectoryPage({
                     {cl.name}
                   </a>
                   <span className="block text-soma-sm text-soma-muted">
-                    {cl.city ?? 'India'}, {cl.doctor_count} doctors
+                    {cl.city ?? 'India'}, {cl.staff_count}{' '}
+                    {cl.staff_count === 1 ? 'person' : 'people'}
                   </span>
                 </>
               ),

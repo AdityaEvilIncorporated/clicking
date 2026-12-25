@@ -539,3 +539,57 @@ test('a medicine typed by name is approved without its salt, and said to be not 
   await expect(approveButton(page)).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('no-salt.png') });
 });
+
+test('Enter never adds a medicine that only looks like the typed name', async ({ page }) => {
+  await open(page, { empty: true });
+  const hit = (brand_name: string, band: string) => ({
+    drug_id: brand_name,
+    brand_name,
+    generic_salt: 'testol',
+    strength: null,
+    dosage_form: 'tablet',
+    schedule: 'H',
+    score: 0.5,
+    band,
+    ingredients: [],
+    drug_classes: [],
+  });
+  const answers: Record<string, ReturnType<typeof hit>[]> = {
+    'Curewell Forte': [hit('Cralf-O', 'RED')],
+    Dolo: [hit('Dolo 500', 'AMBER'), hit('Dolo 650', 'AMBER')],
+    'Dolo 650': [hit('Dolo 650', 'GREEN'), hit('Dolo 500', 'RED')],
+  };
+  await page.route('**/api/drugs/search**', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        matches: answers[new URL(route.request().url()).searchParams.get('q') ?? ''] ?? [],
+      },
+    }),
+  );
+  const field = page.getByLabel('Add medicine');
+  const rows = page.locator('[data-med-row]');
+  for (const [typed, first] of [
+    ['Curewell Forte', 'Cralf-O'],
+    ['Dolo', 'Dolo 500'],
+  ] as const) {
+    await field.fill(typed);
+    await expect(page.getByRole('option', { name: new RegExp(first) })).toBeVisible();
+    await field.press('Enter');
+    await expect(page.getByText('Choose one: click it')).toBeVisible();
+    await expect(field).toHaveValue(typed);
+    await expect(rows).toHaveCount(0);
+  }
+  // Moved to with the arrow keys, it is the doctor's choice.
+  await field.press('ArrowDown');
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Dolo 650');
+
+  await field.fill('Dolo 650');
+  await expect(page.getByRole('option', { name: /Dolo 500/ })).toBeVisible();
+  await field.press('Enter');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('Dolo 650');
+});

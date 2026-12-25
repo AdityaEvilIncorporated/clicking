@@ -13,8 +13,6 @@ export const brand = {
   legalName: 'AnAtom Labs',
   /** Public site. Owner-confirmed domain: anatomlabs.in (replaces anatomtech.in). */
   websiteUrl: 'https://soma.anatomlabs.in',
-  /** Support mailbox. Not yet confirmed by the owner: check before real clinics use it. */
-  supportEmail: 'support@anatomlabs.in',
   /** Sender name for sign-in and invitation emails. */
   emailFromName: 'Soma',
 } as const;

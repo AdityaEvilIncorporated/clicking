@@ -1,6 +1,6 @@
 import type { RxDraftDrug } from '@clinic-os/schemas';
 import { useEffect, useState } from 'react';
-import { formatBrandWithStrength, newMedicine } from '../../consult/medicines';
+import { enterPick, formatBrandWithStrength, newMedicine } from '../../consult/medicines';
 import { searchDrugs, type DrugSearchMatchDto } from '../../lib/consult-api';
 import { SuggestField, type Suggestion } from './SuggestField';
 
@@ -63,7 +63,9 @@ export function AddMedicine({ onAdd }: { onAdd: (med: RxDraftDrug) => void }) {
         ? 'Searching'
         : current.failed
           ? 'The medicine list did not load. You can add it by name.'
-          : '';
+          : enterPick(query, current.matches) === null
+            ? 'Choose one: click it, or use the arrow keys and Enter.'
+            : '';
 
   return (
     <SuggestField
@@ -75,10 +77,9 @@ export function AddMedicine({ onAdd }: { onAdd: (med: RxDraftDrug) => void }) {
       suggestions={suggestions}
       status={status}
       onEnter={() => {
-        const hit = current?.matches[0];
-        // While the list is still loading, Enter waits: the first match may be the right one.
-        if (hit) add(hit);
-        else if (query && (current || query.length < 2)) add(query);
+        // While the list is still loading, Enter waits: the medicine may be in it.
+        const pick = current ? enterPick(query, current.matches) : query.length < 2 ? query : null;
+        if (pick) add(pick);
       }}
     />
   );
