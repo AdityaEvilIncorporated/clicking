@@ -135,7 +135,12 @@ export function QueueList({
               {fee.text}
             </span>
           )}
-          {frontDesk && canTakeFee(item) && takePayment(item)}
+          {frontDesk && (
+            // Kept when empty, so that the fees stay in one column.
+            <span className="empty:hidden sm:w-28 sm:empty:block">
+              {canTakeFee(item) && takePayment(item)}
+            </span>
+          )}
           <WordAction
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'More'}: ${item.patient_name}`}

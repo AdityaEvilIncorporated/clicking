@@ -629,3 +629,120 @@ test.describe('Front desk speed, built app', () => {
     expect(longest).toBeLessThan(101); // six frames of 16.68 ms read 100.1
   });
 });
+
+test('a QR check-in is confirmed, and its fee is taken at once or later', async ({ page }) => {
+  const visit = (n: number, more: object) => ({
+    encounter_id: `00000000-0000-4000-8000-0000000000e${n}`,
+    patient_id: 'p1',
+    doctor_id: null,
+    token_number: n,
+    queue_position: n,
+    vitals: {},
+    created_at: new Date().toISOString(),
+    patient_name: `Test Visitor ${n}`,
+    patient_age_years: 40,
+    patient_sex: 'female',
+    patient_phone: '+919000000001',
+    allergies: [],
+    fee_status: 'due',
+    fee_amount_paise: null,
+    consent_ambient: false,
+    consent_whatsapp: false,
+    consent_language: null,
+    status: 'waiting',
+    ...more,
+  });
+  const inCabin = visit(1, { status: 'in_consult', fee_amount_paise: 30_000 });
+  const fromQr = visit(2, {});
+  const waiting: object[] = [];
+  const sent: [string, unknown][] = [];
+  let refuse = true;
+  await page.route('**/api/d/reception-queue/**', (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
+    if (path === '/state') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          settings: { default_fee_inr: 500, token_prefix: 'A', require_ambient_consent: true },
+          doctors: [],
+          in_cabin: [inCabin],
+          waiting,
+          print_tray: [],
+          takes_split: true,
+          stats: { total_waiting: 0, in_cabin_count: 1, avg_wait_minutes: 0 },
+        },
+      });
+    }
+    if (path.endsWith('/fee')) {
+      const id = path.split('/')[2] ?? '';
+      sent.push([id, route.request().postDataJSON()]);
+      if (id === inCabin.encounter_id) {
+        if (refuse) {
+          refuse = false;
+          return route.fulfill({ status: 409, json: { error: 'fee_changed' } });
+        }
+        inCabin.fee_status = 'upi';
+      } else {
+        Object.assign(fromQr, { fee_status: 'cash', fee_amount_paise: 40_000 });
+      }
+      return route.fulfill({ json: { ok: true, payment_saved: true } });
+    }
+    return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+  });
+  await page.route('**/api/d/qr-checkin/**', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/submissions')) {
+      const item = {
+        id: 's1',
+        status: 'unverified',
+        fullName: 'Test Visitor 2',
+        ageYears: 40,
+        sex: 'female',
+        maskedPhone: '••••••0001',
+        symptomChip: null,
+        language: 'en',
+        checkinNumber: 'Q-7',
+      };
+      return route.fulfill({ json: { submissions: waiting.length ? [] : [item] } });
+    }
+    if (path.endsWith('/confirm')) {
+      waiting.push(fromQr);
+      const reply = { ok: true, queueToken: 'A-02', encounterId: fromQr.encounter_id };
+      return route.fulfill({ status: 201, json: reply });
+    }
+    return route.fulfill({ json: { candidates: [] } });
+  });
+
+  await page.goto('/reception-queue?docks=reception-queue,qr-checkin');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByRole('radio', { name: /New patient/ }).check();
+  await page.getByRole('button', { name: 'Add to queue' }).click();
+
+  // The payment is asked for next, with nothing else to press.
+  const dialog = page.getByRole('dialog', { name: 'Payment for token A-02' });
+  await dialog.getByLabel('Fee, ₹').fill('400');
+  await dialog.getByLabel('Cash received, ₹').fill('300');
+  await expect(dialog.getByRole('button', { name: 'Save payment' })).toBeDisabled();
+  await dialog.getByLabel('Cash received, ₹').fill('500');
+  await expect(dialog.getByText('Give back ₹100')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save payment' }).click();
+  await expect(page.getByText('Payment for token A-02 saved.')).toBeVisible();
+  await expect(page.getByText('Cash ₹400')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take payment: Test Visitor 2' })).toHaveCount(0);
+
+  // Someone already with the doctor, for a fee on record: only what is due can be paid.
+  await page.getByRole('button', { name: 'Take payment: Test Visitor 1' }).click();
+  const later = page.getByRole('dialog', { name: 'Payment for token A-01' });
+  await expect(later.getByText('₹300 due')).toBeVisible();
+  await expect(later.getByRole('radio', { name: 'Pay later' })).toHaveCount(0);
+  await later.getByRole('radio', { name: 'UPI' }).click();
+  await later.getByRole('button', { name: 'Save payment' }).click();
+  await expect(later.getByRole('alert')).toContainText('The amount due has changed');
+  await later.getByRole('button', { name: 'Save payment' }).click();
+  await expect(page.getByText('Payment for token A-01 saved.')).toBeVisible();
+  expect(sent).toEqual([
+    [fromQr.encounter_id, { fee_status: 'cash', fee_amount_paise: 40_000, owed_paise: 40_000 }],
+    [inCabin.encounter_id, { fee_status: 'upi', owed_paise: 30_000 }],
+    [inCabin.encounter_id, { fee_status: 'upi', owed_paise: 30_000 }],
+  ]);
+});

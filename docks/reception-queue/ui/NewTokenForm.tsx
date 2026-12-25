@@ -6,7 +6,7 @@ import {
   describeConsent,
   parseVitalsText,
 } from '@clinic-os/schemas';
-import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
+import { Choice, Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import type { CheckInReply, CheckInRequest } from './api-client';
 import { ConsentQuestion } from './ConsentQuestion';
 import { PaymentFields, usePayment } from './PaymentFields';
