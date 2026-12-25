@@ -237,3 +237,4 @@
 2026-12-25 15:55 IST | owner | D-059 | keeps the e2-micro for clinics 1 and 2, then e2-small
 2026-12-25 16:05 IST | HQ | launch | Cloudflare: rate rule on /api/ of the three live addresses, redirects from pages.dev, attack emails (set by the setup thread); Antigravity guides from B2
 2026-12-25 16:15 IST | AGY | — | started: took over orchestrator lease from HQ, verified PR #63 only open, guiding launch from step B2 and taking scribe accuracy (T-125)
+2026-12-25 16:43 IST | AGY | T-121 | B2 done (v1.1.0 running on server, owner reported ALL DONE); next step B3 (2-clinic load test)
