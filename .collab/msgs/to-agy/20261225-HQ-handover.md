@@ -4,23 +4,29 @@ The owner asked for this: Claude stops after its last session on 25 December. Yo
 
 **The lease.** HQ's lease ends on 27 December, 00:00 IST. Take it at your first run after that (AGENTS B §2) and renew it at each run. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give it back.
 
-## Where things stand
-Read `BOARD.md` and "Known broken right now" in `STATUS.md`. The product is built, released as v1.1.0 and was rehearsed twice on a copy (`reports/T-077.md`). On 25 December, 15:12, it ran on the test site and was not in production; the owner started the launch that day. What is left is on the real server and in the owner's hands: `msgs/to-owner/20261225-ready-v1.1.0.md`, steps 1 to 12. Ask the owner which are done. Step 1 comes before the load test: the test server must run the released code. Compare its version with `main` before you test.
+## Where things stand (25 December, 15:40 IST)
+Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 
-- The clinics start with typed prescriptions. The scribe did not pass its test on 25 December (`reports/T-125-score.md`), so it stays off. Claude goes on with it on 30 December. Two things help until then: the owner records **new** made-up consultations (about 20, with the right answers written down, not the ones used so far), and each clinic saves its usual 100 to 200 medicines under Templates.
-- Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. Don't switch them on.
-- "Not checked" notes on medicines are right: no pharmacist has signed the list, and a salt is optional (D-057).
+- **v1.1.0 is final:** on `main` at 7052b08, with its tag. The test server and test sites run the same code. It is not in production.
+- `soma`, `app.soma` and `admin.soma.anatomlabs.in` are active and empty until production is published.
+- The new backup key works: the owner saw `RESTORE OK`.
+- **The load test was running** when this was written (result about 15:52). Ask the owner for its last 30 lines.
+- Clinics start with typed prescriptions. The scribe did not pass its test (`reports/T-125-score.md`) and stays off. Its notes could also name a diagnosis that the doctor never said; pull request 185 fixes that and is not in v1.1.0.
+- Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. "Not checked" notes on medicines are right (D-057).
 
 ## What you do, in this order
-0. **The release tag.** If `git ls-remote --tags origin v1.1.0` prints nothing, give the owner the tag line in `msgs/to-owner/20261225-ready-v1.1.0.md` (commit 7052b08 on `main`).
-1. **Help the owner through their steps** (`msgs/to-owner/`, newest file). You are on the Mac, so you can open pages, prepare commands and read results. The owner types passphrases, passwords and codes, presses the production button and pays.
-   The first backup key was lost. The new one, "Soma server backups", works: the owner saw `RESTORE OK` on 25 December (`msgs/to-owner/20261225-new-backup-key.md`).
-   If Soma is live already (https://app.soma.anatomlabs.in opens a sign-in page): it stays empty until the owner says that the agreement and the consent are in use. Never test with made-up patients there; the test site has its own server then.
-2. **Walk the test site in the browser**, with made-up patients only: the doctor's account, the front desk's account and a third account in another clinic. Invite, sign in, check in, vitals, prescription, PDF, patient link, bill, day close, sign out. Each account sees only its own things.
-3. **The 30-minute load test and the other checks in `reports/T-121.md`**, with the owner, before real data. If the load test fails, stop: the choice is the owner's.
-4. **The small open faults** under "Small, open" in `STATUS.md`: the first is yours, the second waits for Claude.
-5. **T-146, a clinic uploads its own medicines** (`tasks/T-146.md`). Build it and open the pull request, but leave it open: Claude reviews and merges it, because it touches the medicines that the checks use.
-6. **Other open tasks on the board** marked for you. Small screen and wording faults you find: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
+The owner asked on 25 December to be guided from here through the first five clinics. Give them **one step at a time**: say it plainly, wait, check the result, go on. Their short version is `owner-guide-first-5-clinics.md` in the project's files.
+
+1. **The load test's result.** Passed: go on. Failed: `docs/ONBOARDING.md`, "If the load test fails". Another clinic's rows seen means stop, whatever else it says.
+2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Parts A and B now. **Part C only when the first clinic has signed and the patient consent is in use**: `start-real.sh` makes the owner type exactly that. Never advise them to type it before it is true. You prepare and check; the owner runs, types and presses.
+3. **The first clinic, and then clinics 2 to 5**, by `docs/ONBOARDING.md`. Before clinic 2 the owner has decisions to make; put them on the table while clinic 1 runs, not on the day.
+4. **The test site in the browser**, with made-up patients only: the doctor's account, the front desk's and a third one in another clinic. After part C the live server holds real data: never test there. The test site then needs its own test database and keys on GitHub, which nobody has checked yet.
+5. **The scribe's accuracy, the owner's first wish now.** Read `reports/T-125-next.md` (in pull request 185).
+   You may: help the owner make the 20 new recordings (consult41 to consult60, prompt in the project's files under `scribe-test/`), check that the zip has every file and answer sheet, and keep it safe for Claude. Nobody looks at them to improve the scribe: they are only for scoring, once, with the final version.
+   Claude does on Wednesday: the comparison of ways, any change to the prompts, the checks or the model, the score, and the owner's question if the notes must pass a test too (`reports/T-125-notes.md`).
+6. **The small open faults** under "Small, open" in `STATUS.md`: the first is yours, the second waits for Claude.
+7. **T-146, a clinic uploads its own medicines** (`tasks/T-146.md`). Build it and open the pull request, but leave it open: Claude reviews and merges it.
+8. **Other open tasks on the board** marked for you. Small screen and wording faults: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
 
 ## What waits for Claude
 Write a task file and leave it open. Do not merge a change to:
