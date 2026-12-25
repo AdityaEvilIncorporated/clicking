@@ -214,3 +214,6 @@
 2026-12-25 09:00 IST | CC | T-077 | rehearsal on a copy: 550 visits, none lost, 23 faults, not ready
 2026-12-25 09:00 IST | CC | T-141 | real data stays real, own signatures, 2 tablets x 1-1-1-1, record-eval.sh, TV address, daily check, cut-off recordings; control 0034
 2026-12-25 09:00 IST | CC | T-142 | due bills, self-saving prescriptions, patient search in New Invoice; billing 0005
+2026-12-25 09:17 IST | HQ | T-144 | copied doses stay marked until confirmed; patient 0032 (PR 166)
+2026-12-25 09:31 IST | HQ | T-077 | second round on a fresh copy: ready, as far as a copy can show (PR 167)
+2026-12-25 12:00 IST | HQ | handover | Antigravity goes on from 28 to 30 December (owner)
