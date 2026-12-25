@@ -28,6 +28,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-125, 3.8-flash-opt: Gemini 3.8 Flash thinkingLevel LOW (~45% cheaper), Vertex PROHIBITED_CONTENT inline-prompt fallback, eval normalizer & formulary dedup (PR 201); c041–c060 unsealed for diagnostics so consult61–consult80 unseen holdout required before Clinic #1
 - T-125, words-in-app: words-first audio extraction, tak max-cap, unmatched heardName, and owner importer fixes (PR 199)
 - T-125, form & draft: invalid frequency/route/duration strings recover as null instead of dropping the visit, and formulary form/spoken-qualifier alignment (PR 200)
 - T-151: fix 6 production UI/wiring bugs from audit + review follow-ups (PR 198)

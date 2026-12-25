@@ -580,3 +580,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-149 Names of illnesses can't be compared by likeness (PR 185)
 → "hyperthyroidism" passed as another spelling of "hypothyroidism". Compare by sound without the vowels, test each pair of opposites both ways, and leave out what is in doubt.
+
+### L-150 Vertex AI can return PROHIBITED_CONTENT on routine clinical audio when systemInstruction holds the rules (PR 201)
+→ Even with `safetySettings: OFF`, Gemini on Vertex returned `promptFeedback.blockReason: PROHIBITED_CONTENT` on a routine diabetes consult (`c045`) while `SCRIBE_SYSTEM_PROMPT` sat in `systemInstruction`. Retrying once with the prompt prepended to the user text part resolves it cleanly.

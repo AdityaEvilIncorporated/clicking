@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 22:58 IST by AGY (v1.1.0 live on production server, Parts A–D complete, Step E add Clinic #1 next; T-125 sealed holdout 41–60 failed gate, scribe stays OFF)
+updated: 2026-12-26 01:06 IST by AGY (v1.1.0 live on production server, Parts A–D complete, Step E add Clinic #1 next; PR #201 merged for Gemini 3.8 Flash LOW + safety-filter fallback, c041–c060 unsealed dev diagnostic, consult61–consult80 unseen holdout required before Clinic #1, scribe stays OFF)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -116,7 +116,7 @@ Nothing is known to be broken in a released feature. What is unproven or missing
 - The production release and the start with real data have only run on a copy (T-139, T-077).
 
 **Never tried with the real company behind it**
-- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); **not passed** on 25 December. On the first 40 made-up recordings (with the doctor's medicines saved): 95.5% clean (2 of 76 lines wrong) and 88.9% noisy (6 of 81) in `reports/T-125-score.md` (new doctor with nothing saved: 72.8% clean); after words-first & draft fixes on `dev` (`PR #199`/`#200`), those 40 reached 98.1% clean (1/80 flagged) / 96.9% noisy (3/80 flagged), but the **sealed holdout `consult41–60` (`gemini-3.5-flash-lite`, scored once) scored 90.3% F1 / 12 of 62 flagged (clean) and 85.5% F1 / 15 of 62 flagged (noisy) — GATE NOT PASSED**. Scribe stays OFF for Clinic 1. T-095 is off too.
+- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); **not passed** on 25 December. On the first 40 made-up recordings (with the doctor's medicines saved): 95.5% clean (2 of 76 lines wrong) and 88.9% noisy (6 of 81) in `reports/T-125-score.md` (new doctor with nothing saved: 72.8% clean); after words-first & draft fixes on `dev` (`PR #199`/`#200`), those 40 reached 98.1% clean (1/80 flagged) / 96.9% noisy (3/80 flagged), but the **sealed holdout `consult41–60` (`gemini-3.5-flash-lite`, scored once) scored 90.3% F1 / 12 of 62 flagged (clean) and 85.5% F1 / 15 of 62 flagged (noisy) — GATE NOT PASSED**. PR #201 (`gemini-3.8-flash` `global` `thinkingLevel: LOW` + `systemInstruction` fallback; `gemini-3.6-flash` is 404 on Vertex AI) reached 99.4% clean/noisy on `c001–c040` and 99.2% clean / 100.0% noisy on unsealed `c041–c060` (now dev/diagnostic); a fresh unseen `consult61–consult80` holdout is required before Clinic #1 activation (`reports/T-125-38-flash-opt.md`). Scribe stays OFF for Clinic 1. T-095 is off too.
 - Autopay with Cashfree (T-113, T-130). Its practice payments count as paid: reverse them before a clinic goes live.
 - Automatic WhatsApp with Meta (T-133). Meta is refused with real data.
 - The desk QR scanned from paper (T-107). The phone keeps its check-in number until midnight, but can't show the new queue number or that the visit is over: that needs a public status route and a security review (T-147).
