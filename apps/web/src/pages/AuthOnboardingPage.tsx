@@ -18,21 +18,17 @@ import {
   type MeResponseDto,
   type WorkspaceMembershipDto,
 } from '../lib/auth-client';
+import { landingPath } from '../lib/post-sign-in-path';
+
+export { landingPath };
 
 export type OnboardingStep = 0 | 1 | 2 | 3;
 
 export interface AuthOnboardingPageProps {
   initialStep?: OnboardingStep;
-  onNavigate?: (path: string) => void;
+  onNavigate?: (path: string, role?: WorkspaceMembershipDto['role']) => void;
   /** Skips initial `/api/me` fetch in isolated unit/preview renders if true. */
   skipSessionCheck?: boolean;
-}
-
-/** Where each role starts after sign-in (T-104). */
-export function landingPath(role: WorkspaceMembershipDto['role']): string {
-  if (role === 'owner') return '/overview';
-  if (role === 'doctor') return '/consult';
-  return '/reception';
 }
 
 /** What the server answers for an email code that can't be used. */
@@ -103,9 +99,9 @@ export function AuthOnboardingPage({
   const topMarginMm = clampMm(topMargin, 12, 64);
   const bottomMarginMm = clampMm(bottomMargin, 12, 48);
 
-  const navigate = (path: string) => {
+  const navigate = (path: string, role?: WorkspaceMembershipDto['role']) => {
     if (onNavigate) {
-      onNavigate(path);
+      onNavigate(path, role);
       return;
     }
     if (typeof window !== 'undefined') {
@@ -193,7 +189,7 @@ export function AuthOnboardingPage({
     const only = memberships.length === 1 ? memberships[0] : undefined;
     if (only) {
       await selectWorkspace(only.clinic_id);
-      navigate(landingPath(only.role));
+      navigate(landingPath(only.role), only.role);
     } else if (memberships.length > 0) {
       setShowWorkspacePicker(true);
     }
@@ -313,7 +309,7 @@ export function AuthOnboardingPage({
     setAuthBusy(true);
     try {
       await selectWorkspace(m.clinic_id);
-      navigate(landingPath(m.role));
+      navigate(landingPath(m.role), m.role);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not open clinic');
     } finally {
@@ -368,7 +364,7 @@ export function AuthOnboardingPage({
           bottom_margin_mm: bottomMarginMm,
         },
       });
-      navigate(landingPath('owner'));
+      navigate(landingPath('owner'), 'owner');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save clinic setup.');
     } finally {

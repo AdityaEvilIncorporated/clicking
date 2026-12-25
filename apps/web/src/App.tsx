@@ -16,7 +16,8 @@ import { devEnabledDocks } from './dev-docks';
 
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
 import { fetchMe, selectWorkspace } from './lib/auth-client';
-import { AuthOnboardingPage, landingPath } from './pages/AuthOnboardingPage';
+import { landingPath, resolvePostSignInPath } from './lib/post-sign-in-path';
+import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
 import { DocksPlanPage } from './pages/DocksPlanPage';
@@ -30,7 +31,7 @@ import { UiKitPage } from './pages/UiKitPage';
 const SAMPLE_DOCKS: ReadonlySet<string> = new Set(['hello-dock']);
 
 /** `/` and unknown paths: send each person to where their role starts. */
-function HomeRedirect({ replace }: { replace: (path: string) => void }) {
+function HomeRedirect({ replace }: { replace: (path: string, role?: Role) => void }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [offline, setOffline] = useState(
@@ -56,11 +57,11 @@ function HomeRedirect({ replace }: { replace: (path: string) => void }) {
         if (cancelled) return;
         if (!me) return replace('/login');
         if (me.memberships.length === 0) return replace('/onboarding');
-        if (me.activeRole) return replace(landingPath(me.activeRole));
+        if (me.activeRole) return replace(landingPath(me.activeRole), me.activeRole);
         const only = me.memberships.length === 1 ? me.memberships[0] : undefined;
         if (!only) return replace('/login');
         await selectWorkspace(only.clinic_id);
-        if (!cancelled) replace(landingPath(only.role));
+        if (!cancelled) replace(landingPath(only.role), only.role);
       } catch {
         if (!cancelled) setFailed(true);
       }
@@ -170,11 +171,19 @@ function Pages({
 
   /** The page that was asked for by somebody not signed in. It opens after the sign-in. */
   const wanted = useRef<string | null>(null);
-  const takeWanted = useCallback((otherwise: string): string => {
-    const path = wanted.current ?? otherwise;
-    wanted.current = null;
-    return path;
-  }, []);
+  const takeWanted = useCallback(
+    (otherwise: string, role?: Role): string => {
+      const queryNext =
+        !initialPath && typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
+      const requested = wanted.current ?? queryNext;
+      wanted.current = null;
+      if (!role) return otherwise;
+      return resolvePostSignInPath(requested, role, { doctorsFrontDesk });
+    },
+    [doctorsFrontDesk, initialPath],
+  );
   /** No page of a clinic can work before the sign-in, or before a clinic is chosen. */
   const leaveFor = useCallback(
     (path: '/login' | '/') => {
@@ -300,10 +309,11 @@ function Pages({
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
     setPathname(pathOf(nextPath));
   };
-  // From the sign-in or the choice of a clinic to the page that was asked for, if there was one.
-  const enter = (path: string) => navigate(takeWanted(path));
+  // From the sign-in or the choice of a clinic to the page that was asked for, if this role can open it.
+  const enter = (path: string, role?: Role) => navigate(takeWanted(path, role));
   const enterFromHome = useCallback(
-    (path: string) => replace(BEFORE_CLINIC.includes(path) ? path : takeWanted(path)),
+    (path: string, role?: Role) =>
+      replace(BEFORE_CLINIC.includes(path) ? path : takeWanted(path, role)),
     [replace, takeWanted],
   );
   const is = (p: string) => pathname === p || pathname.startsWith(`${p}/`);
