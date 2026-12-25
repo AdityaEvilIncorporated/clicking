@@ -2,7 +2,7 @@
 
 The owner asked for this on 25 December, 15:42 IST: **you start today**, you take over the scribe as well, and you guide them through the launch and the first five clinics. Claude's session ends today; Claude is back on Wednesday 30 December.
 
-**The lease is yours now** (`LEASE.md`). Your first act: commit `HEARTBEAT.md` to `dev` (who, when, "started"). From then on Claude merges nothing into `dev`. Then look at the open pull requests: if 185 is still open, it is reviewed by Claude and right at `161f75b`; merge it when its checks are green. 63 (legal drafts) stays open. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give the lease back.
+**The lease is yours now** (`LEASE.md`). Your first act: commit `HEARTBEAT.md` to `dev` (who, when, "started"). From then on Claude merges nothing into `dev`. Then look at the open pull requests: only 63 (legal drafts) should be open, and it stays open. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give the lease back.
 
 ## Where things stand (25 December, 15:45 IST)
 Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
@@ -11,7 +11,7 @@ Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 - `soma`, `app.soma` and `admin.soma.anatomlabs.in` are active and empty until production is published.
 - The new backup key works: the owner saw `RESTORE OK`.
 - **The load test was running** when this was written (result about 15:52). Ask the owner for its last 30 lines.
-- Clinics start with typed prescriptions. The scribe did not pass its test (`reports/T-125-score.md`) and stays off. Its notes could also name a diagnosis that the doctor never said; pull request 185 fixes that and is not in v1.1.0.
+- Clinics start with typed prescriptions. The scribe did not pass its test (`reports/T-125-score.md`) and stays off. Its notes could also name a diagnosis that the doctor never said; that is fixed in `dev` (pull request 185), not in v1.1.0.
 - Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. "Not checked" notes on medicines are right (D-057).
 
 ## What you do, in this order
@@ -39,6 +39,7 @@ The owner asked on 25 December to be guided from here through the first five cli
    - **You may** change the prompts, the model, the way (one step, or words first), the name matching, the spelling list and the clinic's own list, score them, and merge your pull request into `dev` when every GitHub check is green, `evals` too.
    - **These stay as they are.** You may make them stricter, never looser: the gate (92% of medicines, no made-up dose: `packages/scribe/src/gate.ts`), the checks that a value was really spoken (`support.ts`, `grounding.ts`, `notes.ts`), an unspoken value stays empty and blocks Approve, no diagnosis that the doctor didn't name, all of `packages/safety`, consent, the deletion of recordings within 5 minutes, and the right answers in `evals/`. If one of them seems wrong, write it down for Claude.
    - **The 20 new recordings** (consult41 to consult60; prompt in `scribe-tools/`) are for scoring only. Score them once, with the version you think is final. Don't look at their misses to improve it; a second score on the same 20 is no longer a fair test. Improve on the first 40.
+   - **Known so far** (40 clean): writing the words first finds many more notes (complaints 91% instead of 73%, diagnosis 81% instead of 62%, advice 90% instead of 75%), but makes 3 wrong medicine lines instead of 1. So it is not in the app. Next: the report's step 1.
    - Report every score as it is, medicines and notes, clean and noisy, with what you changed and the cost for one visit. If words or numbers got worse anywhere, say so.
    - Made-up recordings only on the free Google key. The key is the owner's: they put it in the environment, never in a file or the chat.
    - **Off for every clinic until the gate is passed**, and then still the owner's steps: paid Google, the clinic's yes, and the score entered with `record-eval.sh` from the real report. Ask the owner if the notes must pass a test too (`reports/T-125-notes.md`).
