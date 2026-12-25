@@ -47,7 +47,7 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
   sendOtp(payload: EmailOtpPayload): Promise<void> {
     return this.sendPlain({
       to: payload.email,
-      subject: 'Your Soma sign-in code',
+      subject: `${payload.otp} is your Soma sign-in code`,
       text: `Your Soma sign-in code is ${payload.otp}. It expires in 5 minutes.`,
     });
   }
@@ -106,7 +106,7 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
   sendOtp(payload: EmailOtpPayload): Promise<void> {
     return this.sendPlain({
       to: payload.email,
-      subject: 'Your Soma sign-in code',
+      subject: `${payload.otp} is your Soma sign-in code`,
       text: `Your Soma sign-in code is ${payload.otp}. It expires in 5 minutes.`,
     });
   }
