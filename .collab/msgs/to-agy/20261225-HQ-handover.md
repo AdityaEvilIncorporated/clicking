@@ -5,7 +5,7 @@ The owner asked for this: Claude stops after its last session on 25 December. Yo
 **The lease.** HQ's lease ends on 27 December, 00:00 IST. Take it at your first run after that (AGENTS B §2) and renew it at each run. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give it back.
 
 ## Where things stand
-Read `BOARD.md` and "Known broken right now" in `STATUS.md`. The product is built, released as v1.1.0 and was rehearsed twice on a copy (`reports/T-077.md`). It is not in production. What is left is on the real server and in the owner's hands: `msgs/to-owner/20261225-ready-v1.1.0.md`, steps 1 to 12. Ask the owner which are done.
+Read `BOARD.md` and "Known broken right now" in `STATUS.md`. The product is built, released as v1.1.0 and was rehearsed twice on a copy (`reports/T-077.md`). It is not in production. What is left is on the real server and in the owner's hands: `msgs/to-owner/20261225-ready-v1.1.0.md`, steps 1 to 12. Ask the owner which are done. Step 1 comes before the load test: the test server must run the released code. Compare its version with `main` before you test.
 
 - The clinics start with typed prescriptions. The scribe did not pass its test on 25 December (`reports/T-125-score.md`), so it stays off. Claude goes on with it on 30 December. Two things help until then: the owner records **new** made-up consultations (about 20, with the right answers written down, not the ones used so far), and each clinic saves its usual 100 to 200 medicines under Templates.
 - Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. Don't switch them on.
