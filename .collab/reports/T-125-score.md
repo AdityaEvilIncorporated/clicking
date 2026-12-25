@@ -19,6 +19,8 @@
 | New, nothing saved, with the name list | real | noisy | 82.8% | 9 of 76 |
 | New, and the test's own medicines taken out of the name list | real | clean | 61.5% | 26 of 75 |
 
+**The live app used to send only a doctor's 50 most used medicines, fewer than this test sends.** It now sends up to 300, so saving a clinic's usual medicines really helps. A list that long has not been scored.
+
 "Own medicines saved" means Google was sent the names of the test formulary, which holds every medicine in the test. That is the best case. "Wrong lines" are what the gate calls made-up rows: any line with a dose, timing or days that the answer sheet does not have for that medicine, so a wrong name counts too.
 
 **A correction:** I first told HQ's thread and the checklist that the real list "holds up" (95.5% and 90.1%). Those runs read an empty list, because `drugs_master` answers only a signed-in user and the scoring script was not one. The table is the repeat, with a check that stops the script when the list can't be read. The repeat found a real fault, fixed here.
@@ -63,5 +65,5 @@ Not run: the live recorder test (`E2E_SCRIBE_LIVE=1`) with these changes; CI run
 ## For HQ
 - STATUS: scribe gate not passed. Real list, doctor with saved medicines: 95.5% clean (2 of 76 lines wrong), 88.9% noisy (6 of 81). New doctor: 72.8% clean.
 - LESSONS: a search in `drugs_master` without `app.user_id` returns nothing and no error, even for a superuser. A script that scores against it must first look up a medicine that is there.
-- Next, in this order: (1) save each clinic's usual 100 to 200 medicines before the scribe is tried, because that is worth more than any code change here; (2) let the pharmacist or doctor extend `packages/scribe/src/common-brands.ts`; (3) score on new recordings nobody has tuned on; (4) try a stronger model on the noisy set.
+- Next, in this order: (1) save each doctor's usual 100 to 200 medicines before the scribe is tried (`doctor_formulary`; today one at a time in Formulary, there is no file upload for it), because that is worth more than any code change here; the shared list alone does not reach Google; (2) let the pharmacist or doctor extend `packages/scribe/src/common-brands.ts`; (3) score on new recordings nobody has tuned on; (4) try a stronger model on the noisy set.
 - Raw results and scripts: `/mnt/project-files/scribe-compare/` (`f-*.jsonl`, `_score.ts`, `_cache.mjs`).
