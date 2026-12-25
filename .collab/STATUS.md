@@ -110,7 +110,7 @@ updated: 2026-12-25 14:00 IST by HQ (v1.1.0: everything built for the first clin
 ## Known broken right now
 Nothing is known to be broken in a released feature. What is unproven or missing:
 
-**Not proven on the real server** (T-121, with the owner). The test site ran this code (f0b9140) on 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
+**Not proven on the real server** (T-121, with the owner). The test site runs this code (e4000f6) since 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
 - The 30-minute load test. On a local copy at a quarter of a processor it was too slow, so it may fail.
 - Recording, and a print on paper. (A restore of the real server's backup worked on 25 December, with the new key.)
 - The production release and the start with real data have only run on a copy (T-139, T-077).
