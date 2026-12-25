@@ -238,3 +238,7 @@
 2026-12-25 16:05 IST | HQ | launch | Cloudflare: rate rule on /api/ of the three live addresses, redirects from pages.dev, attack emails (set by the setup thread); Antigravity guides from B2
 2026-12-25 16:15 IST | AGY | — | started: took over orchestrator lease from HQ, verified PR #63 only open, guiding launch from step B2 and taking scribe accuracy (T-125)
 2026-12-25 16:43 IST | AGY | T-121 | B2 done (v1.1.0 running on server, owner reported ALL DONE); next step B3 (2-clinic load test)
+2026-12-25 17:11 IST | AGY | T-125 | PR #193 merged (710eed5); 3/3 CI green (checks, dev-services, evals); step 3 brand spelling done
+2026-12-25 17:11 IST | AGY | T-147 | PR #194 squash-merged (179d082); 2/2 CI green (checks, dev-services); qr-checkin E2E mock race fixed
+2026-12-25 17:14 IST | AGY | T-148 | PR #195 squash-merged (580bccc); 2/2 CI green (checks, dev-services); post-sign-in cross-role redirect fixed
+2026-12-25 17:14 IST | AGY | T-146 | PR #196 opened (agy/T-146-clinic-medicine-upload); left open for Claude to review and merge

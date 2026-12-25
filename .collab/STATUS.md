@@ -127,7 +127,6 @@ Nothing is known to be broken in a released feature. What is unproven or missing
 - No backup of the files bucket. Without a bucket the files are in the database and in its backup. `BETTER_AUTH_SECRET` must be kept beside the backup key.
 
 **Small, open**
-- After signing in on an address of another role, the page says "This page is for the doctor" instead of opening the front desk.
 - Erasing a patient leaves the name in their stored prescription PDFs and in old bookings (T-145).
 - The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145).
 
