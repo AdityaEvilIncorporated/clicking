@@ -57,6 +57,8 @@ const BILLING: Rule = { roles: ['owner', 'receptionist'], doctorIfOn: true };
 const DRAWER: Rule = { roles: ['owner', 'receptionist'] };
 const PRESCRIBER: Rule = { roles: ['owner', 'doctor'] };
 const NURSING: Rule = { roles: ['owner', 'doctor', 'nurse'] };
+const LAB_RECORD: Rule = { roles: ['owner', 'doctor', 'nurse', 'lab'] };
+const ALL_STAFF: Rule = { roles: ['owner', 'receptionist', 'nurse', 'doctor', 'lab'] };
 const SCREENS: Rule = { roles: ['owner', 'doctor', 'receptionist'] };
 const OWNER: Rule = { roles: ['owner'] };
 /** No clinic role is asked: sign-in, the visitor's own pages, signed messages from Meta and the payment company. */
@@ -101,7 +103,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/rx/:prescriptionId/pdf': PRESCRIBER,
   // Reading and clinical facts
   'POST /api/patients/search': EVERYONE,
-  'POST /api/d/reception-queue/patients/search': EVERYONE,
+  'POST /api/d/reception-queue/patients/search': ALL_STAFF,
   'POST /api/patients/:id/allergies': EVERYONE,
   'POST /api/patients/:id/consents': EVERYONE,
   'DELETE /api/patients/:id': PRESCRIBER,
@@ -122,10 +124,10 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/ambient-scribe/encounters/:id/finish': PRESCRIBER,
   'POST /api/d/ambient-scribe/encounters/:id/sessions/:sessionId/keepalive': PRESCRIBER,
   // Only wipes a recording.
-  'DELETE /api/d/ambient-scribe/encounters/:id/sessions/:sessionId': EVERYONE,
+  'DELETE /api/d/ambient-scribe/encounters/:id/sessions/:sessionId': ALL_STAFF,
   'POST /api/d/quick-dictate/encounters/:id/dictate': PRESCRIBER,
   // Reads the last approved prescription; nothing is saved.
-  'POST /api/d/quick-dictate/encounters/:id/repeat-last': EVERYONE,
+  'POST /api/d/quick-dictate/encounters/:id/repeat-last': ALL_STAFF,
   'POST /api/d/templates-formulary/templates': PRESCRIBER,
   'PUT /api/d/templates-formulary/templates/:id': PRESCRIBER,
   'DELETE /api/d/templates-formulary/templates/:id': PRESCRIBER,
@@ -138,21 +140,21 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PUT /api/d/lab-lite/tests/:id': PRESCRIBER,
   'DELETE /api/d/lab-lite/tests/:id': PRESCRIBER,
   'POST /api/d/lab-lite/orders': PRESCRIBER,
-  'POST /api/d/lab-lite/orders/:id/collect': NURSING,
+  'POST /api/d/lab-lite/orders/:id/collect': LAB_RECORD,
   'POST /api/d/lab-lite/orders/:id/review': PRESCRIBER,
-  'POST /api/d/lab-lite/orders/:id/cancel': NURSING,
-  'POST /api/d/lab-lite/orders/:id/results': NURSING,
-  'POST /api/d/lab-lite/orders/:id/share': EVERYONE,
+  'POST /api/d/lab-lite/orders/:id/cancel': LAB_RECORD,
+  'POST /api/d/lab-lite/orders/:id/results': LAB_RECORD,
+  'POST /api/d/lab-lite/orders/:id/share': ALL_STAFF,
   // The waiting room screen
   'POST /api/d/tv-board/devices': SCREENS,
   'PATCH /api/d/tv-board/devices/:id': SCREENS,
   'DELETE /api/d/tv-board/devices/:id': SCREENS,
   // Sample docks that are not built yet
-  'POST /api/d/abdm/items': EVERYONE,
-  'POST /api/d/hello-dock/items': EVERYONE,
-  'POST /api/d/patient-portal/items': EVERYONE,
-  'POST /api/d/specialty-packs/items': EVERYONE,
-  'POST /api/d/teleconsult/items': EVERYONE,
+  'POST /api/d/abdm/items': ALL_STAFF,
+  'POST /api/d/hello-dock/items': ALL_STAFF,
+  'POST /api/d/patient-portal/items': ALL_STAFF,
+  'POST /api/d/specialty-packs/items': ALL_STAFF,
+  'POST /api/d/teleconsult/items': ALL_STAFF,
   // The clinic itself
   'POST /api/clinic-export': OWNER,
   'GET /api/clinic-export/parts/:part': OWNER,
@@ -164,7 +166,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/settings/logo': OWNER,
   'DELETE /api/settings/logo': OWNER,
   'POST /api/settings/signature': PRESCRIBER,
-  'PUT /api/settings/my-name': EVERYONE,
+  'PUT /api/settings/my-name': ALL_STAFF,
   'POST /api/settings/staff/invite': OWNER,
   'POST /api/settings/staff/invites/:id/send': OWNER,
   'DELETE /api/settings/staff/invites/:id': OWNER,
@@ -189,7 +191,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/public/whatsapp/webhook': NO_ROLE,
 };
 
-const PEOPLE = ['owner', 'receptionist', 'nurse', 'doctor'] as const;
+const PEOPLE = ['owner', 'receptionist', 'nurse', 'doctor', 'lab'] as const;
 const REFUSALS = ['FORBIDDEN', 'role_not_allowed', 'front_desk_only'];
 
 let w: World;
@@ -269,6 +271,7 @@ beforeAll(async () => {
   }
   cookies.receptionist = await signIn(await addStaff('receptionist'));
   cookies.nurse = await signIn(await addStaff('nurse'));
+  cookies.lab = await signIn(await addStaff('lab'));
   cookies.owner = await signIn(`owner-${w.a.ownerId}@example.test`);
   cookies.doctor = await signIn(`doctor-${w.a.doctorId}@example.test`);
   await refreshMirror(s, w.a.clinicId);
@@ -437,10 +440,11 @@ describe('a doctor with the switch off', () => {
       expect(refused.status).toBe(403);
       expect(refused.body.code ?? refused.body.error).toBe('front_desk_only');
       for (const role of PEOPLE) {
+        const expected = role !== 'lab';
         expect([path, role, (await as(role, 'POST', path, body)).status < 300]).toEqual([
           path,
           role,
-          true,
+          expected,
         ]);
       }
     }

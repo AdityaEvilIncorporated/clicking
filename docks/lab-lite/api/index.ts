@@ -47,10 +47,10 @@ import {
  * - Audit rows hold codes and counts only: no names, tests, values or typed reasons.
  */
 
-type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist';
-const ALL: Role[] = ['owner', 'doctor', 'nurse', 'receptionist'];
+type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist' | 'lab';
+const ALL: Role[] = ['owner', 'doctor', 'nurse', 'receptionist', 'lab'];
 const ORDER_ROLES: Role[] = ['owner', 'doctor'];
-const RECORD_ROLES: Role[] = ['owner', 'doctor', 'nurse'];
+const RECORD_ROLES: Role[] = ['owner', 'doctor', 'nurse', 'lab'];
 
 function permissionsFor(role: string | undefined): LabPermissions {
   const isIn = (roles: Role[]) => roles.includes(role as Role);
