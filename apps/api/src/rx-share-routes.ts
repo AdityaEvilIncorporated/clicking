@@ -89,6 +89,13 @@ function fail(
   return c.json({ ok: false, code, error, ...extra }, status);
 }
 
+/** After too many wrong PINs. Says when to try again, in the reply and in its header. */
+function pinLocked(c: C, error: string, lockedUntil: string | null, now: number) {
+  const wait = Math.max(1, Math.ceil((toEpochMs(lockedUntil) - now) / 1000));
+  c.header('retry-after', String(wait));
+  return fail(c, 429, 'PIN_LOCKED', error, { lockedUntil, attemptsRemaining: 0 });
+}
+
 function handleError(c: C, err: unknown): Response {
   if (err instanceof DbNotConfiguredError) {
     return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
@@ -1029,26 +1036,16 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         return fail(c, 410, 'TOKEN_EXPIRED', 'This prescription link has expired');
       }
       if (row.locked_until && toEpochMs(row.locked_until) > now) {
-        return fail(
-          c,
-          429,
-          'PIN_LOCKED',
-          'Too many incorrect PIN attempts. Please try again later.',
-          { lockedUntil: toIso(row.locked_until), attemptsRemaining: 0 },
-        );
+        const error = 'Too many incorrect PIN attempts. Please try again later.';
+        return pinLocked(c, error, toIso(row.locked_until), now);
       }
 
       const attempt = await tryPin(resolved.db, resolved.tokenHash, parsed.data.pin, row.pin_hash);
       if (!attempt.matched) {
         const { failedAttempts, lockedUntil } = attempt;
         if (lockedUntil && toEpochMs(lockedUntil) > now) {
-          return fail(
-            c,
-            429,
-            'PIN_LOCKED',
-            'Too many incorrect PIN attempts. Locked for 15 minutes.',
-            { lockedUntil, attemptsRemaining: 0 },
-          );
+          const error = 'Too many incorrect PIN attempts. Locked for 15 minutes.';
+          return pinLocked(c, error, lockedUntil, now);
         }
         return fail(c, 401, 'INVALID_PIN', 'Incorrect PIN', {
           attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - failedAttempts),
@@ -1115,26 +1112,16 @@ export function registerRxShareRoutes<E extends { Variables: Variables }>(
         return fail(c, 410, 'TOKEN_EXPIRED', 'This prescription link has expired');
       }
       if (row.locked_until && toEpochMs(row.locked_until) > now) {
-        return fail(
-          c,
-          429,
-          'PIN_LOCKED',
-          'Too many incorrect PIN attempts. Please try again later.',
-          { lockedUntil: toIso(row.locked_until), attemptsRemaining: 0 },
-        );
+        const error = 'Too many incorrect PIN attempts. Please try again later.';
+        return pinLocked(c, error, toIso(row.locked_until), now);
       }
 
       const attempt = await tryPin(resolved.db, resolved.tokenHash, parsedPin.data, row.pin_hash);
       if (!attempt.matched) {
         const { failedAttempts, lockedUntil } = attempt;
         if (lockedUntil && toEpochMs(lockedUntil) > now) {
-          return fail(
-            c,
-            429,
-            'PIN_LOCKED',
-            'Too many incorrect PIN attempts. Locked for 15 minutes.',
-            { lockedUntil, attemptsRemaining: 0 },
-          );
+          const error = 'Too many incorrect PIN attempts. Locked for 15 minutes.';
+          return pinLocked(c, error, lockedUntil, now);
         }
         return fail(c, 401, 'INVALID_PIN', 'Incorrect PIN', {
           attemptsRemaining: Math.max(0, MAX_PIN_ATTEMPTS - failedAttempts),
