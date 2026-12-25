@@ -52,7 +52,7 @@ The gate, the India guard, consent and the 5-minute deletion are unchanged.
 ## Checks
 | Command | Result |
 |---|---|
-| `pnpm test` | 2,553 passed |
+| `pnpm test` | 2,553 passed; scribe and both voice docks again after the review fix ("Sat Isabgol" is not a spoken 7): 294 passed, scores unchanged |
 | `pnpm test:db` | 1,338 passed before the last fixes; scribe and both voice docks again after them: 63 passed |
 | `pnpm e2e` (web) | 159 passed, 10 skipped before the last fixes; consult and scribe again after them: 43 passed |
 | `pnpm evals` | passes, on the stand-in only: this says nothing about Google |

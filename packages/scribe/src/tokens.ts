@@ -113,6 +113,23 @@ const DO_VERB_BEFORE: ReadonlySet<string> = new Set([
 ]);
 const DO_ENGLISH_AFTER: ReadonlySet<string> = new Set(['not', 'this', 'it', 'that', 'you']);
 
+/**
+ * Short spellings of teen, saat and aath that are also medicine names ("Sat Isabgol", "Acipro Tin",
+ * "ATH-MR"). They count only right before a unit of time, and never in "Acipro Tin din mein ek
+ * baar", where the word is the name and "din mein" means per day.
+ */
+const NAME_OR_NUMBER: ReadonlySet<string> = new Set(['tin', 'sat', 'ath']);
+const TIME_UNIT =
+  /^(din|dino|dinon|days?|hafte|hafta|hafton|weeks?|mahine|mahina|mahino|mahinon|months?|ghante|ghanta|ghanton|hours?|baar|bar|times?)$/;
+
+function isNameHere(tokens: readonly string[], i: number): boolean {
+  if (!NAME_OR_NUMBER.has(tokens[i] ?? '')) return false;
+  const next = tokens[i + 1] ?? '';
+  const perPeriod =
+    !/^(baar|bar|times?)$/.test(next) && /^(mein|me|main)$/.test(tokens[i + 2] ?? '');
+  return !TIME_UNIT.test(next) || perPeriod;
+}
+
 const TENS = new Set([20, 30, 40, 50, 60, 70, 80, 90]);
 
 /**
@@ -168,6 +185,7 @@ export function tokenNumber(tokens: readonly string[], i: number): number | null
     if (after !== undefined && DO_ENGLISH_AFTER.has(after)) return null;
     return 2;
   }
+  if (isNameHere(tokens, i)) return null;
   return Object.hasOwn(WORDS, t) ? (WORDS[t] ?? null) : null;
 }
 

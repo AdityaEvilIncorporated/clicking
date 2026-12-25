@@ -45,6 +45,27 @@ describe('spoken numbers', () => {
   });
 });
 
+describe('names that sound like a number (T-125)', () => {
+  it('"Sat Isabgol" is not a spoken 7', () => {
+    const said = ev('Sat Isabgol 2 chammach raat ko din mein ek baar');
+    expect(numbersInTokens(said)).toEqual(new Set([1, 2]));
+    expect(durationSupported({ value: 7, unit: 'days' }, said)).toBe(false);
+    expect(doseSupported('7 spoons', said)).toBe(false);
+    expect(doseSupported('2 spoons', said)).toBe(true);
+  });
+
+  it.each(['Acipro Tin ek goli', 'Acipro Tin din mein ek baar', 'ATH-MR ek goli raat ko'])(
+    '"%s" holds no 3 or 8',
+    (said) => expect(nums(said)).toEqual([1]),
+  );
+
+  it('they still count before a unit of time', () => {
+    expect(nums('sat din tak')).toEqual([7]);
+    expect(nums('din mein tin baar')).toEqual([3]);
+    expect(nums('ath hafte')).toEqual([8]);
+  });
+});
+
 describe('transcript parsing', () => {
   it('labels turns and never guesses the doctor', () => {
     const lines = parseTranscript('DOCTOR: Dolo 650\nPATIENT: Crocin liya tha\nsomeone: hello\n\n');
