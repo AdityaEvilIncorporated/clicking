@@ -1,4 +1,4 @@
-import type { CheckInReply } from './api-client';
+import type { FeeReply } from './api-client';
 import type { CheckInPayment, QueueItemDto } from './types';
 
 /** The most the API takes as one fee, in rupees. */
@@ -68,6 +68,15 @@ const METHOD_WORDS: Record<CheckInPayment, string> = {
   due: '',
 };
 
+export interface ChosenPayment {
+  method: CheckInPayment;
+  fee: number;
+  /** Change to give back for cash. */
+  back: number;
+  /** What was paid, when that is less than the fee. */
+  paid?: number;
+}
+
 export interface CheckInNotice {
   tone: 'info' | 'warn';
   lead: string;
@@ -76,11 +85,11 @@ export interface CheckInNotice {
 
 /** What to tell reception after a check-in. A refused payment is never worded as paid. */
 export function checkInNotice(
-  reply: CheckInReply,
+  reply: FeeReply,
   token: string,
-  chosen: { method: CheckInPayment; fee: number; back: number; paid?: number },
+  chosen: ChosenPayment,
+  lead = `Token ${token} given.`,
 ): CheckInNotice {
-  const lead = `Token ${token} given.`;
   if (reply.payment_saved === false) {
     const what = `The ${rupees(chosen.paid ?? chosen.fee)} ${METHOD_WORDS[chosen.method]} payment was not saved: ${refusalReason(reply.payment_error)}.`;
     const now =
@@ -100,6 +109,22 @@ export function checkInNotice(
   return { tone: 'info', lead, text: chosen.back > 0 ? `Give back ${rupees(chosen.back)}.` : '' };
 }
 
+/** What to tell reception after taking the fee of a patient already in the queue. */
+export function paymentNotice(
+  reply: FeeReply,
+  token: string,
+  chosen: ChosenPayment,
+): CheckInNotice {
+  const saved =
+    chosen.method === 'due' ? `Token ${token} pays later.` : `Payment for token ${token} saved.`;
+  const notice = checkInNotice(reply, token, chosen, saved);
+  return notice.tone === 'warn' ? { ...notice, lead: `Token ${token}.` } : notice;
+}
+
+/** Can a payment be taken for this row? Also when nothing about its fee is written down yet. */
+export const canTakeFee = (item: Pick<QueueItemDto, 'fee_status' | 'fee_amount_paise'>): boolean =>
+  item.fee_amount_paise === null || (item.fee_status === 'due' && item.fee_amount_paise > 0);
+
 /** The payment words on a waiting row, from what the server has saved. */
 export function feeLabel(item: Pick<QueueItemDto, 'fee_status' | 'fee_amount_paise'>): {
   text: string;
@@ -109,7 +134,8 @@ export function feeLabel(item: Pick<QueueItemDto, 'fee_status' | 'fee_amount_pai
   if (item.fee_status === 'cash') return { text: `Cash ${amount ?? ''}`.trim(), due: false };
   if (item.fee_status === 'upi') return { text: `UPI ${amount ?? ''}`.trim(), due: false };
   if (item.fee_status === 'due') return { text: amount ? `${amount} due` : 'Fee due', due: true };
+  if (amount === null) return { text: 'Fee due', due: true };
   if (item.fee_amount_paise === 0) return { text: 'Nothing due', due: false };
   // No status but an amount: paid in Billing by card or another way.
-  return { text: amount ? `Paid ${amount}` : 'No fee noted', due: false };
+  return { text: `Paid ${amount}`, due: false };
 }

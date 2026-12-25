@@ -25,6 +25,22 @@ export const FeeSplitSchema = z.strictObject({
 });
 export type FeeSplit = z.infer<typeof FeeSplitSchema>;
 
+/** Amounts come with a split and only then, and add up to no more than the fee, when that is given. */
+const splitFits = (v: {
+  fee_status: CheckInPayment;
+  fee_amount_paise?: number | undefined;
+  fee_split?: FeeSplit | undefined;
+}): boolean => {
+  if (v.fee_status !== 'split') return v.fee_split === undefined;
+  if (!v.fee_split) return false;
+  const paid = v.fee_split.cash_paise + v.fee_split.upi_paise;
+  return paid > 0 && paid <= (v.fee_amount_paise ?? paid);
+};
+const SPLIT_MESSAGE = {
+  message: 'A split needs an amount, and not more than the fee',
+  path: ['fee_split'],
+};
+
 /**
  * What the patient answered at this check-in. null or left out: they were not asked, or did not
  * answer. That writes nothing, so what they said before stands (T-093).
@@ -66,15 +82,7 @@ export const CheckInInputSchema = z
     message: 'Provide either patient_id or new_patient',
     path: ['patient_id'],
   })
-  .refine(
-    (v) =>
-      v.fee_status === 'split'
-        ? v.fee_split !== undefined &&
-          v.fee_split.cash_paise + v.fee_split.upi_paise > 0 &&
-          v.fee_split.cash_paise + v.fee_split.upi_paise <= v.fee_amount_paise
-        : v.fee_split === undefined,
-    { message: 'A split needs an amount, and not more than the fee', path: ['fee_split'] },
-  );
+  .refine(splitFits, SPLIT_MESSAGE);
 
 export const ReorderQueueInputSchema = z.strictObject({
   ordered_encounter_ids: z.array(UuidSchema).min(1).max(200),
@@ -84,10 +92,16 @@ export const CallNextInputSchema = z.strictObject({
   doctor_id: UuidSchema.optional(),
 });
 
-export const UpdateFeeInputSchema = z.strictObject({
-  fee_status: FeeStatusSchema,
-  fee_amount_paise: z.number().int().min(0).max(5_000_000).optional(),
-});
+/** The fee of a visit already in the queue. Without an amount, it is the one on record. */
+export const UpdateFeeInputSchema = z
+  .strictObject({
+    fee_status: CheckInPaymentSchema,
+    fee_amount_paise: z.number().int().min(0).max(5_000_000).optional(),
+    /** What the screen said the patient owes. If that is no longer so, nothing is saved. */
+    owed_paise: z.number().int().min(0).optional(),
+    fee_split: FeeSplitSchema.optional(),
+  })
+  .refine(splitFits, SPLIT_MESSAGE);
 
 /** Normalizes 10-digit Indian mobile numbers (e.g. `98201 44120`) to E.164 `+919820144120`. */
 export function normalizePatientPhone(raw: string): string | null {

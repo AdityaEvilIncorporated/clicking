@@ -18,6 +18,7 @@ import {
 import {
   AskedConsentSchema,
   mergeVitals,
+  NOTICE_NOT_REPORTED,
   readVitals,
   type Allergy,
   type Vitals,
@@ -710,22 +711,62 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         if (!body.success) return c.json({ error: 'invalid_body' }, 400);
 
         const result = await clinicTx(c, async (tx) => {
-          // Locks the visit's check-in, so two people changing its fee go one after the other.
-          const [checkin] = await tx.execute<{ patient_id: string; fee_amount_paise: number }>(sql`
-            SELECT patient_id, fee_amount_paise
-              FROM dk_reception_queue_checkins
-             WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+          // Locks the visit, so two people changing its fee go one after the other.
+          const [visit] = await tx.execute<{ patient_id: string }>(sql`
+            SELECT patient_id
+              FROM encounters
+             WHERE id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+               AND status NOT IN ('skipped', 'cancelled')
                FOR UPDATE
           `);
+          if (!visit) return null;
+          const docks = await moneyDocks(c, tx);
+          const { default_fee_inr: defaultFeeInr } = await clinicSettings(
+            tx,
+            ctx.clinicId,
+            manifest.id,
+            settings,
+          );
+          const saved = (await savedFees(tx, docks, ctx.clinicId, [encounterId])).get(encounterId);
+          // A part payment sent twice, or taken by two people, must not count twice.
+          const owedPaise = body.data.owed_paise;
+          if (owedPaise !== undefined && saved?.duePaise && saved.duePaise !== owedPaise) {
+            return 'fee_changed' as const;
+          }
+          const billedPaise = saved ? saved.amountPaise + (saved.duePaise ?? 0) : null;
+          // A visit from a QR check-in or a booking has no front desk row until its fee is taken.
+          await tx.execute(sql`
+            INSERT INTO dk_reception_queue_checkins (
+              clinic_id, encounter_id, patient_id, fee_status, fee_amount_paise,
+              consent_ambient, consent_whatsapp, notice_version, checked_in_by
+            )
+            VALUES (
+              ${ctx.clinicId}::uuid, ${encounterId}::uuid, ${visit.patient_id}::uuid,
+              'due', ${billedPaise ?? defaultFeeInr * 100},
+              coalesce((SELECT k.agreed FROM app.latest_consent(
+                ${ctx.clinicId}::uuid, ${visit.patient_id}::uuid, 'ambient_recording') k), false),
+              coalesce((SELECT k.agreed FROM app.latest_consent(
+                ${ctx.clinicId}::uuid, ${visit.patient_id}::uuid, 'whatsapp_rx') k), false),
+              ${NOTICE_NOT_REPORTED}, ${ctx.userId}::uuid
+            )
+            ON CONFLICT (clinic_id, encounter_id) DO NOTHING
+          `);
+          const [checkin] = await tx.execute<{ fee_amount_paise: number }>(sql`
+            SELECT fee_amount_paise
+              FROM dk_reception_queue_checkins
+             WHERE encounter_id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
+          `);
           if (!checkin) return null;
-          const amountPaise = body.data.fee_amount_paise ?? checkin.fee_amount_paise;
-          const { outcome, count } = await takeFee(c, tx, await moneyDocks(c, tx), {
+          // The person saw what is due on the bill, so it is that bill they pay.
+          const seenPaise = owedPaise !== undefined && saved?.duePaise ? billedPaise : null;
+          const amountPaise = body.data.fee_amount_paise ?? seenPaise ?? checkin.fee_amount_paise;
+          const { outcome, count } = await takeFee(c, tx, docks, {
             clinicId: ctx.clinicId,
             encounterId,
-            patientId: checkin.patient_id,
+            patientId: visit.patient_id,
             userId: ctx.userId,
             amountPaise,
-            payments: askedPayments(body.data.fee_status, amountPaise),
+            payments: askedPayments(body.data.fee_status, amountPaise, body.data.fee_split),
           });
           await tx.execute(sql`
             UPDATE dk_reception_queue_checkins
@@ -749,6 +790,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           return { outcome, count };
         });
 
+        if (result === 'fee_changed') return c.json({ error: result }, 409);
         if (!result) return c.json({ error: 'checkin_not_found' }, 404);
         await result.count();
         await notify(c, ctx.clinicId, 'queue.updated');

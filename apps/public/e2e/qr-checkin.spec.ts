@@ -88,6 +88,7 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
   await expect(page.getByText('Q-7')).toBeVisible();
   await expect(page.getByText('Ramesh · Est. wait 15 mins')).toBeVisible();
   await expect(page.getByText('Show this number at the reception desk.')).toBeVisible();
+  await expect(page.getByText('Wait for the new number to be called, not this one.')).toBeVisible();
   expect(submitted).toEqual({
     phone: '9820144120',
     fullName: 'Ramesh Test',
@@ -108,4 +109,64 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
   expect(hasOverflow).toBe(false);
   await expect.poll(() => devanagariRequests.length).toBeGreaterThan(0);
   expect(externalRequests).toEqual([]);
+});
+
+test('C4 keeps the number on the phone for the day, and the form does not come back', async ({
+  page,
+}) => {
+  let given = 6;
+  await page.route('**/api/public/checkin/test-clinic/**', (route) => {
+    if (route.request().url().endsWith('/info')) {
+      return route.fulfill({ json: { ok: true, clinic: { name: 'Test Clinic' } } });
+    }
+    given += 1;
+    return route.fulfill({
+      status: 201,
+      json: { ok: true, tokenNumber: given, token: `Q-${given}`, estimatedWaitMinutes: 15 },
+    });
+  });
+  const checkIn = async (name: string) => {
+    await page.getByLabel('Mobile Number').fill('9820144120');
+    await page.getByLabel('Full Name').fill(name);
+    await page.getByRole('button', { name: 'Get Token' }).click();
+  };
+  const form = page.locator('#checkin-form');
+
+  await page.clock.install({ time: new Date('2026-12-25T10:00:00+05:30') });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/p/checkin/test-clinic');
+  await checkIn('Ramesh Test');
+  await expect(page.getByText('Q-7')).toBeVisible();
+
+  // A reload, and coming back to the page later the same day.
+  await page.reload();
+  await expect(page.getByText('Q-7')).toBeVisible();
+  await expect(page.getByText('Est. wait')).toHaveCount(0);
+  await expect(form).toHaveCount(0);
+  await page.goto('/');
+  await page.goto('/p/checkin/test-clinic');
+  await expect(page.getByText('Q-7')).toBeVisible();
+
+  // The form opens for someone else only when it is asked for, and both numbers stay.
+  await page.getByRole('button', { name: 'Check in another family member' }).click();
+  await page.getByRole('button', { name: 'Back to my number' }).click();
+  await expect(page.getByText('Q-7')).toBeVisible();
+  await page.getByRole('button', { name: 'Check in another family member' }).click();
+  await checkIn('Sunita Test');
+  await expect(page.getByText('Q-8')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Q-7')).toBeVisible();
+  await expect(page.getByText('Q-8')).toBeVisible();
+
+  // Only the numbers and their times are on the phone.
+  const kept = await page.evaluate(() => JSON.stringify({ ...window.localStorage }));
+  expect(kept).toContain('Q-8');
+  expect(kept).not.toMatch(/9820144120|Ramesh|Sunita/);
+
+  // Another clinic's link, and the next day, start with the form.
+  await page.goto('/p/checkin/other-clinic');
+  await expect(form).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-26T00:05:00+05:30'));
+  await page.goto('/p/checkin/test-clinic');
+  await expect(form).toBeVisible();
 });

@@ -61,10 +61,7 @@ export interface CheckInRequest {
   };
 }
 
-export interface CheckInReply {
-  encounter_id: string;
-  patient_id: string;
-  token_number: number;
+export interface FeeReply {
   /** What is really saved, not always what was chosen. null: paid by card or by several methods. */
   fee_status?: FeeStatus | null;
   /** What the patient still owes. */
@@ -74,6 +71,12 @@ export interface CheckInReply {
   payment_error?: string | null;
 }
 
+export interface CheckInReply extends FeeReply {
+  encounter_id: string;
+  patient_id: string;
+  token_number: number;
+}
+
 export async function checkInPatient(payload: CheckInRequest): Promise<CheckInReply> {
   const res = await fetch(`${BASE}/check-in`, {
     method: 'POST',
@@ -81,6 +84,32 @@ export async function checkInPatient(payload: CheckInRequest): Promise<CheckInRe
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  return readJson(res);
+}
+
+export interface TakePaymentRequest {
+  fee_status: CheckInPayment;
+  /** Left out for a fee already on record. */
+  fee_amount_paise?: number;
+  /** What this screen shows as owed, so that a repeated part payment is refused. */
+  owed_paise: number;
+  fee_split?: { cash_paise: number; upi_paise: number };
+}
+
+export async function takePayment(
+  encounterId: string,
+  request: TakePaymentRequest,
+): Promise<FeeReply> {
+  const res = await fetch(`${BASE}/queue/${encodeURIComponent(encounterId)}/fee`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+  });
+  if (res.status === 409) {
+    throw new Error('The amount due has changed since you opened this. Check it and save again.');
+  }
+  if (res.status === 404) throw new Error('This token was skipped or cancelled.');
   return readJson(res);
 }
 
