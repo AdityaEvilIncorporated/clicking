@@ -22,7 +22,7 @@ export function doseKey(s: string): string {
     .replace(/(\d),(?=\d{3}\b)/g, '$1')
     .replace(/\b(half|1\/2)\b/g, '0.5')
     .replace(/(\d)\s*(ml|mg|g|mcg|iu)\b/g, '$1 $2')
-    .replace(/\b(tabs?|tablets)\b/g, 'tablet')
+    .replace(/\b(tabs?|tablets|lozenges?)\b/g, 'tablet')
     .replace(/\b(caps?|capsules)\b/g, 'capsule')
     .replace(/\b(puffs)\b/g, 'puff')
     .replace(/\b(drops)\b/g, 'drop');
@@ -39,7 +39,7 @@ function normalizeDosePart(s: string): string {
     .replace(/\b(sachets?)\b/g, 'sachet')
     .replace(/\b(packets?)\b/g, 'packet')
     .replace(/\b(cups?)\b/g, 'cup')
-    .replace(/\b(?:chewable|effervescent)\s+(tablet|capsule)\b/g, '$1')
+    .replace(/\b(?:chewable|effervescent|full)\s+(tablet|capsule)\b/g, '$1')
     .trim();
 }
 

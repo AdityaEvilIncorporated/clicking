@@ -78,6 +78,8 @@ describe('normalisers', () => {
     expect(doseMatches('2 drops in each nostril', '2 drops')).toBe(true);
     expect(doseMatches('2 teaspoons (do chammach)', '2 spoons in 1 glass of water')).toBe(true);
     expect(doseMatches('1 effervescent tablet', '1 tablet')).toBe(true);
+    expect(doseMatches('1 full tablet', '1 tablet')).toBe(true);
+    expect(doseMatches('1 lozenge', '1 tablet')).toBe(true);
     expect(doseMatches('1 teaspoon / 5 ml (ek chammach yaani paanch ml)', '5 ml')).toBe(true);
     expect(
       doseMatches(
@@ -93,6 +95,8 @@ describe('normalisers', () => {
     expect(doseMatches('2 drops in each nostril', '1 drop')).toBe(false);
     expect(doseMatches('2 teaspoons (do chammach)', '1 spoon in 1 glass of water')).toBe(false);
     expect(doseMatches('1 effervescent tablet', '2 tablets')).toBe(false);
+    expect(doseMatches('1 full tablet', '2 tablets')).toBe(false);
+    expect(doseMatches('1 lozenge', '2 tablets')).toBe(false);
     expect(doseMatches('1 teaspoon / 5 ml (ek chammach yaani paanch ml)', '10 ml')).toBe(false);
     expect(
       doseMatches(
