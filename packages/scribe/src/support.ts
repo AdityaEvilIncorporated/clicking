@@ -27,9 +27,21 @@ export interface SupportResult {
   removed: CheckedField[];
 }
 
+/** Other Roman spellings of the times of day. A model that listens writes them as it hears them. */
+const SPELLINGS: Readonly<Record<string, string>> = {
+  subha: 'subah',
+  subhe: 'subah',
+  subeh: 'subah',
+  dopeher: 'dopahar',
+  dopehar: 'dopahar',
+  dophar: 'dopahar',
+  sham: 'shaam',
+  rat: 'raat',
+};
+
 /** Evidence words with numbers as digits, padded so `\b` cues work at both ends. */
 function evidenceText(evidence: readonly string[]): string {
-  return ` ${canonicalText(evidence)} `;
+  return ` ${canonicalText(evidence.map((t) => SPELLINGS[t] ?? t))} `;
 }
 
 const has = (text: string, cue: RegExp): boolean => cue.test(text);
@@ -74,15 +86,26 @@ function timesADay(text: string): number | null {
   return said.size === 1 ? ([...said][0] ?? null) : null;
 }
 
+/** "zyada se zyada 3 baar", "2 se zyada mat": the most that is allowed, not how often to take it. */
+const AT_MOST = /\b(zyada se zyada|zyaada se zyaada|jyada se jyada|maximum|max|at most)\b/;
+/** "hafte mein ek baar" is not once a day, and "sirf ek baar" alone is one dose, not a daily one. */
+const OTHER_PERIOD =
+  /\b(hafte|hafta|week|mahine|mahina|month) (mein |me |main )?(sirf |bas )?1 (baar|bar|time)\b/;
+const JUST_ONCE = /\b(sirf|bas|only) (1 (baar|bar|time)|once)\b/;
+const EACH_DAY = /\b(roz|rozana|roj|daily|din|day)\b/;
+
 const PER_DAY: Readonly<Record<string, number>> = { OD: 1, HS: 1, BD: 2, TDS: 3, QID: 4 };
-const ONE_OF = /\bya\b/; // "or" is how "aur" (and) is often written, so it says nothing
+/** "dopahar mein ya raat mein": one of the two. ("or" is how "aur", and, is often written.) */
+const ONE_OF =
+  /\b(subah|dopahar|shaam|raat)( (ko|mein|me|main|ke))? ya (subah|dopahar|shaam|raat)\b/;
 const WHEN_NEEDED = /\b(sos|prn|zarurat|zaroorat|jarurat|jaroorat)\b/;
 
 /** The spoken words say another number of times a day than the code does. */
 function saysOtherwise(code: string, text: string): boolean {
   const perDay = PER_DAY[code];
   if (perDay === undefined) return false;
-  if (WHEN_NEEDED.test(text)) return true;
+  if (WHEN_NEEDED.test(text) || AT_MOST.test(text) || OTHER_PERIOD.test(text)) return true;
+  if (JUST_ONCE.test(text) && !EACH_DAY.test(text)) return true;
   const said = timesADay(text);
   if (said !== null) return said !== perDay;
   // "subah shaam" is not once a day; "subah ya raat" is a choice of one.

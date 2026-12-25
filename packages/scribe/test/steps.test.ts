@@ -236,6 +236,21 @@ describe('step 2: numbers must be said (planted invented dose → null)', () => 
     expect(frequencySupported('SOS', ev('zarurat ho toh, din mein teen baar'))).toBe(true);
   });
 
+  it('the most that is allowed, a weekly dose and a single dose are not a daily code', () => {
+    const most = ev('bukhar aaye toh ek goli, din mein zyada se zyada teen baar');
+    expect(frequencySupported('TDS', most)).toBe(false);
+    expect(frequencySupported('OD', ev('hafte mein sirf ek baar'))).toBe(false);
+    expect(frequencySupported('WEEKLY', ev('hafte mein sirf ek baar'))).toBe(true);
+    expect(frequencySupported('OD', ev('aaj raat ko ek goli, sirf ek baar'))).toBe(false);
+    expect(frequencySupported('OD', ev('din mein sirf ek baar'))).toBe(true);
+  });
+
+  it('knows the other spellings of the times of day', () => {
+    expect(frequencySupported('BD', ev('ek sachet subha ek sham ko'))).toBe(true);
+    expect(frequencySupported('1-0-1', ev('ek goli subhe, ek rat ko'))).toBe(true);
+    expect(frequencySupported('BD', ev('subah aur shaam, paani ya dahi mein'))).toBe(true);
+  });
+
   it('once a day at bedtime is HS', () => {
     expect(exactFrequency('OD', ev('roz raat ko sote waqt'))).toBe('HS');
     expect(exactFrequency('OD', ev('subah ek, sone se pehle'))).toBe('OD');

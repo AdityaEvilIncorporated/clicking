@@ -175,20 +175,25 @@ async function processRow(
   };
 }
 
-/** "leta hoon", "le rahi hoon": the patient tells what they take. */
-const I_TAKE = /\b(leta|leti|khata|khati|(le|kha) (raha|rahi)) (hoon|hu|hun)\b/;
-const ORDERED = /\b(lena|lijiye|lo|dena|continue|likh)\b/;
+/** "leta hoon", "roz leti ho", "chal rahi hai": what the patient takes already. */
+const ALREADY_TAKEN =
+  /\b((leta|leti|lete|khata|khati|khate) (hoon|hu|hun|ho|hain|hai)|(le|kha) (raha|rahi|rahe) (hoon|hu|hun|ho|hain|hai)|(chal|chalu) (hi |to )?(raha|rahi|rahe) (hai|hain|thi|tha))\b/;
+/** Any word that could be the doctor's order, "keep taking it" included. */
+const ORDERED =
+  /\b(lena|leni|lene|lijiye|lijiyega|lo|dena|deni|dijiye|do|de|karna|karo|rakhna|rakho|rakhiye|rehna|raho|rahiye|continue|chalu|jaari|jari|chalne|likh|likha|likhta|lagana|lagao|khana|khani|piyo|peena|shuru|start|badha|badhao)\b/;
 
 /**
  * One step from sound has no speaker labels, so the speaker gate can't see that a line is the
- * patient's. Two signs are certain enough: the model filed the same words as a medicine the patient
- * already takes, or the words themselves say "I take". Never when an amount or days were given.
+ * patient's. Two signs count: the model filed the same words as a medicine the patient already
+ * takes, or the words say so and hold no order. Never when an amount or days were given. The
+ * consultation names these medicines, so one that was meant as an order can still be added.
  */
 function isPatientsOwn(raw: RxDraftDrug, prior: RxDraft['prior_meds_mentioned_not_prescribed']) {
-  if (raw.source_quote === null || raw.dose !== null || raw.duration !== null) return false;
+  if (raw.source_quote === null || raw.dose !== null) return false;
+  if (raw.duration !== null && raw.duration !== 'CONTINUE') return false;
   const said = tokenize(raw.source_quote).join(' ');
   return (
-    (I_TAKE.test(said) && !ORDERED.test(said)) ||
+    (ALREADY_TAKEN.test(said) && !ORDERED.test(said)) ||
     prior.some(
       (p) =>
         p.source_quote !== null &&
