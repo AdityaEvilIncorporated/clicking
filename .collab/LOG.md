@@ -250,3 +250,4 @@
 2026-12-25 17:39 IST | AGY | T-121 | B1 done (owner verified Hindi consent wording); starting Part C with Step C1
 2026-12-25 17:46 IST | AGY | T-121 | C1 done (PREVIEW_API_ORIGIN deleted, run 51782870919 moved preview sites off Mumbai server; separate preview DB smoke 500 deferred to helper); next Step C2
 2026-12-25 17:50 IST | AGY | T-121 | D-060 recorded (AGENTS B §3b allows non-secret prod GH variables on explicit owner ask); C2 done (4 PROD_*_ORIGIN variables set & verified); next Step C3
+2026-12-25 18:03 IST | AGY | T-149 | PR #197 squash-merged (24280a1); 2/2 CI green (checks, dev-services); stored Rx PDFs, share tokens, and linked bookings scrubbed on patient erasure

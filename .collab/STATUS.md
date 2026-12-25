@@ -127,8 +127,7 @@ Nothing is known to be broken in a released feature. What is unproven or missing
 - No backup of the files bucket. Without a bucket the files are in the database and in its backup. `BETTER_AUTH_SECRET` must be kept beside the backup key.
 
 **Small, open**
-- Erasing a patient leaves the name in their stored prescription PDFs and in old bookings (T-145).
-- The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145).
+- The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145). (Stored Rx PDFs, share tokens, and linked bookings are scrubbed on patient erasure since T-149, PR #197.)
 
 **Good to know**
 - One API process only. A restart ends the recordings in progress (T-136).
