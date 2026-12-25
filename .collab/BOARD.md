@@ -24,6 +24,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-147: the QR number stays on the phone, and the front desk takes the fee of anyone in the queue (PR 181)
 - T-125, scores: the scribe reads more, all 40 recordings scored, gate not passed (PR 179)
 - T-145: The clinic's owner downloads all data (PR 174)
 - Enter never adds a similar medicine; the admin shows where files are kept (PR 175)
