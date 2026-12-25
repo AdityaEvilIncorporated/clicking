@@ -3,6 +3,7 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  publicSiteOrigin,
   requireRole,
   sql,
   type DockSubscriptions,
@@ -30,11 +31,14 @@ const UUID_SCHEMA = z.uuid();
 const STAFF_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const MANAGE_ROLES = ['owner', 'doctor', 'receptionist'] as const;
 
-function serializeDevice(row: DeviceRow) {
+/** `env` holds the public site's address: the TV has no sign-in, and the staff app asks for one. */
+function serializeDevice(row: DeviceRow, env: unknown) {
+  const site = publicSiteOrigin((env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN);
   return {
     id: row.id,
     deviceCode: row.device_code,
-    publicPath: `/p/tv/${row.device_code}`,
+    /** Null: the public site's address is not set up. */
+    publicUrl: site && `${site}/p/tv/${row.device_code}`,
     label: row.label,
     cabinLabel: row.cabin_label,
     clinicName: row.clinic_name,
@@ -76,7 +80,7 @@ export const api = defineDockApi(manifest, (r) => {
 
     return c.json({
       ok: true,
-      devices: rows.map(serializeDevice),
+      devices: rows.map((row) => serializeDevice(row, c.env)),
       // What the form for a new screen starts with.
       newScreen: {
         cabinLabel: config.default_cabin_label,
@@ -168,7 +172,7 @@ export const api = defineDockApi(manifest, (r) => {
         return row;
       });
 
-      return c.json({ ok: true, device: serializeDevice(created) }, 201);
+      return c.json({ ok: true, device: serializeDevice(created, c.env) }, 201);
     },
   );
 
@@ -238,7 +242,7 @@ export const api = defineDockApi(manifest, (r) => {
       return c.json({ ok: false, error: 'not_found' }, 404);
     }
 
-    return c.json({ ok: true, device: serializeDevice(updated) });
+    return c.json({ ok: true, device: serializeDevice(updated, c.env) });
   });
 
   r.delete('/devices/:id', requireRole(...MANAGE_ROLES), async (c) => {

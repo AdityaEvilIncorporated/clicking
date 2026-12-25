@@ -1,4 +1,4 @@
-// Switch between synthetic and real data mode (T-028, D-031).
+// From test data to real data (T-028, D-031). There is no way back (T-141).
 import { withUser } from '@clinic-os/db/client';
 import { providerConfigs, systemSettings } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
@@ -28,24 +28,34 @@ export function registerDataModeRoutes(r: IntegrationRouter, opts: IntegrationRo
       const input = UpdateDataModeSchema.parse(raw);
 
       const result = await withUser(control, { userId }, async (tx) => {
+        // The database refuses it too (control 0034). Asked first, so the answer says why.
+        const [before] = await tx
+          .select({ data_mode: systemSettings.data_mode })
+          .from(systemSettings)
+          .where(eq(systemSettings.id, 1))
+          .for('update');
+        if (before?.data_mode === 'real' && input.data_mode !== 'real') {
+          return {
+            code: 'REAL_DATA_STAYS',
+            error: 'This system holds real patient data. It cannot go back to test data.',
+          };
+        }
         if (input.data_mode === 'real') {
           if (!input.confirm_pilot_and_consent) {
             return {
+              code: 'REAL_MODE_BLOCKED',
               error: 'Pilot agreement and live patient consent confirmation checkbox is required',
             };
           }
           const configs = await tx.select().from(providerConfigs);
           const eligibility = await computeRealModeEligibility(tx, configs);
           if (!eligibility.ok) {
-            return { error: eligibility.reasons[0] ?? 'Real mode prerequisites are not met' };
+            return {
+              code: 'REAL_MODE_BLOCKED',
+              error: eligibility.reasons[0] ?? 'Real mode prerequisites are not met',
+            };
           }
         }
-
-        const [before] = await tx
-          .select({ data_mode: systemSettings.data_mode })
-          .from(systemSettings)
-          .where(eq(systemSettings.id, 1))
-          .for('update');
 
         const [updated] = await tx
           .insert(systemSettings)
@@ -86,8 +96,8 @@ export function registerDataModeRoutes(r: IntegrationRouter, opts: IntegrationRo
         return { settings: updated };
       });
 
-      if ('error' in result) {
-        return failIntegration(c, 409, 'REAL_MODE_BLOCKED', result.error);
+      if (result.error !== undefined) {
+        return failIntegration(c, 409, result.code, result.error);
       }
 
       opts.registry.invalidate();

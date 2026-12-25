@@ -58,6 +58,45 @@ test.describe('fake microphone (beep), VAD off', () => {
     expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
   });
 
+  test('cut off for too long: stops, deletes its part and says so in both languages', async ({
+    page,
+  }, testInfo) => {
+    const srv = fakeServer(page);
+    await page.clock.install();
+    await page.goto(url('&scribe_vad=off'));
+    await page.getByRole('button', { name: 'Start Recording' }).click();
+    await page.waitForTimeout(1_200);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect.poll(async () => (await srv.storage.list('scribe-audio/')).length).toBe(1);
+
+    srv.net.online = false;
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.waitForTimeout(1_000);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    await expect.poll(async () => (await idbCounts(page)).chunks).toBe(1);
+    await expect(
+      page.getByText(/It is sent if the internet is back within 3 minutes/),
+    ).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('offline.png') });
+    await page.clock.fastForward(180_000);
+    await expect(phase(page)).toHaveAttribute('data-scribe-phase', 'paused');
+    await page.clock.fastForward(20_000);
+
+    await expect(page.getByText(/Start a new recording or type the prescription/)).toBeVisible();
+    await expect(page.locator('[lang="hi"]')).toContainText('रिकॉर्डिंग मिटा दी गई');
+    await page.screenshot({ path: testInfo.outputPath('cut-off.png') });
+    await expect(page.getByText(/It is sent/)).toHaveCount(0);
+    expect((await idbCounts(page)).chunks).toBe(0);
+
+    srv.net.online = true;
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.getByRole('button', { name: 'Start a new recording' }).click();
+    await page.waitForTimeout(1_200);
+    await page.getByRole('button', { name: 'Stop and write' }).click();
+    await expect(page.getByText(/Draft ready/)).toBeVisible();
+  });
+
   test('Discard wipes the server copy and the buffer at once', async ({ page }) => {
     const srv = fakeServer(page);
     await page.goto(url('&scribe_vad=off'));

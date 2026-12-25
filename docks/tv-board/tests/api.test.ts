@@ -128,10 +128,20 @@ describe('tv-board api', () => {
     expect(created.status).toBe(201);
     const createdBody = (await created.json()) as {
       ok: boolean;
-      device: { publicPath: string; showPatientName: boolean };
+      device: { publicUrl: string | null; showPatientName: boolean };
     };
     expect(createdBody.ok).toBe(true);
-    expect(createdBody.device.publicPath).toBe(`/p/tv/${sampleRow.device_code}`);
+    // Without the public site's address there is none to show, never the staff app's (T-141).
+    expect(createdBody.device.publicUrl).toBeNull();
+    for (const [origin, url] of [
+      ['https://public.example.test/', `https://public.example.test/p/tv/${sampleRow.device_code}`],
+      ['http://public.example.test', null],
+    ]) {
+      const env = { PUBLIC_ORIGIN: origin };
+      const list = await app.request('https://app.example.test/api/d/tv-board/devices', {}, env);
+      const { devices } = (await list.json()) as { devices: { publicUrl: string | null }[] };
+      expect(devices.map((d) => d.publicUrl)).toEqual([url]);
+    }
     expect(createdBody.device.showPatientName).toBe(false);
 
     const badPatch = await app.request('/api/d/tv-board/devices/not-a-uuid', {

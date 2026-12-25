@@ -9,7 +9,8 @@
 #   soma-start-real close-passwords     takes away what other servers could sign in to the database with
 # Stopped halfway, both can be run again. Databases are deleted only between the typed sentence and
 # "finish", only while they say themselves that they hold made-up data, and never on a guess: when
-# Postgres gives no clear answer, this stops.
+# Postgres gives no clear answer, this stops. "finish" leaves a mark of its own on the server. With
+# it nothing is deleted here again, whatever the database says about its data (T-141).
 set -euo pipefail
 { set +x; } 2>/dev/null
 # shellcheck source=common.sh
@@ -67,7 +68,7 @@ new_settings() {
 }
 
 prepare() {
-  local web='' admin='' public='' made_up=' ' unknown='' slug known name backup_start list again
+  local web='' admin='' public='' made_up=' ' unknown=0 slug known name backup_start list again
   while [ $# -gt 0 ]; do
     case "$1" in
       --web) web="${2:-}" ;;
@@ -113,11 +114,11 @@ for short in "$CONTROL_DB clinics" "$CONTROL_DB users" "$PATIENT_DB patients" "$
         say "  made-up, as you say: $name ($slug)"
       else
         say "  NOT known as made-up: $name ($slug)"
-        unknown="$unknown --made-up $slug"
+        unknown=$((unknown + 1))
       fi
     done <<< "$list"
-    [ -z "$unknown" ] || die "this could be a real clinic, and everything here gets deleted. Nothing was changed.
-If you are certain that each of these is only a test, run the same command again with:$unknown"
+    [ "$unknown" = 0 ] || die "$unknown of these could be a real clinic, and this deletes everything here. Nothing was changed.
+Do not go on before somebody has looked at each clinic that is not known as made-up. How to name a test clinic is written at the top of infra/server/start-real.sh"
     # A clinic that only the patient database knows: its data could be anyone's.
     if has_table "$PATIENT_DB" public.clinic_mirror; then
       known=$(sql "$CONTROL_DB" <<< 'SELECT id FROM clinics' | sort) || die 'the clinics could not be read. Nothing was changed'
@@ -183,6 +184,7 @@ COMMIT;
 EOF
   fi
   holds_real_data || die 'the data could not be marked as real'
+  date -u '+%F %T UTC' > "$REAL_MARK"
   # Only this released version is left to go back to: older ones were for made-up data.
   rm -f "$API_DIR/previous"
   for old in "$API_DIR/releases"/*; do

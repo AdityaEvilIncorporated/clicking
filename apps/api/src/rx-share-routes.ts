@@ -16,7 +16,12 @@ import {
   rxShareTokens,
   type RxShareDoctorMeta,
 } from '@clinic-os/db/schema';
-import { FRONT_DESK_ONLY, maySendPrescription, type ClinicRead } from '@clinic-os/dock-sdk/server';
+import {
+  FRONT_DESK_ONLY,
+  maySendPrescription,
+  publicSiteOrigin,
+  type ClinicRead,
+} from '@clinic-os/dock-sdk/server';
 import { LanguageSchema, type RxApprover } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import {
@@ -375,17 +380,6 @@ async function tryPin(
     failedAttempts: Number(r?.failed_attempts ?? MAX_PIN_ATTEMPTS),
     lockedUntil: toIso(r?.locked_until as string | Date | null | undefined),
   };
-}
-
-/**
- * The public site's origin, where patients open their link. It is another address than the staff
- * app's, so the Worker is told it. Plain http only on this machine.
- */
-export function publicSiteOrigin(raw: string | undefined): string | null {
-  const url = URL.parse(raw?.trim() ?? '');
-  if (!url) return null;
-  const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  return url.protocol === 'https:' || (local && url.protocol === 'http:') ? url.origin : null;
 }
 
 /** Non-PII object key (AGENTS A1.3). Every version is its own prescription row. */

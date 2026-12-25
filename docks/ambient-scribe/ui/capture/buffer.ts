@@ -32,6 +32,11 @@ export interface BufferedSession {
   elapsedMs: number;
   /** Last sign of life (a recorded segment or a keepalive the server took). Absent in old rows. */
   lastActivityAt?: number;
+  /**
+   * Send time of the last request the server confirmed for this session. Absent while the server
+   * holds nothing of it, so there is nothing it could have deleted.
+   */
+  lastContactAt?: number;
 }
 
 interface ChunkRow {

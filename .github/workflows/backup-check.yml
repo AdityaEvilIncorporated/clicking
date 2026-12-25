@@ -8,7 +8,12 @@ name: Backup check
 # bucket, and Google accepts the branch `main` only. GitHub starts schedules on the default branch,
 # which is `dev`. So the daily run on `dev` starts the check on `main` and waits for its result.
 #
-# Off until the repository VARIABLE BACKUP_GPG_PUBLIC_KEY exists (the public key, not secret). The
+# T-141: the same day's run also asks through each live site whether it gets to the API and its
+# databases, and whether the server's disk is under 80% full (the job "sites"). The outside alarm asks /api/health only, which stays well when the
+# server refuses the sites. It needs no key and no sign-in to Google, so it runs where it starts.
+# Off until the three PROD_*_ORIGIN variables exist.
+#
+# The backup check is off until the repository VARIABLE BACKUP_GPG_PUBLIC_KEY exists (the public key, not secret). The
 # owner adds it last, after the Google side: .collab/reports/T-064.md.
 
 on:
@@ -25,6 +30,28 @@ run-name: Backup check ${{ inputs.asked_by }}
 permissions: {}
 
 jobs:
+  sites:
+    name: The sites reach the API
+    # Not a second time in the run that `daily` starts on main.
+    if: inputs.asked_by == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      PROD_WEB_ORIGIN: ${{ vars.PROD_WEB_ORIGIN }}
+      PROD_ADMIN_ORIGIN: ${{ vars.PROD_ADMIN_ORIGIN }}
+      PROD_PUBLIC_ORIGIN: ${{ vars.PROD_PUBLIC_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open each site and ask the API through it
+        run: |
+          if [ -z "$PROD_WEB_ORIGIN$PROD_ADMIN_ORIGIN$PROD_PUBLIC_ORIGIN" ]; then
+            echo "::notice title=The sites are not checked yet::The variables PROD_WEB_ORIGIN, PROD_ADMIN_ORIGIN and PROD_PUBLIC_ORIGIN are not set"
+            exit 0
+          fi
+          node infra/deploy/production.mjs daily
+
   daily:
     name: Start the check on main
     if: github.ref != 'refs/heads/main'

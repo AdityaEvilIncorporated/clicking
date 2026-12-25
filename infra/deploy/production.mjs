@@ -7,6 +7,10 @@
  *   node infra/deploy/production.mjs sites <commit>    after the deploy: the same through each site's
  *                                                      own address, down to both databases
  *
+ *   node infra/deploy/production.mjs daily             once a day, from backup-check.yml: is each site let
+ *                                                      through to the API and its databases, and
+ *                                                      has the server room on its disk?
+ *
  *   node infra/deploy/production.mjs preview <commit>  for deploy-preview.yml, before it publishes: the
  *                                                      test server, on the sites' own version
  *
@@ -79,7 +83,8 @@ function versionProblem(reply, commit, env) {
   if (v.commit !== commit) {
     return `it runs ${v.tag || v.commit.slice(0, 10)}, not this version. Run infra/server/migrate.sh, then infra/server/deploy-api.sh`;
   }
-  if (v.data !== 'real') return 'it holds made-up data. Run infra/server/start-real.sh first';
+  if (v.data !== 'real')
+    return 'its data is not marked as real, so nothing is released. Before anything else read docs/DEPLOY.md, "The very first release". If clinics already work here, change nothing and ask for help';
   if (SITES.some((s, i) => v.sites?.[i] !== env[s.variable])) {
     return `it serves other sites (${(v.sites ?? []).join(', ')})`;
   }
@@ -141,6 +146,9 @@ export async function previewProblem(env, commit, get = fetch) {
 /** The program files a page loads. Their names change with every change in them. */
 const filesOf = (page) => page.match(/\/assets\/[\w.-]+/g) ?? [];
 
+/** A clinic that can't exist. 404: the API asked its database and got an answer. */
+const NO_CLINIC = '/api/public/book/deploy-check/info';
+
 /** What is wrong at one site's own address, or null. `page` is the index.html just deployed. */
 export async function siteProblem({ app, variable }, page, env, commit, get = fetch) {
   const site = env[variable];
@@ -156,10 +164,52 @@ export async function siteProblem({ app, variable }, page, env, commit, get = fe
   const headers = { 'x-soma-release-key': env.PROD_API_PROXY_KEY };
   const problem = versionProblem(await ask(`${site}/api/version`, { get, headers }), commit, env);
   if (problem) return `${app}: ${problem}`;
-  // A clinic that can't exist. 404: the API asked its database and got an answer.
-  const book = await ask(`${site}/api/public/book/deploy-check/info`, { get });
+  const book = await ask(`${site}${NO_CLINIC}`, { get });
   if (book.status !== 404) return `${app}: the API cannot use its database (${book.status})`;
   return null;
+}
+
+/**
+ * The daily check (T-141): does each site still get through to the API and its databases? Asks the
+ * way a visitor does, with no key: a site adds its own. /api/health alone can't tell, because the
+ * server answers that one without the site's key, so it stays well while every page is refused.
+ */
+export async function dailyProblems(env, { get = fetch, tries = 3, wait = 30_000 } = {}) {
+  const problems = [];
+  let through;
+  for (const { app, variable } of SITES) {
+    const site = env[variable];
+    let problem;
+    for (let n = 0; n < tries; n += 1) {
+      if (n > 0) await sleep(wait);
+      const root = await ask(`${site}/`, { get });
+      const health = await ask(`${site}/api/health`, { get });
+      const book = await ask(`${site}${NO_CLINIC}`, { get });
+      if (root.status !== 200) problem = `${site} does not open (${root.status})`;
+      else if (health.json?.ok !== true) problem = `/api/health is not well (${health.status})`;
+      else if (book.status === 403) {
+        problem = `the server refuses this site (403), so nobody can work with it. The site and the server have different keys: docs/BACKUPS.md, "The server is gone"`;
+      } else if (book.status !== 404 || book.json?.code !== 'CLINIC_NOT_FOUND') {
+        problem = `the API cannot use its database (${book.status})`;
+      } else problem = null;
+      if (!problem) break;
+    }
+    if (problem) problems.push(`${app}: ${problem}`);
+    else through ??= site;
+  }
+  // One server, so one site that gets through is enough. The database refuses payments and
+  // prescriptions once the disk is full, while everything else still looks well.
+  if (through) {
+    const disk = (await ask(`${through}/api/health?disk`, { get })).json?.disk;
+    if (disk === 'filling') {
+      problems.push(
+        'server: its disk is over 80% full. Once it is full, payments and prescriptions are refused. See what fills it: sudo soma-check, then df -h / and du -xh --max-depth=2 /var | sort -h | tail',
+      );
+    } else if (disk !== 'ok') {
+      problems.push('server: it does not say how full its disk is. Run sudo soma-check there');
+    }
+  }
+  return problems;
 }
 
 /** A new version takes a moment to reach every Cloudflare site, so each one gets several tries. */
@@ -187,6 +237,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   let problems;
   if (mode === 'settings') {
     problems = settingsProblems(process.env);
+  } else if (mode === 'daily') {
+    problems = await dailyProblems(process.env);
   } else if (mode === 'server' && commit) {
     problems = [await serverProblem(process.env, commit)].filter(Boolean);
   } else if (mode === 'preview' && commit) {
@@ -201,7 +253,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     problems = await sitesProblems(pages, process.env, commit);
   } else {
     process.stderr.write(
-      'usage: production.mjs settings|preview <commit>|server <commit>|sites <commit>\n',
+      'usage: production.mjs settings|daily|preview <commit>|server <commit>|sites <commit>\n',
     );
     process.exit(2);
   }

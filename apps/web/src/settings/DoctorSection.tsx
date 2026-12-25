@@ -13,7 +13,7 @@ const FIELDS = [
 ] as const;
 
 export function DoctorSection({ settings }: { settings: Settings }) {
-  const { form, set, canEdit, hasDetails, uploading, uploadSignature } = settings;
+  const { form, set, canEdit, hasDetails, uploading, uploadSignature, signatureWaits } = settings;
   const signature = resolveSignatureImgSrc(form.signatureUrl);
   return (
     <section id="set-doctor" className="flex max-w-2xl flex-col gap-4">
@@ -69,9 +69,10 @@ export function DoctorSection({ settings }: { settings: Settings }) {
           />
         </label>
       </div>
-      {signature && !form.regNumber.trim() ? (
-        <p className="text-soma-amber">
-          Add your registration number, then Save, to keep this signature.
+      {signatureWaits ? (
+        <p role="alert" className="text-soma-amber">
+          This signature is not saved yet. Enter your registration number, medical council and
+          qualifications above, then Save.
         </p>
       ) : null}
       <div>

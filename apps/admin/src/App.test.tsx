@@ -426,7 +426,21 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('Medicines');
     expect(html).toContain('Health');
     expect(html).toContain('Test or real data');
+    expect(html).toContain('Switch to real data');
+    expect(html).toContain('There is no way back to test data afterwards.');
     expect(html).not.toContain('material-symbols-outlined');
+    // Real data stays real: nothing to click (T-141).
+    const real = renderToString(
+      <App
+        initialAuthState="authenticated"
+        initialPath="/system"
+        initialIntegrations={{ ...integrations, data_mode: 'real' }}
+        initialAiOps={aiOps}
+        initialDrugs={drugs}
+      />,
+    );
+    expect(real).toContain('This system stays on real data.');
+    expect(real).not.toMatch(/Switch (back )?to/);
   });
 });
 

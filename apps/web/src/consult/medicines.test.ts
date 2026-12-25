@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { describeSafetyAlert } from './medicines';
+import { describeSafetyAlert, DOSE_OPTIONS, FREQUENCY_OPTIONS } from './medicines';
 
 describe('the "Not checked for ..." note (T-057)', () => {
   const say = (...not_checked: ('allergy' | 'dose' | 'schedule')[]) =>
@@ -32,4 +33,12 @@ describe('the "Not checked for ..." note (T-057)', () => {
       'Not checked: these may be the same medicine (amlodipine, amlodipine besylate). Please check it yourself.',
     );
   });
+});
+
+it('every dose and timing of the lists is in the highest-dose test (T-141)', () => {
+  const file = new URL('../../../../packages/safety/src/dosing.test.ts', import.meta.url);
+  const tested = readFileSync(file, 'utf8').split('const LISTED_DOSES')[1]?.split('describe(')[0];
+  for (const { value } of [...DOSE_OPTIONS, ...FREQUENCY_OPTIONS]) {
+    expect(tested).toMatch(new RegExp(`(^|[ '\\[])${value.replace('.', '\\.')}[':]`, 'm'));
+  }
 });

@@ -7,8 +7,10 @@
 # It shows what is on the server, backs it up, and asks for a typed sentence. Then every made-up
 # clinic, person, medicine and login is gone, and all keys are new. docs/DEPLOY.md has the order.
 #   --web, --admin, --public <address>   other addresses than the ones below
-#   --made-up <clinic>                   a clinic made while testing (it names them when it needs this)
-# If it stops halfway, run it again. Once the data is real, it refuses.
+#   --made-up <clinic>                   a clinic made while testing, by its short name in brackets.
+#                                        Everything of that clinic is deleted. Only for one that you
+#                                        made yourself as a test: look at it in the admin first
+# If it stops halfway, run it again. Once the data is real, it refuses for good.
 # Works with the old bash 3.2 that macOS ships.
 set -euo pipefail
 { set +x; } 2>/dev/null

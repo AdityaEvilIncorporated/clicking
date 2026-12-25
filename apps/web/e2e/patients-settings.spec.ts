@@ -32,6 +32,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
       left_margin_mm: 16,
     };
     let savedSignatureUrl: string | null = null;
+    let signatureLinks = false;
     const invites: {
       id: string;
       email: string;
@@ -368,6 +369,7 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
             key,
             size: TINY_PNG.byteLength,
             signature_url: savedSignatureUrl,
+            linked: signatureLinks,
           }),
         });
         return;
@@ -499,12 +501,15 @@ test.describe('Patients a4 & Settings/Letterhead/Audit a11 (T-026)', () => {
 
     // Doctor Profile & Signature upload
     await page.getByRole('button', { name: 'Doctor and signature' }).click();
-    await page.getByLabel('Upload doctor signature').setInputFiles({
-      name: 'signature.png',
-      mimeType: 'image/png',
-      buffer: TINY_PNG,
-    });
+    const file = { name: 'signature.png', mimeType: 'image/png', buffer: TINY_PNG };
+    // Stored, but in nobody's details: the screen must not call that "uploaded" (T-141).
+    await page.getByLabel('Upload doctor signature').setInputFiles(file);
+    await expect(page.getByText('This signature is not saved yet.')).toBeVisible();
+    await expect(page.getByText('Signature uploaded')).toHaveCount(0);
+    signatureLinks = true;
+    await page.getByLabel('Upload doctor signature').setInputFiles(file);
     await expect(page.getByText('Signature uploaded')).toBeVisible();
+    await expect(page.getByText('This signature is not saved yet.')).toHaveCount(0);
     await expect(page.getByAltText('Uploaded doctor signature')).toBeVisible();
 
     // Team & Roles invite

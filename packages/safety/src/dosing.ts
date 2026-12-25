@@ -31,17 +31,32 @@ export function parseUnitsPerAdmin(dose: string | null): number | null {
 const isPattern = (frequency: string): boolean => frequency.includes('-');
 
 /**
- * `(units_per_admin, admins_per_day)` for the max-daily-dose check. For `n-n-n` patterns (`2-0-2`,
- * `0.5-0-0.5`) `adminsPerDay` already sums the daily units, so `units_per_admin` MUST be 1.
+ * How many units each figure of an `n-n-n` pattern stands for, when `units` are written as the dose.
+ * `adminsPerDay` sums the figures. "2 tablets, 2-0-2" repeats the dose, and in "1 tablet, 2-0-2" the
+ * figures are the tablets: 1. "2 tablets, 1-1-1-1" is two each time, eight a day: 2. Where both
+ * readings are possible ("2 tablets, 1-0-2") the higher one counts, so a day's amount over the limit
+ * always stops, and one below it is below it either way (T-141).
  */
+function unitsPerFigure(units: number | null, pattern: string): number {
+  if (units === null || units <= 1) return 1;
+  const repeatsTheDose = pattern.split('-').every((n) => Number(n) === 0 || Number(n) === units);
+  return repeatsTheDose ? 1 : units;
+}
+
+const dosing = (
+  units: number | null,
+  frequency: string | null,
+): Pick<SafetyMed, 'units_per_admin' | 'admins_per_day'> => ({
+  units_per_admin: frequency && isPattern(frequency) ? unitsPerFigure(units, frequency) : units,
+  admins_per_day: frequency ? adminsPerDay(frequency) : null,
+});
+
+/** `(units_per_admin, admins_per_day)` for the max-daily-dose check. */
 export function resolveDosing(
   dose: string | null,
   frequency: string | null,
 ): Pick<SafetyMed, 'units_per_admin' | 'admins_per_day'> {
-  return {
-    units_per_admin: frequency && isPattern(frequency) ? 1 : parseUnitsPerAdmin(dose),
-    admins_per_day: frequency ? adminsPerDay(frequency) : null,
-  };
+  return dosing(parseUnitsPerAdmin(dose), frequency);
 }
 
 /** "1,000" -> 1000. A comma that does not mark thousands ("1,5") is not guessed. */
@@ -91,18 +106,37 @@ function unitsFromStrength(
 /** True when the text holds one amount: not "1-2 tablets" or "1 tablet (650)". */
 const isOneAmount = (dose: string): boolean => !/\d/.test(dose.trim().replace(/^\d+(\.\d+)?/, ''));
 
+const LIQUID = /\b(syrup|suspension|solution|elixir|liquid|drops?|injection|infusion)\b/i;
+const SOLID = /\b(tablets?|capsules?)\b/i;
+
+/**
+ * True when the dose is written in something else than what the strength is given for: a tablet of a
+ * syrup, millilitres of a tablet, a spoon or a drop where the strength is per ml.
+ */
+function isOtherUnit(dose: string, form: string | null): boolean {
+  if (STRENGTH.test(dose.trim())) return false; // judged by unitsFromStrength
+  const isMl = /\d\s*(ml|millilit(re|er)s?)\b/i.test(dose);
+  if (SOLID.test(form ?? ''))
+    return (
+      isMl ||
+      /\b(spoons?|\w*spoonfuls?|teaspoons?|tablespoons?|tsp|tbsp|drops?|puffs?)\b/i.test(dose)
+    );
+  return LIQUID.test(form ?? '') && !isMl;
+}
+
 /**
  * True when what is written can't be turned into the day's amount with certainty. A dose or
  * frequency that is still empty is not unclear: it is missing, and Approve refuses it.
  */
-function isUnclear(dose: string | null, frequency: string | null, units: number | null): boolean {
+function isUnclear(
+  dose: string | null,
+  frequency: string | null,
+  units: number | null,
+  form: string | null,
+): boolean {
   if (frequency && adminsPerDay(frequency) === null) return true;
   if (!dose?.trim()) return false;
-  if (units === null || !isOneAmount(dose)) return true;
-  if (!frequency || !isPattern(frequency)) return false;
-  // The pattern's own figures are counted. "2 tablets, 1-0-1" may mean two each time, which is
-  // more than that count; "2 tablets, 2-0-2" and "1 tablet, 1-0-1" have one meaning.
-  return units > 1 && frequency.split('-').some((n) => Number(n) > 0 && Number(n) !== units);
+  return units === null || !isOneAmount(dose) || isOtherUnit(dose, form);
 }
 
 /**
@@ -121,12 +155,11 @@ export function withDosing(
   const limits = doseLimits(rules);
   // Without a limit there is nothing to add up to: the dose is already open, or signed as "none".
   const open =
-    (strength?.certain === false || isUnclear(dose, frequency, written)) &&
+    (strength?.certain === false || isUnclear(dose, frequency, written, med.form)) &&
     med.salts.some((s) => limits.of(s.salt) !== undefined);
   return {
     ...med,
-    ...resolveDosing(dose, frequency),
-    ...(frequency && isPattern(frequency) ? {} : { units_per_admin: written }),
+    ...dosing(written, frequency),
     ...(open ? { unchecked: [...new Set([...(med.unchecked ?? []), 'dose' as const])] } : {}),
   };
 }

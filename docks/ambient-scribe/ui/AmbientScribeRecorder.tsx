@@ -40,6 +40,8 @@ export const FALLBACK_TEXT: Record<FallbackReason, string> = {
     'The recording could not be uploaded within 5 minutes and was deleted. Use Quick Dictation or type the prescription.',
   session_closed:
     'This recording is no longer available. Use Quick Dictation or type the prescription.',
+  connection_lost:
+    'This recording can’t be used. The internet was away too long, so the recording was deleted. Start a new recording or type the prescription.',
   no_speech: 'No speech was picked up. Use Quick Dictation or type the prescription.',
   extraction_unavailable:
     'The scribe is not available right now. The audio was deleted. Use Quick Dictation or type the prescription.',
@@ -51,6 +53,10 @@ export const FALLBACK_TEXT: Record<FallbackReason, string> = {
   extraction_failed:
     'The scribe could not read this recording. The audio was deleted. Use Quick Dictation or type the prescription.',
 };
+
+/** The doctor has just lost what was said, so this one is in both languages. */
+export const CONNECTION_LOST_HI =
+  'यह रिकॉर्डिंग काम नहीं आ सकती। इंटरनेट बहुत देर तक बंद रहा, इसलिए रिकॉर्डिंग मिटा दी गई। नई रिकॉर्डिंग शुरू करें या पर्चा टाइप करें।';
 
 function useController(props: AmbientScribeRecorderProps): CaptureController | null {
   const [controller, setController] = useState<CaptureController | null>(null);
@@ -89,6 +95,7 @@ const IDLE: CaptureState = {
   elapsedMs: 0,
   pending: 0,
   online: true,
+  partSent: false,
   hidden: false,
   wasHidden: false,
   vad: 'off',
@@ -205,9 +212,12 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
 
       {!state.online && (open || phase === 'uploading') && (
         <MessageLine tone="warn" lead="The recording is kept on this device.">
-          {phase === 'uploading'
-            ? 'Keep this page open. It is sent when the internet is back, or deleted after 5 minutes.'
-            : 'It is sent when the internet is back.'}
+          {phase === 'uploading' && 'Keep this page open. '}
+          {state.partSent
+            ? 'It is sent if the internet is back within 3 minutes. After that it can’t be used and is deleted.'
+            : phase === 'uploading'
+              ? 'It is sent when the internet is back, or deleted after 5 minutes.'
+              : 'It is sent when the internet is back.'}
         </MessageLine>
       )}
 
@@ -240,11 +250,25 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
           <WordAction onClick={() => press((c) => c.start())}>Try again</WordAction>
         </div>
       )}
-      {phase === 'fallback' && fallback && fallback !== 'mic_denied' && (
-        <p role="alert" className="py-2 font-semibold text-soma-red">
-          {FALLBACK_TEXT[fallback]}
-        </p>
+      {phase === 'fallback' && fallback === 'connection_lost' && (
+        <div className="flex flex-col items-start gap-2 py-2">
+          <div role="alert" className="flex flex-col gap-1 font-semibold text-soma-red">
+            <p>{FALLBACK_TEXT.connection_lost}</p>
+            <p lang="hi" className="font-devanagari">
+              {CONNECTION_LOST_HI}
+            </p>
+          </div>
+          <FilledButton onClick={() => press((c) => c.start())}>Start a new recording</FilledButton>
+        </div>
       )}
+      {phase === 'fallback' &&
+        fallback &&
+        fallback !== 'mic_denied' &&
+        fallback !== 'connection_lost' && (
+          <p role="alert" className="py-2 font-semibold text-soma-red">
+            {FALLBACK_TEXT[fallback]}
+          </p>
+        )}
     </div>
   );
 }

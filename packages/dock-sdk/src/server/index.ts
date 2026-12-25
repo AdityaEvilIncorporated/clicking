@@ -44,6 +44,7 @@ export {
   type EventHandler,
   type Subscriber,
 } from './outbox';
+export { publicSiteOrigin } from './public-site';
 
 import type { DockManifest } from '@clinic-os/schemas';
 import type { DockSettingsSchema } from '../manifest';

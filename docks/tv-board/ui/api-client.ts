@@ -1,7 +1,8 @@
 export interface TvDeviceItem {
   id: string;
   deviceCode: string;
-  publicPath: string;
+  /** On the public site, which opens without signing in. Null when its address is not set up. */
+  publicUrl: string | null;
   label: string;
   cabinLabel: string;
   clinicName: string;
