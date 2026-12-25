@@ -9,11 +9,16 @@ import { expect, test, type Page, type Route } from './signed-in';
 interface Rx {
   medications: { brand: string | null }[];
 }
+interface Saved {
+  rx: Rx;
+  doses_to_confirm: number[];
+}
 
 async function open(page: Page) {
   await mockConsultApi(page, { enabledDocks: [], empty: true });
   const drafts = new Map<string, Rx>();
-  const server = { drafts, saves: [] as string[], approvals: 0, down: false };
+  const toConfirm = new Map<string, number[]>();
+  const server = { drafts, toConfirm, saves: [] as string[], approvals: 0, down: false };
   const idOf = (route: Route) => new URL(route.request().url()).pathname.split('/')[3] ?? '';
   for (const id of [ENCOUNTER_ID, ENCOUNTER_2]) {
     await page.route(`**/api/consult/${id}`, (route) => {
@@ -33,6 +38,7 @@ async function open(page: Page) {
             prescription: {
               ...workspace.prescription,
               ...(rx ? { structured_rx: rx } : {}),
+              doses_to_confirm: toConfirm.get(id) ?? [],
             },
           },
         },
@@ -40,8 +46,9 @@ async function open(page: Page) {
     });
     await page.route(`**/api/consult/${id}/draft`, async (route) => {
       if (server.down) return route.abort('internetdisconnected');
-      const { rx } = route.request().postDataJSON() as { rx: Rx };
+      const { rx, doses_to_confirm } = route.request().postDataJSON() as Saved;
       drafts.set(idOf(route), rx);
+      toConfirm.set(idOf(route), doses_to_confirm);
       server.saves.push(idOf(route));
       await route.fulfill({
         json: {
@@ -182,4 +189,46 @@ test('a failed Approve keeps everything on the page and works on the second pres
   const second = page.waitForRequest('**/approve');
   await approve.click();
   await second;
+});
+
+test('a copied dose stays marked after a reload until the doctor confirms it (T-144)', async ({
+  page,
+}) => {
+  const server = await open(page);
+  const approve = page.getByRole('button', { name: 'Approve', exact: true });
+  const mark = page.locator('[data-repeated-dose-row]');
+  const saved = page.getByRole('contentinfo').getByText('Saved', { exact: true });
+  await page.getByRole('button', { name: 'Repeat last' }).click();
+  await expect(mark).toHaveCount(1);
+  await expect(saved).toBeVisible();
+
+  await page.reload();
+  await expect(mark).toHaveCount(1);
+  await expect(page.getByText('1 repeated dose to confirm')).toBeVisible();
+  await page.screenshot({ path: 'test-results/consult-copied-dose.png' });
+
+  await page.getByRole('button', { name: /^Confirm dose for Dolo/ }).click();
+  await expect(mark).toHaveCount(0);
+  await expect.poll(() => server.toConfirm.get(ENCOUNTER_ID)).toEqual([]);
+  await page.reload();
+  await expect(page.locator('[data-med-row]')).toBeVisible();
+  await expect(mark).toHaveCount(0);
+
+  // Marked on another computer meanwhile: Approve is refused and the mark shows here.
+  await page.route('**/api/consult/*/approve', (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        ok: false,
+        code: 'COPIED_DOSE_UNCONFIRMED',
+        error: 'Confirm each dose copied from the last visit, or change it, before approval',
+        unconfirmed_indexes: [0],
+      },
+    }),
+  );
+  await approve.click();
+  await expect(page.getByRole('alert')).toContainText('Confirm each dose copied');
+  await expect(mark).toHaveCount(1);
+  expect(server.approvals).toBe(0);
+  await nothingStored(page);
 });

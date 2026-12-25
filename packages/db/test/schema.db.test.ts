@@ -63,7 +63,7 @@ for (const [label, conn, tables] of DRIFT) {
             PgTimestampString: 'timestamptz',
             PgNumericNumber: 'numeric',
             PgDateString: 'date',
-            PgArray: '_text',
+            PgArray: col.getSQLType() === 'integer[]' ? '_int4' : '_text',
             // customType columns (bytea, T-029) name their SQL type themselves.
             PgCustomColumn: col.getSQLType(),
           }[col.columnType];

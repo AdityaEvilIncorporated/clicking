@@ -70,10 +70,18 @@ export const PrescriptionSchema = z
     /** Null on drafts and on prescriptions approved before T-088. */
     approver: RxApproverSchema.nullable().default(null),
     safety_overrides: z.array(RxSafetyOverrideSchema).nullable().default(null),
+    /** Medicines (places from 0) whose dose was copied and not confirmed yet (T-144). */
+    doses_to_confirm: z.array(z.number().int().min(0)).default([]),
     created_at: TimestampSchema,
   })
   .superRefine((p, ctx) => {
     if (p.status === 'approved') {
+      if (p.doses_to_confirm.length > 0)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'every copied dose must be confirmed',
+          path: ['doses_to_confirm'],
+        });
       if (p.approved_at === null)
         ctx.addIssue({
           code: 'custom',

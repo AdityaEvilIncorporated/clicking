@@ -59,6 +59,7 @@ import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AiEnv } from '@clinic-os/station/ai';
 import type { AuthRouteVariables } from './auth-routes';
+import { openCopiedDoses, placesIn } from './copied-doses';
 import { readClinicScribe } from './scribe/google';
 
 type C = Context<{ Variables: AuthRouteVariables }>;
@@ -79,6 +80,8 @@ const UuidSchema = z.uuid();
 const SaveDraftBodySchema = z.strictObject({
   rx: RxDraftSchema,
   ai_draft: ScribeDraftSchema.nullable().optional(),
+  /** Places of the copied doses not confirmed yet. Left out: the saved ones stay open (T-144). */
+  doses_to_confirm: z.array(z.number().int().min(0)).max(200).optional(),
 });
 
 const SafetyCheckBodySchema = z.strictObject({
@@ -751,6 +754,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 status: latestRx.status,
                 structured_rx: workingRx,
                 ai_draft_rx: aiDraft,
+                doses_to_confirm: placesIn(workingRx, latestRx.doses_to_confirm),
                 approved_at: latestRx.approved_at ?? null,
                 approved_by: latestRx.approved_by,
                 approver: latestRx.approver ?? null,
@@ -761,6 +765,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 status: 'draft' as const,
                 structured_rx: workingRx,
                 ai_draft_rx: null,
+                doses_to_confirm: [],
                 approved_at: null,
                 approved_by: null,
                 approver: null,
@@ -941,9 +946,17 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .orderBy(desc(prescriptions.version))
           .limit(1);
 
+        const storedRx = RxDraftSchema.safeParse(latest?.structured_rx);
+        const toConfirm = body.doses_to_confirm
+          ? placesIn(body.rx, body.doses_to_confirm)
+          : latest && storedRx.success
+            ? openCopiedDoses(storedRx.data, latest.doses_to_confirm, body.rx)
+            : [];
+
         // Saved again with nothing changed since the approval: that is still the approved version.
         const asApproved =
           latest?.status === 'approved' &&
+          toConfirm.length === 0 &&
           (
             await tx.execute<{ same: boolean }>(sql`
               SELECT structured_rx = ${JSON.stringify(body.rx)}::text::jsonb AS same
@@ -964,6 +977,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               status: 'draft',
               structured_rx: body.rx,
               ai_draft_rx: body.ai_draft ?? null,
+              doses_to_confirm: toConfirm,
             })
             .returning();
           rxRow = inserted;
@@ -972,6 +986,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .update(prescriptions)
             .set({
               structured_rx: body.rx,
+              doses_to_confirm: toConfirm,
               ...(body.ai_draft !== undefined && latest.ai_draft_rx === null
                 ? { ai_draft_rx: body.ai_draft }
                 : {}),
@@ -989,6 +1004,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               status: 'draft',
               structured_rx: body.rx,
               ai_draft_rx: body.ai_draft ?? latest.ai_draft_rx,
+              doses_to_confirm: toConfirm,
             })
             .returning();
           rxRow = inserted;
@@ -1027,6 +1043,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           version: saved.prescription.version,
           status: saved.prescription.status,
           structured_rx: body.rx,
+          doses_to_confirm: placesIn(body.rx, saved.prescription.doses_to_confirm),
           approved_at: saved.prescription.approved_at ?? null,
           approved_by: saved.prescription.approved_by,
         },
@@ -1121,6 +1138,15 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           return { kind: 'ungrounded' as const, unconfirmed_indexes: unconfirmed };
         }
 
+        // Doses copied from an earlier visit must be confirmed on the saved draft (T-144).
+        if (latest && latest.doses_to_confirm.length > 0) {
+          const savedRx = RxDraftSchema.safeParse(latest.structured_rx);
+          const open = savedRx.success
+            ? openCopiedDoses(savedRx.data, latest.doses_to_confirm, body.rx)
+            : body.rx.medications.map((_, i) => i);
+          if (open.length > 0) return { kind: 'copied_dose' as const, unconfirmed_indexes: open };
+        }
+
         // 3. Deterministic clinical safety checks (D-006, D-015).
         const safety = await evaluateRxSafety(
           tx,
@@ -1171,6 +1197,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               approved_by: ctx.userId,
               approver: resolved.approver,
               safety_overrides: safetyOverrides,
+              doses_to_confirm: [],
             })
             .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
             .returning();
@@ -1268,6 +1295,15 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           409,
           'UNGROUNDED_UNCONFIRMED',
           'Confirm or remove every ungrounded medication before approval',
+          { unconfirmed_indexes: outcome.unconfirmed_indexes },
+        );
+      }
+      if (outcome.kind === 'copied_dose') {
+        return fail(
+          c,
+          409,
+          'COPIED_DOSE_UNCONFIRMED',
+          'Confirm each dose copied from the last visit, or change it, before approval',
           { unconfirmed_indexes: outcome.unconfirmed_indexes },
         );
       }

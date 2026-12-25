@@ -16,6 +16,8 @@ import {
 export interface UnsavedDraft {
   rx: RxDraft;
   ai: ScribeDraft | null;
+  /** Doses copied from an earlier visit that still need confirming. */
+  toConfirm: ReadonlySet<number>;
 }
 
 /** `failed` is tried again by itself. `refused` is not: the server said no to this draft. */
@@ -29,15 +31,15 @@ type Save = (
 
 interface Visit {
   unsaved: UnsavedDraft | null;
-  savedRx: string | null;
+  /** What the server has, as `words`; null when that is not known. */
+  saved: string | null;
+  savedToConfirm: string | null;
   state: SaveState;
   timer: ReturnType<typeof setTimeout> | null;
   /** When the oldest unsaved edit was made. */
   since: number;
   /** Saves and approvals of one visit run one after the other. */
   queue: Promise<unknown>;
-  /** Doses copied from an earlier visit that still need confirming, and the medicines they are for. */
-  toConfirm: { meds: string; indexes: ReadonlySet<number> } | null;
 }
 
 const AFTER_EDIT_MS = 800;
@@ -49,9 +51,11 @@ const REQUEST_MS = 15_000;
 const CLOSING_BYTES = 60_000;
 
 /** The same words for the same prescription, whatever order its fields were written in. */
-const words = (rx: RxDraft): string => JSON.stringify(RxDraftSchema.safeParse(rx).data ?? rx);
-const medWords = (rx: RxDraft): string =>
-  JSON.stringify((RxDraftSchema.safeParse(rx).data ?? rx).medications);
+const words = (d: Pick<UnsavedDraft, 'rx' | 'toConfirm'>): string =>
+  JSON.stringify([RxDraftSchema.safeParse(d.rx).data ?? d.rx, places(d.toConfirm)]);
+const places = (indexes: ReadonlySet<number>): string =>
+  [...indexes].sort((a, b) => a - b).join(' ');
+const NONE: ReadonlySet<number> = new Set<number>();
 
 const statusOf = (err: unknown): number => (err instanceof ConsultApiError ? err.status : 0);
 /** Signed out, too slow and too many requests pass; any other 4xx says no to this draft. */
@@ -63,15 +67,16 @@ export class DraftKeeper {
   private listeners = new Set<() => void>();
 
   constructor(
-    private save: Save = (id, d, init) => saveConsultDraft(id, d.rx, d.ai, init),
+    private save: Save = (id, d, init) => saveConsultDraft(id, d.rx, d.ai, d.toConfirm, init),
     private now: () => number = Date.now,
   ) {}
 
   /** A visit is on the screen with what the server has. Returns work that is not saved yet. */
-  open(encounterId: string, server: RxDraft): UnsavedDraft | null {
+  open(encounterId: string, server: Pick<UnsavedDraft, 'rx' | 'toConfirm'>): UnsavedDraft | null {
     const visit = this.visit(encounterId);
     if (!visit.unsaved) {
-      visit.savedRx = words(server);
+      visit.saved = words(server);
+      visit.savedToConfirm = places(server.toConfirm);
       visit.state = 'none';
     }
     return visit.unsaved;
@@ -81,8 +86,8 @@ export class DraftKeeper {
   keep(encounterId: string, draft: UnsavedDraft): void {
     const visit = this.visit(encounterId);
     const held = visit.unsaved;
-    if (held && held.rx === draft.rx && held.ai === draft.ai) return;
-    if (words(draft.rx) === visit.savedRx) {
+    if (held?.rx === draft.rx && held.ai === draft.ai && held.toConfirm === draft.toConfirm) return;
+    if (words(draft) === visit.saved) {
       // Typed and undone, or saved already.
       if (held) this.stopTimer(visit);
       visit.unsaved = null;
@@ -105,19 +110,32 @@ export class DraftKeeper {
     return this.send(encounterId, draft);
   }
 
-  /** Runs an approval after the saves before it. Once approved, that prescription is saved. */
+  /**
+   * Runs an approval after the saves before it. Once approved, that prescription is saved. The server
+   * refuses while the saved draft has a copied dose to confirm, so a confirmation is saved first.
+   */
   approve<T>(encounterId: string, rx: RxDraft, run: () => Promise<T>): Promise<T> {
     const visit = this.visit(encounterId);
+    const held = visit.unsaved;
+    if (held && places(held.toConfirm) !== visit.savedToConfirm) {
+      this.send(encounterId, held).catch(() => undefined);
+    }
     this.stopTimer(visit);
     const approved = visit.queue.then(run).then(
       (result) => {
-        visit.savedRx = words(rx);
+        visit.saved = words({ rx, toConfirm: NONE });
+        visit.savedToConfirm = places(NONE);
         if (visit.unsaved?.rx === rx) visit.unsaved = null;
         if (visit.unsaved) this.saveLater(encounterId, AFTER_EDIT_MS);
         else this.show(visit, 'none');
         return result;
       },
       (err: unknown) => {
+        if (err instanceof ConsultApiError && err.code === 'COPIED_DOSE_UNCONFIRMED') {
+          // The server has marks this page does not know of, so whatever comes next must be sent.
+          visit.saved = null;
+          visit.savedToConfirm = null;
+        }
         if (visit.unsaved) this.saveLater(encounterId, AFTER_EDIT_MS);
         throw err;
       },
@@ -166,16 +184,6 @@ export class DraftKeeper {
     ]);
   }
 
-  /** Doses copied from an earlier visit stay unconfirmed when the visit is opened again. */
-  rememberToConfirm(encounterId: string, rx: RxDraft, indexes: ReadonlySet<number>): void {
-    this.visit(encounterId).toConfirm = indexes.size > 0 ? { meds: medWords(rx), indexes } : null;
-  }
-
-  toConfirm(encounterId: string, rx: RxDraft): ReadonlySet<number> | null {
-    const kept = this.visits.get(encounterId)?.toConfirm;
-    return kept && kept.meds === medWords(rx) ? kept.indexes : null;
-  }
-
   /** On signing out: the next person on this computer starts with nothing. */
   clear(): void {
     for (const visit of this.visits.values()) this.stopTimer(visit);
@@ -202,12 +210,12 @@ export class DraftKeeper {
     if (!visit) {
       visit = {
         unsaved: null,
-        savedRx: null,
+        saved: null,
+        savedToConfirm: null,
         state: 'none',
         timer: null,
         since: 0,
         queue: Promise.resolve(),
-        toConfirm: null,
       };
       this.visits.set(encounterId, visit);
     }
@@ -221,7 +229,8 @@ export class DraftKeeper {
       .then(() => this.save(encounterId, draft, { signal: AbortSignal.timeout(REQUEST_MS) }))
       .then(
         (res) => {
-          visit.savedRx = words(draft.rx);
+          visit.saved = words(draft);
+          visit.savedToConfirm = places(draft.toConfirm);
           if (visit.unsaved === draft) visit.unsaved = null;
           if (visit.unsaved) this.saveLater(encounterId, AFTER_EDIT_MS);
           else this.show(visit, 'saved');
@@ -272,7 +281,7 @@ export class DraftKeeper {
 }
 
 const fitsWhenClosing = (draft: UnsavedDraft): boolean =>
-  new Blob([JSON.stringify(draft)]).size < CLOSING_BYTES;
+  new Blob([JSON.stringify([draft.rx, draft.ai, [...draft.toConfirm]])]).size < CLOSING_BYTES;
 
 export const draftKeeper = new DraftKeeper();
 

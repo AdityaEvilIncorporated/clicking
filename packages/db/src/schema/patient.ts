@@ -130,6 +130,11 @@ export const prescriptions = pgTable('prescriptions', {
   approver: jsonb('approver').$type<RxApprover>(),
   /** Overridden safety warnings with the doctor's typed reasons (0020). */
   safety_overrides: jsonb('safety_overrides').$type<RxSafetyOverride[]>(),
+  /** Medicines (places from 0) whose dose was copied and not confirmed yet (0032). */
+  doses_to_confirm: integer('doses_to_confirm')
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   created_at: createdAt(),
 });
 
