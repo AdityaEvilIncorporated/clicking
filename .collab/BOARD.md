@@ -13,6 +13,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
 - T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
 - From 25 December Antigravity goes on and holds the lease: `msgs/done/20261225-HQ-handover.md`
+- T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify screen) — owner: cc (waits for Claude)
 
 ## Review
 - T-146: A clinic uploads its own medicines (PR #196 open; Antigravity built, Claude reviews and merges)

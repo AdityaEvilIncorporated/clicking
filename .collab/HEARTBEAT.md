@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-25 20:36 IST
-did: marked Step D1 done; verified first-40 clips + new 20 holdout clips on Mac; gave owner Step D2 and T-125 Step 1 (notes-clean) run command
+time: 2026-12-25 20:50 IST
+did: investigated browser sign-in persistence (already 7d rolling cookie, no close sign-out); wrote T-150 for 30d rolling sessions, cookie test, /login auto-redirect, and admin stale-2FA screen (waits for Claude)
