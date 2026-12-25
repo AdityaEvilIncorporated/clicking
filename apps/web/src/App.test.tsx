@@ -613,6 +613,18 @@ describe('web App', () => {
     expect(testHtml(true)).toContain('Test data only. Do not record a real patient.');
     expect(testHtml(false)).not.toContain('Test data only');
 
+    // Paid Google with something missing (T-095): one sentence and no button that can't work.
+    const refusedHtml = renderToString(
+      <DockProvider docks={webDocks} enabled={['ambient-scribe', 'quick-dictate']}>
+        <ConsultPage
+          initialWorkspace={{ ...readyWorkspace, scribe_refusal: 'google_limit_reached' }}
+          initialQueue={[]}
+        />
+      </DockProvider>,
+    );
+    expect(refusedHtml).toContain('this clinic has reached its monthly voice limit');
+    expect(refusedHtml).not.toContain('Start Recording');
+
     expect(
       safetyAlertKey({
         code: 'ALLERGY',

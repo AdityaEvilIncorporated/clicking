@@ -84,6 +84,7 @@ describe('ambient-scribe ui', () => {
     // Quick Dictation needs the same consent, so it is not offered here.
     expect(FALLBACK_TEXT.consent_required).not.toContain('Quick Dictation');
     expect(FALLBACK_TEXT.scribe_not_live).toContain('not turned on for this clinic');
+    expect(FALLBACK_TEXT.google_limit_reached).toContain('monthly voice limit');
     expect(FALLBACK_TEXT.role_not_allowed).toContain('Only a doctor or the clinic owner');
   });
 

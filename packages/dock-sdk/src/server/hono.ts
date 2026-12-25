@@ -46,6 +46,12 @@ export interface DockAiProvider {
   ): Promise<RxDraft>;
 }
 
+/** Why a clinic on paid Google may not send sound now, or start a new recording (T-095). */
+export interface DockGoogleScribe {
+  refusal: string | null;
+  startRefusal: string | null;
+}
+
 export interface DockVariables {
   /** Set by the auth middleware (T-009). Absent = not signed in / no clinic selected. */
   clinic?: ClinicContext;
@@ -77,6 +83,12 @@ export interface DockVariables {
    * can't be read. Absent or rejected = refuse the audio (T-112).
    */
   scribeLive?: () => Promise<boolean>;
+  /**
+   * Set only for a clinic that uses paid Google (T-095): may its recordings be sent now? `null` =
+   * the clinic doesn't use it. The codes and their sentences are in @clinic-os/scribe/google.
+   * Rejects when it can't be read; the dock must then refuse the audio.
+   */
+  googleScribe?: () => Promise<DockGoogleScribe | null>;
   /** This clinic's active owners and doctors, by name, from the control plane. */
   clinicPeople?: () => Promise<readonly ClinicPerson[]>;
   /** What the docks offer each other (port 5). Absent = no dock provides anything. */

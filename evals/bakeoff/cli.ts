@@ -201,7 +201,10 @@ async function main(): Promise<void> {
   }
 
   const hasIndiaLive = reports.some(
-    (r) => r.candidateId === 'vertex-audio' || r.candidateId === 'azure-asr-bedrock-llm',
+    (r) =>
+      r.candidateId === 'vertex-audio' ||
+      r.candidateId === 'google-paid' ||
+      r.candidateId === 'azure-asr-bedrock-llm',
   );
   const mode: 'mock' | 'dev_synthetic' | 'live' = hasIndiaLive
     ? 'live'
@@ -240,10 +243,15 @@ async function main(): Promise<void> {
         ? 'dev_synthetic'
         : chosen.candidateId === 'vertex-audio' || chosen.candidateId === 'azure-asr-bedrock-llm'
           ? 'vertex_mumbai'
-          : 'mock';
+          : chosen.candidateId === 'google-paid'
+            ? 'vertex_global'
+            : 'mock';
     const jsonReport = toScribeEvalReportJson(chosen, {
       dataset: opts.dataset,
       aiMode,
+      ...(aiMode === 'vertex_global'
+        ? { modelId: (process.env.GOOGLE_SCRIBE_MODEL_ID ?? '').trim() }
+        : {}),
       pipelineVersion: opts.pipelineVersion,
     });
     writeFileSync(opts.jsonPath, `${JSON.stringify(jsonReport, null, 2)}\n`, 'utf8');

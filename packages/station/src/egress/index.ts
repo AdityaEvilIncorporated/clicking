@@ -1,4 +1,4 @@
-import type { AiMode } from '../ai/mode';
+import type { AiMode, GoogleClinicMode } from '../ai/mode';
 import { AiError } from '../ai/errors';
 import type { FetchLike } from '../ai/types';
 
@@ -8,6 +8,8 @@ import type { FetchLike } from '../ai/types';
  * vertex_mumbai  strict allowlist: India AI endpoints + Google auth/storage + hosts the app
  *                adds (Upstash, a declared-centralindia Azure resource). HTTPS only.
  *                Redirects are not followed. Non-India AI hosts are refused even if added.
+ * vertex_global  T-095, one or two consenting clinics: exactly one Google address (the model that was
+ *                tested, in our own project) and Google's sign-in address. Nothing can be added.
  * dev_synthetic  the four non-India AI hosts stay blocked except the Gemini dev endpoint.
  * mock           every AI host is blocked (no AI calls in mock); other hosts pass (local dev, CI).
  *
@@ -69,10 +71,14 @@ function isNonIndiaAiHost(host: string): boolean {
   return false;
 }
 
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+
 export interface EgressPolicy {
-  mode: AiMode;
+  mode: AiMode | GoogleClinicMode;
   /** Extra exact hosts allowed under vertex_mumbai (e.g. the Upstash REST host). */
   allowHosts?: readonly string[];
+  /** The one address sound may go to under vertex_global. */
+  googleUrl?: string;
 }
 
 function urlOf(input: string | URL | Request): URL {
@@ -98,6 +104,11 @@ export function assertEgressAllowed(input: string | URL | Request, policy: Egres
         throw new AiError('egress', `egress: non-India AI host ${host} blocked`);
       }
       return;
+    case 'vertex_global':
+      // The whole address, not only the host: another model or project is refused too.
+      if (url.href === GOOGLE_TOKEN_URL) return;
+      if (policy.googleUrl !== undefined && url.href === policy.googleUrl) return;
+      throw new AiError('egress', `egress: ${host} is not the address approved for this clinic`);
     case 'vertex_mumbai': {
       if (url.protocol !== 'https:')
         throw new AiError('egress', `egress: HTTPS required for ${host}`);
@@ -111,7 +122,7 @@ export function assertEgressAllowed(input: string | URL | Request, policy: Egres
 }
 
 /**
- * A fetch that checks every request against the policy. Under vertex_mumbai redirects are
+ * A fetch that checks every request against the policy. On the paths real sound takes, redirects are
  * not followed (a redirect could leave the allowlist); the 3xx comes back to the caller.
  */
 export function createEgressFetch(policy: EgressPolicy, baseFetch?: FetchLike): FetchLike {
@@ -120,7 +131,7 @@ export function createEgressFetch(policy: EgressPolicy, baseFetch?: FetchLike): 
   const doFetch: FetchLike = baseFetch ?? ((input, init) => globalThis.fetch(input, init));
   return async (input, init) => {
     assertEgressAllowed(input, policy);
-    if (policy.mode === 'vertex_mumbai') {
+    if (policy.mode === 'vertex_mumbai' || policy.mode === 'vertex_global') {
       return doFetch(input, { ...init, redirect: 'manual' });
     }
     return doFetch(input, init);

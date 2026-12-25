@@ -453,6 +453,25 @@ const ROUTES: Record<string, RouteCase> = {
       return { path: '/api/admin/whatsapp/test' };
     },
   },
+  'GET /api/admin/clinics/:id/google-scribe': { levels: SUPER },
+  'PUT /api/admin/clinics/:id/google-scribe': {
+    levels: SUPER,
+    change: async () => ({
+      path: `/api/admin/clinics/${w.a.clinicId}/google-scribe`,
+      body: {
+        enabled: false,
+        monthly_limit_inr: 500,
+        agreement_in_use: true,
+        consent_in_use: false,
+        memory_copy_off: false,
+      },
+    }),
+  },
+  'POST /api/admin/google-scribe/check': {
+    levels: SUPER,
+    recordOnly: true,
+    change: () => Promise.resolve({ path: '/api/admin/google-scribe/check' }),
+  },
   'POST /api/admin/clinics': {
     levels: SUPER,
     change: async () => ({

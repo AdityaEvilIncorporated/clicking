@@ -1,3 +1,4 @@
+import { GOOGLE_REFUSALS } from '@clinic-os/scribe/google';
 import { FilledButton, MessageLine, Spinner, WordAction } from '@clinic-os/ui';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { openChunkBuffer, type ChunkBuffer } from './capture/buffer';
@@ -31,6 +32,7 @@ export interface AmbientScribeRecorderProps {
 }
 
 export const FALLBACK_TEXT: Record<FallbackReason, string> = {
+  ...GOOGLE_REFUSALS,
   mic_denied: 'Microphone access is blocked.',
   no_mic: 'No microphone was found. Connect one, or type the prescription.',
   unsupported: 'This browser cannot record audio. Type the prescription instead.',

@@ -11,6 +11,14 @@ export const AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
 export const AiModeSchema = z.enum(AI_MODES);
 export type AiMode = z.infer<typeof AiModeSchema>;
 
+/**
+ * T-095: paid Google Cloud outside India, for one or two consenting clinics. AI_MODE can never be
+ * set to this, because it would then apply to every clinic. Only createGoogleClinicProvider()
+ * works in it, for a clinic whose switch, test, limit and agreements the API has checked.
+ */
+export const GOOGLE_CLINIC_MODE = 'vertex_global';
+export type GoogleClinicMode = typeof GOOGLE_CLINIC_MODE;
+
 /** Environment as a plain record: Workers bindings or process.env. */
 export type AiEnv = Readonly<Record<string, string | undefined>>;
 

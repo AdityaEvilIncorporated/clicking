@@ -16,6 +16,7 @@ import { registerContentRoutes } from './content';
 import { registerDataModeRoutes } from './data-mode';
 import { registerDrugListRoutes } from './drug-lists';
 import { registerDrugsRoutes } from './drugs';
+import { registerGoogleScribeRoutes } from './google-scribe';
 import { registerHistoryRoutes } from './history';
 import { registerIntegrationsRoutes } from './integrations';
 import type {
@@ -77,5 +78,6 @@ export function registerAdminRoutes<
   for (const register of SECTIONS) register(app as unknown as AdminRouter, deps);
 
   registerIntegrationsRoutes(app as unknown as IntegrationRouter, opts.integrations);
+  registerGoogleScribeRoutes(app as unknown as IntegrationRouter, opts.integrations);
   registerDataModeRoutes(app as unknown as IntegrationRouter, opts.integrations);
 }

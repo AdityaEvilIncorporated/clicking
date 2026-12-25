@@ -58,7 +58,7 @@ new_databases() {
 new_settings() {
   jq --rawfile a <(openssl rand -base64 32) --rawfile b <(openssl rand -hex 32) --rawfile c <(openssl rand -hex 32) \
     --arg web "$web" --arg admin "$admin" --arg public "$public" '
-      with_entries(select(.key | test("^(BREVO_[A-Z_]+|GCP_[A-Z_]+|GCS_BUCKET|VERTEX_MODEL_ID)$"))) + {
+      with_entries(select(.key | test("^(BREVO_[A-Z_]+|GCP_[A-Z_]+|GOOGLE_SCRIBE_[A-Z_]+|GCS_BUCKET|VERTEX_MODEL_ID)$"))) + {
         CLINIC_DB_ENCRYPTION_KEY: ($a | rtrimstr("\n")), BETTER_AUTH_SECRET: ($b | rtrimstr("\n")), API_PROXY_KEY: ($c | rtrimstr("\n")),
         APP_ENV: "production", AI_MODE: "vertex_mumbai",
         BETTER_AUTH_URL: $web, WEB_ORIGIN: "\($web),\($admin)", PUBLIC_ORIGIN: $public }' "$file" > "$file.new"
@@ -147,7 +147,7 @@ If you are certain that each of these is only a test, run the same command again
   say 'Making empty databases'
   new_databases
   echo emptied >> "$begun"
-  list=$(jq -r 'keys[] | select(test("^(BREVO_|GCP_)|^(GCS_BUCKET|VERTEX_MODEL_ID|CLINIC_DB_ENCRYPTION_KEY|BETTER_AUTH_SECRET|BETTER_AUTH_URL|API_PROXY_KEY|APP_ENV|AI_MODE|WEB_ORIGIN|PUBLIC_ORIGIN)$") | not)' "$file" | tr '\n' ' ')
+  list=$(jq -r 'keys[] | select(test("^(BREVO_|GCP_|GOOGLE_SCRIBE_)|^(GCS_BUCKET|VERTEX_MODEL_ID|CLINIC_DB_ENCRYPTION_KEY|BETTER_AUTH_SECRET|BETTER_AUTH_URL|API_PROXY_KEY|APP_ENV|AI_MODE|WEB_ORIGIN|PUBLIC_ORIGIN)$") | not)' "$file" | tr '\n' ' ')
   new_settings
   [ -z "$list" ] || say "Test settings removed: $list"
   say 'ok: empty databases, new keys, live settings. The API is off until the end.'
