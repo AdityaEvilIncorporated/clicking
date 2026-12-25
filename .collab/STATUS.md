@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 02:35 IST by HQ (PRs up to 150 merged; the scribe is off everywhere until a run passes; the production release still points at the old databases: T-139)
+updated: 2026-12-25 08:00 IST by HQ (PRs up to 160 merged; the scribe is off everywhere until a run passes; the production release is ready to be rehearsed, T-077)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -109,7 +109,9 @@ updated: 2026-12-25 02:35 IST by HQ (PRs up to 150 merged; the scribe is off eve
 | AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
-- **The production release** (`deploy-production.yml`) still goes to the old Supabase databases and the Worker. Do not run it before T-139.
+- **The production release** goes to the Mumbai server and the three sites (T-139, `docs/DEPLOY.md`). It has only been tried on a copy. Before the first clinic: the rehearsal (T-077) and the four checks of T-121 on the real server.
+- **The sites and the API** are protected against ordinary abuse (T-059): page rules, origin check, body sizes, limits counted in the control database. A new open route must be added to `OPEN_ROUTES`. Control 0032 must run before the API.
+- **Recordings** are each locked with their own key in the API's memory (T-136). A restart of the API ends the recordings in progress.
 - No real invitation email and no real Cashfree call has been made yet. Prescriptions approved before T-134 have no stored PDF: the doctor opens the visit and presses "Save the PDF".
 Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - Production was never deployed, and its sites have no `/api` proxy yet. The preview uses the Mumbai server since 2026-12-24 (`dev` at 43af623, made-up data only): tunnel, API, tables and the deploy's own checks pass. Not tried on it yet: a whole visit, the load, a backup with a restore (T-064, T-121).
