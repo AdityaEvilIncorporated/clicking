@@ -32,4 +32,14 @@ describe('Hindi script in a transcript (T-122)', () => {
     expect(tokenize('बुखार')).toEqual(['बुखार']);
     expect(tokenize('हफ़्ते')).toEqual(tokenize('हफ्ते'));
   });
+
+  it('recognizes Hindi max-cap wording so TDS is stripped like Roman Hinglish', () => {
+    const maxCap = tokenize('बुखार आए तो Dolo 650 एक गोली ले सकते हो, दिन में ज्यादा से ज्यादा तीन बार');
+    expect(frequencySupported('TDS', maxCap)).toBe(false);
+    const sosQuote = tokenize(
+      'अगर बुखार आए तो Dolo 650 एक गोली ले सकते हो, दिन में ज्यादा से ज्यादा तीन बार',
+    );
+    expect(frequencySupported('TDS', sosQuote)).toBe(false);
+    expect(frequencySupported('SOS', sosQuote)).toBe(true);
+  });
 });

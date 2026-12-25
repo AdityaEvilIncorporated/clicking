@@ -47,6 +47,25 @@ describe('parseDraftText', () => {
     const bad = { ...MOCK_DRAFT, suggested_dose: 'x' };
     expect(() => parseDraftText(JSON.stringify(bad), 'test')).toThrow(/RxDraft validation/);
   });
+
+  it('coerces malformed frequency, route, and duration to null instead of dropping the draft', () => {
+    const d = structuredClone(MOCK_DRAFT);
+    const bad = {
+      ...d,
+      medications: d.medications.map((m) => ({
+        ...m,
+        frequency: '2-3 times a day',
+        route: 'mouth',
+        duration: 'three days',
+      })),
+    };
+    const draft = parseDraftText(JSON.stringify(bad), 'test');
+    expect(draft.medications[0]).toMatchObject({
+      frequency: null,
+      route: null,
+      duration: null,
+    });
+  });
 });
 
 describe('VertexProvider', () => {
@@ -81,6 +100,37 @@ describe('VertexProvider', () => {
     // Gemini 3.x ignores sampling settings and later models refuse them (T-067).
     expect(body.generationConfig.temperature).toBeUndefined();
     expect(body.contents[0]?.parts[0]?.text).toContain("Doctor's formulary: Dolo 650");
+  });
+
+  it('extractFromAudio asks for conversation first and strips it before returning RxDraft', async () => {
+    const f = fakeFetch(() =>
+      geminiText(JSON.stringify({ conversation: 'D: Dolo 650', ...MOCK_DRAFT })),
+    );
+    const draft = await vertex(f.fetch).extractFromAudio(SYNTH_AUDIO, 'audio/webm', {
+      formulary: ['Dolo 650'],
+    });
+    expect('conversation' in draft).toBe(false);
+    expect(draft).toEqual(MOCK_DRAFT);
+    const body = JSON.parse(String(f.calls[0]?.init?.body)) as {
+      generationConfig: {
+        responseJsonSchema: {
+          properties: Record<string, { items?: { properties: Record<string, unknown> } }>;
+          required: string[];
+        };
+      };
+    };
+    const schema = body.generationConfig.responseJsonSchema;
+    expect(Object.keys(schema.properties)[0]).toBe('conversation');
+    expect(schema.required[0]).toBe('conversation');
+    expect(Object.keys(schema.properties.medications?.items?.properties ?? {})[0]).toBe(
+      'source_quote',
+    );
+  });
+
+  it('extract(transcript) still rejects an unexpected conversation key', () => {
+    expect(() =>
+      parseDraftText(JSON.stringify({ conversation: 'D: Dolo 650', ...MOCK_DRAFT }), 'test'),
+    ).toThrow(/RxDraft validation/);
   });
 
   it('reports billed tokens, thinking included, even when the answer is unusable', async () => {
