@@ -202,6 +202,12 @@ export const OPEN_ROUTES: readonly OpenRoute[] = [
     gives: 'sends the browser to the clinic site',
     note: FIXED,
   },
+  {
+    method: 'GET',
+    path: '/api/owner/autopay/checkout',
+    gives: 'an empty page that opens the payment company’s own; useless without its session',
+    note: FIXED,
+  },
 ];
 
 // ── The visitor's address ───────────────────────────────────────────────────────────────────
