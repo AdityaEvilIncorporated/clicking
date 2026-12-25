@@ -37,7 +37,7 @@ gh workflow run deploy-production.yml --ref main -f tag=v1.1.0               # t
 
 ## The very first release: from made-up to real data
 
-Once only. If the clinic agreement and the patient consent are not in use yet, the live system stays empty: no patient goes in until the owner says that they are.
+Once only, and only when the first clinic's agreement is signed and the patient consent is in use: `start-real.sh` makes the owner type exactly that.
 
 1. **Test site off the server.** GitHub → Settings → Secrets and variables → Actions → Variables: delete `PREVIEW_API_ORIGIN`. Run **Deploy preview** on `dev`. The test site then uses its own Worker and test database.
 2. **Addresses.** In Cloudflare → Workers & Pages, open each project → Custom domains, and add: `clinic-os-web` → `app.soma.anatomlabs.in`, `clinic-os-admin` → `admin.soma.anatomlabs.in`, `clinic-os-public` → `soma.anatomlabs.in`. Wait until each says **Active**. If one does not within a day, use `app.anatomlabs.in` and `admin.anatomlabs.in` here and below.
