@@ -281,6 +281,10 @@ if (typeof window !== 'undefined') {
     if (draftKeeper.mustAsk()) e.preventDefault();
   });
   window.addEventListener('pagehide', () => draftKeeper.flushWhenClosing());
+  // A phone may close a page in the background without telling it.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') draftKeeper.flush();
+  });
   window.addEventListener('online', () => draftKeeper.flush());
   onSignOut(async () => {
     draftKeeper.flush();

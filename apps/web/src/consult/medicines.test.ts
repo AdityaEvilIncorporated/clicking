@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSafetyAlert } from './medicines';
+import { describeSafetyAlert, newMedicine } from './medicines';
 
 describe('the "Not checked for ..." note (T-057)', () => {
   const say = (...not_checked: ('allergy' | 'dose' | 'schedule')[]) =>
@@ -31,5 +31,33 @@ describe('the "Not checked for ..." note (T-057)', () => {
     expect(words).toBe(
       'Not checked: these may be the same medicine (amlodipine, amlodipine besylate). Please check it yourself.',
     );
+  });
+});
+
+describe('a medicine just added (T-142)', () => {
+  const hit = (dosage_form: string | null) => ({
+    drug_id: 'd1',
+    brand_name: 'Test Med',
+    generic_salt: 'test salt',
+    strength: null,
+    dosage_form,
+    schedule: 'OTC' as const,
+    score: 1,
+    band: 'GREEN' as const,
+    ingredients: [],
+    drug_classes: [],
+  });
+
+  it('says nothing that nobody chose', () => {
+    const empty = { dose: null, frequency: null, duration: null, instructions: null };
+    expect(newMedicine('Test cream')).toMatchObject({ ...empty, route: null });
+    expect(newMedicine(hit(null))).toMatchObject({ ...empty, route: null });
+  });
+
+  it('knows the way it is given only from its form in the list', () => {
+    expect(newMedicine(hit('Tablet')).route).toBe('oral');
+    expect(newMedicine(hit('immediate release tablet')).route).toBe('oral');
+    expect(newMedicine(hit('Injectable solution')).route).toBe('intravenous');
+    expect(newMedicine(hit('Cream')).route).toBe('topical');
   });
 });

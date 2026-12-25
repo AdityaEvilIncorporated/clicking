@@ -30,7 +30,8 @@ function makeDraftLine(defaultGstBps: number, idx: number): DraftLineItem {
     category: 'consultation',
     description: idx === 0 ? 'OPD Consultation' : '',
     quantity: '1',
-    unitPriceInr: idx === 0 ? '500' : '',
+    // Nobody chose an amount yet.
+    unitPriceInr: '',
     gstBps: defaultGstBps,
   };
 }

@@ -7,6 +7,7 @@ import {
   type DockApi,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import type { Tx } from '@clinic-os/db/client';
 import { readVitals } from '@clinic-os/schemas';
 import { manifest } from '../manifest';
 import {
@@ -15,6 +16,7 @@ import {
   mergeEncounterVitals,
   RecordVitalsInputSchema,
   UuidParamSchema,
+  visitReading,
   type VitalsEntryRecord,
 } from './schemas';
 
@@ -73,6 +75,39 @@ function mapVitalsRow(row: RawVitalsRow): VitalsEntryRecord {
   };
 }
 
+/**
+ * A patient's readings, oldest first: this dock's own entries, and what reception or the doctor
+ * wrote on a visit itself. An entry is copied to its visit, so the visit adds only what is new.
+ */
+async function patientReadings(
+  tx: Tx,
+  clinicId: string,
+  patientId: string,
+): Promise<VitalsEntryRecord[]> {
+  const rows = await tx.execute<RawVitalsRow>(sql`
+    SELECT id, clinic_id, patient_id, encounter_id, bp_sys, bp_dia, temp_f, weight_kg, pulse, spo2,
+           height_cm, recorded_by, recorded_at::text AS recorded_at
+      FROM dk_vitals_panel_entries
+     WHERE clinic_id = ${clinicId}::uuid
+       AND patient_id = ${patientId}::uuid
+     ORDER BY recorded_at ASC, id ASC
+  `);
+  const entries = rows.map(mapVitalsRow);
+  const visits = await tx.execute<EncounterRow & { created_at: string }>(sql`
+    SELECT id, patient_id, vitals, created_at::text AS created_at
+      FROM encounters
+     WHERE clinic_id = ${clinicId}::uuid
+       AND patient_id = ${patientId}::uuid
+  `);
+  const onVisits = visits.flatMap((visit) => {
+    const reading = visitReading(clinicId, visit, entries);
+    return reading ? [reading] : [];
+  });
+  return [...entries, ...onVisits].sort(
+    (x, y) => new Date(x.recorded_at).getTime() - new Date(y.recorded_at).getTime(),
+  );
+}
+
 export function createVitalsPanelApi() {
   const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
@@ -127,27 +162,7 @@ export function createVitalsPanelApi() {
           `);
           if (!patient) return null;
 
-          const rows = await tx.execute<RawVitalsRow>(sql`
-            SELECT id,
-                   clinic_id,
-                   patient_id,
-                   encounter_id,
-                   bp_sys,
-                   bp_dia,
-                   temp_f,
-                   weight_kg,
-                   pulse,
-                   spo2,
-                   height_cm,
-                   recorded_by,
-                   recorded_at::text AS recorded_at
-              FROM dk_vitals_panel_entries
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND patient_id = ${parsedId.data}::uuid
-             ORDER BY recorded_at ASC, id ASC
-          `);
-
-          const entries = rows.map(mapVitalsRow);
+          const entries = await patientReadings(tx, ctx.clinicId, parsedId.data);
           const latest = entries[entries.length - 1] ?? null;
           return {
             patient_id: patient.id,
@@ -192,27 +207,7 @@ export function createVitalsPanelApi() {
              LIMIT 1
           `);
 
-          const rows = await tx.execute<RawVitalsRow>(sql`
-            SELECT id,
-                   clinic_id,
-                   patient_id,
-                   encounter_id,
-                   bp_sys,
-                   bp_dia,
-                   temp_f,
-                   weight_kg,
-                   pulse,
-                   spo2,
-                   height_cm,
-                   recorded_by,
-                   recorded_at::text AS recorded_at
-              FROM dk_vitals_panel_entries
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND patient_id = ${enc.patient_id}::uuid
-             ORDER BY recorded_at ASC, id ASC
-          `);
-
-          const entries = rows.map(mapVitalsRow);
+          const entries = await patientReadings(tx, ctx.clinicId, enc.patient_id);
           const latest = entries[entries.length - 1] ?? null;
           return {
             encounter_id: enc.id,

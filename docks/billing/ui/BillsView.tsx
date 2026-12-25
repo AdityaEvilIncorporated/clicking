@@ -62,6 +62,7 @@ export function BillsView({
   const writtenOff = sum(writtenOffPaise);
   const unbilled = summary.unbilled_visits ?? [];
   const earlierDue = summary.earlier_due ?? [];
+  const earlierUnbilled = summary.earlier_unbilled ?? [];
   const notCashLabel = hasOther ? 'UPI, card, other' : 'UPI, card';
 
   return (
@@ -259,6 +260,21 @@ export function BillsView({
               <li key={d.date}>
                 <WordAction onClick={() => onDay(d.date)}>
                   {`${shortDay(d.date)}, ${formatInrFromPaise(d.due_paise)}`}
+                </WordAction>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {earlierUnbilled.length > 0 ? (
+        <section aria-label="Earlier visits without a bill">
+          <h2 className="font-semibold">Earlier visits without a bill</h2>
+          <ul className="flex flex-wrap gap-x-6">
+            {earlierUnbilled.map((d) => (
+              <li key={d.date}>
+                <WordAction onClick={() => onDay(d.date)}>
+                  {`${shortDay(d.date)}, ${d.visits} ${d.visits === 1 ? 'visit' : 'visits'}`}
                 </WordAction>
               </li>
             ))}

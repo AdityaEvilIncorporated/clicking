@@ -132,7 +132,7 @@ export function NewTokenForm({
       : cash.short > 0
         ? `${rupees(cash.short)} short. ${
             takesSplit
-              ? 'For a part of the fee, choose Split.'
+              ? 'Took only a part of it? Choose Split or part.'
               : 'Take the full fee, or choose Pay later.'
           }`
         : (split?.problem ?? '');
@@ -355,7 +355,7 @@ export function NewTokenForm({
             { value: 'upi', label: 'UPI' },
             // Not offered where it can't be saved: with no money dock on, or one that takes one method.
             ...(takesSplit || method === 'split'
-              ? [{ value: 'split' as const, label: 'Split' }]
+              ? [{ value: 'split' as const, label: 'Split or part' }]
               : []),
             { value: 'due', label: 'Pay later' },
           ]}

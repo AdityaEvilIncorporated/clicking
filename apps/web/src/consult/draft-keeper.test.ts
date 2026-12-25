@@ -7,7 +7,10 @@ import {
 } from '../lib/consult-api';
 import { DraftKeeper, type UnsavedDraft } from './draft-keeper';
 
-const rx = (advice: string): RxDraft => ({ ...emptyRxDraft(), advice: [advice] });
+const rx = (advice: string): RxDraft => ({
+  ...emptyRxDraft(),
+  advice: [{ text: advice, source_quote: null }],
+});
 const draft = (advice: string): UnsavedDraft => ({ rx: rx(advice), ai: null });
 const ok = {} as ConsultSaveDraftResponseDto;
 
@@ -16,7 +19,7 @@ function setUp() {
   const sent: { id: string; advice: string | undefined; keepalive: boolean }[] = [];
   let answer: () => Promise<ConsultSaveDraftResponseDto> = () => Promise.resolve(ok);
   const keeper = new DraftKeeper((id, d, init) => {
-    sent.push({ id, advice: d.rx.advice[0], keepalive: init.keepalive === true });
+    sent.push({ id, advice: d.rx.advice[0]?.text, keepalive: init.keepalive === true });
     return answer();
   });
   keeper.open('a', emptyRxDraft());
@@ -82,7 +85,7 @@ describe('the unfinished prescription (T-142)', () => {
     expect(keeper.state('a')).toBe('failed');
     expect(keeper.mustAsk()).toBe(true);
     expect(keeper.othersFailed('b')).toBe(true);
-    expect(keeper.open('a', emptyRxDraft())?.rx.advice).toEqual(['Rest']);
+    expect(keeper.open('a', emptyRxDraft())?.rx).toEqual(rx('Rest'));
     expect(keeper.open('b', emptyRxDraft())).toBeNull();
     answerWith(() => Promise.resolve(ok));
     await vi.advanceTimersByTimeAsync(15_000);
@@ -162,7 +165,7 @@ describe('the unfinished prescription (T-142)', () => {
       ],
     };
     keeper.rememberToConfirm('a', copied, new Set([0]));
-    expect(keeper.toConfirm('a', { ...copied, advice: ['Rest'] })).toEqual(new Set([0]));
+    expect(keeper.toConfirm('a', { ...copied, advice: rx('Rest').advice })).toEqual(new Set([0]));
     expect(keeper.toConfirm('a', emptyRxDraft())).toBeNull();
     expect(keeper.toConfirm('b', copied)).toBeNull();
   });

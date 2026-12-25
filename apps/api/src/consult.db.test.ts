@@ -515,6 +515,26 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
       prescription_version: 1,
       approved_by: w.a.doctorId,
     });
+
+    // Saving by itself (T-142): the approved words again make no new version, a change does.
+    const [approvedRx] = await s.patient`
+      SELECT structured_rx FROM prescriptions WHERE id = ${approvedPrescriptionId}`;
+    const put = (rx: unknown) =>
+      doctorA.call(`/api/consult/${consultEncounterId}/draft`, { method: 'PUT', body: { rx } });
+    const same = approvedRx?.structured_rx as RxDraft;
+    expect((await put(same)).body.prescription).toMatchObject({ version: 1, status: 'approved' });
+    const changed = { ...same, advice: [{ text: 'Rest', source_quote: null }] };
+    const both = await Promise.all([put(changed), put(changed)]);
+    for (const res of both) {
+      expect(res.body.prescription).toMatchObject({ version: 2, status: 'draft' });
+    }
+    const versions = await s.patient`
+      SELECT version, status FROM prescriptions
+       WHERE encounter_id = ${consultEncounterId} ORDER BY version`;
+    expect([...versions]).toEqual([
+      { version: 1, status: 'approved' },
+      { version: 2, status: 'draft' },
+    ]);
   });
 
   it('needs a reason for a duplicate medicine, and saves only the reasons it asked for (T-119)', async () => {

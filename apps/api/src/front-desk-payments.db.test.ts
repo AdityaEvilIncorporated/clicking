@@ -579,6 +579,15 @@ describe('a fee changed on the waiting list', () => {
   });
 });
 
+it("vitals taken at check-in are in the patient's readings (T-142)", async () => {
+  const vitals = { bp_systolic: 131, bp_diastolic: 84, pulse_bpm: 77 };
+  expect((await checkIn('due', { vitals })).status).toBe(201);
+  const { body } = await call()<{ entries: Json[]; latest: Json }>(
+    `d/vitals-panel/patients/${a.patientId}/entries`,
+  );
+  expect(body.latest).toMatchObject({ bp_sys: 131, bp_dia: 84, pulse: 77 });
+});
+
 describe("the owner's collections", () => {
   it("equal the sum of both docks' own days, net of refunds, by method", async () => {
     const day = (n: number) =>

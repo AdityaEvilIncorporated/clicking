@@ -3,6 +3,19 @@ import { sql } from '@clinic-os/dock-sdk/server';
 
 /* Money that is easy to lose from view (T-142): visits nobody billed, and bills left due earlier. */
 
+/** The clinic's day a visit was made on. */
+const visitDay = sql`(e.created_at AT TIME ZONE 'Asia/Kolkata')::date`;
+
+/** Visit `e` took place, and has no bill and no Fee Tally payment. */
+const unbilled = sql`
+  e.status NOT IN ('cancelled', 'skipped')
+  AND NOT EXISTS (SELECT 1 FROM dk_billing_invoices i
+                   WHERE i.clinic_id = e.clinic_id AND i.encounter_id = e.id)
+  AND NOT EXISTS (SELECT 1 FROM event_outbox o
+                   WHERE o.clinic_id = e.clinic_id AND o.type = 'invoice.paid'
+                     AND o.idempotency_key LIKE 'fee-tally:%'
+                     AND o.payload ->> 'encounter_id' = e.id::text)`;
+
 export interface UnbilledVisitRow {
   [key: string]: unknown;
   encounter_id: string;
@@ -25,15 +38,9 @@ export async function unbilledVisits(
       FROM encounters e
       JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
      WHERE e.clinic_id = ${clinicId}::uuid
-       AND e.status NOT IN ('cancelled', 'skipped')
        AND e.created_at >= ${date}::date::timestamp AT TIME ZONE 'Asia/Kolkata'
        AND e.created_at < (${date}::date + 1)::timestamp AT TIME ZONE 'Asia/Kolkata'
-       AND NOT EXISTS (SELECT 1 FROM dk_billing_invoices i
-                        WHERE i.clinic_id = e.clinic_id AND i.encounter_id = e.id)
-       AND NOT EXISTS (SELECT 1 FROM event_outbox o
-                        WHERE o.clinic_id = e.clinic_id AND o.type = 'invoice.paid'
-                          AND o.idempotency_key LIKE 'fee-tally:%'
-                          AND o.payload ->> 'encounter_id' = e.id::text)
+       AND ${unbilled}
      ORDER BY e.created_at
   `);
 }
@@ -62,4 +69,28 @@ export async function earlierDueDays(
      ORDER BY invoice_date DESC
   `);
   return rows.map((r) => ({ ...r, due_paise: Number(r.due_paise) }));
+}
+
+export interface EarlierUnbilledRow {
+  [key: string]: unknown;
+  date: string;
+  visits: number;
+}
+
+/** Days of the last month before `before` with visits that nobody billed, newest first. */
+export async function earlierUnbilledDays(
+  tx: Tx,
+  clinicId: string,
+  before: string,
+): Promise<EarlierUnbilledRow[]> {
+  return tx.execute<EarlierUnbilledRow>(sql`
+    SELECT ${visitDay}::text AS date, count(*)::int AS visits
+      FROM encounters e
+     WHERE e.clinic_id = ${clinicId}::uuid
+       AND e.created_at >= (${before}::date - 30)::timestamp AT TIME ZONE 'Asia/Kolkata'
+       AND e.created_at < ${before}::date::timestamp AT TIME ZONE 'Asia/Kolkata'
+       AND ${unbilled}
+     GROUP BY 1
+     ORDER BY 1 DESC
+  `);
 }

@@ -13,6 +13,7 @@ import {
   listRecordedVitalFields,
   mergeEncounterVitals,
   RecordVitalsInputSchema,
+  visitReading,
   type VitalsEntryRecord,
 } from '../api/schemas';
 
@@ -194,5 +195,52 @@ describe('vitals-panel API gating and validation', () => {
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+describe('vitals written on the visit itself (T-142)', () => {
+  const visit = (vitals: object) => ({
+    id: 'e1',
+    patient_id: PATIENT,
+    vitals,
+    created_at: '2026-12-24 04:00:00+00',
+  });
+  const entry: VitalsEntryRecord = {
+    id: 'v1',
+    clinic_id: CLINIC,
+    patient_id: PATIENT,
+    encounter_id: 'e1',
+    bp_sys: null,
+    bp_dia: null,
+    temp_f: null,
+    weight_kg: 62,
+    pulse: null,
+    spo2: null,
+    height_cm: null,
+    recorded_by: USER,
+    recorded_at: '2026-12-24 04:10:00+00',
+  };
+
+  it('are a reading of their own, without what an entry of that visit already says', () => {
+    const vitals = { bp_systolic: 130, bp_diastolic: 85, weight_kg: 62, chief_complaint: 'Test' };
+    expect(visitReading(CLINIC, visit(vitals), [])).toMatchObject({
+      bp_sys: 130,
+      bp_dia: 85,
+      weight_kg: 62,
+      pulse: null,
+      recorded_at: '2026-12-24 04:00:00+00',
+    });
+    expect(visitReading(CLINIC, visit(vitals), [entry])).toMatchObject({
+      bp_sys: 130,
+      weight_kg: null,
+    });
+  });
+
+  it('are nothing when nothing was measured, or an entry has it all', () => {
+    expect(visitReading(CLINIC, visit({ chief_complaint: 'Test' }), [])).toBeNull();
+    expect(visitReading(CLINIC, visit({ weight_kg: 62 }), [entry])).toBeNull();
+    // Another visit's entry says nothing about this one.
+    const other = { ...entry, encounter_id: 'e2' };
+    expect(visitReading(CLINIC, visit({ weight_kg: 62 }), [other])).not.toBeNull();
   });
 });

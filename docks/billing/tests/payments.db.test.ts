@@ -543,6 +543,7 @@ describe('visits and days that still owe money (T-142)', () => {
   interface Owed {
     unbilled_visits: { encounter_id: string }[];
     earlier_due: { date: string; bills: number; due_paise: number }[];
+    earlier_unbilled: { date: string; visits: number }[];
   }
 
   it('one visit gets one bill, unless the first is refunded or is for something else', async () => {
@@ -568,6 +569,12 @@ describe('visits and days that still owe money (T-142)', () => {
     expect(await ids()).toContain(a.encounterId);
     await makeBill(50_000, { encounter_id: a.encounterId });
     expect(await ids()).not.toContain(a.encounterId);
+
+    await s.patient`
+      INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${a.clinicId}, ${a.patientId}, ${a.doctorId}, 901, 'completed', now() - interval '2 days'),
+             (${a.clinicId}, ${a.patientId}, ${a.doctorId}, 902, 'cancelled', now() - interval '2 days')`;
+    expect((await day()).earlier_unbilled).toEqual([{ date: daysAgo(2), visits: 1 }]);
 
     expect((await day()).earlier_due).toEqual([]);
     await makeBill(20_000, { encounter_id: null, invoice_date: daysAgo(3) });

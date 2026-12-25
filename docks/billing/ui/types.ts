@@ -141,6 +141,8 @@ export interface BillingSummaryDto {
   unbilled_visits?: UnbilledVisitDto[];
   /** Earlier days with bills still due, newest first. */
   earlier_due?: { date: string; bills: number; due_paise: number }[];
+  /** Days of the month before with visits that nobody billed, newest first. */
+  earlier_unbilled?: { date: string; visits: number }[];
   invoices: BillingInvoiceDto[];
 }
 

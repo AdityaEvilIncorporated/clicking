@@ -41,7 +41,7 @@ import {
   type InvoiceStatus,
   type PaymentMethod,
 } from './schemas';
-import { earlierDueDays, unbilledVisits } from './owed';
+import { earlierDueDays, earlierUnbilledDays, unbilledVisits } from './owed';
 import { visitPayments } from './visit-payments';
 
 export interface BillingApiOptions {
@@ -357,6 +357,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         const cashOuts = await cashOutsOfDay(tx, ctx.clinicId, targetDate);
         const unbilled = await unbilledVisits(tx, ctx.clinicId, targetDate);
         const earlierDue = await earlierDueDays(tx, ctx.clinicId, targetDate);
+        const earlierUnbilled = await earlierUnbilledDays(tx, ctx.clinicId, targetDate);
 
         const cfg = await configOf(tx, ctx.clinicId);
         return {
@@ -368,6 +369,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           cashOuts,
           unbilled,
           earlierDue,
+          earlierUnbilled,
           cfg,
         };
       });
@@ -430,6 +432,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         can_write_off: c.get('role') === 'owner',
         unbilled_visits: data.unbilled,
         earlier_due: data.earlierDue,
+        earlier_unbilled: data.earlierUnbilled,
         invoices,
       });
     });
