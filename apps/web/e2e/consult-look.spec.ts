@@ -593,3 +593,178 @@ test('Enter never adds a medicine that only looks like the typed name', async ({
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(1)).toContainText('Dolo 650');
 });
+
+test('Complaints accepts free text without forcing a dropdown, and filters fragments (T-154)', async ({
+  page,
+}) => {
+  await open(page, { empty: true });
+  const complaints = page.getByLabel('Complaints');
+
+  // Focusing the box alone does not pop a dropdown over the form.
+  await complaints.click();
+  await expect(page.getByRole('listbox', { name: 'Common complaints' })).toHaveCount(0);
+
+  // Typing a completely new complaint shows no dropdown and lands on the Rx paper.
+  await complaints.fill('Left knee swelling x 4 days');
+  await expect(page.getByRole('listbox', { name: 'Common complaints' })).toHaveCount(0);
+  await expect(page.locator('article[data-rx-lang="en"]')).toContainText(
+    'Left knee swelling x 4 days',
+  );
+
+  // Typing a partial match after a comma filters suggestions and replaces only that fragment.
+  await complaints.fill('back pain, fev');
+  await expect(page.getByRole('option', { name: 'Fever' })).toBeVisible();
+  await page.getByRole('option', { name: 'Fever' }).click();
+  await expect(complaints).toHaveValue('back pain, Fever');
+});
+
+test('Complete consultation closes the finished visit when opened from /consult (T-154)', async ({
+  page,
+}) => {
+  await mockConsultApi(page, { enabledDocks: [], empty: true });
+  let approved = false;
+  const active = makeWorkspace({ empty: true });
+  await page.route('**/api/consult/queue', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        items: [
+          {
+            encounter_id: ENCOUNTER_ID,
+            token_number: 4,
+            status: approved ? 'completed' : 'in_consult',
+            queue_position: approved ? null : 1,
+            created_at: '2026-12-19T09:00:00.000Z',
+            patient: {
+              id: active.patient.id,
+              full_name: active.patient.full_name,
+              age_years: active.patient.age_years,
+              sex: active.patient.sex,
+              allergies: [],
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/consult/active', (route) =>
+    route.fulfill({ json: { ok: true, workspace: approved ? null : active } }),
+  );
+  await page.route(`**/api/consult/${ENCOUNTER_ID}/approve`, (route) => {
+    approved = true;
+    const body = route.request().postDataJSON() as { rx: typeof active.prescription.structured_rx };
+    return route.fulfill({
+      json: {
+        ok: true,
+        prescription: {
+          id: 'rx-done',
+          version: 1,
+          status: 'approved',
+          structured_rx: body.rx,
+          edit_diff: null,
+          approved_at: '2026-12-26T00:00:00.000Z',
+          approved_by: 'doc-1',
+          approver: {
+            name: 'Dr. Test',
+            qualifications: ['MBBS'],
+            council: 'Test Council',
+            registration_number: 'T-1',
+          },
+        },
+        safety_alerts: [],
+        handoff: { encounter_id: ENCOUNTER_ID, prescription_id: 'rx-done', version: 1 },
+      },
+    });
+  });
+
+  await page.goto('/consult');
+  await page.getByLabel('Advice').fill('Rest');
+  await approveButton(page).click();
+  await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
+  await page.getByRole('button', { name: 'Complete consultation' }).click();
+  await expect(page.getByRole('heading', { name: 'No patient in consultation' })).toBeVisible();
+});
+
+test('History shows full past prescription details and Open PDF requests /api/rx/:id/pdf (T-154)', async ({
+  page,
+}) => {
+  await mockConsultApi(page, { enabledDocks: [], empty: true });
+  const ws = makeWorkspace({ empty: true });
+  const pastId = '00000000-0000-4000-8000-0000000000h1';
+  let pdfRequested = false;
+  await page.route(`**/api/consult/${ENCOUNTER_ID}`, (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        workspace: {
+          ...ws,
+          history: [
+            {
+              id: pastId,
+              encounter_id: '00000000-0000-4000-8000-0000000000e0',
+              version: 1,
+              approved_at: '2026-12-10T09:00:00.000Z',
+              approver: {
+                name: 'Dr. Past',
+                qualifications: ['MBBS'],
+                council: 'Test Council',
+                registration_number: 'P-1',
+              },
+              structured_rx: {
+                chief_complaints: [{ text: 'Sore throat', source_quote: null, confidence: null }],
+                diagnosis: [
+                  {
+                    text: 'Acute Pharyngitis',
+                    certainty: 'confirmed',
+                    source_quote: null,
+                    confidence: null,
+                  },
+                ],
+                medications: [
+                  {
+                    brand: 'Dolo 650',
+                    generic_salt: 'Paracetamol 650 mg',
+                    dose: '1 tablet',
+                    frequency: '1-0-1',
+                    duration: { value: 3, unit: 'days' },
+                    route: 'oral',
+                    instructions: 'after food',
+                    source_quote: null,
+                    confidence: null,
+                  },
+                ],
+                investigations: [{ name: 'CBC', source_quote: null }],
+                advice: [{ text: 'Warm salt gargles', source_quote: null }],
+                prior_meds_mentioned_not_prescribed: [],
+                follow_up: { after_days: 5, condition: null, source_quote: null },
+                audio_quality: null,
+              },
+              safety_overrides: [],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/rx/${pastId}/pdf`, (route) => {
+    pdfRequested = true;
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/pdf',
+      body: Buffer.from('%PDF-1.4\n%test\n'),
+    });
+  });
+
+  await page.goto(`/consult/${ENCOUNTER_ID}`);
+  await page.getByRole('tab', { name: /History/ }).click();
+  await expect(page.getByText('Acute Pharyngitis')).toBeVisible();
+  await expect(page.getByText('Dr. Past')).toBeVisible();
+  await expect(page.getByText('C/o: Sore throat')).toBeVisible();
+  await expect(page.getByText('after food')).toBeVisible();
+  await expect(page.getByText('Tests: CBC')).toBeVisible();
+  await expect(page.getByText('Advice: Warm salt gargles')).toBeVisible();
+  await expect(page.getByText('Follow-up: After 5 days')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open PDF' }).click();
+  await expect.poll(() => pdfRequested).toBe(true);
+});

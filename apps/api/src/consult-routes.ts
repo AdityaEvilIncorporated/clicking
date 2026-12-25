@@ -723,6 +723,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: prescriptions.version,
             structured_rx: prescriptions.structured_rx,
             approved_at: prescriptions.approved_at,
+            approver: prescriptions.approver,
             safety_overrides: prescriptions.safety_overrides,
           })
           .from(prescriptions)
@@ -735,7 +736,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             ),
           )
           .orderBy(desc(prescriptions.approved_at))
-          .limit(10);
+          .limit(20);
 
         const parsedDraft = latestRx ? RxDraftSchema.safeParse(latestRx.structured_rx) : null;
         const workingRx: RxDraft = parsedDraft?.success ? parsedDraft.data : emptyDraft();
@@ -830,6 +831,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             version: h.version,
             structured_rx: h.structured_rx as RxDraft,
             approved_at: h.approved_at ?? null,
+            approver: h.approver ?? null,
             safety_overrides: h.safety_overrides ?? [],
           })),
         };

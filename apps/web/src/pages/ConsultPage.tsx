@@ -112,6 +112,15 @@ function Consultation({
     navigate(`/consult/${nextUp.encounter_id}`);
   };
 
+  const completeConsultation = useCallback(() => {
+    refresh();
+    if (encounterId) {
+      navigate('/consult');
+    } else {
+      retry();
+    }
+  }, [encounterId, navigate, refresh, retry]);
+
   const queueButton = (
     <QueueButton
       count={waiting.length}
@@ -179,6 +188,7 @@ function Consultation({
             (d) => docks.includes(d.manifest.id) && d.slots['consult.actions'] !== undefined,
           )}
           onApproved={refresh}
+          onComplete={completeConsultation}
           onNavigate={navigate}
           queueButton={queueButton}
           queuePanel={queuePanel}
