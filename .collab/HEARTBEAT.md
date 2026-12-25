@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-25 17:39 IST
-did: marked Step B1 done (Hindi consent verified); started Part C — gave owner Step C1
+time: 2026-12-25 17:46 IST
+did: verified C1 (PREVIEW_API_ORIGIN deleted, preview sites off Mumbai server; preview DB 500 logged for later); gave owner Step C2

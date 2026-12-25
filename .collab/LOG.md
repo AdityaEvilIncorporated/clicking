@@ -248,3 +248,4 @@
 2026-12-25 17:34 IST | AGY | T-121 | A3 PASSED (Zebra Testpatient visit + invalid PDF check, journalctl grep = 0); all technical checks before Part C done; waiting on B1 + owner word for Part C
 2026-12-25 17:36 IST | AGY | T-121 | owner confirmed agreement signed, patient consent in use, and backup passphrase written; shared Hindi consent text (consent.ts) for B1 read check before Part C
 2026-12-25 17:39 IST | AGY | T-121 | B1 done (owner verified Hindi consent wording); starting Part C with Step C1
+2026-12-25 17:46 IST | AGY | T-121 | C1 done (PREVIEW_API_ORIGIN deleted, run 51782870919 moved preview sites off Mumbai server; separate preview DB smoke 500 deferred to helper); next Step C2
