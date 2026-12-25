@@ -4,17 +4,15 @@
 // Exposes ZERO patient PII publicly, enforces IP+slug rate limiting, and prevents double-booking.
 import type { Db } from '@clinic-os/db/client';
 import { ClinicDbError } from '@clinic-os/db/router';
-import {
-  createMemoryRateLimitStorage,
-  createRateLimitStorage,
-  type RateLimitStorage,
-} from '@clinic-os/station/realtime';
+import { createMemoryRateLimitStorage, type RateLimitStorage } from '@clinic-os/station/realtime';
 import { sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { SettingsRouteVariables } from './settings-routes';
+import { visitorAddress } from './web-protection';
 
-type C = Context<{ Variables: SettingsRouteVariables }>;
+type Variables = SettingsRouteVariables & { limits?: RateLimitStorage };
+type C = Context<{ Variables: Variables }>;
 
 export interface PublicBookClinicRow {
   id: string;
@@ -90,14 +88,6 @@ function fail(
   headers?: Record<string, string>,
 ) {
   return c.json({ ok: false, code, error }, status, headers);
-}
-
-function extractClientIpKey(c: C): string {
-  const cfIp = c.req.header('cf-connecting-ip')?.trim();
-  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-  const raw = cfIp || xff || 'local';
-  const cleaned = raw.replace(/[^a-zA-Z0-9.:_-]/g, '').slice(0, 64);
-  return cleaned || 'local';
 }
 
 function sqlCodeOf(err: unknown): string | null {
@@ -232,25 +222,16 @@ export function registerPublicBookRoutes<E extends { Variables: SettingsRouteVar
   app: Hono<E>,
   opts: PublicBookRouteOptions = {},
 ): void {
-  const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
+  const r = app as unknown as Hono<{ Variables: Variables }>;
   const fallbackStore = opts.rateLimit?.storage ?? createMemoryRateLimitStorage();
 
   async function enforceSubmitRateLimit(c: C, slug: string): Promise<Response | null> {
     if (opts.rateLimit?.enabled === false) return null;
-    const env = (
-      c as unknown as {
-        env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string };
-      }
-    ).env;
-    const store =
-      opts.rateLimit?.storage ??
-      (env?.UPSTASH_REDIS_REST_URL && env?.UPSTASH_REDIS_REST_TOKEN
-        ? createRateLimitStorage(env)
-        : fallbackStore);
+    const store = opts.rateLimit?.storage ?? c.get('limits') ?? fallbackStore;
     const max = opts.rateLimit?.submitMax ?? DEFAULT_SUBMIT_MAX;
     const window = opts.rateLimit?.submitWindowSeconds ?? DEFAULT_SUBMIT_WINDOW_SEC;
     // Key strictly on slug + client IP (never phone numbers or patient names).
-    const key = `book-submit:${slug}:${extractClientIpKey(c)}`;
+    const key = `book-submit:${slug}:${visitorAddress(c)}`;
     const result = await store.consume(key, { window, max });
     if (!result.allowed) {
       const retryAfter = String(result.retryAfter ?? window);
