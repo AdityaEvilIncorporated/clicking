@@ -81,6 +81,8 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** A signature was chosen, but it is not in anyone's saved details yet. */
+  const [signatureWaits, setSignatureWaits] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const set = <K extends keyof SettingsForm>(key: K, value: SettingsForm[K]) =>
@@ -182,6 +184,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
         ...(form.doctorName.trim() ? { doctor_full_name: form.doctorName.trim() } : {}),
       });
       setHasDetails(Boolean(saved?.owner_doctor_profile));
+      if (filled === 3) setSignatureWaits(false);
       notify('Settings saved');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save settings');
@@ -203,7 +206,8 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     try {
       const uploaded = await uploadSignatureFile(file);
       set('signatureUrl', uploaded.signature_url);
-      notify('Signature uploaded');
+      setSignatureWaits(!uploaded.linked);
+      if (uploaded.linked) notify('Signature uploaded');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Signature upload failed');
     } finally {
@@ -255,6 +259,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     save: () => void save(),
     uploading,
     uploadSignature,
+    signatureWaits,
   };
 }
 

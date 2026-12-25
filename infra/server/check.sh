@@ -145,6 +145,8 @@ if [ "$mode" != 'no tables' ]; then
     fail 'the database says whether its data is real' 'see: sudo journalctl -u postgresql@16-main'
   elif [ "$mode" = real ]; then
     pass 'this server holds REAL data'
+    check 'the database says so too' 'somebody changed system_settings.data_mode. Ask for help. Do not run start-real.sh' \
+      is 'SELECT data_mode FROM public.system_settings WHERE id = 1' real "$CONTROL_DB"
     left=$({ sql "$CONTROL_DB" <<< "$MADE_UP_CONTROL" && sql "$PATIENT_DB" <<< "$MADE_UP_PATIENT"; } 2>&1 | tr '\n' ';') || left='it could not be checked'
     check 'nothing made-up is left, and no test service is on' "$left" test -z "$left"
     wrong=''

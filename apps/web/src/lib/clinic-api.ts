@@ -339,9 +339,10 @@ export async function saveSettings(payload: {
   return body.settings;
 }
 
+/** `linked`: it is saved in the person's own details, so their prescriptions carry it. */
 export async function uploadSignatureFile(
   file: File,
-): Promise<{ key: string; signature_url: string }> {
+): Promise<{ key: string; signature_url: string; linked: boolean }> {
   const form = new FormData();
   form.set('file', file);
   const res = await fetch('/api/settings/signature', {
@@ -354,9 +355,14 @@ export async function uploadSignatureFile(
     error?: string;
     key?: string;
     signature_url?: string;
+    linked?: boolean;
   }>(res);
   assertOk(res, body, 'Could not upload signature');
-  return { key: body.key ?? '', signature_url: body.signature_url ?? '' };
+  return {
+    key: body.key ?? '',
+    signature_url: body.signature_url ?? '',
+    linked: body.linked === true,
+  };
 }
 
 export async function inviteClinicStaff(payload: {

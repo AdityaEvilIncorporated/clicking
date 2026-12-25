@@ -3,7 +3,7 @@ import { prerender } from 'react-dom/static';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ui } from '../ui';
 import AmbientScribeSlot from '../ui/AmbientScribeSlot';
-import { draftMedicineCount, FALLBACK_TEXT } from '../ui/AmbientScribeRecorder';
+import { CONNECTION_LOST_HI, draftMedicineCount, FALLBACK_TEXT } from '../ui/AmbientScribeRecorder';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -81,6 +81,8 @@ describe('ambient-scribe ui', () => {
 
   it('has a clear message for every way the server can refuse a recording', () => {
     expect(FALLBACK_TEXT.consent_required).toContain('has not agreed to voice recording');
+    expect(FALLBACK_TEXT.connection_lost).toContain('Start a new recording or type');
+    expect(CONNECTION_LOST_HI).toContain('रिकॉर्डिंग मिटा दी गई');
     // Quick Dictation needs the same consent, so it is not offered here.
     expect(FALLBACK_TEXT.consent_required).not.toContain('Quick Dictation');
     expect(FALLBACK_TEXT.scribe_not_live).toContain('not turned on for this clinic');

@@ -172,6 +172,7 @@ describe('the visitor’s address', () => {
     const handler = createNodeHandler({
       fetch: (r) => app.fetch(r),
       health: () => Promise.resolve({ ok: true }),
+      disk: () => Promise.resolve('ok'),
       proxyKey: KEY,
       waitUntil: () => undefined,
       closing: new AbortController().signal,
@@ -256,6 +257,7 @@ describe('body sizes', () => {
     const handler = createNodeHandler({
       fetch: (r) => app.fetch(r),
       health: () => Promise.resolve({ ok: true }),
+      disk: () => Promise.resolve('ok'),
       proxyKey: KEY,
       waitUntil: () => undefined,
       closing: new AbortController().signal,

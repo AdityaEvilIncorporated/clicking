@@ -357,13 +357,30 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         ),
       ).rejects.toBeInstanceOf(IntegrationModeError);
 
-      // Switching back to synthetic is allowed.
-      const backToSynth = await browser.call('/api/admin/system/data-mode', {
+      // Real data stays real (T-141): not through the API, and not in the database.
+      const back = await browser.call('/api/admin/system/data-mode', {
         method: 'PUT',
         body: { data_mode: 'synthetic' },
       });
-      expect(backToSynth.status).toBe(200);
-      expect(backToSynth.body.data_mode).toBe('synthetic');
+      expect(back.status).toBe(409);
+      expect(back.body.code).toBe('REAL_DATA_STAYS');
+      const asAdmin = (statement: string) =>
+        s.controlApp.begin(async (tx) => {
+          await tx`SELECT set_config('app.user_id', ${adminId}, true)`;
+          await tx.unsafe(statement);
+        });
+      for (const statement of [
+        `UPDATE system_settings SET data_mode = 'synthetic'`,
+        `INSERT INTO system_settings (id, data_mode) VALUES (1, 'synthetic')
+           ON CONFLICT (id) DO UPDATE SET data_mode = 'synthetic'`,
+        `DELETE FROM system_settings`,
+      ]) {
+        await expect(asAdmin(statement)).rejects.toMatchObject({ code: '42501' });
+      }
+      // The same person may change the rest of the row, so it is the way back that is refused.
+      await asAdmin(`UPDATE system_settings SET version = version + 1`);
+      const [mode] = await s.control`SELECT data_mode FROM system_settings`;
+      expect(mode?.data_mode).toBe('real');
 
       expect(logs.join('\n')).not.toContain(secretKey);
       expect(logs.join('\n')).not.toContain('BEGIN PRIVATE KEY');

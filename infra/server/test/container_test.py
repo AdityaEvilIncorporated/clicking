@@ -350,6 +350,22 @@ exec {shutil.which("git")} "$@"
            "a list from the admin is live here" in r.stdout and query("soma_patient", medicines) == uploaded, r.stdout + r.stderr)
     query("soma_patient", "DELETE FROM drug_lists")
     run(MIGRATE, "--seed", env=env)
+    # The voice test's score, through the same tunnel (T-141)
+    RECORD = str(HERE.parent / "record-eval.sh")
+    REPORT = work / "voice report.json"
+    counts = {"tp": 9, "fp": 0, "fn": 1, "predictedRows": 9, "hallucinatedRows": 0}
+    REPORT.write_text(json.dumps({"adapter": "mock", "aiMode": "mock", "dataset": "owner_clips", "summary": {"cases": 1, **counts}, "gate": {"pass": False, "failures": ["made up"]}, "cases": [{"caseId": "made-up", **counts}]}))
+    TEST_CLINIC = "00000000-0000-4000-8000-0000000000a1"
+    scores = "SELECT count(*) || ' ' || coalesce(string_agg(concat_ws(' ', clinic_id, dataset, hallucinated_rows, length(report_sha256)), ','), '') FROM scribe_eval_runs"
+    before_score = query("soma_control", scores)
+    for what, args in (("no clinic", [str(REPORT)]), ("a clinic id that is none", [str(REPORT), "x'; DROP TABLE users"]), ("a missing report", [str(work / "none.json"), TEST_CLINIC])):
+        r = run(RECORD, *args, ok=False, env=env)
+        expect(f"record-eval.sh refuses {what}", r.returncode and "STOPPED" in r.stderr and "Opening" not in r.stdout, r.stdout + r.stderr)
+    r = run(RECORD, REPORT.name, TEST_CLINIC, env=env, cwd=work)
+    transcript += r.stdout + r.stderr
+    expect("record-eval.sh puts the voice test's score into the live database",
+           "recorded eval run" in r.stdout and query("soma_control", scores) != before_score and f"{TEST_CLINIC} owner_clips 0 64" in query("soma_control", scores), r.stdout + r.stderr)
+    expect("and opens no scribe by itself", query("soma_control", "SELECT count(*) FROM clinic_scribe_settings WHERE live").strip() == "0")
     owner = box("runuser -u postgres -- psql -X -qtAc \"SELECT rolcanlogin, rolpassword IS NULL FROM pg_authid WHERE rolname = 'soma_owner'\"").stdout.strip()
     expect("the migration role is closed again", owner == "f|t", owner)
     r = run(MIGRATE, env=env)
@@ -570,6 +586,9 @@ exec {shutil.which("git")} "$@"
     run("docker", "cp", str(package), f"{NEW}:/root/api.tgz")
     r = box("soma-api-release install /root/api.tgz", ok=False, name=NEW)
     expect("the API starts on the restored server", r.returncode == 0, r.stdout + r.stderr + box("journalctl -u soma-api-trial -n 20 --no-pager", name=NEW).stdout)
+    asked = box("curl -sS --max-time 15 'http://127.0.0.1:8787/health?disk'; df --output=pcent / | tail -1", name=NEW).stdout.split()
+    expect("and says for the daily check whether the disk fills up, as df counts it (T-141)",
+           asked[0] == '{"ok":true,"disk":"%s"}' % ("ok" if int(asked[1].strip("%")) < 80 else "filling"), asked)
 
     def api(path, body=None, cookie=""):
         """Returns (status, headers, body) of a call from the site."""
@@ -711,8 +730,8 @@ exec {shutil.which("git")} "$@"
     code, screen = typed([REAL, "--web", "https://dev.clinic-os-web.pages.dev"], [], in_new)
     expect("it refuses a test site's address", code and "not a live site" in screen and holds() == start, screen)
     code, screen = typed([REAL], [], in_new)
-    expect("it refuses when a clinic could be real, and names it",
-           code and "NOT known as made-up: Sunrise Clinic" in screen and "--made-up sunrise" in screen and holds() == start, screen)
+    expect("it refuses when a clinic could be real, names it, and prints no command that would delete it",
+           code and "NOT known as made-up: Sunrise Clinic" in screen and "--made-up" not in screen and holds() == start, screen)
     lost = str(uuid.uuid4())
     query("soma_patient", f"INSERT INTO clinic_mirror (clinic_id, version, snapshot_at) VALUES ('{lost}', 1, now())", NEW)
     code, screen = typed([REAL, "--made-up", "sunrise"], [], in_new)
@@ -804,6 +823,9 @@ exec {shutil.which("git")} "$@"
     box("touch /etc/soma/real-start", name=NEW)
     expect("with the first marker left behind, real data is still not deleted",
            refused(f"soma-start-real prepare {origins}", "already holds real data") and nothing_dropped())
+    # What an answer from the database decides is tested without the server's own mark
+    MARK = "/etc/soma/holds-real-data"
+    box(f"mv {MARK} /root/", name=NEW)
     box("systemctl stop soma-api-watch.timer postgresql@16-main", name=NEW)
     stopped = [c for c, v in refusals if not refused(c, NO_ANSWER + "|there is no database", v)]
     said = box("soma-check", ok=False, name=NEW).stdout
@@ -818,6 +840,23 @@ exec {shutil.which("git")} "$@"
         answered = [c for c, v in refusals if not refused(c, NO_ANSWER + "|already hold clinics", v)]
         query("postgres", repaired_by, NEW)
         expect(f"so does each of them for {what}", not answered and nothing_dropped(), answered)
+    box(f"mv /root/holds-real-data {MARK}", name=NEW)
+    # Somebody turns the mark in the database back (T-077, fault 1). The server's own mark decides.
+    query("soma_control", "UPDATE system_settings SET data_mode = 'synthetic', real_mode_confirmed_at = NULL", NEW)
+    said = box("soma-check", ok=False, name=NEW).stdout
+    kept = [c for c, v in refusals[:4] if not refused(c, "holds real data", v)]
+    code, screen = typed([REAL], [], in_new)
+    r = run(MIGRATE, "--seed", ok=False, env=new_env)
+    expect("with the database back on test data, nothing is deleted, seeded or loosened",
+           not kept and code and "already holds real data" in screen and r.returncode and "holds real data" in r.stderr and nothing_dropped(), (kept, screen, r.stderr))
+    expect("and soma-check says that the database differs", "the database says so too" in failed_checks(said), said)
+    query("soma_control", "UPDATE system_settings SET data_mode = 'synthetic', real_mode_confirmed_at = now()", NEW)
+    box(f"mv {MARK} /root/", name=NEW)
+    kept = [c for c, v in refusals[:4] if not refused(c, "holds real data", v)]
+    expect("a server without that mark goes by whether the data was ever real", not kept and nothing_dropped(), kept)
+    query("soma_control", "UPDATE system_settings SET data_mode = 'real'", NEW)
+    r = box("psql -X -v ON_ERROR_STOP=1 -h /run/soma-pool -p 6432 control -c \"UPDATE system_settings SET data_mode = 'synthetic'\"", ok=False, name=NEW)
+    expect("no app role can turn it back", query("soma_control", "SELECT data_mode FROM system_settings", NEW).strip() == "real", r.stdout + r.stderr)
     # The second marker: only the end is missing
     box("mv /etc/soma/real-start /etc/soma/real-finish", name=NEW)
     code, screen = typed([REAL], [], in_new)

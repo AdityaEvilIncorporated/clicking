@@ -73,6 +73,18 @@ class Browser {
     return { status: res.status, body: text ? (JSON.parse(text) as Record<string, any>) : {} };
   }
 
+  /** Sends a file as it is. */
+  async send(path: string, bytes: Uint8Array<ArrayBuffer>, type: string) {
+    const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await app.request(path, {
+      method: 'POST',
+      headers: { origin: ORIGIN, cookie, 'content-type': type },
+      body: bytes,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
+    return { status: res.status, body: (await res.json()) as Record<string, any> };
+  }
+
   async signIn(email: string) {
     const sent = await this.call('/api/auth/email-otp/send-verification-otp', {
       body: { email, type: 'sign-in' },
@@ -153,6 +165,93 @@ describe('a doctor’s details, corrected by an owner', () => {
       WHERE clinic_id = ${w.a.clinicId} AND user_id = ${w.a.ownerId}`;
     expect((await editDoctor(owner, DETAILS, String(own?.id))).status).toBe(404);
     expect(await doctorRow()).toEqual(before);
+  });
+});
+
+describe('everyone’s own signature (T-141)', () => {
+  const PNG = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const profiles = async () => {
+    const members = await s.control`SELECT user_id, doctor_profile FROM clinic_memberships
+      WHERE doctor_profile IS NOT NULL ORDER BY id`;
+    const owners = await s.patient`SELECT user_id, doctor_profile FROM owner_registrations
+      ORDER BY clinic_id, user_id`;
+    return [...members, ...owners].map((r) => ({
+      user: String(r.user_id),
+      profile: r.doctor_profile as Record<string, unknown>,
+    }));
+  };
+  /** Uploads as `b`; returns the answer and whose details are different now. */
+  const upload = async (b: Browser) => {
+    const before = await profiles();
+    const res = await b.send('/api/settings/signature', PNG, 'image/png');
+    const after = await profiles();
+    const changed = after.filter((p, i) => JSON.stringify(p) !== JSON.stringify(before[i]));
+    return { res, before, changed };
+  };
+
+  it('a second doctor’s is saved in their own details only, and printed on their paper', async () => {
+    const doctor = await signedIn(`doctor-${w.a.doctorId}@example.test`);
+    const { res, before, changed } = await upload(doctor);
+    expect(res.status).toBe(201);
+    expect(res.body.linked).toBe(true);
+    const old = before.find((p) => p.user === w.a.doctorId);
+    expect(changed).toEqual([
+      { user: w.a.doctorId, profile: { ...old?.profile, signature_url: res.body.signature_url } },
+    ]);
+    // After a reload the doctor sees it, and a colleague does not get it as theirs.
+    const mine = await doctor.call('/api/settings');
+    expect(mine.body.settings.owner_doctor_profile.signature_url).toBe(res.body.signature_url);
+    const theirs = await owner.call('/api/settings');
+    expect(theirs.body.settings.owner_doctor_profile?.signature_url ?? null).not.toBe(
+      res.body.signature_url,
+    );
+    const [log] = await s.patient`SELECT actor_user_id FROM audit_logs
+      WHERE clinic_id = ${w.a.clinicId} AND action = 'clinic.signature_uploaded'
+      ORDER BY occurred_at DESC LIMIT 1`;
+    expect(log?.actor_user_id).toBe(w.a.doctorId);
+  });
+
+  it('an owner’s is saved once they have details, and otherwise the answer says it is not', async () => {
+    await s.patient`DELETE FROM owner_registrations WHERE user_id = ${w.a.ownerId}`;
+    const first = await upload(owner);
+    expect(first.res.status).toBe(201);
+    expect(first.res.body.linked).toBe(false);
+    expect(first.changed).toEqual([]);
+    await s.patient`INSERT INTO owner_registrations (clinic_id, user_id, doctor_profile)
+      VALUES (${w.a.clinicId}, ${w.a.ownerId}, ${s.patient.json({ ...DETAILS, signature_url: null })})`;
+    const second = await upload(owner);
+    expect(second.res.body.linked).toBe(true);
+    expect(second.changed).toEqual([
+      {
+        user: w.a.ownerId,
+        profile: { ...DETAILS, signature_url: second.res.body.signature_url },
+      },
+    ]);
+    await s.patient`DELETE FROM owner_registrations WHERE user_id = ${w.a.ownerId}`;
+  });
+
+  it('reception can’t upload one, and the database changes nobody’s for them', async () => {
+    const receptionId = randomUUID();
+    const email = `reception-${receptionId}@example.test`;
+    await s.control`INSERT INTO users (id, email, full_name)
+      VALUES (${receptionId}, ${email}, 'Test Reception')`;
+    await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role)
+      VALUES (${w.a.clinicId}, ${receptionId}, 'receptionist')`;
+    const reception = await signedIn(email);
+    const { res, changed } = await upload(reception);
+    expect(res.status).toBe(403);
+    expect(changed).toEqual([]);
+    const before = await profiles();
+    const linked = (clinicId: string, userId: string) =>
+      asRole(s.controlApp, { clinicId: w.a.clinicId, userId }, async (tx) => {
+        const [r] = await tx`SELECT app.set_own_signature(${clinicId}, 'https://x.test/s') AS ok`;
+        return r?.ok as boolean;
+      });
+    expect(await linked(w.a.clinicId, receptionId)).toBe(false);
+    expect(await linked(w.a.clinicId, w.a.ownerId)).toBe(false);
+    // A doctor of this clinic, naming another one.
+    expect(await linked(w.b.clinicId, w.a.doctorId)).toBe(false);
+    expect(await profiles()).toEqual(before);
   });
 });
 

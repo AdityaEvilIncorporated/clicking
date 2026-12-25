@@ -135,12 +135,9 @@ export default function TvBoardPage() {
   }
 
   async function copyUrl(device: TvDeviceItem) {
-    const target =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${device.publicPath}`
-        : device.publicPath;
+    if (!device.publicUrl) return;
     try {
-      await navigator.clipboard.writeText(target);
+      await navigator.clipboard.writeText(device.publicUrl);
       setCopiedCode(device.deviceCode);
       window.setTimeout(() => setCopiedCode(null), 1800);
     } catch {
@@ -220,22 +217,32 @@ export default function TvBoardPage() {
                       {device.label}{' '}
                       <span className="font-normal text-soma-muted">{device.cabinLabel}</span>
                     </h3>
-                    <p className="break-all text-soma-sm text-soma-muted">
-                      {device.publicPath}.{' '}
+                    {device.publicUrl ? (
+                      <p className="break-all text-soma-sm">{device.publicUrl}</p>
+                    ) : (
+                      <p className="text-soma-sm text-soma-amber">
+                        The address for the TV is not set up yet. Please tell Soma support.
+                      </p>
+                    )}
+                    <p className="text-soma-sm text-soma-muted">
                       {device.lastSeenAt ? 'Has been opened.' : 'Not opened yet.'}
                     </p>
                     <div className="flex flex-wrap items-center gap-x-6">
-                      <WordAction onClick={() => void copyUrl(device)}>
-                        {copiedCode === device.deviceCode ? 'Copied' : 'Copy address'}
-                      </WordAction>
-                      <a
-                        href={device.publicPath}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen md:min-h-[40px]"
-                      >
-                        Open TV view
-                      </a>
+                      {device.publicUrl && (
+                        <>
+                          <WordAction onClick={() => void copyUrl(device)}>
+                            {copiedCode === device.deviceCode ? 'Copied' : 'Copy address'}
+                          </WordAction>
+                          <a
+                            href={device.publicUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen md:min-h-[40px]"
+                          >
+                            Open TV view
+                          </a>
+                        </>
+                      )}
                       <WordAction
                         disabled={busyId === device.id}
                         aria-label={`Remove ${device.label}`}

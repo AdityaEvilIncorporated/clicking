@@ -7,7 +7,6 @@ import {
   saveAdminIntegration,
   testAdminIntegration,
   updateAdminDataMode,
-  type AdminDataMode,
   type AdminIntegrationKind,
   type AdminIntegrationsResponse,
 } from '../../lib/admin-api';
@@ -162,13 +161,13 @@ export function useIntegrations(initialData?: AdminIntegrationsResponse) {
     }
   }
 
-  async function onSwitchMode(nextMode: AdminDataMode) {
+  async function onSwitchToReal() {
     setModeBusy(true);
     setError(null);
     try {
       await updateAdminDataMode({
-        data_mode: nextMode,
-        confirm_pilot_and_consent: nextMode === 'real' ? confirmReal : false,
+        data_mode: 'real',
+        confirm_pilot_and_consent: confirmReal,
       });
       setConfirmReal(false);
       await refresh();
@@ -194,7 +193,7 @@ export function useIntegrations(initialData?: AdminIntegrationsResponse) {
     onTestCard,
     onSaveCard,
     onDisableCard,
-    onSwitchMode,
+    onSwitchToReal,
   };
 }
 

@@ -25,7 +25,11 @@ const field = (
   ...extra,
 });
 
-async function mock(page: Page, role: 'owner' | 'doctor') {
+async function mock(
+  page: Page,
+  role: 'owner' | 'doctor',
+  tvAddresses: readonly (string | null)[] = [],
+) {
   const groups = [
     {
       id: '_clinic',
@@ -140,7 +144,20 @@ async function mock(page: Page, role: 'owner' | 'doctor') {
     if (path === '/api/d/tv-board/devices') {
       return json({
         ok: true,
-        devices: [],
+        devices: tvAddresses.map((publicUrl, i) => ({
+          id: `00000000-0000-4000-8000-00000000000${i + 1}`,
+          deviceCode: `tv-made-up-${i}`,
+          publicUrl,
+          label: `Hall TV ${i + 1}`,
+          cabinLabel: 'Cabin 7',
+          clinicName: 'Test Clinic Alpha',
+          clinicSlug: 'test-clinic-alpha',
+          doctorDisplay: null,
+          showPatientName: false,
+          showQrFooter: true,
+          lastSeenAt: null,
+          createdAt: '2026-12-25T04:00:00.000Z',
+        })),
         newScreen: { cabinLabel: 'Cabin 7', showPatientName: false, showQrFooter: true },
       });
     }
@@ -223,4 +240,18 @@ test('the TV page starts from the clinic’s settings and warns before showing n
   await page.screenshot({ path: testInfo.outputPath('tv-names-warning.png') });
   await dialog.getByRole('button', { name: 'Keep names hidden' }).click();
   await expect(names).not.toBeChecked();
+});
+
+test('a TV’s address is the public site’s, and a missing one is said (T-141)', async ({
+  page,
+}, testInfo) => {
+  const address = 'https://public.example.test/p/tv/tv-made-up-0';
+  await mock(page, 'owner', [address, null]);
+  await page.goto('/tv-board');
+  await expect(page.getByText(address)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open TV view' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Open TV view' })).toHaveAttribute('href', address);
+  await expect(page.getByRole('button', { name: 'Copy address' })).toHaveCount(1);
+  await expect(page.getByText('The address for the TV is not set up yet.')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('tv-address.png') });
 });

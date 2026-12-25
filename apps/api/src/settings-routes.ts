@@ -172,10 +172,10 @@ export function needDbs(c: C) {
 
 interface StaffAudit {
   action: string;
-  entity_type: 'membership' | 'invite';
+  entity_type: 'membership' | 'invite' | 'clinic';
   entity_id: string;
-  /** Role codes only, never a name or an email. */
-  metadata: Record<string, string>;
+  /** Codes and sizes only, never a name or an email. */
+  metadata: Record<string, string | number>;
 }
 
 /**
@@ -601,10 +601,19 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         c.req.url,
       ).toString();
 
+      // False: the picture is stored, but no prescription will carry it. The screen must say so.
+      let linked = false;
       const dbs = c.get('dbs');
       if (dbs) {
-        await dbs.clinicDb.withClinic(ctx, async (tx) => {
-          if (ctx.role === 'owner') {
+        const audit: StaffAudit = {
+          action: 'clinic.signature_uploaded',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { storage_kind: storage.kind, bytes: meta.size },
+        };
+        if (ctx.role === 'owner') {
+          linked = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+            // An owner without saved details gets the signature with their first Save.
             const mine = await ownRegistration(tx, ctx);
             if (mine) {
               await tx
@@ -620,19 +629,36 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
                   ),
                 );
             }
-          }
-          await tx.insert(auditLogs).values({
-            clinic_id: ctx.clinicId,
-            actor_user_id: ctx.userId,
-            action: 'clinic.signature_uploaded',
-            entity_type: 'clinic',
-            entity_id: ctx.clinicId,
-            metadata: { storage_kind: storage.kind, bytes: meta.size },
+            await tx
+              .insert(auditLogs)
+              .values({ clinic_id: ctx.clinicId, actor_user_id: ctx.userId, ...audit });
+            return mine !== null;
           });
-        });
+        } else {
+          // A doctor's details are on their membership, which only this function lets them change,
+          // and only their own (control 0034).
+          await runStaffChange(dbs, ctx, async (tx) => {
+            const [row] = await tx.execute<{ linked: boolean }>(
+              sql`SELECT app.set_own_signature(${ctx.clinicId}::uuid, ${signatureUrl}) AS linked`,
+            );
+            linked = row?.linked === true;
+            return linked ? audit : null;
+          });
+          if (!linked) {
+            return fail(
+              c,
+              409,
+              'SIGNATURE_NOT_LINKED',
+              'Your signature was not saved. Ask the clinic owner to check your doctor details under Team.',
+            );
+          }
+        }
       }
 
-      return c.json({ ok: true, key: meta.key, size: meta.size, signature_url: signatureUrl }, 201);
+      return c.json(
+        { ok: true, key: meta.key, size: meta.size, signature_url: signatureUrl, linked },
+        201,
+      );
     } catch (err) {
       return handleError(c, err);
     }

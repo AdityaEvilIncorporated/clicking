@@ -12,6 +12,16 @@ import type { ScribeTransport } from './transport';
 
 export const FINISH_UPLOAD_WINDOW_MS = 5 * 60_000;
 export const ABANDONED_MS = 10 * 60_000;
+/**
+ * The server deletes its part of a recording after 3.5 minutes without contact (IDLE_MS in
+ * api/wipe.ts; its job runs every minute, so 4 to 4.5 at most). A little before that the recording
+ * can no longer be completed, so this side stops it and deletes its own part too (T-141).
+ */
+export const CUT_OFF_MS = 3.25 * 60_000;
+
+/** The server has part of this recording and has not been reached for too long to add the rest. */
+export const isCutOff = (lastContactAt: number | undefined, now: number): boolean =>
+  lastContactAt !== undefined && now - lastContactAt >= CUT_OFF_MS;
 
 export interface ExpiryDeps {
   buffer: ChunkBuffer;
