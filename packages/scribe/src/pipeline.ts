@@ -26,7 +26,7 @@ import {
 import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
 import { adviceWasGiven, diagnosisWasNamed, isErrand, readable } from './notes';
-import { correctBrandSpelling } from './spelling';
+import { alignFormularyBrand, correctBrandSpelling } from './spelling';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
@@ -181,9 +181,17 @@ async function processRow(
   if (support.med.brand !== name) {
     candidates = await matcher.match(support.med.brand ?? '', MATCH_LIMIT);
   }
-  // Safe spelling correction (T-125 step 3): only when grounded, not already exact in master,
-  // and matching one unambiguous brand with identical suffix/strength/consonant skeleton.
-  const currentBrand = support.med.brand ?? '';
+  // Safe formulary & spelling alignment (T-125): align dosage-form differences when grounded
+  // against verified transcript evidence, then run spelling correction if not exact in master.
+  let currentBrand = support.med.brand ?? '';
+  if (grounding.grounded && currentBrand !== '' && formulary && formulary.length > 0) {
+    const aligned = alignFormularyBrand(currentBrand, formulary, grounding.evidence.join(' '));
+    if (aligned !== null) {
+      support.med.brand = aligned;
+      currentBrand = aligned;
+      candidates = await matcher.match(aligned, MATCH_LIMIT);
+    }
+  }
   const exactBaseInMaster =
     currentBrand !== '' && candidates.some((c) => baseKey(c.drug.brand) === baseKey(currentBrand));
   if (grounding.grounded && !exactBaseInMaster && currentBrand !== '') {

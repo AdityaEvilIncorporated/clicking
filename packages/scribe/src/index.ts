@@ -81,4 +81,9 @@ export {
   type ParsedEvalReport,
 } from './gate';
 export { heardName, NAME_HEARD_MIN, type HeardName } from './heard';
-export { correctBrandSpelling, isSafeSpellingFix, type SpellingPools } from './spelling';
+export {
+  alignFormularyBrand,
+  correctBrandSpelling,
+  isSafeSpellingFix,
+  type SpellingPools,
+} from './spelling';
