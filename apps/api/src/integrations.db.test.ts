@@ -164,6 +164,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // The files that run after this one expect made-up data.
+  await s.control`UPDATE system_settings SET data_mode = 'synthetic'`;
   await s.end();
 });
 
