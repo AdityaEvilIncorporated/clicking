@@ -14,6 +14,8 @@ Nothing here is legal advice, and no lawyer has read the drafts. The sizes, date
 
 ### If the load test fails
 
+**The load test failed on 25 December, on speed only** (`e2-micro`, 12 clinics at twice their average, 30 minutes): no foreign rows, 3 failed calls of 2,533 (pieces of a recording, 504); 95% of the screens opened within 4.8 s (reception) and 8.5 s (consultation), the limit is 1 s. Half of them opened within 0.5 s.
+
 It loads the server with **twice** the average of 12 clinics. A failure on speed alone is not a fault in the product, and one clinic is a small part of that load.
 
 - `foreign rows seen` above 0: **stop everything**, don't go live, and write it to Claude. One clinic may be seeing another's data.
