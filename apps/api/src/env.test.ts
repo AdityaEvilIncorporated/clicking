@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DATABASE_BINDINGS,
   DatabaseBindingError,
+  startProblem,
   withDatabaseBindings,
   withHyperdrive,
   type Env,
@@ -105,5 +106,38 @@ describe('Hyperdrive bindings (T-063)', () => {
     expect(seen).toEqual({ fetch: [], scheduled: [] });
     // Neither the reply, the error nor the log holds an address.
     expect(`${body}${message}${JSON.stringify(log.mock.calls)}`).not.toMatch(/postgres:|secret/);
+  });
+});
+
+describe('start on our own server (T-139)', () => {
+  const live: Env = {
+    APP_ENV: 'production',
+    AI_MODE: 'vertex_mumbai',
+    BETTER_AUTH_URL: 'https://app.soma.anatomlabs.in',
+    WEB_ORIGIN: 'https://app.soma.anatomlabs.in,https://admin.soma.anatomlabs.in',
+    PUBLIC_ORIGIN: 'https://soma.anatomlabs.in',
+  };
+  it('accepts the live settings, and any settings of a test server', () => {
+    expect(startProblem(live)).toBeNull();
+    expect(startProblem({ APP_ENV: 'preview', AI_MODE: 'mock' })).toBeNull();
+  });
+  it.each<[string, Env]>([
+    ['AUTH_OTP_PROVIDER', { AUTH_OTP_PROVIDER: 'test' }],
+    ['AI_MODE', { AI_MODE: 'mock' }],
+    ['AI_MODE', { AI_MODE: 'dev_synthetic' }],
+    ['AI_MODE', { AI_MODE: '' }],
+    ['GEMINI_DEV_SYNTHETIC_API_KEY', { GEMINI_DEV_SYNTHETIC_API_KEY: 'made-up-key' }],
+    ['APP_ENV', { APP_ENV: '' }],
+    ['APP_ENV', { APP_ENV: 'prod' }],
+    ['WEB_ORIGIN', { WEB_ORIGIN: 'https://app.soma.anatomlabs.in' }],
+    ['WEB_ORIGIN', { WEB_ORIGIN: 'https://dev.x-web.pages.dev,https://dev.x-admin.pages.dev' }],
+    ['PUBLIC_ORIGIN', { PUBLIC_ORIGIN: 'http://soma.anatomlabs.in' }],
+    ['PUBLIC_ORIGIN', { PUBLIC_ORIGIN: 'https://soma.anatomlabs.in/' }],
+    ['PUBLIC_ORIGIN', { PUBLIC_ORIGIN: 'https://127.0.0.1' }],
+    ['BETTER_AUTH_URL', { BETTER_AUTH_URL: 'https://admin.soma.anatomlabs.in' }],
+  ])('refuses production with a wrong %s, and never repeats a value', (name, change) => {
+    const problem = startProblem({ ...live, ...change });
+    expect(problem).toContain(name);
+    expect(problem).not.toMatch(/made-up-key|https?:/);
   });
 });

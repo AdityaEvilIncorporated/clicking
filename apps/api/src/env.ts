@@ -1,5 +1,5 @@
 import { safeLog } from '@clinic-os/station/observability';
-import type { DurableObjectNamespaceLike } from '@clinic-os/station/realtime';
+import type { DurableObjectNamespaceLike, RateLimitStorage } from '@clinic-os/station/realtime';
 
 /** A Hyperdrive binding, as far as we use it (keeps this testable outside workerd, L-049). */
 export interface HyperdriveLike {
@@ -61,6 +61,11 @@ export interface Env {
   /** Optional Upstash Redis REST credentials (D-031). */
   UPSTASH_REDIS_REST_URL?: string;
   UPSTASH_REDIS_REST_TOKEN?: string;
+  /**
+   * Set by node.ts only: the one process on our own server counts sign-in tries itself (T-139). An
+   * object, so no Worker setting or secret, which are texts, can claim it.
+   */
+  SIGN_IN_LIMITS?: RateLimitStorage;
   /** Optional realtime adapter override (`durable-object` | `upstash` | `postgres` | `memory`). */
   REALTIME_PROVIDER?: string;
   /** AI residency mode (`mock` | `dev_synthetic` | `vertex_mumbai`) and optional env overrides. */
@@ -148,4 +153,40 @@ export function withDatabaseBindings<C>(worker: WorkerHandlers<C>): WorkerHandle
       worker.scheduled(controller, withHyperdrive(env), ctx);
     },
   };
+}
+
+/** The three sites' addresses, in this order: clinic, admin, public. */
+export function siteOrigins(env: Env): (string | undefined)[] {
+  const [web, admin] = (env.WEB_ORIGIN ?? '').split(',').map((o) => o.trim());
+  return [web, admin, env.PUBLIC_ORIGIN?.trim()].map((o) => o || undefined);
+}
+
+/** A real address: https, only a name, and not one of the test site's or this computer's. */
+function isLiveOrigin(value: string | undefined): boolean {
+  if (!value || !URL.canParse(value)) return false;
+  const { origin, protocol, hostname } = new URL(value);
+  return (
+    origin === value &&
+    protocol === 'https:' &&
+    hostname.includes('.') &&
+    !/(^|\.)(pages\.dev|workers\.dev|localhost|test|example|invalid)$|^[\d.]+$/.test(hostname)
+  );
+}
+
+/**
+ * What stops the API on our own server from starting (T-139), or null. In production it names the
+ * setting, never its value: the test sign-in code, made-up AI and Google's free key have no place
+ * beside real patients (D-027). An unknown or missing APP_ENV counts as production.
+ */
+export function startProblem(env: Env): string | null {
+  if (['preview', 'development', 'test'].includes(env.APP_ENV ?? '')) return null;
+  if (env.APP_ENV !== 'production') return 'APP_ENV is not production';
+  if (env.AUTH_OTP_PROVIDER?.trim() === 'test') return 'AUTH_OTP_PROVIDER shows sign-in codes';
+  if (env.AI_MODE?.trim() !== 'vertex_mumbai') return 'AI_MODE is not vertex_mumbai';
+  if (env.GEMINI_DEV_SYNTHETIC_API_KEY?.trim()) return 'GEMINI_DEV_SYNTHETIC_API_KEY is set';
+  const sites = siteOrigins(env);
+  if (!sites.slice(0, 2).every(isLiveOrigin)) return 'WEB_ORIGIN is not the two live sites';
+  if (!isLiveOrigin(sites[2])) return 'PUBLIC_ORIGIN is not the live public site';
+  if (env.BETTER_AUTH_URL?.trim() !== sites[0]) return 'BETTER_AUTH_URL is not the clinic site';
+  return null;
 }

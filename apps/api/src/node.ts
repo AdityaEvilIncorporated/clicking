@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
@@ -6,9 +7,11 @@ import { createDb, sql } from '@clinic-os/db/client';
 import { safeLog } from '@clinic-os/station/observability';
 import {
   createLocalHubNamespace,
+  createServerRateLimitStorage,
   type SqlStorageLike,
   type SqlValue,
 } from '@clinic-os/station/realtime';
+import { siteOrigins, startProblem } from './env';
 import { createApp, runScheduled, type Env } from './index';
 import { createSharedObjects } from './node-dbs';
 import { createNodeHandler } from './node-http';
@@ -19,7 +22,8 @@ import { createNodeHandler } from './node-http';
  *   - database connections: PgBouncer on this machine, in transaction mode (infra/server/api.sh).
  *     It signs in for us over a Unix socket, so this process holds no database password;
  *   - live updates: the Durable Object's hub, in memory (local-hub.ts);
- *   - the every-minute jobs: a loop, which also runs at once after a start.
+ *   - the every-minute jobs: a loop, which also runs at once after a start;
+ *   - sign-in limits: counted in memory, because this is the only process (T-139).
  *
  * systemd starts it, restarts it and holds its port open meanwhile, so that requests wait instead
  * of failing. Settings come from one protected JSON file that systemd hands over.
@@ -36,6 +40,13 @@ const settings = JSON.parse(readFileSync(join(credentials, 'settings'), 'utf8'))
 };
 const proxyKey = settings.API_PROXY_KEY ?? '';
 if (proxyKey.length < 32) throw new Error('API_PROXY_KEY is missing or shorter than 32');
+/** Ends the program with one line that names a setting, never its value. systemd tries again. */
+function refuse(problem: string): never {
+  process.stderr.write(`refused to start: ${problem}\n`);
+  process.exit(1);
+}
+const problem = startProblem(settings);
+if (problem) refuse(problem);
 
 const openStore = (): SqlStorageLike => {
   const db = new DatabaseSync(':memory:');
@@ -45,8 +56,10 @@ const openStore = (): SqlStorageLike => {
   };
 };
 
+const signInLimits = createServerRateLimitStorage();
 const env: Env = {
   ...settings,
+  SIGN_IN_LIMITS: signInLimits,
   // An address without a host name: postgres.js then takes PGHOST, PgBouncer's socket folder.
   CONTROL_DATABASE_URL: 'postgres:///control',
   DEFAULT_PATIENT_DATABASE_URL: 'postgres:///patient',
@@ -57,7 +70,7 @@ const env: Env = {
 if (!process.env.PGHOST?.startsWith('/')) throw new Error('PGHOST must be a socket folder');
 
 const shared = createSharedObjects();
-const app = createApp({ shared });
+const app = createApp({ shared, rateLimit: { storage: signInLimits } });
 
 const pending = new Set<Promise<unknown>>();
 const waitUntil = (promise: Promise<unknown>): void => {
@@ -77,7 +90,7 @@ let timer: NodeJS.Timeout | undefined;
 async function everyMinute(): Promise<void> {
   const started = Date.now();
   // null: it could not run, and said why in the log. Then lastRun gets old and /health fails.
-  if ((await runScheduled(env, { waitUntil })) !== null) lastRun = Date.now();
+  if ((await dataFits()) && (await runScheduled(env, { waitUntil })) !== null) lastRun = Date.now();
   if (closing.signal.aborted) return;
   timer = setTimeout(
     () => void everyMinute(),
@@ -102,15 +115,78 @@ function databasesAnswer(): Promise<boolean> {
   }
   return probing;
 }
+
+// ── Real or made-up data ────────────────────────────────────────────────────────────────────
+const readDataMode = async (): Promise<string | undefined> => {
+  const [row] = await (probes[0] as (typeof probes)[number]).db.execute<{ mode: string }>(
+    sql`SELECT app.runtime_integrations_snapshot() ->> 'data_mode' AS mode`,
+  );
+  return row?.mode;
+};
+let fits: Promise<boolean> | undefined;
+/**
+ * A test server's settings never work on real data: it could show sign-in codes or use a free AI.
+ * Asked until the database has answered once. False: it has not answered yet.
+ */
+function dataFits(): Promise<boolean> {
+  fits ??= readDataMode().then(
+    (mode) => {
+      if (mode === 'real' && settings.APP_ENV !== 'production') {
+        refuse('the database holds real data and APP_ENV is not production');
+      }
+      return mode !== undefined;
+    },
+    () => {
+      fits = undefined;
+      return false;
+    },
+  );
+  return fits;
+}
+
+// ── Version ─────────────────────────────────────────────────────────────────────────────────
+/** Written by infra/server/build-api.mjs, next to this file. */
+const release = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL('release.json', import.meta.url), 'utf8')) as {
+      commit?: string;
+      tag?: string;
+    };
+  } catch {
+    return {};
+  }
+})();
+const digest = (text: string) => createHash('sha256').update(text).digest();
+/**
+ * For the release (infra/deploy/production.mjs), which asks through each site's own address. The
+ * site adds its key to every visitor's call, so the caller must show the key itself, too. Anyone
+ * else gets the API's usual 404.
+ */
+async function versionReply(request: Request): Promise<Response | null> {
+  if (request.method !== 'GET' || new URL(request.url).pathname !== '/api/version') return null;
+  const shown = request.headers.get('x-soma-release-key');
+  if (!shown || !timingSafeEqual(digest(shown), digest(proxyKey))) return null;
+  const { commit = null, tag = null } = release;
+  return Response.json(
+    { ok: true, commit, tag, data: await readDataMode(), sites: siteOrigins(settings) },
+    { headers: { 'cache-control': 'no-store' } },
+  );
+}
+
 async function health(): Promise<{ ok: boolean; problem?: string }> {
-  if (!(await databasesAnswer())) return { ok: false, problem: 'database' };
+  if (!(await databasesAnswer()) || !(await dataFits())) return { ok: false, problem: 'database' };
   if (scheduler && Date.now() - lastRun > RUN_LATE_MS) return { ok: false, problem: 'jobs' };
   return { ok: true };
 }
 
 // ── Server ──────────────────────────────────────────────────────────────────────────────────
 const handler = createNodeHandler({
-  fetch: (request, ctx) => app.fetch(request, env, ctx as ExecutionContextLike),
+  async fetch(request, ctx) {
+    if (!(await dataFits())) {
+      return Response.json({ ok: false, code: 'DATABASE_UNAVAILABLE' }, { status: 503 });
+    }
+    return (await versionReply(request)) ?? app.fetch(request, env, ctx as ExecutionContextLike);
+  },
   health,
   proxyKey,
   waitUntil,

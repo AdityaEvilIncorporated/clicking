@@ -58,6 +58,7 @@ export {
   createMemoryRateLimitStorage,
   createRateLimitStorage,
   createRedisRateLimitStorage,
+  createServerRateLimitStorage,
   type RateLimitConsumeResult,
   type RateLimitRule,
   type RateLimitStorage,
