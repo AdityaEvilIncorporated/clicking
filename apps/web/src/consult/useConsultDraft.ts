@@ -52,8 +52,14 @@ export function useConsultDraft(
   const encounterId = initial.encounter.id;
   const [workspace, setWorkspace] = useState(initial);
   // Work on this visit that could not be saved the last time it was open comes back first.
+  const [savedToConfirm] = useState<ReadonlySet<number>>(
+    () => new Set(initial.prescription.doses_to_confirm),
+  );
   const [unsaved] = useState(() =>
-    draftKeeper.open(encounterId, initial.prescription.structured_rx),
+    draftKeeper.open(encounterId, {
+      rx: initial.prescription.structured_rx,
+      toConfirm: savedToConfirm,
+    }),
   );
   const [rx, setRxState] = useState<RxDraft>(unsaved?.rx ?? initial.prescription.structured_rx);
   const [aiDraft, setAiDraft] = useState<ScribeDraft | null>(
@@ -63,7 +69,7 @@ export function useConsultDraft(
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [kept, setKept] = useState<ReadonlySet<number>>(NONE);
   const [repeated, setRepeated] = useState<ReadonlySet<number>>(
-    () => draftKeeper.toConfirm(encounterId, rx) ?? NONE,
+    unsaved?.toConfirm ?? savedToConfirm,
   );
   const [approved, setApproved] = useState<ConsultApproveResponseDto | null>(null);
   /** Goes up when the whole draft is replaced, so typed text can follow it. */
@@ -125,13 +131,11 @@ export function useConsultDraft(
   }, [medsSignature, recheck]);
 
   // Every change is kept as the draft by itself, so leaving the page loses nothing.
-  const opened = useRef(rx);
+  const opened = useRef({ rx, repeated });
   useEffect(() => {
-    if (opened.current !== rx) draftKeeper.keep(encounterId, { rx, ai: aiDraft });
-  }, [encounterId, rx, aiDraft]);
-  useEffect(() => {
-    draftKeeper.rememberToConfirm(encounterId, rx, repeated);
-  }, [encounterId, rx, repeated]);
+    if (opened.current.rx === rx && opened.current.repeated === repeated) return;
+    draftKeeper.keep(encounterId, { rx, ai: aiDraft, toConfirm: repeated });
+  }, [encounterId, rx, aiDraft, repeated]);
   useEffect(() => () => draftKeeper.flush(encounterId), [encounterId]);
   const saveState = useSyncExternalStore(
     draftKeeper.subscribe,
@@ -171,7 +175,11 @@ export function useConsultDraft(
       setNote(message);
       setSettling((n) => n + 1);
       try {
-        const saved = await draftKeeper.saveNow(encounterId, { rx: nextRx, ai: nextAi });
+        const saved = await draftKeeper.saveNow(encounterId, {
+          rx: nextRx,
+          ai: nextAi,
+          toConfirm: confirmDoses,
+        });
         showAlerts(nextRx.medications, saved.safety_alerts);
       } catch {
         // Not saved, so say so; the warnings still have to be right.
@@ -266,14 +274,18 @@ export function useConsultDraft(
     setReasons({});
     editRx((prev) => ({ ...prev, medications: prev.medications.filter((_, i) => i !== index) }));
     setKept((prev) => withoutIndex(prev, index));
-    setRepeated((prev) => withoutIndex(prev, index));
+    setRepeated((prev) => (prev.size > 0 ? withoutIndex(prev, index) : prev));
   };
 
   const saveDraft = async () => {
     setSaving(true);
     setError(null);
     try {
-      const saved = await draftKeeper.saveNow(encounterId, { rx, ai: aiDraft });
+      const saved = await draftKeeper.saveNow(encounterId, {
+        rx,
+        ai: aiDraft,
+        toConfirm: repeated,
+      });
       showAlerts(rx.medications, saved.safety_alerts);
       setNote('Draft saved');
     } catch (err) {
@@ -324,6 +336,14 @@ export function useConsultDraft(
     } catch (err) {
       if (err instanceof ConsultApiError && Array.isArray(err.payload.safety_alerts)) {
         showAlerts(rx.medications, err.payload.safety_alerts as SafetyAlert[]);
+      }
+      if (
+        err instanceof ConsultApiError &&
+        err.code === 'COPIED_DOSE_UNCONFIRMED' &&
+        rxRef.current === rx
+      ) {
+        // Copied on another computer or in another tab: show here which doses are still open.
+        setRepeated(new Set(err.payload.unconfirmed_indexes as number[]));
       }
       setError(problem(err, 'The prescription was not approved.'));
     } finally {
@@ -408,7 +428,9 @@ export function useConsultDraft(
     notify: setNote,
     keepMedicine: (index: number) => setKept((prev) => new Set(prev).add(index)),
     confirmDose: (index: number) =>
-      setRepeated((prev) => new Set([...prev].filter((i) => i !== index))),
+      setRepeated((prev) =>
+        prev.has(index) ? new Set([...prev].filter((i) => i !== index)) : prev,
+      ),
     setReason: (key: string, reason: string) => setReasons((prev) => ({ ...prev, [key]: reason })),
     clearReason: (key: string) =>
       setReasons((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key))),

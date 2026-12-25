@@ -642,6 +642,79 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect((await versions())[2]?.safety_overrides).toEqual([]);
   });
 
+  it('keeps a copied dose marked with the draft, and refuses Approve while one is open (T-144)', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 44, 'waiting', 44)`;
+    const med = (brand: string, dose = '1 tablet'): RxDraft['medications'][number] => ({
+      brand,
+      generic_salt: `${brand} salt`,
+      dose,
+      frequency: 'OD',
+      duration: { value: 3, unit: 'days' },
+      route: 'oral',
+      instructions: null,
+      source_quote: null,
+      confidence: null,
+    });
+    const rxOf = (...medications: RxDraft['medications']): RxDraft => ({
+      ...makeSyntheticDraft({ dose: null }).rx,
+      medications,
+    });
+    const save = (rx: RxDraft, doses_to_confirm?: number[]) =>
+      doctorA.call(`/api/consult/${encounterId}/draft`, {
+        method: 'PUT',
+        body: { rx, ...(doses_to_confirm ? { doses_to_confirm } : {}) },
+      });
+    const approve = (rx: RxDraft) =>
+      doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx } });
+    // Every load is a new page: a reload, or another computer.
+    const marks = async () => {
+      const { body } = await doctorA.call(`/api/consult/${encounterId}`);
+      const { version, status, doses_to_confirm } = body.workspace.prescription;
+      return [version, status, doses_to_confirm];
+    };
+
+    const copied = rxOf(med('CopyA'), med('CopyB'));
+    expect((await save(copied, [1, 0, 9])).body.prescription.doses_to_confirm).toEqual([0, 1]);
+    expect(await marks()).toEqual([1, 'draft', [0, 1]]);
+
+    const refused = await approve(copied);
+    expect([refused.status, refused.body.code]).toEqual([409, 'COPIED_DOSE_UNCONFIRMED']);
+    expect(refused.body.unconfirmed_indexes).toEqual([0, 1]);
+    // A changed dose counts as confirmed, the other one stays open.
+    const oneChanged = await approve(rxOf(med('CopyA', '2 tablets'), med('CopyB')));
+    expect(oneChanged.body.unconfirmed_indexes).toEqual([1]);
+    expect(await marks()).toEqual([1, 'draft', [0, 1]]);
+
+    // A page that says nothing about the marks can't clear them.
+    expect((await save(rxOf(med('CopyB')))).status).toBe(200);
+    expect(await marks()).toEqual([1, 'draft', [0]]);
+    expect((await save(copied, [0])).status).toBe(200);
+    expect((await approve(copied)).status).toBe(409);
+
+    // Not even around the API.
+    await expect(
+      s.patient`
+        UPDATE prescriptions SET status = 'approved', approved_at = now(), approved_by = ${w.a.doctorId}
+         WHERE encounter_id = ${encounterId}`,
+    ).rejects.toMatchObject({ constraint_name: 'prescriptions_approved_doses_confirmed' });
+
+    expect((await save(copied, [])).status).toBe(200);
+    expect((await approve(copied)).status).toBe(200);
+    expect(await marks()).toEqual([1, 'approved', []]);
+
+    // Copied again onto the approved one, word for word: a new draft with its marks.
+    expect((await save(copied)).body.prescription.version).toBe(1);
+    expect((await save(copied, [0, 1])).status).toBe(200);
+    expect(await marks()).toEqual([2, 'draft', [0, 1]]);
+    expect((await approve(copied)).status).toBe(409);
+    expect((await save(copied, [-1])).status).toBe(400);
+  });
+
   it('still blocks allergy, duplicate and dose problems after an old "off" for safety checks (T-137)', async () => {
     await s.control`
       INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)

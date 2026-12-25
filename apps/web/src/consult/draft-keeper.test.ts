@@ -11,7 +11,12 @@ const rx = (advice: string): RxDraft => ({
   ...emptyRxDraft(),
   advice: [{ text: advice, source_quote: null }],
 });
-const draft = (advice: string): UnsavedDraft => ({ rx: rx(advice), ai: null });
+const draft = (advice: string, ...toConfirm: number[]): UnsavedDraft => ({
+  rx: rx(advice),
+  ai: null,
+  toConfirm: new Set(toConfirm),
+});
+const empty = () => ({ rx: emptyRxDraft(), toConfirm: new Set<number>() });
 const ok = {} as ConsultSaveDraftResponseDto;
 
 /** A server that answers what the test says, in the order it was asked. */
@@ -22,7 +27,7 @@ function setUp() {
     sent.push({ id, advice: d.rx.advice[0]?.text, keepalive: init.keepalive === true });
     return answer();
   });
-  keeper.open('a', emptyRxDraft());
+  keeper.open('a', empty());
   return { keeper, sent, answerWith: (next: typeof answer) => (answer = next) };
 }
 const advices = (sent: { advice: string | undefined }[]) => sent.map((s) => s.advice);
@@ -58,16 +63,16 @@ describe('the unfinished prescription (T-142)', () => {
 
   it('is not saved when nothing changed, or an edit was undone', async () => {
     const { keeper, sent } = setUp();
-    keeper.keep('a', { rx: emptyRxDraft(), ai: null });
+    keeper.keep('a', { rx: emptyRxDraft(), ai: null, toConfirm: new Set() });
     keeper.keep('a', draft('Rest'));
-    keeper.keep('a', { rx: emptyRxDraft(), ai: null });
+    keeper.keep('a', { rx: emptyRxDraft(), ai: null, toConfirm: new Set() });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(sent).toEqual([]);
   });
 
   it('goes at once when the patient is left, and only to that patient', async () => {
     const { keeper, sent } = setUp();
-    keeper.open('b', emptyRxDraft());
+    keeper.open('b', empty());
     keeper.keep('a', draft('For A'));
     keeper.keep('b', draft('For B'));
     keeper.flush('a');
@@ -85,8 +90,8 @@ describe('the unfinished prescription (T-142)', () => {
     expect(keeper.state('a')).toBe('failed');
     expect(keeper.mustAsk()).toBe(true);
     expect(keeper.othersFailed('b')).toBe(true);
-    expect(keeper.open('a', emptyRxDraft())?.rx).toEqual(rx('Rest'));
-    expect(keeper.open('b', emptyRxDraft())).toBeNull();
+    expect(keeper.open('a', empty())?.rx).toEqual(rx('Rest'));
+    expect(keeper.open('b', empty())).toBeNull();
     answerWith(() => Promise.resolve(ok));
     await vi.advanceTimersByTimeAsync(15_000);
     expect(advices(sent)).toEqual(['Rest', 'Rest']);
@@ -143,30 +148,54 @@ describe('the unfinished prescription (T-142)', () => {
     keeper.clear();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(sent).toHaveLength(1);
-    expect(keeper.open('a', emptyRxDraft())).toBeNull();
+    expect(keeper.open('a', empty())).toBeNull();
   });
 
-  it('keeps copied doses unconfirmed for the same medicines only', () => {
-    const { keeper } = setUp();
-    const copied: RxDraft = {
-      ...emptyRxDraft(),
-      medications: [
-        {
-          brand: 'Test Med',
-          generic_salt: null,
-          dose: '1 tablet',
-          frequency: 'BD',
-          duration: null,
-          route: null,
-          instructions: null,
-          source_quote: null,
-          confidence: null,
-        },
-      ],
+  describe('doses copied from an earlier visit (T-144)', () => {
+    const marks = (save: { mock: { calls: [string, UnsavedDraft, ...unknown[]][] } }) =>
+      save.mock.calls.map(([, d]) => [...d.toConfirm]);
+    const server = () => {
+      const save = vi.fn((_id: string, _d: UnsavedDraft, _init: object) => Promise.resolve(ok));
+      const keeper = new DraftKeeper(save);
+      keeper.open('a', empty());
+      return { save, keeper };
     };
-    keeper.rememberToConfirm('a', copied, new Set([0]));
-    expect(keeper.toConfirm('a', { ...copied, advice: rx('Rest').advice })).toEqual(new Set([0]));
-    expect(keeper.toConfirm('a', emptyRxDraft())).toBeNull();
-    expect(keeper.toConfirm('b', copied)).toBeNull();
+
+    it('saves a confirmation, though no word of the prescription changed', async () => {
+      const { save, keeper } = server();
+      const copied = draft('Rest', 0, 1);
+      await keeper.saveNow('a', copied);
+      keeper.keep('a', { ...copied, toConfirm: new Set([1]) });
+      await vi.advanceTimersByTimeAsync(800);
+      expect(marks(save)).toEqual([[0, 1], [1]]);
+    });
+
+    it('saves a confirmation before the approval that depends on it', async () => {
+      const { save, keeper } = server();
+      const copied = draft('Rest', 0);
+      await keeper.saveNow('a', copied);
+      keeper.keep('a', { ...copied, toConfirm: new Set() });
+      const savesBefore = await keeper.approve('a', copied.rx, () =>
+        Promise.resolve(save.mock.calls.length),
+      );
+      expect(savesBefore).toBe(2);
+      expect(marks(save)).toEqual([[0], []]);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(save).toHaveBeenCalledTimes(2);
+    });
+
+    it('sends the confirmation of a mark that only the server knew of', async () => {
+      const { save, keeper } = server();
+      const mine = draft('Rest');
+      await keeper.saveNow('a', mine);
+      const refused = new ConsultApiError(409, 'COPIED_DOSE_UNCONFIRMED', 'no');
+      await expect(keeper.approve('a', mine.rx, () => Promise.reject(refused))).rejects.toBe(
+        refused,
+      );
+      keeper.keep('a', { ...mine, toConfirm: new Set([0]) });
+      keeper.keep('a', mine);
+      await keeper.approve('a', mine.rx, () => Promise.resolve());
+      expect(marks(save)).toEqual([[], []]);
+    });
   });
 });

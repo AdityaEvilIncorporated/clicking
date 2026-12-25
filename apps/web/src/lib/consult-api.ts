@@ -98,6 +98,8 @@ export interface ConsultWorkspaceDto {
     status: 'draft' | 'approved';
     structured_rx: RxDraft;
     ai_draft_rx: ScribeDraft | null;
+    /** Places of the copied doses the doctor has not confirmed yet (T-144). */
+    doses_to_confirm?: number[];
     approved_at: string | null;
     approved_by: string | null;
     /** The doctor details saved at approval. Absent or null on a draft. */
@@ -399,11 +401,11 @@ export async function checkConsultSafety(
 export async function saveConsultDraft(
   encounterId: string,
   rx: RxDraft,
-  aiDraft?: ScribeDraft | null,
+  aiDraft: ScribeDraft | null,
+  dosesToConfirm: ReadonlySet<number>,
   init: { keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<ConsultSaveDraftResponseDto> {
-  const payload: { rx: RxDraft; ai_draft?: ScribeDraft | null } = { rx };
-  if (aiDraft !== undefined) payload.ai_draft = aiDraft;
+  const payload = { rx, ai_draft: aiDraft, doses_to_confirm: [...dosesToConfirm] };
   const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/draft`, {
     ...init,
     method: 'PUT',
