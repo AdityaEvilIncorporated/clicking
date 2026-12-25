@@ -34,4 +34,11 @@ export {
   type PostgresStorageOptions,
   type StorageLimitCode,
 } from './postgres';
-export { deriveStorageKey, StorageCryptoError, type StorageKey } from './postgres-crypto';
+export {
+  decryptObject,
+  deriveStorageKey,
+  encryptObject,
+  generateStorageKey,
+  StorageCryptoError,
+  type StorageKey,
+} from './postgres-crypto';

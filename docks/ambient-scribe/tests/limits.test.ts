@@ -1,7 +1,6 @@
 import type { ObjectStorage } from '@clinic-os/station/storage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runSweep } from '../api';
-import { decodeBundle } from '../api/bundle';
 import { AUDIO_ROOT, parseAudioKey } from '../api/keys';
 import { BusyError, DB_WAIT_MS, isDbTimeout, STORAGE_WAIT_MS, withLimit } from '../api/limits';
 import type { ScribeRepo, SessionTx } from '../api/repo';
@@ -22,7 +21,7 @@ const audio = (h: Harness) => h.storage.list(AUDIO_ROOT);
 const kinds = async (h: Harness) => (await audio(h)).map((k) => parseAudioKey(k)?.kind).sort();
 const seqs = async (h: Harness) => {
   const key = h.store.sessions.get(SESSION)?.objectKey ?? '';
-  return decodeBundle((await h.storage.get(key))?.body ?? new Uint8Array()).map((f) => f.seq);
+  return (await h.frames(key)).map((f) => f.seq);
 };
 
 /** Runs `before` ahead of the nth session transaction from now (1 = the next). */
@@ -290,8 +289,14 @@ describe('no wait without a limit', () => {
     const h = harness();
     await putChunk(h, 0);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    (h.storage as { -readonly [K in keyof ObjectStorage]: ObjectStorage[K] })[method] = never;
+    let asked: () => void = () => undefined;
+    const isAsked = new Promise<void>((r) => (asked = r));
+    (h.storage as { -readonly [K in keyof ObjectStorage]: ObjectStorage[K] })[method] = () => {
+      asked();
+      return never();
+    };
     const res = call(h);
+    await isAsked; // locking the bundle takes real time
     await vi.advanceTimersByTimeAsync(STORAGE_WAIT_MS);
     expect((await res).status).toBe(504);
     expect(await (await res).json()).toEqual({ error: 'busy' });
