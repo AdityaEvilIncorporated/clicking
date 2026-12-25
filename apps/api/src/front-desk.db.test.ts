@@ -133,6 +133,8 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/templates-formulary/templates/:id/apply': PRESCRIBER,
   'POST /api/d/templates-formulary/formulary': PRESCRIBER,
   'DELETE /api/d/templates-formulary/formulary/:drugId': PRESCRIBER,
+  'POST /api/d/templates-formulary/formulary/upload/preview': PRESCRIBER,
+  'POST /api/d/templates-formulary/formulary/upload/confirm': PRESCRIBER,
   // Lab
   'POST /api/d/lab-lite/tests': PRESCRIBER,
   'PUT /api/d/lab-lite/tests/:id': PRESCRIBER,
