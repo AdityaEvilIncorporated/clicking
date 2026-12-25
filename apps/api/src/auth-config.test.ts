@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createServerRateLimitStorage } from '@clinic-os/station/realtime';
 import { AuthConfigError, readAuthConfig } from './auth-config';
 
 const SECRET = 'x'.repeat(40);
@@ -33,6 +34,10 @@ describe('readAuthConfig', () => {
     expect(ready({ APP_ENV: 'production', UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN })).toBe(
       true,
     );
+    // Our own server counts itself. A Worker's setting is a text and can't claim that (T-139).
+    const SIGN_IN_LIMITS = createServerRateLimitStorage();
+    expect(ready({ APP_ENV: 'production', SIGN_IN_LIMITS })).toBe(true);
+    expect(ready({ APP_ENV: 'production', SIGN_IN_LIMITS: 'yes' as never })).toBe(false);
     for (const APP_ENV of ['preview', 'development', 'test']) expect(ready({ APP_ENV })).toBe(true);
   });
   it('allows the test inbox and localhost origins only in development/test', () => {

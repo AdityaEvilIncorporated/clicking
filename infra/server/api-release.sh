@@ -82,11 +82,12 @@ case "${1:-}" in
     name=$(note .name) node=$(note .node.version)
     [[ "$name" =~ ^[0-9A-Za-z-]+$ && "$node" =~ ^[0-9.]+$ ]] || die 'the version has a strange name'
     if [ "$(running current)" = "$name" ]; then say "$name is already installed"; exit 0; fi
+    if holds_real_data && [ -z "$(jq -r '.tag // empty' "$work/release/release.json")" ]; then
+      die 'this server holds real data and takes released versions only. Check out a release first: git checkout v…'
+    fi
     # Its table changes must be in first: migrate.sh.
     for plane in control patient; do
-      db="soma_$plane"
-      missing=$(comm -23 <(note ".migrations.${plane}[]" | sort) \
-        <(sql "$db" <<< "SELECT regexp_replace(name, '^.*/', '') FROM public.schema_migrations" 2>/dev/null | sort))
+      missing=$(missing_tables "$work/release/release.json" "$plane")
       [ -z "$missing" ] || die "the $plane database lacks table changes ($(head -1 <<< "$missing")). Run migrate.sh first"
     done
     install_node "$node" "$(note .node.sha256)"

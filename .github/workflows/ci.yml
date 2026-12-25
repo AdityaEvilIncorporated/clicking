@@ -138,6 +138,7 @@ jobs:
           docker run --rm -v "$PWD/infra/server:/mnt" -w /mnt koalaman/shellcheck:v0.10.0
           -x -S warning common.sh setup.sh start.sh migrate.sh first-admin.sh migration-login.sh backup.sh
           restore.sh restore-db.sh check.sh cloudflare.sh api.sh api-release.sh api-settings.sh api-watch.sh deploy-api.sh
+          start-real.sh start-real-db.sh keys-file.sh proxy-key.sh
 
       # D-030 role from the SQL file, then a round trip: dump as backup_reader, encrypt to a
       # throwaway CI key, decrypt, restore into a fresh Postgres 16, identical per-table row counts;
