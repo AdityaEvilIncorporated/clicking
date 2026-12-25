@@ -1,4 +1,5 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk/server';
+import type { DrugMatch } from '@clinic-os/db/drugs';
 import { EditDiffSchema, type ApprovableRx, type RxDraft } from '@clinic-os/schemas';
 import { SCRIBE_DRAFT_VERSION, type ScribeDraft } from '@clinic-os/scribe';
 import type { AuthenticatedContext } from '@clinic-os/station/auth';
@@ -11,6 +12,7 @@ import {
   parseUnitsPerAdmin,
   resolveDosingForSafety,
   safetyAlertKey,
+  tabletsFirst,
 } from './consult-routes';
 import { createApp } from './index';
 
@@ -82,6 +84,44 @@ function completeMed(overrides: Partial<ApprovableRx['medications'][number]> = {
     ...overrides,
   };
 }
+
+describe('the order of the medicine search', () => {
+  const hit = (id: string, form: string, mg: number, score = 0.775, clinic: string | null = null) =>
+    ({
+      drug: {
+        id,
+        clinic_id: clinic,
+        dosage_form: form,
+        ingredients: [{ salt: 's', strength_mg: mg }],
+      },
+      score,
+      band: 'AMBER',
+      stages: [],
+    }) as unknown as DrugMatch;
+  const ids = (hits: DrugMatch[]) => tabletsFirst(hits).map((h) => h.drug.id);
+
+  it('puts tablets before syrups and drips, the smaller strength first', () => {
+    expect(
+      ids([
+        hit('drip', 'solution for infusion', 1000),
+        hit('t1000', 'oral tablet', 1000),
+        hit('syrup', 'oral suspension', 120),
+        hit('t650', 'oral tablet', 650),
+      ]),
+    ).toEqual(['t650', 't1000', 'syrup', 'drip']);
+  });
+
+  it('never moves a medicine past one that fits better, and keeps the clinic’s own first', () => {
+    expect(
+      ids([
+        hit('best', 'oral suspension', 120, 0.9),
+        hit('a', 'oral tablet', 500),
+        hit('own', 'oral suspension', 60, 0.775, 'c1'),
+        hit('worse', 'oral tablet', 10, 0.4),
+      ]),
+    ).toEqual(['best', 'own', 'a', 'worse']);
+  });
+});
 
 describe('consult pure helpers (T-022)', () => {
   it('safetyAlertKey produces deterministic, sorted, lowercased keys', () => {

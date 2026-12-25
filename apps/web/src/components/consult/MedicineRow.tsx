@@ -3,7 +3,7 @@ import type { RxDraftDrug } from '@clinic-os/schemas';
 import type { MedReview } from '@clinic-os/scribe';
 import { Field, WordAction } from '@clinic-os/ui';
 import { useRef, useState } from 'react';
-import { contentUnknown, medicineName } from '../../consult/medicines';
+import { allergyUnchecked, medicineName } from '../../consult/medicines';
 import type { ConsultDraft } from '../../consult/useConsultDraft';
 import { safetyAlertKey } from '../../lib/consult-api';
 import { DoseFields } from './DoseFields';
@@ -175,9 +175,9 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
         </div>
       )}
 
-      {allergies.length > 0 && alerts.some(contentUnknown) && (
+      {allergies.length > 0 && alerts.some(allergyUnchecked) && (
         <p className="py-1 font-semibold text-soma-red">
-          {`This patient is allergic to ${allergies.join(', ')}. Soma can't tell whether this medicine contains it.`}
+          {`This patient is allergic to ${allergies.join(', ')}. Soma could not check this medicine for that.`}
         </p>
       )}
 

@@ -49,7 +49,9 @@ export async function signOutAdmin(): Promise<void> {
   }).catch(() => undefined);
 }
 
+/** The code of a test build. A published site never asks: the address would stand in the server's log. */
 export async function fetchTestOtp(email: string): Promise<string | null> {
+  if (!import.meta.env.DEV) return null;
   try {
     const res = await requestJson<{ ok: boolean; otp?: string }>(
       `/api/auth/test-otp?channel=email&recipient=${encodeURIComponent(email)}`,

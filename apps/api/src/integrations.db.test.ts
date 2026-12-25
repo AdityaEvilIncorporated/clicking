@@ -265,6 +265,21 @@ describe('T-028: Integrations RLS, HKDF secret protection, hot-reload & data mod
         provider_id: 'gemini_dev',
         source: 'config',
       });
+      // Files are in the clinics' own databases, and nobody can move them into memory.
+      const got = getRes.body as unknown as {
+        resolved: Record<string, unknown>;
+        catalog: { kind: string; providerId: string }[];
+      };
+      expect(got.resolved.storage).toEqual({ provider_id: 'postgres', source: 'default' });
+      expect(got.catalog.filter((d) => d.kind === 'storage').map((d) => d.providerId)).toEqual([
+        'postgres',
+        'gcs',
+      ]);
+      const inMemory = await browser.call('/api/admin/integrations/storage', {
+        method: 'PUT',
+        body: { provider_id: 'memory', settings: {}, secrets: {} },
+      });
+      expect(inMemory.status).toBe(400);
 
       // Runtime status & extractEncounter use the newly saved AI Studio provider without restart.
       const statusRes = await browser.call('/api/admin/integrations/runtime-status');

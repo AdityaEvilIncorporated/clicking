@@ -65,6 +65,19 @@ export function medicineName(med: RxDraftDrug): string {
   return med.brand ?? med.generic_salt ?? 'Medicine';
 }
 
+/**
+ * What Enter adds when the doctor chose nothing: the medicine that was named in full (GREEN, at most
+ * one), or the typed words when the list has nothing like them. Null means that the doctor must
+ * choose: a similar name or another strength is another medicine.
+ */
+export function enterPick(
+  typed: string,
+  matches: readonly DrugSearchMatchDto[],
+): DrugSearchMatchDto | string | null {
+  if (matches.length === 0) return typed;
+  return matches.find((m) => m.band === 'GREEN') ?? null;
+}
+
 /** What the list knows about the medicine, and nothing else: the rest is the doctor's to choose. */
 export function newMedicine(hit: DrugSearchMatchDto | string): RxDraftDrug {
   const typed = typeof hit === 'string';
@@ -140,6 +153,10 @@ const UNCHECKED_WORDS: Record<UncheckedFact, string> = {
 /** Typed without a salt and not in the list: nothing about it could be checked (D-057). */
 export const contentUnknown = (alert: SafetyAlert): boolean =>
   !alert.names && alert.not_checked?.includes('same_medicine') === true;
+
+/** The recorded allergies were not checked against this medicine: its salt or its group is unknown. */
+export const allergyUnchecked = (alert: SafetyAlert): boolean =>
+  !alert.names && alert.not_checked?.includes('allergy') === true;
 
 export function describeSafetyAlert(alert: SafetyAlert): string {
   switch (alert.code) {

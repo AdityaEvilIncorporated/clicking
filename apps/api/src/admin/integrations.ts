@@ -20,6 +20,7 @@ import {
   type IntegrationKind,
   type RuntimeIntegrationsSnapshot,
 } from '@clinic-os/station/integrations';
+import { createMemoryStorage } from '@clinic-os/station/storage';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { writeAudit } from './audit';
@@ -33,6 +34,10 @@ import {
   type IntegrationRouter,
 } from './integrations-shared';
 import { computeRealModeEligibility } from './real-mode-eligibility';
+
+/** Files kept in memory are gone at the next restart, so an admin can't choose it. */
+const losesFiles = (kind: string, providerId: string): boolean =>
+  kind === 'storage' && providerId === 'memory';
 
 const SaveIntegrationSchema = z.strictObject({
   provider_id: z
@@ -116,7 +121,11 @@ export function registerIntegrationsRoutes(
         resolvedEntries.ai = { provider_id: 'unconfigured', source: 'default' };
       }
       try {
-        const st = await opts.registry.resolveStorageProvider(env, data.snapshot);
+        // Without a bucket, every clinic's files go into its own patient database (index.ts mounts that
+        // store per clinic). There is no clinic here: this store is only named, never used.
+        const st = await opts.registry.resolveStorageProvider(env, data.snapshot, {
+          createPostgresStorage: () => createMemoryStorage(),
+        });
         resolvedEntries.storage = { provider_id: st.meta.providerId, source: st.meta.source };
       } catch {
         resolvedEntries.storage = { provider_id: 'unconfigured', source: 'default' };
@@ -153,7 +162,7 @@ export function registerIntegrationsRoutes(
         data_mode: data.data_mode,
         real_mode_confirmed_at: data.real_mode_confirmed_at,
         real_mode_eligible: data.eligibility,
-        catalog: listProviderDescriptors(),
+        catalog: listProviderDescriptors().filter((d) => !losesFiles(d.kind, d.providerId)),
         configs: data.configs,
         resolved: resolvedEntries,
         audit: data.audit,
@@ -174,7 +183,9 @@ export function registerIntegrationsRoutes(
       const control = needIntegrationControlDb(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = SaveIntegrationSchema.parse(raw);
-      const def = findProviderDefinition(kind, input.provider_id);
+      const def = losesFiles(kind, input.provider_id)
+        ? null
+        : findProviderDefinition(kind, input.provider_id);
       if (!def) {
         return failIntegration(
           c,
