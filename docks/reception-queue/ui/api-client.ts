@@ -50,7 +50,7 @@ export interface CheckInRequest {
   allergies_shown?: string[];
   fee_status: CheckInPayment;
   fee_amount_paise: number;
-  /** Both parts, adding up to the fee. Only with `split`. */
+  /** What came in, up to the fee. The rest stays due. Only with `split`. */
   fee_split?: { cash_paise: number; upi_paise: number };
   consent: {
     /** null: not answered now, so what the patient said before stands. */
@@ -67,7 +67,9 @@ export interface CheckInReply {
   token_number: number;
   /** What is really saved, not always what was chosen. null: paid by card or by several methods. */
   fee_status?: FeeStatus | null;
-  /** false: the money dock refused the payment. The check-in stays. */
+  /** What the patient still owes. */
+  fee_due_paise?: number;
+  /** false: the money dock refused the payment. The check-in stays. null: there was none. */
   payment_saved?: boolean | null;
   payment_error?: string | null;
 }

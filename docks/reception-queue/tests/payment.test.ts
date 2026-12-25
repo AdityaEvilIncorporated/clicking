@@ -13,13 +13,24 @@ describe('front desk payment words', () => {
     expect(cashCheck(500, 'abc')).toBeNull();
   });
 
-  it('says what is missing from a split, and accepts only both parts of the whole fee', () => {
-    expect(splitCheck(500, '300', '200')).toEqual({ cash: 300, upi: 200, problem: '' });
-    expect(splitCheck(500, '', '').problem).toBe('₹500 missing');
-    expect(splitCheck(500, '300', '').problem).toBe('₹200 missing');
+  it('takes both parts of a fee, or only a part of it and says what stays due', () => {
+    expect(splitCheck(500, '300', '200')).toEqual({ cash: 300, upi: 200, due: 0, problem: '' });
+    expect(splitCheck(500, '300', '')).toEqual({ cash: 300, upi: 0, due: 200, problem: '' });
+    expect(splitCheck(500, '', '').problem).toBe('Enter what was paid in cash, by UPI, or both');
     expect(splitCheck(500, '300', '250').problem).toBe('₹50 more than the fee');
-    expect(splitCheck(500, '500', '0').problem).toBe('Enter an amount for both cash and UPI');
-    expect(splitCheck(500, '300', '199.5').problem).toBe('Enter both amounts in whole rupees');
+    expect(splitCheck(500, '300', '199.5').problem).toBe('Enter the amounts in whole rupees');
+  });
+
+  it('says so when an unpaid fee could not be put in Billing', () => {
+    const notice = checkInNotice(
+      { ...reply, fee_status: 'due', payment_saved: null, payment_error: 'day_closed' },
+      'A-16',
+      { method: 'due', fee: 500, back: 0 },
+    );
+    expect(notice.tone).toBe('warn');
+    expect(notice.text).toBe(
+      'The ₹500 to pay later is not in Billing: the day is closed. Make the bill in Billing.',
+    );
   });
 
   it('says a refused split was not saved, and where to look when it was paid another way', () => {

@@ -38,9 +38,12 @@ export async function savedFees(
   return fees;
 }
 
-/** Cash, UPI or due. null: paid, but split or in another way (card and other are Billing only). */
+/**
+ * Cash, UPI or due. null: nothing is due, and it was paid split or in another way (card and other are
+ * Billing only), or not at all because it was written off.
+ */
 export const shownFeeStatus = (fee: VisitPayment | undefined): FeeStatus | null => {
-  if (!fee) return 'due';
+  if (!fee || fee.duePaise) return 'due';
   const [only, second] = fee.payments;
   return !second && (only?.method === 'cash' || only?.method === 'upi') ? only.method : null;
 };
@@ -57,18 +60,25 @@ export function askedPayments(
   if (method !== 'split') return [{ method, amountPaise }];
   if (!split) throw new Error('split_without_amounts');
   return [
-    { method: 'cash', amountPaise: split.cash_paise },
-    { method: 'upi', amountPaise: split.upi_paise },
-  ];
+    { method: 'cash' as const, amountPaise: split.cash_paise },
+    { method: 'upi' as const, amountPaise: split.upi_paise },
+  ].filter((p) => p.amountPaise > 0);
 }
+
+/** By two methods, or only a part of it. Billing alone can keep that. */
+const isSplit = (asked: AskedPayments, amountPaise: number): boolean =>
+  asked.length > 1 || (asked.length === 1 && (asked[0]?.amountPaise ?? 0) < amountPaise);
 
 export interface FeeOutcome {
   /** null: paid by card, or by several methods. */
   fee_status: FeeStatus | null;
+  /** What was paid, or the whole fee while any of it is due. */
   fee_amount_paise: number;
+  /** What the patient still owes of it. */
+  fee_due_paise: number;
   /** null when there was nothing to save: the fee is due, or the clinic has no money dock. */
   payment_saved: boolean | null;
-  /** Why the money dock did not save it, e.g. `day_closed`. */
+  /** Why the money dock did not save the payment, or the amount due, e.g. `day_closed`. */
   payment_error: string | null;
 }
 
@@ -78,11 +88,13 @@ export function feeOutcome(
   asked: AskedPayments,
   amountPaise: number,
   error: string | null,
+  saved = samePayments(fee?.payments ?? [], asked),
 ): FeeOutcome {
-  const saved = samePayments(fee?.payments ?? [], asked);
+  const duePaise = fee ? (fee.duePaise ?? 0) : amountPaise;
   return {
     fee_status: shownFeeStatus(fee),
-    fee_amount_paise: fee?.amountPaise ?? amountPaise,
+    fee_amount_paise: fee && duePaise === 0 ? fee.amountPaise : amountPaise,
+    fee_due_paise: duePaise,
     payment_saved: asked.length === 0 ? null : saved,
     payment_error: error ?? (saved ? null : fee ? 'already_paid' : 'payment_not_saved'),
   };
@@ -90,10 +102,12 @@ export function feeOutcome(
 
 /** With no money dock on, the front desk's own note holds one method. */
 export function notedFee(asked: AskedPayments, amountPaise: number): FeeOutcome {
-  const split = asked.length > 1;
+  const split = isSplit(asked, amountPaise);
+  const status = split ? 'due' : (asked[0]?.method ?? 'due');
   return {
-    fee_status: split ? 'due' : (asked[0]?.method ?? 'due'),
+    fee_status: status,
     fee_amount_paise: amountPaise,
+    fee_due_paise: status === 'due' ? amountPaise : 0,
     payment_saved: split ? false : null,
     payment_error: split ? 'split_needs_billing' : null,
   };
@@ -120,7 +134,9 @@ export async function takeFee(
   const [active] = docks;
   let error: string | null = null;
   let meter: string | undefined;
-  if (active) {
+  if (active && !active.impl.takesSplit && isSplit(input.payments, input.amountPaise)) {
+    error = 'split_needs_billing';
+  } else if (active) {
     try {
       // A savepoint, so that a fault in the money dock leaves this transaction usable.
       const result = await tx.transaction((sp) => active.impl.record(sp, input));
@@ -144,5 +160,17 @@ export async function takeFee(
   const fee = (await savedFees(tx, docks, input.clinicId, [input.encounterId])).get(
     input.encounterId,
   );
-  return { outcome: feeOutcome(fee, input.payments, input.amountPaise, error), count };
+  return {
+    outcome: feeOutcome(fee, input.payments, input.amountPaise, error, error === null),
+    count,
+  };
+}
+
+/** The visit will not take place: every money dock stops asking for what is due on it. */
+export async function releaseFee(
+  tx: Tx,
+  docks: readonly MoneyDock[],
+  input: { clinicId: string; encounterId: string; userId: string; reason: string },
+): Promise<void> {
+  for (const dock of docks) await dock.impl.release?.(tx, input);
 }

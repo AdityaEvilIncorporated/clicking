@@ -80,6 +80,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   // Money
   'POST /api/d/fee-tally/entries': FRONT_DESK,
   'POST /api/d/billing/invoices': BILLING,
+  'POST /api/d/billing/patients/search': BILLING,
   'POST /api/d/billing/invoices/:id/payments': BILLING,
   'POST /api/d/billing/invoices/:id/refund': DRAWER,
   'POST /api/d/billing/day-close': DRAWER,
@@ -89,6 +90,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/fee-tally/cash-outs': DRAWER,
   'POST /api/d/fee-tally/cash-outs/:id/cancel': DRAWER,
   'POST /api/d/billing/day-close/reopen': OWNER,
+  'POST /api/d/billing/invoices/:id/write-off': OWNER,
   'POST /api/d/fee-tally/day-close/reopen': OWNER,
   // Call in, and an approved prescription. The one used here is the doctor's own patient's;
   // someone else's is tested below.
@@ -340,7 +342,6 @@ describe('a doctor with the switch off', () => {
   it('is told so on the front desk pages, and still reads patients and past bills', async () => {
     for (const path of [
       '/api/d/billing/summary',
-      '/api/d/billing/patients',
       '/api/d/fee-tally/summary',
       '/api/d/appointments/schedule',
       '/api/d/qr-checkin/qr-info',

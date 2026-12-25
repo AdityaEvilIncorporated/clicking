@@ -103,12 +103,20 @@ export interface BillingInvoiceDto {
   due_paise: number;
   remaining_paid_paise: number;
   note: string | null;
+  write_off_reason?: string | null;
   issued_at: string;
   paid_at: string | null;
   upi_uri?: string | null;
   line_items: BillingLineItemDto[];
   payments: BillingPaymentDto[];
   refunds: BillingRefundDto[];
+}
+
+export interface UnbilledVisitDto {
+  encounter_id: string;
+  patient_id: string;
+  patient_name: string;
+  token_number: number;
 }
 
 export interface BillingSummaryDto {
@@ -128,6 +136,11 @@ export interface BillingSummaryDto {
   cash_paid_out_paise?: number;
   day_close: BillingDayCloseDto | null;
   can_reopen_day: boolean;
+  can_write_off?: boolean;
+  /** This day's visits with no bill and no fee taken. */
+  unbilled_visits?: UnbilledVisitDto[];
+  /** Earlier days with bills still due, newest first. */
+  earlier_due?: { date: string; bills: number; due_paise: number }[];
   invoices: BillingInvoiceDto[];
 }
 

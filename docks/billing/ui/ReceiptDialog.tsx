@@ -1,5 +1,5 @@
 import { Dialog, FilledButton, WordAction } from '@clinic-os/ui';
-import { formatGstPercent, formatInrFromPaise } from '../api/schemas';
+import { formatGstPercent, formatInrFromPaise, writtenOffPaise } from '../api/schemas';
 import { Line } from './common';
 import { METHOD_LABEL } from './money';
 import type { BillingReceiptDto } from './types';
@@ -96,6 +96,9 @@ export function ReceiptDialog({
             <div className="font-semibold text-soma-amber">
               <Line label="Still due" paise={invoice.due_paise} />
             </div>
+          ) : null}
+          {writtenOffPaise(invoice) > 0 ? (
+            <Line label="Written off" paise={writtenOffPaise(invoice)} />
           ) : null}
           {invoice.refunded_paise > 0 ? (
             <div className="text-soma-red">

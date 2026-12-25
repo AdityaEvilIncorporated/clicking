@@ -4,6 +4,7 @@ import type {
   DayCloseInput,
   PaymentInput,
   PaymentMethod,
+  WriteOffInput,
 } from '../api/schemas';
 import type {
   BillingPatientOptionDto,
@@ -34,12 +35,11 @@ export function fetchBillingSummary(date?: string): Promise<BillingSummaryDto> {
   return requestJson<BillingSummaryDto>(`/summary${qs}`);
 }
 
-export function fetchBillingPatients(query?: string): Promise<{
-  ok: true;
-  patients: BillingPatientOptionDto[];
-}> {
-  const qs = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : '';
-  return requestJson<{ ok: true; patients: BillingPatientOptionDto[] }>(`/patients${qs}`);
+/** The typed text goes in the body, never in the address, which can end up in logs (T-080). */
+export function searchBillingPatients(
+  q: string,
+): Promise<{ ok: true; patients: BillingPatientOptionDto[] }> {
+  return requestJson('/patients/search', { method: 'POST', body: JSON.stringify({ q }) });
 }
 
 export function createInvoice(payload: CreateInvoiceInput): Promise<{ ok: true }> {
@@ -97,6 +97,13 @@ export function refundInvoice(
   },
 ): Promise<{ ok: true }> {
   return requestJson<{ ok: true }>(`/invoices/${encodeURIComponent(invoiceId)}/refund`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function writeOffInvoice(invoiceId: string, payload: WriteOffInput): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>(`/invoices/${encodeURIComponent(invoiceId)}/write-off`, {
     method: 'POST',
     body: JSON.stringify(payload),
   });

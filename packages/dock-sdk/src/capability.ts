@@ -29,6 +29,8 @@ export interface VisitPayment {
   amountPaise: number;
   /** What came in, one entry per method. */
   payments: VisitPaymentPart[];
+  /** What is still owed on it. Left out: nothing. */
+  duePaise?: number;
 }
 
 /**
@@ -51,14 +53,17 @@ export function samePayments(
 
 /**
  * What a money dock offers the front desk (T-115). Each money dock provides this under its own
- * capability name; the caller uses the first one the clinic has on. Both functions run in the
+ * capability name; the caller uses the first one the clinic has on. All functions run in the
  * caller's transaction.
  */
 export interface VisitPayments {
-  /** Can one fee be paid by several methods together? If not, `record` refuses it. */
+  /**
+   * Can one fee be paid by several methods together, or only in part? If not, the caller must not ask
+   * `record` for it.
+   */
   takesSplit: boolean;
   /**
-   * Saves the fee as paid, or as due again. Asking twice saves it once. All the payments are saved
+   * Saves the fee as paid, part paid or due. Asking twice saves it once. All the payments are saved
    * or none is. A refusal undoes only its own writes and returns a code, so the caller's
    * transaction can go on.
    */
@@ -71,14 +76,25 @@ export interface VisitPayments {
       userId: string;
       /** The whole fee. */
       amountPaise: number;
-      /** How it was paid, one entry per method, adding up to the fee. Empty: it is due. */
+      /**
+       * How it was paid, one entry per method, adding up to the fee. With `takesSplit` it can be
+       * less, and the rest stays due. Empty: all of it is due.
+       */
       payments: readonly { method: 'cash' | 'upi'; amountPaise: number }[];
     },
   ): Promise<{
     error: string | null;
     /** The provider's meter to count, if a row was added. */ meter?: string;
   }>;
-  /** The fees saved as paid, for these visits. A visit that is still due is left out. */
+  /**
+   * The visit will not take place (its token was cancelled or skipped): what is still due on its fee
+   * is not asked for any more. Money already taken stays until it is refunded in the money dock.
+   */
+  release?(
+    tx: Tx,
+    input: { clinicId: string; encounterId: string; userId: string; reason: string },
+  ): Promise<void>;
+  /** The fees saved for these visits. A visit left out has nothing saved, so its fee is due. */
   saved(tx: Tx, clinicId: string, encounterIds: readonly string[]): Promise<VisitPayment[]>;
 }
 

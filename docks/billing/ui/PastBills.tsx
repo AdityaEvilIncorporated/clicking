@@ -19,6 +19,7 @@ const STATUS_WORDS: Record<InvoiceStatus, string> = {
   paid: 'Paid',
   partially_refunded: 'Partly refunded',
   refunded: 'Refunded',
+  written_off: 'Written off',
 };
 
 /** Bills from before the feature was switched off. They can be read and printed, nothing else. */

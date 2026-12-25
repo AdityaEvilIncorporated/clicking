@@ -92,6 +92,9 @@ const MESSAGES: Record<string, string> = {
   already_settled: 'This bill is already settled.',
   payment_exceeds_due: 'This is more than what is due on the bill.',
   bill_refunded: 'This bill is refunded. Make a new bill.',
+  bill_written_off: 'What was due on this bill was written off. Make a new bill.',
+  visit_already_billed:
+    'This visit already has a bill for the consultation. Make another one only if it is for something else.',
   refund_exceeds_paid: 'The refund is more than what was paid.',
   visit_paid_in_fee_tally:
     'The fee for this visit was already taken in Fee Tally. Bill it here only if it is for something else.',

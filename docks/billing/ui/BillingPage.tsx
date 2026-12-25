@@ -21,7 +21,6 @@ import {
   addPayments,
   cancelCashOut,
   closeDay,
-  fetchBillingPatients,
   fetchBillingSummary,
   fetchInvoiceReceipt,
   recordCashOut,
@@ -44,17 +43,17 @@ import { NewBillDialog } from './NewBillDialog';
 import { QrDialog, type QrTarget } from './QrDialog';
 import { ReceiptDialog } from './ReceiptDialog';
 import { RefundDialog } from './RefundDialog';
+import { WriteOffDialog } from './WriteOffDialog';
 import type {
   BillingInvoiceDto,
-  BillingPatientOptionDto,
   BillingReceiptDto,
   BillingSummaryDto,
+  UnbilledVisitDto,
 } from './types';
 
 export interface BillingPageProps {
   clinicName?: string;
   initialSummary?: BillingSummaryDto;
-  initialPatients?: BillingPatientOptionDto[];
   skipInitialFetch?: boolean;
 }
 
@@ -86,7 +85,6 @@ function emptySummary(date: string, clinicName: string): BillingSummaryDto {
 export function BillingPage({
   clinicName = '',
   initialSummary,
-  initialPatients = [],
   skipInitialFetch = false,
 }: BillingPageProps) {
   // Fees taken before Billing was on stay on their own page.
@@ -95,7 +93,6 @@ export function BillingPage({
   const [summary, setSummary] = useState<BillingSummaryDto>(
     initialSummary ?? emptySummary(selectedDate, clinicName),
   );
-  const [patients, setPatients] = useState<BillingPatientOptionDto[]>(initialPatients);
   const [loadFailed, setLoadFailed] = useState(false);
   /** The server said this person (a doctor) doesn't do front desk work. */
   const [frontDeskOnly, setFrontDeskOnly] = useState(false);
@@ -110,7 +107,8 @@ export function BillingPage({
   /** False until the server, or the caller, gave the day's figures. */
   const [loadedDate, setLoadedDate] = useState<string | null>(initialSummary?.date ?? null);
   const [view, setView] = useState<View>('bills');
-  const [builderOpen, setBuilderOpen] = useState(false);
+  /** The new bill form: closed, for a patient still to be found, or for one visit. */
+  const [builder, setBuilder] = useState<'new' | UnbilledVisitDto | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [settleDraft, setSettleDraft] = useState<PaymentDraft>(emptyPaymentDraft());
   const [settling, setSettling] = useState(false);
@@ -118,6 +116,7 @@ export function BillingPage({
   const [receipt, setReceipt] = useState<BillingReceiptDto | null>(null);
   const [loadingReceipt, setLoadingReceipt] = useState(false);
   const [refundTarget, setRefundTarget] = useState<BillingInvoiceDto | null>(null);
+  const [writeOffTarget, setWriteOffTarget] = useState<BillingInvoiceDto | null>(null);
   const [savingDay, setSavingDay] = useState(false);
 
   const showToast = useCallback((msg: string) => {
@@ -165,15 +164,14 @@ export function BillingPage({
     void loadSummary(selectedDate);
   }, [loadSummary, selectedDate, skipInitialFetch]);
 
-  const openBuilder = async () => {
-    setBuilderOpen(true);
-    if (patients.length === 0 && !skipInitialFetch) {
-      try {
-        setPatients((await fetchBillingPatients()).patients);
-      } catch {
-        // The list stays empty; saving then asks for a patient.
-      }
-    }
+  const goToDay = (date: string) => {
+    if (date === selectedDate) return;
+    setSelectedId(null);
+    setErrorMsg(null);
+    // An answer still on its way is for the day that was left.
+    shownDate.current = date;
+    loadSeq.current += 1;
+    setSelectedDate(date);
   };
 
   const openBill = (invoice: BillingInvoiceDto) => {
@@ -358,13 +356,7 @@ export function BillingPage({
                 type="date"
                 value={selectedDate}
                 onChange={(e) => {
-                  if (!e.target.value || e.target.value === selectedDate) return;
-                  setSelectedId(null);
-                  setErrorMsg(null);
-                  // An answer still on its way is for the day that was left.
-                  shownDate.current = e.target.value;
-                  loadSeq.current += 1;
-                  setSelectedDate(e.target.value);
+                  if (e.target.value) goToDay(e.target.value);
                 }}
               />
               <WordAction onClick={handleExportCsv} disabled={!current}>
@@ -376,7 +368,7 @@ export function BillingPage({
               >
                 Refresh
               </WordAction>
-              <WordAction onClick={() => void openBuilder()}>New Invoice</WordAction>
+              <WordAction onClick={() => setBuilder('new')}>New Invoice</WordAction>
               {feeTally && (
                 <a
                   href="/fee-tally"
@@ -416,7 +408,9 @@ export function BillingPage({
                   summary={summary}
                   selectedId={selectedId}
                   onOpen={openBill}
-                  onNewBill={() => void openBuilder()}
+                  onNewBill={() => setBuilder('new')}
+                  onBillVisit={setBuilder}
+                  onDay={goToDay}
                 />
               </div>
               <div hidden={view !== 'drawer'} className="max-w-2xl">
@@ -462,6 +456,7 @@ export function BillingPage({
                     !summary.day_close &&
                     selected.remaining_paid_paise > 0
                   }
+                  canWriteOff={summary.can_write_off ?? false}
                   hasUpiId={Boolean(summary.config.upi_vpa)}
                   receiptBusy={loadingReceipt}
                   onDraft={setSettleDraft}
@@ -469,6 +464,7 @@ export function BillingPage({
                   onShowQr={(paise) => openQrForInvoice(selected, paise)}
                   onReceipt={() => void openReceipt(selected)}
                   onRefund={() => setRefundTarget(selected)}
+                  onWriteOff={() => setWriteOffTarget(selected)}
                 />
               ) : (
                 <p className="text-soma-muted">
@@ -499,15 +495,16 @@ export function BillingPage({
           className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 !bg-soma-band print:hidden"
         />
       ) : null}
-      {builderOpen ? (
+      {builder ? (
         <NewBillDialog
-          date={selectedDate}
+          // A visit of a day already closed can still be billed, on today's list.
+          date={builder !== 'new' && summary.day_close ? todayIstDate() : selectedDate}
           defaultGstBps={summary.config.default_gst_bps}
           clinicGstin={summary.config.clinic_gstin}
-          patients={patients}
-          onClose={() => setBuilderOpen(false)}
+          visit={builder === 'new' ? null : builder}
+          onClose={() => setBuilder(null)}
           onSaved={async (leftPaise) => {
-            setBuilderOpen(false);
+            setBuilder(null);
             await loadSummary(selectedDate);
             showToast(
               leftPaise > 0
@@ -533,6 +530,17 @@ export function BillingPage({
             setRefundTarget(null);
             await loadSummary(selectedDate);
             showToast(`Refunded ${formatInrFromPaise(paise)}`);
+          }}
+        />
+      ) : null}
+      {writeOffTarget ? (
+        <WriteOffDialog
+          invoice={writeOffTarget}
+          onClose={() => setWriteOffTarget(null)}
+          onWrittenOff={async () => {
+            setWriteOffTarget(null);
+            await loadSummary(selectedDate);
+            showToast(`Wrote off ${formatInrFromPaise(writeOffTarget.due_paise)}`);
           }}
         />
       ) : null}

@@ -12,7 +12,8 @@ import { createInvoice } from './api-client';
 import { ErrorLine, Line } from './common';
 import { emptyPaymentDraft, errorText, readPaymentDraft } from './money';
 import { PaymentFields } from './PaymentFields';
-import type { BillingPatientOptionDto } from './types';
+import { PatientFinder } from './PatientFinder';
+import type { BillingPatientOptionDto, UnbilledVisitDto } from './types';
 
 interface DraftLineItem {
   key: string;
@@ -39,26 +40,28 @@ export function NewBillDialog({
   date,
   defaultGstBps,
   clinicGstin,
-  patients,
+  visit,
   onClose,
   onSaved,
 }: {
   date: string;
   defaultGstBps: number;
   clinicGstin: string;
-  patients: readonly BillingPatientOptionDto[];
+  /** The visit this bill is for. null: staff find the patient first. */
+  visit: UnbilledVisitDto | null;
   onClose: () => void;
   /** Called once the bill is saved, with what is still due on it. */
   onSaved: (leftPaise: number) => Promise<void>;
 }) {
-  const [patientId, setPatientId] = useState('');
+  const [patient, setPatient] = useState<BillingPatientOptionDto | null>(null);
+  const patientId = visit?.patient_id ?? patient?.id;
   const [draftLines, setDraftLines] = useState<DraftLineItem[]>(() => [
     makeDraftLine(defaultGstBps, 0),
   ]);
   const [gstin, setGstin] = useState(clinicGstin);
   const [payNow, setPayNow] = useState(true);
   const [payDraft, setPayDraft] = useState(emptyPaymentDraft());
-  /** Shown after the server says the visit's fee was already taken in the fee tally. */
+  /** Shown after the server says the visit's fee is already on a bill or in the fee tally. */
   const [askSeparate, setAskSeparate] = useState(false);
   const [notForVisit, setNotForVisit] = useState(false);
   const [note, setNote] = useState('');
@@ -128,12 +131,21 @@ export function NewBillDialog({
         invoice_date: date,
         ...(gstinTrimmed ? { clinic_gstin: gstinTrimmed } : { clinic_gstin: null }),
         payments: payNow ? paid.payments : [],
-        ...(notForVisit ? { encounter_id: null } : {}),
+        ...(notForVisit
+          ? { encounter_id: null }
+          : visit
+            ? { encounter_id: visit.encounter_id }
+            : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
       await onSaved(payNow ? paid.leftPaise : totals.total_paise);
     } catch (err) {
-      if (err instanceof Error && err.message === 'visit_paid_in_fee_tally') setAskSeparate(true);
+      if (
+        err instanceof Error &&
+        ['visit_paid_in_fee_tally', 'visit_already_billed'].includes(err.message)
+      ) {
+        setAskSeparate(true);
+      }
       setError(errorText(err, 'The invoice was not saved. Try again.'));
     } finally {
       setSaving(false);
@@ -156,18 +168,22 @@ export function NewBillDialog({
       }
     >
       <div data-testid="invoice-builder-drawer" className="flex flex-col gap-4">
-        <SelectField
-          label="Patient"
-          value={patientId}
-          onChange={(e) => setPatientId(e.target.value)}
-        >
-          <option value="">Select patient…</option>
-          {patients.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.full_name} ({p.phone})
-            </option>
-          ))}
-        </SelectField>
+        {visit ? (
+          <p>
+            <strong className="font-semibold">{visit.patient_name}</strong>
+            {`, token ${visit.token_number}`}
+          </p>
+        ) : (
+          <PatientFinder
+            chosen={patient}
+            onChoose={(next) => {
+              setPatient(next);
+              // The answer was about the other patient's visit.
+              setAskSeparate(false);
+              setNotForVisit(false);
+            }}
+          />
+        )}
 
         {draftLines.map((line, idx) => (
           <fieldset key={line.key} className="flex flex-col gap-2 bg-soma-wash p-3">
@@ -272,7 +288,7 @@ export function NewBillDialog({
               onChange={(e) => setNotForVisit(e.target.checked)}
               className="mt-1 h-4 w-4"
             />
-            This bill is for something else, not the visit fee taken in Fee Tally
+            This bill is for something else, not the fee of this visit
           </label>
         ) : null}
 

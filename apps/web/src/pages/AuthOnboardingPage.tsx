@@ -11,6 +11,7 @@ import {
 } from '@clinic-os/ui';
 import {
   authClient,
+  signOut as endSession,
   completeOnboarding,
   fetchMe,
   selectWorkspace,
@@ -202,7 +203,7 @@ export function AuthOnboardingPage({
     setErrorMsg(null);
     setToastMsg(null);
     try {
-      const res = await authClient.signOut();
+      const res = await endSession();
       if (res.error) throw new Error();
     } catch {
       setErrorMsg('Could not sign out. Try again.');

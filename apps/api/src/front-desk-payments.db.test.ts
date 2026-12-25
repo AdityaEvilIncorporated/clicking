@@ -367,6 +367,140 @@ describe('a fee paid part in cash and part by UPI at check-in (T-120)', () => {
   });
 });
 
+describe('a fee paid later or in part (T-142)', () => {
+  const bills = async (id: string) => [
+    ...(await s.patient`
+      SELECT status, total_paise, paid_paise FROM dk_billing_invoices WHERE encounter_id = ${id}`),
+  ];
+  const day = async () =>
+    (
+      await call()<{
+        outstanding_paise: number;
+        totals: { all: { net_paise: number } };
+        unbilled_visits: { encounter_id: string }[];
+      }>('d/billing/summary')
+    ).body;
+  /** Without the visit that every test clinic starts with. */
+  const unbilled = async () =>
+    (await day()).unbilled_visits.map((v) => v.encounter_id).filter((id) => id !== a.encounterId);
+  const move = (id: string, action: 'cancel' | 'skip') =>
+    call()(`d/reception-queue/queue/${id}/${action}`, {});
+  const part = (cash_paise: number, upi_paise = 0) =>
+    checkIn('split', { fee_split: { cash_paise, upi_paise } });
+
+  it('is a due bill from the start, also when sent twice, until it is paid', async () => {
+    await setDocks({ billing: true });
+    const request_id = randomUUID();
+    const both = await Promise.all([
+      checkIn('due', { request_id }),
+      checkIn('due', { request_id }),
+    ]);
+    for (const res of both) {
+      expect(res).toMatchObject({
+        status: 201,
+        body: {
+          fee_status: 'due',
+          fee_due_paise: 40_000,
+          payment_saved: null,
+          payment_error: null,
+        },
+      });
+    }
+    expect(await bills(request_id)).toEqual([
+      { status: 'due', total_paise: 40_000, paid_paise: 0 },
+    ]);
+    expect((await day()).outstanding_paise).toBe(40_000);
+    expect(await shown(request_id)).toBe('due');
+
+    expect((await setFee(request_id, 'cash')).body).toMatchObject({
+      fee_status: 'cash',
+      fee_due_paise: 0,
+      payment_saved: true,
+    });
+    expect(await bills(request_id)).toEqual([
+      { status: 'paid', total_paise: 40_000, paid_paise: 40_000 },
+    ]);
+    expect(await day()).toMatchObject({
+      outstanding_paise: 0,
+      totals: { all: { net_paise: 40_000 } },
+    });
+  });
+
+  it.each([
+    [15_000, 0],
+    [10_000, 5_000],
+  ])('keeps the rest due after a part of it (%s cash, %s UPI)', async (cash, upi) => {
+    await setDocks({ billing: true });
+    const res = await part(cash, upi);
+    expect(res.body).toMatchObject({
+      fee_status: 'due',
+      fee_due_paise: 25_000,
+      payment_saved: true,
+      payment_error: null,
+    });
+    const id = res.body.encounter_id;
+    expect(await bills(id)).toEqual([
+      { status: 'part_paid', total_paise: 40_000, paid_paise: 15_000 },
+    ]);
+    expect(await day()).toMatchObject({
+      outstanding_paise: 25_000,
+      totals: { all: { net_paise: 15_000 } },
+    });
+    expect((await setFee(id, 'upi')).body).toMatchObject({ fee_due_paise: 0, payment_saved: true });
+    expect(await bills(id)).toEqual([{ status: 'paid', total_paise: 40_000, paid_paise: 40_000 }]);
+  });
+
+  it.each(['cancel', 'skip'] as const)(
+    'stops being asked for when the token is gone (%s), and money taken stays',
+    async (action) => {
+      await setDocks({ billing: true });
+      const due = (await checkIn('due')).body.encounter_id;
+      const partly = (await part(15_000)).body.encounter_id;
+      for (const id of [due, partly]) expect((await move(id, action)).status).toBe(200);
+      expect(await bills(due)).toEqual([
+        { status: 'written_off', total_paise: 40_000, paid_paise: 0 },
+      ]);
+      expect(await bills(partly)).toEqual([
+        { status: 'written_off', total_paise: 40_000, paid_paise: 15_000 },
+      ]);
+      expect(await day()).toMatchObject({
+        outstanding_paise: 0,
+        totals: { all: { net_paise: 15_000 } },
+      });
+      expect(await unbilled()).toEqual([]);
+      const paid = (await checkIn('cash')).body.encounter_id;
+      expect((await move(paid, action)).status).toBe(200);
+      expect(await bills(paid)).toEqual([
+        { status: 'paid', total_paise: 40_000, paid_paise: 40_000 },
+      ]);
+    },
+  );
+
+  it('says so when the day is closed, and lists the visit as one without a bill', async () => {
+    await setDocks({ billing: true });
+    expect((await closeDay('billing')).status).toBe(201);
+    const res = await checkIn('due');
+    expect(res).toMatchObject({
+      status: 201,
+      body: { fee_status: 'due', payment_error: 'day_closed' },
+    });
+    expect(await unbilled()).toEqual([res.body.encounter_id]);
+  });
+
+  it('changes nothing with Billing off, and invents no bill when it is switched on', async () => {
+    const id = (await checkIn('due')).body.encounter_id;
+    expect((await part(15_000)).body).toMatchObject({
+      fee_status: 'due',
+      payment_saved: false,
+      payment_error: 'split_needs_billing',
+    });
+    await setDocks({ billing: true });
+    expect(await day()).toMatchObject({ outstanding_paise: 0 });
+    expect(await unbilled()).toContain(id);
+    expect(await bills(id)).toEqual([]);
+  });
+});
+
 describe('a fee changed on the waiting list', () => {
   it.each([false, true])(
     'is saved once when two people press at once (Billing on: %s)',
@@ -403,13 +537,20 @@ describe('a fee changed on the waiting list', () => {
     }
     expect((await savedRows(id)).billing).toHaveLength(1);
 
+    // From before Billing was on: the visit has no bill until staff make one.
+    await setDocks({ billing: false });
     const open = (await checkIn('due')).body.encounter_id;
-    const bill = await call()('d/billing/invoices', {
-      patient_id: a.patientId,
-      encounter_id: open,
-      line_items: [{ category: 'consultation', description: 'Consult', unit_price_paise: 70_000 }],
-    });
-    expect(bill.status).toBe(201);
+    await setDocks({ billing: true });
+    const bill = () =>
+      call()('d/billing/invoices', {
+        patient_id: a.patientId,
+        encounter_id: open,
+        line_items: [
+          { category: 'consultation', description: 'Consult', unit_price_paise: 70_000 },
+        ],
+      });
+    expect((await bill()).status).toBe(201);
+    expect(await bill()).toEqual({ status: 409, body: { error: 'visit_already_billed' } });
     expect((await setFee(open, 'cash')).body).toMatchObject({
       fee_status: 'due',
       payment_saved: false,

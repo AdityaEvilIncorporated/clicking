@@ -25,6 +25,8 @@ export interface ChosenPayment {
   fee: number;
   /** Change to give back for cash. */
   back: number;
+  /** What was paid, when that is less than the fee. */
+  paid?: number;
 }
 
 export interface NewTokenFormProps {
@@ -128,8 +130,14 @@ export function NewTokenForm({
     cash === null
       ? 'Enter the cash received in rupees'
       : cash.short > 0
-        ? `${rupees(cash.short)} short. Take the full fee, or choose Pay later.`
+        ? `${rupees(cash.short)} short. ${
+            takesSplit
+              ? 'For a part of the fee, choose Split.'
+              : 'Take the full fee, or choose Pay later.'
+          }`
         : (split?.problem ?? '');
+
+  const staysDue = method === 'due' ? (fee ?? 0) : (split?.due ?? 0);
 
   const reset = () => {
     setFullName('');
@@ -205,7 +213,12 @@ export function NewTokenForm({
     };
 
     try {
-      await onSubmitCheckIn(payload, { method, fee, back: cash.back });
+      await onSubmitCheckIn(payload, {
+        method,
+        fee,
+        back: cash.back,
+        ...(split ? { paid: split.cash + split.upi } : {}),
+      });
       request.current = null;
       reset();
     } catch (err) {
@@ -395,12 +408,12 @@ export function NewTokenForm({
           aria-live="polite"
           className={cn(
             'font-semibold empty:hidden',
-            payError ? 'text-soma-red' : method === 'due' ? 'text-soma-amber' : 'text-soma-pen',
+            payError ? 'text-soma-red' : staysDue > 0 ? 'text-soma-amber' : 'text-soma-pen',
           )}
         >
           {payError ||
-            (method === 'due' && fee !== null
-              ? `${rupees(fee)} stays due`
+            (staysDue > 0
+              ? `${rupees(staysDue)} stays due`
               : cash && cash.back > 0
                 ? `Give back ${rupees(cash.back)}`
                 : '')}
