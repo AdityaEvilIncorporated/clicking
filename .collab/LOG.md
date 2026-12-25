@@ -228,3 +228,4 @@
 2026-12-25 13:56 IST | HQ | release | v1.1.0 merged into main (PR 177, db33267). The tag must be pushed from the Mac: the cloud may not push tags
 2026-12-25 14:41 IST | HQ | T-125 | scribe fixes and scores; the gate is not passed (PR 179)
 2026-12-25 15:00 IST | HQ | T-147 | QR number kept for the day; the front desk takes the fee of anyone in the queue; no migration (PR 181)
+2026-12-25 15:12 IST | HQ | release | v1.1.0 final code on main (PR 183, 7052b08); test server and sites run it; soma, app.soma and admin.soma.anatomlabs.in are active and empty; tag and load test with the owner
