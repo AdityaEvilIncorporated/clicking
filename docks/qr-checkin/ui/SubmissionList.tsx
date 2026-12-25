@@ -33,6 +33,8 @@ export interface SubmissionListProps {
   loading: boolean;
   loadFailed: boolean;
   onChanged: () => Promise<void>;
+  /** The clinic has the front desk screen, where the fee is taken. */
+  frontDesk?: boolean;
 }
 
 /** Today's QR check-ins: the ones reception still has to confirm, then the handled ones. */
@@ -41,8 +43,9 @@ export function SubmissionList({
   loading,
   loadFailed,
   onChanged,
+  frontDesk = false,
 }: SubmissionListProps) {
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; queued: boolean } | null>(null);
 
   const waiting = submissions.filter((s) => s.status === 'unverified');
   const handled = submissions.filter((s) => s.status !== 'unverified');
@@ -55,7 +58,12 @@ export function SubmissionList({
 
       {notice && (
         <p role="status" className="py-2 font-semibold">
-          {notice}
+          {notice.text}{' '}
+          {notice.queued && frontDesk && (
+            <a href="/reception-queue" className="text-soma-pen underline-offset-4 hover:underline">
+              Take the payment at the front desk
+            </a>
+          )}
         </p>
       )}
       {loadFailed && (
@@ -73,8 +81,8 @@ export function SubmissionList({
       ) : (
         <UnverifiedRows
           items={waiting}
-          onDone={async (message) => {
-            setNotice(message);
+          onDone={async (message, encounterId) => {
+            setNotice({ text: message, queued: Boolean(encounterId) });
             await onChanged();
           }}
         />
@@ -86,13 +94,7 @@ export function SubmissionList({
 }
 
 /** The check-ins nobody has confirmed, each opening into the choice of who it is. */
-export function UnverifiedRows({
-  items,
-  onDone,
-}: {
-  items: QrSubmissionItem[];
-  onDone: (message: string) => Promise<void>;
-}) {
+export function UnverifiedRows({ items, onDone }: { items: QrSubmissionItem[]; onDone: OnDone }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const { shown, hasMore, showMore } = useShowMore(items);
   return (
@@ -121,9 +123,9 @@ export function UnverifiedRows({
             {openId === item.id && (
               <SubmissionReview
                 item={item}
-                onDone={async (message) => {
+                onDone={async (message, encounterId) => {
                   setOpenId(null);
-                  await onDone(message);
+                  await onDone(message, encounterId);
                 }}
               />
             )}
@@ -160,9 +162,17 @@ function HandledRows({ items }: { items: QrSubmissionItem[] }) {
   );
 }
 
+interface Done {
+  message: string;
+  /** The new visit, when the check-in was confirmed. */
+  encounterId?: string;
+}
+
+type OnDone = (message: string, encounterId?: string) => Promise<void>;
+
 export interface SubmissionReviewProps {
   item: QrSubmissionItem;
-  onDone: (message: string) => Promise<void>;
+  onDone: OnDone;
   /** Preloaded matches for tests. */
   initialCandidates?: PatientCandidate[];
 }
@@ -262,18 +272,18 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
   };
   const chosen = candidates.find((p) => p.id === choice);
 
-  async function run(action: () => Promise<string>) {
+  async function run(action: () => Promise<Done>) {
     setBusy(true);
     setError(null);
-    let message: string;
+    let done: Done;
     try {
-      message = await action();
+      done = await action();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
       setBusy(false);
       return;
     }
-    await onDone(message);
+    await onDone(done.message, done.encounterId);
   }
 
   const choiceClass = 'flex min-h-[44px] cursor-pointer items-center gap-2.5 md:min-h-[40px]';
@@ -346,11 +356,14 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
           onClick={() => {
             if (choice === undefined) return;
             void run(async () => {
-              const token = await confirmSubmission(item.id, {
+              const { queueToken, encounterId } = await confirmSubmission(item.id, {
                 patientId: choice,
                 consents: answers,
               });
-              return `${item.checkinNumber} is now token ${token}. Tell the patient their new number.`;
+              return {
+                message: `${item.checkinNumber} is now token ${queueToken}. Tell the patient their new number.`,
+                encounterId,
+              };
             });
           }}
         >
@@ -361,7 +374,7 @@ export function SubmissionReview({ item, onDone, initialCandidates }: Submission
           onClick={() =>
             void run(async () => {
               await dismissSubmission(item.id);
-              return `${item.checkinNumber} removed.`;
+              return { message: `${item.checkinNumber} removed.` };
             })
           }
         >

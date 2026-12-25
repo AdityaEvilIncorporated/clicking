@@ -36,6 +36,9 @@ export type WipeReason =
 
 export type ExtractionState = 'running' | 'done' | 'failed' | 'unavailable';
 
+/** Most-used saved medicines whose names go to the model: it misspells names it was not given (T-125). */
+const NAMES_SENT = 300;
+
 export interface SessionRow {
   id: string;
   clinicId: string;
@@ -265,7 +268,7 @@ export function createSqlRepo(c: Context<DockEnv>): ScribeRepo {
               JOIN drugs_master d ON d.id = f.drug_id
              WHERE f.doctor_id = ${row.doctor_id}::uuid
              ORDER BY f.use_count DESC, d.brand_name ASC
-             LIMIT 50`)) as unknown as { brand_name: string }[];
+             LIMIT ${NAMES_SENT}`)) as unknown as { brand_name: string }[];
           formulary = fRows.map((r) => r.brand_name);
         }
 

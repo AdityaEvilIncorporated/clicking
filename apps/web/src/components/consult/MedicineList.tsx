@@ -25,6 +25,14 @@ export function MedicineList({ draft }: { draft: ConsultDraft }) {
     const first = a.indexes[0];
     return first !== undefined && first >= 0 && first < meds.length ? first : null;
   };
+  // Named in the visit but not taken as an order. Shown, so a wrong guess can't hide a medicine.
+  const mentioned = [
+    ...new Set(
+      (draft.aiDraft?.rx.prior_meds_mentioned_not_prescribed ?? [])
+        .map((m) => m.name.trim())
+        .filter((name) => name !== ''),
+    ),
+  ];
   const general = draft.alerts.filter((a) => anchor(a) === null);
 
   return (
@@ -58,6 +66,11 @@ export function MedicineList({ draft }: { draft: ConsultDraft }) {
           onRemove={remove}
         />
       ))}
+      {mentioned.length > 0 && (
+        <p className="pt-3 text-soma-muted">
+          {`Mentioned, not added: ${mentioned.join(', ')}. Add a medicine below if you prescribed it.`}
+        </p>
+      )}
       <div className="pt-3">
         <AddMedicine onAdd={(med) => draft.changeMedicines([...meds, med])} />
       </div>

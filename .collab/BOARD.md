@@ -5,11 +5,12 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- The scribe's score on 40 made-up recordings (25 December, scribe thread)
+- (none)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
 - The production start: the owner, by `msgs/to-owner/20261225-ready-v1.1.0.md`
 - T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
+- T-146: A clinic uploads its own medicines (Antigravity builds, Claude reviews and merges)
 - From 28 December Antigravity goes on: `msgs/to-agy/20261225-HQ-handover.md`
 
 ## Review
@@ -18,11 +19,13 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
 - The pharmacist's signature on the medicine list (D-054, can come later)
-- The first real recording: the score (25 December, about 13:40 IST), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
+- The first real recording: a passed score (25 December: not passed, `reports/T-125-score.md`; next on new recordings), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
 - T-098: T-139 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-147: the QR number stays on the phone, and the front desk takes the fee of anyone in the queue (PR 181)
+- T-125, scores: the scribe reads more, all 40 recordings scored, gate not passed (PR 179)
 - T-145: The clinic's owner downloads all data (PR 174)
 - Enter never adds a similar medicine; the admin shows where files are kept (PR 175)
 - T-058: Soma's name, logo and icons everywhere (PR 172)

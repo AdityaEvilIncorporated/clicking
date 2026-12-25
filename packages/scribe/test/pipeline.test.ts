@@ -428,4 +428,44 @@ describe('one-step reading: no transcript, only the words the model says it hear
     expect(out.rx.medications).toEqual([]);
     expect(out.moved_to_prior_meds).toBe(1);
   });
+
+  it('a medicine the patient says they take is not an order, without any speaker label', async () => {
+    const out = await read(
+      row({ brand: 'Glycomet 500', source_quote: 'Glycomet 500 leta hoon' }),
+      row({ brand: 'Dolo 650', dose: '1 tablet', source_quote: 'Dolo 650 ek goli lena' }),
+      row({ brand: 'Combiflam', source_quote: 'Combiflam jo leti hoon wo continue rakhna' }),
+    );
+    expect(out.rx.medications.map((m) => m.brand)).toEqual(['Dolo 650', 'Combiflam']);
+    expect(out.rx.prior_meds_mentioned_not_prescribed.map((p) => p.name)).toEqual(['Glycomet 500']);
+  });
+
+  it('a medicine that is only said to be running is not an order; "keep taking it" is', async () => {
+    const out = await read(
+      row({
+        brand: 'Glycomet 500',
+        frequency: 'OD',
+        duration: 'CONTINUE',
+        source_quote: 'yeh Glycomet 500 sugar ki chal rahi hai, roz kha rahi hai na',
+      }),
+      row({ brand: 'Dolo 650', source_quote: 'Dolo 650 jo chal rahi hai wahi lete rehna' }),
+      row({ brand: 'Combiflam', dose: '1 tablet', source_quote: 'Combiflam ek goli leti ho' }),
+      row({ brand: 'Glycomet 850', source_quote: 'Glycomet 850 leti hoon, teen baar lena pada' }),
+    );
+    expect(out.rx.medications.map((m) => m.brand)).toEqual(['Dolo 650', 'Combiflam']);
+    expect(out.moved_to_prior_meds).toBe(2);
+  });
+
+  it('the same words filed twice, as an old medicine and as an order, are not an order', async () => {
+    const old = { name: 'Glycomet 500', source_quote: 'Glycomet 500 chal rahi hai' };
+    const draft = draftOf(
+      [
+        row({ brand: 'Glycomet 500', source_quote: 'Glycomet 500 chal rahi hai' }),
+        row({ brand: 'Dolo 650', source_quote: 'Dolo 650 bhi le lena' }),
+      ],
+      { prior_meds_mentioned_not_prescribed: [old] },
+    );
+    const out = await postProcess({ draft, transcript: null, matcher: MASTER, providerId: 'x' });
+    expect(out.rx.medications.map((m) => m.brand)).toEqual(['Dolo 650']);
+    expect(out.rx.prior_meds_mentioned_not_prescribed).toEqual([old]);
+  });
 });

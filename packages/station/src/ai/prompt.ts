@@ -40,6 +40,15 @@ export function formularyLine(options?: ExtractOptions): string {
   return `Doctor's formulary: ${brands.length > 0 ? brands.join(', ') : '(none)'}`;
 }
 
+/** Spelling help for brand only. The quote stays as heard, because the checks compare the two. */
+export function spellingLine(options?: ExtractOptions): string {
+  const names = options?.spellings ?? [];
+  if (names.length === 0) return '';
+  return `
+Common Indian brand names, spelled as on the pack: ${names.join(', ')}
+Use this list only to spell brand. When the name you heard sounds like a name in the formulary or in this list, write brand in that spelling and keep the strength that was said ("azeetral 500" is "Azithral 500", "pan dee" is "Pan-D"). source_quote stays as you heard it. When no name sounds the same, write what you heard. Never add a medicine because it is in a list.`;
+}
+
 export function buildExtractUserPrompt(transcript: Transcript, options?: ExtractOptions): string {
   return `${formularyLine(options)}\n\nTranscript:\n${transcript.text}`;
 }

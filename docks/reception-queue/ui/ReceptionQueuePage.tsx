@@ -22,10 +22,19 @@ import {
   sendPrescriptionWhatsApp,
   skipEncounter,
   subscribeQueueStream,
+  takePayment,
   type CheckInRequest,
+  type TakePaymentRequest,
 } from './api-client';
-import { NewTokenForm, type ChosenPayment } from './NewTokenForm';
-import { checkInNotice, type CheckInNotice } from './payment';
+import { NewTokenForm } from './NewTokenForm';
+import { PaymentDialog } from './PaymentDialog';
+import {
+  canTakeFee,
+  checkInNotice,
+  paymentNotice,
+  type CheckInNotice,
+  type ChosenPayment,
+} from './payment';
 import { printPdf } from './print-pdf';
 import { PrintList } from './PrintList';
 import { QueueList } from './QueueList';
@@ -73,6 +82,8 @@ export function ReceptionQueueDesk({
   const [doctorFilter, setDoctorFilter] = useState('all');
   /** A patient called in with no doctor chosen, in a clinic with several. */
   const [choosingFor, setChoosingFor] = useState<QueueItemDto | null>(null);
+  /** The visit whose payment is being taken. */
+  const [payingId, setPayingId] = useState<string | null>(null);
   const searchSeq = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const qrDock = useDock('qr-checkin').enabled;
@@ -182,6 +193,33 @@ export function ReceptionQueueDesk({
     } finally {
       setBusy(false);
     }
+  };
+
+  const paying = [...state.waiting, ...state.in_cabin].find(
+    (x) => x.encounter_id === payingId && canTakeFee(x),
+  );
+
+  /** A QR check-in was confirmed: ask for the fee next, as the form does for a walk-in. */
+  const handleQueued = async (encounterId?: string) => {
+    await refreshState();
+    if (encounterId) setPayingId(encounterId);
+  };
+
+  const handlePayment = async (
+    item: QueueItemDto,
+    request: TakePaymentRequest,
+    chosen: ChosenPayment,
+  ) => {
+    let reply;
+    try {
+      reply = await takePayment(item.encounter_id, request);
+    } catch (err) {
+      await refreshState();
+      throw err;
+    }
+    setPayingId(null);
+    await refreshState();
+    show(paymentNotice(reply, tokenLabel(item.token_number), chosen));
   };
 
   /** Runs a queue or print action. A failure is said in words, never dropped. */
@@ -339,7 +377,7 @@ export function ReceptionQueueDesk({
                       {frontDesk && (
                         <DockSlot
                           name="reception.waiting"
-                          props={{ onQueued: () => void refreshState() }}
+                          props={{ onQueued: (id?: string) => void handleQueued(id) }}
                         />
                       )}
                       <QueueList
@@ -350,6 +388,7 @@ export function ReceptionQueueDesk({
                         waiting={state.waiting}
                         tokenPrefix={state.settings.token_prefix}
                         onCallNext={handleCallNext}
+                        onTakePayment={(item) => setPayingId(item.encounter_id)}
                         onSkip={handleSkip}
                         onCancel={handleCancel}
                         onReorder={handleReorder}
@@ -419,6 +458,18 @@ export function ReceptionQueueDesk({
             </div>
           </section>
         </div>
+      )}
+      {paying && (
+        <PaymentDialog
+          key={paying.encounter_id}
+          item={paying}
+          token={tokenLabel(paying.token_number)}
+          defaultFeeInr={state.settings.default_fee_inr}
+          takesSplit={state.takes_split ?? false}
+          offline={isOffline}
+          onClose={() => setPayingId(null)}
+          onSave={(request, chosen) => handlePayment(paying, request, chosen)}
+        />
       )}
       <Dialog
         open={choosingFor !== null}

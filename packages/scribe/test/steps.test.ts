@@ -4,6 +4,7 @@ import {
   checkSupport,
   doseSupported,
   durationSupported,
+  exactFrequency,
   frequencySupported,
   groundQuote,
   numbersInTokens,
@@ -41,6 +42,27 @@ describe('spoken numbers', () => {
     expect(nums('Metformin de do')).toEqual([]);
     expect(nums('likh do')).toEqual([]);
     expect(nums('Glycomet GP do')).toEqual([2]);
+  });
+});
+
+describe('names that sound like a number (T-125)', () => {
+  it('"Sat Isabgol" is not a spoken 7', () => {
+    const said = ev('Sat Isabgol 2 chammach raat ko din mein ek baar');
+    expect(numbersInTokens(said)).toEqual(new Set([1, 2]));
+    expect(durationSupported({ value: 7, unit: 'days' }, said)).toBe(false);
+    expect(doseSupported('7 spoons', said)).toBe(false);
+    expect(doseSupported('2 spoons', said)).toBe(true);
+  });
+
+  it.each(['Acipro Tin ek goli', 'Acipro Tin din mein ek baar', 'ATH-MR ek goli raat ko'])(
+    '"%s" holds no 3 or 8',
+    (said) => expect(nums(said)).toEqual([1]),
+  );
+
+  it('they still count before a unit of time', () => {
+    expect(nums('sat din tak')).toEqual([7]);
+    expect(nums('din mein tin baar')).toEqual([3]);
+    expect(nums('ath hafte')).toEqual([8]);
   });
 });
 
@@ -206,6 +228,54 @@ describe('step 2: numbers must be said (planted invented dose → null)', () => 
     // "raat" alone supports OD (once at night), NOT HS (bedtime).
     expect(frequencySupported('OD', ev('raat ko'))).toBe(true);
     expect(frequencySupported('HS', ev('raat ko'))).toBe(false);
+  });
+
+  it('times of day back the code and the pattern they add up to, and no other', () => {
+    const three = ev('ek goli subah, dopahar aur raat, teen din ke liye');
+    expect(frequencySupported('TDS', three)).toBe(true);
+    expect(frequencySupported('1-1-1', three)).toBe(true);
+    expect(frequencySupported('BD', three)).toBe(false);
+    expect(frequencySupported('OD', three)).toBe(false);
+    const two = ev('ek goli subah ek raat ko');
+    expect(frequencySupported('1-0-1', two)).toBe(true);
+    expect(frequencySupported('1-1-1', two)).toBe(false);
+    expect(frequencySupported('1-1-0', two)).toBe(false);
+    expect(frequencySupported('2-0-2', two)).toBe(false);
+    expect(frequencySupported('1-0-2', ev('ek goli subah, do raat ko'))).toBe(false);
+    expect(frequencySupported('OD', two)).toBe(false);
+    // One of the two, not both.
+    expect(frequencySupported('OD', ev('dopahar mein ya raat mein'))).toBe(true);
+    expect(frequencySupported('BD', ev('dopahar mein ya raat mein'))).toBe(false);
+  });
+
+  it('a code that says another number than the doctor is not backed', () => {
+    expect(frequencySupported('OD', ev('roz do baar'))).toBe(false);
+    expect(frequencySupported('TDS', ev('subah, dopahar, raat, matlab do baar'))).toBe(false);
+    expect(frequencySupported('BD', ev('din mein teen baar'))).toBe(false);
+    expect(frequencySupported('OD', ev('din mein ek baar, dopahar ya raat'))).toBe(true);
+    expect(frequencySupported('TDS', ev('din mein teen baar, zarurat ho toh'))).toBe(false);
+    expect(frequencySupported('SOS', ev('zarurat ho toh, din mein teen baar'))).toBe(true);
+  });
+
+  it('the most that is allowed, a weekly dose and a single dose are not a daily code', () => {
+    const most = ev('bukhar aaye toh ek goli, din mein zyada se zyada teen baar');
+    expect(frequencySupported('TDS', most)).toBe(false);
+    expect(frequencySupported('OD', ev('hafte mein sirf ek baar'))).toBe(false);
+    expect(frequencySupported('WEEKLY', ev('hafte mein sirf ek baar'))).toBe(true);
+    expect(frequencySupported('OD', ev('aaj raat ko ek goli, sirf ek baar'))).toBe(false);
+    expect(frequencySupported('OD', ev('din mein sirf ek baar'))).toBe(true);
+  });
+
+  it('knows the other spellings of the times of day', () => {
+    expect(frequencySupported('BD', ev('ek sachet subha ek sham ko'))).toBe(true);
+    expect(frequencySupported('1-0-1', ev('ek goli subhe, ek rat ko'))).toBe(true);
+    expect(frequencySupported('BD', ev('subah aur shaam, paani ya dahi mein'))).toBe(true);
+  });
+
+  it('once a day at bedtime is HS', () => {
+    expect(exactFrequency('OD', ev('roz raat ko sote waqt'))).toBe('HS');
+    expect(exactFrequency('OD', ev('subah ek, sone se pehle'))).toBe('OD');
+    expect(exactFrequency('BD', ev('sote waqt'))).toBe('BD');
     expect(frequencySupported('SOS', ev('bukhar ho to zarurat pe'))).toBe(true);
     expect(frequencySupported('Q8H', ev('har 8 ghante'))).toBe(true);
     expect(frequencySupported('TDS', ev('Dolo dena'))).toBe(false);

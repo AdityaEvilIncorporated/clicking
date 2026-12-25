@@ -6,28 +6,19 @@ import {
   describeConsent,
   parseVitalsText,
 } from '@clinic-os/schemas';
-import { Choice, Field, FilledButton, SelectField, WordAction, cn } from '@clinic-os/ui';
+import { Choice, Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import type { CheckInReply, CheckInRequest } from './api-client';
 import { ConsentQuestion } from './ConsentQuestion';
-import { MAX_FEE_INR, cashCheck, parseRupees, rupees, splitCheck } from './payment';
+import { PaymentFields, usePayment } from './PaymentFields';
+import type { ChosenPayment } from './payment';
 import {
   allergyNames,
   formatAgeSex,
   parseAgeSex,
   parseAllergies,
-  type CheckInPayment,
   type DoctorOptionDto,
   type PatientMatchDto,
 } from './types';
-
-export interface ChosenPayment {
-  method: CheckInPayment;
-  fee: number;
-  /** Change to give back for cash. */
-  back: number;
-  /** What was paid, when that is less than the fee. */
-  paid?: number;
-}
 
 export interface NewTokenFormProps {
   searchInputRef: RefObject<HTMLInputElement | null>;
@@ -70,11 +61,7 @@ export function NewTokenForm({
   const [showVitals, setShowVitals] = useState(false);
   const [vitalsDraft, setVitalsDraft] = useState(NO_VITALS);
   const [doctorId, setDoctorId] = useState('');
-  const [method, setMethod] = useState<CheckInPayment>('cash');
-  const [feeText, setFeeText] = useState<string | null>(null);
-  const [received, setReceived] = useState('');
-  const [splitCash, setSplitCash] = useState('');
-  const [splitUpi, setSplitUpi] = useState('');
+  const payment = usePayment({ defaultFeeInr, takesSplit });
   const [someoneNew, setSomeoneNew] = useState(false);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   // Always starts unanswered. Left so, nothing is saved and what the patient said before stands.
@@ -120,24 +107,6 @@ export function NewTokenForm({
   const mayRecord = ambient ?? consentStanding(said?.ambient_recording) === 'agreed';
   const unanswered =
     (ambient === null && !said?.ambient_recording) || (whatsapp === null && !said?.whatsapp_rx);
-  const feeValue = feeText ?? String(defaultFeeInr);
-  const fee = parseRupees(feeValue);
-  const cash = method === 'cash' && fee !== null ? cashCheck(fee, received) : { back: 0, short: 0 };
-  const feeError =
-    fee === null || fee > MAX_FEE_INR ? `Enter an amount up to ${rupees(MAX_FEE_INR)}` : '';
-  const split = method === 'split' && fee !== null ? splitCheck(fee, splitCash, splitUpi) : null;
-  const payError =
-    cash === null
-      ? 'Enter the cash received in rupees'
-      : cash.short > 0
-        ? `${rupees(cash.short)} short. ${
-            takesSplit
-              ? 'Took only a part of it? Choose Split or part.'
-              : 'Take the full fee, or choose Pay later.'
-          }`
-        : (split?.problem ?? '');
-
-  const staysDue = method === 'due' ? (fee ?? 0) : (split?.due ?? 0);
 
   const reset = () => {
     setFullName('');
@@ -145,11 +114,7 @@ export function NewTokenForm({
     setAllergyText('');
     setShowVitals(false);
     setVitalsDraft(NO_VITALS);
-    setMethod('cash');
-    setFeeText(null);
-    setReceived('');
-    setSplitCash('');
-    setSplitUpi('');
+    payment.reset();
     setSomeoneNew(false);
     clearConsent();
   };
@@ -173,7 +138,8 @@ export function NewTokenForm({
       setFormError(problems.join(' '));
       return;
     }
-    if (fee === null || feeError || cash === null || payError) return;
+    if (!payment.ready) return;
+    const { chosen } = payment.ready;
 
     const onRecord = selectedPatient?.allergies ?? [];
     const allergies = parseAllergies(allergyText, onRecord);
@@ -201,9 +167,8 @@ export function NewTokenForm({
         : {}),
       ...(Object.values(vitals).some((v) => v !== null) ? { vitals } : {}),
       doctor_id: chosenDoctor || null,
-      fee_status: method,
-      fee_amount_paise: fee * 100,
-      ...(split ? { fee_split: { cash_paise: split.cash * 100, upi_paise: split.upi * 100 } } : {}),
+      ...payment.ready.request,
+      fee_amount_paise: chosen.fee * 100,
       consent: {
         ambient_recording: ambient,
         whatsapp_rx: whatsapp,
@@ -213,12 +178,7 @@ export function NewTokenForm({
     };
 
     try {
-      await onSubmitCheckIn(payload, {
-        method,
-        fee,
-        back: cash.back,
-        ...(split ? { paid: split.cash + split.upi } : {}),
-      });
+      await onSubmitCheckIn(payload, chosen);
       request.current = null;
       reset();
     } catch (err) {
@@ -337,87 +297,7 @@ export function NewTokenForm({
       </div>
 
       <div className="flex flex-1 flex-col gap-1 bg-soma-band px-5 py-3 min-[1400px]:gap-2 min-[1400px]:px-7 min-[1400px]:py-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-soma-h2">Payment</h2>
-          <Field
-            label="Fee, ₹"
-            inputMode="numeric"
-            value={feeValue}
-            onChange={(e) => setFeeText(e.target.value)}
-            {...(feeError ? { error: feeError } : {})}
-            className="flex w-36 flex-wrap items-center gap-x-3 [&>input]:w-20 [&>input]:text-right"
-          />
-        </div>
-        <Choice
-          label="How they pay"
-          options={[
-            { value: 'cash', label: 'Cash' },
-            { value: 'upi', label: 'UPI' },
-            // Not offered where it can't be saved: with no money dock on, or one that takes one method.
-            ...(takesSplit || method === 'split'
-              ? [{ value: 'split' as const, label: 'Split or part' }]
-              : []),
-            { value: 'due', label: 'Pay later' },
-          ]}
-          value={method}
-          onChange={(v) => {
-            setMethod(v);
-            setReceived('');
-            setSplitCash('');
-            setSplitUpi('');
-          }}
-        />
-        {method === 'split' && (
-          <div className="flex gap-5">
-            <Field
-              label="Cash, ₹"
-              inputMode="numeric"
-              value={splitCash}
-              onChange={(e) => setSplitCash(e.target.value)}
-              className="flex-1"
-            />
-            <Field
-              label="UPI, ₹"
-              inputMode="numeric"
-              value={splitUpi}
-              onChange={(e) => setSplitUpi(e.target.value)}
-              className="flex-1"
-            />
-          </div>
-        )}
-        {method === 'cash' && (
-          <div className="flex items-end gap-4">
-            <Field
-              label="Cash received, ₹"
-              inputMode="numeric"
-              placeholder={fee === null ? '' : String(fee)}
-              value={received}
-              onChange={(e) => setReceived(e.target.value)}
-              className="flex-1"
-            />
-            {[500, 1000]
-              .filter((note) => fee !== null && note >= fee)
-              .map((note) => (
-                <WordAction key={note} onClick={() => setReceived(String(note))}>
-                  {rupees(note)}
-                </WordAction>
-              ))}
-          </div>
-        )}
-        <p
-          aria-live="polite"
-          className={cn(
-            'font-semibold empty:hidden',
-            payError ? 'text-soma-red' : staysDue > 0 ? 'text-soma-amber' : 'text-soma-pen',
-          )}
-        >
-          {payError ||
-            (staysDue > 0
-              ? `${rupees(staysDue)} stays due`
-              : cash && cash.back > 0
-                ? `Give back ${rupees(cash.back)}`
-                : '')}
-        </p>
+        <PaymentFields payment={payment} heading={<h2 className="text-soma-h2">Payment</h2>} />
 
         <Choice
           label="Consent language"

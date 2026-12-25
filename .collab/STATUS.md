@@ -112,14 +112,14 @@ Nothing is known to be broken in a released feature. What is unproven or missing
 
 **Not proven on the real server** (T-121, with the owner). The test site ran this code (f0b9140) on 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
 - The 30-minute load test. On a local copy at a quarter of a processor it was too slow, so it may fail.
-- A restored backup, recording, and a print on paper.
+- Recording, and a print on paper. (A restore of the real server's backup worked on 25 December, with the new key.)
 - The production release and the start with real data have only run on a copy (T-139, T-077).
 
 **Never tried with the real company behind it**
-- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); the last full score was 89.7% with three unspoken values. T-095 is off too.
+- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); **not passed** on 25 December. Real medicine list, 40 made-up recordings: with the doctor's medicines saved 95.5% clean (2 of 76 lines wrong) and 88.9% noisy (6 of 81); a new doctor with nothing saved 72.8% clean. The fixes were made on these same recordings, so a fair score needs new ones (`reports/T-125-score.md`). T-095 is off too.
 - Autopay with Cashfree (T-113, T-130). Its practice payments count as paid: reverse them before a clinic goes live.
 - Automatic WhatsApp with Meta (T-133). Meta is refused with real data.
-- The desk QR scanned from paper (T-107).
+- The desk QR scanned from paper (T-107). The phone keeps its check-in number until midnight, but can't show the new queue number or that the visit is over: that needs a public status route and a security review (T-147).
 
 **Missing by choice**
 - No pharmacist has signed schedules, allergy groups or dose limits (D-054). Medicines without them, and medicines without a salt (D-057), say "Not checked". If the patient has a recorded allergy, such a row names it.

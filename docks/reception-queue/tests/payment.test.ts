@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { cashCheck, checkInNotice, feeLabel, parseRupees, splitCheck } from '../ui/payment';
+import {
+  canTakeFee,
+  cashCheck,
+  checkInNotice,
+  feeLabel,
+  parseRupees,
+  paymentNotice,
+  splitCheck,
+} from '../ui/payment';
 
 const reply = { encounter_id: 'e', patient_id: 'p', token_number: 16 };
 
@@ -68,6 +76,36 @@ describe('front desk payment words', () => {
     expect(notice.text).toBe('Give back ₹500.');
   });
 
+  it('says what happened to a payment taken from the queue', () => {
+    const cash = { method: 'cash', fee: 500, back: 0 } as const;
+    expect(paymentNotice({ payment_saved: true }, 'A-16', cash).lead).toBe(
+      'Payment for token A-16 saved.',
+    );
+    expect(paymentNotice({ payment_saved: null }, 'A-16', { ...cash, method: 'due' }).lead).toBe(
+      'Token A-16 pays later.',
+    );
+    expect(
+      paymentNotice(
+        { payment_saved: false, payment_error: 'day_closed', fee_status: 'due' },
+        'A-16',
+        cash,
+      ),
+    ).toEqual({
+      tone: 'warn',
+      lead: 'Token A-16.',
+      text: 'The ₹500 cash payment was not saved: the day is closed. The fee is still due.',
+    });
+  });
+
+  it('offers a payment only while something is owed or nothing is written down', () => {
+    expect(canTakeFee({ fee_status: null, fee_amount_paise: null })).toBe(true);
+    expect(canTakeFee({ fee_status: 'due', fee_amount_paise: null })).toBe(true);
+    expect(canTakeFee({ fee_status: 'due', fee_amount_paise: 20000 })).toBe(true);
+    expect(canTakeFee({ fee_status: 'due', fee_amount_paise: 0 })).toBe(false);
+    expect(canTakeFee({ fee_status: 'cash', fee_amount_paise: 50000 })).toBe(false);
+    expect(canTakeFee({ fee_status: null, fee_amount_paise: 50000 })).toBe(false);
+  });
+
   it('shows a card or split payment from Billing as paid', () => {
     expect(feeLabel({ fee_status: null, fee_amount_paise: 50000 })).toEqual({
       text: 'Paid ₹500',
@@ -77,6 +115,6 @@ describe('front desk payment words', () => {
       text: '₹500 due',
       due: true,
     });
-    expect(feeLabel({ fee_status: null, fee_amount_paise: null }).text).toBe('No fee noted');
+    expect(feeLabel({ fee_status: null, fee_amount_paise: null }).text).toBe('Fee due');
   });
 });
