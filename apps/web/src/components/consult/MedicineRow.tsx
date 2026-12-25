@@ -3,7 +3,7 @@ import type { RxDraftDrug } from '@clinic-os/schemas';
 import type { MedReview } from '@clinic-os/scribe';
 import { Field, WordAction } from '@clinic-os/ui';
 import { useRef, useState } from 'react';
-import { medicineName } from '../../consult/medicines';
+import { contentUnknown, medicineName } from '../../consult/medicines';
 import type { ConsultDraft } from '../../consult/useConsultDraft';
 import { safetyAlertKey } from '../../lib/consult-api';
 import { DoseFields } from './DoseFields';
@@ -25,6 +25,7 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
   const [open, setOpen] = useState<'match' | 'salt' | null>(null);
   const [settledName, setSettledName] = useState<string | null>(null);
   const root = useRef<HTMLLIElement>(null);
+  const allergies = draft.workspace.patient.allergies.map((a) => a.substance);
 
   const name = medicineName(med);
   const heardOnly = review !== null && review.flags.includes('QUOTE_UNCHECKED');
@@ -172,6 +173,12 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
           </WordAction>
           <WordAction onClick={() => onRemove(index)}>Remove</WordAction>
         </div>
+      )}
+
+      {allergies.length > 0 && alerts.some(contentUnknown) && (
+        <p className="py-1 font-semibold text-soma-red">
+          {`This patient is allergic to ${allergies.join(', ')}. Soma can't tell whether this medicine contains it.`}
+        </p>
       )}
 
       {alerts.map((alert) => (

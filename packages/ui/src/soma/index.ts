@@ -5,7 +5,7 @@ export { Dialog, type DialogProps } from './Dialog';
 export { Field, SelectField, type FieldProps, type SelectFieldProps } from './Field';
 export { Frame, type FrameItem, type FrameProps } from './Frame';
 export { Skeleton, SkeletonRows, Spinner, type SkeletonProps } from './Loading';
-export { Logo, OpeningSoma, type LogoProps } from './Logo';
+export { Logo, LogoMark, OpeningSoma, type LogoProps, type LogoTone } from './Logo';
 export { LongList, PAGE_ROWS, useShowMore, type LongListProps } from './LongList';
 export { MedicineListCredit } from './MedicineListCredit';
 export {

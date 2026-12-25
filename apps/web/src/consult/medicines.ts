@@ -137,6 +137,10 @@ const UNCHECKED_WORDS: Record<UncheckedFact, string> = {
   same_medicine: 'the same medicine twice',
 };
 
+/** Typed without a salt and not in the list: nothing about it could be checked (D-057). */
+export const contentUnknown = (alert: SafetyAlert): boolean =>
+  !alert.names && alert.not_checked?.includes('same_medicine') === true;
+
 export function describeSafetyAlert(alert: SafetyAlert): string {
   switch (alert.code) {
     case 'ALLERGY':
@@ -155,7 +159,7 @@ export function describeSafetyAlert(alert: SafetyAlert): string {
       if (alert.names) {
         return `Not checked: these may be the same medicine (${alert.names.join(', ')}). Please check it yourself.`;
       }
-      if (alert.not_checked?.includes('same_medicine')) {
+      if (contentUnknown(alert)) {
         return 'Not checked for allergies, the highest daily dose or the same medicine twice: Soma does not know what is in it. Add the salt, or check it yourself.';
       }
       return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. ${

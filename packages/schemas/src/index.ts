@@ -14,3 +14,4 @@ export * from './prescription';
 export * from './events';
 export * from './dock';
 export * from './errors';
+export * from './brand';
