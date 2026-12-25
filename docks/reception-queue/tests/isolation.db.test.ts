@@ -72,7 +72,11 @@ describe.each([CHECKINS_TABLE, TRAY_TABLE])('%s isolation', (table) => {
     expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
     const policies = await owner<{ policyname: string }[]>`
       SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
-    expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+    expect(policies.map((p) => p.policyname)).toEqual([
+      'dock_isolation',
+      'migration_owner',
+      ...(table === CHECKINS_TABLE ? ['owner_download'] : []),
+    ]);
   });
 });
 

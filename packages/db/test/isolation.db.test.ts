@@ -502,6 +502,19 @@ const OLD_RECORDS = new Set([
   'dk_billing_refunds',
 ]);
 
+/** The owner's download reads them, also while the dock is off (T-145). */
+const OWNER_DOWNLOAD = new Set([
+  'dk_billing_day_closes',
+  'dk_billing_cash_outs',
+  'dk_fee_tally_entries',
+  'dk_fee_tally_day_closes',
+  'dk_fee_tally_cash_outs',
+  'dk_appointments_bookings',
+  'dk_followup_reminders_items',
+  'dk_reception_queue_checkins',
+  'dk_templates_formulary_templates',
+]);
+
 describe('coverage: every clinic-scoped table is in a suite', () => {
   it('control plane', async () => {
     expect(await clinicIdTables(s.control)).toEqual(
@@ -537,6 +550,7 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
           'dock_isolation',
           'migration_owner',
           ...(OLD_RECORDS.has(t.relname) ? ['old_records_read'] : []),
+          ...(OWNER_DOWNLOAD.has(t.relname) ? ['owner_download'] : []),
         ]);
       }
     });
