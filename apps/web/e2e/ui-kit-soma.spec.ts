@@ -46,6 +46,8 @@ test.describe('/ui-kit Soma look', () => {
         loaded.push(res.body().then((body) => ({ url, bytes: body.byteLength })));
       }
     });
+    // The page doesn't read the API's refusals, and Chromium then never calls a `no-store` one done.
+    await page.route(/:5173\/api\//, (route) => route.fulfill({ status: 401, json: {} }));
     await open(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.waitForLoadState('networkidle');

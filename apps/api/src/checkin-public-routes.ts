@@ -8,7 +8,6 @@ import { settings as checkinSettings } from '@clinic-os/dock-qr-checkin/manifest
 import { resolveSettings } from '@clinic-os/dock-sdk';
 import {
   createMemoryRateLimitStorage,
-  createRateLimitStorage,
   type RateLimitStorage,
   type RealtimeEventInput,
 } from '@clinic-os/station/realtime';
@@ -16,8 +15,10 @@ import { sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { SettingsRouteVariables } from './settings-routes';
+import { visitorAddress } from './web-protection';
 
-type C = Context<{ Variables: SettingsRouteVariables }>;
+type Variables = SettingsRouteVariables & { limits?: RateLimitStorage };
+type C = Context<{ Variables: Variables }>;
 
 export interface PublicClinicSlugRow {
   id: string;
@@ -51,7 +52,7 @@ export interface PublicSubmitInput {
 export interface PublicCheckinRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. `queue.updated`) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
-  /** Rate limit overrides for `/submit` (defaults to Upstash when configured, else memory). */
+  /** Rate limit overrides for `/submit` (default: counted in the control database, else memory). */
   rateLimit?: {
     enabled?: boolean;
     storage?: RateLimitStorage;
@@ -99,14 +100,6 @@ const DEFAULT_SUBMIT_MAX = 15;
 const DEFAULT_SUBMIT_WINDOW_SEC = 60;
 const DEFAULT_CLINIC_MAX = 60;
 const DEFAULT_CLINIC_WINDOW_SEC = 60;
-
-function extractClientIpKey(c: C): string {
-  const cfIp = c.req.header('cf-connecting-ip')?.trim();
-  const xff = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-  const raw = cfIp || xff || 'local';
-  const cleaned = raw.replace(/[^a-zA-Z0-9.:_-]/g, '').slice(0, 64);
-  return cleaned || 'local';
-}
 
 function sqlCodeOf(err: unknown): string | null {
   if (!err || typeof err !== 'object') return null;
@@ -237,7 +230,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
   app: Hono<E>,
   opts: PublicCheckinRouteOptions = {},
 ): void {
-  const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
+  const r = app as unknown as Hono<{ Variables: Variables }>;
   const fallbackStore = opts.rateLimit?.storage ?? createMemoryRateLimitStorage();
 
   async function enforceRateLimit(
@@ -246,16 +239,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
     slug: string,
   ): Promise<Response | null> {
     if (opts.rateLimit?.enabled === false) return null;
-    const env = (
-      c as unknown as {
-        env?: { UPSTASH_REDIS_REST_URL?: string; UPSTASH_REDIS_REST_TOKEN?: string };
-      }
-    ).env;
-    const store =
-      opts.rateLimit?.storage ??
-      (env?.UPSTASH_REDIS_REST_URL && env?.UPSTASH_REDIS_REST_TOKEN
-        ? createRateLimitStorage(env)
-        : fallbackStore);
+    const store = opts.rateLimit?.storage ?? c.get('limits') ?? fallbackStore;
     const [max, window] =
       scope === 'clinic'
         ? [
@@ -268,9 +252,7 @@ export function registerPublicCheckinRoutes<E extends { Variables: SettingsRoute
           ];
     // Keys hold the clinic link and client address only (never phone numbers or patient names).
     const key =
-      scope === 'clinic'
-        ? `qr-submit-clinic:${slug}`
-        : `qr-submit:${slug}:${extractClientIpKey(c)}`;
+      scope === 'clinic' ? `qr-submit-clinic:${slug}` : `qr-submit:${slug}:${visitorAddress(c)}`;
     const result = await store.consume(key, { window, max });
     if (!result.allowed) {
       const retryAfter = String(result.retryAfter ?? window);

@@ -139,7 +139,7 @@ describe('public online booking API routes (T-046)', () => {
       },
     });
 
-    const headers = { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.44' };
+    const headers = { 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.44' };
     const payload = JSON.stringify({
       doctorId: DOC_A,
       slotDate: '2026-12-22',

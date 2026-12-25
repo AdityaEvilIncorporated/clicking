@@ -65,7 +65,7 @@ afterAll(async () => {
 const submit = (slug: string, body: Record<string, unknown>, ip: string) =>
   app.request(`/api/public/checkin/${slug}/submit`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
     body: JSON.stringify(body),
   });
 

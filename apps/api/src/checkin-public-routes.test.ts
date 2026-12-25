@@ -56,7 +56,7 @@ describe('public QR self-check-in API routes (T-043, T-081)', () => {
   const base = '/api/public/checkin/arogya-care-clinic';
   const post = (body: unknown, ip = '203.0.113.10') => ({
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': ip },
+    headers: { 'content-type': 'application/json', 'cf-connecting-ip': ip },
     body: JSON.stringify(body),
   });
   const visitor = { phone: '98201 44120', fullName: 'Test Walk-in' };

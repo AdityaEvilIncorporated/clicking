@@ -1,6 +1,7 @@
 // node --test infra/deploy/
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   checkHyperdrives,
@@ -171,4 +172,51 @@ describe('sites', () => {
     const down = await onRequest({ env, request: new Request('https://site.test/api/x') });
     assert.equal(down.status, 502);
   });
+});
+
+describe('page rules of the three sites (T-059)', () => {
+  const read = (path) => readFileSync(new URL(`../../apps/${path}`, import.meta.url), 'utf8');
+  const rules = (site) => {
+    const lines = read(`${site}/public/_headers`)
+      .split('\n')
+      .filter((line) => line.trim() && !line.startsWith('#'));
+    assert.equal(lines.shift(), '/*');
+    return Object.fromEntries(
+      lines.map((line) => {
+        // Cloudflare ignores a line over 2,000 characters.
+        assert.ok(line.length < 2000);
+        const [, name, value] = /^ {2}([\w-]+): (.+)$/.exec(line);
+        return [name, value];
+      }),
+    );
+  };
+
+  for (const site of ['web', 'admin', 'public']) {
+    it(`${site}: no inline scripts, no outside hosts, no frames`, () => {
+      const r = rules(site);
+      const csp = Object.fromEntries(
+        r['Content-Security-Policy'].split('; ').map((d) => {
+          const [name, ...sources] = d.split(' ');
+          return [name, sources];
+        }),
+      );
+      assert.deepEqual(csp['default-src'], ["'none'"]);
+      assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
+      assert.deepEqual(csp['object-src'], ["'none'"]);
+      assert.deepEqual(csp['base-uri'], ["'none'"]);
+      const extra = site === 'web' ? ["'wasm-unsafe-eval'", 'blob:'] : [];
+      assert.deepEqual(csp['script-src'], ["'self'", ...extra]);
+      for (const source of Object.values(csp).flat()) {
+        assert.match(source, /^('self'|'none'|'unsafe-inline'|'wasm-unsafe-eval'|blob:|data:)$/);
+      }
+      assert.equal(r['X-Content-Type-Options'], 'nosniff');
+      assert.equal(r['X-Frame-Options'], 'DENY');
+      assert.equal(r['Referrer-Policy'], 'same-origin');
+      assert.match(r['Strict-Transport-Security'], /^max-age=31536000/);
+      const microphone = site === 'web' ? 'microphone=(self)' : 'microphone=()';
+      assert.ok(r['Permissions-Policy'].split(', ').includes(microphone));
+      // The rules would stop these.
+      assert.doesNotMatch(read(`${site}/index.html`), /<script(?![^>]*\bsrc=)|\son\w+=|https?:/);
+    });
+  }
 });

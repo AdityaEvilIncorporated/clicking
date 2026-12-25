@@ -44,6 +44,9 @@ Once only, and only when the clinic agreement and the patient consent are in use
    `start-real.sh` shows what is on the server, backs it up, asks you to type a sentence, and then deletes all of it. It makes new keys, which nobody sees, and saves them locked in `~/soma-keys-….gpg`. **Copy that file to the two places where your private backup key is.** Without it a backup is of little use. If the script stops, run it again.
 5. **The workflow**, as in step 3 of every release. Then sign in to the admin, set up the authenticator app, and invite a second Super Admin under Team.
 6. **An alarm** that emails you when Soma is down: steps in [HOSTING.md](HOSTING.md#who-notices-when-it-is-down).
+7. **The new system is empty.** In the admin: **Medicines** → upload the medicine list (without one, nothing can be prescribed). Then **Clinics** → add the clinic, its deal and its features. For split payments, refunds and bills switch on **Billing and Invoices**; the Fee Tally that a new clinic starts with has none of them. The clinic's phone is typed with the country code: `+91…`.
+
+**Never press "Switch back to test data"** in the live admin (AI and connections). It asks nothing, stops every later release, and can't be undone there. If it happened: don't run `start-real.sh`, although the release check then asks for it: it is made to delete everything on the server. Tell HQ.
 
 ## What GitHub holds
 

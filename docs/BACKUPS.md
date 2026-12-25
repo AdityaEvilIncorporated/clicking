@@ -50,23 +50,48 @@ You need: your computer with this repository, the Google Cloud program, `gpg` wi
    PATIENT=$(infra/backup/fetch-newest.sh patient ~/soma-restore)
    ```
 
-5. **Put it on the new server.** It asks for `CLINIC_DB_ENCRYPTION_KEY`, and `gpg` for your passphrase:
+5. **Put it on the new server.** The file `soma-keys-….gpg` holds the two keys that nobody ever saw. `gpg` asks for your passphrase:
 
    ```bash
-   infra/server/restore.sh "$CONTROL" "$PATIENT"
+   KEYS=$(ls ~/soma-keys-*.gpg | tail -1)       # or its place on your other device
+   infra/server/restore.sh --keys "$KEYS" "$CONTROL" "$PATIENT"
    ```
 
-   It should say `ok: the same number of rows as in the backup` twice and `ok: the key belongs to this backup`. If it stops, nothing on the server has changed: fix the reason and run it again.
-6. **Enter the settings and start the API.** Use the **old** `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`:
+   It should say `ok: the same number of rows as in the backup` twice and `ok: the key belongs to this backup`. If it stops, nothing on the server has changed: fix the reason and run it again. At the end, two `FAIL` lines about settings are normal: step 6 is still to do.
+6. **Enter the settings and start the API.** The first part takes the two **old** keys from the same file and makes a new key for the sites. Nothing is shown:
 
    ```bash
-   gcloud compute ssh soma-db-2 --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- -t sudo soma-api-settings
+   server() { gcloud compute ssh soma-db-2 --project soma-518619 --zone asia-south1-a --tunnel-through-iap --command="$1"; }
+   for name in CLINIC_DB_ENCRYPTION_KEY BETTER_AUTH_SECRET; do
+     gpg --quiet --decrypt "$KEYS" | sed -n "s/^$name=//p" | server "sudo soma-api-settings $name"
+   done
+   openssl rand -hex 32 | server 'sudo soma-api-settings API_PROXY_KEY'
+   for pair in APP_ENV=production AI_MODE=vertex_mumbai BETTER_AUTH_URL=https://app.soma.anatomlabs.in \
+     WEB_ORIGIN=https://app.soma.anatomlabs.in,https://admin.soma.anatomlabs.in \
+     PUBLIC_ORIGIN=https://soma.anatomlabs.in BREVO_FROM_EMAIL=noreply@anatomlabs.in; do
+     printf %s "${pair#*=}" | server "sudo soma-api-settings ${pair%%=*}"
+   done
+   ```
+
+   Then the email key, which you make again at Brevo and paste, and the API. Check out the tag that was live, not a newer one:
+
+   ```bash
+   gcloud compute ssh soma-db-2 --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- -t sudo soma-api-settings BREVO_API_KEY
+   git checkout v1.2.0 && pnpm install --frozen-lockfile
    infra/server/deploy-api.sh
    ```
 
-   If it says that table changes are missing, run `infra/server/migrate.sh` first and then again. Add the settings that `soma-api-settings` does not ask for, such as the email key, by name.
-7. **Check.** `sudo soma-check` on the server shows no `FAIL`. Sign in, open yesterday's queue and one stored prescription.
-8. Delete `~/soma-restore`.
+   If it says that table changes are missing, run `infra/server/migrate.sh` first and then again. Add the Google settings the same way if they were in use.
+7. **Give the sites the new key.** Until then every page of Soma fails, although `/api/health` already says `ok`:
+
+   ```bash
+   infra/server/proxy-key.sh      # paste it as the GitHub secret PROD_API_PROXY_KEY
+   ```
+
+   Then GitHub → **Actions → Deploy production → Run workflow**, with the tag that was live.
+8. **Check.** `sudo soma-check` on the server shows no `FAIL`. Sign in, open today's queue and one stored prescription. Tell the clinic the time of the backup: they enter again what they did after it ([PILOT.md](PILOT.md#4-when-something-stops-working-for-the-clinic)).
+9. Start the first backup of the new server: `sudo systemctl start soma-backup`. Keep `export SOMA_VM=soma-db-2` for every later command, and tell HQ, so that the scripts get the new name.
+10. Delete `~/soma-restore`.
 
 Both servers use the same tunnel. That is why the old one must be stopped.
 
