@@ -40,6 +40,7 @@ export {
   doseSupported,
   plainDose,
   durationSupported,
+  exactFrequency,
   frequencySupported,
   stripBrandNumbers,
   textNumbersSupported,

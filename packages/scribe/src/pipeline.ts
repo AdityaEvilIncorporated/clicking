@@ -25,7 +25,7 @@ import {
 } from './schema';
 import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
-import { baseKey } from './tokens';
+import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
 
 /** How many master candidates to fetch (the single-strength check needs more than the top 3). */
@@ -175,6 +175,29 @@ async function processRow(
   };
 }
 
+/** "leta hoon", "le rahi hoon": the patient tells what they take. */
+const I_TAKE = /\b(leta|leti|khata|khati|(le|kha) (raha|rahi)) (hoon|hu|hun)\b/;
+const ORDERED = /\b(lena|lijiye|lo|dena|continue|likh)\b/;
+
+/**
+ * One step from sound has no speaker labels, so the speaker gate can't see that a line is the
+ * patient's. Two signs are certain enough: the model filed the same words as a medicine the patient
+ * already takes, or the words themselves say "I take". Never when an amount or days were given.
+ */
+function isPatientsOwn(raw: RxDraftDrug, prior: RxDraft['prior_meds_mentioned_not_prescribed']) {
+  if (raw.source_quote === null || raw.dose !== null || raw.duration !== null) return false;
+  const said = tokenize(raw.source_quote).join(' ');
+  return (
+    (I_TAKE.test(said) && !ORDERED.test(said)) ||
+    prior.some(
+      (p) =>
+        p.source_quote !== null &&
+        baseKey(p.name) === baseKey(raw.brand ?? raw.generic_salt ?? '') &&
+        tokenize(p.source_quote).join(' ') === said,
+    )
+  );
+}
+
 /** Doses are read by the same rules as on the consult screen (T-128, T-131). */
 function toSafetyMed(drug: MasterDrug, med: RxDraftDrug, rules: SafetyRules): SafetyMed | null {
   const salts =
@@ -214,7 +237,10 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
   let moved = 0;
 
   for (const raw of input.draft.medications) {
-    const out = await processRow(raw, lines, input.matcher);
+    const out =
+      lines === null && isPatientsOwn(raw, input.draft.prior_meds_mentioned_not_prescribed)
+        ? { prior: { name: raw.brand ?? raw.generic_salt ?? '', source_quote: raw.source_quote } }
+        : await processRow(raw, lines, input.matcher);
     if ('prior' in out) {
       moved += 1;
       const key = baseKey(out.prior.name);
