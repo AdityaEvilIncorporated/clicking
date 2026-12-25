@@ -1,6 +1,6 @@
 # Taking in the first five clinics
 
-For whoever guides the owner (Antigravity until 30 December 2026, Claude after). One step at a time: say the step, wait for the owner, check it, go on. Clinic names, prices and signed papers never go into this repository; call them clinic 1 to 5 here.
+For whoever guides the owner (Antigravity from 25 December 2026, with Claude back on 30 December). One step at a time: say the step, wait for the owner, check it, go on. Clinic names, prices and signed papers never go into this repository; call them clinic 1 to 5 here.
 
 Nothing here is legal advice, and no lawyer has read the drafts. The sizes, dates and waiting times marked "our advice" are suggestions; the owner decides.
 
