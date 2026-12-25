@@ -29,7 +29,7 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 
 ### End-of-Day Close (20:30 IST)
 1. **Billing Day Close:**
-   - Open `/billing` (`fee-tally` dock), settle any remaining pending visits, print the daily summary if needed, and click **Close Day**.
+   - Open **Billing** (`/billing`; a clinic without Billing and Invoices uses Fee Tally, `/fee-tally`). Ask reception for every "Pay later" visit of the day: until T-077's first fault is fixed, Billing does not list them, so make a **New Invoice** for each. Then print the daily summary if needed, and click **Close Day**.
 2. **Automated Backups:**
    - Check that the newest backup on the server is less than 7 hours old and passes `soma-check` (`docs/BACKUPS.md`), with zero `storage_transient` audio rows in it.
 
@@ -44,7 +44,7 @@ The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **
 
 To **immediately disable Ambient Scribe** for a clinic:
 - In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip **Ambient Scribe Live** (`#scribe-live-switch`) or the `ambient-scribe` dock toggle **OFF**.
-- Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to the settings on the server). Never switch the live server back to Synthetic Mode: testing belongs on the test site.
+- Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to the settings on the server). Never press "Switch back to test data" on the live server: it asks nothing and can't be undone in the admin.
 - The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Quick Dictate`, `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
 
 ---
@@ -67,7 +67,30 @@ The doctor can always complete and approve a prescription even if `ambient-scrib
 
 ---
 
-## 4. Incident Response Steps
+## 4. When something stops working: for the clinic
+
+Every line was tried on a copy of the live system with made-up patients (T-077, 2026-12-25). Print this page for the front desk.
+
+**Always:** leave the page open. Don't reload it, don't close it and don't open another patient, because an unfinished prescription is kept only on that page until **Save draft** or **Approve**. Without internet a reloaded page does not come back at all.
+
+| What you see | What to do | What happens to the work |
+|---|---|---|
+| "No internet. You can read this page." | Reception writes name, phone, age and payment on paper and gives the next number by hand. The doctor goes on in the open prescription. When the line at the top is gone, press **Approve** or **Give token** again. No internet for long: use a phone's hotspot. | What was on the page is still there. Nothing is saved twice |
+| "Request failed (502)", "Unexpected server error" or "Could not approve prescription" | Wait one minute and press the same button again. Soma starts again by itself. After five minutes: paper, and call AnAtom. | The same |
+| "Token … given. The … payment was not saved" | The patient has the token. Note the payment on paper and enter it under Billing later. If it comes for every patient, call AnAtom: the server may be full. | The fee stands as due |
+| "This recording is no longer available" | Soma started again during the visit. That recording is deleted and can't be brought back. Use **Quick Dictate** or type. | What was typed is still there |
+| "The recording is kept on this device" | Go on talking. Press **Stop and write** when the internet is back. | The whole recording is used |
+| "The scribe could not read this recording" | Use **Quick Dictate** or type. | The recording is deleted |
+| The tab was closed during a recording | Open the patient again and type. | The server deletes the recording within 5 minutes |
+| A patient takes back the yes to recording | Reception: **Patients** → the patient → **Consent** → **Withdraw**. | An open recording stops and is deleted within seconds |
+| Everyone is signed out, or the sign-in code does not come | Look in the spam folder, wait a minute, ask for a new code. Then call AnAtom. | Saved work is safe |
+| AnAtom says that the server was restored | Ask for the time of the backup. Enter again from paper what came after it: tokens, payments, prescriptions. | Up to 6 hours can be missing. Backups run at 05:47, 11:47, 17:47 and 23:47 |
+
+**For this the front desk keeps on paper, every day:** token number, name, phone and payment. Printed prescriptions are the doctor's copy.
+
+---
+
+## 5. Incident Response Steps
 
 | Incident | Immediate Action (0–5 min) | Follow-Up / Verification |
 |---|---|---|
@@ -76,18 +99,20 @@ The doctor can always complete and approve a prescription even if `ambient-scrib
 | **Vertex AI `asia-south1` errors / 429 / 5xx** | Doctors continue immediately with **Quick Dictation**, **Repeat Last Rx**, or manual entry. | Check `/system → Integrations` to fail over to Azure OpenAI `centralindia` (`gpt-4o-transcribe`) + AWS Bedrock India (`in.anthropic.claude-*`). |
 | **Email OTP sign-in returns 503** | Verify `ZeptoMail` (`api.zeptomail.in`) or `Brevo` (`api.brevo.com`) key and sender domain in `/system → Integrations`. | The live server refuses to start with `AUTH_OTP_PROVIDER=test`. |
 | **The outside alarm says Soma is down** | On the server: `sudo soma-check`. It names what is wrong and what to run. The API restarts by itself after a crash or a hang. | If the server itself is gone: [BACKUPS.md](BACKUPS.md#the-server-is-gone-what-now). |
+| **Disk nearly full** | Nobody is told by itself: `/api/health` stays `ok` while tokens and prescriptions are refused. Look once a week: `sudo soma-check` fails at 80%. | Free space, then check `sudo soma-check`. Soma goes on by itself; nothing that was saved is lost. |
+| **Someone pressed "Switch back to test data" on the live system** | Don't run `start-real.sh`: it is made to delete everything. The clinics can go on working. | Tell HQ. Releases stay blocked until HQ puts the mark back. |
 | **Bad production release** | **Owner only (`AdityaEvilIncorporated`)**: `infra/server/deploy-api.sh --rollback`, then **Deploy production** with the tag before ([DEPLOY.md](DEPLOY.md#back-to-the-version-before)). | Open a fix PR on `dev`, verify CI + `dev-services` + `evals`, and re-cut a patch release tag on `main`. |
 
 ---
 
-## 5. Who Deploys (`D-020`, `AGENTS.md` B §3a–b)
+## 6. Who Deploys (`D-020`, `AGENTS.md` B §3a–b)
 
 - **Test site (`dev`):** `.github/workflows/deploy-preview.yml`, started by hand. Made-up data only, on its own Worker and test database. It never uses the live server.
 - **Production (`main`):** **Owner-only (`AdityaEvilIncorporated`)**. Agents prepare the `dev → main` release PR (`AGENTS.md` B §3a), tag `vX.Y.Z` after merge, and post a `msgs/to-owner/` notice. The owner updates the server, then runs **GitHub → Actions → Deploy production** with the exact tag ([DEPLOY.md](DEPLOY.md)).
 
 ---
 
-## 6. Load: 1 Clinic, 60 Consults/Day
+## 7. Load: 1 Clinic, 60 Consults/Day
 
 - **Server.** 12 clinics with 40 visits each make about 0.9 calls a second and use about 6% of one processor; the server may use 25% all day. One clinic with 60 visits is about an eighth of that. The measurements, and what happens in a long rush, are in [HOSTING.md](HOSTING.md#without-the-5-plan-the-api-on-the-same-server-t-118-2026-12-24). They come from a local copy; the 30-minute test on the real server is in `.collab/reports/T-121.md`.
 - **Cloudflare Pages (free).** 100,000 calls a day through `/api`, for all sites together. One visit is about 52 calls, so 60 visits make about 3,100, plus open screens.
