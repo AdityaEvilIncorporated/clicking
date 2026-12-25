@@ -234,3 +234,4 @@
 2026-12-25 15:45 IST | HQ | lease | given to AGY by the owner's order; AGY starts today and takes the scribe's accuracy as well
 2026-12-25 15:50 IST | HQ | T-125 | notes keep only what the doctor said (PR 185); words first compared on 40 clean: better notes, more wrong medicine lines, not in the app
 2026-12-25 15:55 IST | owner | T-121 | load test on the real e2-micro failed on speed: p95 4.8 s and 8.5 s, 3 of 2,533 calls failed, no foreign rows
+2026-12-25 15:55 IST | owner | D-059 | keeps the e2-micro for clinics 1 and 2, then e2-small

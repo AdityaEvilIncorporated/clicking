@@ -10,20 +10,20 @@ Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 - **v1.1.0 is final:** on `main` at 7052b08, with its tag. The test server and test sites run the same code. It is not in production.
 - `soma`, `app.soma` and `admin.soma.anatomlabs.in` are active and empty until production is published.
 - The new backup key works: the owner saw `RESTORE OK`.
-- **The load test failed on 25 December, on speed only** (`e2-micro`, 12 clinics at twice their average, 30 minutes): no foreign rows, 3 failed calls of 2,533 (pieces of a recording, 504); 95% of the screens opened within 4.8 s (reception) and 8.5 s (consultation), the limit is 1 s. Half of them opened within 0.5 s. The owner has the choice: the bigger server `e2-small` and the test again (our advice), or this server for one clinic with typed prescriptions. Ask what they chose and if it is done.
+- **The load test failed on 25 December, on speed only** (`e2-micro`, 12 clinics at twice their average, 30 minutes): no foreign rows, 3 failed calls of 2,533 (pieces of a recording, 504); 95% of the screens opened within 4.8 s (reception) and 8.5 s (consultation), the limit is 1 s. Half of them opened within 0.5 s. **The owner decided (D-059): this server for clinics 1 and 2, then `e2-small`.**
 - Clinics start with typed prescriptions. The scribe did not pass its test (`reports/T-125-score.md`) and stays off. Its notes could also name a diagnosis that the doctor never said; that is fixed in `dev` (pull request 185), not in v1.1.0.
 - Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. "Not checked" notes on medicines are right (D-057).
 
 ## What you do, in this order
 The owner asked on 25 December to be guided from here through the first five clinics. Give them **one step at a time**: say it plainly, wait, check the result, go on. Their short version is `owner-guide-first-5-clinics.md` in the project's files.
 
-1. **The server's size.** The first load test failed on speed (above). If the owner chose `e2-small`: the commands are in `msgs/to-owner/20261225-go-live.md`, A1; then the load test again, from its step 1, before the made-up data is deleted. If it still fails, `docs/ONBOARDING.md`, "If the load test fails". Another clinic's rows seen means stop, whatever else it says.
-2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Claude's setup thread guides the owner through it today, as long as its session lasts. **Only one of you works on the launch.** Ask the owner: "Is Claude's setup thread still guiding you?" If yes, leave the launch alone and do step 5. If it has stopped, or the owner wants you to take over, let them tell that thread so, and go on at the first step that is not done. Find it with the table below, not from memory.
+1. **The server's size** is decided (D-059). Before part C, ask if the shorter proof was done: the same load test with only two clinics (the setup thread has the line). After part C no load test can run on this server, because it holds real data. If two clinics were too slow, the owner decides again before going live. Move to `e2-small` before clinic 3, before recording is on, or when screens often take over 2 seconds.
+2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Claude's setup thread guides the owner through it today, as long as its session lasts. **Only one of you works on the launch.** Ask the owner: "Is Claude's setup thread still guiding you?" If yes, leave the launch alone and do step 5. If it has stopped, or the owner wants you to take over, let them tell that thread so, and go on at the first step that is not done. Find it with the table below, not from memory. If the owner can open `setup/go-live.md` in the Claude project, its "Progress" list shows it too.
    **Part C only when the owner says in their own words that the first clinic has signed and the patient consent is in use**: `start-real.sh` makes them type exactly that. "We are signing today" is not enough. Never advise them to type it before it is true. You prepare and check; the owner runs, types and presses.
 
    | Step in go-live.md | It is done when (you only read, never change) |
    |---|---|
-   | A1 load test | it passed after the change to `e2-small`, or the owner chose to start with one typed clinic on this server |
+   | A1 load test | done: failed for 12 clinics, the owner keeps the server for 1 to 2 (D-059) |
    | B1 papers | the owner says so |
    | B2 v1.1.0 on the server | the owner's output says `ok: …-7052b08ab8 is running` |
    | C1 test site off the server | `gh variable list` has no `PREVIEW_API_ORIGIN`, and the newest **Deploy preview** run is later than that |

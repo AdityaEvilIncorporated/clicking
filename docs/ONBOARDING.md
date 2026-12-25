@@ -16,6 +16,8 @@ Nothing here is legal advice, and no lawyer has read the drafts. The sizes, date
 
 **The load test failed on 25 December, on speed only** (`e2-micro`, 12 clinics at twice their average, 30 minutes): no foreign rows, 3 failed calls of 2,533 (pieces of a recording, 504); 95% of the screens opened within 4.8 s (reception) and 8.5 s (consultation), the limit is 1 s. Half of them opened within 0.5 s.
 
+The owner keeps this server for clinics 1 and 2 and moves to `e2-small` before the third (D-059). The rest of this part is for a repeat of the test, which is only possible before real data starts.
+
 It loads the server with **twice** the average of 12 clinics. A failure on speed alone is not a fault in the product, and one clinic is a small part of that load.
 
 - `foreign rows seen` above 0: **stop everything**, don't go live, and write it to Claude. One clinic may be seeing another's data.
@@ -87,7 +89,7 @@ Five working days in a row with: the day close right every evening, no open prob
 |---|---|
 | 1 | Everything under "Before clinic 1" |
 | **2** | **The owner decides first (below)** |
-| 3 | A lawyer's review of the terms, the data agreement and the privacy policy. A decision on a company. A current account in the business's name. The bigger server, if the load test passed only at `--pause 18000`. Think about autopay (a Cashfree account) |
+| 3 | A lawyer's review of the terms, the data agreement and the privacy policy. A decision on a company. A current account in the business's name. **The bigger server `e2-small` (D-059).** Think about autopay (a Cashfree account) |
 | 4 | A registered pharmacist signed the medicine sheet, if at all possible. A second person who can answer the phone |
 | 5 | The load test again on a test copy if screens became slower; a look at the month's cost |
 
