@@ -2,11 +2,7 @@
 // the AI never proposes a diagnosis). A live model wrote "Hypothyroidism" where the doctor only read
 // out a TSH value, and "use warm mustard oil" where the patient asked and the doctor said no. What
 // can't be shown to be the doctor's is left out, and the doctor types it.
-import { trigramSimilarity } from './matcher';
 import { canonicalText, tokenize } from './tokens';
-
-/** From this likeness on, another spelling is the same word ("dengu", "gastroentritis"). */
-const SAME_WORD = 0.5;
 
 const JOINING = /^(and|or|of|the|a|an|in|with|due|to|aur|ya|ka|ki|ke|mein|se)$/;
 
@@ -28,10 +24,27 @@ const SAID_IN_HINDI: Readonly<Record<string, RegExp>> = {
 
 const words = (text: string): string[] => canonicalText(tokenize(text)).split(' ').filter(Boolean);
 
+/**
+ * How a word sounds without its vowels, so a misheard spelling passes ("haipothyroidism",
+ * "gastroentritis", "faringitis") and another illness does not: "hyperthyroidism" for
+ * "hypothyroidism", "bronchiolitis" for "bronchitis". A likeness score lets those through.
+ */
+function sound(word: string): string {
+  const plain = word
+    .replace(/ph/g, 'f')
+    .replace(/tion/g, 'sion')
+    .replace(/(ck|q|c(?![eiy]))/g, 'k')
+    .replace(/[cz]/g, 's')
+    .replace(/w/g, 'v');
+  const rest = plain.slice(1).replace(/[aeiouyh]/g, '');
+  const first = /[aeiou]/.test(plain.charAt(0)) ? 'a' : plain.charAt(0);
+  return (first + rest).replace(/(.)\1+/g, '$1');
+}
+
 const isSaid = (word: string, spoken: string): boolean =>
   word === spoken ||
   (SAID_IN_HINDI[word]?.test(spoken) ?? false) ||
-  (word.length > 3 && trigramSimilarity(word, spoken) >= SAME_WORD);
+  (sound(word).length > 2 && sound(word) === sound(spoken));
 
 /** Said to be absent: "fracture nahi lag raha", "PCOS ka koi sign nahi hai", "pneumonia jaisa kuch nahi". */
 const RULED_OUT =
