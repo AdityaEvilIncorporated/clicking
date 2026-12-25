@@ -18,7 +18,6 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 
 ## Review
 - T-146: A clinic uploads its own medicines (PR #196 open; Antigravity built, Claude reviews and merges)
-- T-151: Fix 6 production UI/wiring bugs from audit (PR #198 open; Vitest 22/22, typecheck 33/33, lint 0 warnings)
 - PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)
@@ -29,6 +28,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-151: fix 6 production UI/wiring bugs from audit + review follow-ups (PR 198)
 - T-149: scrub stored Rx PDFs, share tokens, and old bookings on patient erasure (PR 197)
 - T-148: post-sign-in cross-role redirect goes to the signed-in role's home instead of NotYourPage (PR 195)
 - T-147: fix QR check-in E2E mock race on other-clinic info route (PR 194)
