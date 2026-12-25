@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { createDb } from '@clinic-os/db/client';
 import {
   buildWorld,
@@ -57,8 +57,9 @@ afterAll(async () => {
   await Promise.all([appDb.sql.end(), authDb.sql.end(), s.end()]);
 });
 
-const newAddress = () =>
-  `2001:db8:${randomBytes(2).toString('hex')}:${randomBytes(2).toString('hex')}::1`;
+/** Without a leading 0 in a group, which `visitorAddress` would leave out and `network` would not. */
+const newGroup = () => randomInt(0x1000, 0x10000).toString(16);
+const newAddress = () => `2001:db8:${newGroup()}:${newGroup()}::1`;
 const newKey = () => randomBytes(12).toString('hex');
 
 /** One call, sent to the two servers in turn. */
