@@ -7,17 +7,19 @@ The owner asked for this: Claude stops after its last session on 25 December. Yo
 ## Where things stand
 Read `BOARD.md` and "Known broken right now" in `STATUS.md`. The product is built, released as v1.1.0 and was rehearsed twice on a copy (`reports/T-077.md`). It is not in production. What is left is on the real server and in the owner's hands: `msgs/to-owner/20261225-ready-v1.1.0.md`, steps 1 to 12. Ask the owner which are done.
 
-- The clinics start with typed prescriptions. The scribe stays off until its test passes (Claude's work).
+- The clinics start with typed prescriptions. The scribe did not pass its test on 25 December (`reports/T-125-score.md`), so it stays off. Claude goes on with it on 30 December. Two things help until then: the owner records **new** made-up consultations (about 20, with the right answers written down, not the ones used so far), and each clinic saves its usual 100 to 200 medicines under Templates.
 - Autopay and automatic WhatsApp wait for Cashfree and Meta accounts. Don't switch them on.
 - "Not checked" notes on medicines are right: no pharmacist has signed the list, and a salt is optional (D-057).
 
 ## What you do, in this order
+0. **The release tag.** Claude's cloud can't push tags. If `git ls-remote --tags origin v1.1.0` prints nothing: `git fetch origin main && git tag -a v1.1.0 -m "Release v1.1.0: Soma" origin/main && git push origin v1.1.0`. Only when the newest checks on `main`'s release pull request are green. If `dev` has product code that `main` doesn't, release it first by AGENTS B §3a.
 1. **Help the owner through their steps** (`msgs/to-owner/`, newest file). You are on the Mac, so you can open pages, prepare commands and read results. The owner types passphrases, passwords and codes, presses the production button and pays.
-   **The backup key comes first:** the owner lost the first passphrase and makes a new key (`msgs/to-owner/20261225-new-backup-key.md`). `start-real.sh` must wait until they have seen `RESTORE OK` with the new key.
+   The first backup key was lost. The new one, "Soma server backups", works: the owner saw `RESTORE OK` on 25 December (`msgs/to-owner/20261225-new-backup-key.md`).
 2. **Walk the test site in the browser**, with made-up patients only: the doctor's account, the front desk's account and a third account in another clinic. Invite, sign in, check in, vitals, prescription, PDF, patient link, bill, day close, sign out. Each account sees only its own things.
 3. **The 30-minute load test and the other checks in `reports/T-121.md`**, with the owner, before real data. If the load test fails, stop: the choice is the owner's.
 4. **The small open faults** under "Small, open" in `STATUS.md`: the first is yours, the second waits for Claude.
-5. **Open tasks on the board** marked for you. Small screen and wording faults you find: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
+5. **T-146, a clinic uploads its own medicines** (`tasks/T-146.md`). Build it and open the pull request, but leave it open: Claude reviews and merges it, because it touches the medicines that the checks use.
+6. **Other open tasks on the board** marked for you. Small screen and wording faults you find: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
 
 ## What waits for Claude
 Write a task file and leave it open. Do not merge a change to:
