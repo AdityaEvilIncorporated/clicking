@@ -25,6 +25,7 @@ import {
 } from './schema';
 import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
+import { adviceWasGiven, diagnosisWasNamed, isErrand, readable } from './notes';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
@@ -302,17 +303,27 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     rules,
   }).map((a) => ({ ...a, indexes: a.indexes.map((k) => safetyIndex[k] ?? -1) }));
 
-  const chiefComplaints = input.draft.chief_complaints.filter(
-    (c) => speakerOf(c.source_quote) !== null,
+  // Notes the doctor did not say are left out, never reworded (T-125).
+  const chiefComplaints = input.draft.chief_complaints
+    .filter((c) => speakerOf(c.source_quote) !== null)
+    .map((c) => ({ ...c, text: readable(c.text, c.source_quote) }));
+  const diagnosis = input.draft.diagnosis.filter(
+    (d) =>
+      speakerOf(d.source_quote) === 'doctor' && diagnosisWasNamed(d.text, d.source_quote ?? ''),
   );
-  const diagnosis = input.draft.diagnosis.filter((d) => speakerOf(d.source_quote) === 'doctor');
-  const advice = input.draft.advice.filter((a) => speakerOf(a.source_quote) === 'doctor');
+  const advice = input.draft.advice
+    .filter(
+      (a) => speakerOf(a.source_quote) === 'doctor' && adviceWasGiven(a.text, a.source_quote ?? ''),
+    )
+    .map((a) => ({ ...a, text: readable(a.text, a.source_quote) }));
+  const investigations = input.draft.investigations.filter((i) => !isErrand(i.source_quote ?? ''));
 
   const review: MedReview[] = rows.map((row, i) => reviewRow(row, i, alerts, lines === null));
   const rx: RxDraft = {
     ...input.draft,
     chief_complaints: chiefComplaints,
     diagnosis,
+    investigations,
     advice,
     prior_meds_mentioned_not_prescribed: prior,
     medications: rows.map((r) => r.med),
