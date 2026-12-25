@@ -8,6 +8,7 @@ import {
   scoreCandidate,
   stagesFor,
   strengthMatch,
+  sumOfStrengths,
   toSafetyMed,
   type CandidateSignals,
   type DrugRow,
@@ -22,9 +23,35 @@ describe('normalizeDrugQuery', () => {
     ['Glyco met GP 2', 'glycometgp2', 2],
     ['Telma-H 40', 'telmah40', 40],
     ['tablet', '', null],
+    ['Tab G 5', 'g5', 5],
     ['  ', '', null],
   ])('%j', (text, key, strength) => {
     expect(normalizeDrugQuery(text)).toEqual({ key, strength });
+  });
+});
+
+describe('grams and sums (T-140)', () => {
+  it.each([
+    ['Monocef 1g', 1000],
+    ['Monocef 1 g', 1000],
+    ['Monocef 1 gram', 1000],
+    ['Monocef 0.5gm', 500],
+  ])('%j', (text, strength) => {
+    expect(normalizeDrugQuery(text)).toMatchObject({ strength, inGrams: true });
+  });
+
+  it.each([
+    ['500 mg + 125 mg', 2, 625],
+    ['1 g + 500 mg', 2, 1500],
+    ['400 mg/5 mL + 57 mg/5 mL', 2, 457],
+    ['400 mg/5 mL + 57 mg/ml', 2, null],
+    ['500 mg + 250 IU', 2, null],
+    ['500 mg + 5 mcg', 2, null],
+    ['500 mg + 125 mg', 3, null],
+    ['500 mg', 1, null],
+    [null, 2, null],
+  ])('sum of %j', (text, substances, sum) => {
+    expect(sumOfStrengths(text, substances)).toBe(sum);
   });
 });
 
