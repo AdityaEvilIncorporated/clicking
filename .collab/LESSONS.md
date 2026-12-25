@@ -541,3 +541,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-136 Reading a guide does not show its gaps, following it does (T-077)
 → Follow it word for word on an empty copy. The missing key in `BACKUPS.md` showed after two minutes.
+
+### L-137 `/health` must stay exactly `{"ok":true}` (T-141)
+→ `api-watch.sh`, `api-release.sh` and `start-real-db.sh` compare the whole text, and the watcher restarts the API on anything else. New facts go behind `/health?…`.
+
+### L-138 Container tests use the files in the working folder, and the server's own mark (T-141)
+→ Don't merge while `container_test.py` runs. A test that stops Postgres must first move `/etc/soma/holds-real-data` away.
+
+### L-139 Playwright's `page.route` can't answer the `keepalive` request of a closing page (T-142)
+→ The request does reach a real server. Note the page's own `fetch` call instead.

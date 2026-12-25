@@ -82,7 +82,7 @@ You need: your computer with this repository, the Google Cloud program, `gpg` wi
    ```
 
    If it says that table changes are missing, run `infra/server/migrate.sh` first and then again. Add the Google settings the same way if they were in use.
-7. **Give the sites the new key.** Until then every page of Soma fails, although `/api/health` already says `ok`:
+7. **Give the sites the new key.** Until then every page of Soma fails, although `/api/health` already says `ok`. If this is forgotten, the next daily check fails and names the site:
 
    ```bash
    infra/server/proxy-key.sh      # paste it as the GitHub secret PROD_API_PROXY_KEY

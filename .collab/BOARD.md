@@ -5,18 +5,17 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-141: Its faults in real data, signatures, doses and the scribe's score
-- T-142: Its faults in unpaid visits, unfinished prescriptions and New Invoice
+- T-143: The rehearsal's small faults (Sonnet)
+- T-144: A copied dose stays marked until the doctor confirms it (the T-142 thread)
 - The next update of the test server: the owner, with one block of commands from the setup thread
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The release to `main` and its tag (HQ), after T-077, T-141 and T-142. Only the owner deploys production
+- The release to `main` and its tag (HQ), after T-143, T-144 and the repeated parts of the rehearsal. Only the owner deploys production
 - T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
-- T-143: The rehearsal's small faults, after T-141 and T-142 (Sonnet)
 - T-058: small clean-up, alone, last
 
 ## Review
-- T-077: Launch rehearsal (PR 162). Verdict: not ready until T-141 and T-142 are in; then those parts are repeated
+- (none)
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
@@ -26,6 +25,9 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-142: Unpaid visits are due bills, prescriptions save themselves, any patient can be billed (PR 164)
+- T-141: Real data stays real, own signatures, doses, the score's way in, cut-off recordings (PR 163)
+- T-077: Launch rehearsal: 23 faults, the verdict was not ready (PR 162). The parts that failed are repeated on a fresh copy
 - T-059: The sites and the API are protected against ordinary abuse (PR 160)
 - T-133: Automatic WhatsApp one click away, off for every clinic (PR 159)
 - T-095: Google for one or two consenting clinics, switched off; patients are told that its staff may listen to a flagged recording (PR 158, D-056)

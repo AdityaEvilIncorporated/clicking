@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 08:00 IST by HQ (PRs up to 160 merged; the scribe is off everywhere until a run passes; the production release is ready to be rehearsed, T-077)
+updated: 2026-12-25 09:00 IST by HQ (PRs up to 164 merged; the rehearsal's serious faults are fixed and wait to be tried again; the scribe is off everywhere until a run passes)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

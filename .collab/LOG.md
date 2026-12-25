@@ -211,3 +211,6 @@
 2026-12-25 08:00 IST | CC | T-133 | WhatsApp set-up list, test message, yes for exact keys; control 0033
 2026-12-25 08:00 IST | HQ | PR 153 | failed pages say so; signed-out pages lead to the sign-in and back
 2026-12-25 08:15 IST | CC | T-059 | page rules, origin check, body sizes, limits in the database; control 0032
+2026-12-25 09:00 IST | CC | T-077 | rehearsal on a copy: 550 visits, none lost, 23 faults, not ready
+2026-12-25 09:00 IST | CC | T-141 | real data stays real, own signatures, 2 tablets x 1-1-1-1, record-eval.sh, TV address, daily check, cut-off recordings; control 0034
+2026-12-25 09:00 IST | CC | T-142 | due bills, self-saving prescriptions, patient search in New Invoice; billing 0005
