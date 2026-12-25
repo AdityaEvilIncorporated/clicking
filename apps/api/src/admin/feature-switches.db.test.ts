@@ -9,6 +9,7 @@ import {
   type World,
 } from '@clinic-os/db/testing';
 import { createDbEntitlements, type DockEnv } from '@clinic-os/dock-sdk/server';
+import { isUnbuiltFeature } from '@clinic-os/schemas';
 import type { AuthRouteVariables } from '../auth-routes';
 import { createDockApi } from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
@@ -107,8 +108,10 @@ afterAll(async () => {
 
 describe('feature switches (T-056)', () => {
   const withApi = serverDocks.filter((d) => d.api).map((d) => d.manifest.id);
+  const built = withApi.filter((id) => !isUnbuiltFeature(id));
+  const unbuilt = withApi.filter(isUnbuiltFeature);
 
-  it.each(withApi)('%s: off and on again, in the list, the API and the patient DB', async (id) => {
+  it.each(built)('%s: off and on again, in the list, the API and the patient DB', async (id) => {
     for (const on of [true, false, true]) {
       expect((await flip(id, on)).status).toBe(200);
       // Before any request from the clinic, which would refresh the mirror by itself.
@@ -117,6 +120,20 @@ describe('feature switches (T-056)', () => {
       const res = await clinic().request(`/api/d/${id}/nothing-here`);
       expect(res.status).toBe(on ? 404 : 403);
     }
+  });
+
+  // The admin refuses these (T-116), so the framework is switched on in the database itself.
+  it.each(unbuilt)('%s: refused by the admin, still gated by the framework', async (id) => {
+    expect((await flip(id, true)).status).toBe(409);
+    expect((await listed()).includes(id)).toBe(false);
+    const ask = () => clinic().request(`/api/d/${id}/nothing-here`);
+    expect((await ask()).status).toBe(403);
+    await s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${w.a.clinicId}, ${id}, true, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = true`;
+    expect((await listed()).includes(id)).toBe(true);
+    expect((await ask()).status).toBe(404);
   });
 
   it('saves nothing and says why when the clinic database cannot be reached', async () => {

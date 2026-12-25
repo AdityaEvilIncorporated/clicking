@@ -272,7 +272,7 @@ async function expectWiped(page: Page, visit: string, reason: string) {
   expect(await idbCounts(page)).toEqual({ sessions: 0, chunks: 0 });
 }
 
-const approve = (page: Page) => page.getByRole('button', { name: 'Approve, Print & Send' });
+const approve = (page: Page) => page.getByRole('button', { name: 'Approve', exact: true });
 
 test('record, draft, a dose nobody said, approve, print', async ({ page }) => {
   test.setTimeout(180_000);

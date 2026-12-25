@@ -78,7 +78,6 @@ export function AuthOnboardingPage({
   const [clinicName, setClinicName] = useState('');
   const [city, setCity] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
-  const [dataRegion, setDataRegion] = useState<'ap-mumbai-1' | 'ap-hyderabad-1'>('ap-mumbai-1');
   const [practiceType, setPracticeType] = useState<'solo' | 'polyclinic' | 'specialty'>('solo');
 
   // Step 2: Doctor credentials
@@ -287,7 +286,7 @@ export function AuthOnboardingPage({
         clinic_name: trimmedClinic,
         city: city.trim() || null,
         state: null,
-        data_region: dataRegion,
+        data_region: 'ap-mumbai-1',
         practice_type: practiceType,
         phone: formatE164FromDigits(phoneDigits),
         doctor: includeDoctor
@@ -492,15 +491,7 @@ export function AuthOnboardingPage({
                 { value: 'specialty', label: 'Specialty' },
               ]}
             />
-            <Choice
-              label="Records are kept in"
-              value={dataRegion}
-              onChange={setDataRegion}
-              options={[
-                { value: 'ap-mumbai-1', label: 'Mumbai' },
-                { value: 'ap-hyderabad-1', label: 'Hyderabad' },
-              ]}
-            />
+            <p className="text-soma-muted">Records are kept in Mumbai.</p>
             <FilledButton type="submit">Continue</FilledButton>
             {me && (
               <WordAction

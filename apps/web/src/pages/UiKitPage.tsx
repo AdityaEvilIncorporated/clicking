@@ -355,7 +355,7 @@ export function UiKitPage() {
           <div className="w-7 h-7 rounded bg-clinical-teal text-light-on-primary flex items-center justify-center font-headline text-label-lg">
             C
           </div>
-          <span className="font-title text-title-md text-light-on-surface">Clinic OS</span>
+          <span className="font-title text-title-md text-light-on-surface">Soma</span>
           <span className="text-light-outline-variant">/</span>
           <span className="font-body text-body-sm text-light-on-surface-variant">
             Motion, Loading &amp; Edge States

@@ -116,6 +116,7 @@ export function ConsultWorkspace({
           rx={rx}
           lang={lang}
           approved={paperApproved}
+          approver={draft.approved?.prescription.approver ?? saved.approver}
           onLang={setLang}
           onRepeat={draft.repeatPast}
           busy={busy}

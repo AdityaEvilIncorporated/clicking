@@ -471,6 +471,8 @@ export default function FollowupRemindersPage({
 
       <Tabs<QueueFilter>
         label={copy.heading}
+        // All four queues stay in reach on a phone.
+        className="[&_[role=tablist]]:flex-wrap"
         value={filter}
         onChange={setFilter}
         tabs={TAB_KEYS.map((key) => ({

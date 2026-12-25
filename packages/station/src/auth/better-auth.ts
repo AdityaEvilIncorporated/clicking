@@ -136,7 +136,7 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
     options.rateLimitStorage ?? (isolateRateLimitStorage ??= createMemoryRateLimitStorage());
 
   return betterAuth({
-    appName: 'Clinic OS',
+    appName: 'Soma',
     secret: options.secret,
     baseURL: options.baseURL,
     basePath: '/api/auth',
@@ -244,7 +244,7 @@ export function createClinicAuth(options: CreateClinicAuthOptions) {
         },
       }),
       twoFactor({
-        issuer: 'Clinic OS',
+        issuer: 'Soma',
         allowPasswordless: true,
         twoFactorTable: 'two_factors',
         schema: {
