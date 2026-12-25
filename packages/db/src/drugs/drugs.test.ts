@@ -10,6 +10,7 @@ import {
   strengthMatch,
   sumOfStrengths,
   toSafetyMed,
+  UNKNOWN_SALT,
   type CandidateSignals,
   type DrugRow,
 } from './index';
@@ -158,5 +159,22 @@ describe('toSafetyMed', () => {
       { salt: 'paracetamol', strength_mg: null },
     ]);
     expect(med.schedule).toBe('H1');
+  });
+  it('treats UNKNOWN_SALT custom brands as unchecked with empty salts (D-057)', () => {
+    const med = toSafetyMed(
+      {
+        ...drug,
+        clinic_id: '00000000-0000-4000-8000-0000000000a1',
+        brand_name: 'Local Herbal Drop',
+        generic_salt: UNKNOWN_SALT,
+        ingredients: [],
+        drug_classes: [],
+        source: 'custom',
+        schedule: null,
+      },
+      { units_per_admin: 1, admins_per_day: 2 },
+    );
+    expect(med.salts).toEqual([]);
+    expect(med.unchecked).toEqual(['allergy', 'dose', 'schedule', 'same_medicine']);
   });
 });
