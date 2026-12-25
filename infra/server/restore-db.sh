@@ -23,8 +23,8 @@ must_be_empty() {
   for db in "$CONTROL_DB:clinics" "$PATIENT_DB:clinic_mirror" "$PATIENT_DB:patients"; do
     table=${db#*:} db=${db%%:*}
     exists "$db" || die "there is no database $db. Run start.sh first"
-    if [ "$(sql "$db" <<< "SELECT to_regclass('public.$table') IS NOT NULL")" = t ] &&
-      [ "$(sql "$db" <<< "SELECT EXISTS (SELECT 1 FROM public.$table)")" = t ]; then
+    # Only a clear "no" counts: has_table stops without one.
+    if has_table "$db" "public.$table" && [ "$(sql "$db" <<< "SELECT EXISTS (SELECT 1 FROM public.$table)")" != f ]; then
       die 'the databases on this server already hold clinics. A backup is only put on a new, empty server. Nothing was changed'
     fi
   done
@@ -44,7 +44,7 @@ case "${1:-}" in
     [ ! -t 0 ] || die 'this reads a backup from restore.sh'
     drop="DROP DATABASE IF EXISTS $new WITH (FORCE);"
     sql <<< "SET client_min_messages = warning; $drop"
-    sql <<< "CREATE DATABASE $new OWNER $OWNER_ROLE TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'"
+    make_database "$new"
     grant_connect "$new" "$db" | sql
     # The backup brings the schema public itself.
     sql "$new" <<< 'DROP SCHEMA public'

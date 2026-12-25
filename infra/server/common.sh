@@ -69,6 +69,54 @@ print(hmac.new(first, b"clinic-os/mirror-hmac/v1\x01", hashlib.sha256).hexdigest
   [ -n "$want" ] && [ "$want" = "$got" ]
 }
 
+# A new, empty database, as setup.sh and start-real-db.sh make it.
+make_database() { echo "CREATE DATABASE $1 OWNER $OWNER_ROLE TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'" | sql; }
+# "No" only when Postgres itself says so. Without a clear answer the script stops: a guess could cost
+# real data. In $(…) that stop is an exit code, which the caller must look at.
+has_table() { # has_table <database> <schema.table>
+  local answer
+  answer=$(sql <<< "SELECT count(*) FROM pg_database WHERE datname = '$1'") || answer='?'
+  if [ "$answer" = 0 ]; then return 1; fi
+  if [ "$answer" = 1 ]; then answer=$(sql "$1" <<< "SELECT to_regclass('$2') IS NOT NULL") || answer='?'; fi
+  case "$answer" in t) return 0 ;; f) return 1 ;; *) die "Postgres did not say what is in $1. Nothing was changed" ;; esac
+}
+
+# Does this server hold real data (T-139)? The database says so, so a restored server knows it too.
+# Stops when the database can't be asked.
+holds_real_data() {
+  local mode
+  has_table "$CONTROL_DB" public.system_settings || return 1
+  mode=$(sql "$CONTROL_DB" <<< 'SELECT data_mode FROM public.system_settings WHERE id = 1') || mode='?'
+  case "$mode" in real) return 0 ;; synthetic) return 1 ;; *) die 'the database did not say whether its data is real. Nothing was changed' ;; esac
+}
+
+# What the made-up data looks like: packages/db/src/seed.ts, infra/server/load/data.ts and
+# tools/drug-import/sample. Each query gives one line per kind that is there, with a number, no names.
+MADE_UP_CLINIC="(id::text LIKE '00000000-0000-4000-8000-%' OR slug ~ '^(load-[0-9a-f]{8}|test-clinic-(alpha|beta))$')"
+MADE_UP_CONTROL="SELECT count(*) || ' made-up clinics' FROM clinics WHERE $MADE_UP_CLINIC HAVING count(*) > 0
+  UNION ALL SELECT count(*) || ' made-up logins' FROM users
+    WHERE id::text LIKE '00000000-0000-4000-8000-%' OR email ~ '(\.|@)(test|example|invalid|example\.(com|net|org))$' HAVING count(*) > 0
+  UNION ALL SELECT count(*) || ' made-up doctors' FROM clinic_memberships WHERE doctor_profile ->> 'registration_number' LIKE 'TEST-%' HAVING count(*) > 0
+  UNION ALL SELECT count(*) || ' made-up plans' FROM plans WHERE id::text LIKE '00000000-0000-4000-8000-%' HAVING count(*) > 0
+  UNION ALL SELECT count(*) || ' test services (' || string_agg(kind || ' ' || provider_id, ', ') || ')' FROM provider_configs
+    WHERE enabled AND kind || ' ' || provider_id IN ('ai mock', 'ai gemini_dev', 'storage memory', 'realtime memory',
+      'whatsapp fake', 'whatsapp meta_cloud', 'email dev_display', 'payments fake') HAVING count(*) > 0;"
+MADE_UP_PATIENT="SELECT count(*) || ' made-up patients' FROM patients
+    WHERE clinic_id::text LIKE '00000000-0000-4000-8000-%' OR full_name ~ '^(Test Patient [0-9]+$|Madeup[0-9a-f]{8} )' HAVING count(*) > 0;"
+
+# https:// and a real name only: not a test site's address (apps/api/src/env.ts has the same rule).
+live_origin() {
+  [[ "$1" =~ ^https://[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$ ]] &&
+    [[ ! "$1" =~ [./](pages\.dev|workers\.dev|localhost|test|example|invalid)$ ]]
+}
+setting() { jq -r --arg n "$1" '.[$n] // empty' "$SOMA_ETC/api-settings.json" 2>/dev/null; }
+
+# Table changes that a version of the API needs and a database lacks. One name per line.
+missing_tables() { # missing_tables <release.json> <control|patient>
+  comm -23 <(jq -er ".migrations.$2[]" "$1" | sort) \
+    <(sql "soma_$2" <<< "SELECT regexp_replace(name, '^.*/', '') FROM public.schema_migrations" 2>/dev/null | sort)
+}
+
 metadata() { curl -fsS --max-time 5 -H 'Metadata-Flavor: Google' "$METADATA/$1" 2>/dev/null; }
 
 # Number of live tunnel connections (cloudflared's own readiness page).

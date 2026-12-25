@@ -37,8 +37,12 @@ if [ -z "$TEST_CONTAINER" ]; then
   check 'outgoing IPv6 works' 'updates and the tunnel need it' curl -6 -sS -o /dev/null --max-time 15 https://api.cloudflare.com/
   check '2 GB swap file is in use' 'run setup again' grep -q '^/swapfile .*[[:space:]]2097148[[:space:]]' /proc/swaps
 fi
-# Everything that listens beyond this machine, apart from SSH and address assignment (DHCP).
-open=$(ss -H -tuln | awk '{print $1, $5}' | grep -vE ' (127\.[0-9.]+|\[::1\])(%[a-z0-9]+)?:[0-9]+$' |
+# Everything that listens beyond this machine, apart from SSH and address assignment (DHCP), and the
+# UDP ports that the tunnel's own cloudflared sends from. It goes by the service's process, not only
+# by the name, which any program can take. A TCP port of cloudflared still counts.
+tunnel_pid=$(systemctl show -p MainPID --value soma-tunnel)
+open=$(ss -H -tulnp | grep -vE "^udp .*users:\(\(\"cloudflared\",pid=${tunnel_pid:-0},fd=[0-9]+\)\)[[:space:]]*$" |
+  awk '{print $1, $5}' | grep -vE ' (127\.[0-9.]+|\[::1\])(%[a-z0-9]+)?:[0-9]+$' |
   grep -vE '^tcp .*:22$|^udp .*:(68|546)$' || true)
 check 'only SSH listens beyond this machine' "$(tr '\n' ';' <<< "$open")" test -z "$open"
 check 'automatic security updates are on' '' systemctl is-active apt-daily-upgrade.timer
@@ -101,6 +105,10 @@ if [ -e "$SOMA_ETC/with-api" ]; then
     check 'the API answers, reaches both databases and cleans up on time' "$health" grep -q '^{"ok":true}$' <<< "$health"
     check 'it refuses callers without the sites'\'' key' '' \
       test "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "http://127.0.0.1:$API_PORT/api/docks")" = 403
+    for plane in control patient; do
+      check "the $plane database has the tables that this version needs" 'run migrate.sh' \
+        test -z "$(missing_tables "$API_DIR/current/release.json" "$plane")"
+    done
     check 'it is watched' '' systemctl is-active soma-api-watch.timer
   fi
   if [ -n "$(jq -r '.CLINIC_DB_ENCRYPTION_KEY // empty' "$SOMA_ETC/api-settings.json" 2>/dev/null)" ] &&
@@ -129,6 +137,37 @@ if [ -e "$SOMA_ETC/with-api" ]; then
   check 'it cannot sign in to the database around the pool' "$direct" test -z "$direct"
 fi
 
+# In a shell of their own: these two stop when the database can't be asked, and the check must go on.
+mode=$( (if ! has_table "$CONTROL_DB" public.system_settings; then echo no tables; elif holds_real_data; then echo real; else echo made-up; fi) 2>/dev/null)
+if [ "$mode" != 'no tables' ]; then
+  say 'Real or made-up data'
+  if [ -z "$mode" ]; then
+    fail 'the database says whether its data is real' 'see: sudo journalctl -u postgresql@16-main'
+  elif [ "$mode" = real ]; then
+    pass 'this server holds REAL data'
+    left=$({ sql "$CONTROL_DB" <<< "$MADE_UP_CONTROL" && sql "$PATIENT_DB" <<< "$MADE_UP_PATIENT"; } 2>&1 | tr '\n' ';') || left='it could not be checked'
+    check 'nothing made-up is left, and no test service is on' "$left" test -z "$left"
+    wrong=''
+    [ "$(setting APP_ENV)" = production ] || wrong="$wrong APP_ENV"
+    [ "$(setting AI_MODE)" = vertex_mumbai ] || wrong="$wrong AI_MODE"
+    [ "$(setting AUTH_OTP_PROVIDER)" != test ] || wrong="$wrong AUTH_OTP_PROVIDER"
+    [ -z "$(setting GEMINI_DEV_SYNTHETIC_API_KEY)" ] || wrong="$wrong GEMINI_DEV_SYNTHETIC_API_KEY"
+    check 'the API has no test settings' "wrong:$wrong" test -z "$wrong"
+    wrong=''
+    IFS=, read -r web admin more <<< "$(setting WEB_ORIGIN)"
+    for site in "$web" "$admin" "$(setting PUBLIC_ORIGIN)"; do live_origin "$site" || wrong="$wrong ${site:-(none)}"; done
+    if [ -n "${more:-}" ] || [ "$(setting BETTER_AUTH_URL)" != "$web" ]; then wrong="$wrong WEB_ORIGIN and BETTER_AUTH_URL differ"; fi
+    check 'it serves the three live sites only' "wrong:$wrong" test -z "$wrong"
+    check 'the app roles have no password, so no other server can sign in' 'run: sudo soma-start-real close-passwords' is "
+      SELECT count(*) FROM pg_authid WHERE rolpassword IS NOT NULL AND rolname IN ('clinic_app', 'clinic_auth', 'clinic_storage_sweeper')" 0
+    if [ -e "$SOMA_ETC/real-finish" ]; then fail 'the start with real data is not finished' 'run infra/server/start-real.sh again. It deletes nothing any more'; fi
+  else
+    check 'it holds made-up data, and the API has test settings' 'APP_ENV is production, but the data is not marked as real' \
+      test "$(setting APP_ENV)" != production
+    if [ -e "$SOMA_ETC/real-start" ] || [ -e "$SOMA_ETC/real-finish" ]; then fail 'the start with real data is not finished' 'run infra/server/start-real.sh again'; fi
+  fi
+fi
+
 say 'Recordings'
 # Reads "seconds since 1970, tab, key" for every stored piece and marker. Prints how many pieces are
 # older than 5 minutes since the last sound or sign of life of their recording. Shows no key.
@@ -149,7 +188,6 @@ if [ "$(sql "$PATIENT_DB" <<< "SELECT to_regclass('public.storage_transient') IS
   late=$(sql "$PATIENT_DB" <<< "SELECT extract(epoch FROM greatest(created_at, updated_at))::bigint || chr(9) || key FROM storage_transient" | late_pieces) || late=''
   late_check 'the database' "$late"
 fi
-setting() { jq -r --arg n "$1" '.[$n] // empty' "$SOMA_ETC/api-settings.json" 2>/dev/null; }
 # With a files bucket, recordings go there. Asked with the API's own key, which stays off the command line.
 bucket_list() {
   local account head claim signed token page='' reply
