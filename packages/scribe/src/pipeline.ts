@@ -135,11 +135,25 @@ function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]
     distinct.size === 1 && same.length > 0 && brandNumbers(same[0]?.drug.brand ?? '').includes(n);
 }
 
+/** A model once wrote the word "null" as a dose. That is an empty field, and must block Approve. */
+function realText<T extends string>(value: T | null): T | null {
+  return value !== null && /^\s*(null|none|nil|undefined|unknown|n\/?a|-*)\s*$/i.test(value)
+    ? null
+    : value;
+}
+
 async function processRow(
-  raw: RxDraftDrug,
+  given: RxDraftDrug,
   transcript: readonly TranscriptLine[] | null,
   matcher: DrugMatcher,
 ): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
+  const raw: RxDraftDrug = {
+    ...given,
+    dose: realText(given.dose),
+    frequency: realText(given.frequency),
+    route: realText(given.route),
+    instructions: realText(given.instructions),
+  };
   // generic_salt never comes from the model (D-007): keep its text only as a name to match on.
   const name = raw.brand ?? raw.generic_salt ?? '';
   const med: RxDraftDrug = { ...raw, brand: name, generic_salt: null };
