@@ -146,15 +146,13 @@ async function recordTest(
     mode?: string;
   } = {},
 ) {
-  const summary = {
-    cases: 1,
+  const counts = {
     tp: 60,
     fp: 1,
     fn: over.fn ?? 1,
     predictedRows: 61,
     hallucinatedRows: over.hallucinated ?? 0,
   };
-  const { cases: _, ...counts } = summary;
   await withUser(control.db, { userId: w.superAdminId }, (tx) =>
     recordScribeEvalRun(tx, {
       clinicId: c.clinicId,
@@ -167,7 +165,7 @@ async function recordTest(
         modelId: over.model ?? MODEL,
         reading: over.reading ?? 'one_step',
         pipelineVersion: 'test',
-        summary,
+        summary: { cases: 1, ...counts },
         gate: { pass: true, failures: [] },
         cases: [{ caseId: randomUUID(), ...counts }],
       }),
