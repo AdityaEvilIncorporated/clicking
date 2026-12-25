@@ -78,16 +78,13 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
         </span>
         <WordAction
           aria-expanded={open === 'salt'}
-          aria-label={med.generic_salt ? `Change salt: ${med.generic_salt}` : undefined}
-          className={
-            med.generic_salt === null
-              ? '!whitespace-normal text-left !text-soma-red'
-              : '!whitespace-normal text-left !font-normal !text-soma-muted'
+          aria-label={
+            med.generic_salt ? `Change salt: ${med.generic_salt}` : `Add salt for ${name}`
           }
+          className="!whitespace-normal text-left !font-normal !text-soma-muted"
           onClick={() => setOpen(open === 'salt' ? null : 'salt')}
-          {...(med.generic_salt === null ? { 'data-missing-field': 'generic_salt' } : {})}
         >
-          {med.generic_salt ?? 'Select salt'}
+          {med.generic_salt ?? 'Add salt'}
         </WordAction>
         <WordAction
           className="ml-auto"
@@ -160,7 +157,7 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
 
       {draft.ungrounded.includes(index) && (
         <div data-ungrounded-row={index} className={row}>
-          {heardOnly && !review.flags.includes('UNGROUNDED') && med.source_quote ? (
+          {med.source_quote && !review?.flags.includes('UNGROUNDED') ? (
             <span className="min-w-0 text-soma-amber">{`Heard: “${med.source_quote}”`}</span>
           ) : (
             <span className="font-semibold text-soma-red">Not heard in the recording.</span>
@@ -171,7 +168,7 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
               root.current?.focus();
             }}
           >
-            {heardOnly ? 'Confirm' : 'Keep'}
+            {heardOnly || !review?.flags.includes('UNGROUNDED') ? 'Confirm' : 'Keep'}
           </WordAction>
           <WordAction onClick={() => onRemove(index)}>Remove</WordAction>
         </div>

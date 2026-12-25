@@ -14,7 +14,7 @@ export interface SaltDose {
  * A check that had nothing to work with for a medicine (T-057): nobody confirmed its allergy group,
  * its highest daily dose or its legal schedule. The other checks still run.
  */
-export type UncheckedFact = 'allergy' | 'dose' | 'schedule';
+export type UncheckedFact = 'allergy' | 'dose' | 'schedule' | 'same_medicine';
 
 /** One medicine row of the draft prescription, decomposed by the drug master (never by an LLM). */
 export interface SafetyMed {
@@ -105,7 +105,7 @@ export interface SafetyAlert {
   /** MAX_DAILY_DOSE: true when at least one contributing row is SOS/PRN. */
   includes_sos?: boolean;
   /** NOT_CHECKED: the checks that had nothing to work with, always in the same order. */
-  not_checked?: (UncheckedFact | 'same_medicine')[];
+  not_checked?: UncheckedFact[];
   /** NOT_CHECKED for 'same_medicine': the substance names that look alike, by row. */
   names?: string[];
 }

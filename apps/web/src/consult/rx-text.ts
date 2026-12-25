@@ -21,7 +21,6 @@ export const RX_LABELS = {
     followUpLabel: 'Follow-Up:',
     signatureLabel: 'Signature',
     dosePending: 'Dose pending',
-    saltPending: 'Salt pending',
     emptyRx: 'Medicines you add appear here.',
   },
   hi: {
@@ -34,7 +33,6 @@ export const RX_LABELS = {
     followUpLabel: 'पुनः परामर्श:',
     signatureLabel: 'हस्ताक्षर',
     dosePending: 'खुराक बाकी',
-    saltPending: 'सॉल्ट बाकी',
     emptyRx: 'जोड़ी गई दवाइयाँ यहाँ दिखाई देंगी।',
   },
 } as const;

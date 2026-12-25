@@ -642,6 +642,57 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect((await versions())[2]?.safety_overrides).toEqual([]);
   });
 
+  it('approves a typed medicine without a salt, and says that it was not checked (D-057)', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 57, 'waiting', 57)`;
+    const rxOf = (brand: string, source_quote: string | null = null): RxDraft => ({
+      ...makeSyntheticDraft({ dose: null }).rx,
+      medications: [
+        {
+          brand,
+          generic_salt: null,
+          dose: '1 tablet',
+          frequency: 'OD',
+          duration: { value: 3, unit: 'days' },
+          route: 'oral',
+          instructions: null,
+          source_quote,
+          confidence: null,
+        },
+      ],
+    });
+    const check = (rx: RxDraft) =>
+      doctorA.call(`/api/consult/${encounterId}/safety-check`, { body: { rx } });
+    const approve = (rx: RxDraft) =>
+      doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx } });
+    const nothingChecked = {
+      code: 'NOT_CHECKED',
+      severity: 'warn',
+      indexes: [0],
+      not_checked: ['allergy', 'dose', 'schedule', 'same_medicine'],
+    };
+
+    const checked = (await check(rxOf('Qwxzyltor'))).body;
+    expect(checked).toMatchObject({ alerts: [nothingChecked], missing: [], approvable: true });
+
+    // Nearly the name of a listed medicine: its checks run, and the note says it is a guess.
+    const alike = await check(rxOf('Augmentinn'));
+    expect(alike.body.alerts).toContainEqual(nothingChecked);
+    expect(alike.body.alerts).toContainEqual(
+      expect.objectContaining({ code: 'ALLERGY', severity: 'block' }),
+    );
+    expect((await approve(rxOf('Augmentinn'))).status).toBe(409);
+
+    // Heard by the scribe and not in the list: the doctor confirms the name first.
+    expect((await approve(rxOf('Qwxzyltor', 'Qwxzyltor ek roz'))).status).toBe(409);
+
+    expect((await approve(rxOf('Qwxzyltor'))).status).toBe(200);
+  });
+
   it('keeps a copied dose marked with the draft, and refuses Approve while one is open (T-144)', async () => {
     const doctorA = new Browser();
     await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);

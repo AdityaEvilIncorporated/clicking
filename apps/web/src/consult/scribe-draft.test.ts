@@ -5,7 +5,7 @@ import { addToScribeDraft, emptyRxDraft, findUnconfirmedUngrounded } from '../li
 
 const med = (brand: string): RxDraftDrug => ({
   brand,
-  generic_salt: null,
+  generic_salt: 'Testamol',
   dose: '1 tablet',
   frequency: 'BD',
   duration: { value: 3, unit: 'days' },
@@ -43,5 +43,8 @@ describe('a dictated clip added to what the scribe wrote', () => {
     expect(findUnconfirmedUngrounded(both, rx, new Set())).toEqual([0, 1]);
     // Without the earlier rows the first line would have gone through unread.
     expect(findUnconfirmedUngrounded(heard('Testamox'), rx, new Set())).toEqual([1]);
+    // Heard but not in the list, and no salt was added: its name is confirmed too (D-057).
+    const unlisted = { ...rx, medications: [{ ...med('Testolo'), generic_salt: null }] };
+    expect(findUnconfirmedUngrounded(null, unlisted, new Set())).toEqual([0]);
   });
 });

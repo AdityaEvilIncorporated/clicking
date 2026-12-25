@@ -521,3 +521,20 @@ test('a saved template is added to the prescription, and its open dose blocks Ap
   await expect(page.getByText('Testol 500').first()).toBeVisible();
   await expect(approveButton(page)).toBeDisabled();
 });
+
+test('a medicine typed by name is approved without its salt, and said to be not checked (D-057)', async ({
+  page,
+}, testInfo) => {
+  await open(page, { empty: true });
+  await page.getByLabel('Add medicine').fill('Test Tonic');
+  await page.getByText('Add “Test Tonic” manually').click();
+  const meds = page.getByRole('region', { name: 'Medications' });
+  await expect(meds.getByText(/Not checked for allergies/)).toBeVisible();
+  await expect(approveButton(page)).toBeDisabled();
+  for (const field of ['Dose', 'How often', 'Days']) {
+    await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
+  }
+  await expect(meds.getByRole('button', { name: 'Add salt for Test Tonic' })).toBeVisible();
+  await expect(approveButton(page)).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('no-salt.png') });
+});

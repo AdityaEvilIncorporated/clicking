@@ -744,13 +744,14 @@ describe('uncheckedWhenTyped (T-057)', () => {
     const known = { salt: 'Paracetamol', strength_mg: 500 };
     expect(typed(known)).toEqual(['allergy', 'schedule']);
     for (const salts of [
-      [],
       [{ salt: 'paracetamol', strength_mg: null }],
       [{ salt: 'testamol', strength_mg: 5 }],
       [known, { salt: 'testamol', strength_mg: 5 }],
     ]) {
       expect(typed(...salts)).toEqual(['allergy', 'dose', 'schedule']);
     }
+    // No salt at all: whether it is in the prescription twice is not known either (D-057).
+    expect(typed()).toEqual(['allergy', 'dose', 'schedule', 'same_medicine']);
   });
 });
 

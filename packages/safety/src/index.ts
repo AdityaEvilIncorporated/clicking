@@ -16,6 +16,7 @@ export {
   PEDIATRIC_AGE_YEARS,
   runSafetyChecks,
   SEVERITY,
+  CONTENT_UNKNOWN,
   uncheckedWhenTyped,
 } from './checks';
 export { parseUnitsPerAdmin, resolveDosing, withDosing } from './dosing';

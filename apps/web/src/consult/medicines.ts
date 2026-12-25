@@ -130,7 +130,7 @@ export function findReviewForMed(
   return null;
 }
 
-const UNCHECKED_WORDS: Record<UncheckedFact | 'same_medicine', string> = {
+const UNCHECKED_WORDS: Record<UncheckedFact, string> = {
   allergy: 'allergy group',
   dose: 'highest daily dose',
   schedule: 'legal schedule',
@@ -154,6 +154,9 @@ export function describeSafetyAlert(alert: SafetyAlert): string {
     case 'NOT_CHECKED':
       if (alert.names) {
         return `Not checked: these may be the same medicine (${alert.names.join(', ')}). Please check it yourself.`;
+      }
+      if (alert.not_checked?.includes('same_medicine')) {
+        return 'Not checked for allergies, the highest daily dose or the same medicine twice: Soma does not know what is in it. Add the salt, or check it yourself.';
       }
       return `Not checked for ${joinWords((alert.not_checked ?? []).map((f) => UNCHECKED_WORDS[f]))}. ${
         alert.not_checked?.includes('dose')

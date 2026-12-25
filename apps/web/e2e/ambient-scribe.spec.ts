@@ -50,7 +50,9 @@ test.describe('fake microphone (beep), VAD off', () => {
     srv.net.online = true;
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect.poll(async () => (await idbCounts(page)).chunks, { timeout: 40_000 }).toBe(0);
-    expect((await srv.storage.list('scribe-audio/')).length).toBe(1);
+    // One recording. A sign of life (`m-alive-…`, empty) may lie beside it.
+    const kept = await srv.storage.list('scribe-audio/');
+    expect(kept.filter((key) => !key.includes('/m-alive-'))).toHaveLength(1);
 
     await page.getByRole('button', { name: 'Stop and write' }).click();
     await expect(page.getByText(/Draft ready/)).toBeVisible();

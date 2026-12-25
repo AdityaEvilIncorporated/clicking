@@ -22,7 +22,6 @@ export function unansweredAlerts(
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 const FIELD_WORDS: Readonly<Record<string, readonly [string, string]>> = {
-  generic_salt: ['missing salt', 'missing salts'],
   duration: ['missing days', 'missing days'],
 };
 
