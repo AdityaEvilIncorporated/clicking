@@ -172,7 +172,7 @@ function Consultation({
         <ConsultWorkspace
           key={workspace.encounter.id}
           initial={workspace}
-          nextPatient={waiting.find((q) => q.encounter_id !== activeId) ?? null}
+          nextPatient={mine.find((q) => q.encounter_id !== activeId) ?? null}
           canRepeatFromDock={docks.includes('quick-dictate')}
           hasTemplates={docks.includes('templates-formulary')}
           hasMore={webDocks.some(

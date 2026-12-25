@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Choice, Field, FilledButton, SkeletonRows, Table } from '@clinic-os/ui';
 import {
   formatInrPaise,
+  getAdminCatalog,
   listAdminClinics,
   type AdminClinicListItem,
   type AdminPlan,
@@ -35,6 +36,7 @@ export function ClinicsDirectoryPage({
 }: ClinicsDirectoryPageProps) {
   const canChange = useAdminLevel() === 'super_admin';
   const [clinics, setClinics] = useState<AdminClinicListItem[]>(initialClinics ?? []);
+  const [loadedPlans, setLoadedPlans] = useState<AdminPlan[]>(plans);
   const [loading, setLoading] = useState(!initialClinics);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -57,6 +59,23 @@ export function ClinicsDirectoryPage({
   useEffect(() => {
     if (!initialClinics) void refresh();
   }, [initialClinics]);
+
+  useEffect(() => {
+    if (plans.length > 0) {
+      setLoadedPlans(plans);
+      return;
+    }
+    if (!canChange) return;
+    let active = true;
+    void getAdminCatalog()
+      .then((res) => {
+        if (active && res.plans.length > 0) setLoadedPlans(res.plans.filter((p) => p.active));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canChange, plans]);
 
   useEffect(() => {
     setDrawerOpen(initialOnboardOpen);
@@ -181,7 +200,7 @@ export function ClinicsDirectoryPage({
 
       <OnboardDrawer
         open={drawerOpen}
-        plans={plans}
+        plans={loadedPlans}
         onClose={() => setDrawerOpen(false)}
         onNavigate={onNavigate}
       />

@@ -52,6 +52,7 @@ export interface ScheduleResponse {
   date: string;
   endDate: string;
   view: 'day' | 'week';
+  publicOrigin?: string | null;
   doctors: AppointmentDoctor[];
   tokenPrefix: string;
   days: ScheduleDay[];

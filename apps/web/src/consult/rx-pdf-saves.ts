@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { onSignOut } from '../lib/auth-client';
 import { ConsultApiError } from '../lib/consult-api';
 
 /*
@@ -63,6 +64,16 @@ const subscribe = (tell: () => void) => {
   listeners.add(tell);
   return () => listeners.delete(tell);
 };
+
+export function clearPdfSaves(): void {
+  saves = [];
+  running.clear();
+  for (const tell of listeners) tell();
+}
+
+onSignOut(async () => {
+  clearPdfSaves();
+});
 
 export const useRxPdfSaves = (): readonly RxPdfSave[] =>
   useSyncExternalStore(
