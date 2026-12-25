@@ -25,25 +25,24 @@ export function cashCheck(fee: number, received: string): { back: number; short:
 }
 
 /**
- * Part cash, part UPI. Both parts are needed and must add up to the fee. `problem` says what is
- * missing, or is empty when it can be saved.
+ * Part cash, part UPI, or only a part of the fee: the rest then stays `due`. `problem` says why it
+ * can't be saved, or is empty.
  */
 export function splitCheck(
   fee: number,
   cashText: string,
   upiText: string,
-): { cash: number; upi: number; problem: string } {
+): { cash: number; upi: number; due: number; problem: string } {
   const cash = cashText.trim() ? parseRupees(cashText) : 0;
   const upi = upiText.trim() ? parseRupees(upiText) : 0;
   if (cash === null || upi === null) {
-    return { cash: 0, upi: 0, problem: 'Enter both amounts in whole rupees' };
+    return { cash: 0, upi: 0, due: 0, problem: 'Enter the amounts in whole rupees' };
   }
   const missing = fee - cash - upi;
   let problem = '';
-  if (missing > 0) problem = `${rupees(missing)} missing`;
-  else if (missing < 0) problem = `${rupees(-missing)} more than the fee`;
-  else if (cash === 0 || upi === 0) problem = 'Enter an amount for both cash and UPI';
-  return { cash, upi, problem };
+  if (missing < 0) problem = `${rupees(-missing)} more than the fee`;
+  else if (cash + upi === 0) problem = 'Enter what was paid in cash, by UPI, or both';
+  return { cash, upi, due: Math.max(0, missing), problem };
 }
 
 /** Plain words for why a money dock refused a payment (`payment_error`). */
@@ -79,16 +78,24 @@ export interface CheckInNotice {
 export function checkInNotice(
   reply: CheckInReply,
   token: string,
-  chosen: { method: CheckInPayment; fee: number; back: number },
+  chosen: { method: CheckInPayment; fee: number; back: number; paid?: number },
 ): CheckInNotice {
   const lead = `Token ${token} given.`;
   if (reply.payment_saved === false) {
-    const what = `The ${rupees(chosen.fee)} ${METHOD_WORDS[chosen.method]} payment was not saved: ${refusalReason(reply.payment_error)}.`;
+    const what = `The ${rupees(chosen.paid ?? chosen.fee)} ${METHOD_WORDS[chosen.method]} payment was not saved: ${refusalReason(reply.payment_error)}.`;
     const now =
       reply.fee_status === 'due' || reply.fee_status === undefined
         ? 'The fee is still due.'
         : 'Check the payment in Billing.';
     return { tone: 'warn', lead, text: `${what} ${now}` };
+  }
+  if (reply.payment_error) {
+    // Nothing was paid, and what is owed is written down nowhere else.
+    return {
+      tone: 'warn',
+      lead,
+      text: `The ${rupees(chosen.fee)} to pay later is not in Billing: ${refusalReason(reply.payment_error)}. Make the bill in Billing.`,
+    };
   }
   return { tone: 'info', lead, text: chosen.back > 0 ? `Give back ${rupees(chosen.back)}.` : '' };
 }
@@ -102,6 +109,7 @@ export function feeLabel(item: Pick<QueueItemDto, 'fee_status' | 'fee_amount_pai
   if (item.fee_status === 'cash') return { text: `Cash ${amount ?? ''}`.trim(), due: false };
   if (item.fee_status === 'upi') return { text: `UPI ${amount ?? ''}`.trim(), due: false };
   if (item.fee_status === 'due') return { text: amount ? `${amount} due` : 'Fee due', due: true };
+  if (item.fee_amount_paise === 0) return { text: 'Nothing due', due: false };
   // No status but an amount: paid in Billing by card or another way.
   return { text: amount ? `Paid ${amount}` : 'No fee noted', due: false };
 }

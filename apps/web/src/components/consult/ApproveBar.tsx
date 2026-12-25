@@ -17,6 +17,14 @@ export interface ApproveBarProps {
   onNavigate: (path: string) => void;
 }
 
+const SAVE_WORDS: Record<ConsultDraft['saveState'], string> = {
+  none: '',
+  waiting: '',
+  saved: 'Saved',
+  failed: 'Not saved yet. Keep this page open.',
+  refused: 'Not saved. Press Save draft to see why.',
+};
+
 /** Stays at the bottom of the screen: what is missing, Save draft, and Approve. */
 export function ApproveBar({
   draft,
@@ -82,8 +90,15 @@ export function ApproveBar({
         <WordAction busy={draft.saving} busyLabel="Saving" onClick={() => void draft.saveDraft()}>
           Save draft
         </WordAction>
-        <span role="status" className="text-soma-muted">
-          {draft.note}
+        <span
+          role="status"
+          className={
+            !draft.note && (draft.saveState === 'failed' || draft.saveState === 'refused')
+              ? 'font-semibold text-soma-red'
+              : 'text-soma-muted'
+          }
+        >
+          {draft.note ?? SAVE_WORDS[draft.saveState]}
         </span>
         <div
           data-approve-blocker={blocked ? 'true' : undefined}

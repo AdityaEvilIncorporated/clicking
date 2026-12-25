@@ -183,3 +183,63 @@ export async function issueBill(tx: Tx, input: NewBill) {
 
   return { inserted, lineItems, payments, bill };
 }
+
+export interface OpenBill {
+  id: string;
+  clinicId: string;
+  patientId: string;
+  encounterId: string | null;
+  invoiceNumber: string;
+}
+
+/** Takes money on a bill that exists, with the audit row. Lock the bill first. */
+export async function payBill(
+  tx: Tx,
+  bill: OpenBill,
+  payments: readonly PaymentInput[],
+  userId: string,
+) {
+  const rows = await recordPayments(tx, bill, payments, userId);
+  const money = await readBillMoney(tx, bill.clinicId, bill.id);
+  await tx.execute(sql`
+    INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+    VALUES (
+      ${bill.clinicId}::uuid, ${userId}::uuid, 'invoice.payment_recorded', 'invoice', ${bill.id}::uuid,
+      ${JSON.stringify({
+        invoice_number: bill.invoiceNumber,
+        payments: rows.map((p) => ({ method: p.method, amount_paise: p.amount_paise })),
+        status: money.status,
+        due_paise: money.due_paise,
+      })}::text::jsonb
+    )
+  `);
+  return { payments: rows, bill: money };
+}
+
+/** Stops asking for what is still due. The database says who may (0005). Lock the bill first. */
+export async function writeOffBill(
+  tx: Tx,
+  bill: { id: string; clinicId: string; invoiceNumber: string; duePaise: number },
+  reason: string,
+  userId: string,
+) {
+  await tx.execute(sql`
+    UPDATE dk_billing_invoices
+       SET written_off_by = ${userId}::uuid, written_off_at = now(), write_off_reason = ${reason}
+     WHERE clinic_id = ${bill.clinicId}::uuid AND id = ${bill.id}::uuid
+  `);
+  const money = await readBillMoney(tx, bill.clinicId, bill.id);
+  // The reason is free text, so it stays out of the audit log (ids and numbers only).
+  await tx.execute(sql`
+    INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
+    VALUES (
+      ${bill.clinicId}::uuid, ${userId}::uuid, 'invoice.written_off', 'invoice', ${bill.id}::uuid,
+      ${JSON.stringify({
+        invoice_number: bill.invoiceNumber,
+        written_off_paise: bill.duePaise,
+        paid_paise: money.paid_paise,
+      })}::text::jsonb
+    )
+  `);
+  return money;
+}

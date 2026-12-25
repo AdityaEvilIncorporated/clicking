@@ -1,4 +1,4 @@
-import { mergeVitals, UuidSchema } from '@clinic-os/schemas';
+import { mergeVitals, readVitals, UuidSchema } from '@clinic-os/schemas';
 import { z } from 'zod';
 
 export const UuidParamSchema = UuidSchema;
@@ -103,6 +103,42 @@ export function mergeEncounterVitals(
     ...(entry.spo2 !== null ? { spo2_pct: entry.spo2 } : {}),
     ...(entry.height_cm !== null ? { height_cm: entry.height_cm } : {}),
   });
+}
+
+/** What is written on the visit itself and is not in one of the visit's entries, or null. */
+export function visitReading(
+  clinicId: string,
+  visit: { id: string; patient_id: string; vitals: unknown; created_at: string },
+  entries: readonly VitalsEntryRecord[],
+): VitalsEntryRecord | null {
+  const { vitals } = readVitals(visit.vitals);
+  const own = entries.filter((e) => e.encounter_id === visit.id);
+  type Field = Exclude<keyof RecordVitalsInput, 'patient_id' | 'encounter_id'>;
+  const onlyHere = (field: Field, value: number | null | undefined): number | null =>
+    value == null || own.some((e) => e[field] === value) ? null : value;
+  // Both BP numbers belong together, also when only one of them was corrected.
+  const sameBp = own.some(
+    (e) => e.bp_sys === vitals.bp_systolic && e.bp_dia === vitals.bp_diastolic,
+  );
+  const reading = {
+    bp_sys: sameBp ? null : (vitals.bp_systolic ?? null),
+    bp_dia: sameBp ? null : (vitals.bp_diastolic ?? null),
+    temp_f: onlyHere('temp_f', vitals.temperature_f),
+    weight_kg: onlyHere('weight_kg', vitals.weight_kg),
+    pulse: onlyHere('pulse', vitals.pulse_bpm),
+    spo2: onlyHere('spo2', vitals.spo2_pct),
+    height_cm: onlyHere('height_cm', vitals.height_cm),
+  };
+  if (Object.values(reading).every((v) => v === null)) return null;
+  return {
+    id: visit.id,
+    clinic_id: clinicId,
+    patient_id: visit.patient_id,
+    encounter_id: visit.id,
+    ...reading,
+    recorded_by: null,
+    recorded_at: visit.created_at,
+  };
 }
 
 export function listRecordedVitalFields(input: RecordVitalsInput): string[] {

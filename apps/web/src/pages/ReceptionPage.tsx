@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FilledButton, MessageLine, OfflineMessage, SkeletonRows, WordAction } from '@clinic-os/ui';
-import { authClient, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
+import { signOut, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
 
 export interface ReceptionPageProps {
   onNavigate?: (path: string) => void;
@@ -96,7 +96,7 @@ export function ReceptionPage({
           </div>
           <WordAction
             onClick={() => {
-              void authClient.signOut().finally(() => navigate('/login'));
+              void signOut().finally(() => navigate('/login'));
             }}
           >
             Sign out

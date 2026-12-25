@@ -1,6 +1,6 @@
 import { MessageLine, OfflineMessage, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
-import { authClient } from '../lib/auth-client';
+import { signOut } from '../lib/auth-client';
 import type { AuditLogEntryDto, SettingsResponseDto } from '../lib/clinic-api';
 import type { OwnerDocksPlanDto } from '../lib/owner-api';
 import { ActivitySection } from '../settings/ActivitySection';
@@ -132,7 +132,7 @@ export function SettingsPage({
           <WordAction
             className="px-3"
             onClick={() => {
-              void authClient.signOut().finally(() => go('/login'));
+              void signOut().finally(() => go('/login'));
             }}
           >
             Sign out

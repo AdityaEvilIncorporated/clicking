@@ -7,7 +7,8 @@ event_outbox or `capability()`; tables `dk_reception_queue_*` with RLS via `app.
 
 **Fees** (T-115): cash or UPI chosen at check-in or on the waiting list is saved in the clinic's active money
 dock (`payments.bill`, else `payments.record`). While one is on, a visit shows as paid only when that dock has
-the payment. A refusal keeps the check-in, and the reply has `payment_saved: false` and `payment_error`.
+the payment. With Billing, "Pay later" and a part of the fee make a bill that stays due (T-142), and cancelling or
+skipping the token releases what is due on it. A refusal keeps the check-in, and the reply has `payment_saved: false` and `payment_error`.
 Send a new `request_id` with each check-in, so that a repeat makes one visit and one payment.
 
 | Path | What |

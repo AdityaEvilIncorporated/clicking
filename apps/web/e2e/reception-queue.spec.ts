@@ -401,17 +401,17 @@ test.describe('Front desk check-in form', () => {
     await page.getByRole('radio', { name: 'Test, 58F' }).click();
   };
 
-  test('a split says what is missing and sends both amounts, and untouched allergies stay out', async ({
+  test('a split says what stays due and sends both amounts, and untouched allergies stay out', async ({
     page,
   }, testInfo) => {
     const sent = await open(page);
     await pick(page);
     await page.getByRole('radio', { name: 'Split' }).click();
-    await expect(page.getByText('₹500 missing')).toBeVisible();
-    await page.getByLabel('Cash, ₹').fill('300');
-    await expect(page.getByText('₹200 missing')).toBeVisible();
+    await expect(page.getByText('Enter what was paid')).toBeVisible();
     await page.getByRole('button', { name: 'Give token' }).click();
     expect(sent).toHaveLength(0);
+    await page.getByLabel('Cash, ₹').fill('300');
+    await expect(page.getByText('₹200 stays due')).toBeVisible();
     for (const [name, width, height] of [
       ['split-desk', 1366, 768],
       ['split-tablet', 834, 1112],
@@ -433,7 +433,7 @@ test.describe('Front desk check-in form', () => {
       });
     }
     await page.getByLabel('UPI, ₹').fill('200');
-    await expect(page.getByText('missing')).toHaveCount(0);
+    await expect(page.getByText('stays due')).toHaveCount(0);
     await page.getByRole('button', { name: 'Give token' }).click();
     await expect(page.getByText('Token A-01 given.')).toBeVisible();
     expect(sent[0]).toMatchObject({
@@ -443,6 +443,21 @@ test.describe('Front desk check-in form', () => {
       fee_split: { cash_paise: 30_000, upi_paise: 20_000 },
     });
     expect(sent[0]).not.toHaveProperty('allergies');
+  });
+
+  test('a part of the fee is sent as it is, and the rest stays due (T-142)', async ({ page }) => {
+    const sent = await open(page);
+    await pick(page);
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await page.getByLabel('UPI, ₹').fill('150');
+    await expect(page.getByText('₹350 stays due')).toBeVisible();
+    await page.getByRole('button', { name: 'Give token' }).click();
+    await expect(page.getByText('Token A-01 given.')).toBeVisible();
+    expect(sent[0]).toMatchObject({
+      fee_status: 'split',
+      fee_amount_paise: 50_000,
+      fee_split: { cash_paise: 0, upi_paise: 15_000 },
+    });
   });
 
   test('a changed allergy list is sent whole, by name', async ({ page }) => {

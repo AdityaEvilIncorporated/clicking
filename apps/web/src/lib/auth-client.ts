@@ -7,6 +7,18 @@ export const authClient = createAuthClient({
   plugins: [emailOTPClient(), twoFactorClient()],
 });
 
+const beforeSignOut = new Set<() => Promise<void>>();
+
+/** Work to finish, or to forget, before the next person can use this computer. */
+export const onSignOut = (run: () => Promise<void>): void => {
+  beforeSignOut.add(run);
+};
+
+export async function signOut() {
+  await Promise.all([...beforeSignOut].map((run) => run()));
+  return authClient.signOut();
+}
+
 export interface WorkspaceMembershipDto {
   clinic_id: string;
   clinic_name: string;

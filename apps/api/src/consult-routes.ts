@@ -912,7 +912,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          // Saves and an approval at the same moment go one after the other.
+          .for('update');
         if (!enc) return null;
 
         const [pat] = await tx
@@ -934,8 +936,20 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .orderBy(desc(prescriptions.version))
           .limit(1);
 
+        // Saved again with nothing changed since the approval: that is still the approved version.
+        const asApproved =
+          latest?.status === 'approved' &&
+          (
+            await tx.execute<{ same: boolean }>(sql`
+              SELECT structured_rx = ${JSON.stringify(body.rx)}::text::jsonb AS same
+                FROM prescriptions
+               WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${latest.id}::uuid`)
+          )[0]?.same === true;
+
         let rxRow: typeof latest;
-        if (!latest) {
+        if (asApproved) {
+          rxRow = latest;
+        } else if (!latest) {
           const [inserted] = await tx
             .insert(prescriptions)
             .values({
@@ -1056,7 +1070,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .select()
           .from(encounters)
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
-          .limit(1);
+          .limit(1)
+          .for('update');
         if (!enc) return { kind: 'not_found' as const };
 
         const [pat] = await tx

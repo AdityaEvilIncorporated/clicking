@@ -1,7 +1,15 @@
 import type { SafetyAlert } from '@clinic-os/safety';
 import { RxDraftSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   addToScribeDraft,
   approveConsultRx,
@@ -9,11 +17,11 @@ import {
   ConsultApiError,
   findUnconfirmedUngrounded,
   patchConsultVitals,
-  saveConsultDraft,
   type ConsultApproveResponseDto,
   type ConsultWorkspaceDto,
 } from '../lib/consult-api';
 import { blockedReason, unansweredAlerts } from './blocked';
+import { draftKeeper } from './draft-keeper';
 import { readVitalsForm, type VitalsForm } from './format';
 import type { ConsultTemplate } from './presets';
 import { fetchRepeatFromDock, repeatFrom, type RepeatedRx } from './repeat';
@@ -43,12 +51,20 @@ export function useConsultDraft(
 ) {
   const encounterId = initial.encounter.id;
   const [workspace, setWorkspace] = useState(initial);
-  const [rx, setRxState] = useState<RxDraft>(initial.prescription.structured_rx);
-  const [aiDraft, setAiDraft] = useState<ScribeDraft | null>(initial.prescription.ai_draft_rx);
+  // Work on this visit that could not be saved the last time it was open comes back first.
+  const [unsaved] = useState(() =>
+    draftKeeper.open(encounterId, initial.prescription.structured_rx),
+  );
+  const [rx, setRxState] = useState<RxDraft>(unsaved?.rx ?? initial.prescription.structured_rx);
+  const [aiDraft, setAiDraft] = useState<ScribeDraft | null>(
+    unsaved ? unsaved.ai : initial.prescription.ai_draft_rx,
+  );
   const [alerts, setAlerts] = useState<SafetyAlert[]>(initial.safety_alerts);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [kept, setKept] = useState<ReadonlySet<number>>(NONE);
-  const [repeated, setRepeated] = useState<ReadonlySet<number>>(NONE);
+  const [repeated, setRepeated] = useState<ReadonlySet<number>>(
+    () => draftKeeper.toConfirm(encounterId, rx) ?? NONE,
+  );
   const [approved, setApproved] = useState<ConsultApproveResponseDto | null>(null);
   /** Goes up when the whole draft is replaced, so typed text can follow it. */
   const [draftSerial, setDraftSerial] = useState(0);
@@ -98,7 +114,7 @@ export function useConsultDraft(
 
   // Safety check shortly after the medicines change. Typing in other fields must not cancel it.
   const medsSignature = useMemo(() => JSON.stringify(rx.medications), [rx.medications]);
-  const checkedMeds = useRef(medsSignature);
+  const checkedMeds = useRef(JSON.stringify(initial.prescription.structured_rx.medications));
   useEffect(() => {
     if (checkedMeds.current === medsSignature) return;
     const timer = window.setTimeout(() => {
@@ -107,6 +123,30 @@ export function useConsultDraft(
     }, 200);
     return () => window.clearTimeout(timer);
   }, [medsSignature, recheck]);
+
+  // Every change is kept as the draft by itself, so leaving the page loses nothing.
+  const opened = useRef(rx);
+  useEffect(() => {
+    if (opened.current !== rx) draftKeeper.keep(encounterId, { rx, ai: aiDraft });
+  }, [encounterId, rx, aiDraft]);
+  useEffect(() => {
+    draftKeeper.rememberToConfirm(encounterId, rx, repeated);
+  }, [encounterId, rx, repeated]);
+  useEffect(() => () => draftKeeper.flush(encounterId), [encounterId]);
+  const saveState = useSyncExternalStore(
+    draftKeeper.subscribe,
+    () => draftKeeper.state(encounterId),
+    () => 'none' as const,
+  );
+  /** The message about a failed save, which is over once a later try works. */
+  const saveError = useRef<string | null>(null);
+  const showSaveError = useCallback((text: string) => {
+    saveError.current = text;
+    setError(text);
+  }, []);
+  useEffect(() => {
+    if (saveState === 'saved') setError((now) => (now === saveError.current ? null : now));
+  }, [saveState]);
 
   /** Any edit makes this a new version: the approved one stays as it was. */
   const editRx = useCallback((change: (prev: RxDraft) => RxDraft) => {
@@ -131,19 +171,19 @@ export function useConsultDraft(
       setNote(message);
       setSettling((n) => n + 1);
       try {
-        const saved = await saveConsultDraft(encounterId, nextRx, nextAi);
+        const saved = await draftKeeper.saveNow(encounterId, { rx: nextRx, ai: nextAi });
         showAlerts(nextRx.medications, saved.safety_alerts);
       } catch {
         // Not saved, so say so; the warnings still have to be right.
         if (!alive.current) return;
         const checked = await checkConsultSafety(encounterId, nextRx).catch(() => null);
         if (checked) showAlerts(nextRx.medications, checked.alerts);
-        setError('The draft was not saved. Press Save draft to try again.');
+        showSaveError('The draft was not saved. Press Save draft to try again.');
       } finally {
         setSettling((n) => n - 1);
       }
     },
-    [encounterId, showAlerts],
+    [encounterId, showAlerts, showSaveError],
   );
 
   /** A finished visit recording replaces the draft. */
@@ -233,11 +273,11 @@ export function useConsultDraft(
     setSaving(true);
     setError(null);
     try {
-      const saved = await saveConsultDraft(encounterId, rx, aiDraft);
+      const saved = await draftKeeper.saveNow(encounterId, { rx, ai: aiDraft });
       showAlerts(rx.medications, saved.safety_alerts);
       setNote('Draft saved');
     } catch (err) {
-      setError(problem(err, 'The draft was not saved.'));
+      showSaveError(problem(err, 'The draft was not saved.'));
     } finally {
       setSaving(false);
     }
@@ -263,12 +303,14 @@ export function useConsultDraft(
     setApproving(true);
     setError(null);
     try {
-      const res = await approveConsultRx(encounterId, {
-        rx,
-        ai_draft: aiDraft,
-        overrides: reasons,
-        confirmed_ungrounded_indexes: [...kept],
-      });
+      const res = await draftKeeper.approve(encounterId, rx, () =>
+        approveConsultRx(encounterId, {
+          rx,
+          ai_draft: aiDraft,
+          overrides: reasons,
+          confirmed_ungrounded_indexes: [...kept],
+        }),
+      );
       onApproved();
       setNote(null);
       if (rxRef.current === rx) {
@@ -345,6 +387,7 @@ export function useConsultDraft(
     draftSerial,
     settling: settling > 0,
     saving,
+    saveState,
     approving,
     blocked,
     error,

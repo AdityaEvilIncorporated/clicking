@@ -400,10 +400,12 @@ export async function saveConsultDraft(
   encounterId: string,
   rx: RxDraft,
   aiDraft?: ScribeDraft | null,
+  init: { keepalive?: boolean; signal?: AbortSignal } = {},
 ): Promise<ConsultSaveDraftResponseDto> {
   const payload: { rx: RxDraft; ai_draft?: ScribeDraft | null } = { rx };
   if (aiDraft !== undefined) payload.ai_draft = aiDraft;
   const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/draft`, {
+    ...init,
     method: 'PUT',
     credentials: 'include',
     headers: { 'content-type': 'application/json' },

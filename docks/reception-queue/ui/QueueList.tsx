@@ -254,7 +254,13 @@ export function QueueList({
           </>
         }
       >
-        {asking?.patient_name} leaves the queue.
+        {asking?.patient_name} leaves the queue.{' '}
+        {asking &&
+          (feeLabel(asking).due
+            ? `The ${feeLabel(asking).text.replace(/ due$/, '')} is no longer asked for.`
+            : asking.fee_amount_paise
+              ? 'The money already taken is not given back by this.'
+              : '')}
       </Dialog>
     </div>
   );

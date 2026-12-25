@@ -409,6 +409,7 @@ test('billing: a new bill has no patient chosen, and a slow answer never replace
     allow_refunds: true,
   };
   let posted = 0;
+  const searches: unknown[] = [];
   let answerToday = () => {};
   const held = new Promise<void>((done) => {
     answerToday = done;
@@ -416,17 +417,19 @@ test('billing: a new bill has no patient chosen, and a slow answer never replace
   let todayAnswered = false;
   await page.route('**/api/d/billing/**', async (route) => {
     const url = new URL(route.request().url());
-    if (route.request().method() === 'POST') {
-      posted += 1;
-      return route.fulfill({ status: 201, json: { ok: true } });
-    }
-    if (url.pathname.endsWith('/patients')) {
+    if (url.pathname.endsWith('/patients/search')) {
+      searches.push(route.request().postDataJSON());
+      expect(url.search).toBe('');
       return route.fulfill({
         json: {
           ok: true,
           patients: [{ id: PATIENT.id, full_name: PATIENT.name, phone: '+919820100001' }],
         },
       });
+    }
+    if (route.request().method() === 'POST') {
+      posted += 1;
+      return route.fulfill({ status: 201, json: { ok: true } });
     }
     const date = url.searchParams.get('date');
     if (date === today) await held;
@@ -462,13 +465,19 @@ test('billing: a new bill has no patient chosen, and a slow answer never replace
   await expect(page.getByText('Test Slow Today')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'New Invoice' }).click();
-  const patient = page.getByRole('dialog').getByLabel('Patient');
-  await expect(patient.locator('option')).toHaveCount(2);
-  await expect(patient).toHaveValue('');
+  const dialog = page.getByRole('dialog');
   await page.getByRole('button', { name: /^Issue / }).click();
   await expect(page.getByText('Please select a patient')).toBeVisible();
   expect(posted).toBe(0);
-  await patient.selectOption(PATIENT.id);
+  await dialog.getByLabel("Patient's name or phone").fill('98201');
+  await dialog.getByRole('radio', { name: new RegExp(PATIENT.name) }).click();
+  await expect(dialog.getByText(PATIENT.name)).toBeVisible();
+  expect(searches).toEqual([{ q: '98201' }]);
+  // No amount is filled in for them either.
+  await page.getByRole('button', { name: /^Issue / }).click();
+  await expect(page.getByText(/valid description, quantity, and amount/)).toBeVisible();
+  expect(posted).toBe(0);
+  await dialog.getByLabel('Rate (₹)').fill('500');
   await page.getByRole('button', { name: /^Issue / }).click();
   await expect.poll(() => posted).toBe(1);
 });
@@ -479,4 +488,87 @@ test('billing: a failed load says so and offers to try again', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText('The bills could not be loaded');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByTestId('billing-total')).toHaveCount(0);
+});
+
+test('billing: a visit without a bill gets one, and the owner writes off what is due (T-142)', async ({
+  page,
+}, testInfo) => {
+  const sent: { path: string; body: Record<string, unknown> }[] = [];
+  let writtenOff = false;
+  const visit = '00000000-0000-4000-8000-0000000000e7';
+  await page.route('**/api/d/billing/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/d/billing', '');
+    if (route.request().method() === 'POST') {
+      sent.push({ path, body: route.request().postDataJSON() as Record<string, unknown> });
+      if (path.endsWith('/write-off')) writtenOff = true;
+      return route.fulfill({ status: 201, json: { ok: true } });
+    }
+    const due = bill(1, 'Test Meena Devi', 50_000, [['cash', 20_000]]);
+    await route.fulfill({
+      json: {
+        ok: true,
+        date: today,
+        clinic_name: 'Test Clinic',
+        config: {
+          clinic_gstin: '',
+          default_gst_bps: 0,
+          upi_vpa: '',
+          upi_payee_name: '',
+          invoice_prefix: 'INV',
+          allow_refunds: true,
+        },
+        totals: calculateDayTotals([{ method: 'cash', amount_paise: 20_000 }], []),
+        outstanding_paise: writtenOff ? 0 : 30_000,
+        day_payments: [],
+        day_refunds: [],
+        day_close: null,
+        can_reopen_day: true,
+        can_write_off: true,
+        invoices: [
+          writtenOff
+            ? { ...due, status: 'written_off', due_paise: 0, write_off_reason: 'Test reason' }
+            : due,
+        ],
+        unbilled_visits: [
+          {
+            encounter_id: visit,
+            patient_id: PATIENT.id,
+            patient_name: 'Test Kabir Joshi',
+            token_number: 7,
+          },
+        ],
+        earlier_due: [{ date: '2026-01-05', bills: 2, due_paise: 100_000 }],
+        earlier_unbilled: [{ date: '2026-01-04', visits: 3 }],
+      },
+    });
+  });
+
+  await page.goto('/billing?docks=billing');
+  await expect(page.getByText('Still due from earlier days, ₹1,000')).toBeVisible();
+  await expect(page.getByRole('button', { name: '4 Jan, 3 visits' })).toBeVisible();
+  await testInfo.attach('due', { body: await page.screenshot(), contentType: 'image/png' });
+
+  await page.getByRole('button', { name: 'Make a bill for Test Kabir Joshi' }).click();
+  await page.getByLabel('Rate (₹)').fill('500');
+  await page.getByRole('radio', { name: 'Leave due' }).click();
+  await page.getByRole('button', { name: 'Issue ₹500' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(sent[0]?.body).toMatchObject({
+    encounter_id: visit,
+    patient_id: PATIENT.id,
+    payments: [],
+  });
+
+  await page.getByRole('button', { name: 'Collect ₹300' }).click();
+  await page.getByRole('button', { name: /^Write off INV/ }).click();
+  await page.getByRole('button', { name: 'Write off', exact: true }).click();
+  await expect(page.getByText('Write a reason')).toBeVisible();
+  await page.getByLabel('Reason').fill('Test reason');
+  await page.getByRole('button', { name: 'Write off', exact: true }).click();
+  await expect(page.getByTestId('bills-written-off')).toHaveText('₹300');
+  await expect(page.getByTestId('billing-pending')).toHaveText('₹0');
+  expect(sent[1]).toMatchObject({
+    path: expect.stringMatching(/write-off$/),
+    body: { reason: 'Test reason', expected_due_paise: 30_000 },
+  });
 });

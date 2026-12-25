@@ -1,8 +1,8 @@
 import { Table, WordAction } from '@clinic-os/ui';
-import { formatInrFromPaise } from '../api/schemas';
+import { formatInrFromPaise, writtenOffPaise } from '../api/schemas';
 import { itemsSummary, methodsUsed, netByMethod, netNotCash, tokenLabel } from './bills';
 import { shortDay } from './common';
-import type { BillingInvoiceDto, BillingSummaryDto } from './types';
+import type { BillingInvoiceDto, BillingSummaryDto, UnbilledVisitDto } from './types';
 
 const dash = (paise: number) => (paise === 0 ? '–' : formatInrFromPaise(paise));
 
@@ -21,9 +21,12 @@ function statusLine(inv: BillingInvoiceDto, date: string): string {
   const parts: string[] = [];
   if (inv.status === 'refunded') parts.push('Refunded');
   else if (inv.status === 'partially_refunded') parts.push('Part refunded');
+  else if (inv.status === 'written_off') {
+    parts.push(`${formatInrFromPaise(writtenOffPaise(inv))} written off`);
+  }
   if (inv.payments.length > 0) {
     parts.push(
-      inv.due_paise > 0
+      inv.paid_paise < inv.total_paise
         ? `${methodsUsed(inv)} ${formatInrFromPaise(inv.paid_paise)} paid`
         : methodsUsed(inv),
     );
@@ -43,15 +46,23 @@ export function BillsView({
   selectedId,
   onOpen,
   onNewBill,
+  onBillVisit,
+  onDay,
 }: {
   summary: BillingSummaryDto;
   selectedId: string | null;
   onOpen: (invoice: BillingInvoiceDto) => void;
   onNewBill: () => void;
+  onBillVisit: (visit: UnbilledVisitDto) => void;
+  onDay: (date: string) => void;
 }) {
   const { invoices, totals, date } = summary;
   const sum = (of: (inv: BillingInvoiceDto) => number) => invoices.reduce((n, i) => n + of(i), 0);
   const hasOther = invoices.some((i) => netByMethod(i, 'other') !== 0);
+  const writtenOff = sum(writtenOffPaise);
+  const unbilled = summary.unbilled_visits ?? [];
+  const earlierDue = summary.earlier_due ?? [];
+  const earlierUnbilled = summary.earlier_unbilled ?? [];
   const notCashLabel = hasOther ? 'UPI, card, other' : 'UPI, card';
 
   return (
@@ -158,6 +169,29 @@ export function BillsView({
         />
       )}
 
+      {unbilled.length > 0 ? (
+        <section aria-label="Visits without a bill">
+          <h2 className="font-semibold">Visits without a bill</h2>
+          <ul>
+            {unbilled.map((v) => (
+              <li
+                key={v.encounter_id}
+                className="flex flex-wrap items-center justify-between gap-x-6 border-b border-soma-row"
+              >
+                <span>{`Token ${v.token_number}, ${v.patient_name}`}</span>
+                <WordAction
+                  aria-label={`Make a bill for ${v.patient_name}`}
+                  className="print:hidden"
+                  onClick={() => onBillVisit(v)}
+                >
+                  Make bill
+                </WordAction>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <section aria-label="Billing totals" className="bg-soma-band px-3 py-3 tabular-nums">
         <h2 className="font-semibold">These bills</h2>
         <dl className="flex flex-wrap gap-x-8 gap-y-1">
@@ -179,6 +213,14 @@ export function BillsView({
               {formatInrFromPaise(summary.outstanding_paise)}
             </dd>
           </div>
+          {writtenOff > 0 ? (
+            <div className="flex gap-2">
+              <dt className="text-soma-muted">Written off</dt>
+              <dd data-testid="bills-written-off" className="font-semibold">
+                {formatInrFromPaise(writtenOff)}
+              </dd>
+            </div>
+          ) : null}
         </dl>
         <h2 className="mt-3 font-semibold">Received on {shortDay(date)}</h2>
         <dl className="flex flex-wrap gap-x-8 gap-y-1">
@@ -205,6 +247,40 @@ export function BillsView({
           <p className="text-soma-red">{`After ${formatInrFromPaise(totals.all.refunded_paise)} refunded`}</p>
         ) : null}
       </section>
+
+      {earlierDue.length > 0 ? (
+        <section aria-label="Still due from earlier days">
+          <h2 className="font-semibold">
+            {`Still due from earlier days, ${formatInrFromPaise(
+              earlierDue.reduce((n, d) => n + d.due_paise, 0),
+            )}`}
+          </h2>
+          <ul className="flex flex-wrap gap-x-6">
+            {earlierDue.map((d) => (
+              <li key={d.date}>
+                <WordAction onClick={() => onDay(d.date)}>
+                  {`${shortDay(d.date)}, ${formatInrFromPaise(d.due_paise)}`}
+                </WordAction>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {earlierUnbilled.length > 0 ? (
+        <section aria-label="Earlier visits without a bill">
+          <h2 className="font-semibold">Earlier visits without a bill</h2>
+          <ul className="flex flex-wrap gap-x-6">
+            {earlierUnbilled.map((d) => (
+              <li key={d.date}>
+                <WordAction onClick={() => onDay(d.date)}>
+                  {`${shortDay(d.date)}, ${d.visits} ${d.visits === 1 ? 'visit' : 'visits'}`}
+                </WordAction>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

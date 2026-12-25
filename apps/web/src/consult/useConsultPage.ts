@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { devEnabledDocks } from '../dev-docks';
+import { draftKeeper } from './draft-keeper';
 import { fetchEnabledDocks } from '../lib/clinic-api';
 import {
   ConsultApiError,
@@ -38,7 +39,9 @@ export function useConsultLoad(
     if (preloaded) return;
     let current = true;
     setLoad(LOADING);
-    fetchConsultWorkspace(encounterId).then(
+    // A draft still being saved must be in the answer.
+    const loaded = draftKeeper.settled(encounterId).then(() => fetchConsultWorkspace(encounterId));
+    loaded.then(
       (workspace) => {
         if (current) setLoad({ state: 'ready', workspace });
       },
@@ -101,6 +104,15 @@ function subscribeOnline(onChange: () => void): () => void {
     window.removeEventListener('online', onChange);
     window.removeEventListener('offline', onChange);
   };
+}
+
+/** Another patient's prescription could not be saved yet, and waits in this page. */
+export function useOthersUnsaved(encounterId: string | null): boolean {
+  return useSyncExternalStore(
+    draftKeeper.subscribe,
+    () => draftKeeper.othersFailed(encounterId),
+    () => false,
+  );
 }
 
 export function useOffline(): boolean {

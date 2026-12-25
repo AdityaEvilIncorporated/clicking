@@ -23,7 +23,7 @@ function useTyped(fromRx: string, serial: number) {
   return [text, setText] as const;
 }
 
-type Certainty = NonNullable<RxDraft['diagnosis'][number]['certainty']>;
+type Certainty = RxDraft['diagnosis'][number]['certainty'];
 
 /** Above the medicines: what is wrong. */
 export function ProblemFields({ rx, serial, onEdit }: NotesProps) {
@@ -32,10 +32,9 @@ export function ProblemFields({ rx, serial, onEdit }: NotesProps) {
     serial,
   );
   const [diagnosis, setDiagnosis] = useTyped(rx.diagnosis.map((d) => d.text).join(', '), serial);
-  const [certainty, setCertainty] = useState<Certainty>(
-    rx.diagnosis[0]?.certainty ?? 'provisional',
-  );
-  const shownCertainty = rx.diagnosis[0]?.certainty ?? certainty;
+  /** Chosen before a diagnosis is typed. Nothing is chosen for the doctor. */
+  const [certainty, setCertainty] = useState<Certainty>(rx.diagnosis[0]?.certainty ?? null);
+  const shownCertainty = rx.diagnosis[0] ? rx.diagnosis[0].certainty : certainty;
 
   const editComplaints = (raw: string) => {
     setComplaints(raw);
@@ -83,11 +82,10 @@ export function ProblemFields({ rx, serial, onEdit }: NotesProps) {
       <SelectField
         className="flex-[0_1_130px]"
         label="Certainty"
-        value={shownCertainty}
-        onChange={(e) =>
-          editDiagnosis(diagnosis, e.target.value === 'confirmed' ? 'confirmed' : 'provisional')
-        }
+        value={shownCertainty ?? ''}
+        onChange={(e) => editDiagnosis(diagnosis, (e.target.value || null) as Certainty)}
       >
+        <option value="">Not set</option>
         <option value="provisional">Provisional</option>
         <option value="confirmed">Confirmed</option>
       </SelectField>

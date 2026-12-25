@@ -48,6 +48,7 @@ import {
   feeOutcome,
   moneyDocks,
   notedFee,
+  releaseFee,
   savedFees,
   shownFeeStatus,
   takeFee,
@@ -175,7 +176,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           for (const row of queueRows) {
             const fee = fees.get(row.encounter_id);
             row.fee_status = shownFeeStatus(fee);
-            row.fee_amount_paise = fee?.amountPaise ?? row.fee_amount_paise;
+            // While some of it is due, the list says how much.
+            row.fee_amount_paise = fee ? fee.duePaise || fee.amountPaise : row.fee_amount_paise;
           }
         }
 
@@ -670,6 +672,12 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                RETURNING id
             `);
             if (updated.length > 0) {
+              await releaseFee(tx, await moneyDocks(c, tx), {
+                clinicId: ctx.clinicId,
+                encounterId,
+                userId: ctx.userId,
+                reason: action === 'skip' ? 'Token skipped' : 'Token cancelled',
+              });
               await tx.execute(sql`
                 INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
                 VALUES (

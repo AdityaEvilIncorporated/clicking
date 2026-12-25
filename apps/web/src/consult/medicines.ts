@@ -65,6 +65,7 @@ export function medicineName(med: RxDraftDrug): string {
   return med.brand ?? med.generic_salt ?? 'Medicine';
 }
 
+/** What the list knows about the medicine, and nothing else: the rest is the doctor's to choose. */
 export function newMedicine(hit: DrugSearchMatchDto | string): RxDraftDrug {
   const typed = typeof hit === 'string';
   return {
@@ -73,15 +74,16 @@ export function newMedicine(hit: DrugSearchMatchDto | string): RxDraftDrug {
     dose: null,
     frequency: null,
     duration: null,
-    route: typed ? 'oral' : inferRoute(hit.dosage_form),
-    instructions: 'after food',
+    route: typed ? null : routeOf(hit.dosage_form),
+    instructions: null,
     source_quote: null,
     confidence: null,
   };
 }
 
-function inferRoute(dosageForm: string | null): Route {
+function routeOf(dosageForm: string | null): Route | null {
   const f = (dosageForm ?? '').toLowerCase();
+  if (/\b(tab|cap|syrup|susp|sachet|granule|lozenge|oral)/.test(f)) return 'oral';
   if (f.includes('cream') || f.includes('ointment') || f.includes('gel') || f.includes('lotion')) {
     return 'topical';
   }
@@ -91,7 +93,7 @@ function inferRoute(dosageForm: string | null): Route {
   if (f.includes('ear') || f.includes('otic')) return 'otic';
   if (f.includes('inject') || f.includes('iv')) return 'intravenous';
   if (f.includes('im')) return 'intramuscular';
-  return 'oral';
+  return null;
 }
 
 export function findReviewForMed(

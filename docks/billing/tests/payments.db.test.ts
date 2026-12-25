@@ -180,6 +180,7 @@ describe('payments', () => {
 
     const tooMuch = await caller()('/invoices', {
       patient_id: a.patientId,
+      encounter_id: null,
       line_items: [{ description: 'Consult', unit_price_paise: 100 }],
       payments: [{ method: 'cash', amount_paise: 101 }],
     });
@@ -482,5 +483,121 @@ describe('one payment, one place', () => {
     expect((await summary()).totals.all.received_paise).toBe(0);
     // Staff say it is for something else.
     expect((await caller()('/invoices', { ...bill, encounter_id: null })).status).toBe(201);
+  });
+});
+
+describe('writing off what is due (T-142)', () => {
+  const writeOff = (id: string, due: number, role: 'owner' | 'receptionist' = 'owner') =>
+    caller(role)(`/invoices/${id}/write-off`, {
+      reason: 'Test patient can not pay',
+      expected_due_paise: due,
+    });
+
+  it('is for an owner, once, for the amount they saw, and leaves the money taken alone', async () => {
+    const bill = await makeBill(50_000, { payments: [{ method: 'cash', amount_paise: 10_000 }] });
+    expect((await writeOff(bill.id, 40_000, 'receptionist')).status).toBe(403);
+    expect((await writeOff(bill.id, 50_000)).body).toMatchObject({ error: 'due_changed' });
+    expect(await writeOff(bill.id, 40_000)).toMatchObject({
+      status: 201,
+      body: { invoice: { status: 'written_off', due_paise: 0 } },
+    });
+    expect(await writeOff(bill.id, 40_000)).toEqual({
+      status: 409,
+      body: { error: 'already_settled' },
+    });
+
+    const day = await summary();
+    expect(day.outstanding_paise).toBe(0);
+    expect(day.totals.all.net_paise).toBe(10_000);
+    const [log] = await s.patient`
+      SELECT count(*)::int AS n FROM audit_logs
+       WHERE entity_id = ${bill.id} AND action = 'invoice.written_off'`;
+    expect(log?.n).toBe(1);
+
+    const pay = { expected_due_paise: 40_000, payments: [{ method: 'upi', amount_paise: 40_000 }] };
+    expect((await caller()(`/invoices/${bill.id}/payments`, pay)).status).toBe(409);
+    const refund = { amount_paise: 10_000, method: 'cash', reason: 'Test refund' };
+    expect((await caller()(`/invoices/${bill.id}/refund`, refund)).status).toBe(201);
+    expect((await summary()).outstanding_paise).toBe(0);
+  });
+
+  it('is refused by the database for other staff, and on a paid bill', async () => {
+    const due = await makeBill(50_000, { encounter_id: null });
+    const paid = await makeBill(50_000, {
+      encounter_id: null,
+      payments: [{ method: 'cash', amount_paise: 50_000 }],
+    });
+    const sqlText = `UPDATE dk_billing_invoices
+        SET written_off_at = now(), written_off_by = $2, write_off_reason = 'Test' WHERE id = $1`;
+    const by = (userId: string, id: string) =>
+      asRole(s.patientApp, { userId, clinicId: a.clinicId }, (q) =>
+        attempt(q, sqlText, [id, userId]),
+      );
+    expect(await by(a.doctorId, due.id)).toMatchObject({ code: '23514' });
+    expect(await by(a.ownerId, paid.id)).toMatchObject({ code: '23514' });
+    expect((await by(a.ownerId, due.id)).ok).toBe(true);
+  });
+});
+
+describe('visits and days that still owe money (T-142)', () => {
+  interface Owed {
+    unbilled_visits: { encounter_id: string }[];
+    earlier_due: { date: string; bills: number; due_paise: number }[];
+    earlier_unbilled: { date: string; visits: number }[];
+  }
+
+  it('one visit gets one bill, unless the first is refunded or is for something else', async () => {
+    const visit = { encounter_id: a.encounterId };
+    const post = (extra: object) =>
+      caller()('/invoices', {
+        patient_id: a.patientId,
+        ...visit,
+        line_items: [{ description: 'Consult', unit_price_paise: 50_000 }],
+        ...extra,
+      });
+    const both = await Promise.all([post({}), post({})]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(both.find((r) => r.status === 409)?.body).toEqual({ error: 'visit_already_billed' });
+    const dressing = [{ category: 'procedure', description: 'Dressing', unit_price_paise: 9_000 }];
+    expect((await post({ line_items: dressing })).status).toBe(201);
+    expect((await post({ encounter_id: null })).status).toBe(201);
+  });
+
+  it('are listed until they are billed or paid', async () => {
+    const day = async () => (await caller()<Owed>(`/summary?date=${today}`)).body;
+    const ids = async () => (await day()).unbilled_visits.map((v) => v.encounter_id);
+    expect(await ids()).toContain(a.encounterId);
+    await makeBill(50_000, { encounter_id: a.encounterId });
+    expect(await ids()).not.toContain(a.encounterId);
+
+    await s.patient`
+      INSERT INTO encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${a.clinicId}, ${a.patientId}, ${a.doctorId}, 901, 'completed', now() - interval '2 days'),
+             (${a.clinicId}, ${a.patientId}, ${a.doctorId}, 902, 'cancelled', now() - interval '2 days')`;
+    expect((await day()).earlier_unbilled).toEqual([{ date: daysAgo(2), visits: 1 }]);
+
+    expect((await day()).earlier_due).toEqual([]);
+    await makeBill(20_000, { encounter_id: null, invoice_date: daysAgo(3) });
+    await makeBill(30_000, { encounter_id: null, invoice_date: daysAgo(3) });
+    expect((await day()).earlier_due).toEqual([{ date: daysAgo(3), bills: 2, due_paise: 50_000 }]);
+  });
+});
+
+describe('finding a patient to bill (T-142)', () => {
+  it('finds an old patient by name or phone, past the 50 newest, and never one of another clinic', async () => {
+    const add = (clinicId: string, name: string, phone: string, ago: string) => s.patient`
+      INSERT INTO patients (clinic_id, full_name, phone, age_years, sex, created_at)
+      VALUES (${clinicId}, ${name}, ${phone}, 40, 'male', now() - ${ago}::interval)`;
+    await add(a.clinicId, 'Test Oldest Quillon', '+919800009901', '400 days');
+    await add(w.b.clinicId, 'Test Other Quillon', '+919800009902', '1 day');
+    for (let n = 10; n < 65; n += 1) {
+      await add(a.clinicId, `Test Newer ${n}`, `+9198000088${n}`, '1 hour');
+    }
+    const find = async (q: string) =>
+      (await caller()<{ patients: { full_name: string }[] }>('/patients/search', { q })).body
+        .patients;
+    expect((await find('quillon')).map((p) => p.full_name)).toEqual(['Test Oldest Quillon']);
+    expect((await find('9800009901')).map((p) => p.full_name)).toEqual(['Test Oldest Quillon']);
+    expect((await caller()('/patients/search', { q: ' ' })).status).toBe(400);
   });
 });

@@ -188,10 +188,12 @@ describe('a split fee', () => {
       ...(fee_split ? { fee_split } : {}),
     }).success;
 
-  it('needs both amounts, whole and adding up to the fee', () => {
+  it('needs whole amounts, not more than the fee', () => {
     expect(parse('split', { cash_paise: 30_000, upi_paise: 20_000 })).toBe(true);
-    expect(parse('split', { cash_paise: 30_000, upi_paise: 19_999 })).toBe(false);
-    expect(parse('split', { cash_paise: 50_000, upi_paise: 0 })).toBe(false);
+    expect(parse('split', { cash_paise: 30_000, upi_paise: 0 })).toBe(true);
+    expect(parse('split', { cash_paise: 30_000, upi_paise: 20_001 })).toBe(false);
+    expect(parse('split', { cash_paise: 0, upi_paise: 0 })).toBe(false);
+    expect(parse('split', { cash_paise: -1, upi_paise: 20_000 })).toBe(false);
     expect(parse('split', { cash_paise: 29_999.5, upi_paise: 20_000.5 })).toBe(false);
     expect(parse('split', { cash_paise: 50_000 })).toBe(false);
     expect(parse('split')).toBe(false);

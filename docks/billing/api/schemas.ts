@@ -8,6 +8,8 @@ export const InvoiceStatusSchema = z.enum([
   'paid',
   'partially_refunded',
   'refunded',
+  /** What was due will not be asked for any more. */
+  'written_off',
 ]);
 export type InvoiceStatus = z.infer<typeof InvoiceStatusSchema>;
 
@@ -110,6 +112,16 @@ export type CashOutInput = z.infer<typeof CashOutInputSchema>;
 export const CancelCashOutInputSchema = z.strictObject({
   reason: z.string().trim().min(1).max(240),
 });
+
+export const WriteOffInputSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(240),
+  /** The amount due that the owner saw. If a payment came in meanwhile, nothing is written off. */
+  expected_due_paise: z.number().int().positive().max(MAX_PG_INT32),
+});
+export type WriteOffInput = z.infer<typeof WriteOffInputSchema>;
+
+/** The typed name or phone. Same limit as the patient directory's search. */
+export const PatientSearchInputSchema = z.strictObject({ q: z.string().trim().min(1).max(120) });
 
 export const RefundInvoiceInputSchema = z.strictObject({
   amount_paise: z.number().int().positive().max(50_000_000),
@@ -244,13 +256,22 @@ export function calculateDayTotals(
   return totals;
 }
 
-/** What is still to collect on a bill. A fully refunded bill is finished. */
-export function amountDuePaise(bill: {
+interface BillMoney {
   status: InvoiceStatus;
   total_paise: number;
   paid_paise: number;
-}): number {
-  return bill.status === 'refunded' ? 0 : Math.max(0, bill.total_paise - bill.paid_paise);
+}
+
+/** What is still to collect on a bill. A fully refunded or written-off bill is finished. */
+export function amountDuePaise(bill: BillMoney): number {
+  return bill.status === 'refunded' || bill.status === 'written_off'
+    ? 0
+    : Math.max(0, bill.total_paise - bill.paid_paise);
+}
+
+/** What was written off a bill. */
+export function writtenOffPaise(bill: BillMoney): number {
+  return bill.status === 'written_off' ? bill.total_paise - bill.paid_paise : 0;
 }
 
 /** Current YYYY-MM-DD in IST (Asia/Kolkata). */

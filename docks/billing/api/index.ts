@@ -13,9 +13,16 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import type { Context } from 'hono';
 import { manifest, settings, type BillingSettings } from '../manifest';
-import { issueBill, lockBillNumbers, readBillMoney, type LineItemRow } from './bills';
+import {
+  issueBill,
+  lockBillNumbers,
+  payBill,
+  readBillMoney,
+  writeOffBill,
+  type LineItemRow,
+} from './bills';
 import { cashOutsOfDay, cashPaidOutPaise, registerCashOutRoutes } from './cash-out';
-import { orRefusal, recordPayments, type PaymentRow } from './money';
+import { orRefusal, type PaymentRow } from './money';
 import {
   AddPaymentsInputSchema,
   amountDuePaise,
@@ -26,12 +33,15 @@ import {
   DateParamSchema,
   DayCloseInputSchema,
   DayReopenInputSchema,
+  PatientSearchInputSchema,
   RefundInvoiceInputSchema,
   todayIstDate,
   UuidParamSchema,
+  WriteOffInputSchema,
   type InvoiceStatus,
   type PaymentMethod,
 } from './schemas';
+import { earlierDueDays, earlierUnbilledDays, unbilledVisits } from './owed';
 import { visitPayments } from './visit-payments';
 
 export interface BillingApiOptions {
@@ -61,6 +71,7 @@ interface InvoiceRow {
   paid_paise: number;
   refunded_paise: number;
   note: string | null;
+  write_off_reason: string | null;
   issued_at: string;
   paid_at: string | null;
 }
@@ -197,32 +208,19 @@ export function createBillingApi(options: BillingApiOptions = {}) {
   const build: DockApi['build'] = (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/patients', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
-      const ctx = c.get('clinic');
-      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
-
-      const q = (c.req.query('q') ?? '').trim();
-      const patients = await clinicTx(c, (tx) => {
-        if (q.length > 0) {
-          const pattern = `%${q.slice(0, 80)}%`;
-          return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
-              SELECT id, full_name, phone
-                FROM patients
-               WHERE clinic_id = ${ctx.clinicId}::uuid
-                 AND (full_name ILIKE ${pattern} OR phone ILIKE ${pattern})
-               ORDER BY created_at DESC
-               LIMIT 50
-            `);
-        }
-        return tx.execute<{ id: string; full_name: string; phone: string }>(sql`
-            SELECT id, full_name, phone
-              FROM patients
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-             ORDER BY created_at DESC
-             LIMIT 50
-          `);
-      });
-
+    // Same database search as the patient directory (patient migration 0018). The text travels in the
+    // body: addresses end up in logs and browser history (T-080).
+    r.post('/patients/search', requireFrontDesk('owner', 'receptionist', 'doctor'), async (c) => {
+      const body = PatientSearchInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      const patients = await clinicTx(c, (tx) =>
+        tx.execute<{ id: string; full_name: string; phone: string }>(sql`
+            SELECT p.id, p.full_name, p.phone
+              FROM app.search_patients(${body.data.q}) hit
+              JOIN patients p ON p.id = hit.patient_id
+             ORDER BY hit.rank
+          `),
+      );
       return c.json({ ok: true, patients });
     });
 
@@ -258,6 +256,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                    i.paid_paise,
                    i.refunded_paise,
                    i.note,
+                   i.write_off_reason,
                    i.issued_at::text AS issued_at,
                    i.paid_at::text AS paid_at
               FROM dk_billing_invoices i
@@ -356,9 +355,23 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           `);
 
         const cashOuts = await cashOutsOfDay(tx, ctx.clinicId, targetDate);
+        const unbilled = await unbilledVisits(tx, ctx.clinicId, targetDate);
+        const earlierDue = await earlierDueDays(tx, ctx.clinicId, targetDate);
+        const earlierUnbilled = await earlierUnbilledDays(tx, ctx.clinicId, targetDate);
 
         const cfg = await configOf(tx, ctx.clinicId);
-        return { invoiceRows, lineRows, paymentRows, refundRows, closeRow, cashOuts, cfg };
+        return {
+          invoiceRows,
+          lineRows,
+          paymentRows,
+          refundRows,
+          closeRow,
+          cashOuts,
+          unbilled,
+          earlierDue,
+          earlierUnbilled,
+          cfg,
+        };
       });
 
       const linesByInvoice = new Map<string, LineItemRow[]>();
@@ -416,6 +429,10 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         cash_paid_out_paise: cashPaidOutPaise(data.cashOuts),
         day_close: data.closeRow ? dayCloseDto(data.closeRow) : null,
         can_reopen_day: c.get('role') === 'owner',
+        can_write_off: c.get('role') === 'owner',
+        unbilled_visits: data.unbilled,
+        earlier_due: data.earlierDue,
+        earlier_unbilled: data.earlierUnbilled,
         invoices,
       });
     });
@@ -575,35 +592,18 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             return { error: 'due_changed', due_paise: duePaise };
           }
 
-          const payments = await recordPayments(
+          const { payments, bill } = await payBill(
             tx,
             {
               id: locked.id,
               clinicId: ctx.clinicId,
               patientId: locked.patient_id,
               encounterId: locked.encounter_id,
+              invoiceNumber: locked.invoice_number,
             },
             body.data.payments,
             ctx.userId,
           );
-          const bill = await readBillMoney(tx, ctx.clinicId, invoiceId);
-
-          await tx.execute(sql`
-            INSERT INTO audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
-            VALUES (
-              ${ctx.clinicId}::uuid,
-              ${ctx.userId}::uuid,
-              'invoice.payment_recorded',
-              'invoice',
-              ${invoiceId}::uuid,
-              ${JSON.stringify({
-                invoice_number: locked.invoice_number,
-                payments: payments.map((p) => ({ method: p.method, amount_paise: p.amount_paise })),
-                status: bill.status,
-                due_paise: bill.due_paise,
-              })}::text::jsonb
-            )
-          `);
 
           return {
             error: null,
@@ -619,6 +619,41 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
       },
     );
+
+    // Staff who take money can't also decide that it isn't owed, as with reopening a closed day.
+    r.post('/invoices/:id/write-off', requireRole('owner'), async (c) => {
+      const ctx = c.get('clinic');
+      if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
+
+      const idCheck = UuidParamSchema.safeParse(c.req.param('id'));
+      if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
+      const body = WriteOffInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+
+      const run = clinicTx(c, async (tx) => {
+        const locked = await lockBill(tx, ctx.clinicId, idCheck.data);
+        if (!locked) return { error: 'invoice_not_found' };
+        const duePaise = amountDuePaise(locked);
+        if (duePaise === 0) return { error: 'already_settled' };
+        if (duePaise !== body.data.expected_due_paise) {
+          return { error: 'due_changed', due_paise: duePaise };
+        }
+        const bill = await writeOffBill(
+          tx,
+          { id: locked.id, clinicId: ctx.clinicId, invoiceNumber: locked.invoice_number, duePaise },
+          body.data.reason,
+          ctx.userId,
+        );
+        return {
+          error: null,
+          invoice: { id: locked.id, invoice_number: locked.invoice_number, ...bill },
+        };
+      });
+
+      const outcome = await orRefusal(run);
+      if ('invoice' in outcome) return c.json({ ok: true, invoice: outcome.invoice }, 201);
+      return c.json(outcome, outcome.error === 'invoice_not_found' ? 404 : 409);
+    });
 
     r.post('/invoices/:id/refund', requireFrontDesk('owner', 'receptionist'), async (c) => {
       const ctx = c.get('clinic');
@@ -828,6 +863,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                    i.paid_paise,
                    i.refunded_paise,
                    i.note,
+                   i.write_off_reason,
                    i.issued_at::text AS issued_at,
                    i.paid_at::text AS paid_at
               FROM dk_billing_invoices i

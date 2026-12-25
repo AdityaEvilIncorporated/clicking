@@ -1,6 +1,6 @@
 import { FilledButton, WordAction } from '@clinic-os/ui';
 import { useEffect, useRef } from 'react';
-import { formatInrFromPaise } from '../api/schemas';
+import { formatInrFromPaise, writtenOffPaise } from '../api/schemas';
 import { methodsUsed, netByMethod, netNotCash, tokenLabel } from './bills';
 import { Line } from './common';
 import { METHOD_LABEL, readPaymentDraft, type PaymentDraft } from './money';
@@ -21,6 +21,7 @@ export function BillPanel({
   draft,
   busy,
   canRefund,
+  canWriteOff,
   hasUpiId,
   receiptBusy,
   onDraft,
@@ -28,11 +29,13 @@ export function BillPanel({
   onShowQr,
   onReceipt,
   onRefund,
+  onWriteOff,
 }: {
   invoice: BillingInvoiceDto;
   draft: PaymentDraft;
   busy: boolean;
   canRefund: boolean;
+  canWriteOff: boolean;
   hasUpiId: boolean;
   receiptBusy: boolean;
   onDraft: (next: PaymentDraft) => void;
@@ -40,6 +43,7 @@ export function BillPanel({
   onShowQr: (amountPaise: number) => void;
   onReceipt: () => void;
   onRefund: () => void;
+  onWriteOff: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   // Brings the panel into view and to the keyboard, also when it sits under the list.
@@ -80,6 +84,12 @@ export function BillPanel({
         ) : null}
         {invoice.refunded_paise > 0 ? (
           <Line label="Refunded" paise={invoice.refunded_paise} />
+        ) : null}
+        {writtenOffPaise(invoice) > 0 ? (
+          <>
+            <Line label="Written off" paise={writtenOffPaise(invoice)} />
+            <p className="text-soma-sm text-soma-muted">{invoice.write_off_reason}</p>
+          </>
         ) : null}
       </div>
 
@@ -127,6 +137,11 @@ export function BillPanel({
         {canRefund ? (
           <WordAction aria-label={`Refund ${invoice.invoice_number}`} onClick={onRefund}>
             Refund
+          </WordAction>
+        ) : null}
+        {canWriteOff && invoice.due_paise > 0 ? (
+          <WordAction aria-label={`Write off ${invoice.invoice_number}`} onClick={onWriteOff}>
+            Write off
           </WordAction>
         ) : null}
       </div>

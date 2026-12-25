@@ -1,5 +1,5 @@
 import { DockProvider } from '@clinic-os/dock-sdk/react';
-import { OfflineMessage } from '@clinic-os/ui';
+import { MessageLine, OfflineMessage } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { NotYourPage } from '../components/NotYourPage';
 import { ConsultEmpty, ConsultFailed, ConsultLoading } from '../components/consult/ConsultStates';
@@ -10,6 +10,7 @@ import {
   useConsultLoad,
   useConsultQueue,
   useOffline,
+  useOthersUnsaved,
 } from '../consult/useConsultPage';
 import { useClinicRole } from '../lib/clinic-menu';
 import { webDocks } from '../docks.gen';
@@ -78,6 +79,7 @@ function Consultation({
 
   const workspace = load.state === 'ready' ? load.workspace : null;
   const activeId = workspace?.encounter.id ?? null;
+  const othersUnsaved = useOthersUnsaved(activeId ?? encounterId);
   const waiting = items.filter((q) => q.status === 'waiting' || q.status === 'in_consult');
 
   const queueButton = (
@@ -102,6 +104,11 @@ function Consultation({
   const content = (
     <>
       <OfflineMessage offline={offline} />
+      {othersUnsaved && (
+        <MessageLine tone="warn" lead="Another patient's prescription is not saved yet.">
+          Keep this page open. It is saved as soon as the connection works.
+        </MessageLine>
+      )}
       {load.state === 'loading' && (
         <ConsultLoading queueButton={queueButton} queuePanel={queuePanel} />
       )}
