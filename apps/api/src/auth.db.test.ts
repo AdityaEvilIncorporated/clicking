@@ -393,7 +393,8 @@ describe('T-009: privacy', () => {
     expect(res.status).toBe(404);
     const sendCode = (env?: Record<string, string>) =>
       prod.request(
-        '/api/auth/email-otp/send-verification-otp',
+        // Its own address: in production another origin is refused first (T-059).
+        'http://localhost:8787/api/auth/email-otp/send-verification-otp',
         {
           method: 'POST',
           headers: { 'content-type': 'application/json', origin: 'http://localhost:8787' },

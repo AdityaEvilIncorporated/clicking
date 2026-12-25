@@ -30,7 +30,6 @@ import {
 import { handleUnexpectedError, safeErrors } from '@clinic-os/station/observability';
 import {
   createDbOutboxStore,
-  createRateLimitStorage,
   createSseResponse,
   selectRealtimeKind,
   type RateLimitStorage,
@@ -57,7 +56,7 @@ import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { registerPublicContentRoutes, type PublicContentRouteOptions } from './content-routes';
 import { registerConsultRoutes } from './consult-routes';
 import { registerOwnerRoutes } from './owner-routes';
-import { withRequestDbs, type RequestDbs, type WaitUntil } from './db';
+import { withRequestDb, withRequestDbs, type RequestDbs, type WaitUntil } from './db';
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
@@ -81,10 +80,23 @@ import {
   resolveTvBoardWithDbs,
   type PublicTvRouteOptions,
 } from './tv-public-routes';
+import {
+  answerHeaders,
+  createDbRateLimitStorage,
+  dropForgedAddresses,
+  limitBodies,
+  OPEN_ROUTES,
+  overLimit,
+  sameSiteOnly,
+  signInLimits,
+  WEBSITE_TEXTS,
+} from './web-protection';
 import { registerWhatsAppRoutes } from './whatsapp-webhook-routes';
 
 // API on Cloudflare Workers (T-015, D-018). `app.fetch` is the Worker's fetch handler; tests
 // call `app.request` directly. Runtime-agnostic Hono, so it still runs anywhere fetch does.
+//
+// Every request first passes web-protection.ts (T-059): headers, origin, body size, limits.
 //
 // Per /api request (T-018, T-009):
 //   1. request DBs: clinic_app on the control plane + the patient DB router, and Better Auth on
@@ -98,6 +110,8 @@ export interface ApiVariables
   extends DockVariables, AuthRouteVariables, SettingsRouteVariables, IntegrationRouteVariables {
   /** This call's own view of the patient DB router, when it may reuse what it read (T-117). */
   callDb?: CallDbRouter;
+  /** Counts what strangers ask for (T-059). Unset without a database. */
+  limits?: RateLimitStorage;
   /** What was read together with the session, for the clinic in c.var.clinic. */
   readAhead?: ReadAhead;
 }
@@ -158,7 +172,10 @@ export interface CreateAppOptions {
   testInbox?: TestOtpInbox;
   /** Object storage adapter (defaults to GCS asia-south1 from env, or memory in dev/test). */
   storage?: ObjectStorage;
-  /** Auth rate-limit overrides for tests (defaults to Upstash REST when set, else memory). */
+  /**
+   * Limits are counted in the control database (T-059). Tests may turn them off or count elsewhere;
+   * on our own server (`shared`) `storage` is ignored, so that no setting there can weaken them.
+   */
   rateLimit?: {
     enabled?: boolean;
     storage?: RateLimitStorage;
@@ -189,8 +206,6 @@ function waitUntilOf(c: { executionCtx: WaitUntil }): WaitUntil | undefined {
 let isolateInbox: TestOtpInbox | undefined;
 /** One memory storage per isolate in development/test when GCS is not configured. */
 let isolateMemoryStorage: ObjectStorage | undefined;
-/** One memory rate-limit store per isolate when Upstash Redis env vars are absent. */
-let isolateRateLimitStorage: RateLimitStorage | undefined;
 /** Default provider config cache per isolate (short TTL, invalidated on admin changes). */
 const defaultIntegrationRegistry = new IntegrationRegistry();
 
@@ -288,8 +303,55 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     opts.integrationRegistry ??
     (opts.databases ? new IntegrationRegistry() : defaultIntegrationRegistry);
   // Before every route: no raw error text may reach a log or a reply (T-080).
+  app.use('*', answerHeaders());
   app.use('*', safeErrors());
   app.onError(handleUnexpectedError);
+  const appEnvOf = (env: Env | undefined) => opts.authEnv?.APP_ENV ?? env?.APP_ENV;
+  app.use(
+    '/api/*',
+    dropForgedAddresses(),
+    sameSiteOnly((c) => appEnvOf(c.env as Env | undefined)),
+    limitBodies(),
+  );
+
+  const urlsOf = (env: Env | undefined) => ({
+    control: opts.databases?.controlUrl ?? env?.CONTROL_DATABASE_URL,
+    defaultPatient: opts.databases?.defaultPatientUrl ?? env?.DEFAULT_PATIENT_DATABASE_URL,
+    encryptionKey: opts.databases?.encryptionKey ?? env?.CLINIC_DB_ENCRYPTION_KEY,
+  });
+  const ownLimits = opts.shared ? undefined : opts.rateLimit?.storage;
+  const limitsOf = (db: RequestDbs['control']['db']) => ownLimits ?? createDbRateLimitStorage(db);
+  /** Tests sign in and open pages far faster than people do. */
+  const limitsOff = (env: Env | undefined) =>
+    opts.rateLimit?.enabled === undefined ? appEnvOf(env) === 'test' : !opts.rateLimit.enabled;
+  const limitedRoutes = OPEN_ROUTES.filter((r) => r.limits);
+
+  // The website's texts are also sent while the database is down, so this limit then lets go.
+  let contentLimitsDownUntil = 0;
+  for (const route of limitedRoutes.filter((r) => WEBSITE_TEXTS.test(r.path))) {
+    app.on(route.method, route.path, async (c, next) => {
+      const urls = urlsOf(c.env);
+      if (!urls.control || limitsOff(c.env) || Date.now() < contentLimitsDownUntil) return next();
+      const count = ({ db }: DbHandle) => overLimit(c, route, limitsOf(db));
+      let refused: Response | null = null;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        refused = await Promise.race([
+          opts.shared
+            ? openDbs(urls, undefined, ({ control }) => count(control))
+            : withRequestDb(urls.control, waitUntilOf(c), count),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => reject(new Error('the limits timed out')), 1_000);
+          }),
+        ]);
+      } catch {
+        contentLimitsDownUntil = Date.now() + 10_000;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+      }
+      return refused ?? next();
+    });
+  }
   app.get('/', (c) => c.json({ ok: true, service: 'api', message: 'Hello from api' }));
   app.get('/health', (c) => c.json({ ok: true }));
   // Before the request databases and the session, so it also answers when those are down (T-071).
@@ -329,11 +391,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       c.set('storage', await resolveStorage(opts, registry, integrationEnv, snapshot, cfg?.appEnv));
       return next();
     }
-    const urls = {
-      control: opts.databases?.controlUrl ?? c.env?.CONTROL_DATABASE_URL,
-      defaultPatient: opts.databases?.defaultPatientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
-      encryptionKey: opts.databases?.encryptionKey ?? c.env?.CLINIC_DB_ENCRYPTION_KEY,
-    };
+    const urls = urlsOf(c.env);
     if (!urls.control) {
       const snapshot = opts.integrationRegistry
         ? await opts.integrationRegistry.getSnapshot(() => Promise.resolve(DEFAULT_SNAPSHOT))
@@ -351,6 +409,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       } else {
         c.set('dbs', dbs);
       }
+      const limits = limitsOf(dbs.control.db);
+      c.set('limits', limits);
       const snapshot = await registry.getSnapshot(() => loadRuntimeSnapshot(dbs.control.db));
       c.set('integrationsSnapshot', snapshot);
       const kept = opts.shared?.forSettings(snapshot);
@@ -377,13 +437,6 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       // postgres.js connects lazily: a request that never touches auth opens no socket.
       const authHandle = opts.shared?.authDb(authUrl) ?? createDb(authUrl, { max: 1 });
       try {
-        const rateLimitStorage =
-          opts.rateLimit?.storage ??
-          (c.env?.UPSTASH_REDIS_REST_URL && c.env?.UPSTASH_REDIS_REST_TOKEN
-            ? createRateLimitStorage(c.env)
-            : (isolateRateLimitStorage ??= createRateLimitStorage()));
-        const disableRateLimit =
-          opts.rateLimit?.enabled === undefined ? cfg.appEnv === 'test' : !opts.rateLimit.enabled;
         let emailOtpProvider: EmailOtpProvider;
         try {
           emailOtpProvider = await emailProvider();
@@ -399,8 +452,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           baseURL: cfg.baseURL,
           trustedOrigins: cfg.trustedOrigins,
           emailOtpProvider,
-          rateLimitStorage,
-          disableRateLimit,
+          rateLimitStorage: ownLimits ?? signInLimits(limits),
+          disableRateLimit: limitsOff(c.env),
         });
         c.set('betterAuth', auth);
         if (kept) kept.auth = { auth, emailOtpConfigured: emailOtpProvider.isConfigured() };
@@ -412,6 +465,15 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       }
     });
   });
+
+  // 1b. Limits of what works without signing in, before anything about the caller is looked up.
+  for (const route of limitedRoutes.filter((r) => !WEBSITE_TEXTS.test(r.path))) {
+    app.on(route.method, route.path, async (c, next) => {
+      const limits = c.get('limits');
+      if (!limits || limitsOff(c.env)) return next();
+      return (await overLimit(c, route, limits)) ?? next();
+    });
+  }
 
   /**
    * What a call needs from the control plane besides the session, sent in the same message
@@ -550,11 +612,15 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   });
   registerPublicCheckinRoutes(app, {
     publishClinicEvent,
-    ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
+    ...(opts.rateLimit?.enabled === undefined
+      ? {}
+      : { rateLimit: { enabled: opts.rateLimit.enabled } }),
     ...opts.publicCheckin,
   });
   registerPublicBookRoutes(app, {
-    ...(opts.rateLimit ? { rateLimit: opts.rateLimit } : {}),
+    ...(opts.rateLimit?.enabled === undefined
+      ? {}
+      : { rateLimit: { enabled: opts.rateLimit.enabled } }),
     ...opts.publicBook,
   });
   registerPublicTvRoutes(app, {
