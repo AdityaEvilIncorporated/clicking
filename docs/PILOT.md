@@ -45,7 +45,7 @@ The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **
 To **immediately disable Ambient Scribe** for a clinic:
 - In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip **Ambient Scribe Live** (`#scribe-live-switch`) or the `ambient-scribe` dock toggle **OFF**.
 - Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to the settings on the server).
-- The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
+- The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Quick Dictate`, `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
 
 ---
 
