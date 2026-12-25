@@ -71,12 +71,23 @@ print(hmac.new(first, b"clinic-os/mirror-hmac/v1\x01", hashlib.sha256).hexdigest
 
 # A new, empty database, as setup.sh and start-real-db.sh make it.
 make_database() { echo "CREATE DATABASE $1 OWNER $OWNER_ROLE TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'" | sql; }
-has_table() { [ "$(sql "$1" <<< "SELECT to_regclass('$2') IS NOT NULL" 2>/dev/null)" = t ]; } # has_table <database> <table>
+# "No" only when Postgres itself says so. Without a clear answer the script stops: a guess could cost
+# real data. In $(…) that stop is an exit code, which the caller must look at.
+has_table() { # has_table <database> <schema.table>
+  local answer
+  answer=$(sql <<< "SELECT count(*) FROM pg_database WHERE datname = '$1'") || answer='?'
+  if [ "$answer" = 0 ]; then return 1; fi
+  if [ "$answer" = 1 ]; then answer=$(sql "$1" <<< "SELECT to_regclass('$2') IS NOT NULL") || answer='?'; fi
+  case "$answer" in t) return 0 ;; f) return 1 ;; *) die "Postgres did not say what is in $1. Nothing was changed" ;; esac
+}
 
 # Does this server hold real data (T-139)? The database says so, so a restored server knows it too.
+# Stops when the database can't be asked.
 holds_real_data() {
-  has_table "$CONTROL_DB" public.system_settings &&
-    [ "$(sql "$CONTROL_DB" <<< 'SELECT data_mode FROM public.system_settings WHERE id = 1')" = real ]
+  local mode
+  has_table "$CONTROL_DB" public.system_settings || return 1
+  mode=$(sql "$CONTROL_DB" <<< 'SELECT data_mode FROM public.system_settings WHERE id = 1') || mode='?'
+  case "$mode" in real) return 0 ;; synthetic) return 1 ;; *) die 'the database did not say whether its data is real. Nothing was changed' ;; esac
 }
 
 # What the made-up data looks like: packages/db/src/seed.ts, infra/server/load/data.ts and

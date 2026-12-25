@@ -3,7 +3,7 @@
 # from a clone of this repo where `pnpm install` has run:
 #
 #   infra/server/migrate.sh           create or update the tables
-#   infra/server/migrate.sh --seed    also add the made-up test clinics (never with real data)
+#   infra/server/migrate.sh --seed    also add the made-up test clinics and medicines (never with real data)
 #   infra/server/migrate.sh --load-clinics   also add those and the load test's clinics
 #
 # GitHub has no route to this database, on purpose, so a deploy can't do this step.
@@ -74,5 +74,13 @@ export PATIENT_OWNER_DATABASE_URL="postgres://soma_owner:$password@127.0.0.1:$po
 unset password
 pnpm --filter @clinic-os/db run migrate
 if [ -n "$seed" ]; then pnpm --filter @clinic-os/db run seed; fi
+# Without medicines nothing can be prescribed. The sample is made up, and the import itself refuses
+# to mix it with a list that was uploaded in the admin.
+if [ -n "$seed" ] && ! pnpm --filter @clinic-os/drug-import run import > "$work/medicines" 2>&1; then
+  grep -q 'a medicine list is live here' "$work/medicines" || { cat "$work/medicines" >&2; die 'the made-up medicines did not go in. The rest did'; }
+  echo 'Medicines: a list from the admin is live here, so the made-up sample was left out'
+elif [ -n "$seed" ]; then
+  echo 'Medicines: the made-up sample is in'
+fi
 if [ -n "$load" ]; then pnpm exec tsx infra/server/load/data.ts; fi
 echo 'Done. Closing the tunnel and the migration role'

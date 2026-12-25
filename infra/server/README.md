@@ -52,7 +52,7 @@ It blocks project-wide SSH keys, copies the scripts and starts them on the serve
 
 At the end it prints four lines such as `HYPERDRIVE_CONTROL_ID=…`. These are not secret. Add them in **GitHub → Settings → Secrets and variables → Actions → Variables**.
 
-Then create the tables, with the made-up test clinics:
+Then create the tables, with the made-up test clinics and medicines:
 
 ```bash
 infra/server/migrate.sh --seed

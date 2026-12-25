@@ -23,8 +23,8 @@ must_be_empty() {
   for db in "$CONTROL_DB:clinics" "$PATIENT_DB:clinic_mirror" "$PATIENT_DB:patients"; do
     table=${db#*:} db=${db%%:*}
     exists "$db" || die "there is no database $db. Run start.sh first"
-    if [ "$(sql "$db" <<< "SELECT to_regclass('public.$table') IS NOT NULL")" = t ] &&
-      [ "$(sql "$db" <<< "SELECT EXISTS (SELECT 1 FROM public.$table)")" = t ]; then
+    # Only a clear "no" counts: has_table stops without one.
+    if has_table "$db" "public.$table" && [ "$(sql "$db" <<< "SELECT EXISTS (SELECT 1 FROM public.$table)")" != f ]; then
       die 'the databases on this server already hold clinics. A backup is only put on a new, empty server. Nothing was changed'
     fi
   done

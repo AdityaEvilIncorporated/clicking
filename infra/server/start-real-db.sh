@@ -7,7 +7,9 @@
 #   soma-start-real finish
 #       checks that nothing made-up is there, marks the data as real and starts the API.
 #   soma-start-real close-passwords     takes away what other servers could sign in to the database with
-# Stopped halfway, both can be run again. Once the data is real, neither does anything.
+# Stopped halfway, both can be run again. Databases are deleted only between the typed sentence and
+# "finish", only while they say themselves that they hold made-up data, and never on a guess: when
+# Postgres gives no clear answer, this stops.
 set -euo pipefail
 { set +x; } 2>/dev/null
 # shellcheck source=common.sh
@@ -18,7 +20,9 @@ flock -n 8 || die 'this is running already'
 exec 7> /run/soma-api-release.lock
 flock -n 7 || die 'an update of the API is running'
 umask 077
-begun="$SOMA_ETC/real-start" # from the typed sentence until "finish"
+begun="$SOMA_ETC/real-start"      # after the typed sentence: the made-up databases may be deleted
+finishing="$SOMA_ETC/real-finish" # it takes the place of the first one before the data becomes real.
+#                                   From then on nothing may be deleted, only the end is missing
 file="$SOMA_ETC/api-settings.json"
 SENTENCE='The clinic agreement and patient consent are in use. Start with real data.'
 tab=$'\t'
@@ -35,9 +39,14 @@ not_real_yet() {
   [ -e "$SOMA_ETC/with-api" ] || die 'the API is not set up here. Run start.sh --with-api first'
   [ -e "$API_DIR/current" ] || die 'there is no version of the API here. Run deploy-api.sh first'
 }
+may_delete() {
+  if [ ! -e "$begun" ] || [ -e "$finishing" ]; then die 'nothing may be deleted here any more'; fi
+  if holds_real_data; then die 'this server holds real data. Nothing was deleted'; fi
+}
 new_databases() {
   local db
   for db in "$CONTROL_DB" "$PATIENT_DB"; do
+    may_delete # asked again each time, just before it
     sql <<< "SET client_min_messages = warning; DROP DATABASE IF EXISTS $db WITH (FORCE);"
     make_database "$db"
     grant_connect "$db" "$db" | sql
@@ -69,8 +78,8 @@ prepare() {
     esac
     shift 2 || die "$1 needs a value"
   done
-  if holds_real_data && [ -e "$begun" ]; then
-    say 'The data is marked as real already, and only the start of the API was missing. Going on.'
+  if [ -e "$finishing" ]; then
+    say 'Only the end was missing. Nothing is deleted any more. Going on.'
     return
   fi
   not_real_yet
@@ -80,11 +89,21 @@ prepare() {
     die 'sign-in codes could not be emailed. Set BREVO_API_KEY and BREVO_FROM_EMAIL first: sudo soma-api-settings NAME'
   fi
   if [ -e "$begun" ]; then
+    # Once the databases were emptied, whatever is in them came in afterwards and nobody agreed to lose it.
+    if grep -q emptied "$begun"; then
+      for short in "$CONTROL_DB clinics" "$PATIENT_DB patients"; do
+        again=$(number "${short% *}" "${short#* }") || die 'the databases could not be read. Nothing was changed'
+        [ "$again" = 0 ] || die "$again ${short#* } came in after the made-up data was deleted. Nothing was changed. Ask for help before you go on"
+      done
+    fi
     say 'This was started before and stopped halfway. The made-up data was backed up then. Going on.'
   else
     [ -t 0 ] || die 'this asks a question, so it needs a screen. Use infra/server/start-real.sh'
     say 'What is on this server now:'
-    say "  $(number "$CONTROL_DB" clinics) clinics, $(number "$CONTROL_DB" users) logins, $(number "$PATIENT_DB" patients) patients, $(number "$PATIENT_DB" prescriptions) prescriptions, $(number "$PATIENT_DB" drugs_master) medicines"
+for short in "$CONTROL_DB clinics" "$CONTROL_DB users" "$PATIENT_DB patients" "$PATIENT_DB prescriptions" "$PATIENT_DB drugs_master"; do
+      again=$(number "${short% *}" "${short#* }") || die 'the databases could not be read. Nothing was changed'
+      say "  ${short#* }: $again"
+    done
     list=$(clinics) || die 'the clinics could not be read. Nothing was changed'
     while IFS="$tab" read -r slug known name; do
       [ -n "$slug" ] || continue
@@ -101,8 +120,9 @@ prepare() {
 If you are certain that each of these is only a test, run the same command again with:$unknown"
     # A clinic that only the patient database knows: its data could be anyone's.
     if has_table "$PATIENT_DB" public.clinic_mirror; then
-      again=$(comm -23 <(sql "$PATIENT_DB" <<< 'SELECT clinic_id FROM clinic_mirror UNION SELECT clinic_id FROM patients' | sort) \
-        <(sql "$CONTROL_DB" <<< 'SELECT id FROM clinics' | sort) | wc -l)
+      known=$(sql "$CONTROL_DB" <<< 'SELECT id FROM clinics' | sort) || die 'the clinics could not be read. Nothing was changed'
+      again=$(sql "$PATIENT_DB" <<< 'SELECT clinic_id FROM clinic_mirror UNION SELECT clinic_id FROM patients' | sort) || die 'the patients could not be read. Nothing was changed'
+      again=$(comm -23 <(printf '%s\n' "$again") <(printf '%s\n' "$known") | grep -c . || true)
       [ "$again" = 0 ] || die "$again clinics have patient data here but are not in the list of clinics. Nothing was changed. Ask for help before you go on"
     fi
 
@@ -119,12 +139,14 @@ If you are certain that each of these is only a test, run the same command again
     IFS= read -r again || again=''
     [ "$again" = "$SENTENCE" ] || die 'that is not the sentence. Nothing was changed'
     stop_api
-    [ "$(clinics)" = "$list" ] || { start_api; die 'the clinics changed in the meantime. The API is on again and nothing was deleted. Look again'; }
+    again=$(clinics) || again='?'
+    [ "$again" = "$list" ] || { start_api; die 'the clinics changed in the meantime. The API is on again and nothing was deleted. Look again'; }
     date -u '+%F %T UTC' > "$begun"
   fi
   stop_api
   say 'Making empty databases'
   new_databases
+  echo emptied >> "$begun"
   list=$(jq -r 'keys[] | select(test("^(BREVO_|GCP_)|^(GCS_BUCKET|VERTEX_MODEL_ID|CLINIC_DB_ENCRYPTION_KEY|BETTER_AUTH_SECRET|BETTER_AUTH_URL|API_PROXY_KEY|APP_ENV|AI_MODE|WEB_ORIGIN|PUBLIC_ORIGIN)$") | not)' "$file" | tr '\n' ' ')
   new_settings
   [ -z "$list" ] || say "Test settings removed: $list"
@@ -138,8 +160,8 @@ start_api() {
 
 finish() {
   local left plane old
-  if holds_real_data && [ ! -e "$begun" ]; then not_real_yet; fi
-  [ -e "$begun" ] || die 'run "prepare" first (infra/server/start-real.sh does)'
+  [ -e "$finishing" ] || not_real_yet
+  [ -e "$finishing" ] || [ -e "$begun" ] || die 'run "prepare" first (infra/server/start-real.sh does)'
   for plane in control patient; do
     if ! has_table "soma_$plane" public.schema_migrations || [ -n "$(missing_tables "$API_DIR/current/release.json" "$plane")" ]; then
       die "the $plane database lacks tables. Run infra/server/start-real.sh again"
@@ -150,6 +172,7 @@ finish() {
     left=$(sql "$CONTROL_DB" <<< "SELECT concat_ws(' ', (SELECT count(*) FROM clinics), (SELECT count(*) FROM users))")
     left="$left $(sql "$PATIENT_DB" <<< "SELECT concat_ws(' ', (SELECT count(*) FROM clinic_mirror), (SELECT count(*) FROM patients), (SELECT count(*) FROM drugs_master))")"
     [ "$left" = '0 0 0 0 0' ] || die "the databases are not empty ($left). Nothing was marked as real"
+    if [ ! -e "$finishing" ]; then mv "$begun" "$finishing"; fi
     # The same change and the same line in the admin's History as apps/api/src/admin/data-mode.ts.
     sql "$CONTROL_DB" << 'EOF'
 BEGIN;
@@ -168,7 +191,7 @@ EOF
   start_api
   for _ in $(seq 60); do
     if [ "$(curl -sS --max-time 12 "http://127.0.0.1:$API_PORT/health" 2>/dev/null)" = '{"ok":true}' ]; then
-      rm -f "$begun"
+      rm -f "$finishing"
       say 'ok: the API runs with real data'
       say 'Making the first backup'
       systemctl start soma-backup || say 'WARNING: the first backup did not work. See: sudo journalctl -u soma-backup -n 30 --no-pager'

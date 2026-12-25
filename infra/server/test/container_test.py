@@ -339,6 +339,17 @@ exec {shutil.which("git")} "$@"
     r = run(MIGRATE, "--seed", env=env)
     transcript += r.stdout + r.stderr
     expect("migrations and made-up clinics go in as the non-administrator owner", "synthetic seed done" in r.stdout, r.stdout + r.stderr)
+    medicines = "SELECT count(*) || ' ' || coalesce(string_agg(concat_ws(' ', brand_name, strength), ',' ORDER BY id), '') FROM drugs_master"
+    sample = query("soma_patient", medicines)
+    expect("with made-up medicines to prescribe", "the made-up sample is in" in r.stdout and int(sample.split()[0]) > 5, r.stdout + sample)
+    LIST = "INSERT INTO drug_lists (id, kind, release, status, brand_count) VALUES (gen_random_uuid(), 'cdci', 'made up', 'active', 1)"
+    query("soma_patient", f"{LIST}; UPDATE drugs_master SET strength = 'from the list'")
+    uploaded = query("soma_patient", medicines)
+    r = run(MIGRATE, "--seed", env=env)
+    expect("but not into a list that was uploaded in the admin",
+           "a list from the admin is live here" in r.stdout and query("soma_patient", medicines) == uploaded, r.stdout + r.stderr)
+    query("soma_patient", "DELETE FROM drug_lists")
+    run(MIGRATE, "--seed", env=env)
     owner = box("runuser -u postgres -- psql -X -qtAc \"SELECT rolcanlogin, rolpassword IS NULL FROM pg_authid WHERE rolname = 'soma_owner'\"").stdout.strip()
     expect("the migration role is closed again", owner == "f|t", owner)
     r = run(MIGRATE, env=env)
@@ -433,6 +444,29 @@ exec {shutil.which("git")} "$@"
     screen = box("soma-check", ok=False).stdout
     expect("soma-check now waits only for the tunnel, which cannot connect here",
            set(failed_checks(screen)) == EXPECTED and "1 still to do" in screen and "still connecting" in screen, screen)
+
+    # A connected tunnel holds UDP ports open on every address. A stand-in with its name does that here.
+    ALONE = "only SSH listens beyond this machine"
+    drop_in = "/etc/systemd/system/soma-tunnel.service.d/test.conf"
+    box("mkdir -p /opt/stand-in /etc/systemd/system/soma-tunnel.service.d && cp -L /usr/bin/python3 /opt/stand-in/cloudflared")
+    listen = "import socket, time; s = socket.socket(type=socket.SOCK_{}); s.bind(('', {})); {}time.sleep(600)"
+    udp, tcp = (lambda port: listen.format("DGRAM", port, "")), (lambda port: listen.format("STREAM", port, "s.listen(); "))
+    def tunnel_is(code):
+        box(f"cat > {drop_in} && systemctl daemon-reload && systemctl restart soma-tunnel && sleep 2",
+            input=f'[Service]\nExecStart=\nExecStart=/opt/stand-in/cloudflared -c "{code}"\n')
+    def alone(port):
+        if f":{port} " not in box("ss -H -tuln").stdout:
+            sys.exit(f"nothing listens on {port}: {box('journalctl -n 20 --no-pager').stdout}")
+        return ALONE not in failed_checks(box("soma-check", ok=False).stdout)
+    tunnel_is(udp(48693))
+    expect("soma-check accepts the UDP port of the connected tunnel", alone(48693))
+    for name, program in ("another program", "/usr/bin/python3"), ("another program that calls itself cloudflared", "/opt/stand-in/cloudflared"):
+        box(f'systemd-run -q --unit=stranger {program} -c "{udp(57231)}" && sleep 1')
+        expect(f"but not a UDP port of {name}", not alone(57231))
+        box("systemctl stop stranger")
+    tunnel_is(tcp(48694))
+    expect("and not a TCP port of the tunnel", not alone(48694))
+    box(f"rm -r {drop_in} /opt/stand-in && systemctl daemon-reload && systemctl restart soma-tunnel")
 
     # The daily check of the bucket, as GitHub runs it
     bucket = work / "bucket"
@@ -590,6 +624,8 @@ exec {shutil.which("git")} "$@"
     box("systemctl start soma-api.socket soma-api soma-api-watch.timer", name=NEW)
     query("soma_control", "INSERT INTO clinics (name, slug, data_region) VALUES ('Sunrise Clinic', 'sunrise', 'ap-mumbai-1')", NEW)
     start = holds()
+    before_start = query("soma_patient", "SELECT count(*) FROM drugs_master", NEW).strip()
+    expect("the server has made-up medicines before the start with real data", int(before_start) > 5, before_start)
     r = run(REAL, ok=False, env={**in_new, "FAKE_TAG": ""})
     expect("start-real.sh wants a released version", r.returncode and "released version" in r.stderr, r.stderr)
     code, screen = typed([REAL], [], in_new)
@@ -609,7 +645,7 @@ exec {shutil.which("git")} "$@"
     stored_before = len(Fake.objects)
     code, screen = typed([REAL, "--made-up", "sunrise"], [(SENTENCE[0], "yes")], in_new)
     expect("it shows what is there and makes a backup, then changes nothing without the sentence",
-           code and "3 clinics" in screen and "not the sentence" in screen and len(Fake.objects) == stored_before + 6 and holds() == start, screen)
+           code and "clinics: 3" in screen and "not the sentence" in screen and len(Fake.objects) == stored_before + 6 and holds() == start, screen)
     before_real = server_settings()
     # The connection breaks after the made-up data is gone
     broken_bin = work / "broken"
@@ -620,6 +656,12 @@ exec {shutil.which("git")} "$@"
     checks = box("soma-check", ok=False, name=NEW).stdout
     expect("stopped halfway, the API stays off and soma-check says so",
            code and "Run this command again" in screen and box("systemctl is-active soma-api.socket soma-api", ok=False, name=NEW).stdout.split() == ["inactive"] * 2, screen + checks)
+    run(MIGRATE, env=in_new)
+    query("soma_control", "INSERT INTO clinics (name, slug, data_region) VALUES ('New Clinic', 'new-clinic', 'ap-mumbai-1')", NEW)
+    code, screen = typed([REAL], [], in_new)
+    expect("it does not delete a clinic that came in after the stop",
+           code and "1 clinics came in after" in screen and query("soma_control", "SELECT slug FROM clinics", NEW).strip() == "new-clinic", screen)
+    query("soma_control", "DELETE FROM clinic_sync_state; DELETE FROM clinics", NEW)
     code, screen = typed([REAL], [], in_new)
     transcript_real = screen
     expect("run again, it finishes without asking", code == 0 and "stopped halfway" in screen and "holds REAL data" in screen, screen)
@@ -665,10 +707,46 @@ exec {shutil.which("git")} "$@"
 
     code, screen = typed([REAL], [], in_new)
     expect("it cannot be run a second time", code and "already holds real data" in screen and holds() == ("0", "0") and server_settings() == live, screen)
+    # The start with real data was interrupted, patients came in, and somebody runs it again
+    patient = str(uuid.uuid4())
+    query("soma_control", f"INSERT INTO clinics (id, name, slug, data_region) VALUES ('{patient}', 'A real clinic', 'a-real-clinic', 'ap-mumbai-1')", NEW)
+    origins = f"--web {SITE} --admin https://admin.soma.anatomlabs.in --public https://soma.anatomlabs.in"
+    same = "SELECT string_agg(datname || oid, ' ' ORDER BY datname) FROM pg_database"
+    databases_before = query("postgres", same, NEW)
+
+    def nothing_dropped():
+        return query("postgres", same, NEW) == databases_before and query("soma_control", "SELECT slug FROM clinics", NEW).strip() == "a-real-clinic" and server_settings() == live
+
+    def refused(command, words, value=None):
+        r = box(command, ok=False, name=NEW, input=value)
+        return r.returncode != 0 and re.search(words, r.stderr) is not None
+
+    NO_ANSWER = "did not say"
+    refusals = [(f"soma-start-real prepare {origins}", None), ("soma-start-real finish", None), ("soma-migration-login no-real-data", None),
+                ("soma-api-settings APP_ENV", "preview"), ("soma-restore-db start", None)]
     box("touch /etc/soma/real-start", name=NEW)
+    expect("with the first marker left behind, real data is still not deleted",
+           refused(f"soma-start-real prepare {origins}", "already holds real data") and nothing_dropped())
+    box("systemctl stop soma-api-watch.timer postgresql@16-main", name=NEW)
+    stopped = [c for c, v in refusals if not refused(c, NO_ANSWER + "|there is no database", v)]
+    said = box("soma-check", ok=False, name=NEW).stdout
+    box("systemctl start postgresql@16-main soma-api-watch.timer", name=NEW)
+    expect("while Postgres is stopped, everything that depends on the answer refuses", not stopped and nothing_dropped(), stopped)
+    expect("and soma-check says that it could not ask", "the database says whether its data is real" in failed_checks(said), said)
+    for what, broken_by, repaired_by in (
+            ("a database that lets nobody in", "ALTER DATABASE soma_control ALLOW_CONNECTIONS false", "ALTER DATABASE soma_control ALLOW_CONNECTIONS true"),
+            ("a table that cannot be read", "\\c soma_control\nALTER TABLE system_settings RENAME COLUMN data_mode TO gone", "\\c soma_control\nALTER TABLE system_settings RENAME COLUMN gone TO data_mode")):
+        query("postgres", broken_by, NEW)
+        # The restore asks other tables, so the second fault does not concern it.
+        answered = [c for c, v in refusals if not refused(c, NO_ANSWER + "|already hold clinics", v)]
+        query("postgres", repaired_by, NEW)
+        expect(f"so does each of them for {what}", not answered and nothing_dropped(), answered)
+    # The second marker: only the end is missing
+    box("mv /etc/soma/real-start /etc/soma/real-finish", name=NEW)
     code, screen = typed([REAL], [], in_new)
-    expect("if only the start of the API was missing, running it again changes no data or key",
-           code == 0 and "only the start of the API was missing" in screen and server_settings() == live and box("test -e /etc/soma/real-start", ok=False, name=NEW).returncode, screen)
+    expect("if only the end was missing, running it again finishes it and changes no data or key",
+           code == 0 and "Nothing is deleted any more" in screen and nothing_dropped() and box("ls /etc/soma/real-*", ok=False, name=NEW).returncode, screen)
+    query("soma_control", "DELETE FROM clinic_sync_state; DELETE FROM clinics", NEW)
     r = run(MIGRATE, "--seed", ok=False, env=new_env)
     expect("made-up clinics cannot go in any more", r.returncode and "holds real data" in r.stderr and holds() == ("0", "0"), r.stdout + r.stderr)
     for name, value in (("APP_ENV", "preview"), ("AI_MODE", "dev_synthetic"), ("AUTH_OTP_PROVIDER", "test"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "x")):

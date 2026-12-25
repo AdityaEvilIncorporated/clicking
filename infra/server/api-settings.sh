@@ -47,7 +47,7 @@ set_one() {
     [ "$value" != 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=' ] || die 'that is the development key, which is public'
     [ "$(printf '%s' "$value" | base64 -d 2>/dev/null | wc -c)" = 32 ] || die 'that is not a 32-byte base64 key'
   fi
-  if holds_real_data && ! fits_real_data "$1"; then die "this server holds real data: $1 can't have that value"; fi
+  if ! fits_real_data "$1" && holds_real_data; then die "this server holds real data: $1 can't have that value"; fi
   # Through a file descriptor: a command line can be read by other programs.
   save --arg n "$1" --rawfile v <(printf '%s' "$value") '.[$n] = $v'
   unset value
