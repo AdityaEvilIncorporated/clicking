@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-25 09:00 IST by HQ (PRs up to 164 merged; the rehearsal's serious faults are fixed and wait to be tried again; the scribe is off everywhere until a run passes)
+updated: 2026-12-25 14:00 IST by HQ (v1.1.0: everything built for the first clinics; what is left is on the real server and in the owner's hands)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -95,49 +95,50 @@ updated: 2026-12-25 09:00 IST by HQ (PRs up to 164 merged; the rehearsal's serio
 | Env | URL | Branch | State |
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
-| preview | api: `https://clinic-os-api-preview.clinic-os.workers.dev`; web: `https://4dfdc233.clinic-os-web.pages.dev`; admin: `https://6cdbf40e.clinic-os-admin.pages.dev`; public: `https://3c80b92d.clinic-os-public.pages.dev`; DB = Aiven Free `cos-db-preview` (PG18, Asia Pacific, synthetic only) | dev | LIVE (run `50783186149` smoke ok) |
-| production | CF Pages + Workers `production`; DBs = Supabase Free Mumbai `cos-control` (control plane) + `cos-patients` (shared patient DB); GCS asia-south1 | main | accounts exist & all 8 Supabase Mumbai DB role URLs (`owner`, `clinic_app`, `clinic_auth`, `clinic_storage_sweeper`, `backup_reader`), Cloudflare, Upstash Mumbai, and `BREVO_API_KEY` are in GitHub Secrets. No migrations applied yet: applying migrations and the REVOKE hardening to production runs strictly via owner-only `deploy-production.yml` (T-017, B §3b). GCS/Vertex deferred by owner (D-031) |
+| preview (test site) | `https://dev.clinic-os-{web,admin,public}.pages.dev`; API `https://api.anatomlabs.in` on `soma-db` | dev | works, made-up data only |
+| production | the same server after `start-real.sh`, and the three sites at their own addresses (`docs/DEPLOY.md`) | main | never deployed |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |
 |---|---|---|
-| Postgres (prod) | **Supabase Free, Mumbai (ap-south-1)**: `cos-control` + `cos-patients` (D-024), plain Postgres | Accounts provisioned & URLs in secrets; migrations + REVOKE hardening run via owner-only `deploy-production.yml` (T-017) |
-| Postgres (preview) | Aiven Free `cos-db-preview`, Asia Pacific, synthetic only (D-024) | Aiven free tiers give no region choice and may move (aiven.io/docs/platform/concepts/free-plan), so never real data there |
-| Redis | Upstash, Mumbai (ap-south-1), single region | `cos-redis` provisioned in Mumbai; URL/token in secrets |
+| Postgres | Our own server `soma-db`, Mumbai: control and patient database (D-053) | `infra/server/`. The Supabase and Aiven accounts are no longer used |
+| Limits and live updates | In the one API process and the control database | Upstash only if the API ever runs on Workers |
 | Files + backups | GCS asia-south1, one bucket `GCS_BUCKET` (backups under `backups/{control,patient}/`) | Adapter and backup workflow refuse other locations |
-| API compute | Cloudflare Workers, placement hint `aws:ap-south-1` | Placement hints: whether the Free plan honours them is not documented |
+| API compute | The same server, one process, behind a Cloudflare tunnel | Also builds for Workers; the scribe must not run there |
 | AI | Vertex asia-south1; fallbacks Azure OpenAI centralindia, Bedrock ap-south-1/2 (`in.` profile) | Enforced in code by T-019 (region guards + egress allowlist); live model check T-012 |
 
 ## Known broken right now
-- **The production release** goes to the Mumbai server and the three sites (T-139, `docs/DEPLOY.md`). It has only been tried on a copy. Before the first clinic: the rehearsal (T-077) and the four checks of T-121 on the real server.
-- **The sites and the API** are protected against ordinary abuse (T-059): page rules, origin check, body sizes, limits counted in the control database. A new open route must be added to `OPEN_ROUTES`. Control 0032 must run before the API.
-- **Recordings** are each locked with their own key in the API's memory (T-136). A restart of the API ends the recordings in progress.
-- No real invitation email and no real Cashfree call has been made yet. Prescriptions approved before T-134 have no stored PDF: the doctor opens the visit and presses "Save the PDF".
-Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
-- Production was never deployed, and its sites have no `/api` proxy yet. The preview uses the Mumbai server since 2026-12-24 (`dev` at 43af623, made-up data only): tunnel, API, tables and the deploy's own checks pass. Not tried on it yet: a whole visit, the load, a backup with a restore (T-064, T-121).
-- One busy clinic goes over Cloudflare's free query limit. The API on the Mumbai server avoids that at no cost (T-118). There a long rush at about five times the average load makes screens slow (T-117). To be measured on the real server: T-121.
-- Website and legal pages are edited in the admin, and the public site shows what is published (T-062).
-- A clinic's owner can save its GSTIN, UPI ID, fee, token letters and other feature settings (T-072). Consent settings are locked. Names on the TV stay off unless an owner accepts a warning. Deploy control 0019 and patient 0021 before the new API, and save no settings in between.
-- Each owner has their own registration details, so a clinic with two owners can approve (T-114). Clinics where two people had saved the old shared profile must enter theirs again.
-- Templates can be edited, copied and retired; payments and dues for each clinic follow from its deal (T-073, control 0017 before the new API). Periods are paid in advance, as in section 6 of the terms draft. Check an existing clinic's start date before trusting "overdue".
-- GitHub's checks run again since 2026-12-24 12:29 IST, and `dev` at `7ae4ea6` passed all of them. They run once per finished pull request (L-088). The preview deploy is started by hand.
-- No backup of the files bucket yet (signatures, prescription PDFs). When it is made, leave out `scribe-audio/`. `BETTER_AUTH_SECRET` must be kept beside the backup key: without it, restored admin authenticators don't work.
-- The first Super Admin of a server is made with `infra/server/first-admin.sh`, by the owner. It works until a real one has signed in.
-- The desk QR code is real (T-107), but shows "could not be loaded" until `PUBLIC_ORIGIN` is set on the API Worker (T-063). Not yet scanned from paper with a phone (T-077).
-- The Patients screen still loads the newest 200 and filters those; the server search over the whole clinic is ready (T-099, screen in T-102).
-- The scribe's whole path, microphone to print, passes in a browser on the real API and both databases (T-122), with a stand-in for Google. Google's real answers and accuracy are not proven: the owner's key is not saved yet. No clinic can record until its gate passes, the test site included (T-125).
-- The admin has the new look and folds on a phone (T-105). A clinic can be set up by clicking: details, owner, staff, roles, logo and address (T-074). No invitation email goes out: "Send again" opens the admin's own mail program, and a person removed from the admin loses access but stays signed in (T-126).
-- The medicine list is a small made-up sample. Most real brands show as "not recognised", and the checks have nothing for them (T-057).
-- Automatic WhatsApp messages (T-053) are built and off for every clinic. Only listed test numbers can get one, and Meta is refused in real mode, because Meta may handle a message outside India for up to an hour. The screens to turn it on come with T-124. Never tried with a real Meta account.
-- The follow-up list now fills itself from approved prescriptions. It looks through a year of them each time the list opens, which may get slow at a busy clinic (check in T-121 on the real server).
-- Nothing delivers `event_outbox` events in production, so a dock's `subscriptions` never run there. Nothing needed today depends on one: the API tells open screens directly.
-- Cash and UPI together at check-in needs the Billing feature; Fee Tally holds one method per visit. If Fee Tally is switched off after taking fees, those payments leave the owner overview until it is on again.
-- In a clinic with two owners, once both have saved Settings neither can approve prescriptions (T-114).
-- Events published to the outbox have no running dispatcher (T-066).
-- Before launch: a Hindi speaker checks every Hindi word a patient or doctor sees, starting with "ड्राफ़्ट, स्वीकृत नहीं" on an unapproved prescription (T-119), and the consent answers and Consent tab (T-093: `packages/schemas/src/consent.ts`, `PatientConsents.tsx`).
-- Before launch: invite a second Super Admin, because nobody can reset their own authenticator (T-070). Run control `0014` before the new API, or nobody can sign in.
-- The public site mentions features that are not built (T-106).
-- Appointments, templates, reminders, sign-in, overview and TV setup have the new look, but feature pages still sit in the old frame (T-116).
+Nothing is known to be broken in a released feature. What is unproven or missing:
+
+**Not proven on the real server** (T-121, with the owner). The test site ran this code (f0b9140) on 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
+- The 30-minute load test. On a local copy at a quarter of a processor it was too slow, so it may fail.
+- A restored backup, recording, and a print on paper.
+- The production release and the start with real data have only run on a copy (T-139, T-077).
+
+**Never tried with the real company behind it**
+- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); the last full score was 89.7% with three unspoken values. T-095 is off too.
+- Autopay with Cashfree (T-113, T-130). Its practice payments count as paid: reverse them before a clinic goes live.
+- Automatic WhatsApp with Meta (T-133). Meta is refused with real data.
+- The desk QR scanned from paper (T-107).
+
+**Missing by choice**
+- No pharmacist has signed schedules, allergy groups or dose limits (D-054). Medicines without them, and medicines without a salt (D-057), say "Not checked". If the patient has a recorded allergy, such a row names it.
+- The legal pages are drafts. The Hindi lines need someone who reads Hindi well (T-119, T-093).
+- No backup of the files bucket. Without a bucket the files are in the database and in its backup. `BETTER_AUTH_SECRET` must be kept beside the backup key.
+
+**Small, open**
+- After signing in on an address of another role, the page says "This page is for the doctor" instead of opening the front desk.
+- Erasing a patient leaves the name in their stored prescription PDFs and in old bookings (T-145).
+- The owner's download was not tried with the authenticator app, on a phone or in Excel itself (T-145).
+
+**Good to know**
+- One API process only. A restart ends the recordings in progress (T-136).
+- A new open route must be added to `OPEN_ROUTES` (T-059).
+- Prescriptions approved before T-134 have no stored PDF: the doctor opens the visit and presses "Save the PDF".
+- Nothing delivers `event_outbox` events in production, so a dock's `subscriptions` never run there. Nothing needed today depends on one (T-066).
+- Cash and UPI together at check-in needs the Billing feature.
+- The follow-up list reads a year of prescriptions each time it opens.
+- A second Super Admin is needed before launch: nobody can reset their own authenticator (T-070).
 
 ## Owner pre-launch configuration (by design, not broken)
 - **Email OTP provider for preview/production:** `AUTH_OTP_PROVIDER=none` answers `503` until `BREVO_API_KEY` + `BREVO_FROM_EMAIL` bootstrap env vars are configured (T-036) or the owner plugs in Brevo / Zoho ZeptoMail (`api.zeptomail.in`) via `/system → Integrations` with no redeploy (`test`/`dev_display` is blocked in `preview`/`production`/`real` mode by design; `archive/msgs/to-owner/20261220-1316-HQ-otp-provider.md`). Local and CI are unaffected.
@@ -145,5 +146,4 @@ Found by the 2026-12-23 audit; each has a task in `PLAN.md`:
 - A call sends about 22 messages to the database instead of 54, and a clinic day about 45,000 (T-117, local copy, 12 made-up clinics). Both screens open in under 1 second at twice the average load on a quarter of a processor. Several statements now travel in one message: on Cloudflare this is not proven through Hyperdrive, so check sign-in first if the API ever runs on a Worker there.
 - Abandoned recordings are wiped 3.5 minutes after the last contact (T-127). The load script passes, its 300-second check included. Still to prove on the real server (T-084).
 - Autopay (T-113) works from end to end with a stand-in payment company. It has never talked to Cashfree, and no money can move without live keys and a Super Admin's yes. The stand-in forgets everything when the server restarts, and its practice payments count as paid in the ledger: reverse them before a clinic goes live.
-- The medicine list importer works on samples (T-057). The real file and its column names are not checked, and no pharmacist has signed schedules, allergy groups or dose limits.
-- The test site still runs the version from before T-123. After a fresh sign-in the front desk looks empty until a refresh, and a receptionist sees Consultation: both are fixed in T-129.
+- The real medicine list of 15 December 2026 loads (T-057: 94,189 brands).

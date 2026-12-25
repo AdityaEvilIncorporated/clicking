@@ -217,3 +217,11 @@
 2026-12-25 09:17 IST | HQ | T-144 | copied doses stay marked until confirmed; patient 0032 (PR 166)
 2026-12-25 09:31 IST | HQ | T-077 | second round on a fresh copy: ready, as far as a copy can show (PR 167)
 2026-12-25 12:00 IST | HQ | handover | Antigravity goes on from 28 to 30 December (owner)
+2026-12-25 12:25 IST | HQ | - | the clinic sign-in asks for the authenticator code (PR 169)
+2026-12-25 12:26 IST | HQ | T-143 | small faults from the rehearsal (PR 170)
+2026-12-25 12:36 IST | HQ | - | a medicine without its salt can be approved; patient 0033 (PR 171, D-057)
+2026-12-25 12:52 IST | HQ | T-058 | Soma's name, logo and icons (PR 172); the allergy named on unchecked medicines (PR 173)
+2026-12-25 13:15 IST | HQ | - | Enter never adds a similar medicine, admin storage and count (PR 175), found on the live test site
+2026-12-25 13:25 IST | HQ | T-145 | the owner's download of all data; patient 0034 and six dock migrations (PR 174)
+2026-12-25 13:43 IST | HQ | - | the test site runs f0b9140; live test passed, scribe and load not tried there
+2026-12-25 13:50 IST | HQ | release | v1.1.0: 2,539 unit, 1,338 database, 204 browser and 147 server checks pass on this code
