@@ -6,10 +6,10 @@ import { ConfidenceSchema, NonEmptyStringSchema } from './common';
  *
  * Clinical-safety rule (AGENTS A1.3): the scribe is extractive only. Any value the
  * doctor did not say aloud is `null`, never guessed and never an empty string.
- * RxDraftSchema accepts nulls; ApprovableRxSchema rejects a null generic_salt, dose,
- * frequency or duration, so `Approve, Print & Send` stays disabled until the doctor fills
- * them. generic_salt is required because the deterministic allergy and duplicate-salt
- * checks (T-008) cannot run on a medicine whose salt is unknown.
+ * RxDraftSchema accepts nulls; ApprovableRxSchema rejects a null dose, frequency or duration,
+ * so `Approve, Print & Send` stays disabled until the doctor fills them. generic_salt may stay
+ * empty (D-057): the allergy, duplicate and dose checks can't run on such a medicine, and the
+ * safety checks then say so with NOT_CHECKED.
  */
 
 /** Short codes used on Indian prescriptions. */
@@ -67,7 +67,7 @@ export const RouteSchema = z.enum([
 export type Route = z.infer<typeof RouteSchema>;
 
 /** Fields the doctor must supply before approval when the scribe left them null. */
-export const RX_REQUIRED_FOR_APPROVAL = ['generic_salt', 'dose', 'frequency', 'duration'] as const;
+export const RX_REQUIRED_FOR_APPROVAL = ['dose', 'frequency', 'duration'] as const;
 export type RxRequiredField = (typeof RX_REQUIRED_FOR_APPROVAL)[number];
 
 const rxDrugShape = {
@@ -95,11 +95,10 @@ const nameIssue = { message: 'a medicine needs a brand or a generic_salt', path:
 export const RxDraftDrugSchema = z.strictObject(rxDrugShape).refine(hasName, nameIssue);
 export type RxDraftDrug = z.infer<typeof RxDraftDrugSchema>;
 
-/** One medicine row ready for approval: generic_salt, dose, frequency and duration are present. */
+/** One medicine row ready for approval: a name, dose, frequency and duration are present. */
 export const ApprovableRxDrugSchema = z
   .strictObject({
     ...rxDrugShape,
-    generic_salt: NonEmptyStringSchema,
     dose: NonEmptyStringSchema,
     frequency: FrequencySchema,
     duration: DurationSchema,
@@ -157,7 +156,7 @@ export const RxDraftSchema = z.strictObject({
 });
 export type RxDraft = z.infer<typeof RxDraftSchema>;
 
-/** A prescription the doctor may approve: every medicine has generic_salt, dose, frequency and duration. */
+/** A prescription the doctor may approve: every medicine has a name, dose, frequency and duration. */
 export const ApprovableRxSchema = z.strictObject({
   ...rxShape,
   audio_quality: z.enum(['ok', 'noisy', 'incomplete']).nullable(),

@@ -271,6 +271,14 @@ describe('consult pure helpers (T-022)', () => {
     };
 
     expect(findUnconfirmedUngrounded(null, aiDraft.rx, [])).toEqual([]);
+    // Heard, but not in the list and without a salt: the doctor confirms the name (D-057). A name
+    // the doctor typed is theirs already.
+    const unlisted = completeMed({ brand: 'Testolo', source_quote: 'Testolo do baar' });
+    const unknown = baseDraft([{ ...unlisted, generic_salt: null }]);
+    expect(findUnconfirmedUngrounded(null, unknown, [])).toEqual([0]);
+    expect(findUnconfirmedUngrounded(null, unknown, [0])).toEqual([]);
+    const typed = baseDraft([{ ...unlisted, generic_salt: null, source_quote: null }]);
+    expect(findUnconfirmedUngrounded(null, typed, [])).toEqual([]);
     expect(findUnconfirmedUngrounded(aiDraft, aiDraft.rx, [])).toEqual([1]);
     expect(findUnconfirmedUngrounded(aiDraft, aiDraft.rx, [1])).toEqual([]);
 
@@ -344,7 +352,7 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
     expect(draftRes.status).toBe(403);
   });
 
-  it('returns 400 INCOMPLETE_RX with deterministic missing list when dose, frequency, duration, or generic_salt is null', async () => {
+  it('returns 400 INCOMPLETE_RX with deterministic missing list when dose, frequency or duration is null', async () => {
     const app = createApp({
       entitlements: createStaticEntitlements({ enabled: [] }),
       auth: sessionAs('doctor'),
@@ -355,7 +363,6 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
       { field: 'dose', med: { ...completeMed(), dose: null } },
       { field: 'frequency', med: { ...completeMed(), frequency: null } },
       { field: 'duration', med: { ...completeMed(), duration: null } },
-      { field: 'generic_salt', med: { ...completeMed(), generic_salt: null } },
     ] as const;
 
     for (const c of cases) {
@@ -395,7 +402,6 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
     expect(multiBody.missing).toEqual([
       { index: 0, field: 'dose' },
       { index: 0, field: 'frequency' },
-      { index: 1, field: 'generic_salt' },
       { index: 1, field: 'duration' },
     ]);
   });

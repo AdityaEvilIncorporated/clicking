@@ -123,9 +123,8 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   await doctor.getByLabel('Add medicine').fill('Test Tonic');
   await doctor.getByText('Add “Test Tonic” manually').click();
   const meds = doctor.getByRole('region', { name: 'Medications' });
-  await meds.getByRole('button', { name: 'Select salt' }).click();
-  await meds.getByLabel('Salt and strength').fill('Test Salt 100 mg');
-  await meds.getByRole('button', { name: 'Set salt' }).click();
+  // The salt may be left out: the page then says that nothing was checked (D-057).
+  await expect(meds.getByText(/Soma does not know what is in it/)).toBeVisible();
   for (const field of ['Dose', 'How often', 'Days']) {
     await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
   }

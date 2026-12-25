@@ -26,6 +26,7 @@ import {
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
+  CONTENT_UNKNOWN,
   uncheckedWhenTyped,
   withDosing,
 } from '@clinic-os/safety';
@@ -130,7 +131,7 @@ function handleError(c: C, err: unknown): Response {
       c,
       400,
       'INCOMPLETE_RX',
-      'Every medicine must have generic salt, dose, frequency, and duration before approval',
+      'Every medicine must have a dose, frequency, and duration before approval',
     );
   }
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
@@ -218,7 +219,13 @@ export async function evaluateRxSafety(
 
     if (top && top.score >= 0.65) {
       matchedDrugIds.push(top.drug.id);
-      addMed(toSafetyMed(top.drug, notYet));
+      // Without a salt from the doctor, a name that is only alike does not say what is in the
+      // medicine (D-057). It is checked as the medicine it looks like, and said to be not checked.
+      const guessed = med.generic_salt === null && !top.stages.includes('exact');
+      addMed({
+        ...toSafetyMed(top.drug, notYet),
+        ...(guessed ? { unchecked: CONTENT_UNKNOWN } : {}),
+      });
     } else {
       matchedDrugIds.push(null);
       const salts = med.generic_salt ? parseFallbackSalts(med.generic_salt) : [];
@@ -297,6 +304,13 @@ export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx)
 }
 
 /**
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
  * Checks whether any RED UNGROUNDED or QUOTE_UNCHECKED medication from `ai_draft` is still in `rx` without
  * explicit doctor confirmation.
  */
@@ -305,12 +319,11 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: readonly number[],
 ): number[] {
-  if (!aiDraft) return [];
   const confirmed = new Set(confirmedIndexes);
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
+  aiDraft?.review.forEach((rev, idx) => {
     if (
       (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
       rev.flags.includes('QUOTE_UNCHECKED')
@@ -323,9 +336,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -334,6 +344,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))
@@ -1071,7 +1082,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           c,
           400,
           'INCOMPLETE_RX',
-          'Fill every missing dose, frequency, duration, and generic salt before approval',
+          'Fill every missing dose, frequency, and duration before approval',
           { missing: missingForApproval(body.rx) },
         );
       }

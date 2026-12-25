@@ -196,6 +196,13 @@ export function safetyAlertKey(alert: SafetyAlert): string {
 }
 
 /**
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
  * Finds indexes of RED UNGROUNDED or QUOTE_UNCHECKED medications from `aiDraft` still in `rx`
  * without explicit doctor confirmation. Matches `apps/api/src/consult-routes.ts`.
  */
@@ -204,11 +211,10 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: ReadonlySet<number>,
 ): number[] {
-  if (!aiDraft) return [];
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
+  aiDraft?.review.forEach((rev, idx) => {
     if (
       (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
       rev.flags.includes('QUOTE_UNCHECKED')
@@ -221,9 +227,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -232,6 +235,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))

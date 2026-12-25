@@ -326,6 +326,14 @@ export async function mockConsultApi(
       if ((m.generic_salt ?? '').toLowerCase().includes('amoxicillin')) {
         alerts.push({ code: 'ALLERGY', severity: 'block', indexes: [idx], allergen: 'penicillin' });
       }
+      if (m.generic_salt === null) {
+        alerts.push({
+          code: 'NOT_CHECKED',
+          severity: 'warn',
+          indexes: [idx],
+          not_checked: ['allergy', 'dose', 'schedule', 'same_medicine'],
+        });
+      }
     });
     await route.fulfill({
       status: 200,
@@ -334,7 +342,7 @@ export async function mockConsultApi(
         alerts,
         missing: [],
         matchedDrugIds: meds.map(() => null),
-        approvable: alerts.length === 0,
+        approvable: !alerts.some((a) => a.severity === 'block'),
       },
     });
   });

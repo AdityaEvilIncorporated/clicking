@@ -321,7 +321,10 @@ export function checkSchedules(meds: readonly SafetyMed[]): SafetyAlert[] {
 
 // ───────────── Not checked (warn) ─────────────
 
-const UNCHECKED_ORDER: readonly UncheckedFact[] = ['allergy', 'dose', 'schedule'];
+const UNCHECKED_ORDER: readonly UncheckedFact[] = ['allergy', 'dose', 'schedule', 'same_medicine'];
+
+/** Nobody said what is in the medicine, so nothing about it can be checked (D-057). */
+export const CONTENT_UNKNOWN: readonly UncheckedFact[] = UNCHECKED_ORDER;
 
 /**
  * Rows that hold one medicine under names whose strengths nobody signed as equal. Each name is
@@ -389,12 +392,14 @@ export function checkAlikeNames(
  * What stays unchecked for a medicine that is not in the medicine list and was typed by hand. Its
  * name and salts are still compared with the patient's allergies, but its allergy group and legal
  * schedule are unknown. The daily dose is checked only if every salt has a strength and a limit.
+ * Without a salt nothing is checked, not even whether it is in the prescription twice.
  */
 export function uncheckedWhenTyped(salts: SafetyMed['salts'], rules: SafetyRules): UncheckedFact[] {
+  if (salts.length === 0) return [...CONTENT_UNKNOWN];
   const limits = doseLimits(rules);
-  const doseChecked =
-    salts.length > 0 &&
-    salts.every((s) => isPositive(s.strength_mg) && limits.of(s.salt) !== undefined);
+  const doseChecked = salts.every(
+    (s) => isPositive(s.strength_mg) && limits.of(s.salt) !== undefined,
+  );
   return doseChecked ? ['allergy', 'schedule'] : ['allergy', 'dose', 'schedule'];
 }
 

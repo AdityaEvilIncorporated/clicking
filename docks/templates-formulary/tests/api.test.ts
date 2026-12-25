@@ -70,7 +70,6 @@ describe('templates-formulary schemas and clinical safety', () => {
 
     // Missing fields remain flagged by missingForApproval until resolved by the doctor.
     expect(missingForApproval(draft).map((m) => m.field)).toEqual([
-      'generic_salt',
       'dose',
       'frequency',
       'duration',
