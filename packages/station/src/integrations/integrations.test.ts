@@ -549,6 +549,11 @@ describe('connection test probes and email/whatsapp adapters', () => {
     await brevo.sendOtp({ email: 'doc@example.test', otp: '112233', type: 'sign-in' });
     expect(okFetch.calls[0]?.url).toBe('https://api.brevo.com/v3/smtp/email');
 
+    // The code is in the subject, so two emails can't be mistaken for each other.
+    expect(JSON.parse(String(okFetch.calls[0]?.body))).toMatchObject({
+      subject: '112233 is your Soma sign-in code',
+    });
+
     // Invitations (T-126) go the same way, as plain text, through both providers.
     const mail = { to: 'desk.pii@example.test', subject: 'Test subject', text: 'Line 1\nLine 2' };
     const refused = await zepto.sendPlain(mail).catch((e: Error) => e);
