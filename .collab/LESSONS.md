@@ -550,3 +550,21 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-139 Playwright's `page.route` can't answer the `keepalive` request of a closing page (T-142)
 → The request does reach a real server. Note the page's own `fetch` call instead.
+
+### L-140 "Invalid code" for the right code: the account has an authenticator (PR 169)
+→ Better Auth answers a right email code with `twoFactorRedirect` and uses the code up. A sign-in page that ignores that answer shows the next try as wrong. Every sign-in page must handle it.
+
+### L-141 Compiled `.js` files beside the `.ts` configs got committed (T-143)
+→ A stray `tsc` without `--noEmit` wrote `playwright.config.js` and others, and tools may then read the old copy. Look at `git status` before `git add -A`.
+
+### L-142 Offline recording tests that fail now and then (PR 171)
+→ They counted the empty `m-alive-` marker as a recording. Count recordings without it. The app was right.
+
+### L-143 A small sample list hides faults that the real list shows (PR 175)
+→ With 94,189 brands there is nearly always some match, so "take the first match" added a different medicine. Test every search with names that are not in the list, and with many near matches. Only a GREEN match may be taken without a choice.
+
+### L-144 A new kind of record must be added to the owner's download (T-145)
+→ Add it to `EXPORT_PARTS` in `apps/api/src/clinic-export.ts`. If its table belongs to a dock, its migration also calls `app.let_owner_download('<table>')`. No test catches a forgotten table.
+
+### L-145 An admin page must resolve a provider the way the API does (PR 175)
+→ The storage card left out the Postgres store and showed "memory", and Save would have moved new files there.
