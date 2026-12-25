@@ -31,4 +31,5 @@ On the 80 recordings these are all the notes that went: all 5 unnamed diagnoses,
 ## For HQ
 - **Proposal, the owner decides:** score the notes as well before the scribe can be switched on. Suggested: 0 diagnoses the doctor did not name, 0 advice the doctor did not give, and follow-up days never wrong (empty is allowed). It needs an answer sheet: the owner's 40 have advice and follow-up, but no complaints, diagnoses or tests. The gate is unchanged here.
 - LESSONS: a quote that is really in the recording does not prove the note. "TSH 9.4 aa gaya hai" was a true quote under an invented diagnosis.
+- Where the accuracy work stands and the next step: `T-125-next.md`.
 - Raw notes: `/mnt/project-files/scribe-compare/` (`notes-*.jsonl` before, `n2-*.jsonl` after, `show.py` prints script and notes side by side).
