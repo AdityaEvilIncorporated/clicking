@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import type { ConsultWorkspaceDto } from '../src/lib/consult-api';
 import { idbCounts } from './scribe-harness';
 import { createInMemoryScribeServer } from '@clinic-os/dock-ambient-scribe/testing';
@@ -296,7 +296,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
         return;
       }
 
-      await route.continue();
+      await route.fallback();
     });
 
     await page.route('**/api/d/ambient-scribe/**', async (route) => {

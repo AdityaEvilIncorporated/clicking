@@ -16,6 +16,7 @@ export {
   type OfflineMessageProps,
 } from './MessageLine';
 export { OnOff, type OnOffProps } from './OnOff';
+export { PageGuard, type PageGuardProps } from './PageGuard';
 export {
   RecordingBars,
   RecordingTimer,

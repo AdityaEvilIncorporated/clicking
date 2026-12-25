@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 // T-109: the appointments screen keeps every action in the new look. Made-up data; the API is mocked.
 

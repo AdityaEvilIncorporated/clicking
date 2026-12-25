@@ -5,6 +5,7 @@ import {
   type MasterDrug,
 } from '@clinic-os/scribe';
 import {
+  createGoogleClinicProvider,
   createScribeProvider,
   SCRIBE_SYSTEM_PROMPT,
   type CreateScribeProviderOptions,
@@ -21,9 +22,13 @@ import type { AudioBakeoffAdapter, AudioExtractionInput, AudioExtractionResult }
  * Manual runs only, never in CI; synthetic/consented clips per D-004/D-008.
  */
 
-export type LiveCandidateId = 'gemini-dev' | 'vertex-audio' | 'azure-asr-bedrock-llm';
+export type LiveCandidateId =
+  'gemini-dev' | 'vertex-audio' | 'google-paid' | 'azure-asr-bedrock-llm';
 
-const PROVIDER_OF: Record<LiveCandidateId, 'gemini_dev' | 'vertex' | 'azure_bedrock'> = {
+const PROVIDER_OF: Record<
+  Exclude<LiveCandidateId, 'google-paid'>,
+  'gemini_dev' | 'vertex' | 'azure_bedrock'
+> = {
   'gemini-dev': 'gemini_dev',
   'vertex-audio': 'vertex',
   'azure-asr-bedrock-llm': 'azure_bedrock',
@@ -32,6 +37,7 @@ const PROVIDER_OF: Record<LiveCandidateId, 'gemini_dev' | 'vertex' | 'azure_bedr
 const LABEL_OF: Record<LiveCandidateId, string> = {
   'gemini-dev': 'AI Studio, synthetic',
   'vertex-audio': 'Vertex asia-south1',
+  'google-paid': 'Paid Google, global (T-095)',
   'azure-asr-bedrock-llm': 'Azure centralindia ASR + Bedrock India LLM',
 };
 
@@ -95,7 +101,9 @@ export function liveCandidate(
 ): ProviderBakeoffAdapter {
   return new ProviderBakeoffAdapter(
     id,
-    createScribeProvider(env, { ...options, provider: PROVIDER_OF[id] }),
+    id === 'google-paid'
+      ? createGoogleClinicProvider(env, options.fetch ? { fetch: options.fetch } : {})
+      : createScribeProvider(env, { ...options, provider: PROVIDER_OF[id] }),
     formulary,
   );
 }

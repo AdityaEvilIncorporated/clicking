@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { OpeningSoma } from '@clinic-os/ui';
+import { OpeningSoma, PageGuard } from '@clinic-os/ui';
 import { AdminSidebar } from './components/AdminSidebar';
 import { SomaPage } from './components/SomaPage';
 import { ApiClientError, loadAdminLevel, signOutAdmin, type AdminLevel } from './lib/admin-api';
@@ -116,7 +116,9 @@ export function App({
 
         <main className="flex min-w-0 flex-1 flex-col">
           {section ? (
-            section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })
+            <PageGuard page={pathname}>
+              {section.render({ pathname, initial, navigate, onboardOpen, setOnboardOpen })}
+            </PageGuard>
           ) : (
             <SomaPage
               title="Nothing to edit yet"

@@ -10,7 +10,6 @@ import {
   type EntitlementSource,
 } from '@clinic-os/dock-sdk/server';
 import { createDb, planRead, withClinic, type DbHandle, type Tx } from '@clinic-os/db/client';
-import { getScribeMode } from '@clinic-os/scribe/db';
 import {
   createClinicAuth,
   sessionMiddleware,
@@ -61,6 +60,12 @@ import { withRequestDb, withRequestDbs, type RequestDbs, type WaitUntil } from '
 import { serverDocks } from './docks.gen';
 import { runScheduled } from './cron';
 import type { Env } from './env';
+import {
+  aiEnvOf,
+  clinicGoogleProvider,
+  readClinicScribe,
+  type ClinicScribeState,
+} from './scribe/google';
 import { registerPublicBookRoutes, type PublicBookRouteOptions } from './book-public-routes';
 import {
   registerPublicCheckinRoutes,
@@ -115,7 +120,7 @@ interface ReadAhead {
   userId: string;
   clinicId: string;
   entitlements: ReturnType<typeof toEntitlements>;
-  scribeLive?: boolean;
+  scribe?: ClinicScribeState;
   clinicPeople?: readonly ClinicPerson[];
 }
 
@@ -269,9 +274,6 @@ async function resolveStorage(
     return null;
   }
 }
-
-const scribeIsLive = async (tx: Tx, clinicId: string, appEnv?: string): Promise<boolean> =>
-  (await getScribeMode(tx, clinicId, { appEnv })).mode === 'ambient';
 
 const DOCK_PATH = /^\/api\/d\/([a-z0-9-]+)(?:\/|$)/;
 
@@ -484,16 +486,17 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const manifests = opts.entitlements ? [] : wanted.map((d) => d.manifest);
     const callDb = OPENS_PATIENT_DB.test(path) ? c.get('callDb') : undefined;
     if (manifests.length === 0 && !callDb) return undefined;
-    const appEnv = buildIntegrationEnv(opts, c.env).APP_ENV;
-    // The recording dock asks for its gate on every call that carries voice.
-    const wantsGate = manifests.length > 0 && dockId === 'ambient-scribe';
+    const aiEnv = aiEnvOf(buildIntegrationEnv(opts, c.env));
+    // The voice docks ask for the clinic's switches on every call that carries voice.
+    const wantsGate =
+      manifests.length > 0 && (dockId === 'ambient-scribe' || dockId === 'quick-dictate');
     // The front desk shows each doctor's name.
     const wantsPeople = path === '/api/d/reception-queue/state' && manifests.length > 0;
     let people: Awaited<ReturnType<typeof planRead<ClinicPerson[]>>> | undefined;
-    let gate: Awaited<ReturnType<typeof planRead<boolean>>> | undefined;
+    let gate: Awaited<ReturnType<typeof planRead<ClinicScribeState>>> | undefined;
     return {
       async queries({ clinicId }) {
-        if (wantsGate) gate = await planRead((tx) => scribeIsLive(tx, clinicId, appEnv));
+        if (wantsGate) gate = await planRead((tx) => readClinicScribe(tx, clinicId, aiEnv));
         if (wantsPeople) people = await planRead((tx) => ownersAndDoctors(tx, clinicId));
         return [
           ...(callDb ? [clinicRouteQuery(clinicId)] : []),
@@ -516,7 +519,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         c.set('readAhead', {
           ...ctx,
           entitlements: toEntitlements(ctx.clinicId, manifests, left.shift() ?? []),
-          ...(gate ? { scribeLive: await gate.finish(left) } : {}),
+          ...(gate ? { scribe: await gate.finish(left) } : {}),
           ...(people ? { clinicPeople: await people.finish(left) } : {}),
         });
       },
@@ -592,7 +595,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerAuthRoutes(app);
   registerConsultRoutes(app, {
     publishClinicEvent,
-    getAppEnv: (c) => buildIntegrationEnv(opts, c.env as Env).APP_ENV,
+    getAiEnv: (c) => aiEnvOf(buildIntegrationEnv(opts, c.env as Env)),
   });
   registerPatientRoutes(app);
   registerRxShareRoutes(app, {
@@ -741,6 +744,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     clinicDb?: Parameters<typeof createDockApi>[0]['clinicDb'],
     scribeLive?: DockVariables['scribeLive'],
     clinicPeople?: DockVariables['clinicPeople'],
+    googleScribe?: DockVariables['googleScribe'],
   ): Hono<DockEnv> => {
     const sub = new Hono<DockEnv>();
     // `sub.fetch` runs on its own, so it needs its own error boundary (T-080).
@@ -762,6 +766,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         ...(clinicDb ? { clinicDb } : {}),
         ...(scribeLive ? { scribeLive } : {}),
         ...(clinicPeople ? { clinicPeople } : {}),
+        ...(googleScribe ? { googleScribe } : {}),
       }),
     );
     return sub;
@@ -812,13 +817,32 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
           }
         : undefined;
     // Same rule as the consult screen, on this request's control connection (T-112).
+    const aiEnv = aiEnvOf(integrationEnv);
+    const asDoctor = <T>(fn: (tx: Tx) => Promise<T>): Promise<T> => {
+      if (!clinic) throw new Error('no clinic context');
+      return withClinic(dbs.control.db, clinic, fn);
+    };
+    let read: Promise<ClinicScribeState> | undefined;
+    const scribe = () =>
+      (read ??= known?.scribe
+        ? Promise.resolve(known.scribe)
+        : asDoctor((tx) => readClinicScribe(tx, clinic?.clinicId ?? '', aiEnv)));
     const scribeLive = clinic
-      ? async () =>
-          known?.scribeLive ??
-          (await withClinic(dbs.control.db, clinic, (tx) =>
-            scribeIsLive(tx, clinic.clinicId, integrationEnv.APP_ENV),
-          ))
+      ? async () => {
+          const s = await scribe();
+          return s.mode === 'ambient' && !s.google?.refusal;
+        }
       : undefined;
+    const googleScribe = clinic ? async () => (await scribe()).google : undefined;
+    // A clinic on paid Google never falls back to another AI, and no other clinic gets this one.
+    const clinicAiProvider = async () =>
+      clinic && (await scribe()).google
+        ? clinicGoogleProvider({
+            env: aiEnv,
+            run: asDoctor,
+            ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+          })
+        : resolveAiProvider();
     const clinicPeople = clinic
       ? async () =>
           known?.clinicPeople ??
@@ -831,10 +855,11 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         role,
         createCallEntitlements(dbs.control.db, known),
         storage,
-        resolveAiProvider,
+        clinicAiProvider,
         dbs.clinicDb,
         scribeLive,
         clinicPeople,
+        googleScribe,
       ),
     );
   });

@@ -15,7 +15,7 @@ type EvalRunRow = {
   id: string;
   dataset: 'owner_clips' | 'synthetic_gold';
   provider: string;
-  ai_mode: 'mock' | 'dev_synthetic' | 'vertex_mumbai';
+  ai_mode: 'mock' | 'dev_synthetic' | 'vertex_mumbai' | 'vertex_global';
   cases: number;
   tp: number;
   fp: number;

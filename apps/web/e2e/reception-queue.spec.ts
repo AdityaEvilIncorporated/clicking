@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 const isPageChunk = (url: string) => url.includes('ReceptionQueuePage');
 
@@ -207,7 +207,7 @@ test.describe('Reception Front Desk (a3 / reception-queue)', () => {
         return;
       }
 
-      await route.continue();
+      await route.fallback();
     });
 
     const chunkReq = page.waitForRequest((r) => isPageChunk(r.url()));

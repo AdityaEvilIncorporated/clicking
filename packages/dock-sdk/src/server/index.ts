@@ -30,6 +30,7 @@ export {
   type DockApi,
   type DockEnv,
   type DockErrorCode,
+  type DockGoogleScribe,
   type DockObjectStorage,
   type DockVariables,
 } from './hono';

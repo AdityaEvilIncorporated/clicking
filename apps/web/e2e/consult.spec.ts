@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import { ENCOUNTER_ID, mockConsultApi } from './consult-harness';
 import { fakeServer } from './scribe-harness';
 

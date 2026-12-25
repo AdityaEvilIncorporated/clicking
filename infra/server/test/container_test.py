@@ -706,7 +706,7 @@ exec {shutil.which("git")} "$@"
     expect("start-real.sh wants a released version", r.returncode and "released version" in r.stderr, r.stderr)
     code, screen = typed([REAL], [], in_new)
     expect("it wants email to work first", code and "BREVO_API_KEY" in screen and holds() == start, screen)
-    for name, value in (("BREVO_API_KEY", "xkeysib-made-up"), ("BREVO_FROM_EMAIL", "noreply@soma-test.in"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "made-up-free-key")):
+    for name, value in (("BREVO_API_KEY", "xkeysib-made-up"), ("BREVO_FROM_EMAIL", "noreply@soma-test.in"), ("GOOGLE_SCRIBE_PROJECT_ID", "made-up-project"), ("GEMINI_DEV_SYNTHETIC_API_KEY", "made-up-free-key")):
         box(f"soma-api-settings {name}", name=NEW, input=value)
     code, screen = typed([REAL, "--web", "https://dev.clinic-os-web.pages.dev"], [], in_new)
     expect("it refuses a test site's address", code and "not a live site" in screen and holds() == start, screen)
@@ -751,7 +751,7 @@ exec {shutil.which("git")} "$@"
     expect("the settings are the live ones, with new keys and nothing for tests",
            (live["APP_ENV"], live["AI_MODE"], live["WEB_ORIGIN"], live["PUBLIC_ORIGIN"]) ==
            ("production", "vertex_mumbai", "https://app.soma.anatomlabs.in,https://admin.soma.anatomlabs.in", "https://soma.anatomlabs.in")
-           and not {"AUTH_OTP_PROVIDER", "GEMINI_DEV_SYNTHETIC_API_KEY"} & set(live) and live["BREVO_API_KEY"] == "xkeysib-made-up"
+           and not {"AUTH_OTP_PROVIDER", "GEMINI_DEV_SYNTHETIC_API_KEY"} & set(live) and live["BREVO_API_KEY"] == "xkeysib-made-up" and live["GOOGLE_SCRIBE_PROJECT_ID"] == "made-up-project"
            and all(live[k] != before_real[k] for k in ("CLINIC_DB_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "API_PROXY_KEY")), sorted(live))
     new_keys = [live[k] for k in ("CLINIC_DB_ENCRYPTION_KEY", "BETTER_AUTH_SECRET", "API_PROXY_KEY")]
 

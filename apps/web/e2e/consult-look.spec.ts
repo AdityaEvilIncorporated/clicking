@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 import { ENCOUNTER_2, ENCOUNTER_ID, makeWorkspace, mockConsultApi } from './consult-harness';
 import { fakeServer } from './scribe-harness';
 

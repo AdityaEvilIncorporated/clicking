@@ -67,6 +67,7 @@ describe('quick-dictate ui', () => {
   it('explains a refusal by the server', () => {
     expect(errorMessageForCode('consent_required')).toContain('has not agreed to voice recording');
     expect(errorMessageForCode('role_not_allowed')).toContain('Only a doctor or the clinic owner');
+    expect(errorMessageForCode('google_limit_reached')).toContain('monthly voice limit');
   });
 
   it('disables QuickDictateButton when encounterId is missing', async () => {

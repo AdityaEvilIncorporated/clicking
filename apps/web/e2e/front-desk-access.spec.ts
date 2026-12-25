@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 /*
  * T-129: what a receptionist and a doctor see, with /api mocked. The same story on the real API and
