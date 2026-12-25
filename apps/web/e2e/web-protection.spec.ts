@@ -1,8 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
 import type { Server } from 'node:http';
 import { buildSite, serveSite, type Site } from './built-sites';
 import { ENCOUNTER_ID, mockConsultApi } from './consult-harness';
 import { fakeServer, silentWav } from './scribe-harness';
+import { expect, test, type Page } from './signed-in';
 
 /*
  * T-059: the three built sites under their own page rules (apps/<site>/public/_headers). Whatever
