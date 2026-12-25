@@ -23,11 +23,11 @@ import {
 } from './format';
 import type { RxPdfInput } from './types';
 
-const TEAL = '#0F766E';
-const INK = '#0F172A';
-const MUTED = '#475569';
-const HAIRLINE = '#E2E8F0';
-const SURFACE_SUBTLE = '#F8FAFC';
+const PEN = '#1D3FA8';
+const INK = '#14171F';
+const MUTED = '#565D6B';
+const HAIRLINE = '#ECEEF2';
+const SURFACE_SUBTLE = '#F1F5FD';
 
 const styles = StyleSheet.create({
   page: {
@@ -40,7 +40,7 @@ const styles = StyleSheet.create({
   },
   calibrationBar: {
     borderWidth: 1,
-    borderColor: TEAL,
+    borderColor: PEN,
     borderStyle: 'dashed',
     backgroundColor: SURFACE_SUBTLE,
     padding: 6,
@@ -48,7 +48,7 @@ const styles = StyleSheet.create({
   },
   calibrationText: {
     fontSize: 8,
-    color: TEAL,
+    color: PEN,
   },
   clinicBlock: {
     maxWidth: '52%',
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
   },
   header: {
     borderBottomWidth: 1.5,
-    borderBottomColor: TEAL,
+    borderBottomColor: PEN,
     paddingBottom: 8,
     marginBottom: 12,
     flexDirection: 'row',
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
   clinicName: {
     fontSize: 15,
     fontWeight: 700,
-    color: TEAL,
+    color: PEN,
     marginBottom: 2,
   },
   clinicSub: {
@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
   rxHeading: {
     fontSize: 13,
     fontWeight: 700,
-    color: TEAL,
+    color: PEN,
     marginTop: 6,
     marginBottom: 6,
   },
@@ -253,11 +253,7 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const patientHeader = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
 
   return (
-    <Document
-      title={`${input.clinic.name} Prescription`}
-      author={input.doctor.name}
-      creator="Clinic OS"
-    >
+    <Document title={`${input.clinic.name} Prescription`} author={input.doctor.name} creator="Soma">
       <Page
         size={margins.paperSize}
         style={[

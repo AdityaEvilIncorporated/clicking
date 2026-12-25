@@ -46,6 +46,14 @@ export function bandFor(score: number, s: CandidateSignals): MatchBand {
   return score >= AMBER_MIN ? 'AMBER' : 'RED';
 }
 
+/**
+ * Below what a caller takes as "this is the medicine" (0.65 in the consultation): a brand offered
+ * for its substance was never named, so nothing may be worked out from it until the doctor picks it.
+ */
+export const SUBSTANCE_SCORE = 0.64;
+/** Just above an exact name in the wrong strength, still RED: the doctor must pick. */
+export const LONGER_NAME_SCORE = 0.71;
+
 /** Whether a candidate is close enough to return. Formulary drugs get a looser trigram floor. */
 export function isRelevant(s: CandidateSignals): boolean {
   return (

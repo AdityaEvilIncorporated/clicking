@@ -7,9 +7,11 @@ import type { Role } from '@clinic-os/schemas';
 import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
 import { readFileSync } from 'node:fs';
-import { createAmbientScribeApi, type AmbientScribeDeps } from '../api';
+import { createAmbientScribeApi, createRecordingKeys, type AmbientScribeDeps } from '../api';
+import { decodeBundle, type AudioFrame } from '../api/bundle';
 import type { ScribeExtractor } from '../api/extraction';
 import { createStubExtractor } from '../api/extraction';
+import { openBundle } from '../api/recording-keys';
 import { createMemoryScribeStore, type MemoryScribeStore } from '../api/repo';
 
 export const CLINIC_A = '00000000-0000-4000-8000-0000000000a1';
@@ -46,6 +48,10 @@ export interface Harness {
   role(role: Role): Harness;
   as(clinic: 'a' | 'b' | null): Harness;
   enabled: string[];
+  /** The pieces in a stored bundle, opened with the key that only the API has. */
+  frames(objectKey: string, session?: string): Promise<AudioFrame[]>;
+  /** The API's process ends and a new one starts: its memory is gone, storage and rows stay. */
+  restart(): void;
 }
 
 export function harness(
@@ -78,6 +84,8 @@ export function harness(
         : Promise.resolve(gate.live),
     now: () => clock.t,
   };
+  let keys = createRecordingKeys();
+  Object.defineProperty(deps, 'keys', { get: () => keys });
   const api = createAmbientScribeApi(deps);
   const build = (who: 'a' | 'b' | null, role: Role = 'doctor'): Harness => {
     const app = new Hono<DockEnv>();
@@ -102,6 +110,13 @@ export function harness(
       role: (r) => build('a', r),
       as: (w) => build(w),
       enabled,
+      frames: async (objectKey, session = SESSION) => {
+        const key = await keys.get(CLINIC_A, session);
+        const stored = await storage?.get(objectKey);
+        if (!key || !stored) throw new Error('no key or no bundle');
+        return decodeBundle(await openBundle(key, objectKey, stored.body));
+      },
+      restart: () => void (keys = createRecordingKeys()),
     };
   };
   return build('a');

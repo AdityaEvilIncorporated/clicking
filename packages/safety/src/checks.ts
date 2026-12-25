@@ -1,6 +1,6 @@
 // Deterministic clinical-safety checks (AGENTS A1.3, D-006, D-015). Pure functions: no LLM, no
 // network, no clock, no randomness, and the input is never mutated. Same input → same output.
-import { withOneName } from './names';
+import { shareAWord, withOneName } from './names';
 import type {
   SafetyAlert,
   SafetyCode,
@@ -355,6 +355,37 @@ export function checkUnchecked(
 }
 
 /**
+ * Two rows whose substance names share a word, while no pharmacist has said whether they are one
+ * medicine (T-128): amlodipine in one, amlodipine besylate in the other. It is a note for the
+ * doctor, who decides. Names that were signed as equal are a duplicate, and names signed with two
+ * different main names are two medicines, so neither gets the note.
+ */
+export function checkAlikeNames(
+  meds: readonly SafetyMed[],
+  rules: SafetyRules = NO_RULES,
+): SafetyAlert[] {
+  const signed = new Set(Object.keys(rules.same_medicine ?? {}).map(normalizeTerm));
+  const { medicineOf } = sameMedicines(rules);
+  const settled = (a: string, b: string): boolean =>
+    medicineOf(a) === medicineOf(b) || (signed.has(a) && signed.has(b));
+  const salts = meds.map(saltsOf);
+  const alerts: SafetyAlert[] = [];
+  for (const [i, mine] of salts.entries()) {
+    for (const [j, others] of salts.entries()) {
+      if (j <= i) continue;
+      const alike = mine.flatMap((a) =>
+        others.filter((b) => !settled(a, b) && shareAWord(a, b)).flatMap((b) => [a, b]),
+      );
+      if (alike.length > 0) {
+        const names = [...new Set(alike)];
+        alerts.push(makeAlert('NOT_CHECKED', [i, j], { not_checked: ['same_medicine'], names }));
+      }
+    }
+  }
+  return alerts;
+}
+
+/**
  * What stays unchecked for a medicine that is not in the medicine list and was typed by hand. Its
  * name and salts are still compared with the patient's allergies, but its allergy group and legal
  * schedule are unknown. The daily dose is checked only if every salt has a strength and a limit.
@@ -395,6 +426,7 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
     ...checkDuplicateSalts(meds, rules),
     ...checkPediatricWeight(patient, meds),
     ...checkUnchecked(meds, rules),
+    ...checkAlikeNames(meds, rules),
     ...checkSchedules(meds),
   ].sort(compareAlerts);
 }

@@ -626,7 +626,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           encounterId: result.encounterId,
           patientId: result.patientId,
           tokenNumber: result.tokenNumber,
-          token: `${result.config.token_prefix}-${result.tokenNumber}`,
+          token: `${result.config.token_prefix}-${String(result.tokenNumber).padStart(2, '0')}`,
           booking: serializeBooking(result.booking, new Map()),
         },
         200,

@@ -278,6 +278,22 @@ describe('approver details saved with the prescription (T-088)', () => {
     );
   });
 
+  it('a clinic can never be left without a name to print (T-116)', async () => {
+    await expect(
+      s.control`UPDATE clinics SET name = ' ' WHERE id = ${w.a.clinicId}`,
+    ).rejects.toThrow('clinics_name_check');
+  });
+
+  it('a visit reopened by another person still names its approver (T-116)', async () => {
+    const owner = await signedIn('owner', w.a.ownerId);
+    await saveOwnerProfile(owner);
+    const reopened = () => owner.call(`/api/consult/${w.a.encounterId}`);
+    expect((await approve(await signedIn('doctor', w.a.doctorId), w.a)).status).toBe(200);
+    const res = await reopened();
+    expect(res.status).toBe(200);
+    expect(res.body.workspace.prescription.approver).toEqual(DOCTOR);
+  });
+
   it('refuses approval on the placeholder registration number', async () => {
     await s.control`UPDATE clinic_memberships
       SET doctor_profile = jsonb_set(doctor_profile, '{registration_number}', '"PENDING-REG"')

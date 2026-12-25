@@ -12,7 +12,7 @@ import {
 import { webDocks } from './docks.gen';
 import { NotYourPage } from './components/NotYourPage';
 import { devEnabledDocks } from './dev-docks';
-import { fetchSettings } from './lib/clinic-api';
+
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
 import { fetchMe, selectWorkspace } from './lib/auth-client';
 import { AuthOnboardingPage, landingPath } from './pages/AuthOnboardingPage';
@@ -162,9 +162,14 @@ function Pages({
       try {
         const res = await fetch('/api/docks', { credentials: 'same-origin' });
         if (!res.ok || closed) return false;
-        const body = (await res.json()) as { enabled?: unknown; role?: unknown };
+        const body = (await res.json()) as {
+          enabled?: unknown;
+          role?: unknown;
+          front_desk?: unknown;
+        };
         const known = RoleSchema.safeParse(body.role);
         if (!closed) onRole(known.success ? known.data : null);
+        if (!closed) setDoctorsFrontDesk(body.front_desk === true);
         if (Array.isArray(body.enabled) && !closed) {
           setLiveDocks(body.enabled.filter((x): x is string => typeof x === 'string'));
         }
@@ -209,6 +214,7 @@ function Pages({
       es?.close();
       setLiveDocks(null);
       setDocksAsked(false);
+      setDoctorsFrontDesk(false);
       onRole(null);
     };
   }, [enabledDocks, inClinic, onRole]);
@@ -230,21 +236,6 @@ function Pages({
       setNames({});
     };
   }, [inClinic, initialPath]);
-
-  // Only a doctor's menu depends on this choice of the clinic's owner.
-  useEffect(() => {
-    if (clinicRole !== 'doctor' || initialPath) return;
-    let closed = false;
-    void fetchSettings()
-      .then((s) => {
-        if (!closed) setDoctorsFrontDesk(s.doctors_front_desk === true);
-      })
-      .catch(() => undefined);
-    return () => {
-      closed = true;
-      setDoctorsFrontDesk(false);
-    };
-  }, [clinicRole, initialPath]);
 
   // Another page starts at its top. Within one page, such as patient to patient, nothing moves.
   const section = pathname.split('/')[1];
@@ -302,6 +293,7 @@ function Pages({
         <ConsultPage
           encounterId={seg ?? queryEnc}
           onNavigate={navigate}
+          atFrontDesk={clinicRole !== 'doctor' || doctorsFrontDesk}
           {...(consultDocks ? { enabledDocks: consultDocks } : {})}
         />
       );

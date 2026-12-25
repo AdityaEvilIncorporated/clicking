@@ -83,7 +83,8 @@ export const SafetyAlertSchema = z.strictObject({
   allergen: z.string().optional(),
   total_mg: z.number().optional(),
   limit_mg: z.number().optional(),
-  not_checked: z.array(z.enum(['allergy', 'dose', 'schedule'])).optional(),
+  not_checked: z.array(z.enum(['allergy', 'dose', 'schedule', 'same_medicine'])).optional(),
+  names: z.array(z.string()).optional(),
 });
 
 export const ScribeDraftSchema = z
