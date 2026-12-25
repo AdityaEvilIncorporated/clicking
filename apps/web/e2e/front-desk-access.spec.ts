@@ -181,3 +181,33 @@ test('a doctor calls patients in and is offered no front desk work', async ({ pa
   await expect(page.getByRole('link', { name: 'Consultation' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New patient' })).toHaveCount(0);
 });
+
+test('T-148: signing in after visiting another role URL lands on the role home, not NotYourPage', async ({
+  page,
+}) => {
+  await mockApi(page, 'receptionist');
+  await page.goto('/consult');
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel('Email', { exact: true }).fill('staff@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code from the email').fill('482910');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(page).toHaveURL(/\/reception-queue$/);
+  await expect(page.getByRole('heading', { name: 'New token' })).toBeVisible();
+  await expect(page.getByText('This page is for the doctor.')).toHaveCount(0);
+});
+
+test('T-148: a doctor signing in from /billing or ?next=/billing lands on /consult', async ({
+  page,
+}) => {
+  await mockApi(page, 'doctor');
+  await page.goto('/login?next=/billing');
+  await page.getByLabel('Email', { exact: true }).fill('staff@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('6-digit code from the email').fill('482910');
+  await page.getByRole('button', { name: 'Continue' }).click();
+
+  await expect(page).toHaveURL(/\/consult$/);
+  await expect(page.getByText('The front desk takes payments and makes the bills.')).toHaveCount(0);
+});
