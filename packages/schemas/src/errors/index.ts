@@ -37,6 +37,8 @@ export const ERROR_MESSAGES = {
   INCOMPLETE_RX: 'Some medicine details are still empty. Fill them in before approving.',
   SAFETY_OVERRIDE_REQUIRED: 'A safety check needs your reason before you can approve.',
   UNGROUNDED_UNCONFIRMED: 'Confirm or remove the highlighted medicines before approving.',
+  COPIED_DOSE_UNCONFIRMED:
+    'Confirm each dose copied from the last visit, or change it, before approving.',
   PRESCRIPTION_NOT_APPROVED: 'Approve the prescription first.',
   SCRIBE_GATE_FAILED: 'The voice scribe is not switched on for this clinic yet.',
 
