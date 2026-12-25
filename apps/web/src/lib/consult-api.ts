@@ -20,6 +20,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue. */
+  with_another_doctor?: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -194,6 +196,13 @@ export function safetyAlertKey(alert: SafetyAlert): string {
 }
 
 /**
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
  * Finds indexes of RED UNGROUNDED or QUOTE_UNCHECKED medications from `aiDraft` still in `rx`
  * without explicit doctor confirmation. Matches `apps/api/src/consult-routes.ts`.
  */
@@ -202,11 +211,10 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: ReadonlySet<number>,
 ): number[] {
-  if (!aiDraft) return [];
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
+  aiDraft?.review.forEach((rev, idx) => {
     if (
       (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
       rev.flags.includes('QUOTE_UNCHECKED')
@@ -219,9 +227,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -230,6 +235,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))
@@ -320,6 +326,21 @@ export async function fetchConsultQueue(): Promise<ConsultQueueItemDto[]> {
   }>(res);
   assertOk(res, body, 'Failed to load consultation queue');
   return body.items ?? [];
+}
+
+/** The doctor calls a waiting patient in, as "Call now" at the front desk does. */
+export async function callInPatient(encounterId: string): Promise<void> {
+  const res = await fetch(
+    `/api/d/reception-queue/queue/${encodeURIComponent(encounterId)}/call-next`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    },
+  );
+  if (!res.ok)
+    throw new ConsultApiError(res.status, 'CALL_FAILED', 'The patient was not called in');
 }
 
 export async function fetchConsultWorkspace(

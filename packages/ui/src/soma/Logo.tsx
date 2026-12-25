@@ -12,13 +12,41 @@ export interface LogoProps {
   className?: string;
 }
 
-export function Logo({ size = 27, className }: LogoProps) {
+export type LogoTone = 'light' | 'dark';
+
+/** The owner's mark (designs/soma/logo). Same drawing as the files; colours are not changed. */
+export function LogoMark({
+  size = 27,
+  tone = 'light',
+  className,
+}: LogoProps & { tone?: LogoTone }) {
+  const dark = tone === 'dark';
   return (
-    <span
-      className={cn('font-soma-head font-bold leading-none text-soma-ink', className)}
-      style={{ fontSize: size, letterSpacing: '-0.035em' }}
+    <svg
+      viewBox="0 0 256 256"
+      width={size}
+      height={size}
+      className={cn('shrink-0', className)}
+      aria-hidden="true"
+      focusable="false"
     >
-      soma
+      <rect width="256" height="256" rx="48" fill={dark ? '#111111' : '#F5F3EE'} />
+      <path d="M82 126A56 56 0 0 1 194 126Z" fill={dark ? '#F0EFEA' : '#111111'} />
+      <path d="M174 130A56 56 0 0 1 62 130Z" fill="#2E6F73" />
+    </svg>
+  );
+}
+
+export function Logo({ size = 27, className, tone = 'light' }: LogoProps & { tone?: LogoTone }) {
+  return (
+    <span className={cn('inline-flex items-center gap-[0.3em]', className)}>
+      <LogoMark size={Math.round(size * 1.1)} tone={tone} />
+      <span
+        className="font-soma-head font-bold leading-none text-soma-ink"
+        style={{ fontSize: size, letterSpacing: '-0.035em' }}
+      >
+        soma
+      </span>
     </span>
   );
 }

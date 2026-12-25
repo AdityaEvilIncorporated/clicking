@@ -179,7 +179,7 @@ describe('billing dock tables isolation', () => {
       expect(policies.map((p) => p.policyname)).toEqual([
         'dock_isolation',
         'migration_owner',
-        ...(RECORDS.includes(table) ? ['old_records_read'] : []),
+        ...(RECORDS.includes(table) ? ['old_records_read'] : ['owner_download']),
       ]);
     }
   });

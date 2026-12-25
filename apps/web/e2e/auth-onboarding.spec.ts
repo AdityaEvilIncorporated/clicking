@@ -258,3 +258,80 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
     expect(externalCdnRequests).toEqual([]);
   });
 });
+
+test('an owner with the authenticator app on is asked for its code, then lands on the clinic', async ({
+  page,
+}) => {
+  let signedIn = false;
+  const json = (status: number, body: unknown) => ({
+    status,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  });
+  await page.route('**/api/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const sent = route.request().postData() ?? '';
+    if (path === '/api/me') {
+      const membership = {
+        clinic_id: '00000000-0000-4000-8000-0000000009a1',
+        clinic_name: 'Test Arogya Clinic',
+        clinic_slug: 'test-arogya-clinic',
+        city: 'Pune',
+        role: 'owner',
+      };
+      return route.fulfill(
+        signedIn
+          ? json(200, {
+              ok: true,
+              user: { id: 'u1', email: 'owner@example.test', full_name: 'Test Owner' },
+              memberships: [membership],
+              activeClinicId: membership.clinic_id,
+              activeRole: 'owner',
+            })
+          : json(401, { ok: false, code: 'UNAUTHENTICATED', error: 'Sign in required' }),
+      );
+    }
+    if (path === '/api/auth/sign-in/email-otp') {
+      return route.fulfill(
+        sent.includes('482910')
+          ? json(200, { twoFactorRedirect: true, twoFactorMethods: ['totp'] })
+          : json(400, { code: 'INVALID_OTP', message: 'Invalid OTP' }),
+      );
+    }
+    if (path === '/api/auth/two-factor/verify-totp') {
+      signedIn = sent.includes('135790');
+      return route.fulfill(
+        signedIn
+          ? json(200, { token: 'synthetic-session', user: { id: 'u1' } })
+          : json(401, { code: 'INVALID_CODE', message: 'Invalid code' }),
+      );
+    }
+    if (['/api/auth/email-otp/send-verification-otp', '/api/workspaces/select'].includes(path)) {
+      return route.fulfill(json(200, { success: true }));
+    }
+    return route.continue();
+  });
+
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('owner@example.test');
+  await page.getByRole('button', { name: 'Send code' }).click();
+  // Continue stays off until the send is answered.
+  await expect(page.getByText('We emailed you a 6-digit code.')).toBeVisible();
+  const emailCode = page.getByLabel('6-digit code from the email');
+  await emailCode.fill('111111');
+  await emailCode.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Use the one in the newest email');
+
+  await emailCode.fill('482910');
+  await emailCode.press('Enter');
+  await expect(page.getByRole('heading', { name: 'One more code' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  const appCode = page.getByLabel('6-digit code from the authenticator app');
+  await appCode.fill('000000');
+  await appCode.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Use the one the app shows now');
+  await appCode.fill('135790');
+  await appCode.press('Enter');
+  await expect(page).toHaveURL(/\/overview$/);
+});

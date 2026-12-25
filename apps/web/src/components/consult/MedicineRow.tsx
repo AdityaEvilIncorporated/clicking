@@ -3,7 +3,7 @@ import type { RxDraftDrug } from '@clinic-os/schemas';
 import type { MedReview } from '@clinic-os/scribe';
 import { Field, WordAction } from '@clinic-os/ui';
 import { useRef, useState } from 'react';
-import { medicineName } from '../../consult/medicines';
+import { allergyUnchecked, medicineName } from '../../consult/medicines';
 import type { ConsultDraft } from '../../consult/useConsultDraft';
 import { safetyAlertKey } from '../../lib/consult-api';
 import { DoseFields } from './DoseFields';
@@ -25,6 +25,7 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
   const [open, setOpen] = useState<'match' | 'salt' | null>(null);
   const [settledName, setSettledName] = useState<string | null>(null);
   const root = useRef<HTMLLIElement>(null);
+  const allergies = draft.workspace.patient.allergies.map((a) => a.substance);
 
   const name = medicineName(med);
   const heardOnly = review !== null && review.flags.includes('QUOTE_UNCHECKED');
@@ -78,16 +79,13 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
         </span>
         <WordAction
           aria-expanded={open === 'salt'}
-          aria-label={med.generic_salt ? `Change salt: ${med.generic_salt}` : undefined}
-          className={
-            med.generic_salt === null
-              ? '!whitespace-normal text-left !text-soma-red'
-              : '!whitespace-normal text-left !font-normal !text-soma-muted'
+          aria-label={
+            med.generic_salt ? `Change salt: ${med.generic_salt}` : `Add salt for ${name}`
           }
+          className="!whitespace-normal text-left !font-normal !text-soma-muted"
           onClick={() => setOpen(open === 'salt' ? null : 'salt')}
-          {...(med.generic_salt === null ? { 'data-missing-field': 'generic_salt' } : {})}
         >
-          {med.generic_salt ?? 'Select salt'}
+          {med.generic_salt ?? 'Add salt'}
         </WordAction>
         <WordAction
           className="ml-auto"
@@ -160,7 +158,7 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
 
       {draft.ungrounded.includes(index) && (
         <div data-ungrounded-row={index} className={row}>
-          {heardOnly && !review.flags.includes('UNGROUNDED') && med.source_quote ? (
+          {med.source_quote && !review?.flags.includes('UNGROUNDED') ? (
             <span className="min-w-0 text-soma-amber">{`Heard: “${med.source_quote}”`}</span>
           ) : (
             <span className="font-semibold text-soma-red">Not heard in the recording.</span>
@@ -171,10 +169,16 @@ export function MedicineRow({ med, index, review, alerts, draft, onRemove }: Med
               root.current?.focus();
             }}
           >
-            {heardOnly ? 'Confirm' : 'Keep'}
+            {heardOnly || !review?.flags.includes('UNGROUNDED') ? 'Confirm' : 'Keep'}
           </WordAction>
           <WordAction onClick={() => onRemove(index)}>Remove</WordAction>
         </div>
+      )}
+
+      {allergies.length > 0 && alerts.some(allergyUnchecked) && (
+        <p className="py-1 font-semibold text-soma-red">
+          {`This patient is allergic to ${allergies.join(', ')}. Soma could not check this medicine for that.`}
+        </p>
       )}
 
       {alerts.map((alert) => (

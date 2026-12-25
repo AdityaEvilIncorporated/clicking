@@ -57,6 +57,21 @@ const DoctorDetailsSchema = DoctorProfileSchema.refine(
   { message: 'Enter the real registration number', path: ['registration_number'] },
 );
 
+const PHONE_WORDS = 'Enter the phone as ten digits, with or without +91.';
+
+/**
+ * Ten digits are enough: +91 is put in front. A leading 0 or 91 is taken too, and spaces and dashes
+ * are dropped. A number typed with another country's code stays as it is.
+ */
+export const ClinicPhoneSchema = z
+  .string()
+  .transform((typed) => {
+    const bare = typed.replace(/[\s().-]/g, '');
+    const indian = /^(?:\+91|91|0)?([1-9][0-9]{9})$/.exec(bare);
+    return indian ? `+91${indian[1]}` : bare;
+  })
+  .pipe(z.string().regex(/^\+(91[1-9][0-9]{9}|(?!91)[1-9][0-9]{7,14})$/, PHONE_WORDS));
+
 const UpdateSettingsSchema = z.strictObject({
   clinic: z
     .strictObject({
@@ -67,12 +82,7 @@ const UpdateSettingsSchema = z.strictObject({
     })
     .optional(),
   practice_type: z.enum(['solo', 'polyclinic', 'specialty']).optional(),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+[1-9][0-9]{7,14}$/, 'Phone must be in +91… format')
-    .nullable()
-    .optional(),
+  phone: ClinicPhoneSchema.nullable().optional(),
   letterhead: LetterheadConfigSchema.optional(),
   /** The signed-in owner's own details, never another owner's. */
   owner_doctor_profile: DoctorDetailsSchema.optional(),
@@ -156,6 +166,7 @@ export function handleError(c: C, err: unknown): Response {
   if (err instanceof AuthError) return fail(c, err.status, err.code, err.message);
   if (err instanceof z.ZodError) {
     const path = err.issues[0]?.path.join('.') ?? '';
+    if (path === 'phone') return fail(c, 400, 'VALIDATION_ERROR', PHONE_WORDS);
     return fail(c, 400, 'VALIDATION_ERROR', path ? `Check the field: ${path}` : 'Invalid input');
   }
   if (err instanceof ClinicDbError) {

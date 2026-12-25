@@ -340,7 +340,8 @@ describe('approval needs every required medicine field (D-007, null-dose block)'
   for (const [field, value] of [
     ['dose', null],
     ['dose', '  '],
-    ['generic_salt', null],
+    ['generic_salt', '  '],
+    ['brand', '  '],
     ['frequency', null],
     ['duration', null],
   ] as const) {
@@ -350,6 +351,16 @@ describe('approval needs every required medicine field (D-007, null-dose block)'
       expect(r.message).toContain('prescriptions_approved_rx_complete');
     });
   }
+
+  it('refuses a medicine with neither a brand nor a salt, and accepts one without a salt', async () => {
+    const nameless = await approve(
+      { medications: [drug({ brand: null, generic_salt: null })] },
+      50,
+    );
+    expect(nameless.message).toContain('prescriptions_approved_rx_complete');
+    const typed = await approve({ medications: [drug({ generic_salt: null })] }, 54);
+    expect(typed.ok, typed.message).toBe(true);
+  });
 
   it('accepts a complete Rx and an advice-only Rx', async () => {
     const full = await approve({ medications: [drug({})] }, 51);

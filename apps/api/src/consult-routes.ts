@@ -4,7 +4,13 @@
 // paediatric weight) are 100% deterministic via @clinic-os/safety + curated DB tables (AGENTS A1.3).
 // Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
-import { loadSafetyRules, matchDrug, recordFormularyUse, toSafetyMed } from '@clinic-os/db/drugs';
+import {
+  loadSafetyRules,
+  matchDrug,
+  recordFormularyUse,
+  toSafetyMed,
+  type DrugMatch,
+} from '@clinic-os/db/drugs';
 import { ClinicDbError } from '@clinic-os/db/router';
 import {
   auditLogs,
@@ -26,6 +32,7 @@ import {
   type SafetyAlert,
   type SafetyMed,
   type SafetyPatient,
+  CONTENT_UNKNOWN,
   uncheckedWhenTyped,
   withDosing,
 } from '@clinic-os/safety';
@@ -130,7 +137,7 @@ function handleError(c: C, err: unknown): Response {
       c,
       400,
       'INCOMPLETE_RX',
-      'Every medicine must have generic salt, dose, frequency, and duration before approval',
+      'Every medicine must have a dose, frequency, and duration before approval',
     );
   }
   return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Unexpected server error' }, 500);
@@ -186,6 +193,36 @@ function parseFallbackSalts(genericSalt: string): { salt: string; strength_mg: n
     });
 }
 
+const TABLET = /\b(tab|cap)/i;
+
+/**
+ * Many strengths of one name fit "Dolo" equally well. Within such a tie the clinic's own medicines
+ * come first, then tablets and capsules, then the smaller strength. The order is otherwise the matcher's.
+ */
+export function tabletsFirst(hits: readonly DrugMatch[]): DrugMatch[] {
+  const rank = ({ drug }: DrugMatch) => [
+    drug.clinic_id === null ? 1 : 0,
+    TABLET.test(drug.dosage_form ?? '') ? 0 : 1,
+    drug.ingredients.reduce((sum, i) => sum + (i.strength_mg ?? 0), 0),
+  ];
+  const out: DrugMatch[] = [];
+  for (let i = 0; i < hits.length;) {
+    let end = i + 1;
+    while (end < hits.length && sameFit(hits[i], hits[end])) end++;
+    out.push(
+      ...hits.slice(i, end).sort((a, b) => {
+        const [x, y] = [rank(a), rank(b)];
+        return x.reduce((d, v, k) => d || v - (y[k] ?? 0), 0);
+      }),
+    );
+    i = end;
+  }
+  return out;
+}
+
+const sameFit = (a: DrugMatch | undefined, b: DrugMatch | undefined): boolean =>
+  a?.score === b?.score && a?.band === b?.band;
+
 export interface SafetyEvalResult {
   alerts: SafetyAlert[];
   missing: MissingRxField[];
@@ -218,7 +255,13 @@ export async function evaluateRxSafety(
 
     if (top && top.score >= 0.65) {
       matchedDrugIds.push(top.drug.id);
-      addMed(toSafetyMed(top.drug, notYet));
+      // Without a salt from the doctor, a name that is only alike does not say what is in the
+      // medicine (D-057). It is checked as the medicine it looks like, and said to be not checked.
+      const guessed = med.generic_salt === null && !top.stages.includes('exact');
+      addMed({
+        ...toSafetyMed(top.drug, notYet),
+        ...(guessed ? { unchecked: CONTENT_UNKNOWN } : {}),
+      });
     } else {
       matchedDrugIds.push(null);
       const salts = med.generic_salt ? parseFallbackSalts(med.generic_salt) : [];
@@ -297,6 +340,13 @@ export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx)
 }
 
 /**
+ * A medicine heard by the scribe that is not in the list and has no salt: nothing shows that the name
+ * was heard right, so the doctor confirms it (D-057). One the doctor typed needs no confirmation.
+ */
+const heardWithoutSalt = (m: RxDraft['medications'][number]): boolean =>
+  m.source_quote !== null && m.generic_salt === null;
+
+/**
  * Checks whether any RED UNGROUNDED or QUOTE_UNCHECKED medication from `ai_draft` is still in `rx` without
  * explicit doctor confirmation.
  */
@@ -305,12 +355,11 @@ export function findUnconfirmedUngrounded(
   rx: RxDraft,
   confirmedIndexes: readonly number[],
 ): number[] {
-  if (!aiDraft) return [];
   const confirmed = new Set(confirmedIndexes);
   const ungroundedQuotes = new Set<string>();
   const ungroundedBrands = new Set<string>();
   const ungroundedSalts = new Set<string>();
-  aiDraft.review.forEach((rev, idx) => {
+  aiDraft?.review.forEach((rev, idx) => {
     if (
       (rev.status === 'RED' && rev.flags.includes('UNGROUNDED')) ||
       rev.flags.includes('QUOTE_UNCHECKED')
@@ -323,9 +372,6 @@ export function findUnconfirmedUngrounded(
       }
     }
   });
-  if (ungroundedQuotes.size === 0 && ungroundedBrands.size === 0 && ungroundedSalts.size === 0) {
-    return [];
-  }
 
   const pending: number[] = [];
   rx.medications.forEach((m, idx) => {
@@ -334,6 +380,7 @@ export function findUnconfirmedUngrounded(
     const b = (m.brand ?? '').trim().toLowerCase();
     const s = (m.generic_salt ?? '').trim().toLowerCase();
     if (
+      heardWithoutSalt(m) ||
       (q && ungroundedQuotes.has(q)) ||
       (b && ungroundedBrands.has(b)) ||
       (!q && !b && s && ungroundedSalts.has(s))
@@ -455,6 +502,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue: not who is next for this doctor. */
+  with_another_doctor: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -484,6 +533,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             status: encounters.status,
             queue_position: encounters.queue_position,
             created_at: encounters.created_at,
+            doctor_id: encounters.doctor_id,
             patient_id: patients.id,
             full_name: patients.full_name,
             age_years: patients.age_years,
@@ -512,6 +562,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           status: row.status,
           queue_position: row.queue_position,
           created_at: row.created_at,
+          with_another_doctor:
+            ctx.role === 'doctor' && row.doctor_id !== null && row.doctor_id !== ctx.userId,
           patient: {
             id: row.patient_id,
             full_name: row.full_name,
@@ -537,7 +589,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       if (!q) return c.json({ ok: true, matches: [] });
 
       const matches = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const hits = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 8 });
+        const found = await matchDrug(tx, { text: q, doctorId: ctx.userId, limit: 40 });
+        const hits = tabletsFirst(found).slice(0, 8);
         return hits.map((m) => ({
           drug_id: m.drug.id,
           brand_name: m.drug.brand_name,
@@ -558,7 +611,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
     }
   });
 
-  // ── 3. Load Consultation Workspace (active or by :encounterId) ────────────────
+  // ── 3. Load Consultation Workspace (who was called in, or by :encounterId) ────
   const loadWorkspace = async (c: C, rawEncounterId: string | null) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
@@ -601,14 +654,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .where(
               and(
                 eq(encounters.clinic_id, ctx.clinicId),
-                inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+                // Nobody is opened who was not called in: writing into the wrong visit is easy.
+                eq(encounters.status, 'in_consult'),
                 // With several doctors, never the patient in another doctor's cabin.
                 ctx.role === 'doctor' ? mine : undefined,
               ),
             )
             .orderBy(
               sql`CASE WHEN ${mine} THEN 0 ELSE 1 END`,
-              sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
               asc(encounters.queue_position),
               asc(encounters.token_number),
               desc(encounters.created_at),
@@ -1066,7 +1119,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           c,
           400,
           'INCOMPLETE_RX',
-          'Fill every missing dose, frequency, duration, and generic salt before approval',
+          'Fill every missing dose, frequency, and duration before approval',
           { missing: missingForApproval(body.rx) },
         );
       }

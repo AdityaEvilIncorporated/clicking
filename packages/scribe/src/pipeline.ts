@@ -304,6 +304,7 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     moved_to_prior_meds: moved,
     approvable_as_is:
       ApprovableRxSchema.safeParse(rx).success &&
+      rx.medications.every((m) => m.generic_salt !== null) &&
       review.every((r) => r.status !== 'RED' && !r.flags.includes('QUOTE_UNCHECKED')) &&
       !hasBlockingAlert(alerts),
     provider: input.providerId,

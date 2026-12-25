@@ -35,6 +35,9 @@ export function landingPath(role: WorkspaceMembershipDto['role']): string {
   return '/reception';
 }
 
+/** What the server answers for an email code that can't be used. */
+const WRONG_EMAIL_CODE = new Set(['INVALID_OTP', 'OTP_EXPIRED']);
+
 /** The nearest whole number of millimetres inside the allowed range. */
 function clampMm(raw: string, min: number, max: number): number {
   const n = Math.round(Number(raw));
@@ -68,6 +71,9 @@ export function AuthOnboardingPage({
   const [email, setEmail] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [code, setCode] = useState('');
+  /** The email code was right and this account has the authenticator app on. */
+  const [appCodeNeeded, setAppCodeNeeded] = useState(false);
+  const [appCode, setAppCode] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [me, setMe] = useState<MeResponseDto | null>(null);
   const [showWorkspacePicker, setShowWorkspacePicker] = useState(false);
@@ -170,6 +176,14 @@ export function AuthOnboardingPage({
     }
   };
 
+  /** Back to the email step. A used code never works twice, so it is cleared. */
+  const startAgain = () => {
+    setAppCodeNeeded(false);
+    setAppCode('');
+    setOtpSent(false);
+    setCode('');
+  };
+
   /** Asks who is signed in and opens their clinic. The server accepts a waiting invitation here. */
   const openClinic = async () => {
     const account = await fetchMe();
@@ -183,7 +197,15 @@ export function AuthOnboardingPage({
     } else if (memberships.length > 0) {
       setShowWorkspacePicker(true);
     }
-    return memberships.length > 0;
+    return account;
+  };
+
+  /** After the last code. No session here means that the sign-in did not work: say so. */
+  const enter = async () => {
+    const account = await openClinic();
+    if (account !== null) return;
+    startAgain();
+    setErrorMsg('The sign-in did not work. Send a new code and try again.');
   };
 
   const handleCheckAgain = async () => {
@@ -191,7 +213,8 @@ export function AuthOnboardingPage({
     setStillWaiting(false);
     setAuthBusy(true);
     try {
-      setStillWaiting(!(await openClinic()));
+      const account = await openClinic();
+      setStillWaiting(account?.memberships.length === 0);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not check. Try again.');
     } finally {
@@ -213,9 +236,8 @@ export function AuthOnboardingPage({
     setShowWorkspacePicker(false);
     setStillWaiting(false);
     setStep(0);
-    setOtpSent(false);
+    startAgain();
     setEmail('');
-    setCode('');
   };
 
   const handleVerifyOtp = async () => {
@@ -236,10 +258,49 @@ export function AuthOnboardingPage({
         otp: code,
       });
       if (res.error) {
-        setErrorMsg(res.error.message ?? 'That code is wrong or has expired.');
+        setErrorMsg(
+          WRONG_EMAIL_CODE.has(res.error.code ?? '')
+            ? 'That code is wrong, too old or was replaced. Use the one in the newest email.'
+            : (res.error.message ?? 'Sign-in failed. Please try again.'),
+        );
         return;
       }
-      await openClinic();
+      if ('twoFactorRedirect' in res.data && res.data.twoFactorRedirect) {
+        setToastMsg(null);
+        setAppCodeNeeded(true);
+        return;
+      }
+      await enter();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleVerifyAppCode = async () => {
+    setErrorMsg(null);
+    if (appCode.length !== 6) {
+      setErrorMsg('Enter the 6-digit code from the app.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await authClient.twoFactor.verifyTotp({ code: appCode });
+      if (res.error?.code === 'INVALID_TWO_FACTOR_COOKIE') {
+        startAgain();
+        setErrorMsg('That took too long. Send a new code to your email.');
+        return;
+      }
+      if (res.error) {
+        setErrorMsg(
+          res.error.code === 'INVALID_CODE'
+            ? 'That code is wrong. Use the one the app shows now.'
+            : (res.error.message ?? 'Sign-in failed. Please try again.'),
+        );
+        return;
+      }
+      await enter();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
     } finally {
@@ -341,6 +402,7 @@ export function AuthOnboardingPage({
   const column = 'soma-in mx-auto flex w-full max-w-[440px] flex-col gap-4';
   const picking = step === 0 && showWorkspacePicker && me;
   const uninvited = me !== null && me.memberships.length === 0 && !settingUp;
+  const signingIn = step === 0 && !showWorkspacePicker && !uninvited;
 
   return (
     <div className="flex min-h-screen flex-col bg-soma-wash font-soma text-soma-md text-soma-ink print:bg-white">
@@ -428,7 +490,38 @@ export function AuthOnboardingPage({
           </div>
         )}
 
-        {step === 0 && !showWorkspacePicker && !uninvited && (
+        {signingIn && appCodeNeeded && (
+          <form noValidate className={column} onSubmit={submit(() => void handleVerifyAppCode())}>
+            {heading('One more code')}
+            <p className="break-words">
+              <strong className="font-semibold">{email.trim()}</strong> is also protected by your
+              authenticator app.
+            </p>
+            <Field
+              label="6-digit code from the authenticator app"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxLength={12}
+              value={appCode}
+              onChange={(e) => setAppCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+            <FilledButton type="submit" busy={authBusy} busyLabel="Checking">
+              Continue
+            </FilledButton>
+            <WordAction
+              className="self-start"
+              onClick={() => {
+                setErrorMsg(null);
+                startAgain();
+              }}
+            >
+              Use another address
+            </WordAction>
+          </form>
+        )}
+
+        {signingIn && !appCodeNeeded && (
           <form noValidate className={column} onSubmit={submit(() => void handleVerifyOtp())}>
             {heading('Sign in')}
             <div>

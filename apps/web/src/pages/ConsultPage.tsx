@@ -11,10 +11,15 @@ import {
   useConsultQueue,
   useOffline,
   useOthersUnsaved,
+  useQueueNews,
 } from '../consult/useConsultPage';
 import { useClinicRole } from '../lib/clinic-menu';
 import { webDocks } from '../docks.gen';
-import type { ConsultQueueItemDto, ConsultWorkspaceDto } from '../lib/consult-api';
+import {
+  callInPatient,
+  type ConsultQueueItemDto,
+  type ConsultWorkspaceDto,
+} from '../lib/consult-api';
 
 export interface ConsultPageProps {
   encounterId?: string | null;
@@ -82,6 +87,31 @@ function Consultation({
   const othersUnsaved = useOthersUnsaved(activeId ?? encounterId);
   const waiting = items.filter((q) => q.status === 'waiting' || q.status === 'in_consult');
 
+  const nobodyOpen = load.state === 'ready' && !workspace;
+  useQueueNews(nobodyOpen && !preloaded, refresh);
+  const [calling, setCalling] = useState(false);
+  const [callProblem, setCallProblem] = useState<string | null>(null);
+  const mine = waiting.filter((q) => !q.with_another_doctor);
+  const nextUp = mine.find((q) => q.status === 'in_consult') ?? mine[0];
+  const calls = nextUp?.status === 'waiting' && docks.includes('reception-queue');
+  const goToNext = async () => {
+    if (!nextUp) return;
+    setCallProblem(null);
+    if (calls) {
+      setCalling(true);
+      try {
+        await callInPatient(nextUp.encounter_id);
+      } catch {
+        refresh();
+        setCallProblem('Open the queue and choose the patient, or call them from the front desk.');
+        return;
+      } finally {
+        setCalling(false);
+      }
+    }
+    navigate(`/consult/${nextUp.encounter_id}`);
+  };
+
   const queueButton = (
     <QueueButton
       count={waiting.length}
@@ -122,6 +152,16 @@ function Consultation({
       )}
       {load.state === 'ready' && !workspace && (
         <ConsultEmpty
+          next={
+            nextUp && {
+              token: nextUp.token_number,
+              name: nextUp.patient.full_name,
+              calls,
+              busy: calling,
+              problem: callProblem,
+              onGo: () => void goToNext(),
+            }
+          }
           onFrontDesk={atFrontDesk ? () => navigate('/reception') : undefined}
           queueButton={queueButton}
           queuePanel={queuePanel}

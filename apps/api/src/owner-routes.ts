@@ -244,7 +244,9 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
               expires_at: expiresAt,
               has_open_request: openRequestDockIds.has(d.id),
             };
-          });
+          })
+          // The sample that proves the framework is not offered to a clinic.
+          .filter((d) => d.id !== 'hello-dock' || d.status !== 'locked');
 
         // Merge usage meters with the deal's limits (no hard-coded plan checks).
         const usedByKey = new Map(meterRows.map((m) => [`${m.dock_id}:${m.meter_key}`, m.used]));

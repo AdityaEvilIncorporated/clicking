@@ -135,12 +135,8 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
             const { text, isPending } = renderMedLine(med, lang);
             return (
               <li key={i}>
-                <p className="font-bold">
-                  {`${i + 1}. ${med.brand ?? med.generic_salt ?? t.saltPending}`}
-                </p>
-                <p className={cn(med.generic_salt === null ? 'text-soma-red' : 'text-soma-muted')}>
-                  {med.generic_salt ?? t.saltPending}
-                </p>
+                <p className="font-bold">{`${i + 1}. ${med.brand ?? med.generic_salt ?? ''}`}</p>
+                {med.generic_salt && <p className="text-soma-muted">{med.generic_salt}</p>}
                 <p className={cn('tabular-nums', isPending && 'font-semibold text-soma-red')}>
                   {text}
                 </p>

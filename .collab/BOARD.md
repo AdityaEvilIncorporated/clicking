@@ -5,26 +5,32 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-143: The rehearsal's small faults (Sonnet)
-- T-144: A copied dose stays marked until the doctor confirms it (the T-142 thread)
-- The next update of the test server: the owner, with one block of commands from the setup thread
+- The scribe's score on 40 made-up recordings (25 December, scribe thread)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The release to `main` and its tag (HQ), after T-143, T-144 and the repeated parts of the rehearsal. Only the owner deploys production
+- The production start: the owner, by `msgs/to-owner/20261225-ready-v1.1.0.md`
 - T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
-- T-058: small clean-up, alone, last
+- From 28 December Antigravity goes on: `msgs/to-agy/20261225-HQ-handover.md`
 
 ## Review
 - (none)
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
-- Loading the real medicine list on the server: the owner's server update. The pharmacist's signature can come later (D-054)
+- The pharmacist's signature on the medicine list (D-054, can come later)
 - The first real recording: the score (25 December, about 13:40 IST), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
 - T-098: T-139 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-145: The clinic's owner downloads all data (PR 174)
+- Enter never adds a similar medicine; the admin shows where files are kept (PR 175)
+- T-058: Soma's name, logo and icons everywhere (PR 172)
+- A medicine without its salt can be approved, and says what was not checked (PRs 171, 173, D-057)
+- T-143: The rehearsal's small faults (PR 170)
+- The clinic sign-in asks for the authenticator code (PR 169)
+- T-144: A copied dose stays marked until the doctor confirms it, on the server too (PR 166)
+- T-077, second round: ready, as far as a copy can show (PR 167)
 - T-142: Unpaid visits are due bills, prescriptions save themselves, any patient can be billed (PR 164)
 - T-141: Real data stays real, own signatures, doses, the score's way in, cut-off recordings (PR 163)
 - T-077: Launch rehearsal: 23 faults, the verdict was not ready (PR 162). The parts that failed are repeated on a fresh copy

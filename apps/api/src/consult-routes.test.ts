@@ -1,4 +1,5 @@
 import { createStaticEntitlements } from '@clinic-os/dock-sdk/server';
+import type { DrugMatch } from '@clinic-os/db/drugs';
 import { EditDiffSchema, type ApprovableRx, type RxDraft } from '@clinic-os/schemas';
 import { SCRIBE_DRAFT_VERSION, type ScribeDraft } from '@clinic-os/scribe';
 import type { AuthenticatedContext } from '@clinic-os/station/auth';
@@ -11,6 +12,7 @@ import {
   parseUnitsPerAdmin,
   resolveDosingForSafety,
   safetyAlertKey,
+  tabletsFirst,
 } from './consult-routes';
 import { createApp } from './index';
 
@@ -82,6 +84,44 @@ function completeMed(overrides: Partial<ApprovableRx['medications'][number]> = {
     ...overrides,
   };
 }
+
+describe('the order of the medicine search', () => {
+  const hit = (id: string, form: string, mg: number, score = 0.775, clinic: string | null = null) =>
+    ({
+      drug: {
+        id,
+        clinic_id: clinic,
+        dosage_form: form,
+        ingredients: [{ salt: 's', strength_mg: mg }],
+      },
+      score,
+      band: 'AMBER',
+      stages: [],
+    }) as unknown as DrugMatch;
+  const ids = (hits: DrugMatch[]) => tabletsFirst(hits).map((h) => h.drug.id);
+
+  it('puts tablets before syrups and drips, the smaller strength first', () => {
+    expect(
+      ids([
+        hit('drip', 'solution for infusion', 1000),
+        hit('t1000', 'oral tablet', 1000),
+        hit('syrup', 'oral suspension', 120),
+        hit('t650', 'oral tablet', 650),
+      ]),
+    ).toEqual(['t650', 't1000', 'syrup', 'drip']);
+  });
+
+  it('never moves a medicine past one that fits better, and keeps the clinic’s own first', () => {
+    expect(
+      ids([
+        hit('best', 'oral suspension', 120, 0.9),
+        hit('a', 'oral tablet', 500),
+        hit('own', 'oral suspension', 60, 0.775, 'c1'),
+        hit('worse', 'oral tablet', 10, 0.4),
+      ]),
+    ).toEqual(['best', 'own', 'a', 'worse']);
+  });
+});
 
 describe('consult pure helpers (T-022)', () => {
   it('safetyAlertKey produces deterministic, sorted, lowercased keys', () => {
@@ -271,6 +311,14 @@ describe('consult pure helpers (T-022)', () => {
     };
 
     expect(findUnconfirmedUngrounded(null, aiDraft.rx, [])).toEqual([]);
+    // Heard, but not in the list and without a salt: the doctor confirms the name (D-057). A name
+    // the doctor typed is theirs already.
+    const unlisted = completeMed({ brand: 'Testolo', source_quote: 'Testolo do baar' });
+    const unknown = baseDraft([{ ...unlisted, generic_salt: null }]);
+    expect(findUnconfirmedUngrounded(null, unknown, [])).toEqual([0]);
+    expect(findUnconfirmedUngrounded(null, unknown, [0])).toEqual([]);
+    const typed = baseDraft([{ ...unlisted, generic_salt: null, source_quote: null }]);
+    expect(findUnconfirmedUngrounded(null, typed, [])).toEqual([]);
     expect(findUnconfirmedUngrounded(aiDraft, aiDraft.rx, [])).toEqual([1]);
     expect(findUnconfirmedUngrounded(aiDraft, aiDraft.rx, [1])).toEqual([]);
 
@@ -344,7 +392,7 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
     expect(draftRes.status).toBe(403);
   });
 
-  it('returns 400 INCOMPLETE_RX with deterministic missing list when dose, frequency, duration, or generic_salt is null', async () => {
+  it('returns 400 INCOMPLETE_RX with deterministic missing list when dose, frequency or duration is null', async () => {
     const app = createApp({
       entitlements: createStaticEntitlements({ enabled: [] }),
       auth: sessionAs('doctor'),
@@ -355,7 +403,6 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
       { field: 'dose', med: { ...completeMed(), dose: null } },
       { field: 'frequency', med: { ...completeMed(), frequency: null } },
       { field: 'duration', med: { ...completeMed(), duration: null } },
-      { field: 'generic_salt', med: { ...completeMed(), generic_salt: null } },
     ] as const;
 
     for (const c of cases) {
@@ -395,7 +442,6 @@ describe('consult API route guards & deterministic approval gate (T-022)', () =>
     expect(multiBody.missing).toEqual([
       { index: 0, field: 'dose' },
       { index: 0, field: 'frequency' },
-      { index: 1, field: 'generic_salt' },
       { index: 1, field: 'duration' },
     ]);
   });

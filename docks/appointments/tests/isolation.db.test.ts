@@ -78,7 +78,11 @@ describe('dk_appointments_* isolation & lifecycle', () => {
       expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
       const policies = await owner<{ policyname: string }[]>`
         SELECT policyname FROM pg_policies WHERE tablename = ${table} ORDER BY policyname`;
-      expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+      expect(policies.map((p) => p.policyname)).toEqual([
+        'dock_isolation',
+        'migration_owner',
+        ...(table === 'dk_appointments_bookings' ? ['owner_download'] : []),
+      ]);
     }
   });
 

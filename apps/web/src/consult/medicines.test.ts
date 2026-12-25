@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { describeSafetyAlert, DOSE_OPTIONS, FREQUENCY_OPTIONS, newMedicine } from './medicines';
+import {
+  allergyUnchecked,
+  describeSafetyAlert,
+  DOSE_OPTIONS,
+  enterPick,
+  FREQUENCY_OPTIONS,
+  newMedicine,
+} from './medicines';
 
 describe('the "Not checked for ..." note (T-057)', () => {
   const say = (...not_checked: ('allergy' | 'dose' | 'schedule')[]) =>
@@ -69,4 +76,53 @@ it('every dose and timing of the lists is in the highest-dose test (T-141)', () 
   for (const { value } of [...DOSE_OPTIONS, ...FREQUENCY_OPTIONS]) {
     expect(tested).toMatch(new RegExp(`(^|[ '\\[])${value.replace('.', '\\.')}[':]`, 'm'));
   }
+});
+
+describe('Enter in Add medicine, with nothing chosen', () => {
+  const hit = (brand_name: string, band: 'GREEN' | 'AMBER' | 'RED') => ({
+    drug_id: brand_name,
+    brand_name,
+    generic_salt: 'testol',
+    strength: null,
+    dosage_form: 'tablet',
+    schedule: 'H' as const,
+    score: 0.5,
+    band,
+    ingredients: [],
+    drug_classes: [],
+  });
+
+  it('never adds a medicine with another name', () => {
+    expect(enterPick('Curewell Forte', [hit('Cralf-O', 'RED')])).toBeNull();
+  });
+
+  it('never chooses one of several strengths', () => {
+    expect(enterPick('Dolo', [hit('Dolo 1 g', 'AMBER'), hit('Dolo 650', 'AMBER')])).toBeNull();
+  });
+
+  it('adds the medicine that was named in full, wherever it stands', () => {
+    const full = hit('Dolo 650', 'GREEN');
+    expect(enterPick('Dolo 650', [full, hit('Dolo 500', 'RED')])).toBe(full);
+    expect(enterPick('Dolo 650', [hit('Dolo 500', 'RED'), full])).toBe(full);
+  });
+
+  it('adds the typed words when nothing is like them', () => {
+    expect(enterPick('Village Mix', [])).toBe('Village Mix');
+  });
+});
+
+describe('the recorded allergy on a medicine that was not checked for it', () => {
+  const alert = (not_checked: ('allergy' | 'dose' | 'same_medicine')[], names?: string[]) => ({
+    code: 'NOT_CHECKED' as const,
+    severity: 'warn' as const,
+    indexes: [0],
+    not_checked,
+    ...(names ? { names } : {}),
+  });
+
+  it('counts a listed medicine without an allergy group, and nothing else', () => {
+    expect(allergyUnchecked(alert(['allergy']))).toBe(true);
+    expect(allergyUnchecked(alert(['dose']))).toBe(false);
+    expect(allergyUnchecked(alert(['same_medicine'], ['a', 'b']))).toBe(false);
+  });
 });

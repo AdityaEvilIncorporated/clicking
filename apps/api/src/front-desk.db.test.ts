@@ -20,7 +20,7 @@ import { createApp } from './index';
 /*
  * T-129: who may do front desk work, through the real sign-in and both databases.
  * CHANGES names every clinic route that is not a GET, the consultation's own reads and
- * the owner's figures. A new one fails the first test until someone
+ * the owner's figures and download. A new one fails the first test until someone
  * decides here who may use it. Admin routes have the same kind of table in admin/access.db.test.ts;
  * here every clinic role is refused on all of them.
  */
@@ -153,6 +153,10 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/specialty-packs/items': EVERYONE,
   'POST /api/d/teleconsult/items': EVERYONE,
   // The clinic itself
+  'POST /api/clinic-export': OWNER,
+  'GET /api/clinic-export/parts/:part': OWNER,
+  'GET /api/clinic-export/files': OWNER,
+  'GET /api/clinic-export/files/:id': OWNER,
   'PUT /api/settings': OWNER,
   'PUT /api/settings/features': OWNER,
   'PUT /api/settings/front-desk': OWNER,
@@ -287,7 +291,7 @@ describe('every route that changes something', () => {
     .filter(
       (r) =>
         !['GET', 'ALL', 'HEAD'].includes(r.method) ||
-        (r.method === 'GET' && /^\/api\/(consult\/|owner\/overview$)/.test(r.path)),
+        (r.method === 'GET' && /^\/api\/(consult\/|clinic-export\/|owner\/overview$)/.test(r.path)),
     )
     .map((r) => `${r.method} ${r.path}`);
   const admin = [...new Set(registered)].filter((r) => r.includes(' /api/admin/'));
@@ -509,9 +513,17 @@ describe('opening the consultation without naming a visit', () => {
     expect(called.status).toBe(200);
     expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, null]);
 
-    // Still waiting, but their own.
+    // Still waiting, even if their own: nobody is opened who was not called in (T-143).
     const own = await visit(otherId);
-    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, own]);
+    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, null]);
+    const queue = (await call(other, 'GET', '/api/consult/queue')).body.items as {
+      encounter_id: string;
+      with_another_doctor: boolean;
+    }[];
+    const mine = (id: string) => queue.find((q) => q.encounter_id === id)?.with_another_doctor;
+    expect([mine(own), mine(theirs)]).toEqual([false, true]);
+    await call(other, 'POST', `/api/d/reception-queue/queue/${own}/call-next`, {});
+    expect(await opened(other)).toBe(own);
   });
 });
 

@@ -99,6 +99,7 @@ export function ConsultWorkspace({
             onDictating={setDictating}
             hasMore={hasMore}
             hasTemplates={hasTemplates}
+            hasDictation={canRepeatFromDock}
           />
           <ProblemFields {...notes} />
           {rx.prior_meds_mentioned_not_prescribed.length > 0 && (

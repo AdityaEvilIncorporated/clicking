@@ -90,18 +90,10 @@ test.describe('voice', () => {
         },
       }),
     );
-    await page.route('**/api/d/quick-dictate/**', (route) =>
-      route.fulfill({ status: 403, json: { ok: false, error: 'consent_required' } }),
-    );
     await page.goto(`/consult/${ENCOUNTER_ID}?docks=${VOICE.join(',')}`);
     await expect(page.getByText(/patient has not agreed/)).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
-
-    await page.getByRole('button', { name: /Quick Dictate/ }).click();
-    await page.waitForTimeout(400);
-    await page.getByRole('button', { name: /Stop quick dictation/ }).click();
-    await expect(page.locator('[data-quick-dictate-error="consent_required"]')).toBeVisible();
-    await expect(page.getByText(/patient has not agreed/)).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /Quick Dictate/ })).toHaveCount(0);
   });
 
   test('Approve waits while recording and while writing, also from the keyboard', async ({
@@ -418,8 +410,11 @@ test.describe('loading, empty, offline and error', () => {
     );
     await page.goto('/consult');
     await expect(page.getByRole('heading', { name: 'No patient in consultation' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open front desk' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Queue (2)' })).toBeVisible();
+    // Who is next is shown, and opened only when asked (T-143).
+    await expect(page.getByText(/^Next: token \d+, /)).toBeVisible();
+    await page.getByRole('button', { name: /^(Open|Call in)$/ }).click();
+    await expect(page).toHaveURL(/\/consult\/[0-9a-f-]+$/);
   });
 
   test('a failed load can be tried again', async ({ page }) => {
@@ -525,4 +520,76 @@ test('a saved template is added to the prescription, and its open dose blocks Ap
   await expect(page.getByLabel('Advice')).toHaveValue(/Drink plenty of water/);
   await expect(page.getByText('Testol 500').first()).toBeVisible();
   await expect(approveButton(page)).toBeDisabled();
+});
+
+test('a medicine typed by name is approved without its salt, and said to be not checked (D-057)', async ({
+  page,
+}, testInfo) => {
+  await open(page, { empty: true });
+  await page.getByLabel('Add medicine').fill('Test Tonic');
+  await page.getByText('Add “Test Tonic” manually').click();
+  const meds = page.getByRole('region', { name: 'Medications' });
+  await expect(meds.getByText(/Not checked for allergies/)).toBeVisible();
+  await expect(meds.getByText(/This patient is allergic to Penicillin/)).toBeVisible();
+  await expect(approveButton(page)).toBeDisabled();
+  for (const field of ['Dose', 'How often', 'Days']) {
+    await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
+  }
+  await expect(meds.getByRole('button', { name: 'Add salt for Test Tonic' })).toBeVisible();
+  await expect(approveButton(page)).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('no-salt.png') });
+});
+
+test('Enter never adds a medicine that only looks like the typed name', async ({ page }) => {
+  await open(page, { empty: true });
+  const hit = (brand_name: string, band: string) => ({
+    drug_id: brand_name,
+    brand_name,
+    generic_salt: 'testol',
+    strength: null,
+    dosage_form: 'tablet',
+    schedule: 'H',
+    score: 0.5,
+    band,
+    ingredients: [],
+    drug_classes: [],
+  });
+  const answers: Record<string, ReturnType<typeof hit>[]> = {
+    'Curewell Forte': [hit('Cralf-O', 'RED')],
+    Dolo: [hit('Dolo 500', 'AMBER'), hit('Dolo 650', 'AMBER')],
+    'Dolo 650': [hit('Dolo 650', 'GREEN'), hit('Dolo 500', 'RED')],
+  };
+  await page.route('**/api/drugs/search**', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        matches: answers[new URL(route.request().url()).searchParams.get('q') ?? ''] ?? [],
+      },
+    }),
+  );
+  const field = page.getByLabel('Add medicine');
+  const rows = page.locator('[data-med-row]');
+  for (const [typed, first] of [
+    ['Curewell Forte', 'Cralf-O'],
+    ['Dolo', 'Dolo 500'],
+  ] as const) {
+    await field.fill(typed);
+    await expect(page.getByRole('option', { name: new RegExp(first) })).toBeVisible();
+    await field.press('Enter');
+    await expect(page.getByText('Choose one: click it')).toBeVisible();
+    await expect(field).toHaveValue(typed);
+    await expect(rows).toHaveCount(0);
+  }
+  // Moved to with the arrow keys, it is the doctor's choice.
+  await field.press('ArrowDown');
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Dolo 650');
+
+  await field.fill('Dolo 650');
+  await expect(page.getByRole('option', { name: /Dolo 500/ })).toBeVisible();
+  await field.press('Enter');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(1)).toContainText('Dolo 650');
 });

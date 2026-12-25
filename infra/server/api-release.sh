@@ -82,6 +82,11 @@ case "${1:-}" in
     name=$(note .name) node=$(note .node.version)
     [[ "$name" =~ ^[0-9A-Za-z-]+$ && "$node" =~ ^[0-9.]+$ ]] || die 'the version has a strange name'
     if [ "$(running current)" = "$name" ]; then say "$name is already installed"; exit 0; fi
+    # Said here by name: without one the new version only "does not work". Never a value.
+    for setting in $API_NEEDED; do
+      jq -e --arg n "$setting" 'has($n)' "$SOMA_ETC/api-settings.json" >/dev/null 2>&1 ||
+        die "the server's setting $setting is missing. Nothing changed. Set it on the server with: sudo soma-api-settings $setting"
+    done
     if holds_real_data && [ -z "$(jq -r '.tag // empty' "$work/release/release.json")" ]; then
       die 'this server holds real data and takes released versions only. Check out a release first: git checkout v…'
     fi

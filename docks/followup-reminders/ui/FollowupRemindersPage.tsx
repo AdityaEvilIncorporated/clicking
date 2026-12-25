@@ -51,7 +51,7 @@ const EMPTY_COUNTS: QueueCounts = { due: 0, upcoming: 0, sent: 0, skipped: 0, al
 const TAB_KEYS: readonly Exclude<QueueFilter, 'all'>[] = ['due', 'upcoming', 'sent', 'skipped'];
 
 export default function FollowupRemindersPage({
-  clinicName = 'Clinic',
+  clinicName: givenName = 'Clinic',
   initialItems,
   initialCounts,
   initialFilter = 'due',
@@ -60,6 +60,7 @@ export default function FollowupRemindersPage({
   skipInitialFetch = false,
   fetcher,
 }: FollowupRemindersPageProps = {}) {
+  const [clinicName, setClinicName] = useState(givenName);
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
   const [language, setLanguage] = useState<ReminderLanguage>(initialLanguage);
   const [today, setToday] = useState<string>(() => initialToday ?? todayIstDate());
@@ -113,6 +114,7 @@ export default function FollowupRemindersPage({
         setItems(res.items);
         setCounts(res.counts);
         setToday(res.today);
+        if (res.clinic_name) setClinicName(res.clinic_name);
       } catch {
         setErrorMsg(
           language === 'hi' ? 'रिमाइंडर सूची लोड नहीं हो सकी।' : 'Unable to load follow-up queue.',

@@ -76,7 +76,7 @@ Every line was tried on a copy of the live system with made-up patients (T-077, 
 | What you see | What to do | What happens to the work |
 |---|---|---|
 | "No internet. You can read this page." | Reception writes name, phone, age and payment on paper and gives the next number by hand. The doctor goes on in the open prescription. When the line at the top is gone, press **Approve** or **Give token** again. No internet for long: use a phone's hotspot. | What was on the page is still there. Nothing is saved twice |
-| "Request failed (502)", "Unexpected server error" or "Could not approve prescription" | Wait one minute and press the same button again. Soma starts again by itself. After five minutes: paper, and call AnAtom. | The same |
+| "Not saved. Your entry is still here. Try again in a minute." | Wait one minute and press the same button again. Soma starts again by itself. After five minutes: paper, and call AnAtom. | The same |
 | "Token … given. The … payment was not saved" | The patient has the token. Note the payment on paper and enter it under Billing later. If it comes for every patient, call AnAtom: the server may be full. | The fee stands as due |
 | "This recording is no longer available" | Soma started again during the visit. That recording is deleted and can't be brought back. Use **Quick Dictate** or type. | What was typed is still there |
 | "The recording is kept on this device" | Back within 3 minutes: go on, then **Stop and write**. Longer: Soma stops the recording and says so. Start a new one or type. | Under 3 minutes the whole recording is used. After a little over 3 minutes the recording is deleted on both sides |

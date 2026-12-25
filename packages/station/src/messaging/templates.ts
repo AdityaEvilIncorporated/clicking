@@ -1,3 +1,4 @@
+import { brand } from '@clinic-os/schemas';
 import type { TemplateMessage } from '../integrations/whatsapp';
 
 /*
@@ -17,7 +18,7 @@ export const MESSAGE_KINDS = [
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 export type MessageLanguage = 'en' | 'hi';
 
-export const RX_LINK_BASE = 'https://soma.anatomlabs.in/p/rx/';
+export const RX_LINK_BASE = `${brand.websiteUrl}/p/rx/`;
 
 export interface TemplateDefinition {
   name: string;

@@ -45,6 +45,8 @@ export interface AuthenticatedContext {
   activeRole: Role | null;
   /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
   totp_verified_at?: string | null;
+  /** When THIS session began, which is when its code was entered (ISO timestamp). */
+  signed_in_at?: string | null;
 }
 
 export type AuthErrorCode =
@@ -142,6 +144,7 @@ export async function getAuthenticatedContext(
       : typeof rawTotp === 'string' && rawTotp
         ? rawTotp
         : null;
+  const signedInAt = new Date(session.session.createdAt);
   const wanted = requestedClinicId(headers);
 
   const asked = { userId, clinicId: wanted };
@@ -195,7 +198,23 @@ export async function getAuthenticatedContext(
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
     totp_verified_at: totpVerifiedAt,
+    signed_in_at: Number.isNaN(signedInAt.getTime()) ? null : signedInAt.toISOString(),
   };
+}
+
+/** How recent a code must be before something that an unlocked computer must not be enough for. */
+export const RECENT_CODE_MS = 10 * 60 * 1000;
+
+/**
+ * Which code this person must enter first, or null when they just did: the authenticator's where
+ * it is on, otherwise a new sign-in with an emailed code.
+ */
+export function codeNeeded(ctx: AuthenticatedContext, now = Date.now()): 'app' | 'email' | null {
+  const app = ctx.user.two_factor_enabled;
+  const at = Date.parse((app ? ctx.totp_verified_at : ctx.signed_in_at) ?? '');
+  // Not a number is not recent either.
+  if (at <= now && now - at <= RECENT_CODE_MS) return null;
+  return app ? 'app' : 'email';
 }
 
 export function assertSignedIn(ctx: AuthenticatedContext | null): AuthenticatedContext {

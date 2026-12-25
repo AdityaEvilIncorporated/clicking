@@ -10,6 +10,7 @@
  *   - Server: the proxy calls its address on the Cloudflare tunnel. The Pages project needs the
  *     secret API_PROXY_KEY, the same value as on the server, which refuses everyone else.
  */
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -70,12 +71,26 @@ export function pagesConfig(project, apiWorker) {
   };
 }
 
+/** Each site says which version it is, at this address, so that the release check can ask. */
+export const VERSION_FILE = 'soma-version.txt';
+
+function checkedOutCommit() {
+  const cwd = fileURLToPath(new URL('.', import.meta.url));
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], { cwd, encoding: 'utf8' }).trim();
+  } catch {
+    // Not a clone, as in a test copy. The release check then says it does not know the version.
+    return 'unknown';
+  }
+}
+
 export function writePagesSite(app, project, apiWorker, folder) {
   const dist = fileURLToPath(new URL(`../../apps/${app}/dist/`, import.meta.url));
   if (!existsSync(join(dist, 'index.html'))) throw new Error(`apps/${app} is not built`);
   rmSync(folder, { recursive: true, force: true });
   mkdirSync(join(folder, 'functions/api'), { recursive: true });
   cpSync(dist, join(folder, 'dist'), { recursive: true });
+  writeFileSync(join(folder, 'dist', VERSION_FILE), `${checkedOutCommit()}\n`);
   writeFileSync(
     join(folder, 'functions/api/[[path]].js'),
     onServer(apiWorker) ? SERVER_PROXY : PROXY,

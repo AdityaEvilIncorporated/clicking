@@ -14,8 +14,6 @@ set -euo pipefail
 [ "$(id -u)" = 0 ] || die 'run this with sudo'
 umask 077
 file="$SOMA_ETC/api-settings.json"
-# The API can't start or can't be used without these.
-needed='API_PROXY_KEY CLINIC_DB_ENCRYPTION_KEY BETTER_AUTH_SECRET BETTER_AUTH_URL WEB_ORIGIN PUBLIC_ORIGIN APP_ENV AI_MODE'
 
 good_name() {
   [[ "$1" =~ ^[A-Z][A-Z0-9_]{2,60}$ ]] || die "$1 is not a setting's name"
@@ -57,10 +55,10 @@ set_one() {
 [ -s "$file" ] || echo '{}' > "$file"
 case "${1:-}" in
   '')
-    for name in $needed; do
+    for name in $API_NEEDED; do
       if jq -e --arg n "$name" 'has($n)' "$file" >/dev/null; then say "ok: $name is set"; else set_one "$name"; fi
     done
-    jq -r --arg n " $needed " 'keys[] | select(. as $k | $n | contains(" \($k) ") | not) | "ok: \(.) is set"' "$file"
+    jq -r --arg n " $API_NEEDED " 'keys[] | select(. as $k | $n | contains(" \($k) ") | not) | "ok: \(.) is set"' "$file"
     ;;
   --proxy-key)
     [ ! -t 1 ] || die 'this writes a key, so it does not run on a screen. Use infra/server/proxy-key.sh'
