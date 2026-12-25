@@ -139,6 +139,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'DELETE /api/d/lab-lite/tests/:id': PRESCRIBER,
   'POST /api/d/lab-lite/orders': PRESCRIBER,
   'POST /api/d/lab-lite/orders/:id/collect': NURSING,
+  'POST /api/d/lab-lite/orders/:id/review': PRESCRIBER,
   'POST /api/d/lab-lite/orders/:id/cancel': NURSING,
   'POST /api/d/lab-lite/orders/:id/results': NURSING,
   'POST /api/d/lab-lite/orders/:id/share': EVERYONE,

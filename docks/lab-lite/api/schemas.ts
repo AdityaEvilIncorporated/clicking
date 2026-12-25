@@ -3,8 +3,18 @@ import { z } from 'zod';
 
 /* Shared by the API and the UI: no server imports here. */
 
-export const ORDER_STATUSES = ['ordered', 'collected', 'resulted', 'shared', 'cancelled'] as const;
+export const ORDER_STATUSES = [
+  'ordered',
+  'collected',
+  'resulted',
+  'shared',
+  'reviewed',
+  'cancelled',
+] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export const ORDER_FULFILLMENTS = ['in_clinic', 'outside'] as const;
+export type OrderFulfillment = (typeof ORDER_FULFILLMENTS)[number];
 
 export const UuidParamSchema = z.uuid();
 
@@ -34,6 +44,8 @@ export const CreateOrderInputSchema = z
     test_ids: z.array(z.uuid()).max(30).default([]),
     /** Tests that are not on the clinic's list. */
     other_tests: z.array(z.string().trim().min(1).max(120)).max(10).default([]),
+    /** Optional: omitted defaults to `'in_clinic'` on the server. */
+    fulfillment: z.enum(ORDER_FULFILLMENTS).optional(),
   })
   .refine((o) => o.test_ids.length + o.other_tests.length > 0, { message: 'pick a test' })
   .refine((o) => new Set(o.test_ids).size === o.test_ids.length, { message: 'repeated test' });
@@ -145,6 +157,7 @@ export interface LabOrderSummary {
   patient_age: number | null;
   patient_sex: string | null;
   encounter_id: string | null;
+  fulfillment: OrderFulfillment;
   status: OrderStatus;
   test_names: string[];
   ordered_at: string;
@@ -183,6 +196,7 @@ export interface LabOrderDetail extends LabOrderSummary {
   result_version: number;
   shared_version: number | null;
   collected_at: string | null;
+  reviewed_at: string | null;
   shared_at: string | null;
   cancel_reason: string | null;
   whatsapp_consent: boolean;

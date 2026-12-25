@@ -12,13 +12,14 @@ describe('lab-lite manifest', () => {
   it('works alone: needs no other dock', () => {
     expect(manifest.capabilities.requires).toEqual([]);
     expect(manifest.events.consumes).toEqual([]);
-    expect(manifest.slots).toEqual(['consult.actions', 'patient.profile.tab']);
+    expect(manifest.slots).toEqual(['consult.actions', 'consult.history', 'patient.profile.tab']);
   });
 
   it('has defaults for every setting and refuses an empty sample list', () => {
     expect(settings.parse({})).toEqual({
       sample_types: ['Blood', 'Urine', 'Stool', 'Swab', 'Other'],
       own_test_list_only: false,
+      has_in_clinic_lab: true,
     });
     expect(settings.safeParse({ sample_types: [] }).success).toBe(false);
   });

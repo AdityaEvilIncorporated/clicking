@@ -7,10 +7,11 @@ import {
   collectOrder,
   errorText,
   fileUrl,
+  reviewOrder,
   saveResults,
   shareOrder,
 } from './api-client';
-import { ErrorNote, formatWhen, patientLabel, STATUS_LABEL } from './shared';
+import { ErrorNote, formatWhen, FULFILLMENT_LABEL, patientLabel, STATUS_LABEL } from './shared';
 
 export interface OrderPanelProps {
   order: LabOrderDetail;
@@ -25,6 +26,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const [waUrl, setWaUrl] = useState<string | null>(null);
@@ -35,6 +37,7 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
     try {
       const res = await action();
       setCorrecting(false);
+      setAttaching(false);
       setCancelling(false);
       onSaved(res.order);
     } catch (err) {
@@ -53,8 +56,9 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
       return res;
     }, 'Could not open the WhatsApp message.');
 
+  const isOutside = order.fulfillment === 'outside';
   const current = order.results[0];
-  const entering = can.record && (order.status === 'collected' || correcting);
+  const entering = can.record && (order.status === 'collected' || correcting || attaching);
   const hasResult = order.status === 'resulted' || order.status === 'shared';
   const newerThanShared =
     order.shared_version !== null && order.shared_version < order.result_version;
@@ -69,20 +73,24 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
       <header>
         <h2 className="font-soma-head text-soma-h2 font-bold">{patientLabel(order)}</h2>
         <p className="text-soma-muted">
-          {`Order ${order.order_number} · ${STATUS_LABEL[order.status]} · ordered ${formatWhen(order.ordered_at)}`}
+          {`Order ${order.order_number}${isOutside ? ` · ${FULFILLMENT_LABEL.outside}` : ''} · ${STATUS_LABEL[order.status]} · ordered ${formatWhen(order.ordered_at)}`}
         </p>
       </header>
 
       {entering ? (
         <ResultForm
-          key={order.result_version}
+          key={`${order.result_version}-${attaching ? 'attach' : 'edit'}`}
           order={order}
           current={current}
           busy={busy}
           onSave={(input, file) =>
             void run(() => saveResults(order.id, input, file), 'Could not save the result.')
           }
-          {...(correcting ? { onStop: () => setCorrecting(false) } : {})}
+          {...(correcting
+            ? { onStop: () => setCorrecting(false) }
+            : attaching
+              ? { onStop: () => setAttaching(false) }
+              : {})}
         />
       ) : current ? (
         <ResultView order={order} result={current} />
@@ -97,18 +105,41 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
         </ul>
       )}
 
+      {order.status === 'reviewed' && !entering && (
+        <p className="text-soma-sm text-soma-muted">
+          {`Outside report reviewed on paper${order.reviewed_at ? ` · ${formatWhen(order.reviewed_at)}` : ''}.`}
+        </p>
+      )}
       {order.cancel_reason && <p className="text-soma-ink">{`Reason: ${order.cancel_reason}`}</p>}
       <ErrorNote text={error} />
 
       {!entering && (
         <div className="flex flex-wrap items-center gap-4">
-          {order.status === 'ordered' && can.record && (
+          {order.status === 'ordered' && !isOutside && can.record && (
             <FilledButton
               disabled={busy}
               onClick={() => void run(() => collectOrder(order.id), 'Could not save. Try again.')}
             >
               Mark sample collected
             </FilledButton>
+          )}
+          {order.status === 'ordered' && isOutside && can.order && (
+            <FilledButton
+              disabled={busy}
+              onClick={() => void run(() => reviewOrder(order.id), 'Could not save. Try again.')}
+            >
+              Mark done (paper seen)
+            </FilledButton>
+          )}
+          {order.status === 'ordered' && isOutside && can.record && (
+            <WordAction disabled={busy} onClick={() => setAttaching(true)}>
+              Attach outside report
+            </WordAction>
+          )}
+          {order.status === 'reviewed' && isOutside && can.record && (
+            <WordAction disabled={busy} onClick={() => setAttaching(true)}>
+              Attach report file
+            </WordAction>
           )}
           {hasResult && can.share && (
             <Share disabled={busy || !order.whatsapp_consent} onClick={() => void share(false)}>
@@ -252,7 +283,7 @@ interface ResultFormProps {
   onStop?: () => void;
 }
 
-function ResultForm({ order, current, busy, onSave, onStop }: ResultFormProps) {
+export function ResultForm({ order, current, busy, onSave, onStop }: ResultFormProps) {
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(current?.values.map((v) => [v.item_id, v.value]) ?? []),
   );

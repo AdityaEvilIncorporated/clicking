@@ -30,12 +30,14 @@ const order = (over: Partial<LabOrderDetail> = {}): LabOrderDetail => ({
   patient_age: 40,
   patient_sex: 'female',
   encounter_id: 'e1',
+  fulfillment: 'in_clinic',
   status: 'ordered',
   test_names: ['Sample test A'],
   ordered_at: AT,
   result_version: 0,
   shared_version: null,
   collected_at: null,
+  reviewed_at: null,
   shared_at: null,
   cancel_reason: null,
   whatsapp_consent: true,
@@ -143,5 +145,25 @@ describe('lab-lite ui', () => {
       withResult('4', false, { status: 'shared', result_version: 2, shared_version: 1 }),
     );
     expect(out).toContain('The result was corrected after the patient was told.');
+  });
+
+  it('shows outside lab actions without sample collection', async () => {
+    const docCan: LabPermissions = { ...STAFF, order: true, edit_tests: true };
+    const ordered = await panel(order({ fulfillment: 'outside' }), docCan);
+    expect(ordered).toContain('Outside lab');
+    expect(ordered).toContain('Mark done (paper seen)');
+    expect(ordered).toContain('Attach outside report');
+    expect(ordered).not.toContain('Mark sample collected');
+
+    const nurseOrdered = await panel(order({ fulfillment: 'outside' }), STAFF);
+    expect(nurseOrdered).not.toContain('Mark done (paper seen)');
+    expect(nurseOrdered).toContain('Attach outside report');
+
+    const reviewed = await panel(
+      order({ fulfillment: 'outside', status: 'reviewed', reviewed_at: AT }),
+      docCan,
+    );
+    expect(reviewed).toContain('Outside report reviewed on paper');
+    expect(reviewed).toContain('Attach report file');
   });
 });
