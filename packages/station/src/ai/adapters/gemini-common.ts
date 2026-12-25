@@ -50,6 +50,14 @@ const GenerateContentResponseSchema = z.object({
     .min(1),
 });
 
+const PromptFeedbackSchema = z.object({
+  promptFeedback: z
+    .object({
+      blockReason: z.string().min(1).optional(),
+    })
+    .optional(),
+});
+
 const count = z.number().int().nonnegative();
 const UsageResponseSchema = z.object({
   usageMetadata: z.object({
@@ -110,20 +118,36 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     }
   }
 
+  private inlineSystemPrompt(parts: Part[]): Part[] {
+    const idx = parts.findIndex((p) => 'text' in p);
+    if (idx === -1) return [{ text: SCRIBE_SYSTEM_PROMPT }, ...parts];
+    return parts.map((p, i) =>
+      i === idx && 'text' in p ? { text: `${SCRIBE_SYSTEM_PROMPT}\n\n${p.text}` } : p,
+    );
+  }
+
   private async generate(
     parts: Part[],
     schema: JsonSchema | null,
     signal: AbortSignal,
+    inlineSystem = false,
   ): Promise<string> {
     const { url, headers } = await this.endpoint();
+    const requestParts = schema && inlineSystem ? this.inlineSystemPrompt(parts) : parts;
     const body: Record<string, unknown> = {
-      contents: [{ role: 'user', parts }],
+      contents: [{ role: 'user', parts: requestParts }],
       // No temperature: Gemini 3.x ignores it and Google says later models will refuse it (T-067).
+      // thinkingLevel LOW disables uncapped thinking tokens on Gemini 3.x Flash (~45% cheaper, T-125).
       generationConfig: schema
-        ? { responseMimeType: 'application/json', responseJsonSchema: schema }
+        ? {
+            responseMimeType: 'application/json',
+            responseJsonSchema: schema,
+            thinkingConfig: { thinkingLevel: 'LOW' },
+          }
         : { responseMimeType: 'text/plain' },
     };
-    if (schema) body.systemInstruction = { parts: [{ text: SCRIBE_SYSTEM_PROMPT }] };
+    if (schema && !inlineSystem)
+      body.systemInstruction = { parts: [{ text: SCRIBE_SYSTEM_PROMPT }] };
     const res = await this.send(
       url,
       {
@@ -149,7 +173,15 @@ export abstract class GenerateContentProvider implements ScribeProvider {
       });
     }
     const parsed = GenerateContentResponseSchema.safeParse(payload);
-    if (!parsed.success) throw new AiError('provider', `${this.id}: unexpected response shape`);
+    if (!parsed.success) {
+      // Vertex can spuriously return promptFeedback.blockReason (e.g. PROHIBITED_CONTENT) when
+      // SCRIBE_SYSTEM_PROMPT sits in systemInstruction with clinical audio; retry once in user part.
+      const blocked = PromptFeedbackSchema.safeParse(payload);
+      if (schema && !inlineSystem && blocked.success && blocked.data.promptFeedback?.blockReason) {
+        return this.generate(parts, schema, signal, true);
+      }
+      throw new AiError('provider', `${this.id}: unexpected response shape`);
+    }
     const answer = parsed.data.candidates[0];
     // Anything but STOP is an answer cut short: medicines said later would be missing without a word.
     if (answer?.finishReason !== undefined && answer.finishReason !== 'STOP') {
