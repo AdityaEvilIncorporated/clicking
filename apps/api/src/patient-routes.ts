@@ -11,6 +11,7 @@ import {
   eventOutbox,
   patients,
   prescriptions,
+  rxShareTokens,
   users,
 } from '@clinic-os/db/schema';
 import { clinicDoctorIds, FRONT_DESK_ONLY, worksFrontDesk } from '@clinic-os/dock-sdk/server';
@@ -30,13 +31,14 @@ import {
 } from '@clinic-os/schemas';
 import { AuthError, assertClinicRole, normalizeIndianPhone } from '@clinic-os/station/auth';
 import { notifyClinic, type RealtimeSelectionEnv } from '@clinic-os/station/realtime';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
-import type { AuthRouteVariables } from './auth-routes';
 import { ERASED_PHONE } from './clinic-export';
+import type { AuthRouteVariables } from './auth-routes';
+import type { SettingsRouteVariables } from './settings-routes';
 
-type C = Context<{ Variables: AuthRouteVariables }>;
+type C = Context<{ Variables: SettingsRouteVariables }>;
 
 const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const ERASURE_ROLES = ['owner', 'doctor'] as const;
@@ -288,7 +290,7 @@ function searchPatients(
 export function registerPatientRoutes<E extends { Variables: AuthRouteVariables }>(
   app: Hono<E>,
 ): void {
-  const r = app as unknown as Hono<{ Variables: AuthRouteVariables }>;
+  const r = app as unknown as Hono<{ Variables: SettingsRouteVariables }>;
 
   r.get('/api/patients', async (c) => {
     try {
@@ -772,6 +774,33 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
     }
   });
 
+  async function erasePatientRow(tx: ClinicTx, clinicId: string, patientId: string): Promise<void> {
+    await tx
+      .update(patients)
+      .set({
+        full_name: 'Erased Patient',
+        phone: ERASED_PHONE,
+        age_years: null,
+        sex: null,
+        weight_kg: null,
+        abha_number: null,
+        allergies: [],
+      })
+      .where(and(eq(patients.clinic_id, clinicId), eq(patients.id, patientId)));
+  }
+
+  function sqlCodeOf(err: unknown): string | null {
+    if (!err || typeof err !== 'object') return null;
+    const direct = (err as { code?: unknown }).code;
+    if (typeof direct === 'string') return direct;
+    const cause = (err as { cause?: unknown }).cause;
+    if (cause && typeof cause === 'object') {
+      const nested = (cause as { code?: unknown }).code;
+      if (typeof nested === 'string') return nested;
+    }
+    return null;
+  }
+
   r.delete('/api/patients/:id', async (c) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...ERASURE_ROLES]);
@@ -797,24 +826,82 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           .where(and(eq(consents.clinic_id, ctx.clinicId), eq(consents.patient_id, patient.id)))
           .limit(1);
 
-        const mode = enc || con ? 'erased' : 'deleted';
+        const rxRows = await tx
+          .select({ id: prescriptions.id, version: prescriptions.version })
+          .from(prescriptions)
+          .innerJoin(
+            encounters,
+            and(
+              eq(encounters.clinic_id, prescriptions.clinic_id),
+              eq(encounters.id, prescriptions.encounter_id),
+            ),
+          )
+          .where(
+            and(eq(prescriptions.clinic_id, ctx.clinicId), eq(encounters.patient_id, patient.id)),
+          );
+        const rxIds = rxRows.map((row) => row.id);
+        const shareCondition =
+          rxIds.length > 0
+            ? or(
+                eq(rxShareTokens.patient_id, patient.id),
+                inArray(rxShareTokens.prescription_id, rxIds),
+              )
+            : eq(rxShareTokens.patient_id, patient.id);
+        const shareRows = await tx
+          .select({ id: rxShareTokens.id, pdf_storage_key: rxShareTokens.pdf_storage_key })
+          .from(rxShareTokens)
+          .where(and(eq(rxShareTokens.clinic_id, ctx.clinicId), shareCondition));
+        if (shareRows.length > 0) {
+          await tx
+            .delete(rxShareTokens)
+            .where(and(eq(rxShareTokens.clinic_id, ctx.clinicId), shareCondition));
+        }
+
+        const pdfKeys = [
+          ...new Set([
+            ...rxRows.map((rx) => `clinics/${ctx.clinicId}/rx/${rx.id}/v${rx.version}.pdf`),
+            ...shareRows.map((s) => s.pdf_storage_key),
+          ]),
+        ];
+
+        let mode: 'deleted' | 'erased' = enc || con ? 'erased' : 'deleted';
+
+        // Scrub denormalized PII on bookings when the appointments dock is active; if it is off
+        // and still holds an FK reference, the savepoint below falls back to erasing the row.
+        const [apptCheck] = await tx.execute<{ ready: boolean }>(sql`
+          SELECT (
+            to_regclass('public.dk_appointments_bookings') IS NOT NULL
+            AND app.has_dock(${ctx.clinicId}::uuid, 'appointments')
+          ) AS ready
+        `);
+        if (apptCheck?.ready) {
+          await tx.execute(sql`
+            UPDATE dk_appointments_bookings
+               SET patient_name = 'Erased Patient',
+                   patient_phone = ${ERASED_PHONE},
+                   reason = NULL,
+                   patient_id = CASE WHEN ${mode === 'deleted'}::boolean THEN NULL ELSE patient_id END,
+                   updated_at = now()
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND patient_id = ${patient.id}::uuid
+          `);
+        }
+
         if (mode === 'deleted') {
-          await tx
-            .delete(patients)
-            .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patient.id)));
+          try {
+            // Savepoint via nested tx so an FK from a disabled dock (e.g. bookings) falls back cleanly.
+            await tx.transaction(async (sp) => {
+              await sp
+                .delete(patients)
+                .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patient.id)));
+            });
+          } catch (err) {
+            if (sqlCodeOf(err) !== '23503') throw err;
+            mode = 'erased';
+            await erasePatientRow(tx, ctx.clinicId, patient.id);
+          }
         } else {
-          await tx
-            .update(patients)
-            .set({
-              full_name: 'Erased Patient',
-              phone: ERASED_PHONE,
-              age_years: null,
-              sex: null,
-              weight_kg: null,
-              abha_number: null,
-              allergies: [],
-            })
-            .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patient.id)));
+          await erasePatientRow(tx, ctx.clinicId, patient.id);
         }
 
         await tx.insert(auditLogs).values({
@@ -823,13 +910,17 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           action: mode === 'deleted' ? 'patient.deleted' : 'patient.erased',
           entity_type: 'patient',
           entity_id: patient.id,
-          metadata: { mode, dpdp: true },
+          metadata: { mode, dpdp: true, wiped_rx_pdfs: pdfKeys.length },
         });
-        return mode;
+        return { mode, pdfKeys };
       });
 
       if (!outcome) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
-      return c.json({ ok: true, mode: outcome });
+      const storage = c.get('storage');
+      if (storage && outcome.pdfKeys.length > 0) {
+        await Promise.all(outcome.pdfKeys.map((key) => storage.delete(key)));
+      }
+      return c.json({ ok: true, mode: outcome.mode });
     } catch (err) {
       return handleError(c, err);
     }
