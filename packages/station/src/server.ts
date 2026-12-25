@@ -1,6 +1,7 @@
 import {
   createDockRouter,
   enabledDockIds,
+  worksFrontDesk,
   type DockAiProvider,
   type ClinicPerson,
   type DockEnv,
@@ -17,7 +18,8 @@ export { createCallEntitlements, entitlementsQuery, toEntitlements } from './ent
 
 /*
  * Server ports of the station:
- *   GET /api/docks          the current clinic's enabled dock ids (drives sidebar + slots)
+ *   GET /api/docks          the current clinic's enabled dock ids (drives sidebar + slots), the
+ *                           person's role and whether they work at the front desk
  *   ALL /api/d/<dock>/*     each dock's router, behind requireDock() (port 3)
  * The auth middleware (T-009) must set c.var.clinic before these routes.
  */
@@ -81,8 +83,13 @@ export function createDockApi({
       ctx,
       docks.map((d) => d.manifest),
     );
-    // The role picks the menu. Every route still decides for itself.
-    return c.json({ enabled, role: c.get('role') ?? null });
+    // The role and the front desk pick the menu. Every route still decides for itself.
+    const role = c.get('role');
+    const front_desk = await worksFrontDesk({ ...ctx, role }, async (fn) => {
+      if (!clinicDb) throw new Error('no patient database');
+      return clinicDb.withClinic(ctx, fn);
+    });
+    return c.json({ enabled, role: role ?? null, front_desk });
   });
 
   for (const d of docks) {

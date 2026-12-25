@@ -100,6 +100,8 @@ export interface ConsultWorkspaceDto {
     ai_draft_rx: ScribeDraft | null;
     approved_at: string | null;
     approved_by: string | null;
+    /** The doctor details saved at approval. Absent or null on a draft. */
+    approver?: RxApprover | null;
   };
   safety_alerts: SafetyAlert[];
   missing: MissingRxField[];

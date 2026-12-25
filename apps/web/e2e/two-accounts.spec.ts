@@ -129,7 +129,7 @@ test('the owner invites reception, reception adds a patient, the doctor sees the
   for (const field of ['Dose', 'How often', 'Days']) {
     await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
   }
-  await doctor.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await doctor.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(doctor.getByText('Prescription v1 approved & saved')).toBeVisible();
   // It reaches the front desk by itself.
   await desk.goto('/reception-queue');

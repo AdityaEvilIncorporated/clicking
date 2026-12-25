@@ -71,9 +71,9 @@ describe('templates-formulary ui', () => {
       </DockProvider>,
     );
     expect(out).toContain('data-dock-page="templates-formulary"');
-    expect(out).toContain('Protocols (0)');
-    expect(out).toContain('My Top Medicines (0)');
-    expect(out).toContain('New Protocol');
+    expect(out).toContain('Templates (0)');
+    expect(out).toContain('My medicines (0)');
+    expect(out).toContain('New template');
     expect(out).not.toContain('slot:');
     expect(out).not.toContain('fonts.googleapis.com');
     expect(out).not.toContain('material-symbols-outlined');
@@ -86,12 +86,12 @@ describe('templates-formulary ui', () => {
         initialFormulary={sampleFormulary}
       />,
     );
-    expect(out).toContain('Protocols (1)');
-    expect(out).toContain('My Top Medicines (1)');
+    expect(out).toContain('Templates (1)');
+    expect(out).toContain('My medicines (1)');
     expect(out).toContain('Viral Fever');
     expect(out).toContain('Dolo 650 (1-1-1 · 5d), Steam &amp; Hydration');
     expect(out).toContain('Edit');
-    expect(out).toContain('Clone');
+    expect(out).toContain('Copy');
     expect(out).toContain('18×');
   });
 

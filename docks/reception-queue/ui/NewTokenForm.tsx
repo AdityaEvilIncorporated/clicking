@@ -439,21 +439,24 @@ export function NewTokenForm({
             .join(' ')}
         </p>
 
-        {formError && (
-          <p role="alert" className="font-semibold text-soma-red">
-            {formError}
-          </p>
-        )}
+        {/* The consent words are long: the button stays on screen while they are read. */}
+        <div className="sticky bottom-0 -mx-5 flex flex-col gap-1 bg-soma-band px-5 py-2 min-[1400px]:-mx-7 min-[1400px]:px-7">
+          {formError && (
+            <p role="alert" className="font-semibold text-soma-red">
+              {formError}
+            </p>
+          )}
 
-        <FilledButton
-          type="submit"
-          busy={busy}
-          busyLabel="Giving token"
-          disabled={offline}
-          className="mt-1 w-full"
-        >
-          Give token
-        </FilledButton>
+          <FilledButton
+            type="submit"
+            busy={busy}
+            busyLabel="Giving token"
+            disabled={offline}
+            className="mt-1 w-full"
+          >
+            Give token
+          </FilledButton>
+        </div>
       </div>
     </form>
   );

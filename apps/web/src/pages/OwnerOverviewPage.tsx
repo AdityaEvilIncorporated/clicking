@@ -2,7 +2,6 @@ import {
   FilledButton,
   MessageLine,
   OfflineMessage,
-  OnOff,
   SkeletonRows,
   Table,
   WordAction,
@@ -12,7 +11,6 @@ import {
   fetchOwnerAutopay,
   fetchOwnerOverview,
   formatInrFromPaise,
-  updateOwnerDigest,
   type OwnerOverviewDto,
 } from '../lib/owner-api';
 
@@ -26,8 +24,6 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
   const [data, setData] = useState<OwnerOverviewDto | null>(initialState ?? null);
   const [loading, setLoading] = useState(!initialState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [savingDigest, setSavingDigest] = useState(false);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [autopayWaits, setAutopayWaits] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [isOffline, setIsOffline] = useState(
@@ -83,30 +79,10 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
     };
   }, [isOwner]);
 
-  const canEditDigest = (data?.role ?? 'owner') === 'owner';
   const dailyVolume = data?.daily_volume ?? [];
   const maxDailyCount = Math.max(1, ...dailyVolume.map((d) => d.count));
   const diagnoses = data?.top_diagnoses ?? [];
   const maxDiagnosis = Math.max(1, ...diagnoses.map((d) => d.count));
-
-  const handleToggleDigest = async (next: boolean) => {
-    if (!canEditDigest || savingDigest) return;
-    setSavingDigest(true);
-    setErrorMsg(null);
-    setToastMsg(null);
-    const prev = data?.digest_enabled ?? false;
-    setData((curr) => (curr ? { ...curr, digest_enabled: next } : curr));
-    try {
-      const saved = await updateOwnerDigest(next);
-      setData((curr) => (curr ? { ...curr, digest_enabled: saved } : curr));
-      setToastMsg(saved ? 'Nightly summary is on.' : 'Nightly summary is off.');
-    } catch (err) {
-      setData((curr) => (curr ? { ...curr, digest_enabled: prev } : curr));
-      setErrorMsg(err instanceof Error ? err.message : 'Could not save that choice.');
-    } finally {
-      setSavingDigest(false);
-    }
-  };
 
   const count = new Intl.NumberFormat('en-IN');
   const delta = data?.patients_seen_delta_pct ?? null;
@@ -233,19 +209,6 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
                   </ul>
                 )}
               </section>
-            </div>
-
-            <div className="max-w-[440px]">
-              <OnOff
-                label="Nightly summary on WhatsApp at 9"
-                checked={Boolean(data.digest_enabled)}
-                disabled={!canEditDigest || savingDigest}
-                onChange={(next) => void handleToggleDigest(next)}
-              />
-              <p className="text-soma-sm text-soma-muted">
-                Messages are not being sent yet. Your choice is saved.
-              </p>
-              {toastMsg && <MessageLine lead={toastMsg} />}
             </div>
           </>
         ) : null}

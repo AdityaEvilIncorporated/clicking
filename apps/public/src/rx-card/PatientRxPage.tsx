@@ -37,8 +37,6 @@ const STRINGS = {
     daysUnit: 'days',
     dayUnit: 'day',
     addToCalendar: 'Add Follow-up to Calendar',
-    feedbackPrompt: 'How was your visit?',
-    feedbackThanks: 'Thank you for your feedback',
     downloadPdf: 'Download Official PDF',
     downloadingPdf: 'Downloading PDF…',
     notFoundTitle: 'Prescription link not found',
@@ -49,13 +47,13 @@ const STRINGS = {
     lockedTitle: 'PIN entry temporarily locked',
     lockedBody: 'Too many incorrect PIN attempts. Please try again in 15 minutes.',
     invalidPin: 'Incorrect PIN',
+    checkFailed: 'We could not check your PIN. Please try again.',
     attemptsLeft: (n: number) => `${n} ${n === 1 ? 'attempt' : 'attempts'} remaining`,
     pdfError: 'Could not download PDF. Please try again.',
     loading: 'Loading prescription…',
     errorTitle: 'Could not open the prescription',
     errorBody: 'Check your internet and try again.',
     retry: 'Try again',
-    ratingHint: '1 is poor, 5 is good',
   },
   hi: {
     unlockTitle: 'प्रिस्क्रिप्शन खोलें',
@@ -73,8 +71,6 @@ const STRINGS = {
     daysUnit: 'दिन बाद',
     dayUnit: 'दिन बाद',
     addToCalendar: 'कैलेंडर में जोड़ें',
-    feedbackPrompt: 'आपका अनुभव कैसा रहा?',
-    feedbackThanks: 'आपकी प्रतिक्रिया के लिए धन्यवाद',
     downloadPdf: 'आधिकारिक PDF डाउनलोड करें',
     downloadingPdf: 'PDF डाउनलोड हो रहा है…',
     notFoundTitle: 'प्रिस्क्रिप्शन लिंक नहीं मिला',
@@ -84,13 +80,13 @@ const STRINGS = {
     lockedTitle: 'पिन अस्थायी रूप से लॉक है',
     lockedBody: 'कई बार गलत पिन दर्ज किया गया। कृपया 15 मिनट बाद पुनः प्रयास करें।',
     invalidPin: 'गलत पिन',
+    checkFailed: 'आपका पिन जांचा नहीं जा सका। कृपया फिर कोशिश करें।',
     attemptsLeft: (n: number) => `${n} प्रयास शेष`,
     pdfError: 'PDF डाउनलोड नहीं हो सका। कृपया पुनः प्रयास करें।',
     loading: 'प्रिस्क्रिप्शन लोड हो रहा है…',
     errorTitle: 'प्रिस्क्रिप्शन नहीं खुल सका',
     errorBody: 'इंटरनेट जांचें और फिर कोशिश करें।',
     retry: 'फिर कोशिश करें',
-    ratingHint: '1 यानी खराब, 5 यानी अच्छा',
   },
 } as const;
 
@@ -115,7 +111,6 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
 
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const [rating, setRating] = useState<number | null>(null);
 
   const t = STRINGS[language];
 
@@ -188,7 +183,8 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
         headers: { 'content-type': 'application/json', accept: 'application/json' },
         body: JSON.stringify({ pin: candidate }),
       });
-      const data = (await res.json()) as {
+      // A server error may not answer in JSON.
+      const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         code?: string;
         attemptsRemaining?: number;
@@ -207,12 +203,17 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
         setPinError(t.lockedBody);
         return;
       }
-      if (!res.ok || !data.ok || !data.prescription) {
+      if (data.code === 'INVALID_PIN') {
         const remaining =
           typeof data.attemptsRemaining === 'number'
             ? ` · ${t.attemptsLeft(data.attemptsRemaining)}`
             : '';
         setPinError(`${t.invalidPin}${remaining}`);
+        setPin('');
+        return;
+      }
+      if (!res.ok || !data.ok || !data.prescription) {
+        setPinError(t.checkFailed);
         setPin('');
         return;
       }
@@ -470,31 +471,6 @@ export function PatientRxPage({ token, initialMeta, initialCard }: PatientRxPage
           >
             {t.downloadPdf}
           </FilledButton>
-
-          <section className="flex flex-wrap items-center justify-between gap-x-4">
-            {rating ? (
-              <p role="status">{t.feedbackThanks}</p>
-            ) : (
-              <>
-                <span>
-                  {t.feedbackPrompt}
-                  <span className="block text-soma-sm text-soma-muted">{t.ratingHint}</span>
-                </span>
-                <span className="flex">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <WordAction
-                      key={star}
-                      className="min-w-[44px] justify-center"
-                      aria-label={`${star} ${star === 1 ? 'star' : 'stars'}`}
-                      onClick={() => setRating(star)}
-                    >
-                      {star}
-                    </WordAction>
-                  ))}
-                </span>
-              </>
-            )}
-          </section>
         </main>
       )}
     </div>

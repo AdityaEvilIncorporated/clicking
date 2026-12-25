@@ -111,7 +111,7 @@ describe('reception confirms a QR check-in', () => {
       status: 'waiting',
       vitals: { chief_complaint: 'Fever' },
     });
-    expect(res.body.queueToken).toBe(`A-${String(enc?.token_number)}`);
+    expect(res.body.queueToken).toBe(`A-${String(enc?.token_number).padStart(2, '0')}`);
     const outbox = await s.patient`
       SELECT type FROM event_outbox
        WHERE idempotency_key = ${`qr-checkin:${String(res.body.encounterId)}`}`;

@@ -110,7 +110,7 @@ export function ApproveBar({
               title="Ctrl or ⌘ and Enter"
               onClick={() => void draft.approve()}
             >
-              <span>{state === 'approved' ? 'Approved' : 'Approve, Print & Send'}</span>
+              <span>{state === 'approved' ? 'Approved' : 'Approve'}</span>
             </FilledButton>
           )}
         </div>

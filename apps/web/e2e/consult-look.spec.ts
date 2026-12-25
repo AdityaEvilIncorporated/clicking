@@ -8,7 +8,7 @@ test.use({
   launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
 });
 
-const approveButton = (page: Page) => page.getByRole('button', { name: 'Approve, Print & Send' });
+const approveButton = (page: Page) => page.getByRole('button', { name: 'Approve', exact: true });
 const VOICE = ['ambient-scribe', 'quick-dictate'];
 
 async function open(page: Page, opts: { docks?: string[]; empty?: boolean } = {}) {
@@ -395,7 +395,7 @@ test('the whole visit works with the keyboard alone', async ({ page }) => {
   expect(await focused()).toBe('Dose');
   await page.keyboard.type('1 t');
   await expect(approveButton(page)).toBeEnabled();
-  await tabTo('Approve, Print & Send');
+  await tabTo('Approve');
   await page.keyboard.press('Enter');
   await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
   expect(api.getApprovedCount()).toBe(1);
