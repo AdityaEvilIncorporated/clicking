@@ -258,3 +258,4 @@
 2026-12-25 20:50 IST | AGY | T-150 | audited session cookies (7d rolling Max-Age=604800, no close sign-out); wrote tasks/T-150.md (30d rolling, persistent-cookie test, /login single-clinic redirect, admin stale-2FA totp screen; waits for Claude)
 2026-12-25 21:04 IST | AGY | T-121 | D2 done (CDCI medicine list uploaded on live admin); next Step D3 (UptimeRobot alarm) while codebase bug audit and T-125 one-clean + words-clean run
 2026-12-25 18:03 IST | AGY | T-149 | PR #197 squash-merged (24280a1); 2/2 CI green (checks, dev-services); stored Rx PDFs, share tokens, and linked bookings scrubbed on patient erasure
+2026-12-25 21:20 IST | AGY | T-121,T-125,T-151 | D3 done (UptimeRobot monitor #805160993 Up); PR #198 opened (T-151: 6 safe bug fixes; 22/22 Vitest, typecheck 33/33, lint 0 warnings); T-150 updated & T-152 written for Claude; T-125 words-clean 95.0% F1 / 3 flagged / 84-88-100-90% notes; next D4 & words-noisy + 3.8-flash
