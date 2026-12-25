@@ -125,6 +125,9 @@ const pathOf = (address: string) => address.split(/[?#]/)[0] ?? address;
 /** Signing in and choosing a clinic happen here, so no clinic's features are known yet. */
 const BEFORE_CLINIC = ['/', '/login', '/onboarding'];
 
+/** Pages for building Soma. They need no sign-in. */
+const DEVELOPER_PAGES = ['ui-kit', 'dev'];
+
 /** A session can run out while Soma is open: how old an answer may be when another page opens. */
 const ASK_AGAIN_MS = 5 * 60_000;
 
@@ -151,8 +154,8 @@ function Pages({
     return () => window.removeEventListener('popstate', onPopState);
   }, [initialPath]);
 
-  const inClinic = !BEFORE_CLINIC.includes(pathname);
   const section = pathname.split('/')[1];
+  const inClinic = !BEFORE_CLINIC.includes(pathname) && !DEVELOPER_PAGES.includes(section ?? '');
 
   // Replaces the address, so Back does not return to a page that only redirects.
   const replace = useCallback(
@@ -262,7 +265,7 @@ function Pages({
       .then((me) => {
         if (closed) return;
         if (!me) return leaveFor('/login');
-        if (!me.activeClinicId) {
+        if (me.activeClinicId === null) {
           // Once only, so a clinic that does not stay chosen can't send the person round and round.
           if (!sentToChoose.current) leaveFor('/');
           sentToChoose.current = true;

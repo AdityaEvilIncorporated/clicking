@@ -1,5 +1,5 @@
 // Sending an approved prescription on WhatsApp (T-124). The server is mocked, nothing is sent.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 import { ENCOUNTER_ID, makeWorkspace, mockConsultApi } from './consult-harness';
 
 type Delivery = { state: string; reason: string | null } | null;

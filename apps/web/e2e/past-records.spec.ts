@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 // T-123: records of a feature that is switched off, on the patient page. Made-up data; mocked API.
 

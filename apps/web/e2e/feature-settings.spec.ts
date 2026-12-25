@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 /** T-072: the settings form is built from what the API describes. All data is synthetic. */
 const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';

@@ -1,5 +1,5 @@
 import { CONSENT_NOTICES, CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 /* T-093: consent on the patient's record and at QR check-in, against a small stand-in for the API. */
 
