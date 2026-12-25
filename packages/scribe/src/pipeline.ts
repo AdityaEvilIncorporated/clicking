@@ -26,6 +26,7 @@ import {
 import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
 import { adviceWasGiven, diagnosisWasNamed, isErrand, readable } from './notes';
+import { correctBrandSpelling } from './spelling';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, tokenize } from './tokens';
 import { parseTranscript, quoteLine, type Speaker, type TranscriptLine } from './transcript';
@@ -68,13 +69,18 @@ export interface PostProcessInput {
   patient?: SafetyPatient;
   rules?: SafetyRules;
   providerId: string;
+  /** Optional doctor formulary names used only for safe post-extraction spelling fixes (T-125). */
+  formulary?: readonly string[];
 }
 
 /** A doctor with this many saved medicines gets their own names only, as measured in T-125. */
 const OWN_LIST_IS_ENOUGH = 40;
 
 /** What the model answered, before any of it is checked. Hand it to `postProcess`. */
-export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | 'providerId'>;
+export type EncounterReading = Pick<
+  PostProcessInput,
+  'draft' | 'transcript' | 'providerId' | 'formulary'
+>;
 
 /**
  * The model half of the pipeline: seconds to minutes of waiting on the network, no database. The
@@ -85,20 +91,21 @@ export async function readEncounter(
   input: Pick<ExtractEncounterInput, 'provider' | 'source' | 'formulary' | 'oneStep'>,
 ): Promise<EncounterReading> {
   const options = input.formulary ? { formulary: input.formulary } : {};
+  const carryFormulary = input.formulary ? { formulary: input.formulary } : {};
   if (input.oneStep && input.source.kind === 'audio' && input.provider.extractFromAudio) {
     const { bytes, mimeType } = input.source;
     const draft = await input.provider.extractFromAudio(bytes, mimeType, {
       ...options,
       ...((input.formulary?.length ?? 0) < OWN_LIST_IS_ENOUGH ? { spellings: COMMON_BRANDS } : {}),
     });
-    return { draft, transcript: null, providerId: input.provider.id };
+    return { draft, transcript: null, providerId: input.provider.id, ...carryFormulary };
   }
   const transcript =
     input.source.kind === 'audio'
       ? await input.provider.transcribe(input.source.bytes, input.source.mimeType)
       : input.source.transcript;
   const draft = await input.provider.extract(transcript, options);
-  return { draft, transcript: transcript.text, providerId: input.provider.id };
+  return { draft, transcript: transcript.text, providerId: input.provider.id, ...carryFormulary };
 }
 
 /** Both halves in one call, for the evals and anything else without a database to hold open. */
@@ -147,6 +154,7 @@ async function processRow(
   given: RxDraftDrug,
   transcript: readonly TranscriptLine[] | null,
   matcher: DrugMatcher,
+  formulary?: readonly string[],
 ): Promise<Row | { prior: { name: string; source_quote: string | null } }> {
   const raw: RxDraftDrug = {
     ...given,
@@ -172,6 +180,21 @@ async function processRow(
   const support = checkSupport(med, evidence, singleStrengthCheck(name, candidates));
   if (support.med.brand !== name) {
     candidates = await matcher.match(support.med.brand ?? '', MATCH_LIMIT);
+  }
+  // Safe spelling correction (T-125 step 3): only when grounded, not already exact in master,
+  // and matching one unambiguous brand with identical suffix/strength/consonant skeleton.
+  const currentBrand = support.med.brand ?? '';
+  const exactBaseInMaster =
+    currentBrand !== '' && candidates.some((c) => baseKey(c.drug.brand) === baseKey(currentBrand));
+  if (grounding.grounded && !exactBaseInMaster && currentBrand !== '') {
+    const corrected = correctBrandSpelling(currentBrand, {
+      ...(formulary ? { formulary } : {}),
+      spellings: COMMON_BRANDS,
+    });
+    if (corrected !== null && baseKey(corrected) !== baseKey(currentBrand)) {
+      support.med.brand = corrected;
+      candidates = await matcher.match(corrected, MATCH_LIMIT);
+    }
   }
   const best = candidates[0];
   let match = grounding.grounded && best?.band === 'GREEN' ? best : null;
@@ -269,7 +292,7 @@ export async function postProcess(input: PostProcessInput): Promise<ScribeDraft>
     const out =
       lines === null && isPatientsOwn(raw, input.draft.prior_meds_mentioned_not_prescribed)
         ? { prior: { name: raw.brand ?? raw.generic_salt ?? '', source_quote: raw.source_quote } }
-        : await processRow(raw, lines, input.matcher);
+        : await processRow(raw, lines, input.matcher, input.formulary);
     if ('prior' in out) {
       moved += 1;
       const key = baseKey(out.prior.name);
