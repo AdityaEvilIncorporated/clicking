@@ -159,6 +159,74 @@ describe('postProcess spelling integration', () => {
     expect(out.rx.medications[0]?.brand).toBe('Zental');
     expect(out.review[0]?.status).toBe('RED');
   });
+
+  it('canonicalizes GREEN match brand name to drug master spelling (e.g. Ascoril LS syrup → Ascoril LS)', async () => {
+    const quote = 'Ascoril LS syrup 10 ml din mein teen baar paanch din.';
+    const out = await postProcess({
+      transcript: `DOCTOR: ${quote}`,
+      matcher: createListMatcher(['Ascoril LS']),
+      formulary: ['Ascoril LS'],
+      providerId: 'test',
+      draft: draftOf('Ascoril LS syrup', quote),
+    });
+
+    expect(out.rx.medications[0]?.brand).toBe('Ascoril LS');
+    expect(out.review[0]?.match?.brand).toBe('Ascoril LS');
+  });
+
+  it('promotes bare brand to spoken form variant only when form word was said contiguously', async () => {
+    const withCream = 'Main Lulican cream likh raha hoon, ek goli raat ko, ek din.';
+    const promoted = await postProcess({
+      transcript: `DOCTOR: ${withCream}`,
+      matcher: createListMatcher(['Lulican cream', 'Allegra 120']),
+      formulary: ['Lulican cream'],
+      providerId: 'test',
+      draft: draftOf('Lulican', withCream),
+    });
+    expect(promoted.rx.medications[0]?.brand).toBe('Lulican cream');
+    expect(promoted.review[0]?.match?.brand).toBe('Lulican cream');
+
+    const withoutCream = 'Main Lulican likh raha hoon, ek goli raat ko, ek din.';
+    const kept = await postProcess({
+      transcript: `DOCTOR: ${withoutCream}`,
+      matcher: createListMatcher(['Lulican cream', 'Allegra 120']),
+      formulary: ['Lulican cream'],
+      providerId: 'test',
+      draft: draftOf('Lulican', withoutCream),
+    });
+    expect(kept.rx.medications[0]?.brand).toBe('Lulican');
+    expect(kept.review[0]?.match).toBeNull();
+  });
+
+  it('runs spelling correction after heardName recovers spoken misspelling (monteair lc → Montair LC)', async () => {
+    const quote = 'raat ko monteair lc le lena.';
+    const out = await postProcess({
+      transcript: `DOCTOR: ${quote}`,
+      matcher: createListMatcher(['Montek LC Kid', 'Montair LC']),
+      formulary: ['Montair LC'],
+      providerId: 'test',
+      draft: {
+        ...draftOf('Montek LC Kid', quote),
+        medications: [
+          {
+            brand: 'Montek LC Kid',
+            generic_salt: null,
+            dose: null,
+            frequency: 'OD',
+            duration: null,
+            route: null,
+            instructions: null,
+            source_quote: quote,
+            confidence: 0.9,
+          },
+        ],
+      },
+    });
+
+    expect(out.rx.medications[0]?.brand).toBe('Montair LC');
+    expect(out.review[0]?.match).toBeNull();
+    expect(out.review[0]?.candidates[0]?.band).toBe('AMBER');
+  });
 });
 
 describe('alignFormularyBrand', () => {
@@ -249,5 +317,42 @@ describe('alignFormularyBrand', () => {
     expect(out.rx.medications[1]?.brand).toBe('Ascoril LS');
     expect(out.review[1]?.match?.brand).toBe('Ascoril LS');
     expect(out.review[1]?.status).toBe('GREEN');
+  });
+
+  it('replaces an unspoken unmatched brand with the spoken name for confirmation (Electral → ors)', async () => {
+    const quote = 'ORS ka packet ek litre paani mein ghol ke peena hai.';
+    const out = await postProcess({
+      transcript: `DOCTOR: ${quote}`,
+      matcher: createListMatcher(['ORS', 'Dolo 650']),
+      formulary: ['ORS', 'Dolo 650'],
+      providerId: 'test',
+      draft: {
+        chief_complaints: [],
+        diagnosis: [],
+        investigations: [],
+        advice: [],
+        prior_meds_mentioned_not_prescribed: [],
+        follow_up: null,
+        audio_quality: 'ok',
+        medications: [
+          {
+            brand: 'Electral',
+            generic_salt: null,
+            dose: '1 packet',
+            frequency: null,
+            duration: null,
+            route: null,
+            instructions: null,
+            source_quote: quote,
+            confidence: 0.9,
+          },
+        ],
+      },
+    });
+
+    expect(out.rx.medications[0]?.brand?.toLowerCase()).toBe('ors');
+    expect(out.review[0]?.match).toBeNull();
+    expect(out.review[0]?.candidates[0]?.brand).toBe('ORS');
+    expect(out.review[0]?.candidates[0]?.band).toBe('AMBER');
   });
 });

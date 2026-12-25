@@ -46,11 +46,20 @@ function nullUnusableMedFields(raw: unknown): unknown {
   };
 }
 
+export interface ParseDraftOptions {
+  /** Audio-only extraction asks for `conversation` first and discards it immediately in memory. */
+  stripConversation?: boolean;
+}
+
 /**
  * Turn a model's text answer into a validated RxDraft. Errors name the provider and the
  * schema paths only: JSON.parse and Zod messages can quote the transcript, so they are dropped.
  */
-export function parseDraftText(text: string, providerId: string): RxDraft {
+export function parseDraftText(
+  text: string,
+  providerId: string,
+  options?: ParseDraftOptions,
+): RxDraft {
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -60,6 +69,11 @@ export function parseDraftText(text: string, providerId: string): RxDraft {
     raw = JSON.parse(cleaned);
   } catch {
     throw new DraftFormatError(`${providerId}: response was not valid JSON`);
+  }
+  if (options?.stripConversation && isRecord(raw) && 'conversation' in raw) {
+    const rest = { ...raw };
+    delete rest.conversation;
+    raw = rest;
   }
   const parsed = RxDraftSchema.safeParse(nullUnusableMedFields(raw));
   if (!parsed.success) {

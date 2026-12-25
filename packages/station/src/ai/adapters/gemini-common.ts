@@ -24,17 +24,20 @@ const responseJsonSchema: JsonSchema = z.toJSONSchema(RxDraftSchema, {
   unrepresentable: 'any',
 });
 
-/** The model writes keys in schema order: from audio it states what it heard, then fills the row. */
-function quoteFirst(schema: JsonSchema): JsonSchema {
+/** The model writes keys in schema order: from audio it writes the conversation, then each quote, then fills the row. */
+function audioSchema(schema: JsonSchema): JsonSchema {
   const out = structuredClone(schema);
-  const rows = out.properties?.medications as JsonSchema | undefined;
+  const props = out.properties ?? {};
+  out.properties = { conversation: { type: 'string' }, ...props };
+  out.required = ['conversation', ...(out.required ?? []).filter((k) => k !== 'conversation')];
+  const rows = out.properties.medications as JsonSchema | undefined;
   const row = rows?.items as JsonSchema | undefined;
   const { source_quote, ...rest } = row?.properties ?? {};
   if (!row || source_quote === undefined) throw new Error('RxDraft schema has no source_quote');
   row.properties = { source_quote, ...rest };
   return out;
 }
-const audioJsonSchema = quoteFirst(responseJsonSchema);
+const audioJsonSchema = audioSchema(responseJsonSchema);
 
 const GenerateContentResponseSchema = z.object({
   candidates: z
@@ -156,13 +159,18 @@ export abstract class GenerateContentProvider implements ScribeProvider {
   }
 
   /** A draft, asked for once more when the answer does not fit the schema. */
-  private async draft(parts: Part[], schema = responseJsonSchema): Promise<RxDraft> {
+  private async draft(
+    parts: Part[],
+    schema = responseJsonSchema,
+    stripConversation = false,
+  ): Promise<RxDraft> {
     const signal = AbortSignal.timeout(CALL_LIMIT_MS);
+    const parseOpts = stripConversation ? { stripConversation: true } : undefined;
     try {
-      return parseDraftText(await this.generate(parts, schema, signal), this.id);
+      return parseDraftText(await this.generate(parts, schema, signal), this.id, parseOpts);
     } catch (err) {
       if (!(err instanceof DraftFormatError) || signal.aborted) throw err;
-      return parseDraftText(await this.generate(parts, schema, signal), this.id);
+      return parseDraftText(await this.generate(parts, schema, signal), this.id, parseOpts);
     }
   }
 
@@ -193,6 +201,7 @@ export abstract class GenerateContentProvider implements ScribeProvider {
         { text: `${AUDIO_EXTRACT_PROMPT}\n${formularyLine(options)}${spellingLine(options)}` },
       ],
       audioJsonSchema,
+      true,
     );
   }
 }

@@ -53,11 +53,20 @@ export function buildExtractUserPrompt(transcript: Transcript, options?: Extract
   return `${formularyLine(options)}\n\nTranscript:\n${transcript.text}`;
 }
 
-/** One step, audio in and draft out: there is no transcript, so the quote carries all the evidence. */
+/** One step, audio in and draft out: write the conversation first (discarded after parse), then fill the draft. */
 export const AUDIO_EXTRACT_PROMPT = `Listen to the attached OPD consultation audio and return the RxDraft JSON following the system rules.
 There is no transcript here, so these rules replace the ones about transcript lines:
+- Before anything else write conversation: every sentence of the audio in order, word for word in strictly Roman A-Z letters (Hindi words in English letters too — never Devanagari, Urdu, or Gujarati script), one line per speaker turn starting with "D:" for the doctor or "P:" for anyone else. Do not shorten it. Spell a medicine as in the doctor's formulary only when it actually sounds like that exact name; never substitute a different product (for example never turn Montair into Montek or ORS into Electral).
 - Decide from the meaning who is speaking. Only the doctor's orders go in medications.
-- source_quote is the doctor's exact words from the audio, in Roman letters ("din mein teen baar", never Devanagari). Write it before the other fields. It holds the medicine's name as it was spoken and every word said about its amount, how often and how many days. When those were said in different sentences, join them with " ... ".
+- source_quote is the doctor's exact words copied from a "D:" line (from a "P:" line for complaints and earlier medicines), in Roman letters ("din mein teen baar", never Devanagari). Write it before the other fields. It holds the medicine's name as it was spoken and every word said about its amount, how often and how many days. When those were said in different sentences, join them with " ... ".
 - Fill dose, frequency, duration and instructions only from the words in that source_quote. What is not in it is null. Never put a word or number in source_quote that you did not hear.
-- brand is the name that was spoken, not a similar product. When you are not sure of the name, write it as it sounded.
-- Listen to the end and list every medicine the doctor orders, also creams, gels, drops, sprays, ORS and medicines to take only when needed. "zarurat ho toh" is SOS.`;
+- One row per medicine: if the doctor mentions a repeat dose of the same medicine later (such as repeating after 2 weeks), put that in the same row's instructions — never create a second row.
+- Keep brand matching the doctor's formulary name without appending form words ("syrup", "tablet") or extra strength unless part of that formulary name. When you are not sure of the name, write it as it sounded.
+- Listen to the end and list EVERY medicine, cream, gel, lotion, drops, spray, ORS, or inhalation capsule the doctor orders as a row in medications (never leave it only in advice), including when added in passing ("... bhi laga lena"). "zarurat ho toh" is SOS.
+- A medicine the patient already takes and simply continues ("chal hi rahi hai", "chalu rakhiye") goes in prior_meds_mentioned_not_prescribed, not in medications.
+
+Rules for the notes, all in English with Roman A-Z letters:
+- chief_complaints: every current trouble the patient has now, one item each, with duration if it was said. A trouble the doctor only asks about, or the patient denies, is not a complaint.
+- diagnosis: only the illness as the doctor explicitly named it ("X lag raha hai", "X ho gaya hai", "yeh X hai"), including plain ones such as muscle spasm or viral cold. Leave empty when the doctor did not name one: never infer it from a report, a number, or a symptom.
+- investigations: only tests the doctor orders now or for the next visit. A test that is already done is not one.
+- advice: one item for each thing the doctor tells the patient to do, eat, avoid, or stop, and each warning sign with "come back at once if ...". Not what the patient asks or suggests. source_quote is the doctor's own sentence.`;

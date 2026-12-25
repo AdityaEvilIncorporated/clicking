@@ -203,6 +203,11 @@ export function normalizeDurationString(raw: string): Duration {
     const unit = UNIT_MAP[paren[2] as keyof typeof UNIT_MAP];
     return { value: Number(paren[1]), unit };
   }
+  const first = /\bfirst\s+(\d+)\s+(day|days|week|weeks|month|months)\b/.exec(lower);
+  if (first?.[1] && first[2]) {
+    const unit = UNIT_MAP[first[2] as keyof typeof UNIT_MAP];
+    return { value: Number(first[1]), unit };
+  }
   throw new Error(`Unable to normalise duration string "${raw}" into DurationSchema`);
 }
 

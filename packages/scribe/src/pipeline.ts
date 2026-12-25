@@ -143,6 +143,28 @@ function singleStrengthCheck(brand: string, candidates: readonly DrugCandidate[]
     distinct.size === 1 && same.length > 0 && brandNumbers(same[0]?.drug.brand ?? '').includes(n);
 }
 
+const SPOKEN_FORMS: ReadonlySet<string> = new Set([
+  'cream',
+  'lotion',
+  'gel',
+  'ointment',
+  'drops',
+  'spray',
+  'inhaler',
+  'syrup',
+  'suspension',
+  'powder',
+  'sachet',
+]);
+
+function hasContiguousTokens(spoken: readonly string[], phrase: readonly string[]): boolean {
+  if (phrase.length === 0 || phrase.length > spoken.length) return false;
+  for (let i = 0; i <= spoken.length - phrase.length; i += 1) {
+    if (phrase.every((t, j) => spoken[i + j] === t)) return true;
+  }
+  return false;
+}
+
 /** A model once wrote the word "null" as a dose. That is an empty field, and must block Approve. */
 function realText<T extends string>(value: T | null): T | null {
   return value !== null && /^\s*(null|none|nil|undefined|unknown|n\/?a|-*)\s*$/i.test(value)
@@ -183,40 +205,110 @@ async function processRow(
   }
   // Safe formulary & spelling alignment (T-125): align dosage-form differences when grounded
   // against verified transcript evidence, then run spelling correction if not exact in master.
-  let currentBrand = support.med.brand ?? '';
-  if (grounding.grounded && currentBrand !== '' && formulary && formulary.length > 0) {
-    const aligned = alignFormularyBrand(currentBrand, formulary, grounding.evidence.join(' '));
+  const spoken =
+    grounding.grounded && grounding.line !== null ? (lines[grounding.line]?.tokens ?? []) : [];
+  let activeBrand = support.med.brand ?? '';
+  if (grounding.grounded && activeBrand !== '' && formulary && formulary.length > 0) {
+    const aligned = alignFormularyBrand(activeBrand, formulary, grounding.evidence.join(' '));
     if (aligned !== null) {
       support.med.brand = aligned;
-      currentBrand = aligned;
+      activeBrand = aligned;
       candidates = await matcher.match(aligned, MATCH_LIMIT);
     }
   }
+  if (
+    grounding.grounded &&
+    activeBrand !== '' &&
+    !candidates.some((c) => c.band === 'GREEN') &&
+    spoken.length > 0
+  ) {
+    const baseTokens = tokenize(activeBrand);
+    const formMatches = candidates.filter((c) => {
+      const candTokens = tokenize(c.drug.brand);
+      const last = candTokens[candTokens.length - 1] ?? '';
+      return (
+        candTokens.length === baseTokens.length + 1 &&
+        SPOKEN_FORMS.has(last) &&
+        baseTokens.every((t, i) => candTokens[i] === t) &&
+        hasContiguousTokens(spoken, candTokens)
+      );
+    });
+    const uniqueForms = [...new Set(formMatches.map((c) => c.drug.brand))];
+    if (uniqueForms.length === 1 && uniqueForms[0]) {
+      support.med.brand = uniqueForms[0];
+      activeBrand = uniqueForms[0];
+      candidates = await matcher.match(uniqueForms[0], MATCH_LIMIT);
+    }
+  }
   const exactBaseInMaster =
-    currentBrand !== '' && candidates.some((c) => baseKey(c.drug.brand) === baseKey(currentBrand));
-  if (grounding.grounded && !exactBaseInMaster && currentBrand !== '') {
-    const corrected = correctBrandSpelling(currentBrand, {
+    activeBrand !== '' && candidates.some((c) => baseKey(c.drug.brand) === baseKey(activeBrand));
+  if (grounding.grounded && !exactBaseInMaster && activeBrand !== '') {
+    const corrected = correctBrandSpelling(activeBrand, {
       ...(formulary ? { formulary } : {}),
       spellings: COMMON_BRANDS,
     });
-    if (corrected !== null && baseKey(corrected) !== baseKey(currentBrand)) {
+    if (corrected !== null && baseKey(corrected) !== baseKey(activeBrand)) {
       support.med.brand = corrected;
+      activeBrand = corrected;
       candidates = await matcher.match(corrected, MATCH_LIMIT);
     }
   }
   const best = candidates[0];
   let match = grounding.grounded && best?.band === 'GREEN' ? best : null;
   if (match !== null) {
-    const spoken = grounding.line === null ? [] : (lines[grounding.line]?.tokens ?? []);
     const name = await heardName(match.drug.brand, spoken, matcher);
     if (name.verdict !== 'heard') {
       // The doctor picks. A product that was not named is not even shown as the medicine.
       match = null;
       if (name.verdict === 'not_said' && name.words !== null) {
-        support.med.brand = name.words;
-        candidates = await matcher.match(name.words, MATCH_LIMIT);
+        const correctedWords =
+          formulary && formulary.length > 0
+            ? correctBrandSpelling(name.words, {
+                formulary,
+                spellings: COMMON_BRANDS,
+              })
+            : null;
+        const nextBrand = correctedWords ?? name.words;
+        support.med.brand = nextBrand;
+        candidates = await matcher.match(nextBrand, MATCH_LIMIT);
       }
       candidates = candidates.map((c) => (c.band === 'GREEN' ? { ...c, band: 'AMBER' } : c));
+    } else {
+      support.med.brand = match.drug.brand;
+    }
+  } else if (grounding.grounded && activeBrand !== '' && spoken.length > 0) {
+    // Also reject unspoken brands that weren't a GREEN match (e.g. Electral when doctor said ORS).
+    const name = await heardName(activeBrand, spoken, matcher);
+    if (name.verdict === 'not_said') {
+      let replacement = name.words;
+      if (replacement === null && formulary && formulary.length > 0) {
+        const spokenKeys = [
+          ...new Set(
+            formulary
+              .filter((f) => {
+                const ft = tokenize(f);
+                return ft.length > 0 && hasContiguousTokens(spoken, ft);
+              })
+              .map((f) => f.trim()),
+          ),
+        ];
+        const uniqueBases = new Set(spokenKeys.map(baseKey));
+        if (uniqueBases.size === 1 && spokenKeys[0]) replacement = spokenKeys[0];
+      }
+      if (replacement !== null) {
+        const correctedWords =
+          formulary && formulary.length > 0
+            ? correctBrandSpelling(replacement, {
+                formulary,
+                spellings: COMMON_BRANDS,
+              })
+            : null;
+        const nextBrand = correctedWords ?? replacement;
+        support.med.brand = nextBrand;
+        candidates = (await matcher.match(nextBrand, MATCH_LIMIT)).map((c) =>
+          c.band === 'GREEN' ? { ...c, band: 'AMBER' } : c,
+        );
+      }
     }
   }
   return {
