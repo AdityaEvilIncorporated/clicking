@@ -1,7 +1,12 @@
 import type { SafetyRules } from '@clinic-os/safety';
-import type { MasterDrug } from '@clinic-os/scribe';
+import { baseKey, type MasterDrug } from '@clinic-os/scribe';
 import { brandKey } from '../src/normalize';
 import type { AudioClipCase } from './types';
+
+function brandFamilyKey(brand: string): string {
+  const nums = (brand.match(/\d+(?:\.\d+)?/g) ?? []).join(',');
+  return `${baseKey(brand)}|${nums}`;
+}
 
 export const OWNER_SET_SAFETY_RULES: SafetyRules = {
   max_daily_mg: {},
@@ -47,11 +52,13 @@ export function buildMasterDrugs(
   clips: readonly AudioClipCase[],
 ): MasterDrug[] {
   const byKey = new Map<string, MasterDrug>();
+  const clipFamilies = new Set<string>();
 
   for (const clip of clips) {
     for (const [brand, saltText] of Object.entries(clip.drugSalts ?? {})) {
       const key = brandKey(brand);
       if (byKey.has(key)) continue;
+      clipFamilies.add(brandFamilyKey(brand));
       const ingredients = saltText
         .split('+')
         .map((s) => s.trim())
@@ -73,6 +80,7 @@ export function buildMasterDrugs(
   for (const brand of formularyBrands) {
     const key = brandKey(brand);
     if (byKey.has(key)) continue;
+    if (clipFamilies.has(brandFamilyKey(brand))) continue;
     byKey.set(key, {
       id: null,
       brand,

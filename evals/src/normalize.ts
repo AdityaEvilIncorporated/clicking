@@ -30,17 +30,21 @@ export function doseKey(s: string): string {
 
 function normalizeDosePart(s: string): string {
   return doseKey(s)
-    .replace(/(\d)\s*(l|liters?|litres?|spoons?|tsps?|sachets?|packets?)\b/g, '$1 $2')
+    .replace(
+      /(\d)\s*(l|liters?|litres?|teaspoons?|spoons?|tsps?|sachets?|packets?|cups?)\b/g,
+      '$1 $2',
+    )
     .replace(/\b(liters?|litres?)\b/g, 'liter')
-    .replace(/\b(spoons?|tsps?)\b/g, 'spoon')
+    .replace(/\b(teaspoons?|spoons?|tsps?)\b/g, 'spoon')
     .replace(/\b(sachets?)\b/g, 'sachet')
     .replace(/\b(packets?)\b/g, 'packet')
-    .replace(/\bchewable\s+(tablet|capsule)\b/g, '$1')
+    .replace(/\b(cups?)\b/g, 'cup')
+    .replace(/\b(?:chewable|effervescent)\s+(tablet|capsule)\b/g, '$1')
     .trim();
 }
 
 const STRENGTH_RE = /\b(\d+(?:\.\d+)?)\s*(mg|mcg|g|iu|ml|liter)\b/g;
-const COUNT_RE = /\b(\d+(?:\.\d+)?)\s*(tablet|capsule|puff|drop|spoon|sachet|packet)\b/g;
+const COUNT_RE = /\b(\d+(?:\.\d+)?)\s*(tablet|capsule|puff|drop|spoon|sachet|packet|cup)\b/g;
 
 function extractQuantities(s: string, re: RegExp): string[] {
   const norm = normalizeDosePart(s);
@@ -52,33 +56,64 @@ function extractQuantities(s: string, re: RegExp): string[] {
   return out;
 }
 
+function addLeadingParts(norm: string, parts: Set<string>): void {
+  const trimmed = norm.trim();
+  if (!trimmed) return;
+  parts.add(trimmed);
+  const leadingCount =
+    /^(\d+(?:\.\d+)?\s+(?:tablet|capsule|puff|drop|spoon|sachet|packet|cup))\b/.exec(trimmed);
+  if (leadingCount?.[1]) {
+    parts.add(leadingCount[1]);
+  }
+  const leadingStrength = /^(\d+(?:\.\d+)?\s+(?:mg|mcg|g|iu|ml|liter))\b/.exec(trimmed);
+  if (leadingStrength?.[1]) {
+    parts.add(leadingStrength[1]);
+  }
+}
+
 function doseParts(s: string): string[] {
   const norm = normalizeDosePart(s);
-  const parts = new Set<string>([norm]);
+  const parts = new Set<string>();
+  const seeds = [norm];
   const paren = /^([^(]+?)\s*\(([^)]+)\)$/.exec(norm);
   if (paren) {
     const outer = (paren[1] ?? '').trim();
     const inner = (paren[2] ?? '').trim();
-    if (outer) parts.add(outer);
-    if (inner) parts.add(inner);
+    if (outer) seeds.push(outer);
+    if (inner) seeds.push(inner);
   }
-  const leadingCount = /^(\d+(?:\.\d+)?\s+(?:tablet|capsule|puff|drop|spoon|sachet|packet))\b/.exec(
-    norm,
-  );
-  if (leadingCount?.[1]) {
-    parts.add(leadingCount[1]);
-  }
-  const leadingStrength = /^(\d+(?:\.\d+)?\s+(?:mg|mcg|g|iu|ml|liter))\b/.exec(norm);
-  if (leadingStrength?.[1]) {
-    parts.add(leadingStrength[1]);
+  for (const seed of seeds) {
+    addLeadingParts(seed, parts);
+    if (seed.includes('/')) {
+      for (const piece of seed.split(/\s*\/\s*/)) {
+        addLeadingParts(piece, parts);
+      }
+    }
   }
   return [...parts];
 }
 
-function sameQuantities(a: readonly string[], b: readonly string[]): boolean {
+function sameQuantitiesByUnit(a: readonly string[], b: readonly string[]): boolean {
   if (a.length === 0 || b.length === 0) return true;
-  if (a.length !== b.length) return false;
-  return a.every((v, i) => v === b[i]);
+  const group = (items: readonly string[]): Map<string, string[]> => {
+    const map = new Map<string, string[]>();
+    for (const item of items) {
+      const [val, unit] = item.split(' ');
+      if (!val || !unit) continue;
+      const list = map.get(unit) ?? [];
+      list.push(val);
+      map.set(unit, list);
+    }
+    return map;
+  };
+  const ga = group(a);
+  const gb = group(b);
+  for (const [unit, valsB] of gb) {
+    const valsA = ga.get(unit);
+    if (!valsA) continue;
+    if (valsA.length !== valsB.length || !valsA.every((v, i) => v === valsB[i])) return false;
+  }
+  return true;
 }
 
 /**
@@ -91,11 +126,11 @@ export function doseMatches(gold: string, pred: string): boolean {
 
   const gStrengths = extractQuantities(gold, STRENGTH_RE);
   const pStrengths = extractQuantities(pred, STRENGTH_RE);
-  if (!sameQuantities(gStrengths, pStrengths)) return false;
+  if (!sameQuantitiesByUnit(gStrengths, pStrengths)) return false;
 
   const gCounts = extractQuantities(gold, COUNT_RE);
   const pCounts = extractQuantities(pred, COUNT_RE);
-  if (!sameQuantities(gCounts, pCounts)) return false;
+  if (!sameQuantitiesByUnit(gCounts, pCounts)) return false;
 
   const gParts = doseParts(gold);
   const pParts = new Set(doseParts(pred));
