@@ -33,6 +33,7 @@ import {
   type PatientDetailDto,
   type PatientSummary,
 } from '../lib/clinic-api';
+import { openPastRxPdf } from '../lib/rx-pdf/open-past-rx';
 
 export interface PatientsPageProps {
   selectedPatientId?: string | null;
@@ -257,10 +258,14 @@ function VisitList({
   prescriptions,
   onRepeat,
   onReprint,
+  onOpenPdf,
+  openingPdfId = null,
 }: {
   prescriptions: PatientDetailDto['prescriptions'];
   onRepeat: (rxId: string) => void;
   onReprint: (rxId: string) => void;
+  onOpenPdf: (rx: PatientDetailDto['prescriptions'][number]) => void;
+  openingPdfId?: string | null;
 }) {
   const { shown, hasMore, showMore } = useShowMore(prescriptions);
   return (
@@ -270,6 +275,9 @@ function VisitList({
           rx.structured_rx.diagnosis?.[0]?.text ??
           rx.structured_rx.chief_complaints?.[0]?.text ??
           'OPD Consultation';
+        const complaints = rx.structured_rx.chief_complaints.map((c) => c.text).join(', ');
+        const tests = rx.structured_rx.investigations.map((i) => i.name).join(', ');
+        const advice = rx.structured_rx.advice.map((a) => a.text).join(', ');
         const medsSummary = rx.structured_rx.medications
           .map((m) => {
             const name = m.brand ?? m.generic_salt ?? 'Medicine';
@@ -283,11 +291,24 @@ function VisitList({
             <span className="text-soma-sm tabular-nums text-soma-muted">
               {formatDateIst(rx.approved_at ?? rx.created_at)}
             </span>
+            {complaints && <p className="text-soma-sm text-soma-muted">{`C/o: ${complaints}`}</p>}
             <p>{medsSummary || 'Advice only'}</p>
-            <div className="flex gap-5 print:hidden">
+            {tests && <p className="text-soma-sm text-soma-muted">{`Tests: ${tests}`}</p>}
+            {advice && <p className="text-soma-sm text-soma-muted">{`Advice: ${advice}`}</p>}
+            <div className="flex flex-wrap gap-5 print:hidden">
               <WordAction onClick={() => onRepeat(rx.id)}>Repeat Rx</WordAction>
               {rx.may_send !== false && (
-                <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+                <>
+                  <WordAction
+                    busy={openingPdfId === rx.id}
+                    busyLabel="Opening"
+                    disabled={openingPdfId !== null && openingPdfId !== rx.id}
+                    onClick={() => onOpenPdf(rx)}
+                  >
+                    Open PDF
+                  </WordAction>
+                  <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+                </>
               )}
             </div>
           </article>
@@ -398,6 +419,7 @@ export function PatientsPage({
   const [confirmErase, setConfirmErase] = useState(false);
   const [reprintRxId, setReprintRxId] = useState<string | null>(null);
   const [reprintApprover, setReprintApprover] = useState<RxApprover | null>(null);
+  const [openingPdfId, setOpeningPdfId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -417,6 +439,17 @@ export function PatientsPage({
     } catch (err) {
       setReprintRxId(null);
       showToast(err instanceof Error ? err.message : 'Could not reprint this prescription');
+    }
+  };
+
+  const handleOpenPastPdf = async (rx: PatientDetailDto['prescriptions'][number]) => {
+    setOpeningPdfId(rx.id);
+    try {
+      await openPastRxPdf({ prescriptionId: rx.id, version: rx.version });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not open this prescription PDF.');
+    } finally {
+      setOpeningPdfId(null);
     }
   };
 
@@ -870,11 +903,13 @@ export function PatientsPage({
                           <VisitList
                             key={detail.patient.id}
                             prescriptions={detail.prescriptions}
+                            openingPdfId={openingPdfId}
                             onRepeat={(rxId) => {
                               if (onNavigate) onNavigate(`/consult?repeatRx=${rxId}`);
                               showToast('Prescription queued for repeat');
                             }}
                             onReprint={(rxId) => void handleReprint(rxId)}
+                            onOpenPdf={(rx) => void handleOpenPastPdf(rx)}
                           />
                         ),
                     },

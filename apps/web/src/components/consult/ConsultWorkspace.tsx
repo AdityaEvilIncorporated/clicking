@@ -18,6 +18,7 @@ export interface ConsultWorkspaceProps {
   hasMore: boolean;
   hasTemplates: boolean;
   onApproved: () => void;
+  onComplete?: () => void;
   onNavigate: (path: string) => void;
   queueButton: ReactNode;
   queuePanel: ReactNode;
@@ -31,6 +32,7 @@ export function ConsultWorkspace({
   hasMore,
   hasTemplates,
   onApproved,
+  onComplete,
   onNavigate,
   queueButton,
   queuePanel,
@@ -130,6 +132,7 @@ export function ConsultWorkspace({
         waiting={busy}
         lang={lang}
         nextPatient={nextPatient}
+        onComplete={onComplete ?? (() => onNavigate('/consult'))}
         onNavigate={onNavigate}
       />
     </>

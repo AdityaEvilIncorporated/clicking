@@ -53,9 +53,17 @@ export function ProblemFields({ rx, serial, onEdit }: NotesProps) {
     onEdit((prev) => ({ ...prev, diagnosis: items }));
   };
 
-  const typed = splitItems(complaints);
-  const left = COMPLAINT_SUGGESTIONS.filter(
-    (c) => !typed.some((t) => t.toLowerCase() === c.toLowerCase()),
+  const parts = complaints.split(',');
+  const current = (parts[parts.length - 1] ?? '').trim();
+  const earlier = parts
+    .slice(0, -1)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const lowerEarlier = new Set(earlier.map((s) => s.toLowerCase()));
+  const matching = COMPLAINT_SUGGESTIONS.filter(
+    (c) =>
+      !lowerEarlier.has(c.toLowerCase()) &&
+      (current.length === 0 || c.toLowerCase().includes(current.toLowerCase())),
   );
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-3">
@@ -64,12 +72,13 @@ export function ProblemFields({ rx, serial, onEdit }: NotesProps) {
         label="Complaints"
         value={complaints}
         onChange={editComplaints}
-        placeholder="Such as fever, dry cough x 3 days"
+        openOnFocus={false}
+        placeholder="Type any complaint (e.g. fever, dry cough x 3 days)"
         listLabel="Common complaints"
-        suggestions={left.map((c) => ({
+        suggestions={matching.map((c) => ({
           key: c,
           content: c,
-          onPick: () => editComplaints([...typed, c].join(', ')),
+          onPick: () => editComplaints([...earlier, c].join(', ')),
         }))}
       />
       <Field
