@@ -64,6 +64,7 @@ describe('lab-lite api access', () => {
     for (const role of ['nurse', 'receptionist'] as const) {
       for (const [method, path] of [
         ['POST', '/orders'],
+        ['POST', `/orders/${ID}/review`],
         ['GET', '/visits'],
         ['POST', '/tests'],
         ['PUT', `/tests/${ID}`],
@@ -166,5 +167,19 @@ describe('helpers', () => {
     expect(CreateOrderInputSchema.safeParse({ ...base, other_tests: ['Test X'] }).success).toBe(
       true,
     );
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...base,
+        other_tests: ['Test X'],
+        fulfillment: 'outside',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...base,
+        other_tests: ['Test X'],
+        fulfillment: 'home',
+      }).success,
+    ).toBe(false);
   });
 });

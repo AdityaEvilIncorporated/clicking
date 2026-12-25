@@ -406,4 +406,60 @@ describe('the database itself refuses wrong steps', () => {
     );
     expect(lateItem.message).toContain('lab_order_is_fixed');
   });
+
+  it('outside lab orders skip collection, allow doctor review, and accept attached reports', async () => {
+    const created = await call('doctor', 'POST', '/orders', {
+      encounter_id: w.a.encounterId,
+      other_tests: ['Outside CBC'],
+      fulfillment: 'outside',
+    });
+    expect(created.order).toMatchObject({ fulfillment: 'outside', status: 'ordered' });
+    const oid = created.order.id;
+
+    // Collection is refused for outside orders; in-clinic orders refuse /review.
+    expect((await call('nurse', 'POST', `/orders/${oid}/collect`)).error).toBe(
+      'outside_order_no_collect',
+    );
+    const clinicOrder = await newOrder();
+    expect((await call('doctor', 'POST', `/orders/${clinicOrder.id}/review`)).error).toBe(
+      'only_outside_order_reviewable',
+    );
+
+    // Only doctors/owners may mark an outside order done on paper.
+    expect((await call('nurse', 'POST', `/orders/${oid}/review`)).status).toBe(403);
+    expect((await call('receptionist', 'POST', `/orders/${oid}/review`)).status).toBe(403);
+    const reviewed = await call('doctor', 'POST', `/orders/${oid}/review`);
+    expect(reviewed.order).toMatchObject({ status: 'reviewed', fulfillment: 'outside' });
+    expect(reviewed.order.reviewed_at).toBeTruthy();
+
+    // Attaching a PDF report directly to a reviewed outside order moves it to resulted.
+    const uploaded = await call(
+      'doctor',
+      'POST',
+      `/orders/${oid}/results`,
+      results({ base_version: 0, values: [] }, PDF),
+    );
+    expect(uploaded.order).toMatchObject({
+      status: 'resulted',
+      result_version: 1,
+      fulfillment: 'outside',
+    });
+    expect(uploaded.order.results[0]?.file?.type).toBe('application/pdf');
+    expect(uploaded.order.reviewed_at).toBeTruthy();
+
+    // Also allow attaching a report straight on an ordered (unreviewed) outside order.
+    const direct = await call('doctor', 'POST', '/orders', {
+      encounter_id: w.a.encounterId,
+      other_tests: ['Outside TSH'],
+      fulfillment: 'outside',
+    });
+    const directRes = await call(
+      'doctor',
+      'POST',
+      `/orders/${direct.order.id}/results`,
+      valueFor(direct.order, '2.4'),
+    );
+    expect(directRes.order).toMatchObject({ status: 'resulted', result_version: 1 });
+    expect(directRes.order.collected_at).toBeNull();
+  });
 });

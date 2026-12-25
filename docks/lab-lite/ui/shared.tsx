@@ -1,11 +1,17 @@
-import type { LabOrderSummary, OrderStatus } from '../api/schemas';
+import type { LabOrderSummary, OrderFulfillment, OrderStatus } from '../api/schemas';
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {
   ordered: 'Ordered',
   collected: 'Sample collected',
   resulted: 'Result ready',
   shared: 'Shared',
+  reviewed: 'Done (outside lab)',
   cancelled: 'Cancelled',
+};
+
+export const FULFILLMENT_LABEL: Record<OrderFulfillment, string> = {
+  in_clinic: 'Clinic lab',
+  outside: 'Outside lab',
 };
 
 /** "Test Asha, 40 F" */

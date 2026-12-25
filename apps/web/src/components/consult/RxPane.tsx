@@ -1,3 +1,4 @@
+import { DockSlot } from '@clinic-os/dock-sdk/react';
 import type { RxApprover, RxDraft } from '@clinic-os/schemas';
 import { PAGE_ROWS, Tabs, useShowMore, WordAction } from '@clinic-os/ui';
 import { useId, useState } from 'react';
@@ -66,7 +67,16 @@ export function RxPane({
           {
             id: 'history',
             label: history.length > 0 ? `History (${history.length})` : 'History',
-            content: <HistoryList history={history} onRepeat={onRepeat} busy={busy} />,
+            content: (
+              <>
+                <DockSlot
+                  key={workspace.patient.id}
+                  name="consult.history"
+                  props={{ patientId: workspace.patient.id }}
+                />
+                <HistoryList history={history} onRepeat={onRepeat} busy={busy} />
+              </>
+            ),
           },
           { id: 'said', label: 'What was said', content: <SaidList rx={rx} /> },
         ]}

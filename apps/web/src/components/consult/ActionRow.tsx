@@ -167,6 +167,25 @@ export function ActionRow({
             name="consult.actions"
             props={{
               encounterId,
+              patientId: draft.workspace.patient.id,
+              investigations: draft.rx.investigations.map((i) => i.name),
+              onAddInvestigations: (names: string[]) => {
+                draft.editRx((prev) => {
+                  const seen = new Set(prev.investigations.map((i) => i.name.trim().toLowerCase()));
+                  const added = names
+                    .map((n) => n.trim())
+                    .filter((n) => {
+                      const key = n.toLowerCase();
+                      if (!n || seen.has(key)) return false;
+                      seen.add(key);
+                      return true;
+                    })
+                    .map((name) => ({ name, source_quote: null }));
+                  return added.length > 0
+                    ? { ...prev, investigations: [...prev.investigations, ...added] }
+                    : prev;
+                });
+              },
               onWeightSynced: draft.onWeightSynced,
               onApplyRx: draft.onScribeDraft,
             }}

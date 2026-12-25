@@ -31,6 +31,7 @@ import {
   type LabResultVersion,
   type LabTest,
   type LabVisit,
+  type OrderFulfillment,
   type OrderStatus,
   type ReportFileType,
 } from './schemas';
@@ -124,7 +125,7 @@ async function announce(
 
 const SUMMARY_COLUMNS = sql`
   o.id, o.order_number, o.patient_id, p.full_name AS patient_name, p.age_years AS patient_age,
-  p.sex AS patient_sex, o.encounter_id, o.status,
+  p.sex AS patient_sex, o.encounter_id, o.fulfillment, o.status,
   o.ordered_at::text AS ordered_at,
   ARRAY(SELECT i.test_name FROM dk_lab_lite_order_items i
          WHERE i.clinic_id = o.clinic_id AND i.order_id = o.id ORDER BY i.sort_order) AS test_names`;
@@ -133,13 +134,15 @@ interface LockedOrder {
   id: string;
   patient_id: string;
   encounter_id: string | null;
+  fulfillment: OrderFulfillment;
   status: OrderStatus;
   result_version: number;
 }
 
 async function lockOrder(tx: Tx, clinicId: string, id: string): Promise<LockedOrder | undefined> {
   const [row] = await tx.execute<Row<LockedOrder>>(sql`
-    SELECT id, patient_id, encounter_id, status, result_version FROM dk_lab_lite_orders
+    SELECT id, patient_id, encounter_id, fulfillment, status, result_version
+      FROM dk_lab_lite_orders
      WHERE clinic_id = ${clinicId}::uuid AND id = ${id}::uuid FOR UPDATE`);
   return row;
 }
@@ -164,7 +167,8 @@ async function loadDetail(
 ): Promise<LabOrderDetail | null> {
   const [order] = await tx.execute<Row<Omit<LabOrderDetail, 'items' | 'results'>>>(sql`
     SELECT ${SUMMARY_COLUMNS}, o.result_version, o.shared_version,
-           o.collected_at::text AS collected_at, o.shared_at::text AS shared_at, o.cancel_reason
+           o.collected_at::text AS collected_at, o.reviewed_at::text AS reviewed_at,
+           o.shared_at::text AS shared_at, o.cancel_reason
       FROM dk_lab_lite_orders o
       JOIN patients p ON p.clinic_id = o.clinic_id AND p.id = o.patient_id
      WHERE o.clinic_id = ${clinicId}::uuid AND o.id = ${id}::uuid`);
@@ -423,13 +427,14 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
           await tx.execute(
             sql`SELECT pg_advisory_xact_lock(hashtextextended(${`lab-lite:${ctx.clinicId}`}, 0))`,
           );
+          const fulfillment: OrderFulfillment = input.fulfillment ?? 'in_clinic';
           const [order] = await tx.execute<{ id: string }>(sql`
             INSERT INTO dk_lab_lite_orders
-              (clinic_id, patient_id, encounter_id, order_number, ordered_by)
+              (clinic_id, patient_id, encounter_id, order_number, ordered_by, fulfillment)
             VALUES (${ctx.clinicId}::uuid, ${visit.patient_id}::uuid, ${input.encounter_id}::uuid,
                     (SELECT coalesce(max(order_number), 0) + 1 FROM dk_lab_lite_orders
                       WHERE clinic_id = ${ctx.clinicId}::uuid),
-                    ${ctx.userId}::uuid)
+                    ${ctx.userId}::uuid, ${fulfillment})
             RETURNING id`);
           if (!order) throw new Error('lab_order_insert_failed');
           for (const [i, t] of items.entries()) {
@@ -440,7 +445,10 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
               VALUES (${ctx.clinicId}::uuid, ${order.id}::uuid, ${t.id}::uuid, ${t.name},
                       ${t.sample_type}, ${t.unit}, ${t.reference_range}, ${t.price_paise}, ${i})`);
           }
-          await audit(tx, c, 'lab.ordered', 'lab_order', order.id, { tests: items.length });
+          await audit(tx, c, 'lab.ordered', 'lab_order', order.id, {
+            tests: items.length,
+            fulfillment,
+          });
           await announce(
             tx,
             c,
@@ -481,12 +489,25 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
 
     r.post('/orders/:id/collect', requireRole(...RECORD_ROLES), (c) =>
       step(c, ['ordered'], async (tx, order) => {
+        if (order.fulfillment === 'outside') return { error: 'outside_order_no_collect' };
         const ctx = clinicOf(c);
         await tx.execute(sql`
           UPDATE dk_lab_lite_orders
              SET status = 'collected', collected_by = ${ctx.userId}::uuid, collected_at = now()
            WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${order.id}::uuid`);
         await audit(tx, c, 'lab.collected', 'lab_order', order.id);
+      }),
+    );
+
+    r.post('/orders/:id/review', requireRole(...ORDER_ROLES), (c) =>
+      step(c, ['ordered'], async (tx, order) => {
+        if (order.fulfillment !== 'outside') return { error: 'only_outside_order_reviewable' };
+        const ctx = clinicOf(c);
+        await tx.execute(sql`
+          UPDATE dk_lab_lite_orders
+             SET status = 'reviewed', reviewed_by = ${ctx.userId}::uuid, reviewed_at = now()
+           WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${order.id}::uuid`);
+        await audit(tx, c, 'lab.outside_reviewed', 'lab_order', order.id);
       }),
     );
 
@@ -543,14 +564,18 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
       if (bytes && fileType) {
         if (!storage) return c.json({ error: 'storage_unavailable' }, 503);
         // Don't store a file for an order that can't take it. The step below checks again.
-        const status = await clinicTx(c, async (tx) => {
-          const [o] = await tx.execute<{ status: OrderStatus }>(sql`
-            SELECT status FROM dk_lab_lite_orders
+        const current = await clinicTx(c, async (tx) => {
+          const [o] = await tx.execute<{ status: OrderStatus; fulfillment: OrderFulfillment }>(sql`
+            SELECT status, fulfillment FROM dk_lab_lite_orders
              WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${id.data}::uuid`);
-          return o?.status;
+          return o;
         });
-        if (!status) return c.json({ error: 'order_not_found' }, 404);
-        if (status === 'ordered' || status === 'cancelled') {
+        if (!current) return c.json({ error: 'order_not_found' }, 404);
+        if (
+          current.status === 'cancelled' ||
+          (current.fulfillment === 'in_clinic' &&
+            (current.status === 'ordered' || current.status === 'reviewed'))
+        ) {
           return c.json({ error: 'wrong_status' }, 409);
         }
         fileKey = `clinics/${ctx.clinicId}/lab/${crypto.randomUUID()}.${FILE_EXTENSION[fileType]}`;
@@ -565,59 +590,69 @@ export function createLabLiteApi(options: LabLiteApiOptions = {}) {
         }
       }
 
-      const res = await step(c, ['collected', 'resulted', 'shared'], async (tx, order) => {
-        if (order.result_version !== input.base_version) return { error: 'changed_meanwhile' };
-        const items = await tx.execute<{ id: string }>(sql`
+      const res = await step(
+        c,
+        ['ordered', 'collected', 'reviewed', 'resulted', 'shared'],
+        async (tx, order) => {
+          if (
+            order.fulfillment === 'in_clinic' &&
+            (order.status === 'ordered' || order.status === 'reviewed')
+          ) {
+            return { error: 'wrong_status' };
+          }
+          if (order.result_version !== input.base_version) return { error: 'changed_meanwhile' };
+          const items = await tx.execute<{ id: string }>(sql`
             SELECT id FROM dk_lab_lite_order_items
              WHERE clinic_id = ${ctx.clinicId}::uuid AND order_id = ${order.id}::uuid`);
-        const known = new Set(items.map((i) => i.id));
-        if (input.values.some((v) => !known.has(v.item_id))) return { error: 'item_not_found' };
+          const known = new Set(items.map((i) => i.id));
+          if (input.values.some((v) => !known.has(v.item_id))) return { error: 'item_not_found' };
 
-        const version = order.result_version + 1;
-        let file: { key: string; type: string; size: number } | null =
-          fileKey && fileType && bytes
-            ? { key: fileKey, type: fileType, size: bytes.byteLength }
-            : null;
-        if (!file && input.keep_file && order.result_version > 0) {
-          const [prev] = await tx.execute<{ key: string; type: string; size: number }>(sql`
+          const version = order.result_version + 1;
+          let file: { key: string; type: string; size: number } | null =
+            fileKey && fileType && bytes
+              ? { key: fileKey, type: fileType, size: bytes.byteLength }
+              : null;
+          if (!file && input.keep_file && order.result_version > 0) {
+            const [prev] = await tx.execute<{ key: string; type: string; size: number }>(sql`
               SELECT file_key AS key, file_type AS type, file_size AS size
                 FROM dk_lab_lite_results
                WHERE clinic_id = ${ctx.clinicId}::uuid AND order_id = ${order.id}::uuid
                  AND version = ${order.result_version} AND order_item_id IS NULL`);
-          file = prev ?? null;
-        }
-        if (!file && input.values.length < known.size) return { error: 'result_incomplete' };
+            file = prev ?? null;
+          }
+          if (!file && input.values.length < known.size) return { error: 'result_incomplete' };
 
-        for (const v of input.values) {
-          await tx.execute(sql`
+          for (const v of input.values) {
+            await tx.execute(sql`
               INSERT INTO dk_lab_lite_results
                 (clinic_id, order_id, order_item_id, version, value, abnormal, entered_by)
               VALUES (${ctx.clinicId}::uuid, ${order.id}::uuid, ${v.item_id}::uuid, ${version},
                       ${v.value}, ${v.abnormal}, ${ctx.userId}::uuid)`);
-        }
-        if (file) {
-          await tx.execute(sql`
+          }
+          if (file) {
+            await tx.execute(sql`
               INSERT INTO dk_lab_lite_results
                 (clinic_id, order_id, version, file_key, file_type, file_size, entered_by)
               VALUES (${ctx.clinicId}::uuid, ${order.id}::uuid, ${version}, ${file.key},
                       ${file.type}, ${file.size}, ${ctx.userId}::uuid)`);
-        }
-        await tx.execute(sql`
+          }
+          await tx.execute(sql`
             UPDATE dk_lab_lite_orders
-               SET status = CASE WHEN status = 'collected' THEN 'resulted' ELSE status END,
+               SET status = CASE WHEN status IN ('ordered', 'collected', 'reviewed') THEN 'resulted' ELSE status END,
                    result_version = ${version},
                    resulted_by = ${ctx.userId}::uuid, resulted_at = now()
              WHERE clinic_id = ${ctx.clinicId}::uuid AND id = ${order.id}::uuid`);
-        await audit(
-          tx,
-          c,
-          version === 1 ? 'lab.resulted' : 'lab.corrected',
-          'lab_order',
-          order.id,
-          { version, values: input.values.length, file: file !== null },
-        );
-        await announce(tx, c, 'lab.resulted', order, version);
-      });
+          await audit(
+            tx,
+            c,
+            version === 1 ? 'lab.resulted' : 'lab.corrected',
+            'lab_order',
+            order.id,
+            { version, values: input.values.length, file: file !== null },
+          );
+          await announce(tx, c, 'lab.resulted', order, version);
+        },
+      );
       // Refused, so nothing points at the new file. A thrown error leaves it: the save may have
       // reached the database, and a stray file is better than a lost report.
       if (res.status !== 200 && fileKey) await storage?.delete(fileKey).catch(() => undefined);

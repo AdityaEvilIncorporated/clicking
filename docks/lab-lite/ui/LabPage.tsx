@@ -15,24 +15,47 @@ import {
   type LabOrderDetail,
   type LabOrderSummary,
   type LabPermissions,
-  type OrderStatus,
 } from '../api/schemas';
 import { errorText, fetchOrder, fetchOrders, fetchTests, type TestList } from './api-client';
 import { NewOrder } from './NewOrder';
 import { OrderPanel } from './OrderPanel';
-import { ErrorNote, formatWhen, patientLabel, STATUS_LABEL } from './shared';
+import { ErrorNote, formatWhen, FULFILLMENT_LABEL, patientLabel, STATUS_LABEL } from './shared';
 import { TestListPanel } from './TestListPanel';
 
-const TABS: { id: string; label: string; statuses: OrderStatus[] | null }[] = [
-  { id: 'all', label: 'All', statuses: null },
-  { id: 'collect', label: 'To collect', statuses: ['ordered'] },
-  { id: 'results', label: 'Results', statuses: ['collected', 'resulted'] },
+const TABS: {
+  id: string;
+  label: string;
+  match: (o: LabOrderSummary) => boolean;
+}[] = [
+  { id: 'all', label: 'All', match: () => true },
+  {
+    id: 'collect',
+    label: 'To collect',
+    match: (o) => o.status === 'ordered' && (o.fulfillment ?? 'in_clinic') === 'in_clinic',
+  },
+  {
+    id: 'results',
+    label: 'Results',
+    match: (o) =>
+      (o.fulfillment ?? 'in_clinic') === 'in_clinic' &&
+      (o.status === 'collected' || o.status === 'resulted'),
+  },
+  {
+    id: 'outside',
+    label: 'Outside',
+    match: (o) => o.fulfillment === 'outside',
+  },
 ];
 
-function nextStep(status: OrderStatus, can: LabPermissions): string {
-  if (status === 'ordered' && can.record) return 'Collect sample';
-  if (status === 'collected' && can.record) return 'Enter result';
-  if (status === 'resulted' && can.share) return 'Tell patient';
+function nextStep(o: LabOrderSummary, can: LabPermissions): string {
+  if (o.fulfillment === 'outside' && o.status === 'ordered') {
+    if (can.order) return 'Mark done / attach';
+    if (can.record) return 'Attach report';
+    return 'View';
+  }
+  if (o.status === 'ordered' && can.record) return 'Collect sample';
+  if (o.status === 'collected' && can.record) return 'Enter result';
+  if (o.status === 'resulted' && can.share) return 'Tell patient';
   return 'View';
 }
 
@@ -119,8 +142,8 @@ export default function LabPage(_props: DockSlotProps = {}) {
   };
 
   const inTab = (id: string) => {
-    const statuses = TABS.find((t) => t.id === id)?.statuses;
-    return (orders ?? []).filter((o) => !statuses || statuses.includes(o.status));
+    const tabDef = TABS.find((t) => t.id === id);
+    return (orders ?? []).filter((o) => !tabDef || tabDef.match(o));
   };
   // Filtered here, not on the server, so a patient's name never lands in a web address.
   const words = search.trim().toLowerCase();
@@ -180,7 +203,11 @@ export default function LabPage(_props: DockSlotProps = {}) {
           cell: (o) => (
             <div>
               {STATUS_LABEL[o.status]}
-              <span className="block text-soma-sm text-soma-muted">{formatWhen(o.ordered_at)}</span>
+              <span className="block text-soma-sm text-soma-muted">
+                {o.fulfillment === 'outside'
+                  ? `${FULFILLMENT_LABEL.outside} · ${formatWhen(o.ordered_at)}`
+                  : formatWhen(o.ordered_at)}
+              </span>
             </div>
           ),
         },
@@ -190,12 +217,12 @@ export default function LabPage(_props: DockSlotProps = {}) {
           numeric: true,
           cell: (o) => (
             <WordAction
-              aria-label={`${can ? nextStep(o.status, can) : 'View'}, order ${o.order_number}`}
+              aria-label={`${can ? nextStep(o, can) : 'View'}, order ${o.order_number}`}
               aria-current={o.id === open ? 'true' : undefined}
               className={o.id === open ? 'underline' : ''}
               onClick={() => setOpen(o.id)}
             >
-              {can ? nextStep(o.status, can) : 'View'}
+              {can ? nextStep(o, can) : 'View'}
             </WordAction>
           ),
         },

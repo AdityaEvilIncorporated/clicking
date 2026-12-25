@@ -12,7 +12,7 @@ export const manifest = defineManifest({
     'Order lab tests, record samples and results, and tell the patient a report is ready.',
   routes: [{ path: '/lab-lite', title: 'Lab' }],
   sidebar: [{ label: 'Lab', path: '/lab-lite', icon: 'flask-conical' }],
-  slots: ['consult.actions', 'patient.profile.tab'],
+  slots: ['consult.actions', 'consult.history', 'patient.profile.tab'],
   capabilities: { provides: [], requires: [] },
   events: { emits: ['lab.ordered', 'lab.resulted', 'lab.shared'], consumes: [] },
   tables: [
@@ -39,6 +39,11 @@ export const settings = defineSettings(
     /** On: doctors can order only from the clinic's own test list. Off: they can also type a name. */
     own_test_list_only: setting(z.boolean().default(false), {
       label: 'Order only tests from the clinic’s own list',
+    }),
+    /** Off: new test orders default to Outside lab instead of Clinic lab. */
+    has_in_clinic_lab: setting(z.boolean().default(true), {
+      label: 'Clinic has an in-house lab',
+      help: 'Off: new test orders default to Outside lab.',
     }),
   }),
 );
