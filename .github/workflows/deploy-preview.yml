@@ -133,13 +133,22 @@ jobs:
           pnpm --filter @clinic-os/app-admin build
           pnpm --filter @clinic-os/app-public build
 
+      # Before anything is published (T-139): never the live server, and the same version as the sites.
+      # New sites on an older API showed a blank page.
+      - name: Check that the server is the test server and runs this version
+        if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database == 'server'
+        env:
+          PROD_API_ORIGIN: ${{ vars.PROD_API_ORIGIN }}
+          PREVIEW_API_PROXY_KEY: ${{ secrets.PREVIEW_API_PROXY_KEY }}
+        run: node infra/deploy/production.mjs preview "$GITHUB_SHA"
+
       - name: Deploy API Worker (preview) and push secrets
         if: steps.secrets.outputs.ready == 'true' && steps.secrets.outputs.database != 'server'
         run: |
           set -euo pipefail
           config=$(node infra/deploy/api-config.mjs preview)
           pnpm --filter @clinic-os/app-api exec wrangler deploy --config "$config" --env preview | tee "$RUNNER_TEMP/api-preview.log"
-          node infra/deploy/preview-db.mjs worker-secrets preview \
+          node infra/deploy/preview-db.mjs worker-secrets \
             | pnpm --filter @clinic-os/app-api exec wrangler secret bulk --env preview
           if [ -z "${GEMINI_DEV_SYNTHETIC_API_KEY:-}" ]; then
             secrets_json=$(pnpm --filter @clinic-os/app-api exec wrangler secret list --env preview --format json)

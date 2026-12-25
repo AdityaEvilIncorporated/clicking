@@ -3,6 +3,7 @@
 # start.sh has set the server up. docs/BACKUPS.md, "The server is gone, what now", has every step.
 #
 #   infra/server/restore.sh <clinic-os-control-….dump.gpg> <clinic-os-patient-….dump.gpg>
+#   infra/server/restore.sh --keys <soma-keys-….gpg> …      reads the key from the file keys-file.sh saved
 #   infra/server/restore.sh --without-key …    when CLINIC_DB_ENCRYPTION_KEY is lost for good
 #
 # The files are decrypted here, with your private key. gpg asks for its passphrase itself. The
@@ -19,8 +20,13 @@ die() {
   printf '\nSTOPPED: %s\n' "$*" >&2
   exit 1
 }
-without_key=''
+without_key='' keys=''
 if [ "${1:-}" = --without-key ]; then without_key=yes; shift; fi
+if [ "${1:-}" = --keys ]; then
+  keys="${2:-}"
+  [ -f "$keys" ] || die '--keys needs the file that keys-file.sh saved'
+  shift 2
+fi
 [ $# = 2 ] || die 'usage: restore.sh <control backup> <patient backup>'
 control="$1" patient="$2"
 stamp_of() { basename "$1" | sed -nE "s/^clinic-os-$2-([0-9]{6})([0-9]{2})T([0-9]{2})([0-9]{2})[0-9]{2}Z\.dump\.gpg$/\1 \2 \3 \4/p"; }
@@ -37,7 +43,9 @@ from=$(echo "$from" | sed -E 's/^(....)(..) (..) (..) (..)$/\1-\2-\3 \4:\5/')
 command -v gcloud >/dev/null || die 'the Google Cloud program "gcloud" is not installed. https://cloud.google.com/sdk/docs/install'
 command -v gpg >/dev/null || die 'gpg is not installed. On a Mac: brew install gnupg'
 
-if [ -z "$without_key" ] && [ -z "${CLINIC_DB_ENCRYPTION_KEY:-}" ]; then
+if [ -n "$keys" ]; then
+  CLINIC_DB_ENCRYPTION_KEY=$(gpg --quiet --decrypt "$keys" | sed -n 's/^CLINIC_DB_ENCRYPTION_KEY=//p') || die "$keys cannot be opened with the private keys on this computer"
+elif [ -z "$without_key" ] && [ -z "${CLINIC_DB_ENCRYPTION_KEY:-}" ]; then
   echo 'Paste CLINIC_DB_ENCRYPTION_KEY, the one that was in use on the old server, then press Enter. Nothing will appear.'
   IFS= read -rs CLINIC_DB_ENCRYPTION_KEY < /dev/tty
   echo

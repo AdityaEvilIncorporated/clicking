@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildPreviewWorkerSecrets,
-  buildProductionWorkerSecrets,
   collectNonEmptySecrets,
   deriveDbUrl,
   deriveRoleUrl,
@@ -10,7 +9,7 @@ import {
   PREVIEW_PATIENT_DB,
 } from './preview-db.mjs';
 
-describe('preview/production deploy helpers', () => {
+describe('preview deploy helpers', () => {
   const base = 'postgres://avnadmin:pass@pg-preview.aivencloud.com:12345/defaultdb?sslmode=require';
 
   it('derives separate control and patient DB URLs preserving query params', () => {
@@ -94,21 +93,12 @@ describe('preview/production deploy helpers', () => {
     assert.equal(buildPreviewWorkerSecrets(set).WEB_ORIGIN, 'https://own.example.test');
   });
 
-  it('gives the desk QR code the public site: always its own on preview, only https live', () => {
+  it('gives the desk QR code the public site: always the preview’s own', () => {
     const live = { PUBLIC_ORIGIN: 'https://live.example.test' };
     assert.equal(
       buildPreviewWorkerSecrets(live).PUBLIC_ORIGIN,
       'https://dev.clinic-os-public.pages.dev',
     );
-    assert.equal(buildProductionWorkerSecrets(live).PUBLIC_ORIGIN, 'https://live.example.test');
-    assert.equal('PUBLIC_ORIGIN' in buildProductionWorkerSecrets({}), false);
-    for (const PUBLIC_ORIGIN of [
-      'http://live.example.test',
-      'live.example.test',
-      'https://x.test/p',
-    ]) {
-      assert.throws(() => buildProductionWorkerSecrets({ PUBLIC_ORIGIN }), /PUBLIC_ORIGIN/);
-    }
   });
 
   it('gives the preview Worker a files bucket only with its key', () => {
@@ -120,34 +110,5 @@ describe('preview/production deploy helpers', () => {
     });
     assert.equal(both.GCS_BUCKET, 'files');
     assert.equal(both.GCP_SA_KEY_JSON, '{}');
-  });
-
-  it('forces AI_MODE=vertex_mumbai and strips GEMINI_DEV_SYNTHETIC_API_KEY in production', () => {
-    const prod = buildProductionWorkerSecrets({
-      CONTROL_DATABASE_URL: 'postgres://c',
-      DEFAULT_PATIENT_DATABASE_URL: 'postgres://p',
-      AUTH_DATABASE_URL: 'postgres://auth',
-      STORAGE_SWEEPER_DATABASE_URL: 'postgres://sweeper',
-      CLINIC_DB_ENCRYPTION_KEY: 'key',
-      BETTER_AUTH_SECRET: 'auth',
-      BREVO_API_KEY: 'xkeysib-prod',
-      BREVO_FROM_EMAIL: 'otp@example.in',
-      BREVO_FROM_NAME: 'Clinic OS',
-      GEMINI_DEV_SYNTHETIC_API_KEY: 'must-never-leak',
-      CONTROL_OWNER_DATABASE_URL: 'must-never-leak',
-      PATIENT_OWNER_DATABASE_URL: 'must-never-leak',
-      GCP_PROJECT_ID: 'proj',
-    });
-    assert.equal(prod.APP_ENV, 'production');
-    assert.equal(prod.AI_MODE, 'vertex_mumbai');
-    assert.equal(prod.AUTH_DATABASE_URL, 'postgres://auth');
-    assert.equal(prod.STORAGE_SWEEPER_DATABASE_URL, 'postgres://sweeper');
-    assert.equal(prod.BREVO_API_KEY, 'xkeysib-prod');
-    assert.equal(prod.BREVO_FROM_EMAIL, 'otp@example.in');
-    assert.equal(prod.BREVO_FROM_NAME, 'Clinic OS');
-    assert.equal('GEMINI_DEV_SYNTHETIC_API_KEY' in prod, false);
-    assert.equal('CONTROL_OWNER_DATABASE_URL' in prod, false);
-    assert.equal('PATIENT_OWNER_DATABASE_URL' in prod, false);
-    assert.equal(prod.GCP_PROJECT_ID, 'proj');
   });
 });
