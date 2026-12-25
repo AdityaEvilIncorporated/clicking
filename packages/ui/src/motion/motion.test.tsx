@@ -141,7 +141,7 @@ describe('@clinic-os/ui motion & states components', () => {
 
   it('renders zero-CLS skeletons (AppBootLoader, QueueSkeleton, TableSkeleton, AdminKpiSkeleton)', () => {
     const bootHtml = renderToString(<AppBootLoader fullScreen={false} />);
-    expect(bootHtml).toContain('Clinic OS');
+    expect(bootHtml).toContain('Soma');
     expect(bootHtml).toContain('bg-clinical-teal');
 
     const queueHtml = renderToString(<QueueSkeleton rows={4} />);
@@ -168,7 +168,7 @@ describe('@clinic-os/ui motion & states components', () => {
       />,
     );
     expect(lockedHtml).toContain('Mini Pharmacy is not active');
-    expect(lockedHtml).toContain('Request Feature');
+    expect(lockedHtml).toContain('Ask for this feature');
 
     const emptyHtml = renderToString(<EmptyQueueState />);
     expect(emptyHtml).toContain('No patients waiting');

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const CLINIC_ID = '00000000-0000-4000-8000-0000000000a1';
 
 test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
-  test('renders 7-day overview KPIs + digest toggle and docks store tabs + request drawer', async ({
+  test('renders 7-day overview KPIs + docks store tabs + request drawer', async ({
     page,
   }, testInfo) => {
     const externalCdnRequests: string[] = [];
@@ -254,12 +254,8 @@ test.describe('Owner Overview a9 & Docks / My Plan a10 (T-041)', () => {
     await expect(page.getByText('84%', { exact: true })).toBeVisible();
     await expect(page.getByText('Acute Viral Fever')).toBeVisible();
 
-    const digest = page.getByRole('switch', { name: 'Nightly summary on WhatsApp at 9' });
-    await expect(digest).not.toBeChecked();
-    await digest.click();
-    await expect(digest).toBeChecked();
-    await expect(page.getByText('Nightly summary is on.')).toBeVisible();
-    expect(digestEnabled).toBe(true);
+    // Hidden until something sends the summary (T-116).
+    await expect(page.getByRole('switch', { name: /Nightly summary/ })).toHaveCount(0);
 
     await page.screenshot({ path: testInfo.outputPath('a9-owner-overview.png') });
 

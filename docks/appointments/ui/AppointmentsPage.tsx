@@ -445,7 +445,7 @@ export default function AppointmentsPage() {
     loadFailed ? null : (
       <p className="py-3">
         <strong className="block font-semibold">No slots configured for this {view}</strong>
-        <span className="text-soma-muted">Use the New Appointment form to book directly.</span>
+        <span className="text-soma-muted">Use the New appointment form to book directly.</span>
       </p>
     )
   ) : view === 'week' ? (
@@ -558,17 +558,17 @@ export default function AppointmentsPage() {
       </div>
 
       <aside className="min-w-0 flex-[1_1_18rem] bg-soma-wash p-3 sm:p-5">
-        <h2 className="font-soma-head text-soma-title">New Appointment</h2>
+        <h2 className="font-soma-head text-soma-title">New appointment</h2>
         <form onSubmit={(e) => void handleCreateBooking(e)} className="mt-3 flex flex-col gap-3">
           <Field
-            label="Patient Phone"
+            label="Phone"
             type="tel"
             autoComplete="off"
             value={patientPhone}
             onChange={(e) => setPatientPhone(e.target.value)}
           />
           <Field
-            label="Patient Name"
+            label="Name"
             autoComplete="off"
             value={patientName}
             onChange={(e) => setPatientName(e.target.value)}
@@ -625,7 +625,7 @@ export default function AppointmentsPage() {
             </MessageLine>
           )}
           <FilledButton type="submit" busy={submitting} busyLabel="Booking">
-            Confirm &amp; Send WhatsApp
+            Book
           </FilledButton>
         </form>
       </aside>

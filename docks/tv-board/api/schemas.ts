@@ -40,5 +40,5 @@ export function generateDeviceCode(clinicId: string): string {
 
 export function formatTvToken(prefix: string, tokenNumber: number): string {
   const cleanPrefix = prefix.trim().toUpperCase() || 'A';
-  return `${cleanPrefix}-${tokenNumber}`;
+  return `${cleanPrefix}-${String(tokenNumber).padStart(2, '0')}`;
 }

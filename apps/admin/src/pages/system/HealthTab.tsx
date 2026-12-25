@@ -1,6 +1,28 @@
 import { Table } from '@clinic-os/ui';
 import { Facts, Heading } from '../../components/bits';
-import type { AdminAiOpsResponse, AdminIntegrationsResponse } from '../../lib/admin-api';
+import type {
+  AdminAiOpsResponse,
+  AdminIntegrationsResponse,
+  AdminPlatformAuditEvent,
+} from '../../lib/admin-api';
+import { describeChange } from '../history/describe-change';
+
+const CHANGES: Record<string, string> = {
+  'integration.saved': 'Changed a connection',
+  'integration.tested': 'Tested a connection',
+  'integration.disabled': 'Turned a connection off',
+  'system.data_mode_changed': 'Changed between test and real data',
+};
+
+const words = (text: string) => text.replace(/[._:]+/g, ' ');
+
+/** What changed, in words: never the stored JSON. */
+function detailsOf({ metadata }: AdminPlatformAuditEvent): string[] {
+  if (typeof metadata.ok === 'boolean') return [metadata.ok ? 'It worked' : 'It did not work'];
+  const values = (v: unknown) =>
+    typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : null;
+  return describeChange(values(metadata.before), values(metadata.after));
+}
 
 export interface HealthTabProps {
   data: AdminIntegrationsResponse;
@@ -36,12 +58,21 @@ export function HealthTab({ data, aiOps }: HealthTabProps) {
             rows={data.audit}
             rowKey={(ev) => ev.id}
             columns={[
-              { id: 'action', header: 'Change', cell: (ev) => ev.action },
-              { id: 'target', header: 'What', cell: (ev) => ev.target },
+              {
+                id: 'action',
+                header: 'Change',
+                cell: (ev) => CHANGES[ev.action] ?? words(ev.action),
+              },
+              { id: 'target', header: 'What', cell: (ev) => words(ev.target) },
               {
                 id: 'meta',
                 header: 'Details',
-                cell: (ev) => <span className="break-all">{JSON.stringify(ev.metadata)}</span>,
+                cell: (ev) =>
+                  detailsOf(ev).map((line) => (
+                    <span key={line} className="block break-words">
+                      {line}
+                    </span>
+                  )),
               },
               {
                 id: 'time',

@@ -260,6 +260,6 @@ test('T-028: Super Admin configures AI Studio, tests connection, saves masked se
 
   // Switch to System Health & Audit tab to verify audit entry is visible without secrets.
   await page.getByRole('tab', { name: 'Health' }).click();
-  await expect(page.getByText('integration.saved')).toBeVisible();
+  await expect(page.getByText('Changed a connection')).toBeVisible();
   await expect(page.locator('body')).not.toContainText(fakeKey);
 });

@@ -46,6 +46,7 @@ describe('qr-checkin dock api & helpers', () => {
     expect(normalizeIndianPhone('123')).toBeNull();
     expect(maskPhoneLast4('+919000000111')).toBe('••••••0111');
     expect(formatQueueToken('a', 18)).toBe('A-18');
+    expect(formatQueueToken('A', 4)).toBe('A-04');
   });
 
   it('rejects requests when qr-checkin dock is disabled', async () => {

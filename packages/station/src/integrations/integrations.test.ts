@@ -556,7 +556,7 @@ describe('connection test probes and email/whatsapp adapters', () => {
     await brevo.sendPlain(mail);
     const body = JSON.parse(String(okFetch.calls[1]?.body)) as Record<string, unknown>;
     expect(body).toEqual({
-      sender: { email: 'noreply@example.test', name: 'Clinic OS' },
+      sender: { email: 'noreply@example.test', name: 'Soma' },
       to: [{ email: mail.to }],
       subject: mail.subject,
       textContent: mail.text,

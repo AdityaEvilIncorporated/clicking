@@ -9,6 +9,7 @@ import {
   type OwnerDocksPlanDto,
   type OwnerUsageMeterDto,
 } from '../lib/owner-api';
+import { webDocks } from '../docks.gen';
 import { AutopaySection } from './AutopaySection';
 import { RequestDialog, type RequestTarget } from './RequestDialog';
 import { SectionTitle } from './SectionTitle';
@@ -18,7 +19,9 @@ const count = new Intl.NumberFormat('en-IN');
 function meterLabel(m: OwnerUsageMeterDto): string {
   if (m.dock_name === 'Ambient scribe' || m.dock_name === 'Ambient AI Scribe') return 'AI Scribe';
   if (m.dock_name === 'WhatsApp delivery') return 'WhatsApp Rx';
-  return `${m.dock_name} (${m.meter_key})`;
+  const dock = webDocks.find((d) => d.manifest.id === m.dock_id);
+  const named = dock?.manifest.meters.find((x) => x.key === m.meter_key);
+  return named?.label ?? m.dock_name;
 }
 
 function Meter({ meter }: { meter: OwnerUsageMeterDto }) {

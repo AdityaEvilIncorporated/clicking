@@ -536,7 +536,7 @@ export function DevRecorderPage({ onNavigate }: DevRecorderPageProps) {
             className="inline-flex items-center gap-1.5 text-label-sm font-label text-light-on-surface-variant hover:text-light-on-surface"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Clinic OS
+            Back to Soma
           </button>
           <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-light-surface-container text-label-sm font-mono tabular-nums text-light-on-surface-variant">
             DEV ONLY · T-012 / T-030
