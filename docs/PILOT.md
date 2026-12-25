@@ -79,7 +79,7 @@ Every line was tried on a copy of the live system with made-up patients (T-077, 
 | "Request failed (502)", "Unexpected server error" or "Could not approve prescription" | Wait one minute and press the same button again. Soma starts again by itself. After five minutes: paper, and call AnAtom. | The same |
 | "Token … given. The … payment was not saved" | The patient has the token. Note the payment on paper and enter it under Billing later. If it comes for every patient, call AnAtom: the server may be full. | The fee stands as due |
 | "This recording is no longer available" | Soma started again during the visit. That recording is deleted and can't be brought back. Use **Quick Dictate** or type. | What was typed is still there |
-| "The recording is kept on this device" | Go on talking. Press **Stop and write** when the internet is back. | The whole recording is used |
+| "The recording is kept on this device" | Back within 3 minutes: go on, then **Stop and write**. Longer: press **Discard** and type. | Under 3 minutes the whole recording is used. After about 4 minutes the server has deleted its part and the recording is lost, although the page still says "Listening" |
 | "The scribe could not read this recording" | Use **Quick Dictate** or type. | The recording is deleted |
 | The tab was closed during a recording | Open the patient again and type. | The server deletes the recording within 5 minutes |
 | A patient takes back the yes to recording | Reception: **Patients** → the patient → **Consent** → **Withdraw**. | An open recording stops and is deleted within seconds |
