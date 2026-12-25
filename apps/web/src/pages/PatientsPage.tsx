@@ -375,6 +375,9 @@ export function PatientsPage({
   /** Set when the person picks a patient, so a narrow screen can move to the chart. */
   const showChart = useRef(false);
   const chartName = useRef<HTMLHeadingElement>(null);
+  /** The chart on screen, for the loader to go back to when another one cannot be read. */
+  const shownChart = useRef<string | null>(initialData?.detail?.patient.id ?? null);
+  const [chartError, setChartError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
@@ -511,7 +514,13 @@ export function PatientsPage({
   useEffect(() => {
     if (initialData?.detail && activeId === initialData.detail.patient.id) return;
     if (!activeId) {
+      shownChart.current = null;
       setDetail(null);
+      return;
+    }
+    // Back on the chart that is already shown, after another one could not be read.
+    if (shownChart.current === activeId) {
+      setLoadingDetail(false);
       return;
     }
     let cancelled = false;
@@ -520,12 +529,22 @@ export function PatientsPage({
       setTab('visits');
       setConfirmErase(false);
       setErrorMsg(null);
+      setChartError(null);
       try {
         const loaded = await fetchPatientDetail(activeId);
-        if (!cancelled) setDetail(loaded);
+        if (!cancelled) {
+          shownChart.current = loaded.patient.id;
+          setDetail(loaded);
+        }
       } catch (err) {
         if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : 'Unable to load patient chart');
+          setChartError(err instanceof Error ? err.message : 'Unable to load patient chart');
+          const shown = shownChart.current;
+          if (shown) {
+            showChart.current = false;
+            setActiveId(shown);
+            onNavigate?.(`/patients/${shown}`);
+          }
         }
       } finally {
         if (!cancelled) setLoadingDetail(false);
@@ -624,6 +643,7 @@ export function PatientsPage({
         setPatientsList((prev) => prev.filter((p) => p.id !== patientId));
         setResults((prev) => prev?.filter((p) => p.id !== patientId) ?? null);
         setActiveId(null);
+        shownChart.current = null;
         setDetail(null);
         if (onNavigate) onNavigate('/patients');
         showToast('Patient record deleted (DPDP)');
@@ -767,6 +787,11 @@ export function PatientsPage({
             aria-label="Patient chart"
             className="flex min-w-0 flex-col gap-4 bg-soma-wash px-4 py-5 md:px-7 lg:w-[360px] lg:shrink-0"
           >
+            {chartError ? (
+              <div className="print:hidden">
+                <MessageLine tone="danger" lead={chartError} />
+              </div>
+            ) : null}
             {loadingDetail ? (
               <div role="status" aria-label="Loading patient chart" className="flex flex-col gap-3">
                 <Skeleton width={200} height={28} />
@@ -780,7 +805,7 @@ export function PatientsPage({
               </p>
             ) : (
               <>
-                <div>
+                <div className={cn(reprintRx && 'print:hidden')}>
                   <h2 ref={chartName} tabIndex={-1} className="font-soma-head text-soma-title">
                     {patientTitle(detail.patient)}
                   </h2>
@@ -828,7 +853,7 @@ export function PatientsPage({
                 <Tabs
                   label="Patient record"
                   // Five names can be wider than this panel: none may be cut off.
-                  className="[&_[role=tablist]]:flex-wrap"
+                  className={cn('[&_[role=tablist]]:flex-wrap', reprintRx && 'print:hidden')}
                   value={tab}
                   onChange={(next) => {
                     setTab(next);
@@ -953,11 +978,13 @@ export function PatientsPage({
                 />
 
                 {/* What the clinic's add-ons show about this patient. */}
-                <DockSlot
-                  key={detail.patient.id}
-                  name="patient.profile.tab"
-                  props={{ patientId: detail.patient.id }}
-                />
+                <div className={cn(reprintRx && 'print:hidden')}>
+                  <DockSlot
+                    key={detail.patient.id}
+                    name="patient.profile.tab"
+                    props={{ patientId: detail.patient.id }}
+                  />
+                </div>
 
                 {reprintRx && reprintApprover ? (
                   <div className="hidden border-t border-soma-row pt-3 print:block">

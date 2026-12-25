@@ -57,25 +57,25 @@ test('every template and medicine action works', async ({ page }) => {
   await page.goto('/templates-formulary?docks=templates-formulary');
 
   await page.getByRole('button', { name: 'Edit Viral fever' }).click();
-  await expect(page.getByRole('dialog', { name: 'Edit Protocol' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Edit template' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'New Protocol' }).click();
-  await page.getByLabel('Protocol Name').fill('Cold');
+  await page.getByRole('button', { name: 'New template' }).click();
+  await page.getByLabel('Template name').fill('Cold');
   await page.getByLabel('Medication 1 brand').fill('Testol 500');
   await expect(page.getByLabel('Medication 1 dose')).toHaveValue('');
-  await page.getByRole('button', { name: 'Create Protocol' }).click();
+  await page.getByRole('button', { name: 'Create template' }).click();
   await expect.poll(() => calls).toContain('POST /templates');
 
-  await page.getByRole('button', { name: 'Clone Viral fever', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy Viral fever', exact: true }).click();
   await expect.poll(() => calls).toContain('POST /templates/t1/clone');
 
   await page.getByRole('button', { name: 'More for Viral fever', exact: true }).click();
   await page.getByRole('button', { name: 'Delete Viral fever', exact: true }).click();
   await expect.poll(() => calls).toContain('DELETE /templates/t1');
 
-  await page.getByRole('tab', { name: /My Top Medicines/ }).click();
+  await page.getByRole('tab', { name: /My medicines/ }).click();
   await page.getByRole('button', { name: 'Add Medicine' }).click();
   await page.getByRole('button', { name: 'Add Demo 10' }).click();
   await expect(page.getByRole('button', { name: 'Added Demo 10' })).toBeDisabled();

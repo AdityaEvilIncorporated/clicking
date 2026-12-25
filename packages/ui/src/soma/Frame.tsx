@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { cn } from '../utils/cn';
 import { Logo } from './Logo';
 import { controlHeight, focusRing } from './shared';
@@ -45,11 +45,6 @@ export function Frame({
   children,
   className,
 }: FrameProps) {
-  const chosen = useRef<HTMLAnchorElement>(null);
-  // On a phone the menu is a row that can be longer than the screen. Entries can arrive later.
-  useEffect(() => {
-    chosen.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [current, items.length]);
   const go = (event: MouseEvent<HTMLElement>) => {
     const href = onNavigate ? pageOf(event) : null;
     if (href === null) return;
@@ -70,7 +65,10 @@ export function Frame({
           <Logo />
           {clinicName && <span className="text-soma-sm text-soma-muted">{clinicName}</span>}
         </div>
-        <nav aria-label={menuLabel} className="flex gap-0.5 overflow-x-auto p-1 md:flex-col">
+        <nav
+          aria-label={menuLabel}
+          className="flex flex-wrap gap-0.5 p-1 md:flex-col md:flex-nowrap"
+        >
           {items.map((item) => {
             const on = item.id === current;
             return (
@@ -78,7 +76,6 @@ export function Frame({
                 key={item.id}
                 href={item.href}
                 aria-current={on ? 'page' : undefined}
-                ref={on ? chosen : undefined}
                 className={cn(
                   'flex shrink-0 items-center whitespace-nowrap px-2',
                   on ? 'font-bold text-soma-pen' : 'text-soma-ink',

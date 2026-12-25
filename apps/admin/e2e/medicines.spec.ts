@@ -170,6 +170,8 @@ test('T-057: a list takes effect only when made live, and there is a way back', 
   await openMedicines(page);
   const lists = page.getByTestId('medicine-lists');
   await expect(lists).toContainText('No full medicine list yet.');
+  // The credit line belongs to the real list, so without one there is none (T-140).
+  await expect(lists.getByTestId('medicine-list-credit')).toHaveCount(0);
   await shot(page, '1-upload');
 
   // One file is not the whole list.
@@ -199,6 +201,9 @@ test('T-057: a list takes effect only when made live, and there is a way back', 
 
   await lists.getByRole('button', { name: 'Make this list live' }).click();
   await expect(lists).toContainText('Live now: List of 15 Dec 2026.');
+  await expect(lists.getByTestId('medicine-list-credit')).toContainText(
+    'release of 15 December 2026, © C-DAC, Pune',
+  );
   await shot(page, '4-live');
 
   await lists.getByRole('button', { name: 'Go back to the one before' }).click();
@@ -208,6 +213,7 @@ test('T-057: a list takes effect only when made live, and there is a way back', 
   await shot(page, '5-go-back');
   await dialog.getByRole('button', { name: 'Go back' }).click();
   await expect(lists).toContainText('Live now: The medicines from before the first list.');
+  await expect(lists.getByTestId('medicine-list-credit')).toHaveCount(0);
 });
 
 test('T-057: only rows the pharmacist signed are saved, and an open schedule is never "OTC"', async ({

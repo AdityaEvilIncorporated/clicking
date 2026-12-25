@@ -268,7 +268,7 @@ export function TemplatesFormularyPage({
     e.preventDefault();
     const name = formName.trim();
     if (!name) {
-      setFormError('Protocol name is required.');
+      setFormError('Template name is required.');
       return;
     }
 
@@ -309,7 +309,7 @@ export function TemplatesFormularyPage({
       }
       setEditorOpen(false);
     } catch {
-      setFormError('Could not save protocol. Check frequency format (e.g. 1-0-1, OD, SOS).');
+      setFormError('Could not save the template. Check frequency format (e.g. 1-0-1, OD, SOS).');
     } finally {
       setSaving(false);
     }
@@ -322,7 +322,7 @@ export function TemplatesFormularyPage({
       const cloned = await cloneTemplate(id, fetcher);
       setTemplates((prev) => [cloned, ...prev]);
     } catch {
-      setError('Could not clone protocol.');
+      setError('Could not copy the template.');
     } finally {
       setBusyId(null);
     }
@@ -335,7 +335,7 @@ export function TemplatesFormularyPage({
       await deleteTemplate(id, fetcher);
       setTemplates((prev) => prev.filter((t) => t.id !== id));
     } catch {
-      setError('Could not delete protocol.');
+      setError('Could not delete the template.');
     } finally {
       setBusyId(null);
     }
@@ -379,7 +379,7 @@ export function TemplatesFormularyPage({
     loadFailed ? null : (
       <p className="py-3">
         <strong className="block font-semibold">
-          {templates.length === 0 ? 'No protocols yet' : 'No matching protocols'}
+          {templates.length === 0 ? 'No templates yet' : 'No matching templates'}
         </strong>
         <span className="text-soma-muted">
           {templates.length === 0
@@ -417,11 +417,11 @@ export function TemplatesFormularyPage({
                 Edit
               </WordAction>
               <WordAction
-                aria-label={`Clone ${tpl.name}`}
+                aria-label={`Copy ${tpl.name}`}
                 disabled={busyId === tpl.id}
                 onClick={() => void handleClone(tpl.id)}
               >
-                Clone
+                Copy
               </WordAction>
               <WordAction
                 aria-label={`More for ${tpl.name}`}
@@ -461,7 +461,7 @@ export function TemplatesFormularyPage({
     )
   ) : (
     <Table<FormularyItem>
-      caption="My top medicines"
+      caption="My medicines"
       minWidth={440}
       rows={filteredFormulary}
       rowKey={(item) => item.id}
@@ -511,7 +511,7 @@ export function TemplatesFormularyPage({
         <h1 className="mr-auto font-soma-head text-soma-title">Templates</h1>
         <Field
           type="search"
-          label={tab === 'proto' ? 'Filter protocols' : 'Filter medicines'}
+          label={tab === 'proto' ? 'Filter templates' : 'Filter medicines'}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -530,7 +530,7 @@ export function TemplatesFormularyPage({
           </SelectField>
         )}
         {tab === 'proto' ? (
-          <FilledButton onClick={openCreateModal}>New Protocol</FilledButton>
+          <FilledButton onClick={openCreateModal}>New template</FilledButton>
         ) : (
           <FilledButton
             onClick={() => {
@@ -555,21 +555,21 @@ export function TemplatesFormularyPage({
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'proto', label: `Protocols (${templates.length})`, content: templatesList },
-          { id: 'meds', label: `My Top Medicines (${formulary.length})`, content: medicinesList },
+          { id: 'proto', label: `Templates (${templates.length})`, content: templatesList },
+          { id: 'meds', label: `My medicines (${formulary.length})`, content: medicinesList },
         ]}
       />
 
       <Dialog
         open={editorOpen}
-        title={editingId ? 'Edit Protocol' : 'New Protocol'}
+        title={editingId ? 'Edit template' : 'New template'}
         onClose={() => setEditorOpen(false)}
         className="!w-[min(42rem,calc(100vw-2rem))]"
         actions={
           <>
             <WordAction onClick={() => setEditorOpen(false)}>Cancel</WordAction>
             <FilledButton type="submit" form="tpl-form" busy={saving} busyLabel="Saving">
-              {editingId ? 'Save Changes' : 'Create Protocol'}
+              {editingId ? 'Save changes' : 'Create template'}
             </FilledButton>
           </>
         }
@@ -582,7 +582,7 @@ export function TemplatesFormularyPage({
           {formError && <MessageLine tone="danger" lead={formError} />}
           <div className="flex flex-wrap gap-4">
             <Field
-              label="Protocol Name (required)"
+              label="Template name (required)"
               required
               maxLength={120}
               value={formName}
@@ -710,7 +710,7 @@ export function TemplatesFormularyPage({
 
       <Dialog
         open={drugModalOpen}
-        title="Add to My Top Medicines"
+        title="Add to My medicines"
         onClose={() => setDrugModalOpen(false)}
         actions={<WordAction onClick={() => setDrugModalOpen(false)}>Close</WordAction>}
       >

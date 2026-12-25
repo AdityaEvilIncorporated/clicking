@@ -117,14 +117,18 @@ export const BUILT_IN_FEATURE_IDS: readonly string[] = [
 ];
 
 /**
- * Catalogued but with no page at all, so the server refuses to switch them on or sell them. (The
- * other shells have a placeholder page and are only locked on screen, by their tier.)
+ * Catalogued but not built (no page at all, or only a placeholder), so the server refuses to switch
+ * them on or sell them.
  */
 export const UNBUILT_FEATURE_IDS: readonly string[] = [
   'paper-rx-scan',
   'mini-pharmacy',
   'analytics',
   'multi-location',
+  'abdm',
+  'patient-portal',
+  'teleconsult',
+  'specialty-packs',
 ];
 
 export const isBuiltInFeature = (id: string) => BUILT_IN_FEATURE_IDS.includes(id);

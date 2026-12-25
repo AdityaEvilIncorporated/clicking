@@ -130,7 +130,7 @@ test('desk vitals reach the doctor, and the approved PDF reaches the desk and th
   const stored = doctor.waitForResponse(
     (r) => /\/api\/rx\/[^/]+\/pdf$/.test(r.url()) && r.request().method() === 'POST',
   );
-  await doctor.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await doctor.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(doctor.getByText(/approved & saved/)).toBeVisible();
   const store = await stored;
   expect(store.status()).toBe(201);

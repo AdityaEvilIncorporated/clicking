@@ -1,6 +1,5 @@
 import type { RxDraft } from '@clinic-os/schemas';
 import { describe, expect, it } from 'vitest';
-import { decodeBundle } from '../api/bundle';
 import { ExtractionUnavailableError, type ScribeExtractor } from '../api/extraction';
 import { AUDIO_ROOT, parseAudioKey } from '../api/keys';
 import { MAX_CHUNK_BYTES, runSweep } from '../api';
@@ -45,7 +44,7 @@ describe('ambient-scribe api: chunks', () => {
     const key = keys[0] ?? '';
     expect(key).toMatch(new RegExp(`^scribe-audio/${CLINIC_A}/${SESSION}/a-\\d{13}\\.bin$`));
     expect(parseAudioKey(key)).toMatchObject({ kind: 'bundle', atMs: h.clock.t });
-    const frames = decodeBundle((await h.storage.get(key))?.body ?? new Uint8Array());
+    const frames = await h.frames(key);
     expect(frames.map((f) => f.seq)).toEqual([0, 2]);
     expect(frames[1]?.bytes).toEqual(chunk(2));
     const s = h.store.sessions.get(SESSION);
@@ -58,7 +57,7 @@ describe('ambient-scribe api: chunks', () => {
     await putChunk(h, 1);
     expect((await putChunk(h, 1)).status).toBe(201);
     const [key] = await h.storage.list(AUDIO_ROOT);
-    const frames = decodeBundle((await h.storage.get(key ?? ''))?.body ?? new Uint8Array());
+    const frames = await h.frames(key ?? '');
     expect(frames.map((f) => f.seq)).toEqual([0, 1]);
     expect(h.store.sessions.get(SESSION)?.chunkCount).toBe(2);
   });
@@ -69,7 +68,7 @@ describe('ambient-scribe api: chunks', () => {
     expect(res.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
     const keys = await h.storage.list(AUDIO_ROOT);
     expect(keys).toHaveLength(1);
-    const frames = decodeBundle((await h.storage.get(keys[0] ?? ''))?.body ?? new Uint8Array());
+    const frames = await h.frames(keys[0] ?? '');
     expect(frames.map((f) => f.seq)).toEqual([0, 1, 2, 3, 4]);
   });
 

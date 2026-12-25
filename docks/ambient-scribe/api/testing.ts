@@ -8,6 +8,7 @@ import { createMemoryStorage, type ObjectStorage } from '@clinic-os/station/stor
 import { Hono } from 'hono';
 import { createAmbientScribeApi } from './index';
 import { createScribeExtractor } from './extraction';
+import { createRecordingKeys } from './recording-keys';
 import { createMemoryScribeStore, type MemoryScribeStore } from './repo';
 
 /**
@@ -41,6 +42,7 @@ export function createInMemoryScribeServer(opts: {
       }),
     scribeLive: () => Promise.resolve(true),
     now: () => Date.now(),
+    keys: createRecordingKeys(),
   });
   const app = new Hono<DockEnv>();
   app.use('*', async (c, next) => {

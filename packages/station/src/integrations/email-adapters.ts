@@ -37,7 +37,7 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
   constructor(private readonly cfg: ZeptoMailConfig) {
     this.doFetch = cfg.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.endpoint = (cfg.apiEndpoint ?? 'https://api.zeptomail.in/v1.1/email').trim();
-    this.fromName = (cfg.fromName ?? 'Clinic OS').trim() || 'Clinic OS';
+    this.fromName = (cfg.fromName ?? 'Soma').trim() || 'Soma';
   }
 
   isConfigured(): boolean {
@@ -47,8 +47,8 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
   sendOtp(payload: EmailOtpPayload): Promise<void> {
     return this.sendPlain({
       to: payload.email,
-      subject: 'Your Clinic OS sign-in code',
-      text: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+      subject: 'Your Soma sign-in code',
+      text: `Your Soma sign-in code is ${payload.otp}. It expires in 5 minutes.`,
     });
   }
 
@@ -96,7 +96,7 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
 
   constructor(private readonly cfg: BrevoConfig) {
     this.doFetch = cfg.fetch ?? ((input, init) => globalThis.fetch(input, init));
-    this.fromName = (cfg.fromName ?? 'Clinic OS').trim() || 'Clinic OS';
+    this.fromName = (cfg.fromName ?? 'Soma').trim() || 'Soma';
   }
 
   isConfigured(): boolean {
@@ -106,8 +106,8 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
   sendOtp(payload: EmailOtpPayload): Promise<void> {
     return this.sendPlain({
       to: payload.email,
-      subject: 'Your Clinic OS sign-in code',
-      text: `Your Clinic OS sign-in code is ${payload.otp}. It expires in 5 minutes.`,
+      subject: 'Your Soma sign-in code',
+      text: `Your Soma sign-in code is ${payload.otp}. It expires in 5 minutes.`,
     });
   }
 

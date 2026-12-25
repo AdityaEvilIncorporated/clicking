@@ -103,7 +103,9 @@ afterAll(async () => {
 
 /** The most statements a call may send. */
 const LIMITS = {
-  docks: 6,
+  // T-116 added four for a doctor only: the front desk switch, read in the patient database. It
+  // replaces the doctor's whole call to /api/settings.
+  docks: 11,
   'consult queue': 10,
   // T-129 added one: the doctors' names, sent together with the session's reads.
   'reception queue': 18,

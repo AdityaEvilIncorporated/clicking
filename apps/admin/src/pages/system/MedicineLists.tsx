@@ -1,7 +1,15 @@
 // The medicine list that is live, a new one waiting to be checked, and the way back (T-057).
 import { useState, type FormEvent } from 'react';
 import { CdciFormatError, readCdci, type CdciResult } from '@clinic-os/drug-import/cdci';
-import { Area, Dialog, Field, FilledButton, MessageLine, WordAction } from '@clinic-os/ui';
+import {
+  Area,
+  Dialog,
+  Field,
+  FilledButton,
+  MedicineListCredit,
+  MessageLine,
+  WordAction,
+} from '@clinic-os/ui';
 import { Facts, Heading, Problem, Saved } from '../../components/bits';
 import { Loaded } from '../../components/SomaPage';
 import {
@@ -55,6 +63,7 @@ export function MedicineLists({ onLiveListChanged }: { onLiveListChanged: () => 
               ) : (
                 <UploadForm onDone={done} />
               )}
+              {live?.kind === 'cdci' && <MedicineListCredit release={live.release} />}
             </>
           );
         }}

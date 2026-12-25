@@ -24,12 +24,12 @@ describe('appointments ui', () => {
   it('lazy-loads the A7 schedule + booking drawer when the dock is enabled', async () => {
     const out = await html(['appointments']);
     expect(out).toContain('data-dock-page="appointments"');
-    expect(out).toContain('New Appointment');
-    expect(out).toContain('Patient Name');
-    expect(out).toContain('Patient Phone');
+    expect(out).toContain('New appointment');
+    expect(out).toContain('>Name<');
+    expect(out).toContain('>Phone<');
     expect(out).toContain('Day');
     expect(out).toContain('Week');
-    expect(out).toContain('Confirm &amp; Send WhatsApp');
+    expect(out).toContain('>Book<');
     expect(out).not.toContain('fonts.googleapis.com');
     expect(out).not.toContain('material-symbols');
     expect(out).not.toContain('cdn.tailwindcss.com');

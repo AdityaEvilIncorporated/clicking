@@ -79,6 +79,7 @@ describe('tv-board api', () => {
     expect(code1).toMatch(/^tv-0000000000004000800000000000f0c1-[a-f0-9]{12}$/);
     expect(code2).not.toBe(code1);
     expect(formatTvToken('a', 14)).toBe('A-14');
+    expect(formatTvToken('A', 4)).toBe('A-04');
   });
 
   it('forbids nurses from pairing or revoking TV devices, allows GET /devices', async () => {

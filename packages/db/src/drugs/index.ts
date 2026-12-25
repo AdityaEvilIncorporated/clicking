@@ -1,5 +1,11 @@
 // Drug master: matcher, custom brands, formulary, safety inputs (T-008, docs/05).
-export { NOISE_WORDS, normalizeDrugQuery, numbersIn, type DrugQuery } from './normalize';
+export {
+  NOISE_WORDS,
+  normalizeDrugQuery,
+  numbersIn,
+  sumOfStrengths,
+  type DrugQuery,
+} from './normalize';
 export {
   AMBER_MIN,
   bandFor,

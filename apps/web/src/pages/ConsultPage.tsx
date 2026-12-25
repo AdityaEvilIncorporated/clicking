@@ -19,6 +19,8 @@ export interface ConsultPageProps {
   encounterId?: string | null;
   onNavigate?: (path: string) => void;
   enabledDocks?: readonly string[];
+  /** False for a doctor whom the owner has not let work at the front desk. */
+  atFrontDesk?: boolean;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialWorkspace?: ConsultWorkspaceDto | null;
   initialQueue?: ConsultQueueItemDto[];
@@ -42,6 +44,7 @@ function Consultation({
   enabledDocks,
   initialWorkspace,
   initialQueue,
+  atFrontDesk = true,
 }: ConsultPageProps) {
   const preloaded = initialWorkspace !== undefined;
   const { load, retry } = useConsultLoad(encounterId, initialWorkspace);
@@ -112,7 +115,7 @@ function Consultation({
       )}
       {load.state === 'ready' && !workspace && (
         <ConsultEmpty
-          onFrontDesk={() => navigate('/reception')}
+          onFrontDesk={atFrontDesk ? () => navigate('/reception') : undefined}
           queueButton={queueButton}
           queuePanel={queuePanel}
         />

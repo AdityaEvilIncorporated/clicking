@@ -1,20 +1,31 @@
 // Drug master queries (T-008): the 4-stage matcher, "Add custom brand to my clinic", formulary
 // use tracking, and loading the curated safety rule tables. Every function takes a transaction
 // opened by withClinic(), so RLS decides what each clinic sees.
-import type {
-  SafetyMed,
-  SafetyRules,
-  SameMedicine,
-  Schedule,
-  UncheckedFact,
+import {
+  SALT_WORDS,
+  withOneName,
+  type SafetyMed,
+  type SafetyRules,
+  type SameMedicine,
+  type Schedule,
+  type UncheckedFact,
 } from '@clinic-os/safety';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Tx } from '../client';
 import { DRUG_SCHEDULES, type DrugIngredient } from '../schema';
-import { normalizeDrugQuery, numbersIn } from './normalize';
+import {
+  mgIn,
+  normalizeDrugQuery,
+  numbersIn,
+  sumOfStrengths,
+  wordsOf,
+  writtenStrengths,
+} from './normalize';
 import {
   bandFor,
+  LONGER_NAME_SCORE,
+  SUBSTANCE_SCORE,
   isRelevant,
   scoreCandidate,
   stagesFor,
@@ -57,6 +68,8 @@ interface CandidateRow extends DrugRow, Record<string, unknown> {
   /** The text is this brand's whole name, not only the name without its strength or form. */
   literal: boolean;
   listed: boolean;
+  /** Found only because of the number that was said (T-140). */
+  offer: 'longer_name' | 'substance' | null;
   unchecked: UncheckedFact[];
 }
 
@@ -83,6 +96,8 @@ export async function matchDrug(
   if (q.key === '') return [];
   const limit = input.limit ?? 3;
   const doctorId = input.doctorId ?? null;
+  const written = writtenStrengths(q);
+  const said = withOneName(wordsOf(input.text));
   const rows = (await tx.execute<CandidateRow>(sql`
     WITH q AS MATERIALIZED (
       SELECT ${q.key}::text AS key, app.drug_key(${input.text}::text) AS full_key,
@@ -97,8 +112,14 @@ export async function matchDrug(
       SELECT c.drug_id, c.sim, c.exact, c.phonetic
         FROM q CROSS JOIN LATERAL app.drug_candidates(q.key, q.full_key) AS c
     ),
-    ids AS (SELECT drug_id FROM cand UNION SELECT drug_id FROM form)
-    SELECT ${DRUG_COLUMNS}, d.listed,
+    offer AS MATERIALIZED (
+      SELECT o.drug_id, o.why FROM q CROSS JOIN LATERAL app.drug_offers(
+        regexp_replace(q.key, '[0-9]+', '', 'g'), ${said}::text,
+        ${sql.param([...SALT_WORDS])}::text[], ${sql.param(written)}::text[], ${doctorId}::uuid) AS o
+       WHERE ${written.length > 0}::boolean
+    ),
+    ids AS (SELECT drug_id FROM cand UNION SELECT drug_id FROM form UNION SELECT drug_id FROM offer)
+    SELECT ${DRUG_COLUMNS}, d.listed, (SELECT min(o.why) FROM offer o WHERE o.drug_id = d.id) AS offer,
            coalesce(cand.sim, similarity(d.brand_key, q.key))::float8 AS trgm,
            coalesce(cand.exact, false) AS exact,
            coalesce(cand.phonetic, d.brand_phonetic = q.ph, false) AS phonetic,
@@ -118,11 +139,17 @@ export async function matchDrug(
   `)) as unknown as CandidateRow[];
 
   const found: { row: CandidateRow; signals: CandidateSignals; match: DrugMatch }[] = [];
+  const exactSalts = new Set(rows.filter((r) => r.exact).map(saltKey));
+  const longer: DrugMatch[] = [];
   for (const r of rows) {
+    const sum = sumOfStrengths(r.strength, r.ingredients.length);
     const numbers = [
-      ...numbersIn(r.brand_name),
-      ...numbersIn(r.strength),
+      // "1 g" must not find "1 mg", so a number without a unit doesn't count then.
+      ...(q.inGrams ? [] : [...numbersIn(r.brand_name), ...numbersIn(r.strength)]),
+      ...mgIn(r.brand_name),
+      ...mgIn(r.strength),
       ...r.ingredients.flatMap((i) => (i.strength_mg === null ? [] : [i.strength_mg])),
+      ...(sum === null ? [] : [sum]),
     ];
     const signals: CandidateSignals = {
       trgm: Number(r.trgm),
@@ -132,18 +159,28 @@ export async function matchDrug(
       inFormulary: r.in_formulary,
       strengthMatch: strengthMatch(q.strength, numbers, numbersIn(r.brand_name).length > 0),
     };
-    if (!isRelevant(signals)) continue;
-    const score = scoreCandidate(signals);
-    found.push({
-      row: r,
-      signals,
-      match: {
-        drug: { ...toDrugRow(r), unchecked: r.unchecked },
-        score,
-        band: bandFor(score, signals),
-        stages: stagesFor(signals),
-      },
-    });
+    // "Augmentin 625" is sold as "Augmentin DUO 500 mg + 125 mg": the same substances as Augmentin.
+    const longerName =
+      r.offer === 'longer_name' && !r.exact && sum === q.strength && exactSalts.has(saltKey(r));
+    const bySubstance = r.offer === 'substance' && !r.exact;
+    if (!isRelevant(signals) && !longerName && !bySubstance) continue;
+    const own = scoreCandidate(signals);
+    const score = bySubstance ? Math.max(own, SUBSTANCE_SCORE) : own;
+    const match: DrugMatch = {
+      drug: { ...toDrugRow(r), unchecked: r.unchecked },
+      score,
+      band: bandFor(own, signals),
+      stages: stagesFor(signals),
+    };
+    if (longerName) longer.push(match);
+    found.push({ row: r, signals, match });
+  }
+  // The said name exists, but not in the said strength: the longer name that has it goes first. Its
+  // band stays as it was, so the doctor still picks.
+  const exact = found.filter((f) => f.row.exact);
+  if (exact.every((f) => f.signals.strengthMatch === 0)) {
+    const above = Math.max(LONGER_NAME_SCORE, ...exact.map((f) => f.match.score + 0.01));
+    for (const m of longer) m.score = Math.max(m.score, Math.min(1, above));
   }
   // A brand that left the list gives way to a listed one of the same name.
   const kept = found.some((f) => f.row.exact && f.row.listed)
@@ -159,7 +196,16 @@ export async function matchDrug(
       a.row.id.localeCompare(b.row.id, 'en'),
   );
 
-  const auto = onlyGreen(kept.filter((f) => f.match.band === 'GREEN').map((f) => f.row));
+  // "Paracetamol 650" is the substance, also when one company sells it under that very name: the
+  // brand was not said (T-140). A clinic's own entry of that name is what the doctor means.
+  const onlySubstance = (r: CandidateRow): boolean =>
+    r.clinic_id === null &&
+    r.ingredients.length === 1 &&
+    said !== '' &&
+    `${r.ingredients[0]?.salt ?? ''} `.startsWith(`${said} `);
+  const auto = onlyGreen(
+    kept.filter((f) => f.match.band === 'GREEN' && !onlySubstance(f.row)).map((f) => f.row),
+  );
   const sameName = kept.filter((f) => f.row.exact);
   return kept.slice(0, limit).map(({ row, signals, match }) => ({
     ...match,

@@ -64,3 +64,28 @@ describe('RxPaper letterhead (T-074)', () => {
     expect(paper('preprinted', size)).not.toContain('14 Test Road');
   });
 });
+
+describe('RxPaper doctor (T-116)', () => {
+  const approver = {
+    name: 'Dr. Approver',
+    qualifications: ['MBBS'],
+    council: 'Test Council',
+    registration_number: 'T-1',
+  };
+  const paper = { workspace: WORKSPACE, rx: RX, lang: 'en' } as const;
+
+  it('names the approver on an approved paper, never the reader', () => {
+    const html = renderToStaticMarkup(<RxPaper {...paper} approved approver={approver} />);
+    expect(html).toContain('Dr. Approver');
+    expect(html).toContain('T-1');
+    expect(html).not.toContain('Dr. Test');
+  });
+
+  it('names nobody when an approved paper has no saved doctor', () => {
+    expect(renderToStaticMarkup(<RxPaper {...paper} approved />)).not.toContain('Dr. Test');
+  });
+
+  it('names the reader on a draft', () => {
+    expect(renderToStaticMarkup(<RxPaper {...paper} approver={approver} />)).toContain('Dr. Test');
+  });
+});

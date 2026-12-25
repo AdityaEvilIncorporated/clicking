@@ -1,4 +1,4 @@
-import type { RxDraft } from '@clinic-os/schemas';
+import type { RxApprover, RxDraft } from '@clinic-os/schemas';
 import { cn } from '@clinic-os/ui';
 import type { ReactNode } from 'react';
 import { formatDateIst, nameWithAge } from '../../consult/format';
@@ -18,6 +18,8 @@ export interface RxPaperProps {
   lang: PreviewLanguage;
   /** True only while `rx` is exactly what was approved. Left out, the paper prints as a draft. */
   approved?: boolean;
+  /** The doctor saved with the approved prescription. */
+  approver?: RxApprover | null | undefined;
 }
 
 const DRAFT_MARK: Readonly<Record<PreviewLanguage, string>> = {
@@ -26,10 +28,25 @@ const DRAFT_MARK: Readonly<Record<PreviewLanguage, string>> = {
 };
 
 /** The prescription as the patient will get it. It is the only part of the page that prints. */
-export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps) {
+export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxPaperProps) {
   const { clinic, patient, encounter } = workspace;
   const t = RX_LABELS[lang];
-  const doctor = clinic.doctor_profile;
+  // An approved paper names its approver, never whoever is reading it. The reader's signature and
+  // specialty are added only when they are that doctor.
+  const own = clinic.doctor_profile;
+  const isOwn =
+    own?.registration_number === approver?.registration_number &&
+    own?.council === approver?.council;
+  const doctor = !approved
+    ? own
+    : approver
+      ? {
+          ...approver,
+          specialty: isOwn ? own?.specialty : null,
+          signature_url: isOwn ? own?.signature_url : null,
+        }
+      : null;
+  const doctorName = approved ? approver?.name : clinic.doctor_name;
   const preprinted = clinic.letterhead.mode === 'preprinted';
   const signature = resolveSignatureImgSrc(doctor?.signature_url);
   const place = clinic.address
@@ -39,7 +56,7 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
   const complaints = rx.chief_complaints.map((c) => c.text).join(', ');
   const diagnosis = rx.diagnosis.map((d) => d.text).join(', ');
   const doctorLine = [
-    clinic.doctor_name,
+    doctorName,
     doctor?.qualifications.filter(Boolean).join(', '),
     doctor?.specialty ? `(${doctor.specialty})` : null,
   ]
@@ -147,7 +164,7 @@ export function RxPaper({ workspace, rx, lang, approved = false }: RxPaperProps)
         {signature && (
           <img src={signature} alt="Doctor signature" className="max-h-12 object-contain" />
         )}
-        <p className="font-semibold">{clinic.doctor_name}</p>
+        <p className="font-semibold">{doctorName}</p>
         <p className="text-soma-muted">{t.signatureLabel}</p>
       </footer>
     </article>

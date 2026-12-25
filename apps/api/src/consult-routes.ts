@@ -350,6 +350,8 @@ export interface ApproverMember {
   name: string | null;
   role: string | null;
   profile: unknown;
+  /** The clinic's name, which heads every prescription. */
+  clinicName?: string | null;
 }
 
 /** Reads a (possibly removed) member's name, role and doctor details from the control plane. */
@@ -364,9 +366,11 @@ export async function readApproverMember(
         name: users.full_name,
         role: clinicMemberships.role,
         profile: clinicMemberships.doctor_profile,
+        clinicName: clinics.name,
       })
       .from(clinicMemberships)
       .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+      .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
       .where(
         and(
           eq(clinicMemberships.clinic_id, ctx.clinicId),
@@ -721,7 +725,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           },
           clinic: {
             id: ctx.clinicId,
-            name: controlInfo.clinicRow?.name ?? 'Clinic OS',
+            name: controlInfo.clinicRow?.name ?? '',
             city: controlInfo.clinicRow?.city ?? null,
             state: controlInfo.clinicRow?.state ?? null,
             address: controlInfo.clinicRow?.address ?? null,
@@ -740,6 +744,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 ai_draft_rx: aiDraft,
                 approved_at: latestRx.approved_at ?? null,
                 approved_by: latestRx.approved_by,
+                approver: latestRx.approver ?? null,
               }
             : {
                 id: null,
@@ -749,6 +754,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 ai_draft_rx: null,
                 approved_at: null,
                 approved_by: null,
+                approver: null,
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
@@ -767,6 +773,21 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (payload === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      const prescription = payload?.prescription;
+      // Older prescriptions saved no approver: then that doctor's own current details, never the
+      // reader's. A doctor without details leaves the line empty.
+      if (
+        prescription?.status === 'approved' &&
+        !prescription.approver &&
+        prescription.approved_by
+      ) {
+        const approverId = prescription.approved_by;
+        const approver = await readApproverMember(dbs.control.db, ctx, approverId);
+        const resolved = await dbs.clinicDb.withClinic(ctx, (tx) =>
+          resolveApprover(tx, ctx.clinicId, approverId, approver),
+        );
+        if (resolved.ok) prescription.approver = resolved.approver;
+      }
       return c.json({ ok: true, workspace: payload });
     } catch (err) {
       return handleError(c, err);
@@ -1016,6 +1037,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       const signedRx = approvableParsed.data;
       const dbs = needDbs(c);
       const member = await readApproverMember(dbs.control.db, ctx, ctx.userId);
+      if (!member.clinicName?.trim()) {
+        return fail(
+          c,
+          409,
+          'CLINIC_NAME_MISSING',
+          'This clinic has no name saved. A clinic owner can add it in Settings, under Clinic.',
+        );
+      }
 
       const outcome = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const [enc] = await tx

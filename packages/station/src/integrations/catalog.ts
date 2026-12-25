@@ -550,7 +550,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     allowedInRealMode: true,
     settingsSchema: z.object({
       fromEmail: z.email('Valid sender email is required'),
-      fromName: z.string().trim().min(1).default('Clinic OS'),
+      fromName: z.string().trim().min(1).default('Soma'),
       apiEndpoint: httpsUrl('ZeptoMail API Endpoint').default(
         'https://api.zeptomail.in/v1.1/email',
       ),
@@ -573,7 +573,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'Clinic OS',
+        defaultValue: 'Soma',
       },
       {
         name: 'apiEndpoint',
@@ -602,7 +602,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     allowedInRealMode: true,
     settingsSchema: z.object({
       fromEmail: z.email('Valid sender email is required'),
-      fromName: z.string().trim().min(1).default('Clinic OS'),
+      fromName: z.string().trim().min(1).default('Soma'),
     }),
     secretsSchema: z.object({
       apiKey: nonEmpty('Brevo API Key'),
@@ -622,7 +622,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         type: 'text',
         required: true,
         secret: false,
-        defaultValue: 'Clinic OS',
+        defaultValue: 'Soma',
       },
       {
         name: 'apiKey',

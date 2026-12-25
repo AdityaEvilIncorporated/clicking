@@ -19,4 +19,17 @@ describe('the "Not checked for ..." note (T-057)', () => {
     expect(say('dose')).toContain('could not add up its daily dose');
     expect(say('allergy', 'schedule')).not.toContain('add up');
   });
+
+  it('names two substances that may be one medicine, without saying that they are (T-140)', () => {
+    const words = describeSafetyAlert({
+      code: 'NOT_CHECKED',
+      severity: 'warn',
+      indexes: [0, 1],
+      not_checked: ['same_medicine'],
+      names: ['amlodipine', 'amlodipine besylate'],
+    });
+    expect(words).toBe(
+      'Not checked: these may be the same medicine (amlodipine, amlodipine besylate). Please check it yourself.',
+    );
+  });
 });

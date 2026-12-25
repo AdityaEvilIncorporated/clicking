@@ -550,6 +550,82 @@ try:
     status, _, body = api(f"/api/rx/{RX}/pdf", cookie=cookie)
     expect("with the right key it opens, byte for byte", status == 200 and body == pdf, (status, body[:200]))
 
+    # A recording, made and deleted through the real API: what the disk keeps of it can't be opened (T-136)
+    notice = re.search(r"CONSENT_NOTICE_VERSION = '([^']+)'", (ROOT / "packages/schemas/src/consent.ts").read_text())[1]
+    VISIT = query("soma_patient", f"SELECT encounter_id FROM prescriptions WHERE id = '{RX}'", NEW).strip()
+    query("soma_patient", f"""INSERT INTO consents (clinic_id, patient_id, purpose, granted, notice_version, language, recorded_by)
+      SELECT '{CLINIC}', patient_id, 'ambient_recording', true, '{notice}', 'en', '{DOCTOR}' FROM encounters WHERE id = '{VISIT}'""", NEW)
+    query("soma_control", f"""WITH run AS (INSERT INTO scribe_eval_runs (clinic_id, dataset, provider, ai_mode, cases, tp, fp, fn, predicted_rows, hallucinated_rows, pipeline_version, report_sha256)
+        VALUES ('{CLINIC}', 'owner_clips', 'vertex', 'vertex_mumbai', 1, 1, 0, 0, 1, 0, 'local-test', '{"f" * 64}') RETURNING id)
+      INSERT INTO clinic_scribe_settings (clinic_id, live, eval_run_id) SELECT '{CLINIC}', true, id FROM run""", NEW)
+    sound = (ROOT / "packages/scribe/test/fixtures/piece-0.webm").read_bytes()
+
+    def voice(method, path, session, body=b"", kind="audio/webm", seq=0):
+        """Sends one request of the recorder; returns (status, answer)."""
+        out = subprocess.run(["docker", "exec", "-i", NEW, "curl", "-sS", "-X", method, "--max-time", "60", "-w", "\n%{http_code}", "--data-binary", "@-",
+                              "-H", f"x-soma-proxy-key: {proxy_key}", "-H", "origin: http://127.0.0.1:8787", "-H", f"cookie: {cookie}", "-H", f"x-clinic-id: {CLINIC}",
+                              "-H", f"content-type: {kind}", "-H", f"x-scribe-session: {session}", "-H", f"x-scribe-seq: {seq}",
+                              f"http://127.0.0.1:8787/api/d/ambient-scribe/encounters/{VISIT}/{path}"], input=body, capture_output=True, check=True).stdout.decode()
+        answer, _, status = out.rpartition("\n")
+        return int(status), json.loads(answer)
+
+    def stored(session):
+        """The recording as Postgres holds it: (storage key, locked bytes)."""
+        key, _, data = query("soma_patient", f"SELECT key || ' ' || encode(ciphertext, 'hex') FROM storage_transient WHERE key LIKE '%/{session}/a-%'", NEW).strip().partition(" ")
+        return key, bytes.fromhex(data)
+
+    def on_disk(data):
+        """Every file of the server that holds 24 bytes in a row of `data`."""
+        needle = next(data[i : i + 24] for i in range(100, 1900) if b"\n" not in data[i : i + 24])
+        query("postgres", "CHECKPOINT", NEW)
+        pattern = "".join(f"\\x{b:02x}" for b in needle)
+        return box(f"LC_ALL=C grep -rlaP --exclude-dir=proc --exclude-dir=sys '{pattern}' / 2>/dev/null", ok=False, name=NEW).stdout.split()
+
+    finished, dropped, cut = (str(uuid.uuid4()) for _ in range(3))
+    left = []
+    for session in (finished, dropped, cut):
+        status, answer = voice("POST", "chunks", session, sound)
+        expect("a doctor records a piece", status == 201, (status, answer))
+        left.append(stored(session))
+    status, answer = voice("POST", "finish", finished, json.dumps({"sessionId": finished, "seqs": [0]}).encode(), "application/json")
+    expect("Finish gives a draft and deletes the recording", status == 200 and answer["wiped"] is True, (status, answer))
+    status, answer = voice("DELETE", f"sessions/{dropped}", dropped)
+    expect("Discard deletes it too", (status, answer) == (200, {"wiped": True}), (status, answer))
+    box("systemctl restart soma-api", name=NEW)
+    status, answer = voice("POST", "chunks", cut, sound, seq=1)
+    expect("after a restart, the next piece is told that the recording is gone",
+           (status, answer) == (409, {"error": "session_closed", "wiped": True}), (status, answer))
+    expect("no recording is stored any more", query("soma_patient", "SELECT count(*) FROM storage_transient", NEW).strip() == "0")
+    (work / "planted").write_bytes(sound)
+    run("docker", "cp", str(work / "planted"), f"{NEW}:/var/tmp/planted")
+    found = on_disk(sound)
+    expect("a search of the whole disk finds a planted recording and no other", found == ["/var/tmp/planted"], found)
+    remains = [on_disk(data) for _, data in left]
+    expect("Postgres' own files do keep the locked bytes of the deleted ones", all(any("/pg_wal/" in x for x in r) for r in remains), remains)
+    # Everything on the server that could be a key: the values in its settings, as they are and as the app uses them
+    (work / "open.mts").write_text(
+        f"import {{ decryptObject, deriveStorageKey, type StorageKey }} from '{ROOT}/packages/station/src/storage/postgres-crypto';\n"
+        "import { readFileSync } from 'node:fs';\n"
+        "const { items, settings, main } = JSON.parse(readFileSync(0, 'utf8')) as { items: [string, string][]; settings: string[]; main: string };\n"
+        "const keys: StorageKey[] = [];\n"
+        "for (const v of settings) for (const raw of [Buffer.from(v, 'base64'), Buffer.from(v, 'hex')]) {\n"
+        "  if (raw.length !== 32) continue;\n"
+        "  keys.push(await deriveStorageKey(raw.toString('base64')));\n"
+        "  keys.push({ kind: 'clinic-os/storage/v1', aes: await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']) });\n"
+        "}\n"
+        "const type = 'application/octet-stream';\n"
+        "const server = await deriveStorageKey(main);\n"
+        "for (const [key, hex] of items) {\n"
+        "  const inner = await decryptObject(server, key, type, new Uint8Array(Buffer.from(hex, 'hex')));\n"
+        "  let opened = Buffer.from(inner).includes('CSB1');\n"
+        "  for (const k of keys) opened ||= await decryptObject(k, key, type, inner).then(() => true, () => false);\n"
+        "  console.log(opened ? 'opened' : `locked, ${keys.length} keys tried`);\n"
+        "}\n")
+    on_server = json.loads(box("cat /etc/soma/api-settings.json", name=NEW).stdout)
+    tried = run("pnpm", "exec", "tsx", str(work / "open.mts"), cwd=ROOT, input=json.dumps(
+        {"items": [(k, d.hex()) for k, d in left], "settings": [v for v in on_server.values() if isinstance(v, str)], "main": new_key})).stdout.splitlines()
+    expect("with every key on the server they stay locked", tried == ["locked, 6 keys tried"] * 3, tried)
+
     # Recordings in the files bucket
     google_key = run("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048").stdout
     box("systemctl stop soma-api-watch.timer soma-api.socket soma-api", name=NEW)  # its clean-up would talk to the real Google
