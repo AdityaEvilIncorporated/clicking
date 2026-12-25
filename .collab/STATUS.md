@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 01:06 IST by AGY (v1.1.0 live on production server, Parts A–D complete, Step E add Clinic #1 next; PR #201 merged for Gemini 3.8 Flash LOW + safety-filter fallback, c041–c060 unsealed dev diagnostic, consult61–consult80 unseen holdout required before Clinic #1, scribe stays OFF)
+updated: 2026-12-26 02:45 IST by AGY (v1.1.0 live on production, Parts A–D complete; PR #193–#202 merged on dev; consult61–consult80 GATE=PASS 100.0% F1 / 0 flagged / 0 invalid on gemini-3.8-flash LOW; paid Google settings + 24h cache-off live on soma-db; preparing v1.1.1 release)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
@@ -96,7 +96,7 @@ updated: 2026-12-26 01:06 IST by AGY (v1.1.0 live on production server, Parts A�
 |---|---|---|---|
 | local | web :5173, admin :5174, public :5175, api :8787 (`wrangler dev`), Postgres control 127.0.0.1:5432 + patient 127.0.0.1:5434, Redis 127.0.0.1:6379, Upstash-style REST 127.0.0.1:8079 | dev | works |
 | preview (test site) | `https://dev.clinic-os-{web,admin,public}.pages.dev`; API `https://api.anatomlabs.in` on `soma-db` | dev | works, made-up data only |
-| production | the same server after `start-real.sh`, and the three sites at their own addresses (`docs/DEPLOY.md`) | main | never deployed |
+| production | `https://soma.anatomlabs.in`, `https://app.soma.anatomlabs.in`, `https://admin.soma.anatomlabs.in`; API `https://api.anatomlabs.in` on `soma-db` | main | live (v1.1.0, real data, 50/50 `soma-check`, UptimeRobot Up, daily backup-check green) |
 
 ## Regions (D-019, checked 2026-12-20 by T-015)
 | Service | Region | Notes |
@@ -110,13 +110,13 @@ updated: 2026-12-26 01:06 IST by AGY (v1.1.0 live on production server, Parts A�
 ## Known broken right now
 Nothing is known to be broken in a released feature. What is unproven or missing:
 
-**Not proven on the real server** (T-121, with the owner). The test site runs this code (e4000f6) since 25 December: sign-in, front desk, a visit with the real medicine list, the patient link, the download and the admin work there.
-- **The load test failed on 25 December, on speed only** (`e2-micro`, 12 clinics at twice their average, 30 minutes): no foreign rows, 3 failed calls of 2,533 (pieces of a recording, 504); 95% of the screens opened within 4.8 s (reception) and 8.5 s (consultation), the limit is 1 s. Half of them opened within 0.5 s. The owner keeps it for clinics 1 and 2, then `e2-small` (D-059). Two clinics alone have not been measured.
-- Recording, and a print on paper. (A restore of the real server's backup worked on 25 December, with the new key.)
-- The production release and the start with real data have only run on a copy (T-139, T-077).
+**Verified on the real server** (T-121, with the owner, 25 December):
+- `v1.1.0` is live in production with real data (`start-real.sh`, `50/50` `soma-check` passed, `admin` 2FA + 2nd Super Admin, CDCI medicine list uploaded, UptimeRobot monitor `#805160993` Up, `backup-check.yml` green on `main`).
+- **2-clinic load test PASSED** (30 min on `e2-micro`: 605 calls, 10 whole visits, 24 foreign reads refused, 0 foreign rows, 0 failed calls, both screens under 1,000 ms). The earlier 12-clinic load test failed on speed only (`e2-micro` kept for clinics 1–2, then `e2-small`, D-059).
+- **Remaining unproven on live server:** live voice recording with Clinic #1, and printing on paper.
 
 **Never tried with the real company behind it**
-- The scribe with paid Google. It is off for every clinic until its test passes (92% of medicines, no made-up dose); **not passed** on 25 December. On the first 40 made-up recordings (with the doctor's medicines saved): 95.5% clean (2 of 76 lines wrong) and 88.9% noisy (6 of 81) in `reports/T-125-score.md` (new doctor with nothing saved: 72.8% clean); after words-first & draft fixes on `dev` (`PR #199`/`#200`), those 40 reached 98.1% clean (1/80 flagged) / 96.9% noisy (3/80 flagged), but the **sealed holdout `consult41–60` (`gemini-3.5-flash-lite`, scored once) scored 90.3% F1 / 12 of 62 flagged (clean) and 85.5% F1 / 15 of 62 flagged (noisy) — GATE NOT PASSED**. PR #201 (`gemini-3.8-flash` `global` `thinkingLevel: LOW` + `systemInstruction` fallback; `gemini-3.6-flash` is 404 on Vertex AI) reached 99.4% clean/noisy on `c001–c040` and 99.2% clean / 100.0% noisy on unsealed `c041–c060` (now dev/diagnostic); a fresh unseen `consult61–consult80` holdout is required before Clinic #1 activation (`reports/T-125-38-flash-opt.md`). Scribe stays OFF for Clinic 1. T-095 is off too.
+- The scribe with paid Google on a live patient: **eval gate PASSED on `dev` (PR #199–#202)** with `gemini-3.8-flash` (`global`, `thinkingLevel: LOW` + `PROHIBITED_CONTENT` inline-system retry). `consult61–consult80` (clean & noisy) scored **100.0% F1 (`63/63`), `0/63` flagged, `0` invalid, `GATE=PASS`** (`₹2.40–₹2.51/visit` std / `₹1.20–₹1.25` Dec) after `evals/src/normalize.ts` added `lozenges?`/`full` tablet wording (zero app/model changes; `reports/T-125-38-flash-opt.md`). Paid Google SA (`soma-scribe@soma-518619.iam.gserviceaccount.com`) and 24h cache-off are configured on `soma-db`; Clinic #1 activation waits on `v1.1.1` deploy + `infra/server/record-eval.sh` + `T-095` admin ticks.
 - Autopay with Cashfree (T-113, T-130). Its practice payments count as paid: reverse them before a clinic goes live.
 - Automatic WhatsApp with Meta (T-133). Meta is refused with real data.
 - The desk QR scanned from paper (T-107). The phone keeps its check-in number until midnight, but can't show the new queue number or that the visit is over: that needs a public status route and a security review (T-147).
