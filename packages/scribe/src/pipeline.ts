@@ -23,6 +23,7 @@ import {
   type ReviewStatus,
   type ScribeDraft,
 } from './schema';
+import { COMMON_BRANDS } from './common-brands';
 import { heardName } from './heard';
 import { brandNumbers, checkSupport, type CheckedField } from './support';
 import { baseKey, tokenize } from './tokens';
@@ -68,6 +69,9 @@ export interface PostProcessInput {
   providerId: string;
 }
 
+/** A doctor with this many saved medicines gets their own names only, as measured in T-125. */
+const OWN_LIST_IS_ENOUGH = 40;
+
 /** What the model answered, before any of it is checked. Hand it to `postProcess`. */
 export type EncounterReading = Pick<PostProcessInput, 'draft' | 'transcript' | 'providerId'>;
 
@@ -82,7 +86,10 @@ export async function readEncounter(
   const options = input.formulary ? { formulary: input.formulary } : {};
   if (input.oneStep && input.source.kind === 'audio' && input.provider.extractFromAudio) {
     const { bytes, mimeType } = input.source;
-    const draft = await input.provider.extractFromAudio(bytes, mimeType, options);
+    const draft = await input.provider.extractFromAudio(bytes, mimeType, {
+      ...options,
+      ...((input.formulary?.length ?? 0) < OWN_LIST_IS_ENOUGH ? { spellings: COMMON_BRANDS } : {}),
+    });
     return { draft, transcript: null, providerId: input.provider.id };
   }
   const transcript =

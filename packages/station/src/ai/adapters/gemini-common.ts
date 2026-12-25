@@ -9,6 +9,7 @@ import {
   TRANSCRIBE_PROMPT,
   buildExtractUserPrompt,
   formularyLine,
+  spellingLine,
 } from '../prompt';
 import type { ExtractOptions, FetchLike, ModelUsage, ScribeProvider, Transcript } from '../types';
 
@@ -189,7 +190,7 @@ export abstract class GenerateContentProvider implements ScribeProvider {
     return this.draft(
       [
         { inlineData: { mimeType: mime, data: toBase64(audio) } },
-        { text: `${AUDIO_EXTRACT_PROMPT}\n${formularyLine(options)}` },
+        { text: `${AUDIO_EXTRACT_PROMPT}\n${formularyLine(options)}${spellingLine(options)}` },
       ],
       audioJsonSchema,
     );

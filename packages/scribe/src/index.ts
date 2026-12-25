@@ -56,6 +56,7 @@ export {
   type MatchBand,
 } from './matcher';
 export { parseTranscript, renderTranscript, SPEAKERS, type Speaker } from './transcript';
+export { COMMON_BRANDS } from './common-brands';
 export { joinWebm, WebmFormatError } from './webm';
 export { baseKey, numbersInTokens, tokenize } from './tokens';
 export {
