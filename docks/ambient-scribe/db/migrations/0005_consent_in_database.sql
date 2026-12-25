@@ -3,7 +3,7 @@
 -- Checked when a recording starts and when it is finished, which is right before the sound is sent.
 
 CREATE TRIGGER dk_ambient_scribe_sessions_consent_start
-  BEFORE INSERT ON dk_ambient_scribe_sessions
+  AFTER INSERT ON dk_ambient_scribe_sessions
   FOR EACH ROW EXECUTE FUNCTION app.require_recording_consent();
 
 CREATE TRIGGER dk_ambient_scribe_sessions_consent_finish

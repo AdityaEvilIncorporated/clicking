@@ -2,5 +2,5 @@
 -- The row is written right before the clip is sent.
 
 CREATE TRIGGER dk_quick_dictate_clips_consent
-  BEFORE INSERT ON dk_quick_dictate_clips
+  AFTER INSERT ON dk_quick_dictate_clips
   FOR EACH ROW EXECUTE FUNCTION app.require_recording_consent();

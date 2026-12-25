@@ -18,12 +18,7 @@ export {
   type GoogleClinicConfig,
   type GoogleClinicOptions,
 } from './google-clinic';
-export {
-  DEFAULT_INR_PER_USD,
-  geminiListPrice,
-  geminiPrice,
-  type GeminiPrice,
-} from './pricing';
+export { DEFAULT_INR_PER_USD, geminiListPrice, geminiPrice, type GeminiPrice } from './pricing';
 export {
   PROVIDER_IDS,
   type ExtractOptions,

@@ -31,6 +31,7 @@ export const BakeoffCandidateIdSchema = z.enum([
   'mock-azure-bedrock',
   'gemini-dev',
   'vertex-audio',
+  'google-paid',
   'azure-asr-bedrock-llm',
 ]);
 export type BakeoffCandidateId = z.infer<typeof BakeoffCandidateIdSchema>;

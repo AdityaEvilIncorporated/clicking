@@ -267,3 +267,6 @@ REVOKE ALL ON FUNCTION app.google_scribe_test_passed(uuid, text),
   app.google_scribe_settle(uuid, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.google_scribe_status(uuid),
   app.google_scribe_begin(text, integer, integer), app.google_scribe_settle(uuid, integer) TO clinic_app;
+-- For the admin page. They run with the caller's rights, so only a Super Admin gets real answers.
+GRANT EXECUTE ON FUNCTION app.google_scribe_test_passed(uuid, text),
+  app.google_scribe_spent_paise(uuid) TO clinic_app;

@@ -36,6 +36,7 @@ export function geminiCandidatePricing(model: string): CandidatePricing {
 export const CANDIDATE_PRICING: Record<BakeoffCandidateId, CandidatePricing> = {
   'gemini-dev': geminiCandidatePricing(DEFAULT_GEMINI_MODEL_ID),
   'vertex-audio': geminiCandidatePricing(DEFAULT_GEMINI_MODEL_ID),
+  'google-paid': geminiCandidatePricing(DEFAULT_GEMINI_MODEL_ID),
   // Azure OpenAI centralindia gpt-4o-transcribe ($0.006/min) + AWS Bedrock India Claude Haiku (~$0.80/1M in, $4.00/1M out)
   'azure-asr-bedrock-llm': {
     audioPerMinuteUsd: 0.006,

@@ -372,7 +372,13 @@ const NO_APP_ACCESS = {
 };
 
 /** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
-const ADMIN_ONLY = ['clinic_payments', 'clinic_whatsapp', 'clinic_autopay_differences'];
+const ADMIN_ONLY = [
+  'clinic_payments',
+  'clinic_whatsapp',
+  'clinic_autopay_differences',
+  'clinic_google_scribe',
+  'google_scribe_calls',
+];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
   const rows = await owner.unsafe(

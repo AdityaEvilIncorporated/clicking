@@ -438,7 +438,7 @@ export const clinicSyncState = pgTable('clinic_sync_state', {
 // ───────────── Per-clinic scribe gate (control 0007, T-021): counts only, no PHI ─────────────
 
 export const SCRIBE_EVAL_DATASETS = ['owner_clips', 'synthetic_gold'] as const;
-export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai'] as const;
+export const SCRIBE_AI_MODES = ['mock', 'dev_synthetic', 'vertex_mumbai', 'vertex_global'] as const;
 
 export const scribeEvalRuns = pgTable('scribe_eval_runs', {
   id: id(),
@@ -454,6 +454,9 @@ export const scribeEvalRuns = pgTable('scribe_eval_runs', {
   hallucinated_rows: integer('hallucinated_rows').notNull(),
   pipeline_version: text('pipeline_version').notNull(),
   report_sha256: text('report_sha256'),
+  /** Set for `vertex_global` runs (control 0031). */
+  model_id: text('model_id'),
+  reading: text('reading', { enum: ['one_step', 'text_first'] }),
   recorded_by: uuid('recorded_by').references(() => users.id),
   recorded_at: tz('recorded_at').notNull().defaultNow(),
 });
@@ -466,6 +469,33 @@ export const clinicScribeSettings = pgTable('clinic_scribe_settings', {
   eval_run_id: uuid('eval_run_id').references(() => scribeEvalRuns.id),
   changed_by: uuid('changed_by').references(() => users.id),
   changed_at: tz('changed_at').notNull().defaultNow(),
+});
+
+// ───────────── Paid Google for one or two consenting clinics (control 0031, T-095) ─────────────
+
+export const clinicGoogleScribe = pgTable('clinic_google_scribe', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  enabled: boolean('enabled').notNull().default(false),
+  model_id: text('model_id'),
+  monthly_limit_inr: integer('monthly_limit_inr'),
+  agreement_in_use: boolean('agreement_in_use').notNull().default(false),
+  consent_in_use: boolean('consent_in_use').notNull().default(false),
+  memory_copy_off: boolean('memory_copy_off').notNull().default(false),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** One row per call to Google: how long, which model, how much. Never what or who. */
+export const googleScribeCalls = pgTable('google_scribe_calls', {
+  id: id(),
+  clinic_id: clinicId(),
+  model_id: text('model_id').notNull(),
+  seconds: integer('seconds').notNull(),
+  cost_paise: integer('cost_paise').notNull(),
+  started_at: tz('started_at').notNull().defaultNow(),
+  settled_at: tz('settled_at'),
 });
 
 // ───────────── Clinic staff invites (control 0008, T-026) ─────────────
@@ -628,6 +658,8 @@ export const controlTables = {
   clinic_sync_state: clinicSyncState,
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
+  clinic_google_scribe: clinicGoogleScribe,
+  google_scribe_calls: googleScribeCalls,
   clinic_invites: clinicInvites,
   clinic_invite_emails: clinicInviteEmails,
   provider_configs: providerConfigs,

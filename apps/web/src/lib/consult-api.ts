@@ -107,6 +107,8 @@ export interface ConsultWorkspaceDto {
   scribe_mode: 'ambient' | 'dictation_or_manual';
   /** The recorder is open on a test system, for made-up speech only. */
   scribe_test_only?: boolean;
+  /** Why a clinic on paid Google can't use voice now (T-095). The doctor sees one sentence. */
+  scribe_refusal?: string | null;
   history: ConsultHistoryItemDto[];
 }
 
@@ -232,6 +234,26 @@ export function findUnconfirmedUngrounded(
     }
   });
   return pending;
+}
+
+/**
+ * What the scribe has written for this visit so far, with a dictated clip added. The earlier rows
+ * stay, or a line that still needs Confirm would stop asking for it.
+ */
+export function addToScribeDraft(earlier: ScribeDraft | null, added: ScribeDraft): ScribeDraft {
+  if (!earlier) return added;
+  const offset = earlier.rx.medications.length;
+  return {
+    ...added,
+    rx: { ...added.rx, medications: [...earlier.rx.medications, ...added.rx.medications] },
+    review: [...earlier.review, ...added.review],
+    alerts: [
+      ...earlier.alerts,
+      ...added.alerts.map((a) => ({ ...a, indexes: a.indexes.map((i) => i + offset) })),
+    ],
+    moved_to_prior_meds: earlier.moved_to_prior_meds + added.moved_to_prior_meds,
+    approvable_as_is: earlier.approvable_as_is && added.approvable_as_is,
+  };
 }
 
 export function emptyRxDraft(): RxDraft {

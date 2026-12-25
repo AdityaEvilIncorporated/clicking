@@ -11,6 +11,46 @@ import {
 
 const prod = { mode: 'vertex_mumbai' as const };
 
+describe('egress for a clinic on paid Google (T-095)', () => {
+  const googleUrl =
+    'https://aiplatform.googleapis.com/v1/projects/made-up-test/locations/global/publishers/google/models/gemini-3.5-flash:generateContent';
+  const policy = { mode: 'vertex_global' as const, googleUrl };
+
+  it('opens the tested model in our project and the sign-in address, without redirects', async () => {
+    const f = fakeFetch(() => new Response('ok'));
+    const guarded = createEgressFetch(policy, f.fetch);
+    await guarded(googleUrl, { method: 'POST' });
+    await guarded('https://oauth2.googleapis.com/token');
+    expect(f.calls.map((c) => c.init?.redirect)).toEqual(['manual', 'manual']);
+  });
+
+  it.each([
+    googleUrl.replace('gemini-3.5-flash', 'gemini-3.8-flash'),
+    googleUrl.replace('made-up-test', 'another-project'),
+    googleUrl.replace(':generateContent', ':streamGenerateContent'),
+    googleUrl.replace('https:', 'http:'),
+    `${googleUrl}?x=1`,
+    'https://aiplatform.googleapis.com/',
+    'https://generativelanguage.googleapis.com/v1beta/models/x:generateContent',
+    'https://oauth2.googleapis.com/other',
+    'https://storage.googleapis.com/x',
+    'https://asia-south1-aiplatform.googleapis.com/v1/x',
+    'https://example.com/',
+  ])('refuses %s, also when a host is added', (url) => {
+    const host = new URL(url).hostname;
+    expect(() => assertEgressAllowed(url, { ...policy, allowHosts: [host] })).toThrow(AiError);
+  });
+
+  it('refuses everything but sign-in when no address was given', () => {
+    expect(() => assertEgressAllowed(googleUrl, { mode: 'vertex_global' })).toThrow(AiError);
+  });
+
+  it('stays closed for every other mode', () => {
+    expect(() => assertEgressAllowed(googleUrl, prod)).toThrow(/non-India/);
+    expect(() => assertEgressAllowed(googleUrl, { mode: 'mock' })).toThrow(AiError);
+  });
+});
+
 describe('egress allowlist: AI_MODE=vertex_mumbai', () => {
   it.each(BLOCKED_AI_HOSTS)('blocks %s', async (host) => {
     const f = fakeFetch(() => new Response('ok'));

@@ -52,21 +52,22 @@ import {
   consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
-import { getScribeMode } from '@clinic-os/scribe/db';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
+import type { AiEnv } from '@clinic-os/station/ai';
 import type { AuthRouteVariables } from './auth-routes';
+import { readClinicScribe } from './scribe/google';
 
 type C = Context<{ Variables: AuthRouteVariables }>;
 
 export interface ConsultRouteOptions {
   /** Publishes a non-PHI realtime event (e.g. rx.approved) to the clinic's SSE listeners. */
   publishClinicEvent?: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
-  /** APP_ENV of the call; without it the scribe never opens for a test (T-125). */
-  getAppEnv?: (c: C) => string | undefined;
+  /** APP_ENV (without it the scribe never opens for a test, T-125) and the paid Google settings. */
+  getAiEnv?: (c: C) => AiEnv;
 }
 
 const READ_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
@@ -569,11 +570,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           .where(eq(clinics.id, ctx.clinicId))
           .limit(1);
 
-        const scribeMode = await getScribeMode(tx, ctx.clinicId, {
-          appEnv: options.getAppEnv?.(c),
-        }).catch(() => ({
+        const scribeMode = await readClinicScribe(
+          tx,
+          ctx.clinicId,
+          options.getAiEnv?.(c) ?? {},
+        ).catch(() => ({
           mode: 'dictation_or_manual' as const,
           testOnly: false,
+          google: null,
         }));
 
         return { clinicRow, scribeMode };
@@ -755,6 +759,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
           scribe_test_only: controlInfo.scribeMode.testOnly,
+          scribe_refusal: controlInfo.scribeMode.google?.startRefusal ?? null,
           history: historyRows.map((h) => ({
             id: h.id,
             encounter_id: h.encounter_id,
