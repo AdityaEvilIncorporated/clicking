@@ -11,9 +11,9 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - The production start: the owner, by `msgs/to-owner/20261225-ready-v1.1.0.md`
 - T-121: Four checks on the real server; the 30-minute load test was running on 25 December, 15:20
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
-- T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Claude, 30 December)
+- T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
 - T-146: A clinic uploads its own medicines (Antigravity builds, Claude reviews and merges)
-- From 28 December Antigravity goes on: `msgs/to-agy/20261225-HQ-handover.md`
+- From 25 December Antigravity goes on and holds the lease: `msgs/to-agy/20261225-HQ-handover.md`
 
 ## Review
 - T-125, notes: only what the doctor said (PR 185, not in v1.1.0)

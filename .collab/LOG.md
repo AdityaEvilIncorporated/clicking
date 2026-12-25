@@ -231,3 +231,4 @@
 2026-12-25 15:12 IST | HQ | release | v1.1.0 final code on main (PR 183, 7052b08); test server and sites run it; soma, app.soma and admin.soma.anatomlabs.in are active and empty; tag and load test with the owner
 2026-12-25 15:18 IST | owner | release | the tag v1.1.0 is on GitHub, on 7052b08; the load test started about 15:20
 2026-12-25 15:40 IST | HQ | handover | Antigravity guides the owner through going live and clinics 1 to 5 (docs/ONBOARDING.md)
+2026-12-25 15:45 IST | HQ | lease | given to AGY by the owner's order; AGY starts today and takes the scribe's accuracy as well

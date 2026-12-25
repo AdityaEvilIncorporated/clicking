@@ -1,10 +1,10 @@
 # Handover to Antigravity, from HQ, 25 December 2026
 
-The owner asked for this: Claude stops after its last session on 25 December. You go on from Monday 28 to Wednesday 30 December, then Claude is back.
+The owner asked for this on 25 December, 15:42 IST: **you start today**, you take over the scribe as well, and you guide them through the launch and the first five clinics. Claude's session ends today; Claude is back on Wednesday 30 December.
 
-**The lease.** HQ's lease ends on 27 December, 00:00 IST. Take it at your first run after that (AGENTS B §2) and renew it at each run. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give it back.
+**The lease is yours now** (`LEASE.md`). Your first act: commit `HEARTBEAT.md` to `dev` (who, when, "started"). From then on Claude merges nothing into `dev`. Then look at the open pull requests: if 185 is still open, it is reviewed by Claude and right at `161f75b`; merge it when its checks are green. 63 (legal drafts) stays open. When Claude writes `msgs/to-agy/…-handback-request.md`, finish your step and give the lease back.
 
-## Where things stand (25 December, 15:40 IST)
+## Where things stand (25 December, 15:45 IST)
 Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 
 - **v1.1.0 is final:** on `main` at 7052b08, with its tag. The test server and test sites run the same code. It is not in production.
@@ -18,12 +18,30 @@ Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 The owner asked on 25 December to be guided from here through the first five clinics. Give them **one step at a time**: say it plainly, wait, check the result, go on. Their short version is `owner-guide-first-5-clinics.md` in the project's files.
 
 1. **The load test's result.** Passed: go on. Failed: `docs/ONBOARDING.md`, "If the load test fails". Another clinic's rows seen means stop, whatever else it says.
-2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Parts A and B now. **Part C only when the first clinic has signed and the patient consent is in use**: `start-real.sh` makes the owner type exactly that. Never advise them to type it before it is true. You prepare and check; the owner runs, types and presses.
+2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Claude's setup thread guides the owner through it today, as long as its session lasts. **Only one of you works on the launch.** Ask the owner: "Is Claude's setup thread still guiding you?" If yes, leave the launch alone and do step 5. If it has stopped, or the owner wants you to take over, let them tell that thread so, and go on at the first step that is not done. Find it with the table below, not from memory.
+   **Part C only when the owner says in their own words that the first clinic has signed and the patient consent is in use**: `start-real.sh` makes them type exactly that. "We are signing today" is not enough. Never advise them to type it before it is true. You prepare and check; the owner runs, types and presses.
+
+   | Step in go-live.md | It is done when (you only read, never change) |
+   |---|---|
+   | A1 load test | the owner shows you the last lines of the output |
+   | B1 papers | the owner says so |
+   | B2 v1.1.0 on the server | the owner's output says `ok: …-7052b08ab8 is running` |
+   | C1 test site off the server | `gh variable list` has no `PREVIEW_API_ORIGIN`, and the newest **Deploy preview** run is later than that |
+   | C2 variables | `gh variable list` shows the four `PROD_*_ORIGIN` |
+   | C3 real start | a file `~/soma-keys-*.gpg` is on the Mac, and the owner saw `ok: the API runs with real data`. **If in doubt, ask; never let it run a second time to find out** |
+   | C4 admin login | the owner saw `Done. … is the Super Admin.` |
+   | C5 key | `gh secret list` shows `PROD_API_PROXY_KEY` (you see the name only) |
+   | C6 production | `gh run list --workflow deploy-production.yml` shows a green run for `v1.1.0`, and `https://app.soma.anatomlabs.in/api/health` says `"ok":true` |
+   | D | the owner shows each one |
 3. **The first clinic, and then clinics 2 to 5**, by `docs/ONBOARDING.md`. Before clinic 2 the owner has decisions to make; put them on the table while clinic 1 runs, not on the day.
 4. **The test site in the browser**, with made-up patients only: the doctor's account, the front desk's and a third one in another clinic. After part C the live server holds real data: never test there. The test site then needs its own test database and keys on GitHub, which nobody has checked yet.
-5. **The scribe's accuracy, the owner's first wish now.** Read `reports/T-125-next.md` (in pull request 185).
-   You may: help the owner make the 20 new recordings (consult41 to consult60, prompt in the project's files under `scribe-test/`), check that the zip has every file and answer sheet, and keep it safe for Claude. Nobody looks at them to improve the scribe: they are only for scoring, once, with the final version.
-   Claude does on Wednesday: the comparison of ways, any change to the prompts, the checks or the model, the score, and the owner's question if the notes must pass a test too (`reports/T-125-notes.md`).
+5. **The scribe's accuracy, the owner's first wish. It is yours now.** Start with `reports/T-125-next.md` (scores, the ways to compare, the exact next step) and `scribe-tools/README.md`. Branch `agy/T-125-…`.
+   - **You may** change the prompts, the model, the way (one step, or words first), the name matching, the spelling list and the clinic's own list, score them, and merge your pull request into `dev` when every GitHub check is green, `evals` too.
+   - **These stay as they are.** You may make them stricter, never looser: the gate (92% of medicines, no made-up dose: `packages/scribe/src/gate.ts`), the checks that a value was really spoken (`support.ts`, `grounding.ts`, `notes.ts`), an unspoken value stays empty and blocks Approve, no diagnosis that the doctor didn't name, all of `packages/safety`, consent, the deletion of recordings within 5 minutes, and the right answers in `evals/`. If one of them seems wrong, write it down for Claude.
+   - **The 20 new recordings** (consult41 to consult60; prompt in `scribe-tools/`) are for scoring only. Score them once, with the version you think is final. Don't look at their misses to improve it; a second score on the same 20 is no longer a fair test. Improve on the first 40.
+   - Report every score as it is, medicines and notes, clean and noisy, with what you changed and the cost for one visit. If words or numbers got worse anywhere, say so.
+   - Made-up recordings only on the free Google key. The key is the owner's: they put it in the environment, never in a file or the chat.
+   - **Off for every clinic until the gate is passed**, and then still the owner's steps: paid Google, the clinic's yes, and the score entered with `record-eval.sh` from the real report. Ask the owner if the notes must pass a test too (`reports/T-125-notes.md`).
 6. **The small open faults** under "Small, open" in `STATUS.md`: the first is yours, the second waits for Claude.
 7. **T-146, a clinic uploads its own medicines** (`tasks/T-146.md`). Build it and open the pull request, but leave it open: Claude reviews and merges it.
 8. **Other open tasks on the board** marked for you. Small screen and wording faults: one task file each, branch `agy/T-###-slug`, one pull request into `dev`.
@@ -31,7 +49,7 @@ The owner asked on 25 December to be guided from here through the first five cli
 ## What waits for Claude
 Write a task file and leave it open. Do not merge a change to:
 - safety checks, doses, allergies, or the block on an empty dose;
-- consent, recording, the scribe and its test, or the score's gate;
+- consent and recording; in the scribe only what step 5 lists as staying as it is;
 - sign-in, roles, access between clinics;
 - the database: no new migration;
 - payments, bills, autopay;
@@ -48,7 +66,7 @@ If such a fault can hurt a patient, leak data or lose money, tell the owner at o
 
 ## How you work
 - `git pull --rebase origin dev` first; stop if `.collab/PAUSE` exists. Search `LESSONS.md` before you debug.
-- Merge into `dev` only your own small pull requests, with every GitHub check green.
+- Merge into `dev` only your own small pull requests and scribe accuracy changes (step 5), one at a time, with every GitHub check green.
 - Release to `main` only what fixes a fault that blocks the first clinic, by AGENTS B §3a.
 - The name is "Soma", "Soma by AnAtom" in footers. It is clinic management software, never "medical software".
 - Keep `BOARD.md` and `LOG.md` true. Before Claude returns, write `msgs/to-claude/20261230-handover.md`: what you did, what failed, what is open.
