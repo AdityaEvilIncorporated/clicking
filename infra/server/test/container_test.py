@@ -778,8 +778,9 @@ exec {shutil.which("git")} "$@"
     answer = ask("/api/auth/sign-in/email-otp", {"email": email, "otp": "000000"})
     expect("no made-up account can sign in, and codes are shown nowhere",
            answer[0] in (400, 401, 403) and ask(f"/api/auth/test-otp?recipient={email}")[0] == 404, answer)
-    many = [ask("/api/auth/sign-in/email-otp", {"email": f"nobody{n}@soma-test.in", "otp": "000000"})[0] for n in range(9)]
-    expect("too many tries are stopped, without Upstash", many[0] == 400 and many[-1] == 429, many)
+    many = [ask("/api/auth/sign-in/email-otp", {"email": f"nobody{n}@soma-test.in", "otp": "000000"})[0] for n in range(62)]
+    kept = query("soma_control", "SELECT count(*) > 0 FROM app.rate_limits", NEW).strip()
+    expect("too many tries are stopped, counted in the database", many[0] == 400 and many[-1] == 429 and kept == "t", (many, kept))
 
     code, screen = typed([REAL], [], in_new)
     expect("it cannot be run a second time", code and "already holds real data" in screen and holds() == ("0", "0") and server_settings() == live, screen)
