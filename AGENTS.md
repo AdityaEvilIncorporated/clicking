@@ -114,7 +114,7 @@ Release by PR `dev → main` only when all of these hold:
 Merge with a merge commit, tag `vX.Y.Z`, and log it. If anything fails, don't release: open a task.
 
 ### 3b. Deployment (owner only)
-- Agents may merge to `dev`, release `dev → main` (§3a), and run **preview** deploys. They must **never** deploy to production, trigger the production deploy workflow, or change production secrets or settings.
+- Agents may merge to `dev`, release `dev → main` (§3a), and run **preview** deploys. They must **never** deploy to production, trigger the production deploy workflow, or change production secrets. Non-secret production GitHub Actions variables (such as `PROD_*_ORIGIN`) may be set by the orchestrator only when the owner explicitly asks in the session (D-060).
 - Production deploys run only from `.github/workflows/deploy-production.yml` (manual `workflow_dispatch`, guarded to the owner's GitHub account, from a `main` tag). After a release, the orchestrator writes `msgs/to-owner/` with the tag, the changelog and "ready to deploy".
 
 ## 4. Claiming a task (git is the lock)
