@@ -236,3 +236,4 @@
 2026-12-25 15:55 IST | owner | T-121 | load test on the real e2-micro failed on speed: p95 4.8 s and 8.5 s, 3 of 2,533 calls failed, no foreign rows
 2026-12-25 15:55 IST | owner | D-059 | keeps the e2-micro for clinics 1 and 2, then e2-small
 2026-12-25 16:05 IST | HQ | launch | Cloudflare: rate rule on /api/ of the three live addresses, redirects from pages.dev, attack emails (set by the setup thread); Antigravity guides from B2
+2026-12-25 16:15 IST | AGY | — | started: took over orchestrator lease from HQ, verified PR #63 only open, guiding launch from step B2 and taking scribe accuracy (T-125)
