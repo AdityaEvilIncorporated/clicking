@@ -256,4 +256,5 @@
 2026-12-25 18:46 IST | AGY | T-121 | C6 done (Deploy production green on main v1.1.0; soma/app/admin.soma.anatomlabs.in all 200; /api/health ok:true; Super Admin authenticator set); Part C complete; next Step D1
 2026-12-25 20:36 IST | AGY | T-121,T-125 | D1 done (second Super Admin); next Step D2 (CDCI medicine list) and T-125 Step 1 (notes-clean on first 40 clips; consult41-60 kept sealed)
 2026-12-25 20:50 IST | AGY | T-150 | audited session cookies (7d rolling Max-Age=604800, no close sign-out); wrote tasks/T-150.md (30d rolling, persistent-cookie test, /login single-clinic redirect, admin stale-2FA totp screen; waits for Claude)
+2026-12-25 21:04 IST | AGY | T-121 | D2 done (CDCI medicine list uploaded on live admin); next Step D3 (UptimeRobot alarm) while codebase bug audit and T-125 one-clean + words-clean run
 2026-12-25 18:03 IST | AGY | T-149 | PR #197 squash-merged (24280a1); 2/2 CI green (checks, dev-services); stored Rx PDFs, share tokens, and linked bookings scrubbed on patient erasure
