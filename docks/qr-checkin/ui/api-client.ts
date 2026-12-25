@@ -53,6 +53,12 @@ export interface ConfirmInput {
   consents: Record<AskedConsent, boolean | null>;
 }
 
+/** The visit made from a check-in. */
+export interface ConfirmedCheckin {
+  queueToken: string;
+  encounterId: string;
+}
+
 export interface ClinicSlugSummary {
   slug: string;
   name: string;
@@ -111,7 +117,10 @@ export async function fetchCandidates(id: string, q: string): Promise<PatientCan
   return body.candidates ?? [];
 }
 
-export async function confirmSubmission(id: string, input: ConfirmInput): Promise<string> {
+export async function confirmSubmission(
+  id: string,
+  input: ConfirmInput,
+): Promise<ConfirmedCheckin> {
   const res = await fetch(`${submissionUrl(id)}/confirm`, {
     method: 'POST',
     credentials: 'include',
@@ -120,7 +129,7 @@ export async function confirmSubmission(id: string, input: ConfirmInput): Promis
   });
   if (res.status === 409) throw new Error('Someone else has already handled this check-in.');
   if (!res.ok) throw new Error('Could not add this check-in to the queue. Try again.');
-  return ((await res.json()) as { queueToken: string }).queueToken;
+  return (await res.json()) as ConfirmedCheckin;
 }
 
 export async function dismissSubmission(id: string): Promise<void> {

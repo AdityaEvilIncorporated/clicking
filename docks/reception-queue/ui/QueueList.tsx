@@ -1,7 +1,7 @@
 import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { useCallback, useState } from 'react';
 import { Dialog, FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
-import { feeLabel } from './payment';
+import { canTakeFee, feeLabel } from './payment';
 import {
   formatAgeSex,
   formatToken,
@@ -20,6 +20,7 @@ export interface QueueListProps {
   /** false: only calling patients in is offered. */
   frontDesk?: boolean;
   onCallNext: (item: QueueItemDto) => Promise<void>;
+  onTakePayment: (item: QueueItemDto) => void;
   onSkip: (item: QueueItemDto) => Promise<void>;
   onCancel: (item: QueueItemDto) => Promise<void>;
   onReorder: (orderedIds: string[]) => Promise<void>;
@@ -46,6 +47,7 @@ export function QueueList({
   tokenPrefix,
   frontDesk = true,
   onCallNext,
+  onTakePayment,
   onSkip,
   onCancel,
   onReorder,
@@ -89,6 +91,15 @@ export function QueueList({
 
   const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'the doctor';
 
+  const takePayment = (item: QueueItemDto) => (
+    <WordAction
+      aria-label={`Take payment: ${item.patient_name}`}
+      onClick={() => onTakePayment(item)}
+    >
+      Take payment
+    </WordAction>
+  );
+
   const renderRow = (item: QueueItemDto) => {
     const id = item.encounter_id;
     const index = shownWaiting.indexOf(item);
@@ -124,6 +135,7 @@ export function QueueList({
               {fee.text}
             </span>
           )}
+          {frontDesk && canTakeFee(item) && takePayment(item)}
           <WordAction
             aria-expanded={open}
             aria-label={`${open ? 'Close' : 'More'}: ${item.patient_name}`}
@@ -131,7 +143,7 @@ export function QueueList({
               setOpenId(open ? null : id);
               setVitalsId(null);
             }}
-            className="ml-auto"
+            className="ml-auto sm:ml-0"
           >
             {open ? 'Close' : 'More'}
           </WordAction>
@@ -206,6 +218,7 @@ export function QueueList({
                   <p className="break-words text-soma-h2">{personLine(item)}</p>
                   <p>With {doctorName(item.doctor_id)} now</p>
                 </div>
+                {frontDesk && canTakeFee(item) && takePayment(item)}
               </div>
             ))}
             {shownInCabin.length === 0 && <p className="text-soma-lg">Nobody is in the cabin.</p>}
@@ -257,7 +270,7 @@ export function QueueList({
         {asking?.patient_name} leaves the queue.{' '}
         {asking &&
           (feeLabel(asking).due
-            ? `The ${feeLabel(asking).text.replace(/ due$/, '')} is no longer asked for.`
+            ? `The ${feeLabel(asking).text.replace(/ due$/, '').toLowerCase()} is no longer asked for.`
             : asking.fee_amount_paise
               ? 'The money already taken is not given back by this.'
               : '')}

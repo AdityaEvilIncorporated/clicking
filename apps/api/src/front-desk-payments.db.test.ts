@@ -221,6 +221,120 @@ describe('a fee taken at check-in', () => {
   );
 });
 
+describe('the fee of a visit that did not start at the front desk', () => {
+  /** As a confirmed QR check-in leaves it: a visit in the queue, with no front desk row. */
+  async function qrVisit(clinic = a): Promise<string> {
+    const [row] = await s.patient<{ id: string }[]>`
+      INSERT INTO encounters (clinic_id, patient_id, status, token_number)
+      VALUES (${clinic.clinicId}, ${clinic.patientId}, 'waiting', 901)
+      RETURNING id`;
+    if (!row) throw new Error('no visit');
+    return row.id;
+  }
+  const pay = (id: string, body: object, clinic = a) =>
+    call(clinic)<Visit>(`d/reception-queue/queue/${id}/fee`, body, 'PATCH');
+  const noteOf = async (id: string) => {
+    const rows = await s.patient`
+      SELECT fee_status, fee_amount_paise, checked_in_by FROM dk_reception_queue_checkins
+       WHERE encounter_id = ${id}`;
+    return [...rows];
+  };
+
+  it.each(['fee-tally', 'billing', 'neither'] as const)(
+    'can be taken in the queue (money dock: %s)',
+    async (dock) => {
+      await setDocks({ billing: dock === 'billing', 'fee-tally': dock === 'fee-tally' });
+      const id = await qrVisit();
+      const res = await pay(id, { fee_status: 'cash', fee_amount_paise: 30_000 });
+      expect(res).toMatchObject({
+        status: 200,
+        body: { fee_status: 'cash', payment_saved: dock === 'neither' ? null : true },
+      });
+      const row = { method: 'cash', amount_paise: 30_000, by: a.ownerId };
+      expect(await savedRows(id)).toEqual({
+        tally: dock === 'fee-tally' ? [row] : [],
+        billing: dock === 'billing' ? [row] : [],
+      });
+      expect(await noteOf(id)).toEqual([
+        { fee_status: 'cash', fee_amount_paise: 30_000, checked_in_by: a.ownerId },
+      ]);
+      expect(await shown(id)).toBe('cash');
+    },
+  );
+
+  it('is one bill when it is paid later, in parts', async () => {
+    await setDocks({ billing: true });
+    const id = await qrVisit();
+    const later = await pay(id, { fee_status: 'due', fee_amount_paise: 40_000 });
+    expect(later.body).toMatchObject({ fee_status: 'due', fee_due_paise: 40_000 });
+    const part = await pay(id, {
+      fee_status: 'split',
+      fee_split: { cash_paise: 10_000, upi_paise: 5_000 },
+    });
+    expect(part.body).toMatchObject({ payment_saved: true, fee_due_paise: 25_000 });
+    // The same part sent again, from a screen that still shows the whole fee as due.
+    const again = await pay(id, {
+      fee_status: 'split',
+      fee_split: { cash_paise: 10_000, upi_paise: 5_000 },
+      owed_paise: 40_000,
+    });
+    expect(again).toMatchObject({ status: 409, body: { error: 'fee_changed' } });
+    const rest = await pay(id, { fee_status: 'upi' });
+    expect(rest.body).toMatchObject({ payment_saved: true, fee_due_paise: 0 });
+    const bills = await s.patient`
+      SELECT status, total_paise, paid_paise FROM dk_billing_invoices WHERE encounter_id = ${id}`;
+    expect([...bills]).toEqual([{ status: 'paid', total_paise: 40_000, paid_paise: 40_000 }]);
+  });
+
+  it('goes to the bill that staff already made for the visit', async () => {
+    await setDocks({ billing: true });
+    const id = await qrVisit();
+    const made = await call()('d/billing/invoices', {
+      patient_id: a.patientId,
+      encounter_id: id,
+      line_items: [
+        {
+          category: 'consultation',
+          description: 'Consultation',
+          quantity: 1,
+          unit_price_paise: 70_000,
+        },
+      ],
+      payments: [],
+    });
+    expect(made.status).toBe(201);
+    expect((await pay(id, { fee_status: 'cash', owed_paise: 70_000 })).body).toMatchObject({
+      fee_status: 'cash',
+      payment_saved: true,
+    });
+    const bills = await s.patient`
+      SELECT status, paid_paise FROM dk_billing_invoices WHERE encounter_id = ${id}`;
+    expect([...bills]).toEqual([{ status: 'paid', paid_paise: 70_000 }]);
+  });
+
+  it('is taken once when two people take it at the same time', async () => {
+    await setDocks({ billing: true });
+    const id = await qrVisit();
+    const cash = { fee_status: 'cash', fee_amount_paise: 40_000 };
+    await Promise.all([pay(id, cash), pay(id, cash)]);
+    expect((await savedRows(id)).billing).toHaveLength(1);
+    expect(await noteOf(id)).toHaveLength(1);
+  });
+
+  it('is refused for a cancelled visit, another clinic, and a split that does not add up', async () => {
+    const id = await qrVisit();
+    const cash = { fee_status: 'cash', fee_amount_paise: 40_000 };
+    expect((await pay(id, cash, w.b)).status).toBe(404);
+    const over = { cash_paise: 30_000, upi_paise: 20_000 };
+    expect((await pay(id, { ...cash, fee_status: 'split', fee_split: over })).status).toBe(400);
+    expect((await pay(id, { fee_status: 'split' })).status).toBe(400);
+    await call()(`d/reception-queue/queue/${id}/cancel`, {});
+    expect((await pay(id, cash)).status).toBe(404);
+    expect(await savedRows(id)).toEqual({ tally: [], billing: [] });
+    expect(await noteOf(id)).toEqual([]);
+  });
+});
+
 describe('a fee paid part in cash and part by UPI at check-in (T-120)', () => {
   const split = (cash_paise: number, extra: object = {}) =>
     checkIn('split', { fee_split: { cash_paise, upi_paise: 40_000 - cash_paise }, ...extra });
@@ -556,6 +670,10 @@ describe('a fee changed on the waiting list', () => {
       payment_saved: false,
       payment_error: 'bill_open',
     });
+    // From a screen that shows what is due on that bill, it is paid.
+    const seen = { fee_status: 'cash', owed_paise: 70_000 };
+    const paid = await call()<Visit>(`d/reception-queue/queue/${open}/fee`, seen, 'PATCH');
+    expect(paid.body).toMatchObject({ fee_status: 'cash', payment_saved: true });
   });
 
   it('is not taken again in Billing for a visit already paid in Fee Tally', async () => {

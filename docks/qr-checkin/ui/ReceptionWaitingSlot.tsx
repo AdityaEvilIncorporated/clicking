@@ -8,7 +8,9 @@ const REFRESH_MS = 15_000;
 /** `reception.waiting`: QR check-ins nobody has confirmed, matched or created at the front desk. */
 export default function ReceptionWaitingSlot(props: DockSlotProps) {
   const onQueued =
-    typeof props.onQueued === 'function' ? (props.onQueued as () => void) : undefined;
+    typeof props.onQueued === 'function'
+      ? (props.onQueued as (encounterId?: string) => void)
+      : undefined;
   const [items, setItems] = useState<QrSubmissionItem[]>([]);
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -50,10 +52,10 @@ export default function ReceptionWaitingSlot(props: DockSlotProps) {
       )}
       <UnverifiedRows
         items={items}
-        onDone={async (message) => {
+        onDone={async (message, encounterId) => {
           setNotice(message);
           await refresh();
-          onQueued?.();
+          onQueued?.(encounterId);
         }}
       />
     </section>

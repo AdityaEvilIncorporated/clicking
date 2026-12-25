@@ -1,3 +1,4 @@
+import { useDock } from '@clinic-os/dock-sdk/react';
 import { loadDevanagariFont } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -10,6 +11,7 @@ import { SubmissionList } from './SubmissionList';
 const REFRESH_MS = 15_000;
 
 export default function QrCheckinPage() {
+  const frontDesk = useDock('reception-queue').enabled;
   const [link, setLink] = useState<CheckinLinkState>({ status: 'loading' });
   const [submissions, setSubmissions] = useState<QrSubmissionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,6 +91,7 @@ export default function QrCheckinPage() {
           loading={loading}
           loadFailed={loadFailed}
           onChanged={refresh}
+          frontDesk={frontDesk}
         />
       </div>
 

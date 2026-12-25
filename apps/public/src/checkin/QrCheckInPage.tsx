@@ -11,6 +11,11 @@ import {
   type IssuedTokenResult,
 } from './format';
 
+import { isToday, keepNumbers, readKeptNumbers, type KeptNumber } from './kept-numbers';
+
+/** The first name is shown right after the check-in, and never kept. */
+type ShownNumber = KeptNumber & { displayName?: string };
+
 export interface QrCheckInPageProps {
   slug: string;
   /** Optional preloaded clinic metadata for SSR / unit tests. */
@@ -43,7 +48,13 @@ export function QrCheckInPage({
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [issuedToken, setIssuedToken] = useState<IssuedTokenResult | null>(initialToken ?? null);
+  // The numbers this phone was given today. While there are any, the page opens on them.
+  const [numbers, setNumbers] = useState<ShownNumber[]>(() =>
+    initialToken ? [{ ...initialToken, at: Date.now() }] : readKeptNumbers(slug),
+  );
+  const [adding, setAdding] = useState(false);
+  /** The wait told at check-in. It is only true then, so a page opened later doesn't show it. */
+  const [waitMinutes, setWaitMinutes] = useState(initialToken?.estimatedWaitMinutes ?? null);
 
   const copy = CHECKIN_COPY[language];
   const clinicDisplayName = meta?.name ?? formatClinicNameFromCheckinSlug(slug);
@@ -85,6 +96,14 @@ export function QrCheckInPage({
     };
   }, [slug, initialMeta]);
 
+  // A page left open overnight must not show yesterday's number.
+  useEffect(() => {
+    if (initialToken) return;
+    const onShow = () => setNumbers((shown) => shown.filter((n) => isToday(n.at)));
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, [slug, initialToken]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!isValidMobileInput(phone)) {
@@ -121,12 +140,14 @@ export function QrCheckInPage({
         return;
       }
       const body = (await res.json()) as Omit<IssuedTokenResult, 'displayName'>;
-      setIssuedToken({
-        token: body.token,
-        tokenNumber: body.tokenNumber,
-        estimatedWaitMinutes: body.estimatedWaitMinutes,
-        displayName: fullName.trim().split(/\s+/)[0] ?? '',
-      });
+      const next = [
+        ...numbers,
+        { token: body.token, displayName: fullName.trim().split(/\s+/)[0] ?? '', at: Date.now() },
+      ];
+      keepNumbers(slug, next);
+      setNumbers(next);
+      setWaitMinutes(body.estimatedWaitMinutes);
+      setAdding(false);
     } catch {
       setError(copy.unavailableBody);
     } finally {
@@ -135,7 +156,7 @@ export function QrCheckInPage({
   }
 
   function handleResetForFamily() {
-    setIssuedToken(null);
+    setAdding(true);
     setFullName('');
     setAgeText('');
     setSex('');
@@ -152,28 +173,39 @@ export function QrCheckInPage({
       </ClinicBand>
       <Offline language={language} />
 
-      {unavailable ? (
-        <main className="flex flex-1 flex-col gap-3 p-5">
-          <h1 className={TITLE}>{copy.unavailableTitle}</h1>
-          <p>{copy.unavailableBody}</p>
-        </main>
-      ) : issuedToken ? (
+      {numbers.length > 0 && !adding ? (
         <main id="token-card" className="soma-in flex flex-1 flex-col gap-4 p-5">
           <p className="font-semibold">{copy.checkedInBadge}</p>
-          <div className="bg-soma-band p-5">
-            <p>{copy.tokenHeading}</p>
-            <p className="font-soma-head text-[88px] font-bold leading-none tabular-nums">
-              {issuedToken.token}
-            </p>
-            <p>
-              {issuedToken.displayName} · {copy.waitPrefix} {issuedToken.estimatedWaitMinutes}{' '}
-              {copy.waitUnit}
-            </p>
-          </div>
+          <ul className="flex flex-col gap-2">
+            {numbers.map((n) => (
+              <li key={n.token} className="bg-soma-band p-5">
+                <p>{copy.tokenHeading}</p>
+                <p className="font-soma-head text-[88px] font-bold leading-none tabular-nums">
+                  {n.token}
+                </p>
+                <p>
+                  {[
+                    n.displayName,
+                    n === numbers.at(-1) &&
+                      waitMinutes !== null &&
+                      `${copy.waitPrefix} ${waitMinutes} ${copy.waitUnit}`,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </li>
+            ))}
+          </ul>
           <p>{copy.confirmAtDesk}</p>
+          <p className="font-semibold">{copy.waitForNewNumber}</p>
           <WordAction className="self-start whitespace-normal" onClick={handleResetForFamily}>
             {copy.anotherButton}
           </WordAction>
+        </main>
+      ) : unavailable ? (
+        <main className="flex flex-1 flex-col gap-3 p-5">
+          <h1 className={TITLE}>{copy.unavailableTitle}</h1>
+          <p>{copy.unavailableBody}</p>
         </main>
       ) : (
         <main id="checkin-form" className="flex-1 p-5">
@@ -181,6 +213,9 @@ export function QrCheckInPage({
             <div>
               <h1 className={TITLE}>{copy.title}</h1>
               <p className="text-soma-muted">{copy.subtitle}</p>
+              {adding && (
+                <WordAction onClick={() => setAdding(false)}>{copy.backToNumber}</WordAction>
+              )}
             </div>
 
             <Field

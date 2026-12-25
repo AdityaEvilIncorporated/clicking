@@ -205,8 +205,8 @@ describe('public App C4 QR self check-in (T-043)', () => {
     );
     expect(html).toContain('A-18');
     expect(html).toContain('चेक-इन हो गया');
-    expect(html).toContain('आपका टोकन नंबर');
-    expect(html).not.toContain('Your Token Number');
+    expect(html).toContain('आपका चेक-इन नंबर');
+    expect(html).not.toContain('Your check-in number');
   });
 });
 

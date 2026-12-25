@@ -13,6 +13,7 @@ export interface IssuedTokenResult {
   token: string;
   tokenNumber: number;
   estimatedWaitMinutes: number;
+  /** First name only. */
   displayName: string;
 }
 
@@ -46,9 +47,11 @@ export const CHECKIN_COPY = {
     submitButton: 'Get Token',
     submitting: 'Issuing Token…',
     checkedInBadge: 'Checked In',
-    tokenHeading: 'Your Token Number',
+    tokenHeading: 'Your check-in number',
     confirmAtDesk:
-      'Show this number at the reception desk. They will confirm your details and give you your place in the queue.',
+      'Show this number at the reception desk. They will confirm your details and give you a new number for the queue.',
+    waitForNewNumber: 'Wait for the new number to be called, not this one.',
+    backToNumber: 'Back to my number',
     waitPrefix: 'Est. wait',
     waitUnit: 'mins',
     anotherButton: 'Check in another family member',
@@ -85,8 +88,11 @@ export const CHECKIN_COPY = {
     submitButton: 'टोकन प्राप्त करें',
     submitting: 'टोकन बन रहा है…',
     checkedInBadge: 'चेक-इन हो गया',
-    tokenHeading: 'आपका टोकन नंबर',
-    confirmAtDesk: 'यह नंबर रिसेप्शन डेस्क पर दिखाएँ। वे आपकी जानकारी की पुष्टि करके आपको कतार में जगह देंगे।',
+    tokenHeading: 'आपका चेक-इन नंबर',
+    confirmAtDesk:
+      'यह नंबर रिसेप्शन डेस्क पर दिखाएँ। वे आपकी जानकारी की पुष्टि करके आपको कतार का नया नंबर देंगे।',
+    waitForNewNumber: 'नए नंबर के बुलाए जाने का इंतज़ार करें, इस नंबर का नहीं।',
+    backToNumber: 'मेरे नंबर पर वापस जाएँ',
     waitPrefix: 'अनुमानित प्रतीक्षा',
     waitUnit: 'मिनट',
     anotherButton: 'परिवार के किसी अन्य सदस्य का चेक-इन करें',
