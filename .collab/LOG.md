@@ -253,4 +253,5 @@
 2026-12-25 18:30 IST | AGY | T-121 | C3 done (start-real.sh passed, soma-check 50 passed / 0 failed, real data started, soma-keys-20261225T125915Z.gpg saved); next Step C4
 2026-12-25 18:33 IST | AGY | T-121 | C4 done (first-admin.sh completed, Super Admin created); next Step C5
 2026-12-25 18:36 IST | AGY | T-121 | C5 done (PROD_API_PROXY_KEY verified via gh secret list); next Step C6 (Deploy production v1.1.0)
+2026-12-25 18:46 IST | AGY | T-121 | C6 done (Deploy production green on main v1.1.0; soma/app/admin.soma.anatomlabs.in all 200; /api/health ok:true; Super Admin authenticator set); Part C complete; next Step D1
 2026-12-25 18:03 IST | AGY | T-149 | PR #197 squash-merged (24280a1); 2/2 CI green (checks, dev-services); stored Rx PDFs, share tokens, and linked bookings scrubbed on patient erasure
