@@ -4,6 +4,7 @@ import { dealMonthlyPaise, istToday, type ClinicDeal } from '@clinic-os/db/deals
 import {
   clinicDealNotes,
   clinicDeals,
+  clinicDockOverrides,
   clinics,
   clinicSubscriptions,
   DEAL_BILLING_PERIODS,
@@ -14,10 +15,11 @@ import {
 } from '@clinic-os/db/schema';
 import { featureRefusal, isBuiltInFeature, isSwitchableFeature } from '@clinic-os/schemas';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { serverDocks } from '../docks.gen';
 import { writeAudit } from './audit';
+import { BILLING_PAIR, ONBOARD_REASON } from './billing-pair';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import { switchSender } from './push-switches';
 import {
@@ -241,6 +243,24 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
           await tx
             .insert(clinicSubscriptions)
             .values({ clinic_id: clinicId.data, status: 'active' });
+        }
+
+        // The deal now says which billing feature this clinic has: what was ticked when the clinic
+        // was added ends on the deal's first day (T-143).
+        if (BILLING_PAIR.some((id) => id in input.features)) {
+          const standIn = and(
+            eq(clinicDockOverrides.clinic_id, clinicId.data),
+            inArray(clinicDockOverrides.dock_id, [...BILLING_PAIR]),
+            eq(clinicDockOverrides.reason, ONBOARD_REASON),
+          );
+          if (input.effective_on) {
+            await tx
+              .update(clinicDockOverrides)
+              .set({ expires_at: deal.effective_from })
+              .where(standIn);
+          } else {
+            await tx.delete(clinicDockOverrides).where(standIn);
+          }
         }
 
         // The old value is the version this one replaces: the one in force on its first day.

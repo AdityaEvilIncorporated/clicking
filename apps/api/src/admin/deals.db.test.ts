@@ -7,6 +7,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthRouteVariables } from '../auth-routes';
 import { registerCatalogRoutes } from './catalog';
+import { registerClinicsRoutes } from './clinics';
 import { registerClinicSubscriptionRoutes } from './clinic-subscription';
 import { registerOverviewRoutes } from './overview';
 import { registerPaymentsRoutes } from './payments';
@@ -49,6 +50,7 @@ beforeAll(async () => {
     getEncryptionKey: () => undefined,
   });
   registerCatalogRoutes(router);
+  registerClinicsRoutes(router);
   registerOverviewRoutes(router);
   registerPaymentsRoutes(router);
   registerRequestsRoutes(router, {
@@ -251,6 +253,45 @@ describe('templates', () => {
     const catalog = await call('GET', '/api/admin/catalog');
     const row = catalog.body.plans.find((p: { id: string }) => p.id === planId);
     expect(row.active_clinics_count).toBe(1);
+  });
+});
+
+describe('the two billing features (T-143)', () => {
+  const add = async (planDock: string) => {
+    const plan = randomUUID();
+    await s.control`INSERT INTO plans (id, key, name, monthly_price_paise)
+                    VALUES (${plan}, ${`t143_${plan.slice(0, 8)}`}, 'Test plan', 100000)`;
+    await s.control`INSERT INTO plan_docks (plan_id, dock_id) VALUES (${plan}, ${planDock})`;
+    const created = await call('POST', '/api/admin/clinics', {
+      name: `Test Billing Pair ${plan.slice(0, 8)}`,
+      owner_email: `t143-${plan}@example.test`,
+      plan_id: plan,
+      starting_docks: ['fee-tally'],
+    });
+    expect(created.status).toBe(201);
+    return { id: created.body.clinic.id as string, docks: created.body.enabled_docks as string[] };
+  };
+  const billingOf = (docks: string[]) => docks.filter((d) => d === 'billing' || d === 'fee-tally');
+
+  it('a new clinic gets the one in its plan, and the ticked one only if the plan has none', async () => {
+    expect(billingOf((await add('billing')).docks)).toEqual(['billing']);
+    expect(billingOf((await add('reception-queue')).docks)).toEqual(['fee-tally']);
+  });
+
+  it('a deal with Billing replaces the Fee Tally the clinic started with, from its first day', async () => {
+    const features = { billing: { addon_price_paise: null, limits: {} } };
+    const now = await add('reception-queue');
+    const saved = await save(now.id, { features });
+    expect(saved.status).toBe(201);
+    expect(billingOf(saved.body.enabled_docks as string[])).toEqual(['billing']);
+
+    const later = await add('reception-queue');
+    const planned = await save(later.id, { features, effective_on: inDays(3) });
+    expect(billingOf(planned.body.enabled_docks as string[])).toEqual(['fee-tally']);
+    const [ticked] = await s.control`
+      SELECT expires_at FROM clinic_dock_overrides
+       WHERE clinic_id = ${later.id} AND dock_id = 'fee-tally'`;
+    expect(ticked?.expires_at).not.toBeNull();
   });
 });
 

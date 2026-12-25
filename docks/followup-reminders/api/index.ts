@@ -406,6 +406,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         today,
         filter,
         counts,
+        clinic_name: config.clinicName,
         default_due_date: addDaysToIsoDate(today, config.followUpDays),
         items: rows.map((row) =>
           toQueueItem(row, today, config.clinicName, deliveries.get(row.id)),

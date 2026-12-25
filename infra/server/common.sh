@@ -4,6 +4,9 @@
 
 SOMA_ETC=/etc/soma
 SOMA_LIB=/usr/local/lib/soma
+# The API can't start or can't be used without these settings (api-settings.sh, api-release.sh).
+# shellcheck disable=SC2034 # used by those two
+API_NEEDED='API_PROXY_KEY CLINIC_DB_ENCRYPTION_KEY BETTER_AUTH_SECRET BETTER_AUTH_URL WEB_ORIGIN PUBLIC_ORIGIN APP_ENV AI_MODE'
 PG_ETC=/etc/postgresql/16/main
 
 DB_HOSTNAME=db.soma.internal # only this server knows the name; /etc/hosts maps it to 127.0.0.1

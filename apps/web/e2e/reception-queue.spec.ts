@@ -344,7 +344,10 @@ test.describe('Front desk refusals', () => {
     await page.getByLabel('Phone or name').fill('9000000001');
     await page.getByLabel('Name', { exact: true }).fill('Test Walkin');
     await page.getByRole('button', { name: 'Give token' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: 'Request failed' })).toBeVisible();
+    // Words, with no number: what was typed is still in the form (T-143).
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'Not saved. Your entry is still here.' }),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Give token' }).click();
 
     await expect(page.getByText('the day is closed. The fee is still due.')).toBeVisible();

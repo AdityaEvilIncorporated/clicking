@@ -584,6 +584,11 @@ exec {shutil.which("git")} "$@"
     package = work / "api.tgz"
     run("node", str(HERE.parent / "build-api.mjs"), str(package), cwd=ROOT, env=env)
     run("docker", "cp", str(package), f"{NEW}:/root/api.tgz")
+    box("soma-api-settings --remove API_PROXY_KEY", name=NEW)
+    r = box("soma-api-release install /root/api.tgz", ok=False, name=NEW)
+    expect("a missing setting is named with its command, and no value is printed (T-143)",
+           r.returncode and "sudo soma-api-settings API_PROXY_KEY" in r.stderr and not any(v in r.stdout + r.stderr for n, v in settings.items() if n.endswith(("KEY", "SECRET"))), r.stdout + r.stderr)
+    box("soma-api-settings API_PROXY_KEY", name=NEW, input=proxy_key)
     r = box("soma-api-release install /root/api.tgz", ok=False, name=NEW)
     expect("the API starts on the restored server", r.returncode == 0, r.stdout + r.stderr + box("journalctl -u soma-api-trial -n 20 --no-pager", name=NEW).stdout)
     asked = box("curl -sS --max-time 15 'http://127.0.0.1:8787/health?disk'; df --output=pcent / | tail -1", name=NEW).stdout.split()

@@ -97,6 +97,8 @@ export interface QueueResponse {
   today: string;
   filter: QueueFilter;
   counts: QueueCounts;
+  /** The name the clinic's messages carry. The preview on screen must show the same. */
+  clinic_name?: string;
   /** Today plus the clinic's own number of days. The form for a new reminder starts with it. */
   default_due_date?: string;
   items: ReminderQueueItem[];

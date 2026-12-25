@@ -61,6 +61,7 @@ function world(state, env) {
     const app = Object.keys(sites).find((a) => sites[a] === origin);
     const live = state.live[app];
     if (!live) return new Response('no site', { status: 522 });
+    if (pathname === '/soma-version.txt') return new Response(`${live.version}\n`);
     if (!pathname.startsWith('/api/')) return new Response(live.page);
     headers.set('x-soma-proxy-key', live.key);
     return api(pathname === '/api/health' ? `/health${search}` : pathname, headers);
@@ -113,7 +114,7 @@ describe('checks before the release', () => {
 
   it('checks each site down to the databases afterwards', async () => {
     const page = '<script src="/assets/index-abc123.js"></script>';
-    const live = { page, key: env.PROD_API_PROXY_KEY };
+    const live = { page, key: env.PROD_API_PROXY_KEY, version: COMMIT };
     const pages = { web: page, admin: page, public: page };
     const said = (change, one = {}) => {
       const state = { ...good(), live: { web: live, admin: live, public: { ...live, ...one } } };
@@ -122,6 +123,9 @@ describe('checks before the release', () => {
     };
     assert.deepEqual(await said({}), []);
     assert.match((await said({}, { page: '<html></html>' })).join(), /^public: .*another version$/);
+    // The same file names, but the site itself is still the older version.
+    const older = await said({}, { version: 'b'.repeat(40) });
+    assert.match(older.join(), /^public: .*another version$/);
     // Cloudflare may add its own lines to a page.
     assert.deepEqual(await said({}, { page: `${page}<script>added</script>` }), []);
     assert.match((await said({}, { key: 'old' })).join(), /^public: it does not say its version/);
@@ -281,7 +285,7 @@ describe('the workflow itself', () => {
         'pages deploy') node -e '
           const fs = require("fs"), [file, project, secret] = process.argv.slice(1);
           const s = JSON.parse(fs.readFileSync(file, "utf8"));
-          s.live[project.split("-").pop()] = { page: fs.readFileSync("dist/index.html", "utf8"), key: fs.readFileSync(secret, "utf8"),
+          s.live[project.split("-").pop()] = { page: fs.readFileSync("dist/index.html", "utf8"), version: fs.readFileSync("dist/soma-version.txt", "utf8").trim(), key: fs.readFileSync(secret, "utf8"),
             api: JSON.parse(fs.readFileSync("wrangler.json", "utf8")).vars.API_ORIGIN };
           fs.writeFileSync(file, JSON.stringify(s));' '${stateFile}' "$4" '${dir}/secret' ;;
       esac`,

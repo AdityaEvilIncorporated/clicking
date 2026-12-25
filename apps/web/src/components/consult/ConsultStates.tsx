@@ -7,6 +7,16 @@ interface StateProps {
   queuePanel: ReactNode;
 }
 
+export interface NextPatient {
+  token: number;
+  name: string;
+  /** True: the button calls a waiting patient in. False: it opens one already there. */
+  calls: boolean;
+  busy: boolean;
+  problem: string | null;
+  onGo: () => void;
+}
+
 /** The two halves of the page: the form on the left, the prescription on the right. */
 export const COLUMNS =
   'grid flex-1 grid-cols-1 content-start min-[1140px]:grid-cols-[6fr_5fr] min-[1140px]:content-stretch';
@@ -48,10 +58,13 @@ function Notice({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function ConsultEmpty({
+  next,
   onFrontDesk,
   queueButton,
   queuePanel,
 }: StateProps & {
+  /** Who is next for this doctor. The page opens nobody by itself. */
+  next?: NextPatient | undefined;
   /** Left out where this person does not work at the front desk. */
   onFrontDesk?: (() => void) | undefined;
 }) {
@@ -60,7 +73,20 @@ export function ConsultEmpty({
       <Band queueButton={queueButton}>{null}</Band>
       {queuePanel}
       <Notice title="No patient in consultation">
-        {onFrontDesk ? (
+        {next ? (
+          <>
+            <p className="text-soma-lg">{`Next: token ${next.token}, ${next.name}`}</p>
+            {next.problem && (
+              <MessageLine tone="danger" lead="Not called in.">
+                {next.problem}
+              </MessageLine>
+            )}
+            <FilledButton busy={next.busy} busyLabel="Calling" onClick={next.onGo}>
+              {next.calls ? 'Call in' : 'Open'}
+            </FilledButton>
+            <p className="text-soma-muted">Or choose another patient from the queue.</p>
+          </>
+        ) : onFrontDesk ? (
           <>
             <p>Choose a patient from the queue, or give a token at the front desk.</p>
             <FilledButton onClick={onFrontDesk}>Open front desk</FilledButton>

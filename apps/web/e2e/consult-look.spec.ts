@@ -90,18 +90,10 @@ test.describe('voice', () => {
         },
       }),
     );
-    await page.route('**/api/d/quick-dictate/**', (route) =>
-      route.fulfill({ status: 403, json: { ok: false, error: 'consent_required' } }),
-    );
     await page.goto(`/consult/${ENCOUNTER_ID}?docks=${VOICE.join(',')}`);
     await expect(page.getByText(/patient has not agreed/)).toHaveCount(1);
     await expect(page.getByRole('button', { name: 'Start Recording' })).toHaveCount(0);
-
-    await page.getByRole('button', { name: /Quick Dictate/ }).click();
-    await page.waitForTimeout(400);
-    await page.getByRole('button', { name: /Stop quick dictation/ }).click();
-    await expect(page.locator('[data-quick-dictate-error="consent_required"]')).toBeVisible();
-    await expect(page.getByText(/patient has not agreed/)).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /Quick Dictate/ })).toHaveCount(0);
   });
 
   test('Approve waits while recording and while writing, also from the keyboard', async ({
@@ -418,8 +410,11 @@ test.describe('loading, empty, offline and error', () => {
     );
     await page.goto('/consult');
     await expect(page.getByRole('heading', { name: 'No patient in consultation' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Open front desk' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Queue (2)' })).toBeVisible();
+    // Who is next is shown, and opened only when asked (T-143).
+    await expect(page.getByText(/^Next: token \d+, /)).toBeVisible();
+    await page.getByRole('button', { name: /^(Open|Call in)$/ }).click();
+    await expect(page).toHaveURL(/\/consult\/[0-9a-f-]+$/);
   });
 
   test('a failed load can be tried again', async ({ page }) => {

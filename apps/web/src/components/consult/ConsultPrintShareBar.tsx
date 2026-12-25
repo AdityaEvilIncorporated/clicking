@@ -141,7 +141,7 @@ export function ConsultPrintShareBar({
 
       if (!res.ok || !data || !data.ok) {
         throw new Error(
-          data && !data.ok && data.error ? data.error : `Share failed (${res.status})`,
+          data && !data.ok && data.error ? data.error : 'It was not shared. Try again in a minute.',
         );
       }
 
