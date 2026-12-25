@@ -530,6 +530,7 @@ test('a medicine typed by name is approved without its salt, and said to be not 
   await page.getByText('Add “Test Tonic” manually').click();
   const meds = page.getByRole('region', { name: 'Medications' });
   await expect(meds.getByText(/Not checked for allergies/)).toBeVisible();
+  await expect(meds.getByText(/This patient is allergic to Penicillin/)).toBeVisible();
   await expect(approveButton(page)).toBeDisabled();
   for (const field of ['Dose', 'How often', 'Days']) {
     await meds.getByLabel(field, { exact: true }).selectOption({ index: 1 });
