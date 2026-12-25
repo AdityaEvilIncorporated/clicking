@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-26 04:37 IST
-did: merged PR #205 (7ee0b6d, T-154 Complete consultation + Close visit, past Rx details & Open PDF in /consult → History and /patients/:id, free-text Complaints box; CI 2/2 green; zero migrations — ready with T-153 for v1.1.2)
+time: 2026-12-26 05:11 IST
+did: merged PR #206 (6c0fdd1, T-155a) and PR #207 (7787862, T-155b); preparing fresh-clone verification and release PR dev -> main for v1.1.2
