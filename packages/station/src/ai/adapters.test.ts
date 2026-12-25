@@ -43,6 +43,21 @@ describe('parseDraftText', () => {
     expect(draft.medications[0]).toMatchObject({ dose: null, frequency: null, duration: null });
   });
 
+  it('turns unparseable medication frequency/route/duration strings into null instead of dropping the draft', () => {
+    const d = structuredClone(MOCK_DRAFT);
+    const bad = {
+      ...d,
+      medications: d.medications.map((m) => ({
+        ...m,
+        frequency: '2-3 times a day' as never,
+        route: 'by mouth' as never,
+        duration: 'few days' as never,
+      })),
+    };
+    const draft = parseDraftText(JSON.stringify(bad), 'test');
+    expect(draft.medications[0]).toMatchObject({ frequency: null, route: null, duration: null });
+  });
+
   it('rejects extra keys and names only the path', () => {
     const bad = { ...MOCK_DRAFT, suggested_dose: 'x' };
     expect(() => parseDraftText(JSON.stringify(bad), 'test')).toThrow(/RxDraft validation/);

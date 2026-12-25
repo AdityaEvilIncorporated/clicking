@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RxDraft } from '@clinic-os/schemas';
 import {
   COMMON_BRANDS,
+  alignFormularyBrand,
   correctBrandSpelling,
   createListMatcher,
   isSafeSpellingFix,
@@ -224,6 +225,134 @@ describe('postProcess spelling integration', () => {
 
     expect(out.rx.medications[0]?.brand).toBe('Montair LC');
     expect(out.review[0]?.match).toBeNull();
+    expect(out.review[0]?.candidates[0]?.band).toBe('AMBER');
+  });
+});
+
+describe('alignFormularyBrand', () => {
+  it('strips/matches redundant dosage-form words to a unique formulary entry', () => {
+    expect(alignFormularyBrand('Ascoril LS syrup', ['Ascoril LS', 'Dolo 650'])).toBe('Ascoril LS');
+    expect(alignFormularyBrand('Dolo 650 Tablet', ['Dolo 650'])).toBe('Dolo 650');
+    expect(alignFormularyBrand('Ascoril LS', ['Ascoril LS'])).toBeNull();
+  });
+
+  it('adds a dosage-form qualifier only when literally spoken directly after the brand in source_quote', () => {
+    expect(
+      alignFormularyBrand(
+        'Lulican',
+        ['Lulican cream', 'Dolo 650'],
+        'Main Lulican cream likh raha hoon.',
+      ),
+    ).toBe('Lulican cream');
+    expect(
+      alignFormularyBrand('Otrivin', ['Otrivin spray'], 'Naak ke liye Otrivin spray use karna.'),
+    ).toBe('Otrivin spray');
+    expect(
+      alignFormularyBrand('Lulican', ['Lulican cream', 'Dolo 650'], 'Lulican raat ko lagana.'),
+    ).toBeNull();
+    expect(
+      alignFormularyBrand('Lulican', ['Lulican cream'], 'Lulican, Betnovate cream lagana.'),
+    ).toBeNull();
+  });
+
+  it('refuses unspoken form words, strength mismatches, combo suffixes, and ambiguous formulary entries', () => {
+    expect(alignFormularyBrand('Ciplox', ['Ciplox drops'], 'Ciplox lena.')).toBeNull();
+    expect(
+      alignFormularyBrand('Azithral 500', ['Azithral 500 injection'], 'Azithral 500 lena.'),
+    ).toBeNull();
+    expect(alignFormularyBrand('Azithral', ['Azithral 500'], 'Azithral dena')).toBeNull();
+    expect(alignFormularyBrand('Pan', ['Pan-D'], 'Pan D khali pet lena')).toBeNull();
+    expect(alignFormularyBrand('Ascoril LS syrup', ['Ascoril LS', 'Ascoril LS Syrup'])).toBeNull();
+    expect(
+      alignFormularyBrand('Lulican', ['Lulican cream', 'Lulican lotion'], 'Lulican cream lagana'),
+    ).toBe('Lulican cream');
+  });
+
+  it('postProcess aligns Ascoril LS syrup and spoken Lulican cream to GREEN when in formulary & master', async () => {
+    const out = await postProcess({
+      transcript: [
+        'DOCTOR: Main Lulican cream likh raha hoon, din mein ek baar char hafte tak.',
+        'DOCTOR: Ascoril LS syrup lo, 10 ml din mein teen baar paanch din ke liye.',
+      ].join('\n'),
+      matcher: createListMatcher(['Lulican cream', 'Ascoril LS']),
+      formulary: ['Lulican cream', 'Ascoril LS'],
+      providerId: 'test',
+      draft: {
+        chief_complaints: [],
+        diagnosis: [],
+        investigations: [],
+        advice: [],
+        prior_meds_mentioned_not_prescribed: [],
+        follow_up: null,
+        audio_quality: 'ok',
+        medications: [
+          {
+            brand: 'Lulican',
+            generic_salt: null,
+            dose: null,
+            frequency: 'OD',
+            duration: { value: 4, unit: 'weeks' },
+            route: null,
+            instructions: null,
+            source_quote: 'Main Lulican cream likh raha hoon, din mein ek baar char hafte tak.',
+            confidence: 0.9,
+          },
+          {
+            brand: 'Ascoril LS syrup',
+            generic_salt: null,
+            dose: '10 ml',
+            frequency: 'TDS',
+            duration: { value: 5, unit: 'days' },
+            route: null,
+            instructions: null,
+            source_quote: 'Ascoril LS syrup lo, 10 ml din mein teen baar paanch din ke liye.',
+            confidence: 0.9,
+          },
+        ],
+      },
+    });
+
+    expect(out.rx.medications[0]?.brand).toBe('Lulican cream');
+    expect(out.review[0]?.match?.brand).toBe('Lulican cream');
+    expect(out.rx.medications[1]?.brand).toBe('Ascoril LS');
+    expect(out.review[1]?.match?.brand).toBe('Ascoril LS');
+    expect(out.review[1]?.status).toBe('GREEN');
+  });
+
+  it('replaces an unspoken unmatched brand with the spoken name for confirmation (Electral → ors)', async () => {
+    const quote = 'ORS ka packet ek litre paani mein ghol ke peena hai.';
+    const out = await postProcess({
+      transcript: `DOCTOR: ${quote}`,
+      matcher: createListMatcher(['ORS', 'Dolo 650']),
+      formulary: ['ORS', 'Dolo 650'],
+      providerId: 'test',
+      draft: {
+        chief_complaints: [],
+        diagnosis: [],
+        investigations: [],
+        advice: [],
+        prior_meds_mentioned_not_prescribed: [],
+        follow_up: null,
+        audio_quality: 'ok',
+        medications: [
+          {
+            brand: 'Electral',
+            generic_salt: null,
+            dose: '1 packet',
+            frequency: null,
+            duration: null,
+            route: null,
+            instructions: null,
+            source_quote: quote,
+            confidence: 0.9,
+          },
+        ],
+      },
+    });
+
+    expect(out.rx.medications[0]?.brand?.toLowerCase()).toBe('ors');
+    expect(out.review[0]?.match).toBeNull();
+    expect(out.review[0]?.candidates[0]?.brand).toBe('ORS');
     expect(out.review[0]?.candidates[0]?.band).toBe('AMBER');
   });
 });

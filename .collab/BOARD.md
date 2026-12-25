@@ -28,6 +28,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-125, form & draft: invalid frequency/route/duration strings recover as null instead of dropping the visit, and formulary form/spoken-qualifier alignment (PR 200)
 - T-151: fix 6 production UI/wiring bugs from audit + review follow-ups (PR 198)
 - T-149: scrub stored Rx PDFs, share tokens, and old bookings on patient erasure (PR 197)
 - T-148: post-sign-in cross-role redirect goes to the signed-in role's home instead of NotYourPage (PR 195)

@@ -3,7 +3,7 @@
 // ("Zental 400" → "Zentel 400", "Azeetral 500" → "Azithral 500") against the
 // doctor's formulary first, then COMMON_BRANDS. Refuses any change that could
 // merge two different medicines, strengths, or variant suffixes.
-import { baseKey } from './tokens';
+import { baseKey, tokenize } from './tokens';
 
 const FORM_WORDS: ReadonlySet<string> = new Set([
   'tab',
@@ -84,6 +84,7 @@ const SUFFIX_WORDS: ReadonlySet<string> = new Set([
   'drop',
   'sachet',
   'powder',
+  'spray',
 ]);
 
 interface BrandParts {
@@ -244,4 +245,105 @@ export function correctBrandSpelling(brand: string, pools: SpellingPools): strin
     return resolveInPool(brand, pools.spellings);
   }
   return null;
+}
+
+const SPOKEN_FORM_QUALIFIERS: ReadonlySet<string> = new Set([
+  'cream',
+  'gel',
+  'lotion',
+  'emulgel',
+  'inhaler',
+  'drops',
+  'drop',
+  'sachet',
+  'powder',
+  'spray',
+]);
+
+function quoteHasBrandWithQualifier(
+  quote: string,
+  headWords: readonly string[],
+  numbers: readonly string[],
+  qualifier: string,
+): boolean {
+  const tokens = tokenize(quote);
+  if (tokens.length < headWords.length + numbers.length + 1) return false;
+  for (let i = 0; i <= tokens.length - headWords.length; i += 1) {
+    const matchesHead = headWords.every((w, offset) => tokens[i + offset] === w);
+    if (!matchesHead) continue;
+    let cursor = i + headWords.length;
+    if (numbers.length > 0 && numbers.every((n, offset) => tokens[cursor + offset] === n)) {
+      cursor += numbers.length;
+    }
+    if (tokens[cursor] === qualifier) return true;
+  }
+  return false;
+}
+
+const ALL_FORM_WORDS: ReadonlySet<string> = new Set([...FORM_WORDS, 'drop', 'drops']);
+
+function formTokensOf(name: string): string[] {
+  return name
+    .toLowerCase()
+    .replace(/(\d)(mg|mcg|ml|gm)\b/g, '$1 $2')
+    .split(/[^a-z0-9]+/)
+    .filter((t) => ALL_FORM_WORDS.has(t));
+}
+
+/**
+ * Aligns an already-correct brand to the doctor's formulary spelling when a redundant
+ * dosage-form word can be stripped ("Ascoril LS syrup" → "Ascoril LS") or when a bare
+ * brand's physical dosage-form qualifier ("Lulican" → "Lulican cream") was literally spoken
+ * immediately after the brand in `sourceQuote`.
+ * Never adds unspoken form words, never alters strengths, combo suffixes, or ambiguous entries.
+ */
+export function alignFormularyBrand(
+  brand: string,
+  formulary: readonly string[],
+  sourceQuote: string | null = null,
+): string | null {
+  const trimmed = brand.trim();
+  if (!trimmed || formulary.length === 0) return null;
+
+  const uniqueFormulary = [
+    ...new Map(
+      formulary
+        .map((entry) => entry.trim())
+        .filter((entry) => entry !== '')
+        .map((entry) => [entry.toLowerCase(), entry]),
+    ).values(),
+  ];
+
+  const exact = uniqueFormulary.find((f) => f.toLowerCase() === trimmed.toLowerCase());
+  if (exact) return null;
+
+  const heardKey = baseKey(trimmed);
+  const heardParts = parseBrandParts(trimmed);
+  if (!heardKey || heardParts.headWords.length === 0) return null;
+  const heardFormTokens = new Set(formTokensOf(trimmed));
+
+  // 1. Exact baseKey + exact numbers match without introducing any unspoken form words.
+  const formMatches = uniqueFormulary.filter(
+    (f) =>
+      baseKey(f) === heardKey &&
+      sameList(parseBrandParts(f).numbers, heardParts.numbers) &&
+      formTokensOf(f).every((w) => heardFormTokens.has(w)),
+  );
+  if (formMatches.length === 1) return formMatches[0] ?? null;
+  if (formMatches.length > 1) return null;
+
+  // 2. Spoken physical dosage-form qualifier ("cream", "gel", "spray", ...) directly after brand.
+  if (sourceQuote === null || heardParts.suffixTokens.length > 0) return null;
+  const qualifierMatches = uniqueFormulary.filter((f) => {
+    const target = parseBrandParts(f);
+    if (!sameList(target.headWords, heardParts.headWords)) return false;
+    if (!sameList(target.numbers, heardParts.numbers)) return false;
+    if (target.suffixTokens.length !== 1) return false;
+    const qualifier = target.suffixTokens[0] ?? '';
+    return (
+      SPOKEN_FORM_QUALIFIERS.has(qualifier) &&
+      quoteHasBrandWithQualifier(sourceQuote, heardParts.headWords, heardParts.numbers, qualifier)
+    );
+  });
+  return qualifierMatches.length === 1 ? (qualifierMatches[0] ?? null) : null;
 }

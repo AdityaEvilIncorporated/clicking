@@ -15,6 +15,7 @@ Implemented Phase A (3 deterministic post-processing & parsing fixes) and Phase 
    - `parseDraftText` strips `conversation` **only** when called from `extractFromAudio` (`stripConversation: true`) — immediately discarded in memory, never stored, never returned, never logged. `extract(transcript)` still rejects an unexpected `conversation` key.
 
 ## Offline cached re-score (40 clips each, `gemini-3.5-flash-lite`, `calls.log` delta = 0)
+### Phase A (`words-*`, before prompt wired into app)
 | Metric | `words-noisy` (before) | `words-noisy-v2` (after) | `words-clean-v2` |
 |---|---|---|---|
 | Medicines F1 | 91.7% | **95.6%** (+3.9%) | **95.0%** |
@@ -27,18 +28,32 @@ Implemented Phase A (3 deterministic post-processing & parsing fixes) and Phase 
 | Follow-up (right/empty/wrong) | 38 / 2 / 0 | **39 / 1 / 0** | 38 / 1 / 1 |
 | Other letters | 0 | **0** | 1 |
 
-Eliminated automatically in `words-noisy-v2`:
-- `c016` Dolo 650 (Devanagari max-cap `TDS` stripped)
-- `c018` `Lulican` → `Lulican cream`
-- `c022` `Ascoril LS syrup` → `Ascoril LS`
-- `c038` `DraftFormatError` rescued to valid draft
+### Phase B + PR #200 reconciliation + `tak` cap & unmatched `heardName` (`app-*`)
+| Metric | `app-clean` (live) | **`app-clean-v2` (cached)** | `app-noisy` (live) | **`app-noisy-v2` (cached)** |
+|---|---|---|---|---|
+| Medicines F1 | 98.1% | **98.1%** (tp 79, fp 1, fn 2) | 96.9% | **96.9%** (tp 78, fp 2, fn 3) |
+| Flagged rows | 2 / 80 | **1 / 80** (`c017` fixed!) | 4 / 80 | **3 / 80** (`c017` fixed!) |
+| Invalid drafts | 0 | **0** | 0 | **0** |
+| Complaints | 85% | **85%** | 90% | **90%** |
+| Diagnosis | 75% | **75%** | 81% | **81%** |
+| Tests ordered | 82% | **82%** | 82% | **82%** |
+| Advice | 88% | **88%** | 92% | **92%** |
+| Follow-up (right/empty/wrong) | 39 / 0 / 1 | **39 / 0 / 1** | 38 / 1 / 1 | **38 / 1 / 1** |
+| Other letters | 0 | **0** | 0 | **0** |
 
 ## Local verification summary
-- `vitest run packages/station/src/ai/ packages/scribe/test/`: **14 passed (14), 279 passed (279)**
+- `vitest run packages/scribe/test/ packages/station/src/ai/`: **14 passed (14), 286 passed (286)**
+- `vitest run evals/bakeoff/__tests__/import-owner-set.test.ts`: see run below
 - `pnpm evals`: **99.50% F1, 0.00% dose hallucination, GATE PASSED**
 - `pnpm typecheck`: **33/33 workspace projects passed**
 - `pnpm lint` (incl. `lint:fixtures` 21/21, `lint:manifests` 17/17): **passed (0 warnings)**
-- `prettier --check` on touched files: passed after formatting `devanagari.test.ts`
+- `prettier --check` on touched files: passed
+
+## Additional hardening merged in this PR
+- Reconciled cleanly with PR #200 (`alignFormularyBrand` + `nullUnusableMedFields`).
+- Extended `AT_MOST` in `packages/scribe/src/support.ts` to catch Hindi/English upper-bound `"tak"` / `"up to"` caps (`c017` Meftal Spas fixed in both clean & noisy!).
+- Added `heardName` fallback for unmatched grounded brands (plus unique verbatim formulary replacement when `name.words === null`).
+- Added `normalizeRouteString` in `evals/bakeoff/import-owner-set.ts` so owner route labels (`ear drops`, `eye drops`, `nasal spray`, `inhaler`) map cleanly to `RouteSchema`.
 
 ## Remaining before enabling scribe for Clinic 1
 1. Run the new built-in app code (`run.sh one`) on `clean` and `noisy` (and `NOFORM=1`).

@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { RouteSchema, RxDraftSchema, type RxDraft } from '@clinic-os/schemas';
+import { RouteSchema, RxDraftSchema, type Route, type RxDraft } from '@clinic-os/schemas';
 import {
   normalizeDurationString,
   normalizeFollowUpString,
@@ -109,6 +109,21 @@ export function titleFromScript(index: number, turns: readonly Turn[]): string {
   return `Consult ${String(index).padStart(2, '0')}: ${snippet}`;
 }
 
+const ROUTE_ALIASES: Readonly<Record<string, Route>> = {
+  'ear drops': 'otic',
+  otic: 'otic',
+  'eye drops': 'ophthalmic',
+  ophthalmic: 'ophthalmic',
+  'nasal drops': 'nasal',
+  'nasal spray': 'nasal',
+  inhaler: 'inhalation',
+};
+
+export function normalizeRouteString(raw: string): Route {
+  const lower = raw.trim().toLowerCase();
+  return RouteSchema.parse(ROUTE_ALIASES[lower] ?? lower);
+}
+
 export function mapGroundTruthToRxDraft(
   gt: OwnerGroundTruth,
   audioQuality: 'ok' | 'noisy' = 'ok',
@@ -122,7 +137,7 @@ export function mapGroundTruthToRxDraft(
         ? normalizeFrequencyString(d.frequency, { sourceQuote: d.source_quote })
         : null,
     duration: d.duration !== null ? normalizeDurationString(d.duration) : null,
-    route: d.route !== null ? RouteSchema.parse(d.route.toLowerCase()) : null,
+    route: d.route !== null ? normalizeRouteString(d.route) : null,
     instructions: d.instructions,
     source_quote: d.source_quote,
     confidence: null,

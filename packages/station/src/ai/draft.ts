@@ -15,40 +15,30 @@ export class DraftFormatError extends AiError {
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * Turns a malformed frequency/route/duration value (e.g. "2-3 times a day") into `null`
- * so the row stays blank and blocks approval instead of rejecting the entire consultation draft.
+ * Unparseable frequency, route, or non-CONTINUE duration strings become `null` instead of
+ * discarding the whole consultation draft. The UI keeps Approve blocked until the doctor picks.
  */
-function coerceMalformedMedFields(raw: unknown): unknown {
-  if (!isPlainObject(raw) || !Array.isArray(raw.medications)) return raw;
+function nullUnusableMedFields(raw: unknown): unknown {
+  if (!isRecord(raw) || !Array.isArray(raw.medications)) return raw;
   return {
     ...raw,
-    medications: raw.medications.map((item) => {
-      if (!isPlainObject(item)) return item;
-      const next: Record<string, unknown> = { ...item };
+    medications: raw.medications.map((med) => {
+      if (!isRecord(med)) return med;
+      const next: Record<string, unknown> = { ...med };
       if (
-        next.frequency !== null &&
-        next.frequency !== undefined &&
+        typeof next.frequency === 'string' &&
         !FrequencySchema.safeParse(next.frequency).success
       ) {
         next.frequency = null;
       }
-      if (
-        next.route !== null &&
-        next.route !== undefined &&
-        !RouteSchema.safeParse(next.route).success
-      ) {
+      if (typeof next.route === 'string' && !RouteSchema.safeParse(next.route).success) {
         next.route = null;
       }
-      if (
-        next.duration !== null &&
-        next.duration !== undefined &&
-        !DurationSchema.safeParse(next.duration).success
-      ) {
+      if (typeof next.duration === 'string' && !DurationSchema.safeParse(next.duration).success) {
         next.duration = null;
       }
       return next;
@@ -80,12 +70,12 @@ export function parseDraftText(
   } catch {
     throw new DraftFormatError(`${providerId}: response was not valid JSON`);
   }
-  if (options?.stripConversation && isPlainObject(raw) && 'conversation' in raw) {
+  if (options?.stripConversation && isRecord(raw) && 'conversation' in raw) {
     const rest = { ...raw };
     delete rest.conversation;
     raw = rest;
   }
-  const parsed = RxDraftSchema.safeParse(coerceMalformedMedFields(raw));
+  const parsed = RxDraftSchema.safeParse(nullUnusableMedFields(raw));
   if (!parsed.success) {
     const paths = parsed.error.issues.map((i) => i.path.map(String).join('.') || '(root)');
     const shown = paths.slice(0, 3).join(', ');
