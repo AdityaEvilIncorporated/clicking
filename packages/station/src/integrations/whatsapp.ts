@@ -1,4 +1,5 @@
 import { normalizeIndianPhone } from '../auth/providers';
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import type { FetchLike } from './email-adapters';
 
 /** One approved template with its blanks filled. The wording itself lives with Meta. */
@@ -16,6 +17,19 @@ export interface TemplateMessage {
  */
 export type SendOutcome =
   { ok: true; messageId: string } | { ok: false; reason: string; retry: boolean };
+
+type ConsentNotices = Record<'en' | 'hi', { whatsapp_rx: string }>;
+
+/**
+ * Meta may handle a message outside India for a short time, also with storage in India. Real
+ * messages wait until the text that patients agree to says so, in both languages (T-133).
+ */
+export function noticeNamesOutsideIndia(notices: ConsentNotices = CONSENT_NOTICES): boolean {
+  return (
+    /WhatsApp may [^.]*outside India/i.test(notices.en.whatsapp_rx) &&
+    /WhatsApp [^।]*भारत के बाहर [^।]*सकता है/.test(notices.hi.whatsapp_rx)
+  );
+}
 
 export interface WhatsAppProvider {
   readonly id: string;

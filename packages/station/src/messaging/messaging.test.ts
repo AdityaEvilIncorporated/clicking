@@ -1,3 +1,4 @@
+import { CONSENT_NOTICES } from '@clinic-os/schemas';
 import { describe, expect, it } from 'vitest';
 import { createMetaCloudWhatsAppProvider, type SendOutcome } from '../integrations/whatsapp';
 import { IntegrationRegistry, type RuntimeIntegrationsSnapshot } from '../integrations/registry';
@@ -165,6 +166,34 @@ describe('sending through Meta', () => {
     await expect(registry.resolveWhatsAppProvider(env, { ...real, configs: [] })).rejects.toThrow(
       'real mode',
     );
+  });
+
+  it('sends with real data only for the version that was allowed and a consent text that says so', async () => {
+    const snapshot = (allowed: number | null): RuntimeIntegrationsSnapshot => ({
+      data_mode: 'real',
+      settings_version: 1,
+      whatsapp_real_version: allowed,
+      configs: [
+        {
+          kind: 'whatsapp',
+          provider_id: 'meta_cloud',
+          enabled: true,
+          settings: { phoneNumberId: '12345' },
+          secret_enc: null,
+          version: 7,
+        },
+      ],
+    });
+    const resolve = (allowed: number | null, notices = CONSENT_NOTICES) =>
+      new IntegrationRegistry().resolveWhatsAppProvider({}, snapshot(allowed), { notices });
+    expect((await resolve(7)).provider.kind).toBe('meta_cloud');
+    await expect(resolve(6)).rejects.toThrow('real mode');
+    await expect(resolve(null)).rejects.toThrow('real mode');
+    const without = {
+      ...CONSENT_NOTICES,
+      en: { ...CONSENT_NOTICES.en, whatsapp_rx: 'Messages are never handled outside India.' },
+    };
+    await expect(resolve(7, without)).rejects.toThrow('real mode');
   });
 });
 

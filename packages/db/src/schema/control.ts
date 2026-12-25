@@ -364,6 +364,25 @@ export const clinicWhatsapp = pgTable('clinic_whatsapp', {
   updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
+/** The set-up at Meta, and a Super Admin's yes to real messages (control 0033, T-133). */
+export const whatsappLive = pgTable('whatsapp_live', {
+  id: integer('id').primaryKey().default(1),
+  config_version: integer('config_version'),
+  business_verified_at: tz('business_verified_at'),
+  india_storage_for: text('india_storage_for'),
+  webhook_set_for: text('webhook_set_for'),
+  texts_approved_for: text('texts_approved_for'),
+  arrived_for: text('arrived_for'),
+  webhook_seen_for: text('webhook_seen_for'),
+  test_id: uuid('test_id'),
+  test_for: text('test_for'),
+  test_status: text('test_status', { enum: ['waiting', 'sent', 'delivered', 'read', 'failed'] }),
+  test_reason: text('test_reason'),
+  test_at: tz('test_at'),
+  updated_by: uuid('updated_by').references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
 export const clinicDockOverrides = pgTable(
   'clinic_dock_overrides',
   {

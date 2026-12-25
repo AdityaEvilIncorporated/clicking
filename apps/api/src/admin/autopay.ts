@@ -154,9 +154,9 @@ const sameTerms = (a: Autopay, terms: ReturnType<typeof termsOf>) =>
   (Object.keys(terms) as (keyof typeof terms)[]).every((key) => a[key] === terms[key]);
 
 /** Where the payment company sends its messages: through the clinics' site, like every call. */
-const webhookUrl = (c: C) => {
+export const siteAddress = (c: C, path: string) => {
   const site = (c.env as Env | undefined)?.WEB_ORIGIN?.split(',')[0]?.trim();
-  return `${site || new URL(c.req.url).origin}/api/public/autopay/webhook`;
+  return `${site || new URL(c.req.url).origin}${path}`;
 };
 
 /** The end of the last period that already has a charge. Later terms start there or after. */
@@ -259,7 +259,7 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
           keys_state: keysStateOf(live, keys),
           setup: {
             environment: keys?.environment ?? null,
-            webhook_url: webhookUrl(c),
+            webhook_url: siteAddress(c, '/api/public/autopay/webhook'),
             webhook: doneFor(live?.webhook_set_for),
             upi: doneFor(live?.upi_on_for),
             upi_high: doneFor(live?.upi_high_on_for),

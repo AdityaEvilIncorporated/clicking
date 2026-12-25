@@ -1,5 +1,4 @@
-import { useState, type ReactNode } from 'react';
-import { WordAction } from '@clinic-os/ui';
+import { CopyText, SetupList, type SetupLine } from '../../components/SetupList';
 import type {
   AutopayConnection,
   AutopayKeysState,
@@ -13,15 +12,6 @@ export interface AutopaySetupListProps {
   setup: AutopaySetup;
   busy: boolean;
   onTick: (step: AutopaySetupStep, done: boolean) => void;
-}
-
-interface Line {
-  title: string;
-  done: boolean;
-  note?: string;
-  /** A step at the payment company, ticked by hand. */
-  step?: AutopaySetupStep;
-  more?: ReactNode;
 }
 
 function keysNote({ connection, keysState, setup }: AutopaySetupListProps): string {
@@ -39,19 +29,9 @@ function keysNote({ connection, keysState, setup }: AutopaySetupListProps): stri
 /** What must be done, in order, before autopay takes real money (T-132). */
 export function AutopaySetupList(props: AutopaySetupListProps) {
   const { connection, keysState, setup, busy, onTick } = props;
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null);
   const account = setup.environment === 'live' ? 'live' : 'test';
 
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(setup.webhook_url);
-      setCopied('yes');
-    } catch {
-      setCopied('no');
-    }
-  };
-
-  const lines: Line[] = [
+  const lines: SetupLine<AutopaySetupStep>[] = [
     {
       title: 'Account keys saved',
       done: keysState === 'ok' && ['test', 'live_off', 'live'].includes(connection),
@@ -61,26 +41,20 @@ export function AutopaySetupList(props: AutopaySetupListProps) {
       title: `Webhook address entered at Cashfree, in the ${account} account`,
       done: setup.webhook,
       step: 'webhook',
-      more: (
-        <span className="flex flex-wrap items-center gap-x-6">
-          <span className="min-w-0 break-all">{setup.webhook_url}</span>
-          <WordAction onClick={() => void copy()}>Copy</WordAction>
-          <span role="status">
-            {copied === 'yes' && 'Copied.'}
-            {copied === 'no' && 'Select the address and copy it.'}
-          </span>
-        </span>
-      ),
+      locked: !setup.environment,
+      more: <CopyText text={setup.webhook_url} label="the webhook address" />,
     },
     {
       title: `UPI Autopay switched on by Cashfree, in the ${account} account`,
       done: setup.upi,
       step: 'upi',
+      locked: !setup.environment,
     },
     {
       title: 'Charges above ₹15,000 switched on by Cashfree',
       done: setup.upi_high,
       step: 'upi_high',
+      locked: !setup.environment,
       note: 'Only needed for such charges.',
     },
     {
@@ -99,40 +73,7 @@ export function AutopaySetupList(props: AutopaySetupListProps) {
     },
   ];
 
-  return (
-    <ol aria-label="Autopay set-up" className="flex flex-col">
-      {lines.map(({ title, done, note, step, more }, i) => (
-        <li
-          key={title}
-          className="flex flex-wrap items-baseline gap-x-6 border-b border-soma-row py-2 md:flex-nowrap"
-        >
-          <span
-            className={`w-20 shrink-0 ${done ? 'font-semibold' : 'font-semibold text-soma-amber'}`}
-          >
-            {done ? 'Done' : 'Not done'}
-          </span>
-          <span className="min-w-0 flex-[1_1_240px]">
-            {i + 1}. {title}
-            {more}
-            {(note || step) && (
-              <span className="block text-soma-sm text-soma-muted">
-                {[note, step && 'Soma can’t check this, so you tick it.'].filter(Boolean).join(' ')}
-              </span>
-            )}
-          </span>
-          {step && (
-            <WordAction
-              aria-label={`${done ? 'Not done yet' : 'Mark as done'}: ${title}`}
-              disabled={busy || (step !== 'tried' && !setup.environment)}
-              onClick={() => onTick(step, !done)}
-            >
-              {done ? 'Not done yet' : 'Mark as done'}
-            </WordAction>
-          )}
-        </li>
-      ))}
-    </ol>
-  );
+  return <SetupList label="Autopay set-up" lines={lines} busy={busy} onTick={onTick} />;
 }
 
 /** Steps that should be done before real money, in words. */

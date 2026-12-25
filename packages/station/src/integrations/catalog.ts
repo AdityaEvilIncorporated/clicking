@@ -453,10 +453,10 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     providerId: 'meta_cloud',
     label: 'WhatsApp Business (Meta)',
     description:
-      'Sends by itself from AnAtom’s number. Test numbers only for now: Meta may handle a message outside India for up to an hour, so real patients wait for the privacy policy and the lawyer’s check.',
-    // T-053: becomes 'india' and true once that check is done and India storage is on at Meta.
-    residency: 'synthetic_only',
-    allowedInRealMode: false,
+      'Sends by itself from AnAtom’s number. With test data only the test numbers get a message. With real data nothing leaves until a Super Admin allows real messages in the list below. Meta may handle a message outside India for up to an hour.',
+    // Saving it with real data is fine; sending needs the yes (T-133, resolveWhatsAppProvider).
+    residency: 'india',
+    allowedInRealMode: true,
     settingsSchema: z.object({
       phoneNumberId: z
         .string()
@@ -523,7 +523,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
         required: false,
         secret: true,
         helpText:
-          'Your own numbers, separated by commas. With test data, nobody else gets a message.',
+          'Your own numbers, separated by commas. The test message goes to the first one. With test data, nobody else gets a message.',
       },
     ],
   },
