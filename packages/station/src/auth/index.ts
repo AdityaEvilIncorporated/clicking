@@ -59,6 +59,7 @@ export {
   assertSuperAdmin,
   extractCookieValue,
   getAuthenticatedContext,
+  codeNeeded,
   isTotpFresh,
   requestedClinicId,
   type AuthErrorCode,

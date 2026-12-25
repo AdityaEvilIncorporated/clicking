@@ -34,6 +34,7 @@ import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
+import { ERASED_PHONE } from './clinic-export';
 
 type C = Context<{ Variables: AuthRouteVariables }>;
 
@@ -806,7 +807,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
             .update(patients)
             .set({
               full_name: 'Erased Patient',
-              phone: '+910000000000',
+              phone: ERASED_PHONE,
               age_years: null,
               sex: null,
               weight_kg: null,

@@ -54,6 +54,7 @@ import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
 import { registerAuthRoutes, type AuthRouteVariables } from './auth-routes';
 import { registerPublicContentRoutes, type PublicContentRouteOptions } from './content-routes';
+import { registerClinicExportRoutes } from './clinic-export-routes';
 import { registerConsultRoutes } from './consult-routes';
 import { registerOwnerRoutes } from './owner-routes';
 import { withRequestDb, withRequestDbs, type RequestDbs, type WaitUntil } from './db';
@@ -598,6 +599,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     getAiEnv: (c) => aiEnvOf(buildIntegrationEnv(opts, c.env as Env)),
   });
   registerPatientRoutes(app);
+  registerClinicExportRoutes(app);
   registerRxShareRoutes(app, {
     getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),

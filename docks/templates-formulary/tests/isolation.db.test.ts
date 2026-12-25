@@ -60,7 +60,11 @@ describe(`${TABLE} isolation`, () => {
     expect(t).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
     const policies = await owner<{ policyname: string }[]>`
       SELECT policyname FROM pg_policies WHERE tablename = ${TABLE} ORDER BY policyname`;
-    expect(policies.map((p) => p.policyname)).toEqual(['dock_isolation', 'migration_owner']);
+    expect(policies.map((p) => p.policyname)).toEqual([
+      'dock_isolation',
+      'migration_owner',
+      'owner_download',
+    ]);
   });
 
   it('is denied entirely while the clinic lacks the dock', async () => {

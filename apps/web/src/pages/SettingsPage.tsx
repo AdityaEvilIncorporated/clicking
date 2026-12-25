@@ -94,7 +94,7 @@ export function SettingsPage({
       case 'audit':
         return <ActivitySection initialLogs={initialState?.auditLogs} />;
       case 'privacy':
-        return <PrivacySection dataRegion={settings.dataRegion} />;
+        return <PrivacySection settings={settings} />;
     }
   };
 
