@@ -29,7 +29,7 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 
 ### End-of-Day Close (20:30 IST)
 1. **Billing Day Close:**
-   - Open **Billing** (`/billing`; a clinic without Billing and Invoices uses Fee Tally, `/fee-tally`). Ask reception for every "Pay later" visit of the day: until T-077's first fault is fixed, Billing does not list them, so make a **New Invoice** for each. Then print the daily summary if needed, and click **Close Day**.
+   - Open **Billing** (`/billing`; a clinic without Billing and Invoices uses Fee Tally, `/fee-tally`). Settle what stands under **Due**, and check **Visits without a bill**. Then print the daily summary if needed, and click **Close Day**.
 2. **Automated Backups:**
    - Check that the newest backup on the server is less than 7 hours old and passes `soma-check` (`docs/BACKUPS.md`), with zero `storage_transient` audio rows in it.
 
@@ -38,13 +38,13 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 ## 2. How to Switch the Per-Clinic Scribe Gate
 
 The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **all three** gates are open:
-1. **Platform Eval Gate (`T-021`):** A verified `pnpm evals --json` report recorded via `pnpm record-eval` in `scribe_eval_runs` (`>= 92%` drug F1, `0%` hallucinated doses).
+1. **Platform Eval Gate (`T-021`):** A verified `pnpm evals --json` report recorded with `infra/server/record-eval.sh <report.json> <clinic id>` in `scribe_eval_runs` (`>= 92%` drug F1, `0%` hallucinated doses).
 2. **Clinic Dock Switchboard (`T-010`):** Super Admin (`apps/admin`) → **Clinics** → `<Clinic>` → **Dock Switchboard** → toggle `ambient-scribe` **ON** and switch **Ambient Scribe Live** (`#scribe-live-switch`) **ON**. Changes propagate over SSE (`RealtimeBroker`) to the clinic sidebar and `/consult` in `< 1 s`.
 3. **Patient DPDP Consent (`T-011`):** Reception checks **Ambient Recording Consent** during check-in (`ambient_consent_granted = true`).
 
 To **immediately disable Ambient Scribe** for a clinic:
 - In Super Admin → **Clinics** → `<Clinic>` → **Dock Switchboard**, flip **Ambient Scribe Live** (`#scribe-live-switch`) or the `ambient-scribe` dock toggle **OFF**.
-- Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to the settings on the server). Never press "Switch back to test data" on the live server: it asks nothing and can't be undone in the admin.
+- Or, in `/system` → **Integrations** → **AI Scribe Pipeline**, click **Disable** to clear the DB-configured AI provider override (falls back to the settings on the server).
 - The consultation workspace (`/consult`) immediately removes `Start Recording` and keeps `Quick Dictate`, `Repeat Last Rx`, and manual drug typeahead active without interrupting an open consultation.
 
 ---
@@ -71,7 +71,7 @@ The doctor can always complete and approve a prescription even if `ambient-scrib
 
 Every line was tried on a copy of the live system with made-up patients (T-077, 2026-12-25). Print this page for the front desk.
 
-**Always:** leave the page open. Don't reload it, don't close it and don't open another patient, because an unfinished prescription is kept only on that page until **Save draft** or **Approve**. Without internet a reloaded page does not come back at all.
+**Always:** leave the page open. Don't reload or close it while it says "Not saved yet". Without internet a reloaded page does not come back at all.
 
 | What you see | What to do | What happens to the work |
 |---|---|---|
@@ -79,7 +79,7 @@ Every line was tried on a copy of the live system with made-up patients (T-077, 
 | "Request failed (502)", "Unexpected server error" or "Could not approve prescription" | Wait one minute and press the same button again. Soma starts again by itself. After five minutes: paper, and call AnAtom. | The same |
 | "Token … given. The … payment was not saved" | The patient has the token. Note the payment on paper and enter it under Billing later. If it comes for every patient, call AnAtom: the server may be full. | The fee stands as due |
 | "This recording is no longer available" | Soma started again during the visit. That recording is deleted and can't be brought back. Use **Quick Dictate** or type. | What was typed is still there |
-| "The recording is kept on this device" | Back within 3 minutes: go on, then **Stop and write**. Longer: press **Discard** and type. | Under 3 minutes the whole recording is used. After about 4 minutes the server has deleted its part and the recording is lost, although the page still says "Listening" |
+| "The recording is kept on this device" | Back within 3 minutes: go on, then **Stop and write**. Longer: Soma stops the recording and says so. Start a new one or type. | Under 3 minutes the whole recording is used. After a little over 3 minutes the recording is deleted on both sides |
 | "The scribe could not read this recording" | Use **Quick Dictate** or type. | The recording is deleted |
 | The tab was closed during a recording | Open the patient again and type. | The server deletes the recording within 5 minutes |
 | A patient takes back the yes to recording | Reception: **Patients** → the patient → **Consent** → **Withdraw**. | An open recording stops and is deleted within seconds |
@@ -99,8 +99,7 @@ Every line was tried on a copy of the live system with made-up patients (T-077, 
 | **Vertex AI `asia-south1` errors / 429 / 5xx** | Doctors continue immediately with **Quick Dictation**, **Repeat Last Rx**, or manual entry. | Check `/system → Integrations` to fail over to Azure OpenAI `centralindia` (`gpt-4o-transcribe`) + AWS Bedrock India (`in.anthropic.claude-*`). |
 | **Email OTP sign-in returns 503** | Verify `ZeptoMail` (`api.zeptomail.in`) or `Brevo` (`api.brevo.com`) key and sender domain in `/system → Integrations`. | The live server refuses to start with `AUTH_OTP_PROVIDER=test`. |
 | **The outside alarm says Soma is down** | On the server: `sudo soma-check`. It names what is wrong and what to run. The API restarts by itself after a crash or a hang. | If the server itself is gone: [BACKUPS.md](BACKUPS.md#the-server-is-gone-what-now). |
-| **Disk nearly full** | Nobody is told by itself: `/api/health` stays `ok` while tokens and prescriptions are refused. Look once a week: `sudo soma-check` fails at 80%. | Free space, then check `sudo soma-check`. Soma goes on by itself; nothing that was saved is lost. |
-| **Someone pressed "Switch back to test data" on the live system** | Don't run `start-real.sh`: it is made to delete everything. The clinics can go on working. | Tell HQ. Releases stay blocked until HQ puts the mark back. |
+| **Disk nearly full** | The daily check fails at 80%, and GitHub emails the owner. `/api/health` alone stays `ok`. | Free space, then check `sudo soma-check`. Soma goes on by itself; nothing that was saved is lost. |
 | **Bad production release** | **Owner only (`AdityaEvilIncorporated`)**: `infra/server/deploy-api.sh --rollback`, then **Deploy production** with the tag before ([DEPLOY.md](DEPLOY.md#back-to-the-version-before)). | Open a fix PR on `dev`, verify CI + `dev-services` + `evals`, and re-cut a patch release tag on `main`. |
 
 ---

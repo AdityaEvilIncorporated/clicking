@@ -46,7 +46,7 @@ Once only, and only when the clinic agreement and the patient consent are in use
 6. **An alarm** that emails you when Soma is down: steps in [HOSTING.md](HOSTING.md#who-notices-when-it-is-down).
 7. **The new system is empty.** In the admin: **Medicines** → upload the medicine list (without one, nothing can be prescribed). Then **Clinics** → add the clinic, its deal and its features. For split payments, refunds and bills switch on **Billing and Invoices**; the Fee Tally that a new clinic starts with has none of them. The clinic's phone is typed with the country code: `+91…`.
 
-**Never press "Switch back to test data"** in the live admin (AI and connections). It asks nothing, stops every later release, and can't be undone there. If it happened: don't run `start-real.sh`, although the release check then asks for it: it is made to delete everything on the server. Tell HQ.
+The daily check (Actions → **Backup check**, job **The sites reach the API**) then asks through the three sites every morning and looks at the disk. It starts by itself once the `PROD_*_ORIGIN` variables exist.
 
 ## What GitHub holds
 
