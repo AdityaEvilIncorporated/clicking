@@ -5,31 +5,36 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- T-125: The scribe can be tried on a marked test system (PR 151, reviewed)
-- T-116: The last old screens and wording, with the small faults of the repeated two-account test
-- T-139 with T-121: The production release runs on the Mumbai server
-- T-136: No readable trace of a deleted recording
-- The two-account test passed on `b5390bb`. The owner updates the server once T-125 and T-116 are in
+- T-141: Its faults in real data, signatures, doses and the scribe's score
+- T-142: Its faults in unpaid visits, unfinished prescriptions and New Invoice
+- The next update of the test server: the owner, with one block of commands from the setup thread
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- T-140: Medicines found the way doctors say them, the list credited (medicine list thread)
-- T-095: Google for one or two consenting clinics (after T-125)
-- T-059: Web protection
-- T-077: Launch rehearsal, then the release to `main` and its tag (HQ). Only the owner deploys production
-- T-133: Automatic WhatsApp one click away (not needed by the first two clinics)
+- The release to `main` and its tag (HQ), after T-077, T-141 and T-142. Only the owner deploys production
+- T-121: Four checks on the real server, the 30-minute load test first (the owner runs them)
+- T-143: The rehearsal's small faults, after T-141 and T-142 (Sonnet)
+- T-058: small clean-up, alone, last
 
 ## Review
-- (none)
+- T-077: Launch rehearsal (PR 162). Verdict: not ready until T-141 and T-142 are in; then those parts are repeated
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
 - Loading the real medicine list on the server: the owner's server update. The pharmacist's signature can come later (D-054)
 - The first real recording: the score (25 December, about 13:40 IST), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
-- T-058: runs alone after T-116
 - T-098: T-139 and the new screens
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-059: The sites and the API are protected against ordinary abuse (PR 160)
+- T-133: Automatic WhatsApp one click away, off for every clinic (PR 159)
+- T-095: Google for one or two consenting clinics, switched off; patients are told that its staff may listen to a flagged recording (PR 158, D-056)
+- T-139: The production release runs on the Mumbai server; the start with real data deletes the made-up data once (PR 154)
+- T-116: The last old screens and wording (PR 157)
+- T-136: No readable trace of a deleted recording (PR 156)
+- T-140: Medicines found the way doctors say them, the list credited (PR 155)
+- A page that fails says so; pages opened while signed out lead to the sign-in and back (PR 153)
+- T-125: The scribe can be tried on a marked test system (PR 151)
 - T-057: The real medicine list of 15 December 2026 is read (PR 149)
 - T-138: The consent notice names Google; older agreements no longer count (PRs 148, 150)
 - T-122: The scribe drafts in one step from sound, not scored yet (PR 146)

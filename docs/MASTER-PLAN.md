@@ -214,6 +214,8 @@ Build directly with CSS transitions + `lucide-react` (no Framer Motion dependenc
 ### No-Credit-Card, ₹0 Infra Stack (plan v4, D-023 to D-027; India-Resident & 100% Swappable)
 Built for an Indian founder **without a credit card**: Oracle Cloud, Cloudflare R2 and WAL-G are removed. The only payment is a UPI prepaid top-up into Google Cloud India (Vertex AI + GCS, AI Pro monthly credits applied). Every layer sits behind a standard interface, swappable in **15 minutes**:
 
+> **Changed by D-053 (2026-12-25):** production is our own server in Mumbai: Postgres 16 with both databases and the API, behind a Cloudflare tunnel. The rows below that name Supabase, Aiven or Workers are the earlier plan. How it runs now: `docs/HOSTING.md` and `docs/DEPLOY.md`.
+
 | Layer | No-Credit-Card Provider | Card? | Standard Abstraction | Swap Path Later |
 | :--- | :--- | :---: | :--- | :--- |
 | **Control plane DB** (zero PHI, < 5 MB) | **Supabase Free Mumbai** project `cos-control`, plain Postgres (anon/authenticated revoked) | **NO** | `CONTROL_DATABASE_URL` + Drizzle / `postgres.js` | Restore dump to any Mumbai Postgres, swap URL |
