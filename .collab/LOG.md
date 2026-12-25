@@ -243,3 +243,4 @@
 2026-12-25 17:14 IST | AGY | T-148 | PR #195 squash-merged (580bccc); 2/2 CI green (checks, dev-services); post-sign-in cross-role redirect fixed
 2026-12-25 17:14 IST | AGY | T-146 | PR #196 opened (agy/T-146-clinic-medicine-upload); left open for Claude to review and merge
 2026-12-25 17:18 IST | AGY | T-146 | PR #196 updated with BODY_LIMITS + front-desk.db.test.ts RBAC fixes (29f4b12, @reviewer PASS); handled to-agy messages moved to msgs/done
+2026-12-25 17:25 IST | AGY | T-146 | PR #196 CI 3/3 green (checks 8m31s, dev-services 7m26s incl. upload.db.test.ts & drugs.db.test.ts, evals 27s); left open for Claude to review and merge
