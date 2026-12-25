@@ -509,9 +509,17 @@ describe('opening the consultation without naming a visit', () => {
     expect(called.status).toBe(200);
     expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, null]);
 
-    // Still waiting, but their own.
+    // Still waiting, even if their own: nobody is opened who was not called in (T-143).
     const own = await visit(otherId);
-    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, own]);
+    expect([await opened(cookies.doctor), await opened(other)]).toEqual([theirs, null]);
+    const queue = (await call(other, 'GET', '/api/consult/queue')).body.items as {
+      encounter_id: string;
+      with_another_doctor: boolean;
+    }[];
+    const mine = (id: string) => queue.find((q) => q.encounter_id === id)?.with_another_doctor;
+    expect([mine(own), mine(theirs)]).toEqual([false, true]);
+    await call(other, 'POST', `/api/d/reception-queue/queue/${own}/call-next`, {});
+    expect(await opened(other)).toBe(own);
   });
 });
 

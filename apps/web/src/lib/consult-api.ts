@@ -20,6 +20,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue. */
+  with_another_doctor?: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -318,6 +320,21 @@ export async function fetchConsultQueue(): Promise<ConsultQueueItemDto[]> {
   }>(res);
   assertOk(res, body, 'Failed to load consultation queue');
   return body.items ?? [];
+}
+
+/** The doctor calls a waiting patient in, as "Call now" at the front desk does. */
+export async function callInPatient(encounterId: string): Promise<void> {
+  const res = await fetch(
+    `/api/d/reception-queue/queue/${encodeURIComponent(encounterId)}/call-next`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    },
+  );
+  if (!res.ok)
+    throw new ConsultApiError(res.status, 'CALL_FAILED', 'The patient was not called in');
 }
 
 export async function fetchConsultWorkspace(

@@ -1,7 +1,8 @@
 import { Dialog, FilledButton, OnOff, WordAction } from '@clinic-os/ui';
 import { useState } from 'react';
 import { Heading } from '../../components/bits';
-import type { AdminClinicDetail } from '../../lib/admin-api';
+import { FEE_TALLY_LACKS } from '../../lib/billing-words';
+import type { AdminClinicDetail, AdminEvalRun } from '../../lib/admin-api';
 
 const SIDEBAR_LABELS: Record<string, string> = {
   'ambient-scribe': 'Consult (Scribe)',
@@ -35,6 +36,17 @@ const STAYS_READABLE: Record<string, string> = {
   'lab-lite': 'Past lab results',
   billing: 'Past bills',
 };
+
+/** A run with passing scores that still does not open this switch. */
+function whyNotCounted(run: AdminEvalRun): string {
+  if (run.dataset !== 'owner_clips') {
+    return 'The latest test scored well, but not on this clinic’s recordings, so it does not count.';
+  }
+  if (run.ai_mode !== 'vertex_mumbai') {
+    return 'The latest test scored well, but not on the AI service in India that this switch uses.';
+  }
+  return 'The latest test scored well, but its record is incomplete, so it does not count.';
+}
 
 export interface SwitchboardTabProps {
   detail: AdminClinicDetail;
@@ -84,7 +96,9 @@ export function SwitchboardTab({
               ? latestEval?.test_only
                 ? 'Test data only. It passed with made-up speech, so no real patient may be recorded.'
                 : 'No made-up doses and at least 92% on medicine names, on this clinic’s recordings.'
-              : 'It stays off until a test on this clinic’s recordings passes.'}
+              : latestEval && latestEval.f1 >= 0.92 && latestEval.hallucinated_rows === 0
+                ? whyNotCounted(latestEval)
+                : 'It stays off until a test on this clinic’s recordings passes.'}
           </p>
           <p className="text-soma-sm text-soma-muted">
             {latestEval
@@ -113,6 +127,9 @@ export function SwitchboardTab({
                   ? `, ${d.meter_used} of ${d.meter_limit} used this month`
                   : d.meter_used > 0 && `, ${d.meter_used} used this month`}
               </p>
+              {d.id === 'fee-tally' && d.enabled && (
+                <p className="text-soma-sm text-soma-muted">{FEE_TALLY_LACKS}</p>
+              )}
             </div>
           ))}
         </div>

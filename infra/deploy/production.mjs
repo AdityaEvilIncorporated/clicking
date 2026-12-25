@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { VERSION_FILE } from './pages-site.mjs';
 
 /** The sites in the order the server names them (siteOrigins in apps/api/src/env.ts). */
 export const SITES = [
@@ -158,6 +159,11 @@ export async function siteProblem({ app, variable }, page, env, commit, get = fe
   if (files.length === 0) throw new Error(`apps/${app} is not built`);
   if (files.some((f) => !root.text.includes(f)))
     return `${app}: ${site} still shows another version`;
+  // The page's files can look alike between two versions, so the site is asked for its own.
+  const own = await ask(`${site}/${VERSION_FILE}`, { get });
+  if (own.status !== 200 || own.text.trim() !== commit) {
+    return `${app}: ${site} still shows another version`;
+  }
   const health = await ask(`${site}/api/health`, { get });
   if (health.json?.ok !== true) return `${app}: its /api/health is not well (${health.status})`;
   // Our own key: the site adds it to every visitor's call, so the caller must know it too.

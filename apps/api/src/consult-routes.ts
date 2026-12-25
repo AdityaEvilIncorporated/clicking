@@ -452,6 +452,8 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  /** In another doctor's cabin or queue: not who is next for this doctor. */
+  with_another_doctor: boolean;
   patient: {
     id: string;
     full_name: string;
@@ -481,6 +483,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             status: encounters.status,
             queue_position: encounters.queue_position,
             created_at: encounters.created_at,
+            doctor_id: encounters.doctor_id,
             patient_id: patients.id,
             full_name: patients.full_name,
             age_years: patients.age_years,
@@ -509,6 +512,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           status: row.status,
           queue_position: row.queue_position,
           created_at: row.created_at,
+          with_another_doctor:
+            ctx.role === 'doctor' && row.doctor_id !== null && row.doctor_id !== ctx.userId,
           patient: {
             id: row.patient_id,
             full_name: row.full_name,
@@ -555,7 +560,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
     }
   });
 
-  // ── 3. Load Consultation Workspace (active or by :encounterId) ────────────────
+  // ── 3. Load Consultation Workspace (who was called in, or by :encounterId) ────
   const loadWorkspace = async (c: C, rawEncounterId: string | null) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
@@ -598,14 +603,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             .where(
               and(
                 eq(encounters.clinic_id, ctx.clinicId),
-                inArray(encounters.status, ['in_consult', 'waiting', 'completed']),
+                // Nobody is opened who was not called in: writing into the wrong visit is easy.
+                eq(encounters.status, 'in_consult'),
                 // With several doctors, never the patient in another doctor's cabin.
                 ctx.role === 'doctor' ? mine : undefined,
               ),
             )
             .orderBy(
               sql`CASE WHEN ${mine} THEN 0 ELSE 1 END`,
-              sql`CASE ${encounters.status} WHEN 'in_consult' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END`,
               asc(encounters.queue_position),
               asc(encounters.token_number),
               desc(encounters.created_at),

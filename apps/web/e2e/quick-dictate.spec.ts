@@ -90,7 +90,10 @@ const EMPTY_RX = {
   prior_meds_mentioned_not_prescribed: [],
 };
 
-function makeWorkspace(opts: { structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX }) {
+function makeWorkspace(opts: {
+  structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX;
+  consent?: boolean;
+}) {
   return {
     encounter: {
       id: ENCOUNTER_ID,
@@ -141,8 +144,8 @@ function makeWorkspace(opts: { structuredRx: typeof MANUAL_WORKING_RX | typeof E
     },
     safety_alerts: [],
     missing: [],
-    // Ambient scribe gate explicitly CLOSED.
-    ambient_consent_granted: false,
+    // Ambient scribe gate explicitly CLOSED. The patient agreed to voice recording.
+    ambient_consent_granted: opts.consent ?? true,
     scribe_mode: 'dictation_or_manual' as const,
     history: [
       {
@@ -161,9 +164,10 @@ async function setupConsultRoutes(
   opts: {
     enabledDocks: string[];
     structuredRx: typeof MANUAL_WORKING_RX | typeof EMPTY_RX;
+    consent?: boolean;
   },
 ) {
-  const workspace = makeWorkspace({ structuredRx: opts.structuredRx });
+  const workspace = makeWorkspace(opts);
   let approvedCount = 0;
   let dictateRequestCount = 0;
   let lastDictateBytes = 0;
@@ -415,6 +419,20 @@ test.describe('T-023 Fallbacks: Quick Dictation + Repeat Last Rx', () => {
     await approveBtn.click();
     await expect(page.getByText('Prescription v1 approved & saved')).toBeVisible();
     expect(api.getApprovedCount()).toBe(1);
+  });
+
+  test('a patient who said no to recording is not offered Quick Dictate, and a line says why', async ({
+    page,
+  }) => {
+    await setupConsultRoutes(page, {
+      enabledDocks: ['quick-dictate'],
+      structuredRx: EMPTY_RX,
+      consent: false,
+    });
+    await page.goto(`/consult/${ENCOUNTER_ID}`);
+    await expect(page.getByRole('heading', { name: /Test Meera Nair/ })).toBeVisible();
+    await expect(page.getByText('the patient has not agreed to it')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Quick Dictate/ })).toHaveCount(0);
   });
 
   test('Repeat Last Rx copies prior approved Rx, marks every dose tap-to-confirm, blocks approve until confirmed', async ({

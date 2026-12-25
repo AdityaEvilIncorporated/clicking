@@ -20,6 +20,8 @@ export interface ActionRowProps {
   hasMore: boolean;
   /** The clinic has Templates and formulary switched on. */
   hasTemplates: boolean;
+  /** The clinic has Quick Dictate switched on. */
+  hasDictation: boolean;
 }
 
 /** Ways to fill the prescription without typing it. */
@@ -31,9 +33,9 @@ export function ActionRow({
   onDictating,
   hasMore,
   hasTemplates,
+  hasDictation,
 }: ActionRowProps) {
   const [open, setOpen] = useState<'templates' | 'more' | null>(null);
-  const [dictateFailed, setDictateFailed] = useState(false);
   const { workspace } = draft;
   const encounterId = workspace.encounter.id;
   const ambient = workspace.scribe_mode === 'ambient';
@@ -70,22 +72,23 @@ export function ActionRow({
             />
           </div>
         )}
-        <div className={cn('min-w-0 empty:hidden', (recording !== 'idle' || refusal) && 'hidden')}>
-          <DockSlot
-            name="consult.dictate"
-            props={{
-              encounterId,
-              currentDraft: draft.rx,
-              onMergedDraft: draft.onDictated,
-              onDraft: draft.onScribeDraft,
-              onPhase: (phase: VoicePhase) => {
-                if (phase !== 'idle') setDictateFailed(false);
-                onDictating(phase);
-              },
-              onError: () => setDictateFailed(true),
-            }}
-          />
-        </div>
+        {/* The server takes no sound from a patient who has not agreed, so nothing offers it. */}
+        {workspace.ambient_consent_granted && (
+          <div
+            className={cn('min-w-0 empty:hidden', (recording !== 'idle' || refusal) && 'hidden')}
+          >
+            <DockSlot
+              name="consult.dictate"
+              props={{
+                encounterId,
+                currentDraft: draft.rx,
+                onMergedDraft: draft.onDictated,
+                onDraft: draft.onScribeDraft,
+                onPhase: onDictating,
+              }}
+            />
+          </div>
+        )}
         {/* Hidden, not disabled, while the microphone is on: only stopping matters then. */}
         <div className={cn('flex flex-wrap gap-x-6', busy && 'hidden')}>
           {hasTemplates && (
@@ -122,7 +125,7 @@ export function ActionRow({
             : 'Voice is off for this clinic. Type the prescription.'}
         </p>
       )}
-      {ambient && !refusal && !workspace.ambient_consent_granted && !dictateFailed && (
+      {(ambient || hasDictation) && !refusal && !workspace.ambient_consent_granted && (
         <p role="status" className="text-soma-muted">
           Voice recording is off: the patient has not agreed to it. Type the prescription.
         </p>

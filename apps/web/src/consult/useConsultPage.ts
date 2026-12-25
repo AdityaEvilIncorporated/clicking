@@ -78,6 +78,17 @@ export function useConsultQueue(
   return { items, refresh };
 }
 
+/** While no patient is open, the page hears of each token given, so that "who is next" is true. */
+export function useQueueNews(listen: boolean, onNews: () => void) {
+  useEffect(() => {
+    if (!listen || typeof EventSource === 'undefined') return;
+    const source = new EventSource('/api/realtime/stream');
+    source.addEventListener('queue.updated', onNews);
+    source.addEventListener('realtime.resync', onNews);
+    return () => source.close();
+  }, [listen, onNews]);
+}
+
 /** The clinic's docks, from the caller, the dev switch or the server. */
 export function useConsultDocks(given: readonly string[] | undefined, preloaded: boolean) {
   const [loaded, setLoaded] = useState<readonly string[]>(devEnabledDocks);

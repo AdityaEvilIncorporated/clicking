@@ -9,7 +9,7 @@ async function readJson<T>(res: Response): Promise<T> {
     if (data?.error === 'unknown_doctor') {
       throw new Error('That doctor no longer works here. Refresh the page and choose again.');
     }
-    throw new Error(data?.error ?? `Request failed (${res.status})`);
+    throw new Error(data?.error ?? 'Soma did not answer. Try again in a minute.');
   }
   return data as T;
 }

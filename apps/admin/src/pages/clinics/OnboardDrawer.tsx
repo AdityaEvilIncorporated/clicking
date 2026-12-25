@@ -9,6 +9,7 @@ import {
   type AdminPlan,
 } from '../../lib/admin-api';
 import { mailWords } from '../../lib/invite-mail';
+import { FEE_TALLY_LACKS } from '../../lib/billing-words';
 
 const STARTING_DOCK_OPTIONS = [
   { id: 'ambient-scribe', label: 'Voice prescription' },
@@ -207,6 +208,9 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
             />
           ))}
         </fieldset>
+        <p className="text-soma-sm text-soma-muted">
+          {`If the plan or the clinic’s deal has Billing and Invoices, that is used instead. ${FEE_TALLY_LACKS}`}
+        </p>
         <p className="text-soma-muted">The clinic menu will show: {menu.join(', ')}.</p>
       </form>
     </Dialog>

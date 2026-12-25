@@ -105,7 +105,8 @@ function LiveList({
   if (!live) {
     return (
       <MessageLine tone="warn" lead="No full medicine list yet.">
-        Doctors see only the small made-up sample. Upload the Common Drug Codes for India below.
+        Doctors have no full list to choose medicines from. Upload the Common Drug Codes for India
+        below.
       </MessageLine>
     );
   }

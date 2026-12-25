@@ -17,6 +17,15 @@ infra/server/deploy-api.sh     # 2. the API. Ends with "ok: … is running"
 
 The order matters. The server refuses an API whose table changes are missing. The workflow stops before it changes anything if the server does not run this very version, with real data, for these addresses. It ends by checking every site at its real address, down to the databases. Between 2 and 3 the old sites use the new API, so do 3 straight away, outside clinic hours.
 
+## What an update does to pages that are open
+
+Update when the clinic is closed, or tell it first.
+
+- **The server restarting** takes a few seconds, up to 15 if a request is still open. A save made just then says "Not saved. Your entry is still here." Trying again works. Live updates come back by themselves. A recording that is running ends and can't be used.
+- **An open page keeps the old version** until it is loaded again. Nothing tells the person.
+- **After the sites are updated**, moving to a part of an old page that was not opened yet may say "This page could not be shown", with **Load again**. Loading again brings the new version. A consultation's prescription saves itself; anything else typed and not saved is lost by loading again.
+- So after an update, ask everyone to load their page again before the day starts.
+
 ## Back to the version before
 
 ```bash
@@ -44,7 +53,7 @@ Once only, and only when the clinic agreement and the patient consent are in use
    `start-real.sh` shows what is on the server, backs it up, asks you to type a sentence, and then deletes all of it. It makes new keys, which nobody sees, and saves them locked in `~/soma-keys-….gpg`. **Copy that file to the two places where your private backup key is.** Without it a backup is of little use. If the script stops, run it again.
 5. **The workflow**, as in step 3 of every release. Then sign in to the admin, set up the authenticator app, and invite a second Super Admin under Team.
 6. **An alarm** that emails you when Soma is down: steps in [HOSTING.md](HOSTING.md#who-notices-when-it-is-down).
-7. **The new system is empty.** In the admin: **Medicines** → upload the medicine list (without one, nothing can be prescribed). Then **Clinics** → add the clinic, its deal and its features. For split payments, refunds and bills switch on **Billing and Invoices**; the Fee Tally that a new clinic starts with has none of them. The clinic's phone is typed with the country code: `+91…`.
+7. **The new system is empty.** In the admin: **Medicines** → upload the medicine list (without one, nothing can be prescribed). Then **Clinics** → add the clinic, its deal and its features. For split payments, refunds and bills, put **Billing and Invoices** in the clinic's deal: it replaces the Fee Tally that a clinic otherwise starts with, which has none of them.
 
 The daily check (Actions → **Backup check**, job **The sites reach the API**) then asks through the three sites every morning and looks at the disk. It starts by itself once the `PROD_*_ORIGIN` variables exist.
 

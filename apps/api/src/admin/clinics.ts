@@ -9,6 +9,7 @@ import {
   clinicScribeSettings,
   clinicSubscriptions,
   docks,
+  planDocks,
   plans,
   scribeEvalRuns,
   usageMeters,
@@ -31,6 +32,7 @@ import {
   needControlDb,
   type AdminRouter,
 } from './shared';
+import { ONBOARD_REASON, startingSwitches } from './billing-pair';
 
 const OnboardClinicSchema = z.strictObject({
   name: z.string().trim().min(1, 'Clinic name is required').max(120),
@@ -232,11 +234,21 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           member_user_id: owner?.id ?? null,
         });
 
-        if (input.starting_docks.length > 0) {
+        const inPlan = selectedPlan
+          ? await tx
+              .select({ id: planDocks.dock_id })
+              .from(planDocks)
+              .where(eq(planDocks.plan_id, selectedPlan.id))
+          : [];
+        const starting = startingSwitches(
+          input.starting_docks,
+          inPlan.map((p) => p.id),
+        );
+        if (starting.length > 0) {
           const validDocks = await tx
             .select({ id: docks.id })
             .from(docks)
-            .where(inArray(docks.id, input.starting_docks));
+            .where(inArray(docks.id, starting));
           for (const d of validDocks) {
             await tx
               .insert(clinicDockOverrides)
@@ -245,12 +257,12 @@ export function registerClinicsRoutes(r: AdminRouter): void {
                 dock_id: d.id,
                 enabled: true,
                 source: 'override',
-                reason: 'Initial onboard selection',
+                reason: ONBOARD_REASON,
                 created_by: userId,
               })
               .onConflictDoUpdate({
                 target: [clinicDockOverrides.clinic_id, clinicDockOverrides.dock_id],
-                set: { enabled: true, source: 'override', reason: 'Initial onboard selection' },
+                set: { enabled: true, source: 'override', reason: ONBOARD_REASON },
               });
           }
         }

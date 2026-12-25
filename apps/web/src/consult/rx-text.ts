@@ -124,9 +124,7 @@ export function renderMedLine(
     parts.push(t.dosePending);
   } else {
     parts.push(formatFrequencyForLang(med.frequency, lang));
-    if (med.dose.trim().toLowerCase() !== '1 tablet') {
-      parts.push(formatDoseForLang(med.dose, lang));
-    }
+    parts.push(formatDoseForLang(med.dose, lang));
   }
 
   const timing = formatTimingForLang(med.instructions, lang);

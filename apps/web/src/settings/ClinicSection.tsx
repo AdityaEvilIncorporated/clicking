@@ -53,11 +53,11 @@ export function ClinicSection({ settings }: { settings: Settings }) {
           onChange={(e) => set('stateName', e.target.value)}
         />
         <Field
-          label="Phone printed on prescriptions (+91)"
+          label="Phone printed on prescriptions"
           value={form.phone}
           disabled={!canEdit}
           inputMode="tel"
-          placeholder="+919820144120"
+          placeholder="10 digits, such as 98201 44120"
           onChange={(e) => set('phone', e.target.value)}
         />
         <div>
