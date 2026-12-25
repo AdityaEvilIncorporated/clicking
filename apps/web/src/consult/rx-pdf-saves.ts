@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { onSignOut } from '../lib/auth-client';
 import { ConsultApiError } from '../lib/consult-api';
 
 /*
@@ -17,6 +18,7 @@ export interface RxPdfSave {
 }
 
 let saves: readonly RxPdfSave[] = [];
+let epoch = 0;
 const listeners = new Set<() => void>();
 const running = new Map<string, Promise<void>>();
 
@@ -32,7 +34,9 @@ export function savePdf(job: RxPdfJob): Promise<void> {
   const id = job.prescriptionId;
   const now = running.get(id);
   if (now) return now;
-  const save = run(job).finally(() => running.delete(id));
+  const save = run(job, epoch).finally(() => {
+    if (running.get(id) === save) running.delete(id);
+  });
   running.set(id, save);
   return save;
 }
@@ -41,13 +45,15 @@ export function savePdf(job: RxPdfJob): Promise<void> {
 export const pdfSaveDone = (prescriptionId: string): Promise<void> =>
   running.get(prescriptionId) ?? Promise.resolve();
 
-async function run(job: RxPdfJob): Promise<void> {
+async function run(job: RxPdfJob, runEpoch: number): Promise<void> {
   const id = job.prescriptionId;
+  if (epoch !== runEpoch) return;
   put(id, { ...job, state: 'saving', reason: '' });
   try {
     await job.run();
-    put(id, null);
+    if (epoch === runEpoch) put(id, null);
   } catch (err) {
+    if (epoch !== runEpoch) return;
     const reason = err instanceof ConsultApiError ? err.message : 'Check the internet.';
     put(id, { ...job, state: 'failed', reason });
   }
@@ -63,6 +69,17 @@ const subscribe = (tell: () => void) => {
   listeners.add(tell);
   return () => listeners.delete(tell);
 };
+
+export function clearPdfSaves(): void {
+  epoch += 1;
+  saves = [];
+  running.clear();
+  for (const tell of listeners) tell();
+}
+
+onSignOut(async () => {
+  clearPdfSaves();
+});
 
 export const useRxPdfSaves = (): readonly RxPdfSave[] =>
   useSyncExternalStore(

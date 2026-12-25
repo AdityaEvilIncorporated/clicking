@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Choice, Field, FilledButton, SkeletonRows, Table } from '@clinic-os/ui';
 import {
   formatInrPaise,
+  getAdminCatalog,
   listAdminClinics,
   type AdminClinicListItem,
   type AdminPlan,
@@ -20,6 +21,8 @@ export interface ClinicsDirectoryPageProps {
 
 type StatusFilter = 'all' | 'active' | 'trialing' | 'past_due';
 
+const EMPTY_PLANS: AdminPlan[] = [];
+
 const STATUS_WORDS: Record<string, string> = {
   active: 'Active',
   trialing: 'Trial',
@@ -29,12 +32,14 @@ const STATUS_WORDS: Record<string, string> = {
 
 export function ClinicsDirectoryPage({
   initialClinics,
-  plans = [],
+  plans = EMPTY_PLANS,
   initialOnboardOpen = false,
   onNavigate,
 }: ClinicsDirectoryPageProps) {
   const canChange = useAdminLevel() === 'super_admin';
   const [clinics, setClinics] = useState<AdminClinicListItem[]>(initialClinics ?? []);
+  const [loadedPlans, setLoadedPlans] = useState<AdminPlan[]>(plans);
+  const fetchedCatalogRef = useRef(false);
   const [loading, setLoading] = useState(!initialClinics);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -57,6 +62,25 @@ export function ClinicsDirectoryPage({
   useEffect(() => {
     if (!initialClinics) void refresh();
   }, [initialClinics]);
+
+  useEffect(() => {
+    if (plans.length > 0) {
+      setLoadedPlans(plans);
+      return;
+    }
+    if (!canChange || fetchedCatalogRef.current) return;
+    let active = true;
+    void getAdminCatalog()
+      .then((res) => {
+        if (!active) return;
+        fetchedCatalogRef.current = true;
+        if (res.plans.length > 0) setLoadedPlans(res.plans.filter((p) => p.active));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canChange, plans]);
 
   useEffect(() => {
     setDrawerOpen(initialOnboardOpen);
@@ -181,7 +205,7 @@ export function ClinicsDirectoryPage({
 
       <OnboardDrawer
         open={drawerOpen}
-        plans={plans}
+        plans={loadedPlans}
         onClose={() => setDrawerOpen(false)}
         onNavigate={onNavigate}
       />

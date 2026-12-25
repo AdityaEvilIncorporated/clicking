@@ -3,6 +3,7 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  publicSiteOrigin,
   publish,
   requireFrontDesk,
   sql,
@@ -293,6 +294,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         date: anchorDate,
         endDate,
         view,
+        publicOrigin: publicSiteOrigin(
+          (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
+        ),
         doctors: [...doctorMap.values()],
         tokenPrefix: data.config.token_prefix,
         days: timelineDays,

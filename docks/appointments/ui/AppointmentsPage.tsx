@@ -270,6 +270,7 @@ export default function AppointmentsPage() {
   const [view, setView] = useState<'day' | 'week'>('day');
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
   const [doctors, setDoctors] = useState<AppointmentDoctor[]>([]);
+  const [publicOrigin, setPublicOrigin] = useState<string | null>(null);
   const [days, setDays] = useState<ScheduleDay[]>([]);
   const [clinic, setClinic] = useState<ClinicSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -305,17 +306,16 @@ export default function AppointmentsPage() {
         ...(selectedDoctorId ? { doctorId: selectedDoctorId } : {}),
       });
       setDoctors(data.doctors);
+      setPublicOrigin(data.publicOrigin ?? null);
       setDays(data.days);
-      if (!drawerDoctorId && data.doctors[0]?.id) {
-        setDrawerDoctorId(data.doctors[0].id);
-      }
+      setDrawerDoctorId((current) => current || data.doctors[0]?.id || '');
     } catch (err) {
       setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
       setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, view, selectedDoctorId, drawerDoctorId]);
+  }, [selectedDate, view, selectedDoctorId]);
 
   useEffect(() => {
     void loadSchedule();
@@ -338,7 +338,8 @@ export default function AppointmentsPage() {
     return doctors[0]?.name ?? 'Clinic Schedule';
   }, [doctors, selectedDoctorId]);
 
-  const bookingLinkPath = clinic?.slug ? `/p/book/${clinic.slug}` : null;
+  const bookingLinkUrl =
+    clinic?.slug && publicOrigin ? `${publicOrigin}/p/book/${clinic.slug}` : null;
 
   function pickAvailableSlot(date: string, time: string, doctorId: string | null) {
     setSlotDate(date);
@@ -424,9 +425,9 @@ export default function AppointmentsPage() {
   }
 
   async function copyBookingLink() {
-    if (!bookingLinkPath) return;
+    if (!bookingLinkUrl) return;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${bookingLinkPath}`);
+      await navigator.clipboard.writeText(bookingLinkUrl);
       setCopied('yes');
     } catch {
       setCopied('failed');
@@ -524,10 +525,10 @@ export default function AppointmentsPage() {
               if (e.target.value) changeDate(e.target.value);
             }}
           />
-          {bookingLinkPath && (
+          {bookingLinkUrl && (
             <div className="flex flex-wrap gap-x-4">
               <WordAction onClick={() => void copyBookingLink()}>Copy booking link</WordAction>
-              <a href={bookingLinkPath} target="_blank" rel="noreferrer" className={linkWord}>
+              <a href={bookingLinkUrl} target="_blank" rel="noreferrer" className={linkWord}>
                 Public Booking Link
               </a>
             </div>

@@ -1,5 +1,5 @@
 import { Field, FilledButton, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   formatBookingDateChip,
   formatClinicNameFromBookSlug,
@@ -46,38 +46,46 @@ export function OnlineBookingPage({
   const todayIso = useMemo(() => getTodayIstIso(), []);
   const clinicDisplayName = meta?.clinic.name ?? formatClinicNameFromBookSlug(slug);
   const primaryDoctor = meta?.doctors[0] ?? null;
+  const multipleDoctors = (meta?.doctors.length ?? 0) > 1;
 
-  useEffect(() => {
-    if (initialMeta) return;
-    let active = true;
-    void (async () => {
+  const loadMeta = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
+      setLoading(true);
       try {
         const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/info`);
-        if (!active) return;
+        if (isCancelled()) return;
         if (!res.ok) {
           setUnavailable(true);
           return;
         }
         const body = (await res.json()) as PublicBookingMeta;
+        if (isCancelled()) return;
         setMeta(body);
         const firstDay = body.days[0] ?? '';
         setSelectedDate(firstDay);
         const firstSlot = body.slots.find((s) => s.slotDate === firstDay);
-        if (firstSlot) {
-          setSelectedSlotKey(
-            `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`,
-          );
-        }
+        setSelectedSlotKey(
+          firstSlot
+            ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`
+            : '',
+        );
       } catch {
-        setUnavailable(true);
+        if (!isCancelled()) setUnavailable(true);
       } finally {
-        if (active) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       }
-    })();
+    },
+    [slug],
+  );
+
+  useEffect(() => {
+    if (initialMeta) return;
+    let active = true;
+    void loadMeta(() => !active);
     return () => {
       active = false;
     };
-  }, [slug, initialMeta]);
+  }, [initialMeta, loadMeta]);
 
   const visibleDays = useMemo(() => (meta?.days ?? []).slice(0, 7), [meta]);
   const slotsForDate = useMemo(
@@ -176,6 +184,8 @@ export function OnlineBookingPage({
             onClick={() => {
               setConfirmation(null);
               setError(null);
+              setSelectedSlotKey('');
+              void loadMeta();
             }}
           >
             Book another slot
@@ -218,7 +228,13 @@ export function OnlineBookingPage({
 
                 <div role="group" aria-label="2. Choose Time Slot">
                   <span className="block text-soma-sm text-soma-muted">2. Choose Time Slot</span>
-                  <div className="grid grid-cols-3 justify-items-start gap-x-4 tabular-nums">
+                  <div
+                    className={
+                      multipleDoctors
+                        ? 'grid grid-cols-2 justify-items-start gap-x-4 tabular-nums'
+                        : 'grid grid-cols-3 justify-items-start gap-x-4 tabular-nums'
+                    }
+                  >
                     {slotsForDate.map((slot) => {
                       const slotKey = `${slot.slotDate}|${slot.slotTime}|${slot.doctorId ?? ''}`;
                       return (
@@ -230,7 +246,9 @@ export function OnlineBookingPage({
                             setError(null);
                           }}
                         >
-                          {slot.slotTimeLabel}
+                          {multipleDoctors
+                            ? `${slot.slotTimeLabel} · ${slot.doctorName}`
+                            : slot.slotTimeLabel}
                         </Word>
                       );
                     })}
