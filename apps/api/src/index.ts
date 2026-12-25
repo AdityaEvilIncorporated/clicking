@@ -84,6 +84,7 @@ import {
   overLimit,
   sameSiteOnly,
   signInLimits,
+  WEBSITE_TEXTS,
 } from './web-protection';
 import { registerWhatsAppRoutes } from './whatsapp-webhook-routes';
 
@@ -322,11 +323,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   const limitsOff = (env: Env | undefined) =>
     opts.rateLimit?.enabled === undefined ? appEnvOf(env) === 'test' : !opts.rateLimit.enabled;
   const limitedRoutes = OPEN_ROUTES.filter((r) => r.limits);
-  const isContent = (path: string) => path.startsWith('/api/public/content');
 
   // The website's texts are also sent while the database is down, so this limit then lets go.
   let contentLimitsDownUntil = 0;
-  for (const route of limitedRoutes.filter((r) => isContent(r.path))) {
+  for (const route of limitedRoutes.filter((r) => WEBSITE_TEXTS.test(r.path))) {
     app.on(route.method, route.path, async (c, next) => {
       const urls = urlsOf(c.env);
       if (!urls.control || limitsOff(c.env) || Date.now() < contentLimitsDownUntil) return next();
@@ -465,7 +465,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   });
 
   // 1b. Limits of what works without signing in, before anything about the caller is looked up.
-  for (const route of limitedRoutes.filter((r) => !isContent(r.path))) {
+  for (const route of limitedRoutes.filter((r) => !WEBSITE_TEXTS.test(r.path))) {
     app.on(route.method, route.path, async (c, next) => {
       const limits = c.get('limits');
       if (!limits || limitsOff(c.env)) return next();

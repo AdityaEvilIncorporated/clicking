@@ -187,7 +187,7 @@ test('the PDF is made in the browser and opens for printing', async ({ page }) =
   const stopped = watch(page);
   // Says so when the print window is asked for, in whichever frame.
   await page.addInitScript(() => {
-    window.print = () => console.log(`print asked in ${location.protocol}`);
+    window.print = () => console.warn(`print asked in ${location.protocol}`);
   });
   const prints: string[] = [];
   page.on('console', (m) => {
@@ -200,7 +200,7 @@ test('the PDF is made in the browser and opens for printing', async ({ page }) =
     return route.fulfill({ status: 201, json: { ok: true, already_stored: false } });
   });
   await page.goto(`${sites.web}/consult/${ENCOUNTER_ID}`);
-  await page.getByRole('button', { name: 'Approve, Print & Send' }).click();
+  await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect.poll(() => Buffer.from(pdf, 'base64').subarray(0, 5).toString()).toBe('%PDF-');
   await page.getByRole('button', { name: 'Print PDF' }).click();
   await expect.poll(() => prints).toContain('print asked in blob:');

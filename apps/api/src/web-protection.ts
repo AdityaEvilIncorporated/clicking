@@ -75,6 +75,13 @@ export const OPEN_ROUTES: readonly OpenRoute[] = [
   },
   {
     method: 'GET',
+    path: '/api/public/medicine-list',
+    gives: 'the release of the medicine list in use, for its credit line',
+    name: 'content',
+    limits: CONTENT_LIMIT,
+  },
+  {
+    method: 'GET',
     path: '/api/auth/test-otp',
     gives: 'a sign-in code on a test system; 404 everywhere else',
     note: 'none: does not exist in production or preview',
@@ -392,7 +399,7 @@ export function limitBodies(): MiddlewareHandler {
 // ── Headers of every answer ─────────────────────────────────────────────────────────────────
 
 /** The website's own texts and pictures. Nothing else may be kept by a browser or a proxy. */
-const MAY_BE_KEPT = /^\/api\/public\/content(\/|$)/;
+export const WEBSITE_TEXTS = /^\/api\/public\/(content|medicine-list)(\/|$)/;
 
 /** The pages' own headers are in apps/<site>/public/_headers. */
 export function answerHeaders(): MiddlewareHandler {
@@ -404,7 +411,7 @@ export function answerHeaders(): MiddlewareHandler {
     const unlessSet = (name: string, value: string) => {
       if (!headers.has(name)) headers.set(name, value);
     };
-    if (!MAY_BE_KEPT.test(c.req.path)) {
+    if (!WEBSITE_TEXTS.test(c.req.path)) {
       // Cloudflare must not change a live connection either.
       const live = headers.get('content-type')?.startsWith('text/event-stream');
       headers.set('cache-control', live ? 'no-store, no-transform' : 'no-store');
