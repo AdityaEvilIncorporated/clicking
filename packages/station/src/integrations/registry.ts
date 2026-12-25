@@ -36,6 +36,9 @@ import {
   createMetaCloudWhatsAppProvider,
   createWaMeProvider,
   DEFAULT_GRAPH_VERSION,
+  noticeNamesOutsideIndia,
+  type SendOutcome,
+  type TemplateMessage,
   type WhatsAppProvider,
 } from './whatsapp';
 
@@ -62,6 +65,8 @@ export interface RuntimeIntegrationsSnapshot {
   data_mode: DataMode;
   settings_version: number;
   configs: StoredProviderConfig[];
+  /** The saved WhatsApp version a Super Admin allowed real messages for (control 0033). */
+  whatsapp_real_version?: number | null;
 }
 
 export const DEFAULT_SNAPSHOT: RuntimeIntegrationsSnapshot = {
@@ -123,6 +128,8 @@ export interface ResolveRealtimeOptions {
 
 export interface ResolveWhatsAppOptions {
   fetch?: FetchLike;
+  /** The consent text; only tests pass another one. */
+  notices?: Parameters<typeof noticeNamesOutsideIndia>[0];
 }
 
 export interface ResolveEmailOptions {
@@ -148,6 +155,12 @@ function assertAllowedInMode(kind: IntegrationKind, providerId: string, dataMode
     );
   }
 }
+
+const testNumbersOf = (secrets: Record<string, string>): string[] =>
+  val(secrets.testNumbers)
+    .split(/[,;\n]/)
+    .map((n) => n.trim())
+    .filter((n) => n !== '');
 
 export class IntegrationRegistry {
   private cached: { snapshot: RuntimeIntegrationsSnapshot; expiresAt: number } | null = null;
@@ -515,13 +528,17 @@ export class IntegrationRegistry {
   ): Promise<{ provider: WhatsAppProvider; meta: ResolvedProviderMeta }> {
     const dataMode = snapshot.data_mode;
     if (val(env.WA_PHONE_NUMBER_ID) && val(env.WA_ACCESS_TOKEN)) {
-      assertAllowedInMode('whatsapp', 'meta_cloud', dataMode);
+      if (dataMode === 'real') {
+        throw new IntegrationModeError(
+          'WhatsApp keys from the server settings are refused in real mode. Save them in Soma',
+        );
+      }
       return {
         provider: createMetaCloudWhatsAppProvider({
           phoneNumberId: val(env.WA_PHONE_NUMBER_ID),
           accessToken: val(env.WA_ACCESS_TOKEN),
           // The saved connection is where test numbers are listed; from here there are none.
-          allowedNumbers: dataMode === 'real' ? null : [],
+          allowedNumbers: [],
           ...(options.fetch ? { fetch: options.fetch } : {}),
         }),
         meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'env', dataMode },
@@ -532,18 +549,22 @@ export class IntegrationRegistry {
     if (cfg) {
       assertAllowedInMode('whatsapp', cfg.provider_id, dataMode);
       if (cfg.provider_id === 'meta_cloud') {
+        if (
+          dataMode === 'real' &&
+          (snapshot.whatsapp_real_version !== cfg.version ||
+            !noticeNamesOutsideIndia(options.notices))
+        ) {
+          throw new IntegrationModeError(
+            'WhatsApp messages are off in real mode until a Super Admin allows them for these keys',
+          );
+        }
         const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
         return {
           provider: createMetaCloudWhatsAppProvider({
             phoneNumberId: val(cfg.settings.phoneNumberId),
             apiVersion: val(cfg.settings.apiVersion),
             accessToken: secrets.accessToken ?? '',
-            allowedNumbers:
-              dataMode === 'real'
-                ? null
-                : val(secrets.testNumbers)
-                    .split(/[,;\n]/)
-                    .filter((n) => n.trim() !== ''),
+            allowedNumbers: dataMode === 'real' ? null : testNumbersOf(secrets),
             ...(options.fetch ? { fetch: options.fetch } : {}),
           }),
           meta: { kind: 'whatsapp', providerId: 'meta_cloud', source: 'config', dataMode },
@@ -568,6 +589,33 @@ export class IntegrationRegistry {
       provider: createWaMeProvider('91'),
       meta: { kind: 'whatsapp', providerId: 'wa_me', source: 'default', dataMode },
     };
+  }
+
+  /**
+   * One test message, to the first saved test number and never to anybody else. It also works
+   * before real messages are allowed. Null = no saved Meta connection, or no test number in it.
+   */
+  async sendWhatsAppTest(
+    env: IntegrationEnv,
+    snapshot: RuntimeIntegrationsSnapshot,
+    message: TemplateMessage,
+    reference: string,
+    options: ResolveWhatsAppOptions = {},
+  ): Promise<SendOutcome | null> {
+    const cfg = this.activeConfig(snapshot, 'whatsapp');
+    if (cfg?.provider_id !== 'meta_cloud') return null;
+    const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    const allowedNumbers = testNumbersOf(secrets);
+    const [to] = allowedNumbers;
+    if (!to) return null;
+    const provider = createMetaCloudWhatsAppProvider({
+      phoneNumberId: val(cfg.settings.phoneNumberId),
+      apiVersion: val(cfg.settings.apiVersion),
+      accessToken: secrets.accessToken ?? '',
+      allowedNumbers,
+      ...(options.fetch ? { fetch: options.fetch } : {}),
+    });
+    return (await provider.sendTemplate?.(to, message, reference)) ?? null;
   }
 
   /** What Meta's callback is checked with, or null while that part is not set up. */

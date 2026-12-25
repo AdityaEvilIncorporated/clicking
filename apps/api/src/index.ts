@@ -602,7 +602,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
   });
-  registerWhatsAppRoutes(app, { getEnv: (c) => buildIntegrationEnv(opts, c.env as Env) });
+  registerWhatsAppRoutes(app, {
+    getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
+    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  });
   registerAutopayPublicRoutes(app, {
     getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),

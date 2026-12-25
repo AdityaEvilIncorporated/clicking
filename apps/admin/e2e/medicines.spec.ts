@@ -79,6 +79,8 @@ async function fakeServer(page: Page) {
         audit: [],
       });
     }
+    // The WhatsApp set-up on the same page (T-133); not part of these tests.
+    if (path === '/api/admin/whatsapp') return json({});
     if (path === base) {
       return json({
         stats: {

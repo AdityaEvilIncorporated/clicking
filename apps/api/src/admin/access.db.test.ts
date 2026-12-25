@@ -413,6 +413,46 @@ const ROUTES: Record<string, RouteCase> = {
       body: { enabled: true, monthly_limit: 500 },
     }),
   },
+  'GET /api/admin/whatsapp': { levels: SUPER },
+  'PUT /api/admin/whatsapp/setup': {
+    levels: SUPER,
+    change: async () => {
+      const [row] = await s.control`SELECT business_verified_at AS at FROM whatsapp_live`;
+      return {
+        path: '/api/admin/whatsapp/setup',
+        body: { step: 'business', done: row?.at === null },
+      };
+    },
+  },
+  'POST /api/admin/whatsapp/live': {
+    levels: SUPER,
+    change: async () => {
+      // A yes that somebody gave before; a no is always possible.
+      await s.control`
+        INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc)
+        VALUES ('whatsapp', 'meta_cloud', true, '{"phoneNumberId":"12345"}'::jsonb, 'made-up')
+        ON CONFLICT (kind) DO UPDATE SET provider_id = 'meta_cloud', enabled = true,
+          settings = EXCLUDED.settings, secret_enc = EXCLUDED.secret_enc`;
+      await s.control`UPDATE whatsapp_live SET india_storage_for = '12345',
+        config_version = (SELECT version FROM provider_configs WHERE kind = 'whatsapp')`;
+      return { path: '/api/admin/whatsapp/live', body: { live: false, confirm: true } };
+    },
+  },
+  'POST /api/admin/whatsapp/test': {
+    levels: SUPER,
+    change: async () => {
+      // Keys that can't be read, so the attempt is recorded and nothing is sent.
+      await s.control`
+        INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc, secret_hints)
+        VALUES ('whatsapp', 'meta_cloud', true, '{"phoneNumberId":"12345"}'::jsonb, 'made-up',
+                '{"testNumbers":"…0001"}'::jsonb)
+        ON CONFLICT (kind) DO UPDATE SET provider_id = 'meta_cloud', enabled = true,
+          settings = EXCLUDED.settings, secret_enc = EXCLUDED.secret_enc,
+          secret_hints = EXCLUDED.secret_hints`;
+      await s.control`UPDATE whatsapp_live SET test_status = NULL`;
+      return { path: '/api/admin/whatsapp/test' };
+    },
+  },
   'GET /api/admin/clinics/:id/google-scribe': { levels: SUPER },
   'PUT /api/admin/clinics/:id/google-scribe': {
     levels: SUPER,

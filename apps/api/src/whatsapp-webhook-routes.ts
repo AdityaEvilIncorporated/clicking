@@ -6,13 +6,18 @@
 import { withUser } from '@clinic-os/db/client';
 import { clinicWhatsapp } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { DEFAULT_SNAPSHOT, type IntegrationEnv } from '@clinic-os/station/integrations';
+import {
+  DEFAULT_SNAPSHOT,
+  type FetchLike,
+  type IntegrationEnv,
+} from '@clinic-os/station/integrations';
 import { parseWebhook, sameSecret, verifySignature } from '@clinic-os/station/messaging';
 import { eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import { writeAudit } from './admin/audit';
 import { fail, handleError, needControlDb, UuidSchema } from './admin/shared';
+import { registerWhatsAppSetupRoutes } from './admin/whatsapp';
 import type { SettingsRouteVariables } from './settings-routes';
 import type { IntegrationRouteVariables } from './admin/integrations-shared';
 
@@ -29,11 +34,12 @@ const SwitchSchema = z.strictObject({
 
 export interface WhatsAppRouteOptions {
   getEnv: (c: C) => IntegrationEnv;
+  fetch?: FetchLike;
 }
 
 export function registerWhatsAppRoutes<E extends { Variables: Variables }>(
   app: Hono<E>,
-  { getEnv }: WhatsAppRouteOptions,
+  { getEnv, fetch }: WhatsAppRouteOptions,
 ): void {
   const r = app as unknown as Hono<{ Variables: Variables }>;
   const refuse = () =>
@@ -61,6 +67,11 @@ export function registerWhatsAppRoutes<E extends { Variables: Variables }>(
     ) {
       return refuse();
     }
+    // The set-up list then shows this step as done. Meta gets its answer in any case.
+    await c
+      .get('dbs')
+      ?.control.db.execute(sql`SELECT app.whatsapp_webhook_seen(${webhook.phoneNumberId})`)
+      .catch(() => undefined);
     return c.text(challenge, 200, { 'cache-control': 'no-store' });
   });
 
@@ -89,12 +100,20 @@ export function registerWhatsAppRoutes<E extends { Variables: Variables }>(
       );
     }
     for (const s of statuses) {
-      await db.execute(
-        sql`SELECT app.whatsapp_status(${s.messageId}::uuid, ${s.providerMessageId}, ${s.status}, ${s.reason}, ${s.userId})`,
+      const [row] = await db.execute<{ changed: boolean }>(
+        sql`SELECT app.whatsapp_status(${s.messageId}::uuid, ${s.providerMessageId}, ${s.status}, ${s.reason}, ${s.userId}) AS changed`,
       );
+      // Not a patient's message: it may be the admin's test message.
+      if (!row?.changed && s.messageId) {
+        await dbs.control.db.execute(
+          sql`SELECT app.whatsapp_test_status(${s.messageId}::uuid, ${s.status}, ${s.reason})`,
+        );
+      }
     }
     return c.json({ ok: true }, 200, { 'cache-control': 'no-store' });
   });
+
+  registerWhatsAppSetupRoutes(r, { getEnv, ...(fetch ? { fetch } : {}) });
 
   // ───────────── The switch for each clinic ─────────────
 

@@ -81,6 +81,15 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed automatic WhatsApp messages for a clinic',
     groups: ['features', 'clinics'],
   },
+  'whatsapp.setup_changed': {
+    label: 'Ticked a step of the WhatsApp set-up',
+    groups: ['connections'],
+  },
+  'whatsapp.test_sent': { label: 'Sent a WhatsApp test message', groups: ['connections'] },
+  'whatsapp.live_changed': {
+    label: 'Changed whether real WhatsApp messages may be sent',
+    groups: ['connections'],
+  },
   'dock_request.created': { label: 'Asked for a feature', groups: ['features', 'clinics'] },
   'request.approved': {
     label: 'Approved a request',
