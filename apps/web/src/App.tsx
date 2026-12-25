@@ -112,6 +112,7 @@ const ROLE_WORDS: Record<Role, string> = {
   doctor: 'doctor',
   receptionist: 'reception',
   nurse: 'nurse',
+  lab: 'lab',
 };
 
 /** What the frame says about where the person is and who they are. */
@@ -335,6 +336,15 @@ function Pages({
 
   const clinicPage = () => {
     if (is('/reception')) {
+      if (clinicRole === 'lab') {
+        return (
+          <NotYourPage
+            words="This page is for the front desk."
+            back="Back to the lab"
+            onBack={() => navigate('/lab-lite')}
+          />
+        );
+      }
       return (
         <ReceptionPage onNavigate={navigate} onReplace={replace} enabledDocks={resolvedDocks} />
       );
@@ -358,6 +368,15 @@ function Pages({
       );
     }
     if (is('/patients')) {
+      if (clinicRole === 'lab') {
+        return (
+          <NotYourPage
+            words="This page is for the clinic team."
+            back="Back to the lab"
+            onBack={() => navigate('/lab-lite')}
+          />
+        );
+      }
       const patientId = pathname.startsWith('/patients/')
         ? pathname.slice('/patients/'.length).split('/')[0] || null
         : null;
@@ -376,7 +395,13 @@ function Pages({
         return (
           <NotYourPage
             words="This page is for the clinic's owner."
-            back={clinicRole === 'doctor' ? 'Back to the consultation' : 'Back to the front desk'}
+            back={
+              clinicRole === 'doctor'
+                ? 'Back to the consultation'
+                : clinicRole === 'lab'
+                  ? 'Back to the lab'
+                  : 'Back to the front desk'
+            }
             onBack={() => navigate(landingPath(clinicRole))}
           />
         );

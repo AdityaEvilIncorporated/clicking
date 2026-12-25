@@ -1,3 +1,4 @@
+import type { Role } from '@clinic-os/schemas';
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
 
@@ -24,7 +25,7 @@ export interface WorkspaceMembershipDto {
   clinic_name: string;
   clinic_slug: string;
   city: string | null;
-  role: 'owner' | 'doctor' | 'receptionist' | 'nurse';
+  role: Role;
 }
 
 export interface MeResponseDto {
@@ -38,7 +39,7 @@ export interface MeResponseDto {
   };
   memberships: WorkspaceMembershipDto[];
   activeClinicId: string | null;
-  activeRole: 'owner' | 'doctor' | 'receptionist' | 'nurse' | null;
+  activeRole: Role | null;
 }
 
 export interface OnboardingPayload {
@@ -67,7 +68,7 @@ export interface OnboardingPayload {
 
 export interface ClinicBootstrapDto {
   ok: true;
-  role: 'owner' | 'doctor' | 'receptionist' | 'nurse';
+  role: Role;
   clinic: {
     id: string;
     name: string;

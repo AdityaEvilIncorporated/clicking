@@ -7,7 +7,7 @@ const ALL = [
   ...['reception-queue', 'billing', 'fee-tally', 'appointments', 'followup-reminders'],
   ...['lab-lite', 'templates-formulary', 'ambient-scribe', 'quick-dictate', 'vitals-panel'],
 ];
-type Role = 'owner' | 'doctor' | 'receptionist';
+type Role = 'owner' | 'doctor' | 'receptionist' | 'lab';
 
 const due = (n: number, name: string, due_date: string, consent_granted: boolean) => ({
   id: `00000000-0000-4000-8000-00000000f00${n}`,
@@ -84,9 +84,10 @@ const MENUS: Record<Role, string[]> = {
     ...['Front desk', 'Patients', 'Appointments', 'Follow-ups', 'Billing', 'Consultation'],
     ...['Templates', 'Lab', 'Overview', 'Settings'],
   ],
+  lab: ['Lab', 'Settings'],
 };
 
-for (const role of ['receptionist', 'doctor', 'owner'] as const) {
+for (const role of ['receptionist', 'doctor', 'owner', 'lab'] as const) {
   test(`one menu for the ${role}, the same on every page, without a reload`, async ({ page }) => {
     await open(page, role, '/patients');
     await expect(menu(page).getByRole('link')).toHaveText(MENUS[role]);
@@ -139,4 +140,16 @@ test('nothing moves when the device asks for less movement', async ({ page }) =>
     await menu(page).getByRole('link', { name: label }).click();
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
   }
+});
+
+test('a lab technician is blocked from non-lab pages and offered a link back to the lab (T-155)', async ({
+  page,
+}) => {
+  await open(page, 'lab', '/consult');
+  await expect(page.getByText('This page is for the doctor.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back to the lab' })).toBeVisible();
+  await open(page, 'lab', '/patients');
+  await expect(page.getByText('This page is for the clinic team.')).toBeVisible();
+  await open(page, 'lab', '/reception');
+  await expect(page.getByText('This page is for the front desk.')).toBeVisible();
 });
