@@ -119,6 +119,13 @@ describe('withDosing (T-128)', () => {
     ['1000 mg', '2-0-2', 1, 4],
     ['1 tablet', '2-0-2', 1, 4],
     ['0.5 tablet', '0.5-0-0.5', 1, 1],
+    // T-141: two each time. Where the figures could also be the tablets, the higher reading counts.
+    ['2 tablets', '1-0-1', 2, 2],
+    ['1000 mg', '1-0-1', 2, 2],
+    ['1000mg', '1-0-1', 2, 2],
+    ['2 tablets', '1-1-1-1', 2, 4],
+    ['3 tablets', '1-1-1', 3, 3],
+    ['2 tablets', '1-0-2', 2, 3],
   ])('adds up %s %s', (dose, frequency, units, admins) => {
     expect(read(dose, frequency)).toEqual([units, admins, FINE]);
   });
@@ -134,10 +141,6 @@ describe('withDosing (T-128)', () => {
     ['1 tablet', 'SOS', 1, null],
     ['as directed', '1-0-1', 1, 2],
     ['1-2 tablets', 'BD', 1, 2], // counted as before, but said so
-    ['2 tablets', '1-0-1', 1, 2], // may be four a day
-    ['1000 mg', '1-0-1', 1, 2],
-    ['1000mg', '1-0-1', 1, 2],
-    ['2 tablets', '1-0-2', 1, 3],
   ])('says so when it can not add up %s %s', (dose, frequency, units, admins) => {
     expect(read(dose, frequency)).toEqual([units, admins, NOTED]);
   });
@@ -197,5 +200,85 @@ describe('withDosing (T-128)', () => {
       ['NOT_CHECKED', 'warn'],
     ]);
     expect(alerts('as directed', 'OD')).toEqual([['NOT_CHECKED', 'warn']]);
+  });
+});
+
+// The two lists on the consultation screen (apps/web/src/consult/medicines.ts; its own test checks
+// that every entry is here), and the timings that a recording or an older prescription can add.
+const LISTED_DOSES = [
+  '1 tablet',
+  '0.5 tablet',
+  '2 tablets',
+  '1 capsule',
+  '5 ml',
+  '10 ml',
+  '1 puff',
+];
+const LISTED_TIMINGS = {
+  '0-0-1': 1,
+  '1-0-1': 2,
+  '1-1-1': 3,
+  '1-0-0': 1,
+  '1-1-1-1': 4,
+  OD: 1,
+  BD: 2,
+  TDS: 3,
+  QID: 4,
+  SOS: null,
+};
+
+describe('every dose with every timing of the screen (T-141)', () => {
+  const FITS: Record<string, RegExp> = {
+    'oral tablet': /tablet|capsule/,
+    'oral capsule': /tablet|capsule/,
+    syrup: / ml$/,
+    inhaler: /puff|tablet|capsule|ml/,
+  };
+  const pairs = Object.keys(FITS).flatMap((form) =>
+    LISTED_DOSES.flatMap((dose) =>
+      Object.entries(LISTED_TIMINGS).map(([timing, times]) => ({ form, dose, timing, times })),
+    ),
+  );
+  it.each(pairs)('$form: $dose, $timing', ({ form, dose, timing, times }) => {
+    const known = withDosing({ ...MED, form }, dose, timing, RULES);
+    const noted = known.unchecked?.includes('dose') ?? false;
+    expect(noted).toBe(times === null || !FITS[form]?.test(dose));
+    if (times === null) return;
+    // Half a tablet with "1-0-1" may also be one each time, so that is what counts.
+    const amount = Number.parseFloat(dose);
+    const each = timing.includes('-') ? Math.max(1, amount) : amount;
+    expect((known.units_per_admin ?? 0) * (known.admins_per_day ?? 0)).toBe(each * times);
+    // One mg below the day's amount it stops, at the amount itself it does not.
+    const codes = (limit: number) => {
+      const rules: SafetyRules = { max_daily_mg: { testamol: limit }, allergy_map: {} };
+      const medications = [withDosing({ ...MED, form }, dose, timing, rules)];
+      const patient = { age_years: 40, weight_kg: 60, allergies: [] };
+      return runSafetyChecks({ patient, medications, rules }).map((a) => a.code);
+    };
+    const day = each * times * 500;
+    expect(codes(day - 1)).toContain('MAX_DAILY_DOSE');
+    expect(codes(day)).not.toContain('MAX_DAILY_DOSE');
+  });
+
+  it.each(pairs)('no highest dose known, $form: $dose, $timing: says so', (p) => {
+    const rules: SafetyRules = { max_daily_mg: {}, allergy_map: {} };
+    const open: SafetyMed = { ...MED, form: p.form, unchecked: ['dose'] };
+    const answer = runSafetyChecks({
+      patient: { age_years: 40, weight_kg: 60, allergies: [] },
+      medications: [withDosing(open, p.dose, p.timing, rules)],
+      rules,
+    });
+    expect(answer).toMatchObject([{ code: 'NOT_CHECKED', not_checked: ['dose'] }]);
+  });
+
+  it('a unit that the strength is not given for is said, and still counted', () => {
+    expect(read('1 spoon', 'BD', { form: 'syrup' })).toEqual([1, 2, NOTED]);
+    expect(read('10 drops', 'BD', { form: 'oral drops' })).toEqual([10, 2, NOTED]);
+    expect(read('1 teaspoon', 'BD')).toEqual([1, 2, NOTED]);
+    expect(read('2.5ml', 'BD', { form: 'oral suspension' })).toEqual([2.5, 2, FINE]);
+    // A tablet that is made into a drink is still counted in tablets.
+    expect(read('1 tablet', 'BD', { form: 'tablet for oral suspension' })).toEqual([1, 2, FINE]);
+    // Nobody knows what the strength of a typed medicine is given for.
+    expect(read('2 tablets', 'BD', { form: null })).toEqual([2, 2, FINE]);
   });
 });

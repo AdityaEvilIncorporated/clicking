@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -14,7 +15,7 @@ import {
 import { siteOrigins, startProblem } from './env';
 import { createApp, runScheduled, type Env } from './index';
 import { createSharedObjects } from './node-dbs';
-import { createNodeHandler } from './node-http';
+import { createNodeHandler, diskState } from './node-http';
 
 /*
  * The API on our own server, next to Postgres (T-118). The same `app` as the Worker's (worker.ts).
@@ -188,6 +189,8 @@ const handler = createNodeHandler({
     return (await versionReply(request)) ?? app.fetch(request, env, ctx as ExecutionContextLike);
   },
   health,
+  // The databases, their backups and this program share the server's one disk.
+  disk: async () => diskState(await statfs('/')),
   proxyKey,
   waitUntil,
   closing: closing.signal,

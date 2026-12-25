@@ -81,12 +81,16 @@ has_table() { # has_table <database> <schema.table>
   case "$answer" in t) return 0 ;; f) return 1 ;; *) die "Postgres did not say what is in $1. Nothing was changed" ;; esac
 }
 
-# Does this server hold real data (T-139)? The database says so, so a restored server knows it too.
-# Stops when the database can't be asked.
+# Does this server hold real data (T-139)? Its own mark says so once start-real-db.sh has finished,
+# whatever the database says later (T-141). Without the mark the database decides, so a restored
+# server knows it too: it counts as real once anyone ever confirmed it. Stops when the database can't
+# be asked.
+REAL_MARK=$SOMA_ETC/holds-real-data
 holds_real_data() {
   local mode
+  if [ -e "$REAL_MARK" ]; then return 0; fi
   has_table "$CONTROL_DB" public.system_settings || return 1
-  mode=$(sql "$CONTROL_DB" <<< 'SELECT data_mode FROM public.system_settings WHERE id = 1') || mode='?'
+  mode=$(sql "$CONTROL_DB" <<< "SELECT CASE WHEN real_mode_confirmed_at IS NULL THEN data_mode ELSE 'real' END FROM public.system_settings WHERE id = 1") || mode='?'
   case "$mode" in real) return 0 ;; synthetic) return 1 ;; *) die 'the database did not say whether its data is real. Nothing was changed' ;; esac
 }
 

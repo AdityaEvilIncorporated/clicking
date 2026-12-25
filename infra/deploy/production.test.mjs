@@ -16,7 +16,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { previewProblem, serverProblem, settingsProblems, sitesProblems } from './production.mjs';
+import {
+  dailyProblems,
+  previewProblem,
+  serverProblem,
+  settingsProblems,
+  sitesProblems,
+} from './production.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workflow = readFileSync(join(here, '../../.github/workflows/deploy-production.yml'), 'utf8');
@@ -39,16 +45,17 @@ function world(state, env) {
   sites.public = env.PROD_PUBLIC_ORIGIN;
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
   const api = (path, headers) => {
+    if (path === '/health?disk') return json({ ok: state.healthy, disk: state.disk ?? 'ok' });
     if (path === '/health') return json({ ok: state.healthy }, state.healthy ? 200 : 503);
     if (headers.get('x-soma-proxy-key') !== state.key) return json({ code: 'PROXY_ONLY' }, 403);
     if (path === '/api/version' && headers.get('x-soma-release-key') === state.key) {
       const { commit, tag, data } = state;
       return json({ ok: true, commit, tag, data, sites: state.sites ?? Object.values(sites) });
     }
-    return json({ code: 'NOT_FOUND' }, state.bookStatus ?? 404);
+    return json({ code: state.bookCode ?? 'CLINIC_NOT_FOUND' }, state.bookStatus ?? 404);
   };
   return async (url, init = {}) => {
-    const { origin, pathname } = new URL(url);
+    const { origin, pathname, search } = new URL(url);
     const headers = new Headers(init.headers);
     if (origin === env.PROD_API_ORIGIN) return api(pathname, headers);
     const app = Object.keys(sites).find((a) => sites[a] === origin);
@@ -56,7 +63,7 @@ function world(state, env) {
     if (!live) return new Response('no site', { status: 522 });
     if (!pathname.startsWith('/api/')) return new Response(live.page);
     headers.set('x-soma-proxy-key', live.key);
-    return api(pathname === '/api/health' ? '/health' : pathname, headers);
+    return api(pathname === '/api/health' ? `/health${search}` : pathname, headers);
   };
 }
 const good = () => ({
@@ -91,7 +98,10 @@ describe('checks before the release', () => {
     assert.equal(await said({}), null);
     assert.match(await said({ healthy: false }), /not well/);
     assert.match(await said({ commit: 'b'.repeat(40), tag: 'v1.0.0' }), /runs v1\.0\.0, not this/);
-    assert.match(await said({ data: 'synthetic' }), /made-up data/);
+    const madeUp = await said({ data: 'synthetic' });
+    assert.match(madeUp, /not marked as real/);
+    // Never send anybody straight to the script that deletes both databases (T-077, fault 1).
+    assert.doesNotMatch(madeUp, /start-real/);
     assert.match(await said({ sites: ['https://other.in'] }), /other sites/);
     assert.match(await said({ key: 'x'.repeat(64) }), /refuses PROD_API_PROXY_KEY/);
     assert.match(await said({ key: env.PREVIEW_API_PROXY_KEY }), /test site’s key, but said 200/);
@@ -117,6 +127,52 @@ describe('checks before the release', () => {
     assert.match((await said({}, { key: 'old' })).join(), /^public: it does not say its version/);
     assert.equal((await said({ healthy: false })).length, 3);
     assert.match((await said({ bookStatus: 500 })).join(), /cannot use its database/);
+  });
+
+  it('asks through every site once a day, so a refused site is noticed (T-141)', async () => {
+    const live = { page: '<p>Soma</p>', key: env.PROD_API_PROXY_KEY };
+    const said = async (change, one = {}) => {
+      const state = { ...good(), live: { web: { ...live, ...one }, admin: live, public: live } };
+      const get = world({ ...state, ...change }, env);
+      return (await dailyProblems(env, { get, tries: 2, wait: 1 })).join('\n');
+    };
+    assert.equal(await said({}), '');
+    assert.match(await said({ disk: 'filling' }), /^server: its disk is over 80% full[^\n]*$/);
+    assert.match(await said({ disk: 'filling' }, { key: 'old' }), /over 80% full/);
+    assert.match(await said({ disk: 'unknown' }), /^server: it does not say how full/);
+    // The server has a new key and the sites do not: /api/health still says ok.
+    const refused = await said({ key: 'n'.repeat(64) });
+    assert.equal(refused.match(/the server refuses this site \(403\)/g).length, 3);
+    assert.match(await said({}, { key: 'old' }), /^web: the server refuses this site[^\n]*$/);
+    assert.match(await said({ healthy: false }), /not well \(503\)/);
+    assert.match(await said({ bookStatus: 500 }), /cannot use its database \(500\)/);
+    assert.match(await said({ bookCode: 'NOT_FOUND' }), /cannot use its database \(404\)/);
+    const none = world(good(), env);
+    assert.match(
+      (await dailyProblems(env, { get: none, tries: 1 })).join(),
+      /does not open \(522\)/,
+    );
+    // One slow answer is not an alarm.
+    let first = true;
+    const get = async (url, init) => {
+      if (first) {
+        first = false;
+        throw new Error('slow');
+      }
+      return world({ ...good(), live: { web: live, admin: live, public: live } }, env)(url, init);
+    };
+    assert.deepEqual(await dailyProblems(env, { get, tries: 2, wait: 1 }), []);
+  });
+
+  it('runs that check from the daily workflow, also when the backup check is not set up', () => {
+    const file = readFileSync(join(here, '../../.github/workflows/backup-check.yml'), 'utf8');
+    const job = file.match(/^ {2}sites:\n[\s\S]*?(?=^ {2}\w|(?![\s\S]))/m)[0];
+    assert.match(file, /^ {2}schedule:/m);
+    assert.match(job, /node infra\/deploy\/production\.mjs daily/);
+    assert.doesNotMatch(job, /needs:|BACKUP_GPG|secrets\./);
+    for (const name of ['PROD_WEB_ORIGIN', 'PROD_ADMIN_ORIGIN', 'PROD_PUBLIC_ORIGIN']) {
+      assert.ok(job.includes(`${name}: \${{ vars.${name} }}`), name);
+    }
   });
 
   it('keeps the test site away from the live server, and off an API of another version', async () => {
@@ -313,7 +369,7 @@ describe('the workflow itself', () => {
     stops('v3.0.0', onMain, /does not exist/);
     stops('v1.0.0', 'Check the settings', /PROD_WEB_ORIGIN/, { PROD_WEB_ORIGIN: '' });
     state({ data: 'synthetic' });
-    stops('v1.0.0', server, /made-up data/);
+    stops('v1.0.0', server, /not marked as real/);
   });
 
   it('is only for the owner, by hand, from main, and holds no database address', () => {

@@ -1,3 +1,4 @@
+import { publicSiteOrigin } from '@clinic-os/dock-sdk/server';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SHARE_EXPIRY_DAYS,
@@ -9,7 +10,6 @@ import {
   generateShareToken,
   hashPin,
   hashShareToken,
-  publicSiteOrigin,
   registerRxShareRoutes,
   verifyPin,
 } from './rx-share-routes';

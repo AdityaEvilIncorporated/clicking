@@ -1,7 +1,7 @@
 import { createServer, request, type IncomingHttpHeaders, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createNodeHandler, MAX_BODY_BYTES } from './node-http';
+import { createNodeHandler, diskState, MAX_BODY_BYTES } from './node-http';
 
 const KEY = 'k'.repeat(64);
 let server: Server | undefined;
@@ -15,6 +15,7 @@ async function serve(fetch: (r: Request) => Response | Promise<Response>, ok = t
   const handler = createNodeHandler({
     fetch,
     health: () => Promise.resolve(ok ? { ok } : { ok, problem: 'database' }),
+    disk: () => Promise.resolve('filling'),
     proxyKey: KEY,
     waitUntil: () => undefined,
     closing: closing.signal,
@@ -61,6 +62,14 @@ describe('API on our own server: HTTP side (T-118)', () => {
   it('reports a problem on /health with 503', async () => {
     const res = await ask(await serve(() => new Response(), false), '/health');
     expect([res.status, res.text]).toEqual([503, '{"ok":false,"problem":"database"}']);
+  });
+
+  it('says on /health?disk that the disk fills up, and is still well (T-141)', async () => {
+    const res = await ask(await serve(() => new Response()), '/health?disk');
+    expect([res.status, res.text]).toEqual([200, '{"ok":true,"disk":"filling"}']);
+    // 1000 blocks, 50 of them kept for the system: `df` says 80% from 760 used blocks (of 950).
+    const used = (n: number) => diskState({ blocks: 1000, bfree: 1000 - n, bavail: 950 - n });
+    expect([used(0), used(750), used(760), used(950)]).toEqual(['ok', 'ok', 'filling', 'filling']);
   });
 
   it('passes site, path, visitor, body and cookies on, and never the key', async () => {

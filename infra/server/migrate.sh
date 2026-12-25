@@ -12,17 +12,12 @@
 # Works with the old bash 3.2 that macOS ships.
 set -euo pipefail
 { set +x; } 2>/dev/null
-project="${SOMA_PROJECT:-soma-518619}" zone="${SOMA_ZONE:-asia-south1-a}" vm="${SOMA_VM:-soma-db}"
-port="${SOMA_LOCAL_PORT:-15432}"
 cd "$(dirname "$0")/../.."
-die() {
-  printf '\nSTOPPED: %s\n' "$*" >&2
-  exit 1
-}
+# shellcheck source=tunnel.sh
+. infra/server/tunnel.sh
 seed='' load=''
 case "${1:-}" in '') ;; --seed) seed=yes ;; --load-clinics) seed=yes load=yes ;; *) die "unknown option: $1" ;; esac
 
-remote() { gcloud --project "$project" --quiet compute ssh "$vm" --zone "$zone" --tunnel-through-iap "$@"; }
 if [ -n "$seed" ]; then
   remote --command='sudo soma-migration-login no-real-data' < /dev/null || die 'nothing was changed. The reason is above'
 fi
@@ -44,34 +39,7 @@ export CLINIC_DB_ENCRYPTION_KEY
 [ "$(printf '%s' "$CLINIC_DB_ENCRYPTION_KEY" | openssl base64 -d -A 2>/dev/null | wc -c | tr -d ' ')" = 32 ] ||
   die 'that is not a 32-byte base64 key'
 
-work=$(mktemp -d)
-finish() {
-  trap - EXIT
-  exec 9>&- # ends the tunnel, see below
-  rm -rf "$work"
-  remote --command='sudo soma-migration-login close' < /dev/null ||
-    echo 'WARNING: could not close the migration role. Its password stops working within 30 minutes.' >&2
-}
-trap finish EXIT
-if (exec 3<> "/dev/tcp/127.0.0.1/$port") 2>/dev/null; then die "port $port is in use on this computer. Set SOMA_LOCAL_PORT to another number"; fi
-echo 'Opening the private tunnel'
-# The far end waits for input that never comes. When this script ends, however it ends, the input
-# closes and the tunnel with it. (Killing gcloud would leave its ssh process running.)
-mkfifo "$work/hold"
-remote -- -o ExitOnForwardFailure=yes -L "127.0.0.1:$port:127.0.0.1:5432" 'cat > /dev/null' < "$work/hold" &
-tunnel=$!
-exec 9> "$work/hold"
-tries=0
-until (exec 3<> "/dev/tcp/127.0.0.1/$port") 2>/dev/null; do
-  tries=$((tries + 1))
-  if [ "$tries" -gt 60 ] || ! kill -0 "$tunnel" 2>/dev/null; then die 'the tunnel did not open'; fi
-  sleep 1
-done
-password=$(remote --command='sudo soma-migration-login open' < /dev/null | tail -1)
-[ "${#password}" = 64 ] || die 'the server did not open the migration role'
-export CONTROL_OWNER_DATABASE_URL="postgres://soma_owner:$password@127.0.0.1:$port/soma_control?sslmode=require"
-export PATIENT_OWNER_DATABASE_URL="postgres://soma_owner:$password@127.0.0.1:$port/soma_patient?sslmode=require"
-unset password
+open_database
 pnpm --filter @clinic-os/db run migrate
 if [ -n "$seed" ]; then pnpm --filter @clinic-os/db run seed; fi
 # Without medicines nothing can be prescribed. The sample is made up, and the import itself refuses

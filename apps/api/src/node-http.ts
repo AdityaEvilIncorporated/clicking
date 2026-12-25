@@ -68,10 +68,25 @@ function toRequest(req: IncomingMessage, signal: AbortSignal): Request {
   } as RequestInit);
 }
 
+/** The same number as soma-check's (infra/server/check.sh). */
+export const DISK_FULL_PERCENT = 80;
+export type DiskState = 'ok' | 'filling';
+
+/** From statfs, counted as `df` does: the part kept for the system is not free space. */
+export function diskState(fs: { blocks: number; bfree: number; bavail: number }): DiskState {
+  const used = fs.blocks - fs.bfree;
+  return Math.ceil((used * 100) / (used + fs.bavail)) < DISK_FULL_PERCENT ? 'ok' : 'filling';
+}
+
 export interface NodeHandlerOptions {
   fetch: Fetch;
   /** Answers /health: 200 when the API can work, 503 with a reason when it can't. */
   health: () => Promise<{ ok: boolean; problem?: string }>;
+  /**
+   * /health?disk also says whether the disk fills up, for the daily check (T-141). Kept apart from
+   * /health: a full disk must not make the watcher restart an API that works.
+   */
+  disk: () => Promise<DiskState>;
   proxyKey: string;
   waitUntil: (promise: Promise<unknown>) => void;
   /** Aborted at shutdown: ends the live-update connections, which would otherwise never end. */
@@ -85,9 +100,10 @@ function json(res: ServerResponse, status: number, body: unknown): void {
 
 export function createNodeHandler(options: NodeHandlerOptions) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (req.method === 'GET' && req.url === '/health') {
+    if (req.method === 'GET' && (req.url === '/health' || req.url === '/health?disk')) {
       const health = await options.health();
-      return json(res, health.ok ? 200 : 503, health);
+      const disk = req.url === '/health' ? {} : { disk: await options.disk().catch(() => null) };
+      return json(res, health.ok ? 200 : 503, { ...health, ...disk });
     }
     if (!sameKey(single(req.headers[PROXY_KEY_HEADER]), options.proxyKey)) {
       return json(res, 403, { ok: false, code: 'PROXY_ONLY' });

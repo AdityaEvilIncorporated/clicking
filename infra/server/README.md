@@ -81,6 +81,7 @@ The script stops once a real Super Admin has signed in. Before that it can be ru
 | Put a backup on a new, empty server | `infra/server/restore.sh` ([what to do when the server is gone](../../docs/BACKUPS.md#the-server-is-gone-what-now)) |
 | Use a new tunnel token | `infra/server/start.sh --new-tunnel-token` |
 | Give the app's roles new passwords | `infra/server/start.sh --rotate-passwords` (asks for an API token) |
+| Put a voice test's score into the live system | `infra/server/record-eval.sh <report.json> <clinic id>` (only stores it; the database decides whether the AI scribe may open) |
 | Leave Cloudflare out for now | `infra/server/start.sh --no-cloudflare` |
 
 Backups run at 00:17, 06:17, 12:17 and 18:17 UTC. The server installs security updates by itself and restarts at 03:00 India time when one needs it. To restore a backup, see [docs/BACKUPS.md](../../docs/BACKUPS.md).
@@ -173,6 +174,7 @@ One such minute uses a large part of the free plan's 100,000 queries a day. Afte
 | File | What it does |
 |---|---|
 | `start.sh`, `migrate.sh` | Run on the owner's computer |
+| `record-eval.sh`, `tunnel.sh` | Run on the owner's computer: put a voice test's score into the live database; the private tunnel it shares with `migrate.sh` |
 | `setup.sh` | Everything on the server: updates, swap, Postgres, certificate, roles, backup timer, tunnel |
 | `cloudflare.sh` | Certificate, private route and four Hyperdrive configurations, at Cloudflare |
 | `api.sh`, `api-release.sh`, `api-settings.sh`, `api-watch.sh` | The API on the server: its users, pool and sandbox, versions, settings, and the restart after a hang |
