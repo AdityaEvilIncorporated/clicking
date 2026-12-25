@@ -13,6 +13,7 @@ Read `BOARD.md` and "Known broken right now" in `STATUS.md`. The product is buil
 
 ## What you do, in this order
 1. **Help the owner through their steps** (`msgs/to-owner/`, newest file). You are on the Mac, so you can open pages, prepare commands and read results. The owner types passphrases, passwords and codes, presses the production button and pays.
+   **The backup key comes first:** the owner lost the first passphrase and makes a new key (`msgs/to-owner/20261225-new-backup-key.md`). `start-real.sh` must wait until they have seen `RESTORE OK` with the new key.
 2. **Walk the test site in the browser**, with made-up patients only: the doctor's account, the front desk's account and a third account in another clinic. Invite, sign in, check in, vitals, prescription, PDF, patient link, bill, day close, sign out. Each account sees only its own things.
 3. **The 30-minute load test and the other checks in `reports/T-121.md`**, with the owner, before real data. If the load test fails, stop: the choice is the owner's.
 4. **The small open faults** under "Small, open" in `STATUS.md`: the first is yours, the second waits for Claude.
