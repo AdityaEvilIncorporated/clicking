@@ -5,6 +5,7 @@ import {
   type DockAiProvider,
   type ClinicPerson,
   type DockEnv,
+  type DockGoogleScribe,
   type ClinicTxRunner,
   type DockObjectStorage,
   type DockServerModule,
@@ -36,6 +37,8 @@ export interface DockApiOptions {
   resolveAiProvider?: () => Promise<DockAiProvider>;
   /** The clinic's scribe gate, read on the request's control-plane connection (T-112). */
   scribeLive?: () => Promise<boolean>;
+  /** Paid Google for this clinic (see DockVariables). */
+  googleScribe?: () => Promise<DockGoogleScribe | null>;
   /** The clinic's owners and doctors by name (see DockVariables). */
   clinicPeople?: () => Promise<readonly ClinicPerson[]>;
 }
@@ -48,6 +51,7 @@ export function createDockApi({
   storage,
   resolveAiProvider,
   scribeLive,
+  googleScribe,
   clinicPeople,
 }: DockApiOptions): Hono<DockEnv> {
   const ids = new Set<string>();
@@ -66,6 +70,7 @@ export function createDockApi({
     if (storage !== undefined) c.set('storage', storage);
     if (resolveAiProvider) c.set('resolveAiProvider', resolveAiProvider);
     if (scribeLive) c.set('scribeLive', scribeLive);
+    if (googleScribe) c.set('googleScribe', googleScribe);
     if (clinicPeople) c.set('clinicPeople', clinicPeople);
     await next();
   });

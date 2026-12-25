@@ -1,3 +1,5 @@
+import { isGoogleRefusal, type GoogleRefusal } from '@clinic-os/scribe/google';
+
 /*
  * HTTP client for /api/d/ambient-scribe/* (T-020). Errors are reduced to codes: no response body
  * text, audio or ids ever reach the console.
@@ -19,9 +21,9 @@ export type FinishOutcome =
 
 /** The server refused this recording and wiped what it held (403, T-065). */
 export const REFUSAL_CODES = ['consent_required', 'scribe_not_live', 'role_not_allowed'] as const;
-export type RefusalCode = (typeof REFUSAL_CODES)[number];
+export type RefusalCode = (typeof REFUSAL_CODES)[number] | GoogleRefusal;
 export const isRefusalCode = (code: string): code is RefusalCode =>
-  (REFUSAL_CODES as readonly string[]).includes(code);
+  (REFUSAL_CODES as readonly string[]).includes(code) || isGoogleRefusal(code);
 
 export interface ScribeTransport {
   putChunk(

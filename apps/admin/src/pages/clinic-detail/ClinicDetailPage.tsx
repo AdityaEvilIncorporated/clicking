@@ -13,6 +13,7 @@ import {
 import { useAdminLevel } from '../../lib/admin-level';
 import { BillingTab, type SubscriptionStatus } from './BillingTab';
 import { DetailsTab } from './DetailsTab';
+import { GoogleScribeSection } from './GoogleScribeSection';
 import { SafetyTab } from './SafetyTab';
 import { SwitchboardTab } from './SwitchboardTab';
 import { TeamTab } from './TeamTab';
@@ -189,6 +190,11 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
                     toggleScribeLive={toggleScribeLive}
                   />,
                 )}
+                <GoogleScribeSection
+                  key={`google-${clinicId}`}
+                  clinicId={clinicId}
+                  canChange={canChange}
+                />
                 <WhatsAppSection
                   key={clinicId}
                   clinicId={clinicId}

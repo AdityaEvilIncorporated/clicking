@@ -84,6 +84,10 @@ export interface Env {
   AWS_SECRET_ACCESS_KEY?: string;
   AWS_SESSION_TOKEN?: string;
   BEDROCK_MODEL_ID?: string;
+  /** Paid Google for one or two consenting clinics (T-095). Names of their own: see .env.example. */
+  GOOGLE_SCRIBE_PROJECT_ID?: string;
+  GOOGLE_SCRIBE_SA_KEY_JSON?: string;
+  GOOGLE_SCRIBE_MODEL_ID?: string;
   /** Optional WhatsApp Cloud API credentials (defaults to wa.me deep links). */
   WA_PHONE_NUMBER_ID?: string;
   WA_ACCESS_TOKEN?: string;

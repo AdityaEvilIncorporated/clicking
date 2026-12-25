@@ -19,6 +19,9 @@ export const GATE_PROVIDERS = ['vertex', 'azure_bedrock'] as const;
 /** On a marked test system a real model through `dev_synthetic` may open it too (control 0024). */
 export const TEST_GATE_PROVIDERS = ['gemini_dev', 'vertex', 'azure_bedrock'] as const;
 
+export const EVAL_READINGS = ['one_step', 'text_first'] as const;
+export type EvalReading = (typeof EVAL_READINGS)[number];
+
 export const SHA256_HEX = /^[0-9a-f]{64}$/;
 
 /** The numbers an eval run stores (no transcripts, drafts or case text: no PHI). */
@@ -33,6 +36,9 @@ export interface EvalRunMetrics {
   predictedRows: number;
   hallucinatedRows: number;
   reportSha256?: string | null;
+  /** The exact model, and whether it read the sound in one step. Needed for `vertex_global`. */
+  modelId?: string | null;
+  reading?: EvalReading | null;
 }
 
 export type GateReason =
@@ -126,7 +132,12 @@ export const EvalReportJsonSchema = z.object({
     .string()
     .regex(/^[a-z][a-z0-9_]{1,30}$/)
     .optional(),
-  aiMode: z.enum(['mock', 'dev_synthetic', 'vertex_mumbai']).optional(),
+  aiMode: z.enum(['mock', 'dev_synthetic', 'vertex_mumbai', 'vertex_global']).optional(),
+  modelId: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9.-]{1,63}$/)
+    .optional(),
+  reading: z.enum(EVAL_READINGS).optional(),
   pipelineVersion: z
     .string()
     .regex(/^[A-Za-z0-9._-]{1,64}$/)
@@ -205,6 +216,9 @@ export async function parseEvalReport(
   const aiMode = r.aiMode ?? 'mock';
   const dataset = overrides.dataset ?? r.dataset ?? 'synthetic_gold';
   const pipelineVersion = overrides.pipelineVersion ?? r.pipelineVersion ?? 'local';
+  if (aiMode === 'vertex_global' && (!r.modelId || !r.reading)) {
+    throw new Error('eval report: vertex_global needs modelId and reading');
+  }
   if (!/^[A-Za-z0-9._-]{1,64}$/.test(pipelineVersion)) {
     throw new Error('eval report: invalid pipelineVersion');
   }
@@ -220,6 +234,8 @@ export async function parseEvalReport(
       predictedRows: s.predictedRows,
       hallucinatedRows: s.hallucinatedRows,
       reportSha256,
+      modelId: r.modelId ?? null,
+      reading: r.reading ?? null,
     },
     pipelineVersion,
   };

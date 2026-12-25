@@ -73,6 +73,10 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed voice for a clinic',
     groups: ['features', 'clinics'],
   },
+  'clinic.google_scribe_updated': {
+    label: 'Changed paid Google voice for a clinic',
+    groups: ['features', 'clinics'],
+  },
   'clinic.whatsapp_updated': {
     label: 'Changed automatic WhatsApp messages for a clinic',
     groups: ['features', 'clinics'],

@@ -3,6 +3,7 @@ import { RxDraftSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schema
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  addToScribeDraft,
   approveConsultRx,
   checkConsultSafety,
   ConsultApiError,
@@ -167,7 +168,7 @@ export function useConsultDraft(
       const scribe = ScribeDraftSchema.safeParse(ev.draft);
       void applyDraft(
         merged.data,
-        scribe.success ? scribe.data : aiDraft,
+        scribe.success ? addToScribeDraft(aiDraft, scribe.data) : aiDraft,
         'Dictation added',
         repeated,
       );

@@ -3,8 +3,10 @@ import {
   defineDockApi,
   requireRole,
   type DockEnv,
+  type DockGoogleScribe,
   type DockSubscriptions,
 } from '@clinic-os/dock-sdk/server';
+import { isGoogleRefusal, type GoogleRefusal } from '@clinic-os/scribe/google';
 import { createScribeProvider, type AiEnv } from '@clinic-os/station/ai';
 import {
   createGcsStorageFromEnv,
@@ -22,7 +24,7 @@ import {
   ExtractionUnavailableError,
   type ScribeExtractor,
 } from './extraction';
-import { readScribeLive } from './gate';
+import { readGoogleScribe, readScribeLive, refusalCode } from './gate';
 import {
   aliveMarkerKey,
   bundleKey,
@@ -60,7 +62,8 @@ import {
  *
  * Chunks, Finish and keepalive pass the voice gate first (T-065): role owner or doctor, the
  * encounter is this clinic's, the patient's latest ambient_recording consent is granted, and the
- * clinic's scribe gate is on. A refusal is 403 with a code, stores nothing, and wipes whatever the
+ * clinic's scribe gate is on; a clinic on paid Google (T-095) also needs everything that path asks
+ * for. A refusal is 403 with a code, stores nothing, and wipes whatever the
  * session already held. Discard stays open to every role, because it only deletes.
  *
  * Storage is only called between database transactions, never inside one (T-112): with the Postgres
@@ -96,6 +99,8 @@ export interface AmbientScribeDeps {
   extractor: (c: Context<DockEnv>, repo?: ScribeRepo) => ScribeExtractor;
   /** Is the clinic's scribe gate on? Throws when it can't be read (the audio is then refused). */
   scribeLive: (c: Context<DockEnv>) => Promise<boolean>;
+  /** Paid Google for this clinic, or null. Throws when it can't be read (refused, as above). */
+  googleScribe?: (c: Context<DockEnv>) => Promise<DockGoogleScribe | null>;
   now: () => number;
   /** Defaults to the API's own keys. Tests give a new set to act out a restart. */
   keys?: RecordingKeys;
@@ -123,6 +128,7 @@ export const defaultDeps: AmbientScribeDeps = {
       repo: repo ?? createSqlRepo(c),
     }),
   scribeLive: readScribeLive,
+  googleScribe: readGoogleScribe,
   now: () => Date.now(),
 };
 
@@ -138,6 +144,7 @@ type ErrorCode =
   | 'encounter_not_found'
   | 'consent_required'
   | 'scribe_not_live'
+  | GoogleRefusal
   | 'gate_unavailable'
   | 'session_not_found'
   | 'session_closed'
@@ -217,9 +224,10 @@ async function refuseAndWipe(
   c: Context<DockEnv>,
   encounterId: string,
   sessionId: string,
-  error: keyof typeof REFUSALS,
+  error: keyof typeof REFUSALS | GoogleRefusal,
 ) {
-  const { status, reason } = REFUSALS[error];
+  // Paid Google saying no is the scribe being off, with its reason.
+  const { status, reason } = REFUSALS[isGoogleRefusal(error) ? 'scribe_not_live' : error];
   const clinicId = c.get('clinic')?.clinicId ?? '';
   const repo = deps.repo(c);
   let held = true;
@@ -246,7 +254,7 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
     /** Runs before the meter and before the body is stored. Consent is read on every request. */
-    const voiceGate = (sessionIdOf: SessionIdOf) =>
+    const voiceGate = (sessionIdOf: SessionIdOf, mayStart = false) =>
       createMiddleware<DockEnv>(async (c, next) => {
         const encounterId = c.req.param('id');
         const sessionId = await sessionIdOf(c);
@@ -258,17 +266,28 @@ export function createAmbientScribeApi(deps: AmbientScribeDeps = defaultDeps) {
           return refuseAndWipe(deps, c, encounterId, sessionId, 'consent_required');
         }
         let live: boolean;
+        let google: DockGoogleScribe | null;
         try {
-          live = await deps.scribeLive(c);
+          google = (await deps.googleScribe?.(c)) ?? null;
+          // On paid Google the reasons below say more than "off".
+          live = google !== null || (await deps.scribeLive(c));
         } catch {
           // Can't tell: refuse, but keep the session so the browser can retry.
           return fail(c, 503, 'gate_unavailable');
         }
         if (!live) return refuseAndWipe(deps, c, encounterId, sessionId, 'scribe_not_live');
+        if (google?.refusal) {
+          return refuseAndWipe(deps, c, encounterId, sessionId, refusalCode(google.refusal));
+        }
+        // Little is left of the month's limit: a recording that is open may finish, none may start.
+        if (mayStart && google?.startRefusal) {
+          const open = await deps.repo(c).withSession(sessionId, {}, (s) => Promise.resolve(s.row));
+          if (!open) return fail(c, 403, refusalCode(google.startRefusal));
+        }
         await next();
       });
     const voiceRole = requireRole(...VOICE_ROLES);
-    const chunkGate = voiceGate((c) => c.req.header('x-scribe-session'));
+    const chunkGate = voiceGate((c) => c.req.header('x-scribe-session'), true);
     const finishGate = voiceGate(finishSessionId);
     const keepaliveGate = voiceGate((c) => c.req.param('sessionId'));
 
