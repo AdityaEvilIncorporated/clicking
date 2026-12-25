@@ -100,7 +100,7 @@ MADE_UP_CONTROL="SELECT count(*) || ' made-up clinics' FROM clinics WHERE $MADE_
   UNION ALL SELECT count(*) || ' made-up plans' FROM plans WHERE id::text LIKE '00000000-0000-4000-8000-%' HAVING count(*) > 0
   UNION ALL SELECT count(*) || ' test services (' || string_agg(kind || ' ' || provider_id, ', ') || ')' FROM provider_configs
     WHERE enabled AND kind || ' ' || provider_id IN ('ai mock', 'ai gemini_dev', 'storage memory', 'realtime memory',
-      'whatsapp fake', 'whatsapp meta_cloud', 'email dev_display', 'payments fake') HAVING count(*) > 0;"
+      'whatsapp fake', 'email dev_display', 'payments fake') HAVING count(*) > 0;"
 MADE_UP_PATIENT="SELECT count(*) || ' made-up patients' FROM patients
     WHERE clinic_id::text LIKE '00000000-0000-4000-8000-%' OR full_name ~ '^(Test Patient [0-9]+$|Madeup[0-9a-f]{8} )' HAVING count(*) > 0;"
 

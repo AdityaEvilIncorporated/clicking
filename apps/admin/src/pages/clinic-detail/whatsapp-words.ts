@@ -1,4 +1,4 @@
-import type { AdminIntegrationsResponse } from '../../lib/admin-api';
+import type { AdminIntegrationsResponse, AdminWhatsAppSetup } from '../../lib/admin-api';
 
 /** Meta's charge for one of our messages in India, before tax (T-053 report). */
 const PAISE_PER_MESSAGE = 11.5;
@@ -18,13 +18,22 @@ export interface WhatsAppReadiness {
   lines: string[];
 }
 
-export function readiness(data: AdminIntegrationsResponse): WhatsAppReadiness {
+export function readiness(
+  data: AdminIntegrationsResponse,
+  setup: AdminWhatsAppSetup | null,
+): WhatsAppReadiness {
   const provider = data.resolved.whatsapp?.provider_id;
   const lines: string[] = [];
   if (data.data_mode === 'real') {
-    lines.push(
-      'Real patients can’t get these yet. The privacy policy, consent text and a lawyer’s check come first.',
-    );
+    if (setup?.real_messages) return { connected: true, lines };
+    return {
+      connected: false,
+      lines: [
+        setup?.connected
+          ? 'Can’t be used yet: real messages are not allowed. A Super Admin allows them under AI and connections.'
+          : 'Can’t be used yet: AnAtom’s WhatsApp account is not connected.',
+      ],
+    };
   }
   if (provider === 'fake') {
     lines.push('Practice sending is set up, so nothing reaches a phone.');

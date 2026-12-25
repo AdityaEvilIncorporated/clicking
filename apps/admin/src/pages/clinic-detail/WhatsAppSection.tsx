@@ -4,6 +4,7 @@ import { Problem, Saved } from '../../components/bits';
 import {
   getAdminIntegrations,
   getClinicWhatsApp,
+  getWhatsAppSetup,
   saveClinicWhatsApp,
   type AdminClinicWhatsApp,
 } from '../../lib/admin-api';
@@ -45,6 +46,7 @@ function Switch({
 }) {
   const setting = useLoad(useCallback(() => getClinicWhatsApp(clinicId), [clinicId]));
   const connection = useLoad(useCallback(() => getAdminIntegrations(), []));
+  const setup = useLoad(useCallback(() => getWhatsAppSetup(), []));
   const [saved, setSaved] = useState<AdminClinicWhatsApp | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,7 +62,8 @@ function Switch({
     );
   }
 
-  const ready = connection.data ? readiness(connection.data) : null;
+  const loaded = connection.data && (setup.data || setup.failed) ? connection.data : null;
+  const ready = loaded ? readiness(loaded, setup.data) : null;
   const text = typed ?? String(current.monthly_limit);
   const limit = /^\d+$/.test(text) && Number(text) <= MAX_LIMIT ? Number(text) : null;
 
@@ -129,8 +132,9 @@ function Switch({
       </form>
       <p className="tabular-nums">{monthlyCostWords(limit ?? current.monthly_limit)}</p>
       <p className="text-soma-sm text-soma-muted">
-        A change takes up to 5 minutes. Only test numbers get a message for now. Sending by hand
-        always works.
+        A change takes up to 5 minutes.{' '}
+        {!setup.data?.real_data && 'Only test numbers get a message for now. '}
+        Sending by hand always works.
       </p>
       <Saved text={done} onClose={() => setDone(null)} />
       <Problem text={error} />
