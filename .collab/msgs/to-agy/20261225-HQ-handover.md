@@ -18,7 +18,7 @@ Read `BOARD.md` and "Known broken right now" in `STATUS.md`.
 The owner asked on 25 December to be guided from here through the first five clinics. Give them **one step at a time**: say it plainly, wait, check the result, go on. Their short version is `owner-guide-first-5-clinics.md` in the project's files.
 
 1. **The server's size** is decided (D-059). Before part C, ask if the shorter proof was done: the same load test with only two clinics (`msgs/to-owner/20261225-go-live.md`, step B3). After part C no load test can run on this server, because it holds real data. If two clinics were too slow, the owner decides again before going live. Move to `e2-small` before clinic 3, before recording is on, or when screens often take over 2 seconds. You guide the launch from B2 on; the owner has not reported B2 as done. Cloudflare's flood protection is set (same file, "Protection against floods"): after C6, walk one whole visit on the live address to see that it blocks nobody.
-2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. Claude's setup thread guides the owner through it today, as long as its session lasts. **Only one of you works on the launch.** Ask the owner: "Is Claude's setup thread still guiding you?" If yes, leave the launch alone and do step 5. If it has stopped, or the owner wants you to take over, let them tell that thread so, and go on at the first step that is not done. Find it with the table below, not from memory. If the owner can open `setup/go-live.md` in the Claude project, its "Progress" list shows it too.
+2. **Going live**, by `msgs/to-owner/20261225-go-live.md`. You guide the owner through it from step B2 on (since 25 December, 16:05 IST); Claude's setup thread has handed it over. Go on at the first step that is not done. Find it with the table below, not from memory. If the owner can open `setup/go-live.md` in the Claude project, its "Progress" list shows it too.
    **Part C only when the owner says in their own words that the first clinic has signed and the patient consent is in use**: `start-real.sh` makes them type exactly that. "We are signing today" is not enough. Never advise them to type it before it is true. You prepare and check; the owner runs, types and presses.
 
    | Step in go-live.md | It is done when (you only read, never change) |
@@ -26,6 +26,7 @@ The owner asked on 25 December to be guided from here through the first five cli
    | A1 load test | done: failed for 12 clinics, the owner keeps the server for 1 to 2 (D-059) |
    | B1 papers | the owner says so |
    | B2 v1.1.0 on the server | the owner's output says `ok: …-7052b08ab8 is running` |
+   | B3 load test with 2 clinics | the owner shows you its last lines; only possible before C3 |
    | C1 test site off the server | `gh variable list` has no `PREVIEW_API_ORIGIN`, and the newest **Deploy preview** run is later than that |
    | C2 variables | `gh variable list` shows the four `PROD_*_ORIGIN` |
    | C3 real start | a file `~/soma-keys-*.gpg` is on the Mac, and the owner saw `ok: the API runs with real data`. **If in doubt, ask; never let it run a second time to find out** |
