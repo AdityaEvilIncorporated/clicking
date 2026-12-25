@@ -532,3 +532,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-133 A page that asks who is signed in needs that answer in its browser test (PR 153)
 → Import `test` from `apps/web/e2e/signed-in.ts`; without it the page goes to the sign-in.
+
+### L-134 A mark that protects data must not be one click in the admin (T-077)
+→ "Back to test data" was also the lock of the script that deletes everything. The database refuses it now (T-141).
+
+### L-135 `/api/health` stays `ok` when every other call through a site is refused (T-077)
+→ It needs no site key. A check must also ask something that does.
+
+### L-136 Reading a guide does not show its gaps, following it does (T-077)
+→ Follow it word for word on an empty copy. The missing key in `BACKUPS.md` showed after two minutes.

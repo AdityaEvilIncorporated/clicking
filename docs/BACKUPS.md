@@ -56,10 +56,8 @@ You need: your computer with this repository, the Google Cloud program, `gpg` wi
    infra/server/restore.sh "$CONTROL" "$PATIENT"
    ```
 
-   With the keys file that `keys-file.sh` saved, nothing has to be pasted: `infra/server/restore.sh --keys ~/soma-keys-….gpg "$CONTROL" "$PATIENT"`.
-
    It should say `ok: the same number of rows as in the backup` twice and `ok: the key belongs to this backup`. If it stops, nothing on the server has changed: fix the reason and run it again.
-6. **Enter the settings and start the API.** Use the **old** `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`. Both are in the keys file (`gpg --decrypt ~/soma-keys-….gpg` shows them on your screen):
+6. **Enter the settings and start the API.** Use the **old** `CLINIC_DB_ENCRYPTION_KEY` and `BETTER_AUTH_SECRET`:
 
    ```bash
    gcloud compute ssh soma-db-2 --project soma-518619 --zone asia-south1-a --tunnel-through-iap -- -t sudo soma-api-settings
