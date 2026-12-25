@@ -28,6 +28,10 @@ export interface PublicContentRouteOptions {
   /** Tests replace the database with this. */
   load?: LoadPublished;
   reader?: PublishedReaderOptions;
+  /** Default: the Worker's DEFAULT_PATIENT_DATABASE_URL. */
+  patientUrl?: string | undefined;
+  /** Release of the medicine list in use, or null. Tests replace the database with this. */
+  loadRelease?: () => Promise<string | null>;
 }
 
 type C = Context<{ Bindings: Env }>;
@@ -92,6 +96,36 @@ export function registerPublicContentRoutes<E extends { Bindings: Env }>(
             },
           )),
     );
+
+  // For the credit line that the licence of the medicine list asks for (T-140). The one thing read
+  // from the patient database is this release name, through a function that returns nothing else.
+  let release: { value: string | null; until: number } | null = null;
+  r.get('/api/public/medicine-list', async (c) => {
+    try {
+      if (release === null || release.until < Date.now()) {
+        const load =
+          opts.loadRelease ??
+          (() =>
+            withRequestDb(
+              opts.patientUrl ?? c.env?.DEFAULT_PATIENT_DATABASE_URL,
+              waitUntilOf(c),
+              async ({ db }) => {
+                const [row] = await db.execute<{ release: string | null }>(
+                  sql`SELECT app.medicine_list_release() AS release`,
+                );
+                return row?.release ?? null;
+              },
+            ));
+        release = { value: await load(), until: Date.now() + 60_000 };
+      }
+      c.header('cache-control', CACHE);
+      return c.json({ ok: true, release: release.value });
+    } catch {
+      // Not known now. Saying "no list" would drop a credit line that is owed.
+      c.header('cache-control', 'no-store');
+      return c.json({ ok: false, code: 'NOT_AVAILABLE', error: 'Not available' }, 503);
+    }
+  });
 
   // Every short text and logo, and a list of the pages without their bodies.
   r.get('/api/public/content', async (c) => {

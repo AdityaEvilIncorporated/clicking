@@ -1,4 +1,4 @@
-import { Logo, WordAction } from '@clinic-os/ui';
+import { Logo, MedicineListCredit, WordAction } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import {
   getJson,
@@ -46,9 +46,10 @@ export interface LegalPageProps {
   page: LegalPageInfo;
   /** Preloaded answer, for tests and server rendering. */
   initialContent?: Published<PageText>;
+  initialRelease?: string | null;
 }
 
-export function LegalPage({ page, initialContent }: LegalPageProps) {
+export function LegalPage({ page, initialContent, initialRelease = null }: LegalPageProps) {
   const [language, setLanguage] = useState<ContentLang>('en');
   const [content, setContent] = useState<Published<PageText> | null>(initialContent ?? null);
   const [failed, setFailed] = useState(false);
@@ -73,6 +74,23 @@ export function LegalPage({ page, initialContent }: LegalPageProps) {
       stale = true;
     };
   }, [page.key, language, attempt]);
+
+  // The licence of the medicine list asks for a credit line while that list is in use. It stands on
+  // one page, whether or not our own terms are published yet.
+  const [release, setRelease] = useState<string | null>(initialRelease);
+  const hasCredit = page.name === 'terms';
+  useEffect(() => {
+    if (!hasCredit) return;
+    let stale = false;
+    getJson<{ release: string | null }>('/api/public/medicine-list')
+      .then((found) => {
+        if (!stale) setRelease(found.release);
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [hasCredit]);
 
   const shown = content?.version ? content : null;
   const words = WORDS[shown?.lang ?? language];
@@ -119,6 +137,11 @@ export function LegalPage({ page, initialContent }: LegalPageProps) {
               <p role="status">{content ? words.missing : words.loading}</p>
             )}
           </>
+        )}
+        {hasCredit && release && (
+          <section aria-label="Medicine list" className="pt-8">
+            <MedicineListCredit release={release} />
+          </section>
         )}
       </main>
       <footer className="mx-auto w-full max-w-[760px] px-6 py-6">
