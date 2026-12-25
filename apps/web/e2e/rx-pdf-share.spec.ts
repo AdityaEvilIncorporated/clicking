@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 const ENCOUNTER_ID = '00000000-0000-4000-8000-0000000000e4';
 const RX_ID = '00000000-0000-4000-8000-0000000000a4';

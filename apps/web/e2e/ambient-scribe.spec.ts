@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import { fakeServer, idbCounts, phase, url } from './scribe-harness';
 
 // T-020: capture with Chromium's fake microphone (a synthetic beep; no real audio). VAD is

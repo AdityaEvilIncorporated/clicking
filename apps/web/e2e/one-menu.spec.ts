@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 // T-135: every clinic page sits in one frame with one menu, made for the person's role.
 

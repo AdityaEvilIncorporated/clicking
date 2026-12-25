@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 // T-006: hello-dock in the real web app (vite dev). Without the entitlement the route shows the
 // LockedFeatureCard and the page chunk is never requested; with it (dev-only ?docks=) the page

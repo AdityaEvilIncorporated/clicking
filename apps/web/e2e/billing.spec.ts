@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import { calculateDayTotals } from '../../../docks/billing/api/schemas';
 
 /* T-097: split and part payment, change to give back, and the cash day close, with /api mocked. */

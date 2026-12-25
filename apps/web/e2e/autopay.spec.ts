@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 /* T-113: the clinic owner approves autopay, sees the next charge and stops it. API stood in for. */
 

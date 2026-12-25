@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 
 // T-023: Fallbacks — Quick Dictation (push-to-talk <= 60 s) + Repeat Last Rx
 // Both must work when ambient-scribe is OFF or its per-clinic gate is closed.

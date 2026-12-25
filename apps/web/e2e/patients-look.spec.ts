@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './signed-in';
 
 /* The patient list with a small stand-in for the API (made-up data only). */
 

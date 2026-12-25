@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './signed-in';
 import { barRange, fakeServer, idbCounts, phase, silentWav, url } from './scribe-harness';
 
 // T-020: the real Silero VAD in Chromium, fed a generated silent WAV as the fake microphone.
