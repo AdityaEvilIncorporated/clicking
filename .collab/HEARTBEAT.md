@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-25 22:18 IST
-did: verified Step D4 done; built, @reviewer-verified, waited for 3/3 CI green, and squash-merged PR #200 (3ed91e3, T-125 draft null recovery + formulary form/spoken-qualifier alignment) into dev; synced BOARD/LOG/LEASE/HEARTBEAT
+time: 2026-12-25 22:26 IST
+did: marked Step D5 done (0 failed — Parts A–D 100% complete!); reconciling PR #199 onto PR #200 + 2 stricter safety fixes; importing sealed consult41–60 holdout set
