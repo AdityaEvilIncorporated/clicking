@@ -59,8 +59,8 @@ case "${1:-}" in
     sql "$new" <<< 'GRANT USAGE ON SCHEMA public TO PUBLIC'
     # Rights between roles are not in a backup: what migration 0001 gave the migration role.
     sql <<< "SET ROLE $OWNER_ROLE; GRANT clinic_security TO $OWNER_ROLE WITH SET TRUE;"
-    # Nor is a right on the database itself: patient 0024 gave this one, for loading a medicine list.
-    if [ "$db" = "$PATIENT_DB" ]; then sql <<< "GRANT TEMPORARY ON DATABASE $new TO clinic_security"; fi
+    # Nor are rights on the database itself: what patient migration 0024 gave clinic_security.
+    if [ "$db" = "$PATIENT_DB" ]; then sql <<< "SET ROLE $OWNER_ROLE; GRANT TEMPORARY ON DATABASE $new TO clinic_security;"; fi
     # Raw audio is never in a backup, and every clinic table keeps its row security.
     [ "$(sql "$new" <<< "SELECT count(*) > 0 FROM public.schema_migrations")" = t ] || die "the $2 backup holds no migrations"
     open=$(sql "$new" <<< "SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace

@@ -48,7 +48,15 @@ describe('equal salts (T-128)', () => {
 
   it('guesses nothing from the names, and one medicine holding both is no duplicate', () => {
     const { max_daily_mg, allergy_map } = rules(true);
-    expect(run([plain, hydrate], { max_daily_mg, allergy_map })).toEqual([]);
+    expect(run([plain, hydrate], { max_daily_mg, allergy_map })).toEqual([
+      {
+        code: 'NOT_CHECKED',
+        severity: 'warn',
+        indexes: [0, 1],
+        not_checked: ['same_medicine'],
+        names: ['testicillin', 'testicillin trihydrate'],
+      },
+    ]);
     const both = med('', { salts: [...plain.salts, ...hydrate.salts], admins_per_day: 1 });
     expect(checkDuplicateSalts([both], rules(true))).toEqual([]);
   });

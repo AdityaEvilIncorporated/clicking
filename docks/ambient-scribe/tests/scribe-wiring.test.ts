@@ -12,7 +12,7 @@ import { createMemoryStorage } from '@clinic-os/station/storage';
 import { Hono } from 'hono';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createAmbientScribeApi, defaultDeps } from '../api';
+import { createAmbientScribeApi, createRecordingKeys, defaultDeps } from '../api';
 import { createScribeExtractor } from '../api/extraction';
 import { AUDIO_ROOT } from '../api/keys';
 import { createMemoryScribeStore } from '../api/repo';
@@ -75,6 +75,7 @@ function makeStationApp(
   store.consents.set(`${CLINIC_A}/${ENC_A}`, { granted: true, noticeVersion: '2026-12-v1' });
   const repo = store.forRequest({ clinicId: CLINIC_A, userId: USER_A });
   const api = createAmbientScribeApi({
+    keys: createRecordingKeys(),
     ...defaultDeps,
     scribeLive: () => Promise.resolve(true),
     repo: () => repo,

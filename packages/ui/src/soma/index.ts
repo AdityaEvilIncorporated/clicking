@@ -7,6 +7,7 @@ export { Frame, type FrameItem, type FrameProps } from './Frame';
 export { Skeleton, SkeletonRows, Spinner, type SkeletonProps } from './Loading';
 export { Logo, OpeningSoma, type LogoProps } from './Logo';
 export { LongList, PAGE_ROWS, useShowMore, type LongListProps } from './LongList';
+export { MedicineListCredit } from './MedicineListCredit';
 export {
   MessageLine,
   OfflineMessage,
