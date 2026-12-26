@@ -18,7 +18,10 @@ import {
   buildReminderMessage,
   CreateReminderInputSchema,
   DateStringSchema,
+  daysOverdue,
   DispatchReminderInputSchema,
+  extractFollowUpReason,
+  FollowupOutcomeSchema,
   maskPhoneNumber,
   resolveFollowUpDueDate,
   todayIstDate,
@@ -378,5 +381,139 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       },
     });
     expect(calls).toEqual([[CLINIC_ID, USER_ID]]);
+  });
+
+  it('computes overdue days, validates outcomes/reasons, reopens rescheduled sent reminders, and keeps reasons out of messages and audit logs', async () => {
+    expect(daysOverdue('2026-12-18', '2026-12-21')).toBe(3);
+    expect(daysOverdue('2026-12-21', '2026-12-21')).toBe(0);
+    expect(daysOverdue('2026-12-25', '2026-12-21')).toBe(0);
+    expect(extractFollowUpReason({ follow_up: { condition: '  Fever review  ' } })).toBe(
+      'Fever review',
+    );
+    expect(extractFollowUpReason({ follow_up: { condition: '' } })).toBeNull();
+    expect(FollowupOutcomeSchema.safeParse('no_answer').success).toBe(true);
+    expect(FollowupOutcomeSchema.safeParse('invalid').success).toBe(false);
+    expect(UpdateReminderInputSchema.safeParse({ outcome: 'will_visit' }).success).toBe(true);
+    expect(UpdateReminderInputSchema.safeParse({ reason: 'Sugar check' }).success).toBe(true);
+    expect(
+      CreateReminderInputSchema.safeParse({
+        patient_id: PATIENT_ID,
+        due_date: '2026-12-28',
+        reason: 'BP recheck',
+      }).success,
+    ).toBe(true);
+
+    // Reminder message never leaks internal reason.
+    const msg = buildReminderMessage({
+      language: 'en',
+      dueDate: '2026-12-28',
+      clinicName: 'Asha Clinic',
+    });
+    expect(msg).not.toContain('BP recheck');
+
+    // Rescheduling a sent item reopens it to pending with outcome 'rescheduled' and never logs reason.
+    const { runner, queries } = makeFakeClinicDb((text) => {
+      if (text.includes('UPDATE dk_followup_reminders_items')) return [];
+      if (text.includes('INSERT INTO audit_logs')) return [];
+      if (text.includes('FROM whatsapp_messages')) return [];
+      if (text.includes('FROM dk_followup_reminders_items i')) {
+        return [makeReminderRow({ status: 'sent', due_date: '2026-12-20', reason: 'Secret note' })];
+      }
+      return [];
+    });
+    const { app } = makeApp({ clinicDb: runner });
+    const res = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ due_date: '2026-12-29', reason: 'Private clinical note' }),
+    });
+    expect(res.status).toBe(200);
+    const updateQuery = queries.find((q) => q.text.includes('UPDATE dk_followup_reminders_items'));
+    expect(updateQuery?.params).toContain('pending');
+    expect(updateQuery?.params).toContain('rescheduled');
+    const auditQuery = queries.find((q) => q.text.includes('INSERT INTO audit_logs'));
+    expect(JSON.stringify(auditQuery?.params ?? [])).not.toContain('Private clinical note');
+    expect(JSON.stringify(auditQuery?.params ?? [])).toContain('rescheduled');
+
+    // Logging a call outcome bumps contact_attempts.
+    const outcomeRes = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'no_answer' }),
+    });
+    expect(outcomeRes.status).toBe(200);
+    const outcomeUpdate = queries
+      .filter((q) => q.text.includes('UPDATE dk_followup_reminders_items'))
+      .at(-1);
+    expect(outcomeUpdate?.params).toContain(true);
+    expect(outcomeUpdate?.params).toContain('no_answer');
+
+    // Re-dispatching an already-sent item via wa_me works and returns delivery metadata.
+    const { runner: sentRunner } = makeFakeClinicDb((text) => {
+      if (text.includes('UPDATE dk_followup_reminders_items')) return [{ id: REMINDER_ID }];
+      if (text.includes('FROM whatsapp_messages')) {
+        return [
+          { entity_id: REMINDER_ID, status: 'sent', reason: null, details: { date: '2026-12-20' } },
+        ];
+      }
+      if (text.includes('FROM dk_followup_reminders_items i')) {
+        return [makeReminderRow({ status: 'sent', due_date: '2026-12-20', contact_attempts: 2 })];
+      }
+      return [];
+    });
+    const { app: sentApp } = makeApp({ clinicDb: sentRunner });
+    const resendRes = await sentApp.request(
+      `/api/d/followup-reminders/items/${REMINDER_ID}/dispatch`,
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'wa_me', language: 'en' }),
+      },
+    );
+    expect(resendRes.status).toBe(200);
+    const resendBody = (await resendRes.json()) as {
+      ok: boolean;
+      channel: string;
+      item: { delivery: { state: string } | null };
+    };
+    expect(resendBody.ok).toBe(true);
+    expect(resendBody.channel).toBe('wa_me');
+    expect(resendBody.item.delivery).toEqual({ state: 'sent', reason: null });
+
+    // GET /queue?filter=overdue returns tracking KPIs and days_overdue.
+    const { runner: queueRunner } = makeFakeClinicDb((text) => {
+      if (text.includes('AS returned_30d')) {
+        return [
+          {
+            due: 1,
+            overdue: 1,
+            upcoming: 0,
+            sent: 1,
+            skipped: 0,
+            all: 2,
+            due_today: 0,
+            awaiting_return: 0,
+            returned_30d: 1,
+            total_due_30d: 2,
+          },
+        ];
+      }
+      if (text.includes('FROM dk_followup_reminders_items i')) {
+        return [makeReminderRow({ status: 'sent', due_date: '2026-12-18' })];
+      }
+      return [];
+    });
+    const { app: queueApp } = makeApp({
+      clinicDb: queueRunner,
+    });
+    const overdueRes = await queueApp.request('/api/d/followup-reminders/queue?filter=overdue');
+    expect(overdueRes.status).toBe(200);
+    const overdueBody = (await overdueRes.json()) as {
+      tracking: { overdue: number; return_rate_pct: number | null };
+      items: Array<{ days_overdue: number }>;
+    };
+    expect(overdueBody.tracking.overdue).toBe(1);
+    expect(overdueBody.tracking.return_rate_pct).toBe(50);
+    expect(overdueBody.items[0]?.days_overdue).toBe(3);
   });
 });

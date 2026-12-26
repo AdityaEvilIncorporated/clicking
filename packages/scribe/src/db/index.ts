@@ -3,7 +3,7 @@
 // per-clinic scribe gate (eval runs + live switch, control migration 0007, no PHI).
 // Errors carry a code only: driver messages can quote parameters (L-044).
 import type { Tx } from '@clinic-os/db/client';
-import { matchDrug, type DrugMatch } from '@clinic-os/db/drugs';
+import { knownSalt, matchDrug, type DrugMatch } from '@clinic-os/db/drugs';
 import { sql } from 'drizzle-orm';
 import {
   parseEvalReport,
@@ -24,7 +24,7 @@ const toCandidate = (m: DrugMatch): DrugCandidate => ({
   drug: {
     id: m.drug.id,
     brand: m.drug.brand_name,
-    genericSalt: m.drug.generic_salt,
+    genericSalt: knownSalt(m.drug.generic_salt),
     strength: m.drug.strength,
     form: m.drug.dosage_form,
     schedule: m.drug.schedule,

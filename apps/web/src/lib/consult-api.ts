@@ -34,7 +34,8 @@ export interface ConsultQueueItemDto {
 export interface DrugSearchMatchDto {
   drug_id: string;
   brand_name: string;
-  generic_salt: string;
+  /** Null: the clinic's own medicine, added without its salt. */
+  generic_salt: string | null;
   strength: string | null;
   dosage_form: string | null;
   schedule: Schedule;

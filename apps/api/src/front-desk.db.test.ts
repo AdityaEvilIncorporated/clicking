@@ -108,6 +108,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/patients/:id/consents': EVERYONE,
   'DELETE /api/patients/:id': PRESCRIBER,
   'POST /api/d/vitals-panel/entries': EVERYONE,
+  'POST /api/d/followup-reminders/queue/search': EVERYONE,
   'POST /api/d/followup-reminders/items': EVERYONE,
   'PATCH /api/d/followup-reminders/items/:id': EVERYONE,
   'POST /api/d/followup-reminders/items/:id/dispatch': EVERYONE,
@@ -135,6 +136,8 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/templates-formulary/templates/:id/apply': PRESCRIBER,
   'POST /api/d/templates-formulary/formulary': PRESCRIBER,
   'DELETE /api/d/templates-formulary/formulary/:drugId': PRESCRIBER,
+  'POST /api/d/templates-formulary/formulary/upload/preview': PRESCRIBER,
+  'POST /api/d/templates-formulary/formulary/upload/confirm': PRESCRIBER,
   // Lab
   'POST /api/d/lab-lite/tests': PRESCRIBER,
   'PUT /api/d/lab-lite/tests/:id': PRESCRIBER,

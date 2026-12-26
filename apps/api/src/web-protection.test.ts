@@ -232,6 +232,10 @@ describe('body sizes', () => {
     // Above what the routes accept themselves: a 2 MB PDF in base64 and a 5 MB scan.
     expect(max('/api/rx/x/share')).toBeGreaterThan((2 * 1024 * 1024 * 4) / 3 + 1024);
     expect(max('/api/d/lab-lite/orders/x/results')).toBeGreaterThan(5 * 1024 * 1024);
+    expect(max('/api/d/templates-formulary/formulary/upload/preview')).toBeGreaterThan(
+      1024 * 1024 + 64 * 1024,
+    );
+    expect(max('/api/d/templates-formulary/formulary/upload/confirm')).toBeGreaterThan(1024 * 1024);
     expect(max('/api/d/ambient-scribe/x/chunks')).toBeGreaterThan(256 * 1024);
     // node-http.ts stops anything larger than this first.
     for (const l of BODY_LIMITS) expect(l.max).toBeLessThanOrEqual(10 * 1024 * 1024);

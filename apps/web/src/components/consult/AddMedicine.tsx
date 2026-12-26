@@ -46,7 +46,7 @@ export function AddMedicine({ onAdd }: { onAdd: (med: RxDraftDrug) => void }) {
                 <span className="font-semibold">
                   {formatBrandWithStrength(hit.brand_name, hit.strength)}
                 </span>
-                <span>{hit.generic_salt}</span>
+                <span>{hit.generic_salt ?? 'Salt not known'}</span>
                 {(hit.schedule === 'H1' || hit.schedule === 'X') && (
                   <span className="text-soma-amber">{`Schedule ${hit.schedule}`}</span>
                 )}

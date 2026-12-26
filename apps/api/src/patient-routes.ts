@@ -887,6 +887,23 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           `);
         }
 
+        // The follow-up's reason is free text about the patient.
+        const [followupCheck] = await tx.execute<{ ready: boolean }>(sql`
+          SELECT (
+            to_regclass('public.dk_followup_reminders_items') IS NOT NULL
+            AND app.has_dock(${ctx.clinicId}::uuid, 'followup-reminders')
+          ) AS ready
+        `);
+        if (followupCheck?.ready) {
+          await tx.execute(sql`
+            UPDATE dk_followup_reminders_items
+               SET reason = NULL
+             WHERE clinic_id = ${ctx.clinicId}::uuid
+               AND patient_id = ${patient.id}::uuid
+               AND reason IS NOT NULL
+          `);
+        }
+
         if (mode === 'deleted') {
           try {
             // Savepoint via nested tx so an FK from a disabled dock (e.g. bookings) falls back cleanly.

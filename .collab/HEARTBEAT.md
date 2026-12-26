@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
-agent: AGY
-time: 2026-12-26 17:26 IST
-did: merged PR #217 (T-159 reception bill print fix); preparing release v1.1.5 (dev -> main, zero new migrations since v1.1.4)
+agent: HQ
+time: 2026-12-26 21:55 IST
+did: took the lease back (D-061); finished T-160 for release v1.1.6

@@ -29,6 +29,8 @@ export {
   matchDrug,
   recordFormularyUse,
   toSafetyMed,
+  UNKNOWN_SALT,
+  knownSalt,
   type CustomBrandInput,
   type DrugMatch,
   type DrugRow,

@@ -254,7 +254,9 @@ export const EXPORT_PARTS: readonly ExportPart[] = [
     id: 'followups',
     title: 'Follow-ups',
     query: (c) => sql`
-      SELECT t.created_at AS _at, t.id AS _id, t.due_date::text AS "Due on", ${PATIENT}, t.status AS "Status",
+      SELECT t.created_at AS _at, t.id AS _id, t.due_date::text AS "Due on", ${PATIENT}, t.reason AS "Reason",
+             t.status AS "Status", ${at('t.returned_at')} AS "Came back on", t.contact_attempts AS "Times contacted",
+             t.last_outcome AS "Last answer",
              ${at('t.sent_at')} AS "Reminder sent on", t.sent_by AS "Sent by",
              t.encounter_id AS "Visit ID", t.patient_id AS "Patient ID"
         FROM dk_followup_reminders_items t ${join('patients', 'p', 't.patient_id')}
