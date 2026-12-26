@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 20:31 IST by AGY (releasing v1.1.6 on main: T-160 follow-up tracking, auto-return detection, call outcomes, overdue sent follow-ups, and patient search)
+updated: 2026-12-26 21:55 IST by HQ (v1.1.5 is live with clinic 1's real data; v1.1.6 with T-160 is being released)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

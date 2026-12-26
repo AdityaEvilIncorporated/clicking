@@ -108,6 +108,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/patients/:id/consents': EVERYONE,
   'DELETE /api/patients/:id': PRESCRIBER,
   'POST /api/d/vitals-panel/entries': EVERYONE,
+  'POST /api/d/followup-reminders/queue/search': EVERYONE,
   'POST /api/d/followup-reminders/items': EVERYONE,
   'PATCH /api/d/followup-reminders/items/:id': EVERYONE,
   'POST /api/d/followup-reminders/items/:id/dispatch': EVERYONE,

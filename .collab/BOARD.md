@@ -5,25 +5,22 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- (none)
+- Release v1.1.6 (T-160, follow-up tracking): code by HQ, going live by the owner (`msgs/to-owner/20261226-ready-v1.1.6.md`)
+- T-146: review of PR 196, a clinic uploads its own medicines (HQ)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- The production start: Parts A–D complete (`msgs/to-owner/20261225-go-live.md`); Step E (add Clinic #1) next with owner
+- Offline use, the full plan (owner, 2026-12-26 21:48 IST): planned in its own thread, starts after v1.1.6's code; needs T-146
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
-- Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (Antigravity guides the owner)
-- T-125, accuracy of medicines and notes, the owner's first wish: `reports/T-125-next.md` (Antigravity from 25 December)
-- From 25 December Antigravity goes on and holds the lease: `msgs/done/20261225-HQ-handover.md`
+- Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (clinic 1 is live since 26 December)
 - T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify & enroll reload soft-lock fix) — owner: cc (waits for Claude)
 - T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 
 ## Review
-- T-146: A clinic uploads its own medicines (PR #196 open; Antigravity built, Claude reviews and merges)
 - PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)
 - T-130 (autopay against Cashfree's test mode): AnAtom's Cashfree account
 - The pharmacist's signature on the medicine list (D-054, can come later)
-- The first real recording: a passed score (25 December: not passed, `reports/T-125-score.md`; next on new recordings), the paid Google key, the owner's word that agreement and consent are in use, a Hindi speaker's check of the consent words
 - T-098: T-139 and the new screens
 - Publishing the legal pages: the lawyer
 

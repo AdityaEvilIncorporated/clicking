@@ -312,7 +312,9 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
       INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
       VALUES (${w.a.clinicId}, ${patId}, ${w.a.ownerId}, 10, 'completed', now() - interval '10 days')
       RETURNING id`;
-    const explicitDue = '2026-12-30';
+    const [soon] = await owner<{ day: string }[]>`
+      SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::date + 4)::text AS day`;
+    const explicitDue = soon?.day ?? '';
     const [rxExplicit] = await owner<{ id: string }[]>`
       INSERT INTO public.prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
       VALUES (
@@ -374,10 +376,16 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
     expect(overdueBody.counts.overdue).toBeGreaterThanOrEqual(1);
     expect(overdueBody.tracking.overdue).toBe(overdueBody.counts.overdue);
 
-    // Search by name and by last 4 digits.
-    const byName = await (await dock.request('/queue?filter=all&q=Tracker')).json();
+    // Search by name and by last 4 digits. The text is in the body, never in the address.
+    const search = (q: string) =>
+      dock.request('/queue/search?filter=all', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q }),
+      });
+    const byName = await (await search('Tracker')).json();
     expect((byName as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([ingested?.id]);
-    const byDigits = await (await dock.request('/queue?filter=all&q=7766')).json();
+    const byDigits = await (await search('7766')).json();
     expect((byDigits as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([
       missedRow?.id,
     ]);
@@ -479,6 +487,43 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
          AND action = 'followup_reminder.returned'
          AND entity_id = ${raceReminder?.id ?? ''}`;
     expect(raceAudit?.n).toBe(1);
+  });
+
+  it('keeps a reminder when the visit was far too early or was cancelled after all (T-160)', async () => {
+    const clinic = w.a.clinicId;
+    const [pat] = await owner<{ id: string }[]>`
+      INSERT INTO public.patients (clinic_id, phone, full_name)
+      VALUES (${clinic}, '+919000066655', 'Synth Early Patient') RETURNING id`;
+    const patient = pat?.id ?? '';
+    const [far] = await owner<{ id: string }[]>`
+      INSERT INTO public.dk_followup_reminders_items (clinic_id, patient_id, due_date, created_at)
+      VALUES (${clinic}, ${patient}, (now() AT TIME ZONE 'Asia/Kolkata')::date + 8, now() - interval '1 day')
+      RETURNING id`;
+    const [near] = await owner<{ id: string }[]>`
+      INSERT INTO public.dk_followup_reminders_items (clinic_id, patient_id, due_date, status, sent_at, created_at)
+      VALUES (${clinic}, ${patient}, (now() AT TIME ZONE 'Asia/Kolkata')::date + 7, 'sent', now(), now() - interval '1 day')
+      RETURNING id`;
+    const [visit] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status)
+      VALUES (${clinic}, ${patient}, ${w.a.ownerId}, 21, 'waiting') RETURNING id`;
+    const statusOf = async (id: string | undefined) => {
+      await asRole(
+        app,
+        asA(),
+        (q) => q`SELECT public.dk_followup_reminders_ingest(${clinic}::uuid)`,
+      );
+      const [row] = await owner<{ status: string; returned_encounter_id: string | null }[]>`
+        SELECT status, returned_encounter_id FROM public.dk_followup_reminders_items
+         WHERE id = ${id ?? ''}`;
+      return row;
+    };
+    expect(await statusOf(far?.id)).toEqual({ status: 'pending', returned_encounter_id: null });
+    expect(await statusOf(near?.id)).toEqual({
+      status: 'completed',
+      returned_encounter_id: visit?.id,
+    });
+    await owner`UPDATE public.encounters SET status = 'cancelled' WHERE id = ${visit?.id ?? ''}`;
+    expect(await statusOf(near?.id)).toEqual({ status: 'sent', returned_encounter_id: null });
   });
 
   it('closes again when the dock is switched off', async () => {

@@ -192,7 +192,8 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
     // Enable appointments for Clinic A and link a booking with PII to w.a.patientId
     await s.control`
       INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
-      VALUES (${w.a.clinicId}, 'appointments', true, 'override')
+      VALUES (${w.a.clinicId}, 'appointments', true, 'override'),
+             (${w.a.clinicId}, 'followup-reminders', true, 'override')
       ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = true`;
     await refreshMirror(s, w.a.clinicId);
     const slotDate = '2026-12-26';
@@ -205,6 +206,10 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
       RETURNING id`;
     const linkedBookingId = linkedBooking?.id ?? '';
     expect(linkedBookingId).toBeTruthy();
+
+    await s.patient`
+      INSERT INTO dk_followup_reminders_items (clinic_id, patient_id, due_date, reason)
+      VALUES (${w.a.clinicId}, ${w.a.patientId}, current_date + 30, 'Private reason')`;
 
     // Existing patient with consents/encounters is PII-erased, plus stored PDF, share link, and booking scrubbed
     const erased = await ownerA.call(`/api/patients/${w.a.patientId}`, { method: 'DELETE' });
@@ -235,6 +240,10 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
         })
       ).status,
     ).toBe(409);
+
+    const reasons = await s.patient<{ reason: string | null }[]>`
+      SELECT reason FROM dk_followup_reminders_items WHERE patient_id = ${w.a.patientId}`;
+    expect(reasons.map((r) => r.reason)).toEqual([null]);
 
     const [scrubbedRow] = await s.patient<
       { patient_name: string; patient_phone: string; reason: string | null }[]

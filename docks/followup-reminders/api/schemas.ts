@@ -44,6 +44,8 @@ export type QueueFilter = z.infer<typeof QueueFilterSchema>;
 export const DispatchModeSchema = z.enum(['auto', 'wa_me', 'meta_cloud']);
 export type DispatchMode = z.infer<typeof DispatchModeSchema>;
 
+export const SearchQueueInputSchema = z.strictObject({ q: z.string().trim().min(1).max(120) });
+
 export const CreateReminderInputSchema = z.strictObject({
   patient_id: z.uuid(),
   encounter_id: z.uuid().nullable().optional(),

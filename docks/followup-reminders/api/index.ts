@@ -7,8 +7,10 @@ import {
   requireRole,
   sql,
   type DockSubscriptions,
+  type DockVariables,
 } from '@clinic-os/dock-sdk/server';
 import type { OutboxEvent } from '@clinic-os/schemas';
+import type { Context } from 'hono';
 import { createWaMeProvider } from '@clinic-os/station/integrations';
 import { addMessage, latestDeliveries, type EntityDelivery } from '@clinic-os/station/messaging';
 import { manifest, settings } from '../manifest';
@@ -24,6 +26,7 @@ import {
   QueueFilterSchema,
   resolveFollowUpDueDate,
   sanitizeClinicDisplayName,
+  SearchQueueInputSchema,
   todayIstDate,
   UpdateReminderInputSchema,
   type FollowupOutcome,
@@ -342,7 +345,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
-    r.get('/queue', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {
+    const queue = async (c: Context<{ Variables: DockVariables }>, search: string) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
@@ -358,7 +361,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         patientId = parsedPatient.data;
       }
 
-      const rawSearch = (c.req.query('q') ?? '').trim().slice(0, 120);
+      const rawSearch = search.trim();
       const searchLike = rawSearch ? `%${rawSearch.replace(/[\\%_]/g, '\\$&')}%` : null;
       const searchDigits = /^\d{4}$/.test(rawSearch) ? rawSearch : null;
 
@@ -494,6 +497,15 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           toQueueItem(row, today, config.clinicName, deliveries.get(row.id)),
         ),
       });
+    };
+
+    r.get('/queue', requireRole('owner', 'doctor', 'receptionist', 'nurse'), (c) => queue(c, ''));
+
+    // The name travels in the body: addresses end up in logs and browser history (T-080).
+    r.post('/queue/search', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {
+      const body = SearchQueueInputSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: 'invalid_body' }, 400);
+      return queue(c, body.data.q);
     });
 
     r.post('/items', requireRole('owner', 'doctor', 'receptionist', 'nurse'), async (c) => {

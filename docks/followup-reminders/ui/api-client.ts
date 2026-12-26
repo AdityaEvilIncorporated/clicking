@@ -38,11 +38,19 @@ export async function fetchReminderQueue(
   const doFetch = options.fetcher ?? globalThis.fetch;
   const params = new URLSearchParams({ filter });
   if (options.patientId) params.set('patient_id', options.patientId);
-  if (options.q?.trim()) params.set('q', options.q.trim());
-  const res = await doFetch(`${BASE}/queue?${params.toString()}`, {
-    method: 'GET',
-    credentials: 'include',
-  });
+  const q = options.q?.trim().slice(0, 120);
+  // A name never goes into the address (T-080).
+  const res = q
+    ? await doFetch(`${BASE}/queue/search?${params.toString()}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ q }),
+      })
+    : await doFetch(`${BASE}/queue?${params.toString()}`, {
+        method: 'GET',
+        credentials: 'include',
+      });
   if (!res.ok) throw new FollowupApiError(await readErrorCode(res), res.status);
   return (await res.json()) as QueueResponse;
 }

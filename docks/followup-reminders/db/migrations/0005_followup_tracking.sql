@@ -21,7 +21,7 @@ CREATE INDEX dk_followup_reminders_items_clinic_open_due_idx
 
 -- Fills follow-ups from approved prescriptions (both after_days and explicit ISO due_date/date),
 -- captures the internal follow-up reason (never written to audit logs), and auto-completes open
--- reminders when the patient returns for a later non-cancelled/non-skipped visit.
+-- reminders when the patient returns near the date or after it (cancelled and skipped visits don't count).
 CREATE OR REPLACE FUNCTION public.dk_followup_reminders_ingest(p_clinic_id uuid) RETURNS integer
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -106,7 +106,18 @@ BEGIN
     FROM added a;
   GET DIAGNOSTICS v_added = ROW_COUNT;
 
+  -- A visit that was cancelled or skipped after all is no return: the reminder is open again.
+  UPDATE public.dk_followup_reminders_items i
+     SET status = CASE WHEN i.sent_at IS NULL THEN 'pending' ELSE 'sent' END,
+         returned_encounter_id = NULL,
+         returned_at = NULL
+    FROM public.encounters e
+   WHERE i.clinic_id = p_clinic_id AND i.status = 'completed'
+     AND e.clinic_id = i.clinic_id AND e.id = i.returned_encounter_id
+     AND e.status IN ('cancelled', 'skipped');
+
   -- Close out open reminders when the patient has returned for a later visit (zero-PII audit log).
+  -- Not for a visit more than a week before the date: a cold in week one is not the three-month check.
   WITH returned AS (
     UPDATE public.dk_followup_reminders_items i
        SET status = 'completed',
@@ -125,6 +136,7 @@ BEGIN
                AND e.id IS DISTINCT FROM i2.encounter_id
                AND e.status NOT IN ('cancelled', 'skipped')
                AND e.created_at > coalesce(rx.approved_at, i2.created_at)
+               AND (e.created_at AT TIME ZONE 'Asia/Kolkata')::date >= i2.due_date - 7
              ORDER BY e.created_at ASC
              LIMIT 1
           ) e2

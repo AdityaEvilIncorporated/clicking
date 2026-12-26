@@ -583,3 +583,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-150 Vertex AI can return PROHIBITED_CONTENT on routine clinical audio when systemInstruction holds the rules (PR 201)
 → Even with `safetySettings: OFF`, Gemini on Vertex returned `promptFeedback.blockReason: PROHIBITED_CONTENT` on a routine diabetes consult (`c045`) while `SCRIBE_SYSTEM_PROMPT` sat in `systemInstruction`. Retrying once with the prompt prepended to the user text part resolves it cleanly.
+
+### L-151 A search by name must be a POST with the text in the body (T-080, T-160)
+→ `?q=<name>` in the address ends up in logs and browser history. Copy `POST /api/patients/search`.
+
+### L-152 Free text about a patient in a new column needs three things (T-160)
+→ Erasure clears it (`DELETE /api/patients/:id`), the owner's download shows it (L-144), and no audit row or message holds it.
