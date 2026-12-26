@@ -29,6 +29,7 @@ import {
   searchDrugs,
   updateTemplate,
 } from './api-client';
+import { UploadMedicinesDialog } from './UploadMedicinesDialog';
 
 type ActiveTab = 'proto' | 'meds';
 
@@ -152,6 +153,7 @@ export function TemplatesFormularyPage({
 
   // Add Medicine modal state
   const [drugModalOpen, setDrugModalOpen] = useState(false);
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [drugQuery, setDrugQuery] = useState('');
   const [drugResults, setDrugResults] = useState<DrugSearchResult[]>([]);
   const [searchingDrugs, setSearchingDrugs] = useState(false);
@@ -532,14 +534,17 @@ export function TemplatesFormularyPage({
         {tab === 'proto' ? (
           <FilledButton onClick={openCreateModal}>New template</FilledButton>
         ) : (
-          <FilledButton
-            onClick={() => {
-              setDrugQuery('');
-              setDrugModalOpen(true);
-            }}
-          >
-            Add Medicine
-          </FilledButton>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <WordAction onClick={() => setUploadModalOpen(true)}>Upload list</WordAction>
+            <FilledButton
+              onClick={() => {
+                setDrugQuery('');
+                setDrugModalOpen(true);
+              }}
+            >
+              Add Medicine
+            </FilledButton>
+          </div>
         )}
       </div>
 
@@ -754,6 +759,13 @@ export function TemplatesFormularyPage({
           )}
         </div>
       </Dialog>
+
+      <UploadMedicinesDialog
+        open={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        onSaved={() => void loadAll()}
+        {...(fetcher ? { fetcher } : {})}
+      />
     </div>
   );
 }

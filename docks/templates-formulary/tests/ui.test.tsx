@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FormularyItem, TemplateRecord } from '../api/schemas';
 import { ui } from '../ui';
 import { TemplatesFormularyPage } from '../ui/TemplatesFormularyPage';
+import { UploadMedicinesDialog } from '../ui/UploadMedicinesDialog';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -111,5 +112,17 @@ describe('templates-formulary ui', () => {
       </DockProvider>,
     );
     expect(disabledHtml).toBe('');
+  });
+
+  it('renders the UploadMedicinesDialog using Soma words and sample download links', async () => {
+    const out = await renderNode(
+      <UploadMedicinesDialog open onClose={() => undefined} onSaved={() => undefined} />,
+    );
+    expect(out).toContain('Upload medicine list');
+    expect(out).toContain('Sample CSV');
+    expect(out).toContain('Sample Excel (.xlsx)');
+    expect(out).toContain('Check file');
+    expect(out).not.toContain('lucide');
+    expect(out).not.toContain('fonts.googleapis.com');
   });
 });

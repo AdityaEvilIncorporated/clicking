@@ -374,6 +374,8 @@ export const BODY_LIMITS: readonly { path: RegExp; max: number }[] = [
   { path: /^\/api\/rx\/[^/]+\/(share|pdf)$/, max: 3 * MB },
   // A scan of 5 MB with its form.
   { path: /^\/api\/d\/lab-lite\/orders\/[^/]+\/results$/, max: 5.5 * MB },
+  // Clinic medicine upload: 1 MB CSV/XLSX + multipart overhead or up to 1,000 JSON confirm items.
+  { path: /^\/api\/d\/templates-formulary\/formulary\/upload\/(preview|confirm)$/, max: 1.5 * MB },
   { path: /^\/api\/d\/(ambient-scribe|quick-dictate)\//, max: 768 * KB },
   { path: /^\/api\/settings\/(signature|logo)$/, max: 1 * MB },
   { path: /^\/api\/admin\/system\/drugs\//, max: 8_000_000 },

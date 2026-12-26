@@ -74,6 +74,94 @@ export type FormularyAddInput = z.infer<typeof FormularyAddInputSchema>;
 
 export const IdParamSchema = UuidSchema;
 
+// ───────────── Clinic medicine upload (T-146) ─────────────
+
+export type UploadRowStatus = 'found' | 'new' | 'unclear';
+
+export interface UploadCandidate {
+  id: string;
+  brand_name: string;
+  generic_salt: string;
+  strength: string | null;
+  dosage_form: string | null;
+  schedule: 'H' | 'H1' | 'X' | null;
+  is_clinic_custom: boolean;
+}
+
+export interface UploadPreviewRow {
+  line: number;
+  name: string;
+  salt: string | null;
+  strength: string | null;
+  form: string | null;
+  status: UploadRowStatus;
+  /** Exact key match (shared list or this clinic) when status === 'found'. */
+  match: UploadCandidate | null;
+  /** Similar candidates when status === 'unclear'; NEVER auto-joined. */
+  candidates: UploadCandidate[];
+  /** True when the entry has no known salt / unreviewed safety facts ("Not checked"). */
+  not_checked: boolean;
+  /** Set when an earlier line in this same file normalizes to the same brand key. */
+  duplicate_of_line: number | null;
+}
+
+export interface UploadPreviewSummary {
+  total: number;
+  found: number;
+  new_count: number;
+  unclear: number;
+  not_checked: number;
+  duplicates: number;
+}
+
+export interface UploadPreviewResponse {
+  ok: true;
+  rows: UploadPreviewRow[];
+  summary: UploadPreviewSummary;
+}
+
+export interface UploadDoctor {
+  id: string;
+  name: string;
+}
+
+export const UploadConfirmItemSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    line: z.number().int().min(1).max(10_000),
+    action: z.literal('use_existing'),
+    drug_id: UuidSchema,
+  }),
+  z.strictObject({
+    line: z.number().int().min(1).max(10_000),
+    action: z.literal('add_new'),
+    name: NonEmptyStringSchema.max(120),
+    salt: z.string().trim().max(240).nullable().default(null),
+    strength: z.string().trim().max(120).nullable().default(null),
+    form: z.string().trim().max(60).nullable().default(null),
+  }),
+  z.strictObject({
+    line: z.number().int().min(1).max(10_000),
+    action: z.literal('skip'),
+  }),
+]);
+export type UploadConfirmItem = z.infer<typeof UploadConfirmItemSchema>;
+
+export const UploadConfirmInputSchema = z.strictObject({
+  doctor_ids: z.array(UuidSchema).min(1).max(50),
+  items: z.array(UploadConfirmItemSchema).min(1).max(1000),
+});
+export type UploadConfirmInput = z.infer<typeof UploadConfirmInputSchema>;
+
+export interface UploadConfirmResponse {
+  ok: true;
+  added_custom: number;
+  added_formulary: number;
+  already_present: number;
+  skipped: number;
+  not_checked_count: number;
+  doctor_count: number;
+}
+
 export interface TemplateRecord {
   id: string;
   clinic_id: string;

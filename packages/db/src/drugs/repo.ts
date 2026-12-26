@@ -273,6 +273,9 @@ function toDrugRow(r: DrugRow): DrugRow {
 
 // ───────────── Add custom brand to my clinic ─────────────
 
+/** Stored in `drugs_master.generic_salt` when a clinic adds a brand without a salt (D-057). */
+export const UNKNOWN_SALT = 'Not checked';
+
 const saltName = z
   .string()
   .transform((s) => s.trim().replace(/\s+/g, ' ').toLowerCase())
@@ -285,12 +288,15 @@ export const CustomBrandInputSchema = z.strictObject({
     .min(1)
     .max(120)
     .refine((s) => /[a-z0-9]/i.test(s), 'brand_name needs a letter or digit'),
+  /** Optional since D-057: an empty list marks the medicine as "Not checked". */
   ingredients: z
     .array(
       z.strictObject({ salt: saltName, strength_mg: z.number().positive().finite().nullable() }),
     )
-    .min(1)
-    .max(8),
+    .max(8)
+    .default([]),
+  /** Optional display strength preserved when no per-salt strength_mg is supplied. */
+  strength: z.string().trim().min(1).max(120).nullable().optional(),
   dosage_form: z.string().trim().min(1).max(60).nullable().default(null),
   /** OTC = not scheduled (stored as NULL). */
   schedule: z.enum(['OTC', ...DRUG_SCHEDULES]).default('H'),
@@ -338,15 +344,20 @@ export async function addCustomBrand(
   const ingredients: DrugIngredient[] = input.ingredients;
   // Drizzle's sql`` expands a JS array into a parameter LIST, so arrays travel as JSON text (L-029).
   const salts = ingredients.map((i) => i.salt);
-  const strength = ingredients.every((i) => i.strength_mg === null)
-    ? null
-    : ingredients.map((i) => (i.strength_mg === null ? '?' : formatMg(i.strength_mg))).join(' + ');
+  const genericSalt = salts.length > 0 ? salts.join(' + ') : UNKNOWN_SALT;
+  const computedStrength =
+    ingredients.length === 0 || ingredients.every((i) => i.strength_mg === null)
+      ? null
+      : ingredients
+          .map((i) => (i.strength_mg === null ? '?' : formatMg(i.strength_mg)))
+          .join(' + ');
+  const strength = computedStrength ?? input.strength ?? null;
   const schedule = input.schedule === 'OTC' ? null : input.schedule;
   const inserted = (await tx.execute<DrugRow & Record<string, unknown>>(sql`
     INSERT INTO drugs_master AS d
       (clinic_id, brand_name, generic_salt, strength, dosage_form, manufacturer, schedule, source,
        ingredients, drug_classes)
-    SELECT app.current_clinic_id(), ${input.brand_name}, ${salts.join(' + ')}, ${strength},
+    SELECT app.current_clinic_id(), ${input.brand_name}, ${genericSalt}, ${strength},
            ${input.dosage_form}, ${input.manufacturer}, ${schedule}, 'custom',
            ${JSON.stringify(ingredients)}::text::jsonb,
            ARRAY(
@@ -454,11 +465,19 @@ export function toSafetyMed(
   drug: DrugRow,
   dosing: { units_per_admin: number | null; admins_per_day: number | null },
 ): SafetyMed {
+  const isUnknownSalt =
+    drug.ingredients.length === 0 &&
+    drug.generic_salt.trim().toLowerCase() === UNKNOWN_SALT.toLowerCase();
   const salts =
     drug.ingredients.length > 0
       ? drug.ingredients.map((i) => ({ salt: i.salt, strength_mg: i.strength_mg }))
-      : drug.generic_salt.split('+').map((s) => ({ salt: s.trim(), strength_mg: null }));
+      : isUnknownSalt
+        ? []
+        : drug.generic_salt.split('+').map((s) => ({ salt: s.trim(), strength_mg: null }));
   const schedule: Schedule = drug.schedule ?? 'OTC';
+  const unchecked: readonly UncheckedFact[] | undefined = isUnknownSalt
+    ? [...ALL_UNCHECKED, 'same_medicine']
+    : drug.unchecked;
   return {
     brand: drug.brand_name,
     salts,
@@ -467,6 +486,6 @@ export function toSafetyMed(
     form: drug.dosage_form,
     units_per_admin: dosing.units_per_admin,
     admins_per_day: dosing.admins_per_day,
-    ...(drug.unchecked === undefined ? {} : { unchecked: drug.unchecked }),
+    ...(unchecked === undefined ? {} : { unchecked }),
   };
 }
