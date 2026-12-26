@@ -7,6 +7,16 @@ export {
   type AdminPermission,
 } from './admin-access';
 export {
+  clinicBlockedMessage,
+  evaluateClinicAccess,
+  istDayOf,
+  istDaysUntil,
+  istEndOfDayAfterDays,
+  type ClinicAccessState,
+  type ClinicSubscriptionAccessRow,
+  type SubscriptionStatus,
+} from './access';
+export {
   authSchema,
   createClinicAuth,
   otpSignInTwoFactor,

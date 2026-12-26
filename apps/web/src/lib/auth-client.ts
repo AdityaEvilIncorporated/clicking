@@ -28,6 +28,17 @@ export interface WorkspaceMembershipDto {
   role: Role;
 }
 
+export interface ClinicAccessDto {
+  kind: 'ok' | 'due_notice' | 'blocked';
+  status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | null;
+  reason?: 'paused' | 'cancelled' | 'past_due_expired';
+  ends_at: string | null;
+  ends_on: string | null;
+  days_left: number | null;
+  notice_sent_at: string | null;
+  notice_note: string | null;
+}
+
 export interface MeResponseDto {
   ok: true;
   user: {
@@ -40,6 +51,7 @@ export interface MeResponseDto {
   memberships: WorkspaceMembershipDto[];
   activeClinicId: string | null;
   activeRole: Role | null;
+  clinicAccess?: ClinicAccessDto;
 }
 
 export interface OnboardingPayload {

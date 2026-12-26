@@ -31,6 +31,7 @@ const STATUS_WORDS = {
   trialing: 'Trial',
   active: 'Active',
   past_due: 'Past due',
+  paused: 'Paused',
   cancelled: 'Cancelled',
 } as const;
 
@@ -124,12 +125,36 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
     }
   }
 
-  async function saveSubscription() {
+  async function saveSubscription(override?: {
+    status: SubscriptionStatus;
+    grace_days?: number;
+    notice_note?: string | null;
+    send_notice?: boolean;
+  }) {
     setError(null);
+    const body = override ?? { status: subStatus };
     try {
-      await updateClinicSubscription(clinicId, { status: subStatus });
+      const res = await updateClinicSubscription(clinicId, body);
       await refresh();
-      setToast('Status saved');
+      const mailNote =
+        res.mail === 'sent'
+          ? ' Owner emailed.'
+          : res.mail === 'failed'
+            ? ' Could not send email to owner.'
+            : res.mail === 'not_set_up'
+              ? ' Email is not set up.'
+              : '';
+      if (body.grace_days !== undefined) {
+        setToast(`Due notice saved (${body.grace_days} days).${mailNote}`);
+      } else if (body.status === 'paused') {
+        setToast(`Clinic paused.${mailNote}`);
+      } else if (body.status === 'cancelled') {
+        setToast(`Clinic cancelled.${mailNote}`);
+      } else if (body.status === 'active') {
+        setToast(`Access resumed.${mailNote}`);
+      } else {
+        setToast(`Status saved.${mailNote}`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update subscription');
     }

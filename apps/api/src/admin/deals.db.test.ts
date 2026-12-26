@@ -190,8 +190,10 @@ describe('the migration', () => {
             FROM clinics c CROSS JOIN docks d
            WHERE c.id IN ${q(Object.values(clinics))} ORDER BY c.id, d.id`;
         // 1.5 was never a valid limit: feature access already read it as "no limit".
+        // control/0036 intentionally turns off every dock (including overrides) for cancelled clinics.
         const cleaned = before.map((r) => ({
           ...r,
+          enabled: r.clinic_id === clinics.cancelled ? false : r.enabled,
           limits: 'odd' in r.limits ? { ...r.limits, odd: null } : r.limits,
         }));
         expect([...after]).toEqual(cleaned);

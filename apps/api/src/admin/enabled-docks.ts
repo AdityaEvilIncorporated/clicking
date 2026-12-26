@@ -1,11 +1,27 @@
 // Works out which docks a clinic has on now: its deal plus any overrides that have not expired.
 import type { Tx } from '@clinic-os/db/client';
 import { liveDealFeatures } from '@clinic-os/db/deals';
-import { clinicDockOverrides } from '@clinic-os/db/schema';
-import { eq } from 'drizzle-orm';
+import { clinicDockOverrides, clinicSubscriptions } from '@clinic-os/db/schema';
+import { evaluateClinicAccess } from '@clinic-os/station/auth';
+import { desc, eq } from 'drizzle-orm';
 
 export async function resolveClinicEnabledDocks(tx: Tx, clinicId: string): Promise<string[]> {
   const now = new Date();
+  const [sub] = await tx
+    .select({
+      status: clinicSubscriptions.status,
+      ends_at: clinicSubscriptions.ends_at,
+      notice_sent_at: clinicSubscriptions.notice_sent_at,
+      notice_note: clinicSubscriptions.notice_note,
+    })
+    .from(clinicSubscriptions)
+    .where(eq(clinicSubscriptions.clinic_id, clinicId))
+    .orderBy(desc(clinicSubscriptions.created_at), desc(clinicSubscriptions.id))
+    .limit(1);
+  if (sub && evaluateClinicAccess(sub, now).kind === 'blocked') {
+    return [];
+  }
+
   const overrides = await tx
     .select({
       dock_id: clinicDockOverrides.dock_id,
