@@ -288,3 +288,4 @@
 2026-12-26 22:05 IST | HQ | T-160,T-146 | PR 220 and 221 merged; T-146 reviewed, four faults fixed ("Not checked" printed as a salt, schedule of own medicines, same name with another salt, slow check)
 2026-12-26 22:30 IST | HQ | release | v1.1.6 merged to main (PR 223, c673ab5), all checks green; tag and going live by the owner; lease to AGY (D-063)
 2026-12-26 23:55 IST | HQ | T-174,T-175 | lease taken back on the owner's word (D-066); upgrade v1.1.5 to v1.1.7 tried on a local copy with made-up data (six migrations, no row changed, letterheads kept); PR 225 merged (b1bef55)
+2026-12-27 00:00 IST | HQ | release | v1.1.7 merged to main (PR 227, ea66a8e), all checks green; tag and going live by the owner
