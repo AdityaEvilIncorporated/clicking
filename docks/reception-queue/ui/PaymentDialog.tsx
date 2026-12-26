@@ -3,13 +3,14 @@ import { useState } from 'react';
 import type { TakePaymentRequest } from './api-client';
 import { PaymentFields, usePayment } from './PaymentFields';
 import type { ChosenPayment } from './payment';
-import type { QueueItemDto } from './types';
+import type { BillingGstConfigDto, QueueItemDto } from './types';
 
 export interface PaymentDialogProps {
   item: QueueItemDto;
   token: string;
   defaultFeeInr: number;
   takesSplit: boolean;
+  billingGst?: BillingGstConfigDto | null;
   offline: boolean;
   onClose: () => void;
   onSave: (request: TakePaymentRequest, chosen: ChosenPayment) => Promise<void>;
@@ -21,6 +22,7 @@ export function PaymentDialog({
   token,
   defaultFeeInr,
   takesSplit,
+  billingGst = null,
   offline,
   onClose,
   onSave,
@@ -29,6 +31,8 @@ export function PaymentDialog({
     defaultFeeInr,
     takesSplit,
     owedInr: item.fee_amount_paise === null ? null : item.fee_amount_paise / 100,
+    billingGst,
+    canToggleGst: Boolean(billingGst && !item.invoice_id),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +43,7 @@ export function PaymentDialog({
     setError(null);
     try {
       const { request, chosen } = payment.ready;
-      await onSave({ ...request, owed_paise: chosen.fee * 100 }, chosen);
+      await onSave({ ...request, owed_paise: Math.round(chosen.fee * 100) }, chosen);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The payment was not saved. Try again.');
       setBusy(false);

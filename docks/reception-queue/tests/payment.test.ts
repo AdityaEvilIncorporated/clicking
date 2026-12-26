@@ -2,11 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   canTakeFee,
   cashCheck,
+  cashCheckPaise,
   checkInNotice,
+  computeReceptionBill,
   feeLabel,
   parseRupees,
   paymentNotice,
+  rupeesFromPaise,
+  rupeesInWords,
   splitCheck,
+  splitCheckPaise,
 } from '../ui/payment';
 
 const reply = { encounter_id: 'e', patient_id: 'p', token_number: 16 };
@@ -116,5 +121,71 @@ describe('front desk payment words', () => {
       due: true,
     });
     expect(feeLabel({ fee_status: null, fee_amount_paise: null }).text).toBe('Fee due');
+  });
+
+  it('calculates exclusive and inclusive GST identically to Billing without float drift', () => {
+    expect(computeReceptionBill(500, false, 1800, 'exclusive')).toEqual({
+      basePaise: 50000,
+      taxablePaise: 50000,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      gstPaise: 0,
+      totalPaise: 50000,
+      gstBps: 0,
+      gstMode: 'exclusive',
+    });
+
+    expect(computeReceptionBill(500, true, 1800, 'exclusive')).toEqual({
+      basePaise: 50000,
+      taxablePaise: 50000,
+      cgstPaise: 4500,
+      sgstPaise: 4500,
+      gstPaise: 9000,
+      totalPaise: 59000,
+      gstBps: 1800,
+      gstMode: 'exclusive',
+    });
+
+    expect(computeReceptionBill(500, true, 1800, 'inclusive')).toEqual({
+      basePaise: 50000,
+      taxablePaise: 42373,
+      cgstPaise: 3813,
+      sgstPaise: 3814,
+      gstPaise: 7627,
+      totalPaise: 50000,
+      gstBps: 1800,
+      gstMode: 'inclusive',
+    });
+  });
+
+  it('handles paise-accurate cash change, split checks, and Indian words', () => {
+    expect(cashCheckPaise(26250, '300')).toEqual({ backPaise: 3750, shortPaise: 0 });
+    expect(cashCheckPaise(26250, '200')).toEqual({ backPaise: 0, shortPaise: 6250 });
+    expect(splitCheckPaise(59000, '300', '290')).toEqual({
+      cashPaise: 30000,
+      upiPaise: 29000,
+      duePaise: 0,
+      problem: '',
+    });
+    expect(splitCheckPaise(59000, '300', '300').problem).toBe('₹10 more than the total');
+    expect(rupeesFromPaise(26250)).toBe('₹262.50');
+    expect(rupeesInWords(59000)).toBe('Rupees Five Hundred Ninety Only');
+    expect(rupeesInWords(26250)).toBe('Rupees Two Hundred Sixty Two and Fifty Paise Only');
+  });
+
+  it('attaches invoiceId to the check-in notice and displays the GST grand total', () => {
+    const notice = checkInNotice({ ...reply, payment_saved: true, invoice_id: 'inv-1' }, 'A-16', {
+      method: 'cash',
+      fee: 500,
+      back: 410,
+      backPaise: 41000,
+      totalPaise: 59000,
+    });
+    expect(notice).toEqual({
+      tone: 'info',
+      lead: 'Token A-16 given.',
+      text: 'Give back ₹410.',
+      invoiceId: 'inv-1',
+    });
   });
 });

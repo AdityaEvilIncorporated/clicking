@@ -124,4 +124,29 @@ describe('reception-queue ui', () => {
     expect(out).not.toContain('material-symbols-outlined');
     expect(out).not.toContain('slot:');
   });
+
+  it('shows optional Include GST toggle and live CGST/SGST breakdown when Billing exposes GST', async () => {
+    const { prelude } = await prerender(
+      <DockProvider docks={[ui]} enabled={['reception-queue', 'billing']}>
+        <ReceptionQueueDesk
+          initialState={{
+            ...sampleState,
+            billing_gst: {
+              enabled: true,
+              defaultGstBps: 1800,
+              gstMode: 'exclusive',
+              clinicGstin: '',
+            },
+          }}
+          skipInitialFetch
+        />
+      </DockProvider>,
+    );
+    const out = await new Response(prelude).text();
+    expect(out).toContain('Include GST');
+    expect(out).toContain('CGST');
+    expect(out).toContain('SGST');
+    expect(out).toContain('Total <!-- -->₹590');
+    expect(out).not.toContain('<svg');
+  });
 });
