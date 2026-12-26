@@ -211,6 +211,28 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
       INSERT INTO dk_followup_reminders_items (clinic_id, patient_id, due_date, reason)
       VALUES (${w.a.clinicId}, ${w.a.patientId}, current_date + 30, 'Private reason')`;
 
+    // Requests by phone and QR that were never linked. Another patient shares the number, so only
+    // the ones in this patient's name are theirs.
+    const [own] = await s.patient<{ phone: string; full_name: string }[]>`
+      SELECT phone, full_name FROM patients WHERE id = ${w.a.patientId}`;
+    if (!own) throw new Error('no patient');
+    const relative = await ownerA.call('/api/patients', {
+      body: { full_name: 'Test Relative', phone: own.phone },
+    });
+    expect(relative.status).toBe(201);
+    for (const [i, name] of [` ${own.full_name.toUpperCase()}`, 'Test Relative'].entries()) {
+      await s.patient`
+        INSERT INTO dk_appointments_bookings
+          (clinic_id, patient_phone, patient_name, slot_date, slot_time, reason, source)
+        VALUES (${w.a.clinicId}, ${own.phone}, ${name}, ${slotDate}::date,
+                ${`12:0${i}`}::time, 'Private', 'clinic')`;
+      // QR check-in is off in this clinic: old rows are cleared all the same.
+      await s.patient`
+        INSERT INTO dk_qr_checkin_submissions
+          (clinic_id, phone, full_name, symptom_chip, notice_version, token_number)
+        VALUES (${w.a.clinicId}, ${own.phone}, ${name}, 'Fever', 'test', ${i + 1})`;
+    }
+
     // Existing patient with consents/encounters is PII-erased, plus stored PDF, share link, and booking scrubbed
     const erased = await ownerA.call(`/api/patients/${w.a.patientId}`, { method: 'DELETE' });
     expect(erased.status).toBe(200);
@@ -240,6 +262,23 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
         })
       ).status,
     ).toBe(409);
+
+    const requests = await s.patient`
+      SELECT 'booking' AS kind, patient_name AS name, patient_phone AS phone, reason
+        FROM dk_appointments_bookings WHERE clinic_id = ${w.a.clinicId} AND patient_id IS NULL
+      UNION ALL
+      SELECT 'qr', full_name, phone, symptom_chip
+        FROM dk_qr_checkin_submissions WHERE clinic_id = ${w.a.clinicId}
+       ORDER BY kind, name`;
+    const gone = { name: 'Erased Patient', phone: '+910000000000', reason: null };
+    const kept = { name: 'Test Relative', phone: own.phone };
+    expect(requests).toEqual([
+      { kind: 'booking', ...gone },
+      { kind: 'booking', ...gone },
+      { kind: 'booking', ...kept, reason: 'Private' },
+      { kind: 'qr', ...gone },
+      { kind: 'qr', ...kept, reason: 'Fever' },
+    ]);
 
     const reasons = await s.patient<{ reason: string | null }[]>`
       SELECT reason FROM dk_followup_reminders_items WHERE patient_id = ${w.a.patientId}`;
@@ -322,7 +361,7 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
       status: 'cancelled',
     });
 
-    // Patient with only a booking while appointments is OFF falls back to erased and stays masked once re-enabled
+    // Patient with only a booking while appointments is OFF is scrubbed all the same
     const bookedOnlyOff = await ownerA.call('/api/patients', {
       body: { full_name: 'Booking Only Two', phone: '+919000088333' },
     });
@@ -342,7 +381,7 @@ describe('patients directory, profile, DPDP & cross-clinic isolation (T-026)', (
 
     const delOff = await ownerA.call(`/api/patients/${bookedOnlyOffId}`, { method: 'DELETE' });
     expect(delOff.status).toBe(200);
-    expect(delOff.body.mode).toBe('erased');
+    expect(delOff.body.mode).toBe('deleted');
 
     await s.control`
       UPDATE clinic_dock_overrides SET enabled = true

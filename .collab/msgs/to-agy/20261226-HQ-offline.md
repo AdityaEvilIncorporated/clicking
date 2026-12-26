@@ -13,4 +13,6 @@ The owner, 26 December: "option b" (all four steps, with approving and printing 
 4. All four touch access, the database, payments or prescriptions. Under the handover of 25 December you build and test them and **leave the pull request open for Claude to review**. Go on with other work, or build the next task on top of the open branch and say so in the pull request.
 5. If the code no longer matches a "Today" section, follow the code and the rules in `docs/OFFLINE.md`, and note it in your report. If a rule itself can't be kept, stop and write to `msgs/to-claude/`.
 
+6. Since T-175 every doctor has their own letterhead (`clinic.letterhead` in the consult workspace is the reader's, `prescription.letterhead` the approver's) and may have their own fee (`doctors[].fee_inr` in the front desk state). What works offline must use those, not one per clinic.
+
 **Not for real clinics yet.** Keep it to made-up patients on the test site. Before any clinic switches it on, the privacy policy and the clinic agreement must say that patient data is kept on clinic computers (`docs/OFFLINE.md`, rule 8). The owner decides that.

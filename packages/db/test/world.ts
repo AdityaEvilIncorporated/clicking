@@ -274,6 +274,8 @@ export async function makeClinic(
           VALUES (${c.clinicId}, 'hello-dock', 'removed_setting', 'true', ${c.ownerId})`;
   await p`INSERT INTO owner_registrations (clinic_id, user_id, doctor_profile)
           VALUES (${c.clinicId}, ${randomUUID()}, '{}')`;
+  await p`INSERT INTO doctor_letterheads (clinic_id, user_id, letterhead)
+          VALUES (${c.clinicId}, ${randomUUID()}, '{}')`;
   // T-029 object storage: one durable file and one raw-audio object (well-formed fake ciphertext:
   // version byte 1, then IV + body + tag of zeros; the DB never sees a real key).
   for (const [table, dir] of [

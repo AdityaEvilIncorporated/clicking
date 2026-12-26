@@ -58,8 +58,9 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
       <div className="print:hidden">
         <SectionTitle>Letterhead</SectionTitle>
         <p className="text-soma-muted">
-          Choose a hospital-style prescription header or line up with pre-printed paper. Both owners
-          and doctors can edit this.
+          {canEditLetterhead
+            ? 'This is your own letterhead: only your prescriptions print on it. Every doctor sets theirs after signing in.'
+            : 'Each doctor sets their own letterhead after signing in.'}
         </p>
       </div>
       <div className="flex flex-wrap gap-8">

@@ -40,6 +40,12 @@ import type { SettingsRouteVariables } from './settings-routes';
 
 type C = Context<{ Variables: SettingsRouteVariables }>;
 
+/** What each dock clears when a patient is erased (T-174). They are in the docks' own migrations. */
+const DOCK_ERASURES = [
+  'dk_appointments_erase_patient',
+  'dk_qr_checkin_erase_patient',
+  'dk_followup_reminders_erase_patient',
+] as const;
 const CLINICAL_ROLES = ['owner', 'doctor', 'receptionist', 'nurse'] as const;
 const ERASURE_ROLES = ['owner', 'doctor'] as const;
 
@@ -866,42 +872,15 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
 
         let mode: 'deleted' | 'erased' = enc || con ? 'erased' : 'deleted';
 
-        // Scrub denormalized PII on bookings when the appointments dock is active; if it is off
-        // and still holds an FK reference, the savepoint below falls back to erasing the row.
-        const [apptCheck] = await tx.execute<{ ready: boolean }>(sql`
-          SELECT (
-            to_regclass('public.dk_appointments_bookings') IS NOT NULL
-            AND app.has_dock(${ctx.clinicId}::uuid, 'appointments')
-          ) AS ready
-        `);
-        if (apptCheck?.ready) {
-          await tx.execute(sql`
-            UPDATE dk_appointments_bookings
-               SET patient_name = 'Erased Patient',
-                   patient_phone = ${ERASED_PHONE},
-                   reason = NULL,
-                   patient_id = CASE WHEN ${mode === 'deleted'}::boolean THEN NULL ELSE patient_id END,
-                   updated_at = now()
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND patient_id = ${patient.id}::uuid
-          `);
-        }
-
-        // The follow-up's reason is free text about the patient.
-        const [followupCheck] = await tx.execute<{ ready: boolean }>(sql`
-          SELECT (
-            to_regclass('public.dk_followup_reminders_items') IS NOT NULL
-            AND app.has_dock(${ctx.clinicId}::uuid, 'followup-reminders')
-          ) AS ready
-        `);
-        if (followupCheck?.ready) {
-          await tx.execute(sql`
-            UPDATE dk_followup_reminders_items
-               SET reason = NULL
-             WHERE clinic_id = ${ctx.clinicId}::uuid
-               AND patient_id = ${patient.id}::uuid
-               AND reason IS NOT NULL
-          `);
+        // Names, numbers and free text that docks keep of their own. Each dock's function also works
+        // while the dock is off, and reads the patient's row, so this comes before that is cleared.
+        for (const fn of DOCK_ERASURES) {
+          const [found] = await tx.execute<{ ready: boolean }>(
+            sql`SELECT to_regprocedure(${`public.${fn}(uuid)`}) IS NOT NULL AS ready`,
+          );
+          if (found?.ready) {
+            await tx.execute(sql`SELECT public.${sql.identifier(fn)}(${patient.id}::uuid)`);
+          }
         }
 
         if (mode === 'deleted') {

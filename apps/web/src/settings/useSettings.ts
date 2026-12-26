@@ -121,6 +121,8 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [members, setMembers] = useState<ClinicMemberDto[]>(initial?.members ?? []);
   const [invites, setInvites] = useState<ClinicInviteDto[]>(initial?.invites ?? []);
   const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(initial?.doctors_front_desk === true);
+  const [doctorIds, setDoctorIds] = useState<string[]>(initial?.doctor_ids ?? []);
+  const [doctorFees, setDoctorFees] = useState(initial?.doctor_fees ?? {});
   const [me, setMe] = useState<{ id: string; name: string | null } | null>(null);
   const [loading, setLoading] = useState(!initial);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -155,6 +157,8 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     setMembers(res.members);
     setInvites(res.invites);
     setDoctorsFrontDesk(res.doctors_front_desk === true);
+    setDoctorIds(res.doctor_ids ?? []);
+    setDoctorFees(res.doctor_fees ?? {});
     setLoadError(null);
   }, []);
 
@@ -320,6 +324,9 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     setInvites,
     doctorsFrontDesk,
     setDoctorsFrontDesk,
+    doctorIds,
+    doctorFees,
+    setDoctorFees,
     me,
     renamedMe,
     loading,
