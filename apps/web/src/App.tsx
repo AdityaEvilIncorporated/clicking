@@ -277,12 +277,17 @@ function Pages({
   // Who is here: the names in the frame, and the way to the sign-in when nobody is signed in.
   const askedAt = useRef(0);
   const sentToChoose = useRef(false);
+  const meSeq = useRef(0);
+  const inClinicRef = useRef(inClinic);
+  inClinicRef.current = inClinic;
   const loadMe = useCallback(
     (force = false) => {
       if (!inClinic || initialPath) return;
       if (!force && Date.now() - askedAt.current < ASK_AGAIN_MS) return;
+      const seq = (meSeq.current += 1);
       void fetchMe()
         .then((me) => {
+          if (seq !== meSeq.current || !inClinicRef.current) return;
           if (!me) return leaveFor('/login');
           if (me.activeClinicId === null) {
             // Once only, so a clinic that does not stay chosen can't send the person round and round.
@@ -304,6 +309,16 @@ function Pages({
     [inClinic, initialPath, leaveFor],
   );
   useEffect(() => {
+    if (!inClinic) return;
+    return () => {
+      meSeq.current += 1;
+      askedAt.current = 0;
+      setNames({});
+      setClinicAccess(null);
+      setMeRole(null);
+    };
+  }, [inClinic]);
+  useEffect(() => {
     refreshAccessRef.current = () => loadMe(true);
     return () => {
       refreshAccessRef.current = null;
@@ -312,15 +327,6 @@ function Pages({
   useEffect(() => {
     loadMe(false);
   }, [loadMe, section]);
-  useEffect(() => {
-    if (!inClinic) return;
-    return () => {
-      askedAt.current = 0;
-      setNames({});
-      setClinicAccess(null);
-      setMeRole(null);
-    };
-  }, [inClinic]);
 
   // Another page starts at its top. Within one page, such as patient to patient, nothing moves.
   useEffect(() => {
