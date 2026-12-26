@@ -154,7 +154,7 @@ describe('templates-formulary API gating and validation', () => {
       ).status,
     ).toBe(400);
 
-    // Receptionist cannot mutate templates.
+    // Receptionist cannot mutate templates or upload medicines.
     const rec = makeApp(['templates-formulary'], 'receptionist');
     expect(
       (
@@ -165,5 +165,29 @@ describe('templates-formulary API gating and validation', () => {
         })
       ).status,
     ).toBe(403);
+    expect(
+      (await rec.request('/api/d/templates-formulary/formulary/upload/sample?format=csv')).status,
+    ).toBe(403);
+
+    // Doctor can download sample CSV and XLSX without a DB call.
+    const sampleCsv = await doc.request(
+      '/api/d/templates-formulary/formulary/upload/sample?format=csv',
+    );
+    expect(sampleCsv.status).toBe(200);
+    expect(await sampleCsv.text()).toContain('name,salt,strength,form');
+    expect(
+      (await doc.request('/api/d/templates-formulary/formulary/upload/sample?format=xlsx')).status,
+    ).toBe(200);
+
+    // Invalid confirm payload rejected before touching DB.
+    expect(
+      (
+        await doc.request('/api/d/templates-formulary/formulary/upload/confirm', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ doctor_ids: [], items: [] }),
+        })
+      ).status,
+    ).toBe(400);
   });
 });

@@ -5,6 +5,10 @@ import type {
   TemplateCreateInput,
   TemplateRecord,
   TemplateUpdateInput,
+  UploadConfirmInput,
+  UploadConfirmResponse,
+  UploadDoctor,
+  UploadPreviewResponse,
 } from '../api/schemas';
 
 const BASE = '/api/d/templates-formulary';
@@ -21,6 +25,7 @@ export class TemplatesApiError extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
+    public readonly problems: readonly string[] = [],
   ) {
     super(code);
     this.name = 'TemplatesApiError';
@@ -159,4 +164,47 @@ export async function removeFormularyDrug(drugId: string, fetcher?: typeof fetch
     fetcher,
   );
   return data.drug_id;
+}
+
+export function sampleUploadUrl(format: 'csv' | 'xlsx'): string {
+  return `${BASE}/formulary/upload/sample?format=${format}`;
+}
+
+export async function listUploadDoctors(fetcher?: typeof fetch): Promise<UploadDoctor[]> {
+  const data = await requestJson<{ ok: true; doctors: UploadDoctor[] }>(
+    '/formulary/upload/doctors',
+    undefined,
+    fetcher,
+  );
+  return data.doctors;
+}
+
+export async function previewMedicineUpload(
+  file: File,
+  fetcher: typeof fetch = fetch,
+): Promise<UploadPreviewResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetcher(`${BASE}/formulary/upload/preview`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: form,
+  });
+  const data = (await res.json().catch(() => null)) as
+    ({ error?: string; problems?: string[] } & UploadPreviewResponse) | null;
+  if (!res.ok || !data || !data.ok) {
+    throw new TemplatesApiError(res.status, data?.error ?? `http_${res.status}`, data?.problems);
+  }
+  return data;
+}
+
+export async function confirmMedicineUpload(
+  input: UploadConfirmInput,
+  fetcher?: typeof fetch,
+): Promise<UploadConfirmResponse> {
+  return requestJson<UploadConfirmResponse>(
+    '/formulary/upload/confirm',
+    { method: 'POST', body: JSON.stringify(input) },
+    fetcher,
+  );
 }

@@ -109,3 +109,5 @@ D-060 — 2026-12-25 — **Orchestrator may set non-secret production GitHub var
 D-061 — 2026-12-26 — **Claude leads again** (owner, 2026-12-26 21:39 IST: "the current upgrade was paused in between due to reset so work on that and get that done"). Replaces the lease in D-058. The rules for the scribe's gate in D-058 stay.
 
 D-062 — 2026-12-26 — **When a follow-up counts as "came back"** (HQ, T-160; easy to change). Only a visit from seven days before the date onwards closes the reminder. A visit for something else weeks earlier leaves it open, and so does a visit that is cancelled or skipped after all: a reminder too many does no harm, a missed check-up can.
+
+D-063 — 2026-12-26 — **Offline use: the full plan, built by Antigravity** (owner, 2026-12-26: "option b", each clinic's own list offline and the big list online; "just the the plan so that anti gravtiy can build it"). Approving and printing work without internet with the clinic's own medicines. No real clinic gets it until the privacy policy and the agreement say that patient data is kept on clinic computers, and the owner says so (`docs/OFFLINE.md`, rule 8).

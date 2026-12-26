@@ -9,6 +9,7 @@ import {
   matchDrug,
   recordFormularyUse,
   toSafetyMed,
+  UNKNOWN_SALT,
 } from '../src/drugs';
 import { PATIENT_APP_URL } from './env';
 import {
@@ -227,9 +228,57 @@ describe('Add custom brand to my clinic', () => {
     ).rejects.toMatchObject({ reason: 'forbidden' });
   });
 
+  it('allows a clinic custom brand without a salt (D-057), isolated per clinic and marked Not checked', async () => {
+    const drug = await withClinic(handle.db, ctxA(), (tx) =>
+      addCustomBrand(tx, {
+        brand_name: `Saltless ${tag}`,
+        strength: '500 mg',
+        dosage_form: 'tablet',
+        schedule: 'OTC',
+      }),
+    );
+    expect(drug).toMatchObject({
+      clinic_id: w.a.clinicId,
+      brand_name: `Saltless ${tag}`,
+      generic_salt: UNKNOWN_SALT,
+      strength: '500 mg',
+      dosage_form: 'tablet',
+      schedule: null,
+      source: 'custom',
+      ingredients: [],
+      drug_classes: [],
+    });
+
+    const other = await withClinic(handle.db, ctxA(), (tx) =>
+      addCustomBrand(tx, {
+        brand_name: `Saltless Two ${tag}`,
+        schedule: 'OTC',
+      }),
+    );
+    const rules = await withClinic(handle.db, ctxA(), (tx) => loadSafetyRules(tx));
+    const alerts = runSafetyChecks({
+      patient: { age_years: null, weight_kg: null, allergies: [] },
+      medications: [
+        toSafetyMed(drug, { units_per_admin: 1, admins_per_day: 2 }),
+        toSafetyMed(other, { units_per_admin: 1, admins_per_day: 2 }),
+      ],
+      rules,
+    });
+    // Both rows warn NOT_CHECKED, and neither triggers a false DUPLICATE_SALT with the other.
+    expect(alerts.filter((a) => a.code === 'DUPLICATE_SALT')).toHaveLength(0);
+    expect(alerts.filter((a) => a.code === 'NOT_CHECKED')).toHaveLength(2);
+
+    // Clinic B cannot see Clinic A's saltless custom brand.
+    const fromB = await withClinic(
+      handle.db,
+      { userId: w.b.doctorId, clinicId: w.b.clinicId },
+      (tx) => matchDrug(tx, { text: `Saltless ${tag}`, doctorId: w.b.doctorId }),
+    );
+    expect(fromB.map((m) => m.drug.id)).not.toContain(drug.id);
+  });
+
   it.each([
     [{ brand_name: '---', ingredients: [{ salt: 'x', strength_mg: 1 }] }],
-    [{ brand_name: 'Okbrand', ingredients: [] }],
     [{ brand_name: 'Okbrand', ingredients: [{ salt: ' ', strength_mg: 1 }] }],
     [{ brand_name: 'Okbrand', ingredients: [{ salt: 'x', strength_mg: 0 }] }],
   ])('rejects invalid input %j before touching the database', async (input) => {
