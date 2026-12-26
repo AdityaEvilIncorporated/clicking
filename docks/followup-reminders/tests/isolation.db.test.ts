@@ -413,6 +413,72 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
          AND action = 'followup_reminder.returned'
          AND entity_id = ${ingested?.id ?? ''}`;
     expect(retAudit?.n).toBe(1);
+
+    // Concurrent ingest() calls on a patient return produce only 1 audit row, invalid calendar dates
+    // (like 2026-02-30) do not crash ingest, and dk_followup_reminders_set_sent bumps contact_attempts.
+    await owner`
+      INSERT INTO public.prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
+      VALUES (
+        ${w.a.clinicId}, ${returnEnc?.id ?? ''}, 1, 'approved',
+        ${JSON.stringify({
+          medications: [],
+          follow_up: { due_date: '2026-02-30', condition: 'Bad date test' },
+        })}::text::jsonb,
+        now(), ${w.a.ownerId}
+      )`;
+
+    const [patRace] = await owner<{ id: string }[]>`
+      INSERT INTO public.patients (clinic_id, phone, full_name)
+      VALUES (${w.a.clinicId}, '+919000088855', 'Synth Race Patient')
+      RETURNING id`;
+    const [raceOrigEnc] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${w.a.clinicId}, ${patRace?.id ?? ''}, ${w.a.ownerId}, 12, 'completed', now() - interval '4 days')
+      RETURNING id`;
+    const [raceReminder] = await owner<{ id: string; due_date: string }[]>`
+      INSERT INTO public.dk_followup_reminders_items (clinic_id, patient_id, encounter_id, due_date, status, channel)
+      VALUES (${w.a.clinicId}, ${patRace?.id ?? ''}, ${raceOrigEnc?.id ?? ''}, (now() AT TIME ZONE 'Asia/Kolkata')::date, 'pending', 'wa_me')
+      RETURNING id, due_date::text AS due_date`;
+
+    await owner`
+      SELECT public.dk_followup_reminders_set_sent(
+        ${w.a.clinicId}::uuid,
+        ${raceReminder?.id ?? ''}::uuid,
+        ${JSON.stringify({ date: raceReminder?.due_date ?? '' })}::text::jsonb,
+        true
+      )`;
+    const [afterSetSent] = await owner<
+      { status: string; contact_attempts: number; last_contacted_at: string | null }[]
+    >`
+      SELECT status, contact_attempts, last_contacted_at::text AS last_contacted_at
+        FROM public.dk_followup_reminders_items
+       WHERE id = ${raceReminder?.id ?? ''}`;
+    expect(afterSetSent?.status).toBe('sent');
+    expect(afterSetSent?.contact_attempts).toBe(1);
+    expect(afterSetSent?.last_contacted_at).toBeTruthy();
+
+    await owner`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${w.a.clinicId}, ${patRace?.id ?? ''}, ${w.a.ownerId}, 13, 'waiting', now())`;
+    await Promise.all([
+      asRole(
+        app,
+        asA(),
+        (q) => q`SELECT public.dk_followup_reminders_ingest(${w.a.clinicId}::uuid)`,
+      ),
+      asRole(
+        app,
+        asA(),
+        (q) => q`SELECT public.dk_followup_reminders_ingest(${w.a.clinicId}::uuid)`,
+      ),
+    ]);
+    const [raceAudit] = await owner<{ n: number }[]>`
+      SELECT count(*)::int AS n
+        FROM public.audit_logs
+       WHERE clinic_id = ${w.a.clinicId}
+         AND action = 'followup_reminder.returned'
+         AND entity_id = ${raceReminder?.id ?? ''}`;
+    expect(raceAudit?.n).toBe(1);
   });
 
   it('closes again when the dock is switched off', async () => {

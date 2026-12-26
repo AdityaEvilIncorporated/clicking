@@ -1,6 +1,6 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
 import { LongList, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addDaysToIsoDate,
   daysOverdue,
@@ -50,14 +50,19 @@ function DueFollowUps({
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const onDueCountRef = useRef(onDueCount);
+  onDueCountRef.current = onDueCount;
+  const loadSeq = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = (loadSeq.current += 1);
     setFailed(false);
     try {
       const [dueRes, overdueRes] = await Promise.all([
         fetchReminderQueue('due'),
         fetchReminderQueue('overdue'),
       ]);
+      if (seq !== loadSeq.current) return;
       const seen = new Set<string>();
       const combined: ReminderQueueItem[] = [];
       for (const item of [...overdueRes.items, ...dueRes.items]) {
@@ -66,11 +71,12 @@ function DueFollowUps({
         combined.push(item);
       }
       setDue({ items: combined, today: dueRes.today });
-      onDueCount?.(combined.length);
+      onDueCountRef.current?.(combined.length);
     } catch {
+      if (seq !== loadSeq.current) return;
       setFailed(true);
     }
-  }, [onDueCount]);
+  }, []);
   useEffect(() => void load(), [load]);
 
   const send = async (item: ReminderQueueItem) => {
@@ -157,7 +163,7 @@ function DueFollowUps({
                 <div className="min-w-0 flex-1 basis-40">
                   <a
                     href={`/patients/${encodeURIComponent(item.patient_id)}`}
-                    className="break-words text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline"
+                    className="break-words text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen"
                   >
                     {item.patient_name}
                   </a>

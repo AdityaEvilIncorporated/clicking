@@ -64,12 +64,21 @@ BEGIN
            p.patient_id,
            p.reason,
            CASE
-             WHEN p.raw_due_date ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$' THEN
-               CASE
-                 WHEN to_char(to_date(p.raw_due_date, 'YYYY-MM-DD'), 'YYYY-MM-DD') = p.raw_due_date
-                 THEN to_date(p.raw_due_date, 'YYYY-MM-DD')
-                 ELSE NULL
-               END
+             WHEN p.raw_due_date ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+              AND (
+                substring(p.raw_due_date, 6, 2)::int NOT IN (2, 4, 6, 9, 11)
+                OR (substring(p.raw_due_date, 6, 2)::int IN (4, 6, 9, 11) AND substring(p.raw_due_date, 9, 2)::int <= 30)
+                OR (
+                  substring(p.raw_due_date, 6, 2)::int = 2
+                  AND substring(p.raw_due_date, 9, 2)::int <= CASE
+                    WHEN (substring(p.raw_due_date, 1, 4)::int % 4 = 0 AND substring(p.raw_due_date, 1, 4)::int % 100 <> 0)
+                      OR (substring(p.raw_due_date, 1, 4)::int % 400 = 0)
+                    THEN 29
+                    ELSE 28
+                  END
+                )
+              )
+             THEN to_date(p.raw_due_date, 'YYYY-MM-DD')
              WHEN p.raw_after_days ~ '^[1-9][0-9]{0,2}$'
               AND p.raw_after_days::integer <= 365
              THEN (p.approved_at AT TIME ZONE 'Asia/Kolkata')::date + p.raw_after_days::integer
@@ -124,6 +133,7 @@ BEGIN
       ) next_enc
      WHERE i.clinic_id = p_clinic_id
        AND i.id = next_enc.item_id
+       AND i.status IN ('pending', 'sent')
     RETURNING i.id, i.returned_encounter_id
   )
   INSERT INTO public.audit_logs (clinic_id, actor_user_id, action, entity_type, entity_id, metadata)
