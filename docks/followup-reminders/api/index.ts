@@ -16,7 +16,9 @@ import {
   addDaysToIsoDate,
   buildReminderMessage,
   CreateReminderInputSchema,
+  daysOverdue,
   DispatchReminderInputSchema,
+  extractFollowUpReason,
   IdParamSchema,
   maskPhoneNumber,
   QueueFilterSchema,
@@ -24,6 +26,8 @@ import {
   sanitizeClinicDisplayName,
   todayIstDate,
   UpdateReminderInputSchema,
+  type FollowupOutcome,
+  type FollowupTrackingSummary,
   type QueueCounts,
   type ReminderChannel,
   type ReminderLanguage,
@@ -58,6 +62,12 @@ interface ReminderDbRow {
   status: ReminderStatus;
   channel: ReminderChannel;
   consent_granted: boolean;
+  reason?: string | null;
+  returned_encounter_id?: string | null;
+  returned_at?: string | null;
+  contact_attempts?: number | null;
+  last_contacted_at?: string | null;
+  last_outcome?: FollowupOutcome | null;
   sent_at: string | null;
   sent_by: string | null;
   created_at: string;
@@ -66,10 +76,15 @@ interface ReminderDbRow {
 interface CountRow {
   [key: string]: unknown;
   due: number;
+  overdue: number;
   upcoming: number;
   sent: number;
   skipped: number;
   all: number;
+  due_today: number;
+  awaiting_return: number;
+  returned_30d: number;
+  total_due_30d: number;
 }
 
 interface PrescriptionLookupRow {
@@ -95,7 +110,9 @@ function toQueueItem(
 ): ReminderQueueItem {
   const dueDate = String(row.due_date).slice(0, 10);
   const language: ReminderLanguage = row.language === 'hi' ? 'hi' : 'en';
-  const isOverdue = row.status === 'pending' && dueDate < today;
+  const isOpen = row.status === 'pending' || row.status === 'sent';
+  const isOverdue = isOpen && dueDate < today;
+  const lateDays = isOverdue ? daysOverdue(dueDate, today) : 0;
   return {
     id: row.id,
     clinic_id: row.clinic_id,
@@ -110,6 +127,13 @@ function toQueueItem(
     channel: row.channel,
     consent_granted: row.consent_granted,
     is_overdue: isOverdue,
+    days_overdue: lateDays,
+    reason: row.reason ?? null,
+    returned_encounter_id: row.returned_encounter_id ?? null,
+    returned_at: row.returned_at ?? null,
+    contact_attempts: Number(row.contact_attempts ?? 0),
+    last_contacted_at: row.last_contacted_at ?? null,
+    last_outcome: row.last_outcome ?? null,
     message_preview: buildReminderMessage({ language, dueDate, clinicName }),
     // A message about an earlier date says nothing about this one.
     delivery:
@@ -157,6 +181,12 @@ async function fetchReminderRow(
              (SELECT c.agreed FROM app.latest_consent(i.clinic_id, i.patient_id, 'whatsapp_rx') c),
              false
            ) AS consent_granted,
+           i.reason,
+           i.returned_encounter_id,
+           i.returned_at::text AS returned_at,
+           i.contact_attempts,
+           i.last_contacted_at::text AS last_contacted_at,
+           i.last_outcome,
            i.sent_at::text AS sent_at,
            i.sent_by,
            i.created_at::text AS created_at
@@ -220,6 +250,7 @@ export async function ingestRxApprovedEvent(
   }
 
   const consent = await fetchLatestWhatsappConsent(tx, event.clinic_id, event.payload.patient_id);
+  const reason = extractFollowUpReason(rx.structured_rx);
 
   const [upserted] = await tx.execute<{ id: string; inserted: boolean }>(sql`
     INSERT INTO dk_followup_reminders_items (
@@ -231,7 +262,8 @@ export async function ingestRxApprovedEvent(
       language,
       status,
       channel,
-      consent_granted
+      consent_granted,
+      reason
     )
     VALUES (
       ${event.clinic_id}::uuid,
@@ -242,13 +274,15 @@ export async function ingestRxApprovedEvent(
       ${consent.language},
       'pending',
       'wa_me',
-      ${consent.granted}
+      ${consent.granted},
+      ${reason}
     )
     ON CONFLICT (clinic_id, prescription_id) WHERE prescription_id IS NOT NULL DO UPDATE
       SET due_date = CASE
             WHEN dk_followup_reminders_items.status = 'pending' THEN EXCLUDED.due_date
             ELSE dk_followup_reminders_items.due_date
           END,
+          reason = COALESCE(EXCLUDED.reason, dk_followup_reminders_items.reason),
           consent_granted = EXCLUDED.consent_granted
     RETURNING id, (xmax = 0) AS inserted
   `);
@@ -324,17 +358,32 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         patientId = parsedPatient.data;
       }
 
+      const rawSearch = (c.req.query('q') ?? '').trim().slice(0, 120);
+      const searchLike = rawSearch ? `%${rawSearch.replace(/[\\%_]/g, '\\$&')}%` : null;
+      const searchDigits = /^\d{4}$/.test(rawSearch) ? rawSearch : null;
+
       const filter = parsedFilter.data;
       const today = todayIstDate(nowFn());
 
-      const { counts, rows, config, deliveries } = await clinicTx(c, async (tx) => {
+      const { counts, tracking, rows, config, deliveries } = await clinicTx(c, async (tx) => {
         await tx.execute(sql`SELECT dk_followup_reminders_ingest(${ctx.clinicId}::uuid)`);
         const [agg] = await tx.execute<CountRow>(sql`
             SELECT count(*) FILTER (WHERE status = 'pending' AND due_date <= ${today}::date)::int AS due,
+                   count(*) FILTER (WHERE status IN ('pending', 'sent') AND due_date < ${today}::date)::int AS overdue,
                    count(*) FILTER (WHERE status = 'pending' AND due_date > ${today}::date)::int AS upcoming,
                    count(*) FILTER (WHERE status = 'sent')::int AS sent,
                    count(*) FILTER (WHERE status IN ('dismissed', 'completed'))::int AS skipped,
-                   count(*)::int AS all
+                   count(*)::int AS all,
+                   count(*) FILTER (WHERE status = 'pending' AND due_date = ${today}::date)::int AS due_today,
+                   count(*) FILTER (WHERE status = 'sent' AND due_date >= ${today}::date)::int AS awaiting_return,
+                   count(*) FILTER (
+                     WHERE returned_at IS NOT NULL
+                       AND due_date BETWEEN (${today}::date - 29) AND ${today}::date
+                   )::int AS returned_30d,
+                   count(*) FILTER (
+                     WHERE status <> 'dismissed'
+                       AND due_date BETWEEN (${today}::date - 29) AND ${today}::date
+                   )::int AS total_due_30d
               FROM dk_followup_reminders_items
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND (${patientId}::uuid IS NULL OR patient_id = ${patientId}::uuid)
@@ -343,13 +392,19 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         const statusClause =
           filter === 'due'
             ? sql`i.status = 'pending' AND i.due_date <= ${today}::date`
-            : filter === 'upcoming'
-              ? sql`i.status = 'pending' AND i.due_date > ${today}::date`
-              : filter === 'sent'
-                ? sql`i.status = 'sent'`
-                : filter === 'skipped'
-                  ? sql`i.status IN ('dismissed', 'completed')`
-                  : sql`true`;
+            : filter === 'overdue'
+              ? sql`i.status IN ('pending', 'sent') AND i.due_date < ${today}::date`
+              : filter === 'upcoming'
+                ? sql`i.status = 'pending' AND i.due_date > ${today}::date`
+                : filter === 'sent'
+                  ? sql`i.status = 'sent'`
+                  : filter === 'skipped'
+                    ? sql`i.status IN ('dismissed', 'completed')`
+                    : sql`true`;
+
+        const searchClause = searchLike
+          ? sql`AND (p.full_name ILIKE ${searchLike} ESCAPE '\\' OR (${searchDigits}::text IS NOT NULL AND right(regexp_replace(coalesce(p.phone, ''), '\\D', '', 'g'), 4) = ${searchDigits}))`
+          : sql``;
 
         const list = await tx.execute<ReminderDbRow>(sql`
             SELECT i.id,
@@ -367,6 +422,12 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
              (SELECT c.agreed FROM app.latest_consent(i.clinic_id, i.patient_id, 'whatsapp_rx') c),
              false
            ) AS consent_granted,
+                   i.reason,
+                   i.returned_encounter_id,
+                   i.returned_at::text AS returned_at,
+                   i.contact_attempts,
+                   i.last_contacted_at::text AS last_contacted_at,
+                   i.last_outcome,
                    i.sent_at::text AS sent_at,
                    i.sent_by,
                    i.created_at::text AS created_at
@@ -377,8 +438,9 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
              WHERE i.clinic_id = ${ctx.clinicId}::uuid
                AND (${patientId}::uuid IS NULL OR i.patient_id = ${patientId}::uuid)
                AND ${statusClause}
+               ${searchClause}
              ORDER BY
-               CASE WHEN i.status = 'pending' THEN 0 ELSE 1 END ASC,
+               CASE WHEN i.status = 'pending' THEN 0 WHEN i.status = 'sent' THEN 1 ELSE 2 END ASC,
                i.due_date ASC,
                i.created_at DESC
              LIMIT 100
@@ -386,10 +448,22 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
 
         const computedCounts: QueueCounts = {
           due: agg?.due ?? 0,
+          overdue: agg?.overdue ?? 0,
           upcoming: agg?.upcoming ?? 0,
           sent: agg?.sent ?? 0,
           skipped: agg?.skipped ?? 0,
           all: agg?.all ?? 0,
+        };
+
+        const returned30d = agg?.returned_30d ?? 0;
+        const totalDue30d = agg?.total_due_30d ?? 0;
+        const computedTracking: FollowupTrackingSummary = {
+          due_today: agg?.due_today ?? 0,
+          overdue: agg?.overdue ?? 0,
+          awaiting_return: agg?.awaiting_return ?? 0,
+          returned_30d: returned30d,
+          total_due_30d: totalDue30d,
+          return_rate_pct: totalDue30d > 0 ? Math.round((returned30d / totalDue30d) * 100) : null,
         };
 
         const config = await configOf(tx, ctx.clinicId);
@@ -398,7 +472,13 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
           'followup_reminder',
           list.map((row) => row.id),
         );
-        return { counts: computedCounts, rows: list, config, deliveries };
+        return {
+          counts: computedCounts,
+          tracking: computedTracking,
+          rows: list,
+          config,
+          deliveries,
+        };
       });
 
       return c.json({
@@ -406,6 +486,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         today,
         filter,
         counts,
+        tracking,
         clinic_name: config.clinicName,
         default_due_date: addDaysToIsoDate(today, config.followUpDays),
         items: rows.map((row) =>
@@ -458,6 +539,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         }
 
         const consent = await fetchLatestWhatsappConsent(tx, ctx.clinicId, input.patient_id);
+        const reason = input.reason?.trim() ? input.reason.trim().slice(0, 160) : null;
 
         const [inserted] = await tx.execute<{ id: string }>(sql`
             INSERT INTO dk_followup_reminders_items (
@@ -469,7 +551,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
               language,
               status,
               channel,
-              consent_granted
+              consent_granted,
+              reason
             )
             VALUES (
               ${ctx.clinicId}::uuid,
@@ -480,7 +563,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
               ${input.language},
               'pending',
               ${input.channel},
-              ${consent.granted}
+              ${consent.granted},
+              ${reason}
             )
             RETURNING id
           `);
@@ -610,6 +694,8 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                    channel = ${channel},
                    language = ${language},
                    consent_granted = ${consentGranted},
+                   contact_attempts = contact_attempts + 1,
+                   last_contacted_at = now(),
                    sent_at = now(),
                    sent_by = ${ctx.userId}::uuid
              WHERE clinic_id = ${ctx.clinicId}::uuid
@@ -669,15 +755,38 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
         const existing = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
         if (!existing) return null;
 
-        const nextStatus = patch.status ?? existing.status;
-        const nextDueDate = patch.due_date ?? String(existing.due_date).slice(0, 10);
+        const existingDueDate = String(existing.due_date).slice(0, 10);
+        const nextDueDate = patch.due_date ?? existingDueDate;
+        const dateChanged = patch.due_date !== undefined && patch.due_date !== existingDueDate;
+        const reopenOnReschedule =
+          dateChanged &&
+          patch.status === undefined &&
+          (existing.status === 'sent' || existing.status === 'dismissed');
+        const nextStatus = patch.status ?? (reopenOnReschedule ? 'pending' : existing.status);
         const nextLanguage = patch.language ?? (existing.language === 'hi' ? 'hi' : 'en');
+        const nextReason =
+          patch.reason === undefined
+            ? (existing.reason ?? null)
+            : patch.reason?.trim()
+              ? patch.reason.trim().slice(0, 160)
+              : null;
+        const nextOutcome =
+          patch.outcome !== undefined
+            ? patch.outcome
+            : reopenOnReschedule
+              ? ('rescheduled' as const)
+              : (existing.last_outcome ?? null);
+        const recordAttempt = patch.outcome !== undefined && patch.outcome !== null;
 
         await tx.execute(sql`
             UPDATE dk_followup_reminders_items
                SET status = ${nextStatus},
                    due_date = ${nextDueDate}::date,
-                   language = ${nextLanguage}
+                   language = ${nextLanguage},
+                   reason = ${nextReason},
+                   last_outcome = ${nextOutcome},
+                   contact_attempts = CASE WHEN ${recordAttempt} THEN contact_attempts + 1 ELSE contact_attempts END,
+                   last_contacted_at = CASE WHEN ${recordAttempt} THEN now() ELSE last_contacted_at END
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND id = ${parsedId.data}::uuid
           `);
@@ -694,6 +803,10 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                 status: nextStatus,
                 due_date: nextDueDate,
                 language: nextLanguage,
+                ...(patch.outcome !== undefined ? { outcome: patch.outcome } : {}),
+                ...(reopenOnReschedule && patch.outcome === undefined
+                  ? { outcome: 'rescheduled' }
+                  : {}),
               })}::text::jsonb
             )
           `);
