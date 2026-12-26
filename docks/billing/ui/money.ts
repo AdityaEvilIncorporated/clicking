@@ -93,6 +93,7 @@ const MESSAGES: Record<string, string> = {
   payment_exceeds_due: 'This is more than what is due on the bill.',
   bill_refunded: 'This bill is refunded. Make a new bill.',
   bill_written_off: 'What was due on this bill was written off. Make a new bill.',
+  gstin_required: 'Enter the clinic GSTIN, or turn GST off. GST needs a GST number.',
   visit_already_billed:
     'This visit already has a bill for the consultation. Make another one only if it is for something else.',
   refund_exceeds_paid: 'The refund is more than what was paid.',

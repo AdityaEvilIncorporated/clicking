@@ -46,9 +46,9 @@ export const settings = defineSettings(
   z.object({
     gst_enabled: setting(z.boolean().default(false), {
       label: 'Enable GST on bills',
-      help: 'Automatically calculate and show CGST/SGST on new bills and at reception.',
+      help: 'Adds CGST and SGST to new bills and at reception. Works only once your GSTIN is filled in. Doctor consultations are usually exempt.',
     }),
-    default_gst_rate: setting(z.enum(['0', '5', '12', '18', '28']).default('0'), {
+    default_gst_rate: setting(z.enum(['0', '5', '18']).default('0'), {
       label: 'Default GST rate (%)',
       help: 'Applied automatically when GST is enabled.',
     }),
@@ -66,7 +66,7 @@ export const settings = defineSettings(
           'GSTIN must be 15 alphanumeric characters',
         )
         .default(''),
-      { label: 'GSTIN', help: 'Printed on new bills. Leave empty if you have none.' },
+      { label: 'GSTIN', help: 'Printed on bills with GST. Without it no GST is charged.' },
     ),
     default_gst_bps: z.number().int().min(0).max(2800).default(0),
     upi_vpa: setting(

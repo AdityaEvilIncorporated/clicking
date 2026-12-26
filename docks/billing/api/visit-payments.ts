@@ -114,6 +114,8 @@ export const visitPayments: VisitPayments = {
 
   async gstConfig(tx, clinicId) {
     const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
+    // Without a GST number the clinic may not charge GST, so the front desk isn't offered it.
+    if (!cfg.clinic_gstin) return null;
     return {
       enabled: cfg.gst_enabled,
       defaultGstBps: effectiveDefaultGstBps(cfg),
@@ -140,7 +142,7 @@ export const visitPayments: VisitPayments = {
     if (amountPaise <= 0) return { error: 'no_amount' };
 
     const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
-    const useGst = input.applyGst ?? cfg.gst_enabled;
+    const useGst = cfg.clinic_gstin !== '' && (input.applyGst ?? cfg.gst_enabled);
     const gstBps = useGst ? (input.gstBps ?? effectiveDefaultGstBps(cfg)) : 0;
     let totals: ReturnType<typeof calculateFeeWithGst>;
     try {
@@ -178,7 +180,7 @@ export const visitPayments: VisitPayments = {
           encounterId,
           invoiceDate: today,
           invoicePrefix: cfg.invoice_prefix,
-          clinicGstin: gstBps > 0 && cfg.clinic_gstin ? cfg.clinic_gstin : null,
+          clinicGstin: gstBps > 0 ? cfg.clinic_gstin : null,
           note: null,
           totals,
           payments: asInput(payments),

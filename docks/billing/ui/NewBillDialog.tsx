@@ -218,6 +218,10 @@ export function NewBillDialog({
     }
 
     const gstinTrimmed = includeGst ? gstin.trim().toUpperCase() : '';
+    if (lineItems.some((item) => (item.gst_bps ?? 0) > 0) && !gstinTrimmed) {
+      setError('Enter the clinic GSTIN, or turn GST off. GST needs a GST number.');
+      return;
+    }
     if (gstinTrimmed && !/^[0-9A-Z]{15}$/.test(gstinTrimmed)) {
       setError('GSTIN must be 15 letters or digits');
       return;
@@ -425,7 +429,7 @@ export function NewBillDialog({
 
         {includeGst ? (
           <Field
-            label="Clinic GSTIN (optional)"
+            label="Clinic GSTIN"
             maxLength={15}
             value={gstin}
             onChange={(e) => setGstin(e.target.value.toUpperCase())}

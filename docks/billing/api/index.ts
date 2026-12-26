@@ -528,6 +528,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           }
 
           const cfg = await configOf(tx, ctx.clinicId);
+          const clinicGstin =
+            input.clinic_gstin !== undefined ? input.clinic_gstin : cfg.clinic_gstin || null;
+          if (!clinicGstin && input.line_items.some((item) => item.gst_bps > 0)) {
+            return { error: 'gstin_required' as const };
+          }
           await lockBillNumbers(tx, ctx.clinicId, invoiceDate);
           const { inserted, lineItems, payments, bill } = await issueBill(tx, {
             clinicId: ctx.clinicId,
@@ -536,8 +541,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
             encounterId,
             invoiceDate,
             invoicePrefix: cfg.invoice_prefix,
-            clinicGstin:
-              input.clinic_gstin !== undefined ? input.clinic_gstin : cfg.clinic_gstin || null,
+            clinicGstin,
             note: input.note ?? null,
             totals,
             payments: input.payments,
