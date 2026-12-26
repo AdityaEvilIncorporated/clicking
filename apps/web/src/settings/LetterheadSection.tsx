@@ -1,5 +1,5 @@
 import { Area, Choice, Field, FilledButton, OnOff, WordAction, cn } from '@clinic-os/ui';
-import { resolveSignatureImgSrc } from '../lib/clinic-api';
+import { resolveLogoImgSrc, resolveSignatureImgSrc } from '../lib/clinic-api';
 import {
   LETTERHEAD_ACCENT_OPTIONS,
   LETTERHEAD_STYLE_OPTIONS,
@@ -37,6 +37,7 @@ function PreviewEmblem({ color }: { color: string }) {
 export function LetterheadSection({ settings }: { settings: Settings }) {
   const { form, set, canEdit, canEditLetterhead, uploadingLogo, changeLogo, saving } = settings;
   const signature = resolveSignatureImgSrc(form.signatureUrl);
+  const logoSrc = resolveLogoImgSrc(form.logoUrl);
   const palette = resolvePalette(form.accentColor);
   const isHospital = form.letterheadStyle === 'hospital';
   const isMinimal = form.letterheadStyle === 'minimal';
@@ -70,6 +71,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
               { value: 'blank', label: 'Blank paper' },
             ]}
             value={form.paperMode}
+            disabled={!canEditLetterhead}
             onChange={(v) => set('paperMode', v)}
           />
           <Choice
@@ -79,6 +81,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
               { value: 'A5', label: 'A5' },
             ]}
             value={form.paperSize}
+            disabled={!canEditLetterhead}
             onChange={(v) => set('paperSize', v)}
           />
 
@@ -88,6 +91,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                 label="Design style"
                 options={[...LETTERHEAD_STYLE_OPTIONS]}
                 value={form.letterheadStyle}
+                disabled={!canEditLetterhead}
                 onChange={(v) => set('letterheadStyle', v)}
               />
               {!isMinimal && (
@@ -95,6 +99,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                   label="Accent color"
                   options={[...LETTERHEAD_ACCENT_OPTIONS]}
                   value={form.accentColor}
+                  disabled={!canEditLetterhead}
                   onChange={(v) => set('accentColor', v)}
                 />
               )}
@@ -265,9 +270,9 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                         className="z-10 flex w-20 shrink-0 flex-col items-center justify-center rounded-lg px-1.5 py-2 text-center"
                         style={{ backgroundColor: palette.primary, color: palette.textOnPrimary }}
                       >
-                        {form.logoUrl ? (
+                        {logoSrc ? (
                           <img
-                            src={form.logoUrl}
+                            src={logoSrc}
                             alt="Clinic logo preview"
                             className="mb-0.5 h-6 max-w-[4rem] object-contain"
                           />
@@ -319,9 +324,9 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                     className="mb-2 flex items-start gap-2 pb-2"
                     style={{ borderBottom: `${isMinimal ? '1px' : '2px'} solid ${accent}` }}
                   >
-                    {form.logoUrl ? (
+                    {logoSrc ? (
                       <img
-                        src={form.logoUrl}
+                        src={logoSrc}
                         alt="Clinic logo preview"
                         className="h-9 max-w-[72px] object-contain"
                       />

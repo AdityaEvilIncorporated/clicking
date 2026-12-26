@@ -156,19 +156,31 @@ describe('editable letterhead (T-157)', () => {
       logo_url: uploadedBody.logo_url,
     });
 
-    // Owner updates accent_color while preserving other fields.
+    // Owner updates accent_color with a partial payload; omitted mode/paper_size/margins stay intact.
+    const preprintedSave = await call(ownerA, w.a.clinicId, 'PUT', '/api/settings/letterhead', {
+      mode: 'preprinted',
+      paper_size: 'A5',
+      top_margin_mm: 40,
+      bottom_margin_mm: 30,
+      left_margin_mm: 18,
+    });
+    expect(preprintedSave.status).toBe(200);
+
     const ownerSave = await call(ownerA, w.a.clinicId, 'PUT', '/api/settings/letterhead', {
-      mode: 'blank',
-      paper_size: 'A4',
-      top_margin_mm: 24,
-      bottom_margin_mm: 20,
-      left_margin_mm: 14,
       accent_color: 'teal',
     });
     expect(ownerSave.status).toBe(200);
-    expect(ownerSave.body.letterhead.accent_color).toBe('teal');
-    expect(ownerSave.body.letterhead.style).toBe('hospital');
-    expect(ownerSave.body.letterhead.header_badge).toBe('MAIN BRANCH\nTESTPUR');
+    expect(ownerSave.body.letterhead).toMatchObject({
+      mode: 'preprinted',
+      paper_size: 'A5',
+      top_margin_mm: 40,
+      bottom_margin_mm: 30,
+      left_margin_mm: 18,
+      accent_color: 'teal',
+      style: 'hospital',
+      header_badge: 'MAIN BRANCH\nTESTPUR',
+      logo_url: uploadedBody.logo_url,
+    });
 
     // Receptionist and lab are forbidden.
     const denied = await call(receptionA, w.a.clinicId, 'PUT', '/api/settings/letterhead', {

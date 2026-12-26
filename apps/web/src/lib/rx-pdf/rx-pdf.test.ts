@@ -239,4 +239,68 @@ describe('logo and address on the letterhead (T-074)', () => {
     expect((await pages(input)).images).toBe(0);
     expect(extractRxPdfTextLines(input).join('\n')).not.toContain('14 Test Road');
   });
+
+  it('renders hospital letterhead in Hindi with Devanagari drug count and validity lines (T-157)', async () => {
+    await ensurePdfDevanagariFont();
+    const input: RxPdfInput = {
+      ...BASE_INPUT,
+      language: 'hi',
+      clinic: {
+        ...BASE_INPUT.clinic,
+        address: '14 Test Road, Shivajinagar',
+        logoDataUrl: LOGO,
+      },
+      letterhead: {
+        ...BASE_INPUT.letterhead,
+        style: 'hospital',
+        accent_color: 'teal',
+        show_emblem: true,
+        header_badge: 'MAIN BRANCH\nPUNE',
+        doctor_credentials: 'Senior Consultant',
+        email: 'desk@example.test',
+        opening_hours: 'Mon-Sat 9am-2pm',
+        footer_note: '14 Test Road Footer',
+        show_drug_count: true,
+        valid_days: 7,
+      },
+    };
+    const lines = extractRxPdfTextLines(input).join('\n');
+    expect(lines).toContain('MAIN BRANCH\nPUNE');
+    expect(lines).toContain('desk@example.test');
+    expect(lines).toContain('Senior Consultant');
+    expect(lines).toContain('कुल दवाइयाँ: 2');
+    expect(lines).toContain('(यह पर्चा 7 दिनों के लिए मान्य है)');
+    expect(lines).toContain('14 Test Road Footer');
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- @react-pdf/renderer DocumentProps typing
+    const pdf = await renderToBuffer(buildRxPdfDocument(input) as any);
+    expect(pdf.byteLength).toBeGreaterThan(500);
+    expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
+
+  it('omits hospital banner, badge, contact bar, and footer on preprinted paper (T-157)', async () => {
+    const input: RxPdfInput = {
+      ...BASE_INPUT,
+      clinic: {
+        ...BASE_INPUT.clinic,
+        address: '14 Test Road',
+        logoDataUrl: LOGO,
+      },
+      letterhead: {
+        ...BASE_INPUT.letterhead,
+        mode: 'preprinted',
+        style: 'hospital',
+        header_badge: 'HIDDEN BADGE',
+        doctor_credentials: 'Hidden Credentials',
+        email: 'hidden@example.test',
+        footer_note: 'Hidden Footer',
+      },
+    };
+    expect((await pages(input)).images).toBe(0);
+    const lines = extractRxPdfTextLines(input).join('\n');
+    expect(lines).not.toContain('HIDDEN BADGE');
+    expect(lines).not.toContain('Hidden Credentials');
+    expect(lines).not.toContain('hidden@example.test');
+    expect(lines).not.toContain('Hidden Footer');
+  });
 });

@@ -579,12 +579,14 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
         <View
           style={[
             styles.patientBar,
-            ...(isHospital ? [styles.patientBarHospital, { borderColor: palette.primary }] : []),
+            ...(margins.showClinicHeader && isHospital
+              ? [styles.patientBarHospital, { borderColor: palette.primary }]
+              : []),
           ]}
         >
           <View style={{ flex: 1, paddingRight: 8 }}>
             <MixedText style={styles.patientName} language={lang} text={patientHeader} />
-            {input.patient.phone ? (
+            {margins.showClinicHeader && isHospital && input.patient.phone ? (
               <Text style={styles.patientSub}>{input.patient.phone}</Text>
             ) : null}
           </View>
@@ -700,18 +702,24 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
             <View style={styles.footerMetaLeft}>
               {showDrugCount ? (
                 <View style={styles.drugCountRow}>
-                  <Text style={styles.drugCountLabel}>
-                    {lang === 'hi' ? 'कुल दवाइयाँ:' : 'No. of drugs prescribed'}
-                  </Text>
+                  <MixedText
+                    style={styles.drugCountLabel}
+                    language={lang}
+                    text={lang === 'hi' ? 'कुल दवाइयाँ:' : 'No. of drugs prescribed'}
+                  />
                   <Text style={styles.drugCountBox}>{input.rx.medications.length}</Text>
                 </View>
               ) : null}
               {validDays ? (
-                <Text style={styles.validText}>
-                  {lang === 'hi'
-                    ? `(यह पर्चा ${validDays} दिनों के लिए मान्य है)`
-                    : `(Prescription valid for ${validDays} days)`}
-                </Text>
+                <MixedText
+                  style={styles.validText}
+                  language={lang}
+                  text={
+                    lang === 'hi'
+                      ? `(यह पर्चा ${validDays} दिनों के लिए मान्य है)`
+                      : `(Prescription valid for ${validDays} days)`
+                  }
+                />
               ) : null}
             </View>
             <View style={styles.signatureBlock}>

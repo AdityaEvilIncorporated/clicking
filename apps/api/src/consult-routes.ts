@@ -59,7 +59,7 @@ import {
   consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
-import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
+import { AuthError, LetterheadConfigSchema, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
@@ -791,7 +791,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             state: controlInfo.clinicRow?.state ?? null,
             address: controlInfo.clinicRow?.address ?? null,
             phone: settingsRow?.phone ?? null,
-            letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
+            letterhead: settingsRow?.letterhead
+              ? LetterheadConfigSchema.parse(settingsRow.letterhead)
+              : DEFAULT_LETTERHEAD,
             doctor_name: viewer.name ?? 'Doctor',
             doctor_profile: (viewerProfileParsed.success
               ? viewerProfileParsed.data

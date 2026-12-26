@@ -8,7 +8,7 @@ import {
   RX_LABELS,
   type PreviewLanguage,
 } from '../../consult/rx-text';
-import { resolveSignatureImgSrc } from '../../lib/clinic-api';
+import { resolveLogoImgSrc, resolveSignatureImgSrc } from '../../lib/clinic-api';
 import type { ConsultWorkspaceDto } from '../../lib/consult-api';
 import { formatVitals } from '../../lib/rx-pdf/format';
 import { resolvePalette, resolveStyle } from '../../lib/rx-pdf/letterhead-theme';
@@ -84,9 +84,8 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
   const doctorName = approved ? approver?.name : clinic.doctor_name;
   const preprinted = lh.mode === 'preprinted';
   const signature = resolveSignatureImgSrc(doctor?.signature_url);
-  const place = clinic.address
-    ? [clinic.address, clinic.city, clinic.state].filter(Boolean).join(', ')
-    : null;
+  const logoSrc = resolveLogoImgSrc(lh.logo_url);
+  const place = [clinic.address, clinic.city, clinic.state].filter(Boolean).join(', ') || null;
   const contactItems = [clinic.phone, lh.email, lh.opening_hours].filter((v): v is string =>
     Boolean(v && v.trim()),
   );
@@ -134,9 +133,9 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
               className="z-10 flex w-28 shrink-0 flex-col items-center justify-center rounded-xl px-2.5 py-2 text-center"
               style={{ backgroundColor: palette.primary, color: palette.textOnPrimary }}
             >
-              {lh.logo_url && (
+              {logoSrc && (
                 <img
-                  src={lh.logo_url}
+                  src={logoSrc}
                   alt=""
                   data-rx-logo
                   className="mb-1 h-8 max-w-[5rem] object-contain"
@@ -201,10 +200,10 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
           }}
         >
           <div className="min-w-0 flex-1">
-            {lh.logo_url && (
+            {logoSrc && (
               // A logo that does not load leaves no broken picture on the paper.
               <img
-                src={lh.logo_url}
+                src={logoSrc}
                 alt=""
                 data-rx-logo
                 className="mb-1 h-12 max-w-[9rem] object-contain object-left"

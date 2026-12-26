@@ -1,4 +1,5 @@
 import type { Duration, Frequency, Language, RxDraft, Sex, Vitals } from '@clinic-os/schemas';
+import { resolveStyle } from './letterhead-theme';
 import type { ResolvedPdfMargins, RxPdfInput, RxPdfLetterhead } from './types';
 
 export const MM_TO_PT = 72 / 25.4;
@@ -287,6 +288,12 @@ export function labelsForLanguage(language: Language): RxPdfLabels {
 export function extractRxPdfTextLines(input: RxPdfInput): string[] {
   const margins = computePageMarginsPt(input.letterhead);
   const labels = labelsForLanguage(input.language);
+  const lh = input.letterhead;
+  const styleKind = resolveStyle(lh?.style);
+  const isHospital = styleKind === 'hospital';
+  const showDrugCount =
+    lh?.show_drug_count === true || (isHospital && lh?.show_drug_count !== false);
+  const validDays = lh?.valid_days ?? null;
   const lines: string[] = [];
 
   if (input.calibrationTest) {
@@ -297,12 +304,18 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
   }
 
   if (margins.showClinicHeader) {
+    if (isHospital && lh?.header_badge?.trim()) {
+      lines.push(lh.header_badge.trim());
+    }
     lines.push(input.clinic.name);
     const location = [input.clinic.address, input.clinic.city, input.clinic.state]
       .filter((v): v is string => Boolean(v && v.trim()))
       .join(', ');
     if (location) lines.push(location);
-    if (input.clinic.phone) lines.push(input.clinic.phone);
+    const contactLine = [input.clinic.phone, lh?.email, lh?.opening_hours]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .join(' · ');
+    if (contactLine) lines.push(contactLine);
     const docHeader = [
       input.doctor.name,
       input.doctor.qualifications?.length ? input.doctor.qualifications.join(', ') : null,
@@ -311,6 +324,9 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
       .filter((v): v is string => Boolean(v))
       .join(' · ');
     if (docHeader) lines.push(docHeader);
+    if (lh?.doctor_credentials?.trim()) {
+      lines.push(lh.doctor_credentials.trim());
+    }
   }
 
   const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, input.language);
@@ -362,9 +378,31 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
     lines.push(`${labels.followUp}: ${followUpText}`);
   }
 
+  if (showDrugCount) {
+    lines.push(
+      input.language === 'hi'
+        ? `कुल दवाइयाँ: ${input.rx.medications.length}`
+        : `No. of drugs prescribed ${input.rx.medications.length}`,
+    );
+  }
+  if (validDays) {
+    lines.push(
+      input.language === 'hi'
+        ? `(यह पर्चा ${validDays} दिनों के लिए मान्य है)`
+        : `(Prescription valid for ${validDays} days)`,
+    );
+  }
+
   lines.push(input.doctor.name);
   if (input.doctor.registrationNumber) {
     lines.push(`${labels.regNo} ${input.doctor.registrationNumber}`);
+  }
+  if (margins.showClinicHeader) {
+    const location = [input.clinic.address, input.clinic.city, input.clinic.state]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .join(', ');
+    const footerLine = lh?.footer_note?.trim() || (isHospital ? location : '') || null;
+    if (footerLine) lines.push(footerLine);
   }
 
   return lines;
