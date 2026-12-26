@@ -201,6 +201,8 @@ export const clinicSubscriptions = pgTable('clinic_subscriptions', {
   status: text('status', { enum: SUBSCRIPTION_STATUSES }).notNull(),
   starts_at: tz('starts_at').notNull().defaultNow(),
   ends_at: tz('ends_at'),
+  notice_sent_at: tz('notice_sent_at'),
+  notice_note: text('notice_note'),
   created_at: createdAt(),
 });
 

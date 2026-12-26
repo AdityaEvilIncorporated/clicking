@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-26 07:33 IST
-did: verified fresh clone of dev (4cc5b1b) for v1.1.2 (format, typecheck, lint, 181 unit files, dock:matrix, test:safety, evals, 91 test:db files, 214 e2e, app-api build); opening release PR dev -> main
+time: 2026-12-26 12:12 IST
+did: merged T-156 (PR #210, 8ee89ea, 2/2 CI green — clinic pause, cancel, resume & manual-days payment due notice, control/0036); preparing fresh-clone verification & release v1.1.3 (dev → main)

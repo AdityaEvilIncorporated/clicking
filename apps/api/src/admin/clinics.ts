@@ -16,7 +16,7 @@ import {
   users,
 } from '@clinic-os/db/schema';
 import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
-import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
+import { assertAdmin, assertSuperAdmin, evaluateClinicAccess } from '@clinic-os/station/auth';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { inviteMailer, startInviteEmail } from '../invite-email';
@@ -86,7 +86,10 @@ export function registerClinicsRoutes(r: AdminRouter): void {
             })
             .from(clinics)
             .orderBy(desc(clinics.created_at)),
-          tx.select().from(clinicSubscriptions).orderBy(desc(clinicSubscriptions.created_at)),
+          tx
+            .select()
+            .from(clinicSubscriptions)
+            .orderBy(desc(clinicSubscriptions.created_at), desc(clinicSubscriptions.id)),
           currentDeals(tx),
           tx.select().from(clinicDockOverrides),
           tx
@@ -122,14 +125,21 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           const deal = deals.get(cl.id);
           const activeMembers = memberRows.filter((m) => m.clinic_id === cl.id && m.active);
           const doctorCount = activeMembers.filter((m) => m.role === 'doctor').length;
+          const subStopped = sub ? evaluateClinicAccess(sub, now).kind === 'blocked' : false;
+          const subLive = Boolean(
+            sub &&
+            (sub.status === 'active' ||
+              sub.status === 'trialing' ||
+              (sub.status === 'past_due' && sub.ends_at !== null && new Date(sub.ends_at) > now)),
+          );
           const baseDocks =
-            sub && (sub.status === 'active' || sub.status === 'trialing')
-              ? new Set(Object.keys(deal?.features ?? {}))
-              : new Set<string>();
-          for (const ov of overrideRows.filter((o) => o.clinic_id === cl.id)) {
-            if (ov.expires_at && new Date(ov.expires_at) <= now) continue;
-            if (ov.enabled) baseDocks.add(ov.dock_id);
-            else baseDocks.delete(ov.dock_id);
+            !subStopped && subLive ? new Set(Object.keys(deal?.features ?? {})) : new Set<string>();
+          if (!subStopped) {
+            for (const ov of overrideRows.filter((o) => o.clinic_id === cl.id)) {
+              if (ov.expires_at && new Date(ov.expires_at) <= now) continue;
+              if (ov.enabled) baseDocks.add(ov.dock_id);
+              else baseDocks.delete(ov.dock_id);
+            }
           }
           const monthConsults = meterRows
             .filter((m) => m.clinic_id === cl.id && m.dock_id === 'ambient-scribe')
@@ -138,6 +148,8 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           return {
             ...cl,
             subscription_status: sub?.status ?? 'none',
+            subscription_ends_at: sub?.ends_at ?? null,
+            notice_sent_at: sub?.notice_sent_at ?? null,
             plan_id: deal?.template_plan_id ?? null,
             plan_name: deal?.name ?? 'No plan',
             monthly_price_paise: deal ? dealMonthlyPaise(deal) : 0,

@@ -10,7 +10,9 @@ export interface AdminClinicListItem {
   state: string | null;
   data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
   created_at: string;
-  subscription_status: 'trialing' | 'active' | 'past_due' | 'cancelled' | 'none';
+  subscription_status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | 'none';
+  subscription_ends_at?: string | null;
+  notice_sent_at?: string | null;
   plan_id: string | null;
   plan_name: string;
   monthly_price_paise: number;
@@ -129,9 +131,11 @@ export interface AdminClinicDetail {
   };
   subscription: {
     id: string;
-    status: 'trialing' | 'active' | 'past_due' | 'cancelled';
+    status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
     starts_at: string;
     ends_at: string | null;
+    notice_sent_at?: string | null;
+    notice_note?: string | null;
   } | null;
   deal: AdminDeal | null;
   plans: AdminPlan[];
@@ -222,8 +226,24 @@ export function setClinicScribeLive(
 
 export function updateClinicSubscription(
   clinicId: string,
-  body: { status: 'trialing' | 'active' | 'past_due' | 'cancelled' },
-): Promise<{ ok: true; enabled_docks: string[] }> {
+  body: {
+    status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
+    ends_at?: string | null;
+    grace_days?: number;
+    notice_note?: string | null;
+    send_notice?: boolean;
+  },
+): Promise<{
+  ok: true;
+  enabled_docks: string[];
+  subscription?: {
+    status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
+    ends_at: string | null;
+    notice_sent_at: string | null;
+    notice_note: string | null;
+  };
+  mail?: 'sent' | 'failed' | 'not_set_up' | 'not_requested';
+}> {
   return requestJson(`/api/admin/clinics/${encodeURIComponent(clinicId)}/subscription`, {
     method: 'PUT',
     body: JSON.stringify(body),

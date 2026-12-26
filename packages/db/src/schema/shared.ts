@@ -18,6 +18,12 @@ export const DRUG_LIST_STATUSES = ['loading', 'ready', 'active', 'previous', 're
 export const DRUG_SOURCES = ['cdci', 'snomed_ct_india', 'brand_csv', 'custom'] as const;
 export const SALT_SOURCES = ['cdci', 'snomed_ct_india', 'sample'] as const;
 export const ALLERGY_GROUP_SOURCES = ['curated', 'sample'] as const;
-export const SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due', 'cancelled'] as const;
+export const SUBSCRIPTION_STATUSES = [
+  'trialing',
+  'active',
+  'past_due',
+  'paused',
+  'cancelled',
+] as const;
 export const OVERRIDE_SOURCES = ['override', 'trial'] as const;
 export const DOCK_REQUEST_STATUSES = ['open', 'approved', 'declined'] as const;

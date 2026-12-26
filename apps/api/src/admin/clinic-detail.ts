@@ -16,7 +16,7 @@ import {
   users,
 } from '@clinic-os/db/schema';
 import { isBuiltInFeature } from '@clinic-os/schemas';
-import { assertAdmin, assertSuperAdmin } from '@clinic-os/station/auth';
+import { assertAdmin, assertSuperAdmin, evaluateClinicAccess } from '@clinic-os/station/auth';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { inviteMailer, startInviteEmail, type InviteEmail } from '../invite-email';
@@ -99,7 +99,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
             .select()
             .from(clinicSubscriptions)
             .where(eq(clinicSubscriptions.clinic_id, clinicId.data))
-            .orderBy(desc(clinicSubscriptions.created_at))
+            .orderBy(desc(clinicSubscriptions.created_at), desc(clinicSubscriptions.id))
             .limit(1),
           tx
             .select()
@@ -170,17 +170,22 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
         }
 
         const now = new Date();
+        const subStopped = sub ? evaluateClinicAccess(sub, now).kind === 'blocked' : false;
+        const subLive = Boolean(
+          sub &&
+          (sub.status === 'active' ||
+            sub.status === 'trialing' ||
+            (sub.status === 'past_due' && sub.ends_at !== null && new Date(sub.ends_at) > now)),
+        );
         const switchboard = allDocks
           .filter((d) => !isBuiltInFeature(d.id))
           .map((d) => {
             const ov = overrideByDock.get(d.id);
             const ovActive = ov && (!ov.expires_at || new Date(ov.expires_at) > now);
             const feature = deal?.features[d.id];
-            const inPlan = Boolean(
-              sub && (sub.status === 'active' || sub.status === 'trialing') && feature,
-            );
-            const enabled = ovActive ? ov.enabled : inPlan;
-            const source = ovActive ? ov.source : inPlan ? 'plan' : 'off';
+            const inPlan = Boolean(subLive && feature);
+            const enabled = subStopped ? false : ovActive ? ov.enabled : inPlan;
+            const source = subStopped ? 'off' : ovActive ? ov.source : inPlan ? 'plan' : 'off';
             const limits = feature?.limits ?? {};
             const usedList = metersByDock.get(d.id) ?? [];
             const primaryUsage = usedList[0] ?? null;

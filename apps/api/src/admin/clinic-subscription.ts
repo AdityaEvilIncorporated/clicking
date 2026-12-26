@@ -5,6 +5,7 @@ import {
   clinicDealNotes,
   clinicDeals,
   clinicDockOverrides,
+  clinicMemberships,
   clinics,
   clinicSubscriptions,
   DEAL_BILLING_PERIODS,
@@ -12,12 +13,19 @@ import {
   docks,
   planDocks,
   plans,
+  users,
 } from '@clinic-os/db/schema';
-import { featureRefusal, isBuiltInFeature, isSwitchableFeature } from '@clinic-os/schemas';
-import { assertSuperAdmin } from '@clinic-os/station/auth';
+import { brand, featureRefusal, isBuiltInFeature, isSwitchableFeature } from '@clinic-os/schemas';
+import {
+  assertSuperAdmin,
+  evaluateClinicAccess,
+  istDayOf,
+  istEndOfDayAfterDays,
+} from '@clinic-os/station/auth';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { serverDocks } from '../docks.gen';
+import { inviteMailer, plainName } from '../invite-email';
 import { writeAudit } from './audit';
 import { BILLING_PAIR, ONBOARD_REASON } from './billing-pair';
 import { resolveClinicEnabledDocks } from './enabled-docks';
@@ -32,10 +40,87 @@ import {
   type AdminRouter,
 } from './shared';
 
-const UpdateSubscriptionSchema = z.strictObject({
-  status: z.enum(['trialing', 'active', 'past_due', 'cancelled']),
-  ends_at: z.string().datetime().nullable().optional(),
-});
+const UpdateSubscriptionSchema = z
+  .strictObject({
+    status: z.enum(['trialing', 'active', 'past_due', 'paused', 'cancelled']),
+    ends_at: z.string().datetime().nullable().optional(),
+    grace_days: z.number().int().min(1).max(90).optional(),
+    notice_note: z.string().trim().max(240).nullable().optional(),
+    send_notice: z.boolean().optional(),
+  })
+  .refine((d) => !(d.grace_days !== undefined && d.ends_at !== undefined), {
+    path: ['grace_days'],
+    message: 'Send either grace_days or ends_at, not both',
+  });
+
+type NoticeMailResult = 'sent' | 'failed' | 'not_set_up' | 'not_requested';
+
+function subscriptionNoticeMail(params: {
+  to: string;
+  ownerName: string;
+  clinicName: string;
+  status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
+  endsAt: string | null;
+  note: string | null;
+  signInAt: string;
+}): { to: string; subject: string; text: string } {
+  const clinic = plainName(params.clinicName);
+  const name = plainName(params.ownerName || 'Clinic owner');
+  const noteLine = params.note
+    ? `\nNote from ${brand.productName}: ${plainName(params.note)}\n`
+    : '';
+  const endsOn = params.endsAt ? istDayOf(params.endsAt) : null;
+
+  if (params.status === 'paused') {
+    return {
+      to: params.to,
+      subject: `Access paused for ${clinic}`,
+      text:
+        `Hello ${name},\n\n` +
+        `Access to ${brand.productName} for ${clinic} has been paused.\n` +
+        `${noteLine}\n` +
+        `You can still sign in as the clinic owner to download your clinic's records at ${params.signInAt}.\n\n` +
+        `Please reply to this email or contact ${brand.productName} support to resume access.`,
+    };
+  }
+  if (params.status === 'cancelled') {
+    return {
+      to: params.to,
+      subject: endsOn ? `Access for ${clinic} ends on ${endsOn}` : `Access ended for ${clinic}`,
+      text:
+        `Hello ${name},\n\n` +
+        (endsOn
+          ? `Access to ${brand.productName} for ${clinic} will stop at the end of ${endsOn} (IST).\n`
+          : `Access to ${brand.productName} for ${clinic} has been cancelled.\n`) +
+        `${noteLine}\n` +
+        `You can still sign in as the clinic owner to download your clinic's records at ${params.signInAt}.\n\n` +
+        `Contact ${brand.productName} support if you need help.`,
+    };
+  }
+  if (params.status === 'past_due') {
+    return {
+      to: params.to,
+      subject: endsOn
+        ? `Payment due notice for ${clinic} (access stops after ${endsOn})`
+        : `Payment due notice for ${clinic}`,
+      text:
+        `Hello ${name},\n\n` +
+        (endsOn
+          ? `Payment for ${clinic} is due. Access to ${brand.productName} will continue normally until the end of ${endsOn} (IST), after which access will stop automatically until payment is settled.\n`
+          : `Payment for ${clinic} is due. Please contact ${brand.productName} support to settle your balance.\n`) +
+        `${noteLine}\n` +
+        `Owner data export remains available at ${params.signInAt}.`,
+    };
+  }
+  return {
+    to: params.to,
+    subject: `Access resumed for ${clinic}`,
+    text:
+      `Hello ${name},\n\n` +
+      `Access to ${brand.productName} for ${clinic} is active again.\n\n` +
+      `Sign in at ${params.signInAt}.`,
+  };
+}
 
 const Paise = z.number().int().min(0).max(1_000_000_000);
 const Day = z.iso.date();
@@ -318,21 +403,64 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
       const input = UpdateSubscriptionSchema.parse(raw);
 
       const send = await switchSender(c, deps, clinicId.data);
+      const mailer = input.send_notice ? await inviteMailer(c, 'admin') : null;
+      const now = new Date();
+      const resuming = input.status === 'active' || input.status === 'trialing';
 
       const result = await withUser(control, { userId }, async (tx) => {
         const [existing] = await tx
           .select({
             id: clinicSubscriptions.id,
             status: clinicSubscriptions.status,
+            starts_at: clinicSubscriptions.starts_at,
             ends_at: clinicSubscriptions.ends_at,
+            notice_sent_at: clinicSubscriptions.notice_sent_at,
+            notice_note: clinicSubscriptions.notice_note,
           })
           .from(clinicSubscriptions)
           .where(eq(clinicSubscriptions.clinic_id, clinicId.data))
-          .orderBy(desc(clinicSubscriptions.created_at))
+          .orderBy(desc(clinicSubscriptions.created_at), desc(clinicSubscriptions.id))
           .limit(1)
           .for('update');
 
-        const after = { status: input.status, ends_at: input.ends_at ?? null };
+        const [clinicRow] = await tx
+          .select({ name: clinics.name })
+          .from(clinics)
+          .where(eq(clinics.id, clinicId.data))
+          .limit(1);
+        if (!clinicRow) return null;
+
+        const endsAt =
+          input.grace_days !== undefined
+            ? istEndOfDayAfterDays(input.grace_days, now)
+            : input.ends_at !== undefined
+              ? input.ends_at
+              : null;
+        const noticeNote = resuming
+          ? null
+          : input.notice_note !== undefined
+            ? input.notice_note || null
+            : (existing?.notice_note ?? null);
+        const noticeSentAt = resuming
+          ? null
+          : input.send_notice || input.grace_days !== undefined
+            ? now.toISOString()
+            : (existing?.notice_sent_at ?? null);
+
+        // clinic_subscriptions CHECK (ends_at IS NULL OR ends_at > starts_at)
+        const baseStartsAt = existing?.starts_at ?? now.toISOString();
+        const clampedStartsAt =
+          endsAt && Date.parse(baseStartsAt) >= Date.parse(endsAt)
+            ? new Date(Date.parse(endsAt) - 1000).toISOString()
+            : baseStartsAt;
+
+        const after = {
+          status: input.status,
+          starts_at: clampedStartsAt,
+          ends_at: endsAt,
+          notice_sent_at: noticeSentAt,
+          notice_note: noticeNote,
+        };
         if (existing) {
           await tx
             .update(clinicSubscriptions)
@@ -341,23 +469,100 @@ export function registerClinicSubscriptionRoutes(r: AdminRouter, deps: AdminDeps
         } else {
           await tx.insert(clinicSubscriptions).values({ clinic_id: clinicId.data, ...after });
         }
+
+        const owners = input.send_notice
+          ? await tx
+              .select({ email: users.email, full_name: users.full_name })
+              .from(clinicMemberships)
+              .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+              .where(
+                and(
+                  eq(clinicMemberships.clinic_id, clinicId.data),
+                  eq(clinicMemberships.role, 'owner'),
+                  eq(clinicMemberships.active, true),
+                ),
+              )
+          : [];
+
         await writeAudit(tx, {
           actorId: userId,
           action: 'clinic.subscription_updated',
           target: `clinic:${clinicId.data}`,
-          before: existing ? { status: existing.status, ends_at: existing.ends_at } : null,
-          after,
+          before: existing
+            ? {
+                status: existing.status,
+                ends_at: existing.ends_at,
+                notice_sent_at: existing.notice_sent_at,
+                notice_note: existing.notice_note,
+              }
+            : null,
+          after: {
+            status: after.status,
+            ends_at: after.ends_at,
+            notice_sent_at: after.notice_sent_at,
+            has_notice_note: after.notice_note !== null,
+            ...(input.grace_days !== undefined ? { grace_days: input.grace_days } : {}),
+            ...(input.send_notice ? { send_notice: true } : {}),
+          },
         });
         await send(tx);
-        return resolveClinicEnabledDocks(tx, clinicId.data);
+        return {
+          clinicName: clinicRow.name,
+          owners,
+          enabledDocks: await resolveClinicEnabledDocks(tx, clinicId.data),
+          subscription: {
+            status: after.status,
+            ends_at: after.ends_at,
+            notice_sent_at: after.notice_sent_at,
+            notice_note: after.notice_note,
+            access: evaluateClinicAccess(after, now),
+          },
+        };
       });
+
+      if (!result) return fail(c, 404, 'NOT_FOUND', 'Clinic not found');
+
+      let mail: NoticeMailResult = 'not_requested';
+      if (input.send_notice) {
+        if (!mailer) {
+          mail = 'not_set_up';
+        } else if (result.owners.length === 0) {
+          mail = 'failed';
+        } else {
+          let sentCount = 0;
+          for (const owner of result.owners) {
+            try {
+              await mailer.provider.sendPlain(
+                subscriptionNoticeMail({
+                  to: owner.email,
+                  ownerName: owner.full_name,
+                  clinicName: result.clinicName,
+                  status: result.subscription.status,
+                  endsAt: result.subscription.ends_at,
+                  note: result.subscription.notice_note,
+                  signInAt: mailer.signInAt,
+                }),
+              );
+              sentCount += 1;
+            } catch {
+              // Report failed mail without undoing the saved subscription change.
+            }
+          }
+          mail = sentCount === result.owners.length ? 'sent' : 'failed';
+        }
+      }
 
       await emit(c, clinicId.data, {
         type: 'docks.updated',
-        payload: { clinic_id: clinicId.data, enabled_docks: result },
+        payload: { clinic_id: clinicId.data, enabled_docks: result.enabledDocks },
       });
 
-      return c.json({ ok: true, enabled_docks: result });
+      return c.json({
+        ok: true,
+        enabled_docks: result.enabledDocks,
+        subscription: result.subscription,
+        mail,
+      });
     } catch (err) {
       return handleError(c, err);
     }
