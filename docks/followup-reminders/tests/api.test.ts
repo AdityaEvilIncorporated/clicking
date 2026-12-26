@@ -18,7 +18,10 @@ import {
   buildReminderMessage,
   CreateReminderInputSchema,
   DateStringSchema,
+  daysOverdue,
   DispatchReminderInputSchema,
+  extractFollowUpReason,
+  FollowupOutcomeSchema,
   maskPhoneNumber,
   resolveFollowUpDueDate,
   todayIstDate,
@@ -378,5 +381,71 @@ describe('followup-reminders API gating, consent gate, and zero-PII audit logs',
       },
     });
     expect(calls).toEqual([[CLINIC_ID, USER_ID]]);
+  });
+
+  it('computes overdue days, validates outcomes/reasons, reopens rescheduled sent reminders, and keeps reasons out of messages and audit logs', async () => {
+    expect(daysOverdue('2026-12-18', '2026-12-21')).toBe(3);
+    expect(daysOverdue('2026-12-21', '2026-12-21')).toBe(0);
+    expect(daysOverdue('2026-12-25', '2026-12-21')).toBe(0);
+    expect(extractFollowUpReason({ follow_up: { condition: '  Fever review  ' } })).toBe(
+      'Fever review',
+    );
+    expect(extractFollowUpReason({ follow_up: { condition: '' } })).toBeNull();
+    expect(FollowupOutcomeSchema.safeParse('no_answer').success).toBe(true);
+    expect(FollowupOutcomeSchema.safeParse('invalid').success).toBe(false);
+    expect(UpdateReminderInputSchema.safeParse({ outcome: 'will_visit' }).success).toBe(true);
+    expect(UpdateReminderInputSchema.safeParse({ reason: 'Sugar check' }).success).toBe(true);
+    expect(
+      CreateReminderInputSchema.safeParse({
+        patient_id: PATIENT_ID,
+        due_date: '2026-12-28',
+        reason: 'BP recheck',
+      }).success,
+    ).toBe(true);
+
+    // Reminder message never leaks internal reason.
+    const msg = buildReminderMessage({
+      language: 'en',
+      dueDate: '2026-12-28',
+      clinicName: 'Asha Clinic',
+    });
+    expect(msg).not.toContain('BP recheck');
+
+    // Rescheduling a sent item reopens it to pending with outcome 'rescheduled' and never logs reason.
+    const { runner, queries } = makeFakeClinicDb((text) => {
+      if (text.includes('UPDATE dk_followup_reminders_items')) return [];
+      if (text.includes('INSERT INTO audit_logs')) return [];
+      if (text.includes('FROM whatsapp_messages')) return [];
+      if (text.includes('FROM dk_followup_reminders_items i')) {
+        return [makeReminderRow({ status: 'sent', due_date: '2026-12-20', reason: 'Secret note' })];
+      }
+      return [];
+    });
+    const { app } = makeApp({ clinicDb: runner });
+    const res = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ due_date: '2026-12-29', reason: 'Private clinical note' }),
+    });
+    expect(res.status).toBe(200);
+    const updateQuery = queries.find((q) => q.text.includes('UPDATE dk_followup_reminders_items'));
+    expect(updateQuery?.params).toContain('pending');
+    expect(updateQuery?.params).toContain('rescheduled');
+    const auditQuery = queries.find((q) => q.text.includes('INSERT INTO audit_logs'));
+    expect(JSON.stringify(auditQuery?.params ?? [])).not.toContain('Private clinical note');
+    expect(JSON.stringify(auditQuery?.params ?? [])).toContain('rescheduled');
+
+    // Logging a call outcome bumps contact_attempts.
+    const outcomeRes = await app.request(`/api/d/followup-reminders/items/${REMINDER_ID}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ outcome: 'no_answer' }),
+    });
+    expect(outcomeRes.status).toBe(200);
+    const outcomeUpdate = queries
+      .filter((q) => q.text.includes('UPDATE dk_followup_reminders_items'))
+      .at(-1);
+    expect(outcomeUpdate?.params).toContain(true);
+    expect(outcomeUpdate?.params).toContain('no_answer');
   });
 });

@@ -301,6 +301,120 @@ describe(`${TABLE} isolation & rx.approved ingestion`, () => {
     expect(await shown()).toEqual([true]);
   });
 
+  it('ingests explicit due_date + reason, auto-closes returned patients, tracks overdue sent items, and searches q (T-160)', async () => {
+    const [pat] = await owner<{ id: string }[]>`
+      INSERT INTO public.patients (clinic_id, phone, full_name)
+      VALUES (${w.a.clinicId}, '+919000099988', 'Synth Tracker Patient')
+      RETURNING id`;
+    const patId = pat?.id ?? '';
+
+    const [origEnc] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${w.a.clinicId}, ${patId}, ${w.a.ownerId}, 10, 'completed', now() - interval '10 days')
+      RETURNING id`;
+    const explicitDue = '2026-12-30';
+    const [rxExplicit] = await owner<{ id: string }[]>`
+      INSERT INTO public.prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by)
+      VALUES (
+        ${w.a.clinicId}, ${origEnc?.id ?? ''}, 1, 'approved',
+        ${JSON.stringify({
+          medications: [],
+          follow_up: { due_date: explicitDue, condition: 'BP recheck' },
+        })}::text::jsonb,
+        now() - interval '10 days', ${w.a.ownerId}
+      )
+      RETURNING id`;
+
+    await asRole(
+      app,
+      asA(),
+      (q) => q`SELECT public.dk_followup_reminders_ingest(${w.a.clinicId}::uuid)`,
+    );
+    const [ingested] = await owner<
+      {
+        id: string;
+        due_date: string;
+        reason: string | null;
+        status: string;
+      }[]
+    >`
+      SELECT id, due_date::text AS due_date, reason, status
+        FROM public.dk_followup_reminders_items
+       WHERE prescription_id = ${rxExplicit?.id ?? ''}`;
+    expect(ingested?.due_date).toBe(explicitDue);
+    expect(ingested?.reason).toBe('BP recheck');
+    expect(ingested?.status).toBe('pending');
+
+    // A patient reminded 3 days ago who has NOT returned appears under filter=overdue.
+    const [patMissed] = await owner<{ id: string }[]>`
+      INSERT INTO public.patients (clinic_id, phone, full_name)
+      VALUES (${w.a.clinicId}, '+919000077766', 'Synth Missed Patient')
+      RETURNING id`;
+    const [missedRow] = await owner<{ id: string }[]>`
+      INSERT INTO public.dk_followup_reminders_items (clinic_id, patient_id, due_date, status, channel, reason)
+      VALUES (${w.a.clinicId}, ${patMissed?.id ?? ''}, (now() AT TIME ZONE 'Asia/Kolkata')::date - 3, 'sent', 'wa_me', 'Sugar review')
+      RETURNING id`;
+
+    const dock = new Hono<{ Variables: DockVariables }>();
+    dock.use('*', async (c, next) => {
+      c.set('clinic', asA());
+      c.set('role', 'owner');
+      c.set('db', s.orm('patientApp') as unknown as NonNullable<DockVariables['db']>);
+      await next();
+    });
+    dock.route('/', createDockRouter(dockApi, createStaticEntitlements({ enabled: [DOCK] })));
+
+    const overdueRes = await dock.request('/queue?filter=overdue');
+    const overdueBody = (await overdueRes.json()) as {
+      items: { id: string; days_overdue: number; reason: string }[];
+      counts: { overdue: number };
+      tracking: { overdue: number };
+    };
+    expect(overdueBody.items.some((i) => i.id === missedRow?.id)).toBe(true);
+    expect(overdueBody.counts.overdue).toBeGreaterThanOrEqual(1);
+    expect(overdueBody.tracking.overdue).toBe(overdueBody.counts.overdue);
+
+    // Search by name and by last 4 digits.
+    const byName = await (await dock.request('/queue?filter=all&q=Tracker')).json();
+    expect((byName as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([ingested?.id]);
+    const byDigits = await (await dock.request('/queue?filter=all&q=7766')).json();
+    expect((byDigits as { items: { id: string }[] }).items.map((i) => i.id)).toEqual([
+      missedRow?.id,
+    ]);
+
+    // When the patient returns for a later visit, ingest() auto-completes the reminder and logs zero-PII audit.
+    const [returnEnc] = await owner<{ id: string }[]>`
+      INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, created_at)
+      VALUES (${w.a.clinicId}, ${patId}, ${w.a.ownerId}, 11, 'waiting', now())
+      RETURNING id`;
+    await asRole(
+      app,
+      asA(),
+      (q) => q`SELECT public.dk_followup_reminders_ingest(${w.a.clinicId}::uuid)`,
+    );
+    const [closed] = await owner<
+      {
+        status: string;
+        returned_encounter_id: string | null;
+        returned_at: string | null;
+      }[]
+    >`
+      SELECT status, returned_encounter_id, returned_at::text AS returned_at
+        FROM public.dk_followup_reminders_items
+       WHERE id = ${ingested?.id ?? ''}`;
+    expect(closed?.status).toBe('completed');
+    expect(closed?.returned_encounter_id).toBe(returnEnc?.id);
+    expect(closed?.returned_at).toBeTruthy();
+
+    const [retAudit] = await owner<{ n: number }[]>`
+      SELECT count(*)::int AS n
+        FROM public.audit_logs
+       WHERE clinic_id = ${w.a.clinicId}
+         AND action = 'followup_reminder.returned'
+         AND entity_id = ${ingested?.id ?? ''}`;
+    expect(retAudit?.n).toBe(1);
+  });
+
   it('closes again when the dock is switched off', async () => {
     await s.control`UPDATE clinic_dock_overrides SET enabled = false WHERE clinic_id = ${w.a.clinicId} AND dock_id = ${DOCK}`;
     await refreshMirror(s, w.a.clinicId);

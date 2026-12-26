@@ -125,4 +125,55 @@ describe('followup-reminders ui', () => {
     );
     expect(disabledReception).toBe('');
   });
+
+  it('renders tracking KPIs, Overdue tab, Returned badge, and actions on sent items', async () => {
+    const out = await renderNode(
+      <FollowupRemindersPage
+        clinicName="Asha Clinic"
+        initialItems={[
+          {
+            ...sampleItem,
+            id: '00000000-0000-4000-8000-00000000f042',
+            status: 'sent',
+            due_date: '2026-12-18',
+            is_overdue: true,
+            days_overdue: 3,
+            reason: 'Sugar review',
+            contact_attempts: 2,
+            last_outcome: 'no_answer',
+          },
+          {
+            ...sampleItem,
+            id: '00000000-0000-4000-8000-00000000f043',
+            status: 'completed',
+            returned_at: '2026-12-21T07:00:00.000Z',
+          },
+        ]}
+        initialCounts={{ due: 1, overdue: 1, upcoming: 0, sent: 1, skipped: 1, all: 2 }}
+        initialTracking={{
+          due_today: 1,
+          overdue: 1,
+          awaiting_return: 0,
+          returned_30d: 1,
+          total_due_30d: 2,
+          return_rate_pct: 50,
+        }}
+        initialFilter="overdue"
+        initialLanguage="en"
+        initialToday="2026-12-21"
+        skipInitialFetch
+      />,
+    );
+    expect(out).toContain('followup-tracking-strip');
+    expect(out).toContain('Overdue / Missed');
+    expect(out).toContain('30d Return Rate');
+    expect(out).toContain('50%');
+    expect(out).toContain('Sugar review');
+    expect(out).toContain('3 days late');
+    expect(out).toContain('2 attempts');
+    expect(out).toContain('No answer');
+    expect(out).toContain('Send again');
+    expect(out).toContain('Returned on 21 Dec');
+    expect(out).toContain(`/patients/${sampleItem.patient_id}`);
+  });
 });

@@ -1,20 +1,30 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
 import { LongList, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
-import { getReminderCopy, type ReminderQueueItem } from '../api/schemas';
-import { dispatchReminderItem, fetchReminderQueue, FollowupApiError } from './api-client';
+import {
+  addDaysToIsoDate,
+  daysOverdue,
+  getReminderCopy,
+  type ReminderQueueItem,
+} from '../api/schemas';
+import {
+  dispatchReminderItem,
+  fetchReminderQueue,
+  FollowupApiError,
+  updateReminderItem,
+} from './api-client';
 
 /** "Due today", "2 days late". Dates are plain calendar days, so no time zone is involved. */
 export function dueWords(dueDate: string, today: string): string {
-  const late = Math.round((Date.parse(today) - Date.parse(dueDate)) / 86_400_000);
+  const late = daysOverdue(dueDate, today);
   if (late <= 0) return 'Due today';
   return late === 1 ? '1 day late' : `${late} days late`;
 }
 
 /**
- * `reception.side-panel`: the follow-ups that are due. The front desk page counts them in its tab
- * (`countOnly`, which draws nothing) and shows this list when the tab is opened. A queue row fills
- * the same slot for one visit, and follow-ups have nothing to add there.
+ * `reception.side-panel`: the follow-ups that are due or overdue. The front desk page counts them
+ * in its tab (`countOnly`, which draws nothing) and shows this list when the tab is opened. A queue
+ * row fills the same slot for one visit, and follow-ups have nothing to add there.
  */
 export default function ReceptionSidePanelSlot(props: DockSlotProps = {}) {
   if (props.encounterId !== undefined) return null;
@@ -38,33 +48,39 @@ function DueFollowUps({
   const [due, setDue] = useState<{ items: ReminderQueueItem[]; today: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [queued, setQueued] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const res = await fetchReminderQueue('due');
-      setDue({ items: res.items, today: res.today });
-      onDueCount?.(res.counts.due);
+      const [dueRes, overdueRes] = await Promise.all([
+        fetchReminderQueue('due'),
+        fetchReminderQueue('overdue'),
+      ]);
+      const seen = new Set<string>();
+      const combined: ReminderQueueItem[] = [];
+      for (const item of [...overdueRes.items, ...dueRes.items]) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        combined.push(item);
+      }
+      setDue({ items: combined, today: dueRes.today });
+      onDueCount?.(combined.length);
     } catch {
       setFailed(true);
     }
   }, [onDueCount]);
   useEffect(() => void load(), [load]);
 
-  // The same two ways as on the Follow-ups page: with consent the clinic's own setting decides how
-  // it goes, without it staff may only open WhatsApp and send by hand.
   const send = async (item: ReminderQueueItem) => {
     setBusyId(item.id);
     setProblem(null);
-    setQueued(false);
+    setNotice(null);
     try {
-      const res = await dispatchReminderItem(item.id, {
-        mode: item.consent_granted ? 'auto' : 'wa_me',
-        language: item.language,
-      });
-      setQueued(res.channel === 'meta_cloud');
+      const mode = item.status === 'pending' && item.consent_granted ? 'auto' : 'wa_me';
+      const res = await dispatchReminderItem(item.id, { mode, language: item.language });
+      if (res.channel === 'meta_cloud') setNotice(getReminderCopy('en').queued);
       if (res.wa_me_url) window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
       await load();
     } catch (err) {
@@ -82,14 +98,34 @@ function DueFollowUps({
     }
   };
 
+  const patch = async (
+    item: ReminderQueueItem,
+    input: Parameters<typeof updateReminderItem>[1],
+    doneText: string,
+  ) => {
+    setBusyId(item.id);
+    setProblem(null);
+    setNotice(null);
+    try {
+      await updateReminderItem(item.id, input);
+      setNotice(doneText);
+      await load();
+    } catch {
+      setProblem('The follow-up was not updated. Try again.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (countOnly) return null;
+  const copy = getReminderCopy('en');
   return (
     <div
       data-followup-reception-slot=""
       className="flex flex-col gap-2 font-soma text-soma-md text-soma-ink"
     >
       {problem && <MessageLine tone="danger" lead={problem} />}
-      {queued && <MessageLine lead={getReminderCopy('en').queued} />}
+      {notice && <MessageLine lead={notice} />}
       {failed ? (
         <MessageLine tone="danger" lead="The follow-ups did not load.">
           <WordAction onClick={() => void load()}>Try again</WordAction>
@@ -103,20 +139,64 @@ function DueFollowUps({
           label="Follow-ups due"
           items={due.items}
           itemKey={(item) => item.id}
-          renderItem={(item) => (
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-6 py-2">
-              <div className="min-w-0 flex-1 basis-40">
-                <p className="break-words text-soma-lg font-semibold">{item.patient_name}</p>
-                <p className="text-soma-sm text-soma-muted">
-                  {dueWords(item.due_date, due.today)}
-                  {item.consent_granted ? '' : ' · No WhatsApp consent, send by hand only'}
-                </p>
+          renderItem={(item) => {
+            const busy = busyId === item.id;
+            const attempts = item.contact_attempts ?? 0;
+            const late = daysOverdue(item.due_date, due.today) > 0;
+            const meta = [
+              dueWords(item.due_date, due.today),
+              item.reason ?? '',
+              attempts > 0 ? copy.attempts(attempts) : '',
+              item.last_outcome ? copy.outcomes[item.last_outcome] : '',
+              item.consent_granted ? '' : 'No WhatsApp consent, send by hand only',
+            ]
+              .filter(Boolean)
+              .join(' · ');
+            return (
+              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-6 gap-y-1 py-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <a
+                    href={`/patients/${encodeURIComponent(item.patient_id)}`}
+                    className="break-words text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline"
+                  >
+                    {item.patient_name}
+                  </a>
+                  <p className={`text-soma-sm ${late ? 'text-soma-red' : 'text-soma-muted'}`}>
+                    {meta}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-x-4">
+                  <WordAction busy={busy} onClick={() => void send(item)}>
+                    {item.status === 'sent' ? 'Send again' : 'Send reminder'}
+                  </WordAction>
+                  <WordAction
+                    disabled={busy}
+                    onClick={() => void patch(item, { outcome: 'no_answer' }, copy.outcomeSaved)}
+                  >
+                    No answer
+                  </WordAction>
+                  <WordAction
+                    disabled={busy}
+                    onClick={() => void patch(item, { status: 'completed' }, 'Marked as done.')}
+                  >
+                    Mark done
+                  </WordAction>
+                  <WordAction
+                    disabled={busy}
+                    onClick={() =>
+                      void patch(
+                        item,
+                        { due_date: addDaysToIsoDate(due.today, 7) },
+                        'Rescheduled +7 days.',
+                      )
+                    }
+                  >
+                    +7d
+                  </WordAction>
+                </div>
               </div>
-              <WordAction busy={busyId === item.id} onClick={() => void send(item)}>
-                Send reminder
-              </WordAction>
-            </div>
-          )}
+            );
+          }}
         />
       )}
     </div>
