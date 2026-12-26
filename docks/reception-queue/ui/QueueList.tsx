@@ -140,7 +140,19 @@ export function QueueList({
           {frontDesk && (
             // Kept when empty, so that the fees stay in one column.
             <span className="empty:hidden sm:w-28 sm:empty:block">
-              {canTakeFee(item) && takePayment(item)}
+              {canTakeFee(item)
+                ? takePayment(item)
+                : onPrintBill &&
+                  item.invoice_id && (
+                    <WordAction
+                      aria-label={`Print bill: ${item.patient_name}`}
+                      onClick={() => {
+                        if (item.invoice_id) onPrintBill(item.invoice_id);
+                      }}
+                    >
+                      Print bill
+                    </WordAction>
+                  )}
             </span>
           )}
           <WordAction
@@ -161,7 +173,7 @@ export function QueueList({
             {takesVitals && vitalsId !== id && (
               <WordAction onClick={() => setVitalsId(id)}>Add vitals</WordAction>
             )}
-            {frontDesk && onPrintBill && item.invoice_id && (
+            {frontDesk && canTakeFee(item) && onPrintBill && item.invoice_id && (
               <WordAction
                 aria-label={`Print bill: ${item.patient_name}`}
                 onClick={() => {
@@ -236,6 +248,16 @@ export function QueueList({
                   <p>With {doctorName(item.doctor_id)} now</p>
                 </div>
                 {frontDesk && canTakeFee(item) && takePayment(item)}
+                {frontDesk && onPrintBill && item.invoice_id && (
+                  <WordAction
+                    aria-label={`Print bill: ${item.patient_name}`}
+                    onClick={() => {
+                      if (item.invoice_id) onPrintBill(item.invoice_id);
+                    }}
+                  >
+                    Print bill
+                  </WordAction>
+                )}
               </div>
             ))}
             {shownInCabin.length === 0 && <p className="text-soma-lg">Nobody is in the cabin.</p>}

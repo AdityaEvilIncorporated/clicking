@@ -67,7 +67,7 @@ export function BillReceiptDialog({
 
   const invoice = receipt?.invoice;
   const totalGst = invoice ? invoice.cgst_paise + invoice.sgst_paise : 0;
-  const showGstColumns = Boolean(receipt?.line_items.some((li) => li.gst_bps > 0));
+  const showGstColumns = Boolean(receipt?.line_items?.some((li) => li.gst_bps > 0));
   const hasGst = Boolean(totalGst > 0 || receipt?.clinic_gstin || showGstColumns);
   const docTitle = hasGst ? 'TAX INVOICE' : 'PAYMENT RECEIPT';
   const writtenOffPaise =
@@ -84,7 +84,7 @@ export function BillReceiptDialog({
       actions={
         <div className="flex flex-wrap justify-end gap-x-6 print:hidden">
           <WordAction onClick={onClose}>Close</WordAction>
-          <FilledButton disabled={!receipt} onClick={() => window.print()}>
+          <FilledButton disabled={!receipt?.invoice} onClick={() => window.print()}>
             Print Receipt
           </FilledButton>
         </div>
