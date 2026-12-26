@@ -50,6 +50,18 @@ export const shownFeeStatus = (fee: VisitPayment | undefined): FeeStatus | null 
 
 type AskedPayments = Parameters<VisitPayments['record']>[1]['payments'];
 
+/** Computes the grand total in integer paise for a consultation fee with optional GST. */
+export function computeGstTotalPaise(
+  feePaise: number,
+  gstBps: number,
+  mode: 'exclusive' | 'inclusive',
+): number {
+  const safeFee = Math.max(0, Math.trunc(feePaise));
+  const safeBps = Math.max(0, Math.min(2800, Math.trunc(gstBps)));
+  if (safeBps === 0 || mode === 'inclusive') return safeFee;
+  return safeFee + Math.floor((safeFee * safeBps + 5000) / 10000);
+}
+
 /** The payments that a choice at the front desk stands for. */
 export function askedPayments(
   method: CheckInPayment,
@@ -80,6 +92,11 @@ export interface FeeOutcome {
   payment_saved: boolean | null;
   /** Why the money dock did not save the payment, or the amount due, e.g. `day_closed`. */
   payment_error: string | null;
+  invoice_id?: string | null;
+  invoice_number?: string | null;
+  subtotal_paise?: number | null;
+  gst_paise?: number | null;
+  total_paise?: number | null;
 }
 
 /** What to say about a fee, from what the clinic's money docks really have. */
@@ -97,6 +114,11 @@ export function feeOutcome(
     fee_due_paise: duePaise,
     payment_saved: asked.length === 0 ? null : saved,
     payment_error: error ?? (saved ? null : fee ? 'already_paid' : 'payment_not_saved'),
+    invoice_id: fee?.invoiceId ?? null,
+    invoice_number: fee?.invoiceNumber ?? null,
+    subtotal_paise: fee?.subtotalPaise ?? null,
+    gst_paise: fee?.gstPaise ?? null,
+    total_paise: fee?.totalPaise ?? null,
   };
 }
 
@@ -129,19 +151,48 @@ export async function takeFee(
     userId: string;
     amountPaise: number;
     payments: AskedPayments;
+    applyGst?: boolean | undefined;
+    gstBps?: number | undefined;
   },
 ): Promise<{ outcome: FeeOutcome; count: () => Promise<void> }> {
   const [active] = docks;
   let error: string | null = null;
   let meter: string | undefined;
+  let recordedMeta:
+    | {
+        invoiceId?: string;
+        invoiceNumber?: string;
+        subtotalPaise?: number;
+        gstPaise?: number;
+        totalPaise?: number;
+      }
+    | undefined;
   if (active && !active.impl.takesSplit && isSplit(input.payments, input.amountPaise)) {
     error = 'split_needs_billing';
   } else if (active) {
     try {
       // A savepoint, so that a fault in the money dock leaves this transaction usable.
-      const result = await tx.transaction((sp) => active.impl.record(sp, input));
+      const result = await tx.transaction((sp) =>
+        active.impl.record(sp, {
+          clinicId: input.clinicId,
+          encounterId: input.encounterId,
+          patientId: input.patientId,
+          userId: input.userId,
+          amountPaise: input.amountPaise,
+          payments: input.payments,
+          ...(input.applyGst !== undefined ? { applyGst: input.applyGst } : {}),
+          ...(input.gstBps !== undefined ? { gstBps: input.gstBps } : {}),
+        }),
+      );
       error = result.error;
       meter = result.meter;
+      recordedMeta = {
+        ...(result.invoiceId !== undefined ? { invoiceId: result.invoiceId } : {}),
+        ...(result.invoiceNumber !== undefined ? { invoiceNumber: result.invoiceNumber } : {}),
+        ...(result.subtotalPaise !== undefined ? { subtotalPaise: result.subtotalPaise } : {}),
+        ...(result.gstPaise !== undefined ? { gstPaise: result.gstPaise } : {}),
+        ...(result.totalPaise !== undefined ? { totalPaise: result.totalPaise } : {}),
+      };
     } catch {
       // The code only: a database error can quote the row.
       safeLog('error', { code: 'INTERNAL_ERROR', clinic_id: input.clinicId });
@@ -160,8 +211,16 @@ export async function takeFee(
   const fee = (await savedFees(tx, docks, input.clinicId, [input.encounterId])).get(
     input.encounterId,
   );
+  const outcome = feeOutcome(fee, input.payments, input.amountPaise, error, error === null);
   return {
-    outcome: feeOutcome(fee, input.payments, input.amountPaise, error, error === null),
+    outcome: {
+      ...outcome,
+      invoice_id: outcome.invoice_id ?? recordedMeta?.invoiceId ?? null,
+      invoice_number: outcome.invoice_number ?? recordedMeta?.invoiceNumber ?? null,
+      subtotal_paise: outcome.subtotal_paise ?? recordedMeta?.subtotalPaise ?? null,
+      gst_paise: outcome.gst_paise ?? recordedMeta?.gstPaise ?? null,
+      total_paise: outcome.total_paise ?? recordedMeta?.totalPaise ?? null,
+    },
     count,
   };
 }

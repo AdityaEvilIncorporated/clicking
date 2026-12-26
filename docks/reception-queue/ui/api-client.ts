@@ -50,8 +50,10 @@ export interface CheckInRequest {
   allergies_shown?: string[];
   fee_status: CheckInPayment;
   fee_amount_paise: number;
-  /** What came in, up to the fee. The rest stays due. Only with `split`. */
+  /** What came in, up to the fee (or grand total with GST). The rest stays due. Only with `split`. */
   fee_split?: { cash_paise: number; upi_paise: number };
+  apply_gst?: boolean;
+  gst_bps?: number;
   consent: {
     /** null: not answered now, so what the patient said before stands. */
     ambient_recording: boolean | null;
@@ -69,6 +71,11 @@ export interface FeeReply {
   /** false: the money dock refused the payment. The check-in stays. null: there was none. */
   payment_saved?: boolean | null;
   payment_error?: string | null;
+  invoice_id?: string | null;
+  invoice_number?: string | null;
+  subtotal_paise?: number | null;
+  gst_paise?: number | null;
+  total_paise?: number | null;
 }
 
 export interface CheckInReply extends FeeReply {
@@ -94,6 +101,8 @@ export interface TakePaymentRequest {
   /** What this screen shows as owed, so that a repeated part payment is refused. */
   owed_paise: number;
   fee_split?: { cash_paise: number; upi_paise: number };
+  apply_gst?: boolean;
+  gst_bps?: number;
 }
 
 export async function takePayment(
@@ -191,6 +200,63 @@ export async function sendPrescriptionWhatsApp(prescriptionId: string): Promise<
     credentials: 'include',
   });
   await readJson(res);
+}
+
+/** Fetches a printable receipt from Billing by invoice id without importing Billing. */
+export async function fetchBillReceipt(invoiceId: string): Promise<BillReceiptDto> {
+  const res = await fetch(`/api/d/billing/invoices/${encodeURIComponent(invoiceId)}/receipt`, {
+    credentials: 'include',
+  });
+  return readJson<BillReceiptDto>(res);
+}
+
+export interface BillReceiptDto {
+  clinic_name: string;
+  clinic_gstin: string | null;
+  upi_vpa: string | null;
+  upi_payee_name: string;
+  upi_uri: string | null;
+  invoice: {
+    id: string;
+    invoice_number: string;
+    invoice_date: string;
+    status: string;
+    patient_name: string;
+    patient_phone: string;
+    clinic_gstin: string | null;
+    subtotal_paise: number;
+    cgst_paise: number;
+    sgst_paise: number;
+    total_paise: number;
+    paid_paise: number;
+    refunded_paise: number;
+    due_paise: number;
+    note: string | null;
+  };
+  line_items: {
+    id: string;
+    description: string;
+    quantity: number;
+    unit_price_paise: number;
+    gst_bps: number;
+    taxable_paise: number;
+    cgst_paise: number;
+    sgst_paise: number;
+    line_total_paise: number;
+  }[];
+  payments: {
+    id: string;
+    method: 'cash' | 'upi' | 'card' | 'other';
+    amount_paise: number;
+    reference: string | null;
+    received_on: string;
+  }[];
+  refunds: {
+    id: string;
+    method: 'cash' | 'upi' | 'card' | 'other';
+    amount_paise: number;
+    reason: string;
+  }[];
 }
 
 export function subscribeQueueStream(onUpdate: () => void): () => void {

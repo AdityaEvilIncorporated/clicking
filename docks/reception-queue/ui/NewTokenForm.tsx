@@ -16,6 +16,7 @@ import {
   formatAgeSex,
   parseAgeSex,
   parseAllergies,
+  type BillingGstConfigDto,
   type DoctorOptionDto,
   type PatientMatchDto,
 } from './types';
@@ -26,6 +27,8 @@ export interface NewTokenFormProps {
   defaultFeeInr: number;
   /** The clinic's money dock can save a fee paid part in cash and part by UPI. */
   takesSplit: boolean;
+  /** Optional GST settings from Billing (null when Billing is off). */
+  billingGst?: BillingGstConfigDto | null;
   searchQuery: string;
   familyMatches: PatientMatchDto[];
   selectedPatient: PatientMatchDto | null;
@@ -45,6 +48,7 @@ export function NewTokenForm({
   doctors,
   defaultFeeInr,
   takesSplit,
+  billingGst = null,
   searchQuery,
   familyMatches,
   selectedPatient,
@@ -61,7 +65,7 @@ export function NewTokenForm({
   const [showVitals, setShowVitals] = useState(false);
   const [vitalsDraft, setVitalsDraft] = useState(NO_VITALS);
   const [doctorId, setDoctorId] = useState('');
-  const payment = usePayment({ defaultFeeInr, takesSplit });
+  const payment = usePayment({ defaultFeeInr, takesSplit, billingGst });
   const [someoneNew, setSomeoneNew] = useState(false);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   // Always starts unanswered. Left so, nothing is saved and what the patient said before stands.

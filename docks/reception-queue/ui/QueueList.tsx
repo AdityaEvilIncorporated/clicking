@@ -21,6 +21,7 @@ export interface QueueListProps {
   frontDesk?: boolean;
   onCallNext: (item: QueueItemDto) => Promise<void>;
   onTakePayment: (item: QueueItemDto) => void;
+  onPrintBill?: ((invoiceId: string) => void) | undefined;
   onSkip: (item: QueueItemDto) => Promise<void>;
   onCancel: (item: QueueItemDto) => Promise<void>;
   onReorder: (orderedIds: string[]) => Promise<void>;
@@ -48,6 +49,7 @@ export function QueueList({
   frontDesk = true,
   onCallNext,
   onTakePayment,
+  onPrintBill,
   onSkip,
   onCancel,
   onReorder,
@@ -158,6 +160,16 @@ export function QueueList({
             <WordAction onClick={() => void callNext(item)}>Call now</WordAction>
             {takesVitals && vitalsId !== id && (
               <WordAction onClick={() => setVitalsId(id)}>Add vitals</WordAction>
+            )}
+            {frontDesk && onPrintBill && item.invoice_id && (
+              <WordAction
+                aria-label={`Print bill: ${item.patient_name}`}
+                onClick={() => {
+                  if (item.invoice_id) onPrintBill(item.invoice_id);
+                }}
+              >
+                Print bill
+              </WordAction>
             )}
             {frontDesk && (
               <>
