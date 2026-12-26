@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 21:55 IST by HQ (v1.1.5 is live with clinic 1's real data; v1.1.6 with T-160 is being released)
+updated: 2026-12-26 22:30 IST by HQ (v1.1.6 is on main and waits for the owner to put it live; v1.1.5 is live with clinic 1's real data)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
