@@ -5,12 +5,13 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- Release v1.1.6 (T-160 follow-up tracking, T-146 a clinic's own medicine list): code by HQ, going live by the owner (`msgs/to-owner/20261226-ready-v1.1.6.md`)
+- Release v1.1.6 (T-160 follow-up tracking, T-146 a clinic's own medicine list): on `main`; the owner puts it live (`msgs/to-owner/20261226-ready-v1.1.6.md`)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
 - **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (clinic 1 is live since 26 December)
+- Claude's review of what went in without it: PRs 197, 206, 207, 210, 212, 213, 215 (erasure, roles, pausing a clinic, letterhead, GST) — owner: cc
 - T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify & enroll reload soft-lock fix) — owner: cc (waits for Claude)
 - T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 

@@ -1,8 +1,8 @@
 # Orchestrator lease
 
-holder: HQ
-since: 2026-12-26 21:55 IST
-renewed: 2026-12-26 21:55 IST
+holder: AGY
+since: 2026-12-26 22:30 IST
+renewed: 2026-12-26 22:30 IST
 expires: 2026-12-30 23:59 IST
-reason: Owner order, 2026-12-26 21:39 IST ("the current upgrade was paused in between due to reset so work on that and get that done"). It replaces Antigravity's lease of 25 December (D-061).
-note: Longer than the usual 4 h so that Antigravity doesn't take over by itself between two sessions. Antigravity merges nothing and pushes nothing to `dev` or `main` until the owner says so.
+reason: The owner wants Antigravity to build the offline work (D-063). HQ's work on v1.1.6 is done.
+note: AGY starts by committing `HEARTBEAT.md` to `dev`. Until that commit is there, HQ may still merge notes in `.collab`. Handover: `msgs/to-agy/20261226-HQ-handover.md`.
