@@ -74,6 +74,8 @@ export interface PrintTrayItemDto {
 export interface DoctorOptionDto {
   id: string;
   name: string;
+  /** This doctor's own fee. null or missing: the clinic's consultation fee. */
+  fee_inr?: number | null;
 }
 
 export interface ReceptionStateDto {
@@ -102,6 +104,13 @@ export interface ReceptionStateDto {
     avg_wait_minutes: number;
   };
 }
+
+/** The fee to fill in for a visit to this doctor, or to any doctor. */
+export const feeFor = (
+  doctors: readonly DoctorOptionDto[],
+  doctorId: string | null,
+  clinicFeeInr: number,
+): number => doctors.find((d) => d.id === doctorId)?.fee_inr ?? clinicFeeInr;
 
 export function formatToken(tokenNumber: number, prefix = 'A'): string {
   return `${prefix}-${String(tokenNumber).padStart(2, '0')}`;

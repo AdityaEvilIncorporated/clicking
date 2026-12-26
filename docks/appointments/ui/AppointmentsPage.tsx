@@ -23,6 +23,7 @@ import {
   type ClinicSummary,
   type ScheduleDay,
 } from './api-client';
+import { HoursDialog } from './HoursDialog';
 
 function todayIst(): string {
   return new Intl.DateTimeFormat('en-CA', {
@@ -110,6 +111,7 @@ function useOffline(): boolean {
 
 function SlotTable({
   day,
+  showDoctor,
   busyId,
   openId,
   onToggleMore,
@@ -118,6 +120,8 @@ function SlotTable({
   onCancel,
 }: {
   day: ScheduleDay;
+  /** Several doctors are on the list, so each row says whose it is. */
+  showDoctor: boolean;
   busyId: string | null;
   openId: string | null;
   onToggleMore: (id: string) => void;
@@ -137,6 +141,9 @@ function SlotTable({
           header: 'Time',
           cell: (slot) => <span className="whitespace-nowrap">{slot.slotTimeLabel}</span>,
         },
+        ...(showDoctor
+          ? [{ id: 'doctor', header: 'Doctor', cell: (slot: AppointmentSlot) => slot.doctorName }]
+          : []),
         {
           id: 'patient',
           header: 'Patient',
@@ -160,7 +167,7 @@ function SlotTable({
             if (!booking) {
               return (
                 <WordAction
-                  aria-label={`Book ${slot.slotTimeLabel} on ${formatShortDay(slot.slotDate)}`}
+                  aria-label={`Book ${slot.slotTimeLabel} on ${formatShortDay(slot.slotDate)}${showDoctor ? ` with ${slot.doctorName}` : ''}`}
                   onClick={() => onBook(slot)}
                 >
                   Book
@@ -272,6 +279,9 @@ export default function AppointmentsPage() {
   const [doctors, setDoctors] = useState<AppointmentDoctor[]>([]);
   const [publicOrigin, setPublicOrigin] = useState<string | null>(null);
   const [days, setDays] = useState<ScheduleDay[]>([]);
+  const [canEditHours, setCanEditHours] = useState(false);
+  const [hoursOpen, setHoursOpen] = useState(false);
+  const [hoursSavedFor, setHoursSavedFor] = useState<string | null>(null);
   const [clinic, setClinic] = useState<ClinicSummary | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -308,6 +318,7 @@ export default function AppointmentsPage() {
       setDoctors(data.doctors);
       setPublicOrigin(data.publicOrigin ?? null);
       setDays(data.days);
+      setCanEditHours(data.canEditHours === true);
       setDrawerDoctorId((current) => current || data.doctors[0]?.id || '');
     } catch (err) {
       setFrontDeskOnly(err instanceof Error && err.message === 'front_desk_only');
@@ -335,6 +346,7 @@ export default function AppointmentsPage() {
     if (selectedDoctorId) {
       return doctors.find((d) => d.id === selectedDoctorId)?.name ?? 'Clinic Schedule';
     }
+    if (doctors.length > 1) return 'All doctors';
     return doctors[0]?.name ?? 'Clinic Schedule';
   }, [doctors, selectedDoctorId]);
 
@@ -445,8 +457,12 @@ export default function AppointmentsPage() {
   ) : noSlots ? (
     loadFailed ? null : (
       <p className="py-3">
-        <strong className="block font-semibold">No slots configured for this {view}</strong>
-        <span className="text-soma-muted">Use the New appointment form to book directly.</span>
+        <strong className="block font-semibold">No appointment hours for this {view}</strong>
+        <span className="text-soma-muted">
+          {canEditHours
+            ? 'Set each doctor’s days and times under Appointment hours, or book directly with the form.'
+            : 'Use the New appointment form to book directly.'}
+        </span>
       </p>
     )
   ) : view === 'week' ? (
@@ -462,6 +478,7 @@ export default function AppointmentsPage() {
       <SlotTable
         key={day.date}
         day={day}
+        showDoctor={doctors.length > 1 && !selectedDoctorId}
         busyId={busyBookingId}
         openId={openBookingId}
         onToggleMore={(id) => setOpenBookingId((current) => (current === id ? null : id))}
@@ -525,6 +542,9 @@ export default function AppointmentsPage() {
               if (e.target.value) changeDate(e.target.value);
             }}
           />
+          {canEditHours && (
+            <WordAction onClick={() => setHoursOpen(true)}>Appointment hours</WordAction>
+          )}
           {bookingLinkUrl && (
             <div className="flex flex-wrap gap-x-4">
               <WordAction onClick={() => void copyBookingLink()}>Copy booking link</WordAction>
@@ -542,6 +562,9 @@ export default function AppointmentsPage() {
             {copied === 'failed' && 'Open the Public Booking Link and copy its address.'}
           </MessageLine>
         )}
+        {hoursSavedFor && (
+          <MessageLine lead={`Hours saved for ${hoursSavedFor}.`} className="mb-3" />
+        )}
         {loadFailed && !loading && (
           <MessageLine tone="danger" lead="Could not load the schedule." className="mb-3">
             <WordAction onClick={() => void loadSchedule()}>Try again</WordAction>
@@ -557,6 +580,18 @@ export default function AppointmentsPage() {
           ]}
         />
       </div>
+
+      {hoursOpen && (
+        <HoursDialog
+          initialDoctorId={selectedDoctorId || doctors[0]?.id || ''}
+          onClose={() => setHoursOpen(false)}
+          onSaved={(name) => {
+            setHoursOpen(false);
+            setHoursSavedFor(name);
+            void loadSchedule();
+          }}
+        />
+      )}
 
       <aside className="min-w-0 flex-[1_1_18rem] bg-soma-wash p-3 sm:p-5">
         <h2 className="font-soma-head text-soma-title">New appointment</h2>

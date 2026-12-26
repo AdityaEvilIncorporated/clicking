@@ -11,11 +11,11 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (clinic 1 is live since 26 December)
-- Claude's review of what went in without it: PRs 197, 206, 207, 210, 212, 213, 215 (erasure, roles, pausing a clinic, letterhead, GST) — owner: cc
 - T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify & enroll reload soft-lock fix) — owner: cc (waits for Claude)
 - T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 
 ## Review
+- T-174 and T-175, one pull request (#225): lab technicians reach Lab only, erasure clears QR check-ins and unlinked bookings (`reports/T-174.md`); each doctor's own letterhead, fee and appointment hours (`reports/T-175.md`). Merge before T-170, release as v1.1.7 — owner: cc
 - PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)

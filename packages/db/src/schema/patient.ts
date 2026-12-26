@@ -390,6 +390,18 @@ export const ownerRegistrations = pgTable(
   (t) => [primaryKey({ columns: [t.clinic_id, t.user_id] })],
 );
 
+/** The letterhead one owner's or doctor's prescriptions print on (patient 0037). */
+export const doctorLetterheads = pgTable(
+  'doctor_letterheads',
+  {
+    clinic_id: clinicId(),
+    user_id: uuid('user_id').notNull(),
+    letterhead: jsonb('letterhead').$type<LetterheadSettings>().notNull(),
+    updated_at: updatedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.clinic_id, t.user_id] })],
+);
+
 // ───────────── Object storage (patient 0010, T-029) ─────────────
 // AES-256-GCM ciphertext written by @clinic-os/station/storage createPostgresStorage(). Use that
 // adapter, never these tables directly: it encrypts, checks the key rules and enforces the caps.
@@ -516,6 +528,7 @@ export const patientTables = {
   clinic_settings: clinicSettings,
   dock_settings: dockSettings,
   owner_registrations: ownerRegistrations,
+  doctor_letterheads: doctorLetterheads,
   storage_objects: storageObjects,
   storage_transient: storageTransient,
   rx_share_tokens: rxShareTokens,

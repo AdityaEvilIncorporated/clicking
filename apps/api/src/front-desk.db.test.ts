@@ -79,6 +79,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/appointments/bookings': FRONT_DESK,
   'POST /api/d/appointments/bookings/:id/check-in': FRONT_DESK,
   'PATCH /api/d/appointments/bookings/:id': FRONT_DESK,
+  'PUT /api/d/appointments/hours/:doctorId': OWNER,
   // Money
   'POST /api/d/fee-tally/entries': FRONT_DESK,
   'POST /api/d/billing/invoices': BILLING,
@@ -103,7 +104,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/rx/:prescriptionId/pdf': PRESCRIBER,
   // Reading and clinical facts
   'POST /api/patients/search': EVERYONE,
-  'POST /api/d/reception-queue/patients/search': ALL_STAFF,
+  'POST /api/d/reception-queue/patients/search': EVERYONE,
   'POST /api/patients/:id/allergies': EVERYONE,
   'POST /api/patients/:id/consents': EVERYONE,
   'DELETE /api/patients/:id': PRESCRIBER,
@@ -125,10 +126,10 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/ambient-scribe/encounters/:id/finish': PRESCRIBER,
   'POST /api/d/ambient-scribe/encounters/:id/sessions/:sessionId/keepalive': PRESCRIBER,
   // Only wipes a recording.
-  'DELETE /api/d/ambient-scribe/encounters/:id/sessions/:sessionId': ALL_STAFF,
+  'DELETE /api/d/ambient-scribe/encounters/:id/sessions/:sessionId': EVERYONE,
   'POST /api/d/quick-dictate/encounters/:id/dictate': PRESCRIBER,
   // Reads the last approved prescription; nothing is saved.
-  'POST /api/d/quick-dictate/encounters/:id/repeat-last': ALL_STAFF,
+  'POST /api/d/quick-dictate/encounters/:id/repeat-last': EVERYONE,
   'POST /api/d/templates-formulary/templates': PRESCRIBER,
   'PUT /api/d/templates-formulary/templates/:id': PRESCRIBER,
   'DELETE /api/d/templates-formulary/templates/:id': PRESCRIBER,
@@ -153,11 +154,11 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PATCH /api/d/tv-board/devices/:id': SCREENS,
   'DELETE /api/d/tv-board/devices/:id': SCREENS,
   // Sample docks that are not built yet
-  'POST /api/d/abdm/items': ALL_STAFF,
-  'POST /api/d/hello-dock/items': ALL_STAFF,
-  'POST /api/d/patient-portal/items': ALL_STAFF,
-  'POST /api/d/specialty-packs/items': ALL_STAFF,
-  'POST /api/d/teleconsult/items': ALL_STAFF,
+  'POST /api/d/abdm/items': EVERYONE,
+  'POST /api/d/hello-dock/items': EVERYONE,
+  'POST /api/d/patient-portal/items': EVERYONE,
+  'POST /api/d/specialty-packs/items': EVERYONE,
+  'POST /api/d/teleconsult/items': EVERYONE,
   // The clinic itself
   'POST /api/clinic-export': OWNER,
   'GET /api/clinic-export/parts/:part': OWNER,
@@ -166,6 +167,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PUT /api/settings': OWNER,
   'PUT /api/settings/features': OWNER,
   'PUT /api/settings/front-desk': OWNER,
+  'PUT /api/settings/doctor-fees': OWNER,
   'PUT /api/settings/letterhead': PRESCRIBER,
   'POST /api/settings/logo': PRESCRIBER,
   'DELETE /api/settings/logo': PRESCRIBER,
@@ -348,6 +350,37 @@ describe('every route that changes something', () => {
   }
 });
 
+describe('a lab technician', () => {
+  // A new page they need is added to LAB_ROUTES in index.ts and here.
+  const OPEN =
+    /^\/(health)?$|^\/api\/(health|me|docks|clinic\/bootstrap|auth\/.*|workspaces\/.*|onboarding\/.*|admin\/.*|public\/.*|realtime\/stream|settings(\/.*)?|d\/lab-lite.*)$/;
+
+  it('reads nothing outside Lab and their own account', async () => {
+    const paths = [
+      ...app.routes,
+      ...serverDocks.flatMap((d) =>
+        d.api
+          ? createDockRouter(d.api).routes.map((r) => ({
+              method: r.method,
+              path: `/api/d/${d.manifest.id}${r.path}`,
+            }))
+          : [],
+      ),
+    ]
+      .filter((r) => r.method === 'GET' && !OPEN.test(r.path) && !r.path.includes('*'))
+      .map((r) => r.path);
+    expect(paths).toContain('/api/d/reception-queue/state');
+    expect(paths).toContain('/api/patients/:id');
+    const readable: string[] = [];
+    for (const path of new Set(paths)) {
+      const res = await as('lab', 'GET', path.replace(/:\w+/g, w.a.patientId));
+      if (res.status !== 403) readable.push(`${path}: ${res.status}`);
+    }
+    expect(readable).toEqual([]);
+    expect((await as('lab', 'GET', '/api/d/lab-lite/orders')).status).toBe(200);
+  });
+});
+
 describe('a doctor with the switch off', () => {
   beforeAll(() => setSwitch(false));
 
@@ -469,7 +502,7 @@ describe('a visit’s doctor', () => {
        ORDER BY u.full_name, u.id`;
     const state = await as('receptionist', 'GET', '/api/d/reception-queue/state');
     // The owner has no registration of their own here, so they see no patients.
-    expect(state.body.doctors).toEqual([...people]);
+    expect(state.body.doctors).toEqual(people.map((p) => ({ ...p, fee_inr: null })));
     expect(people.map((p) => p.id)).toContain(w.a.doctorId);
 
     const me = (await as('receptionist', 'GET', '/api/me')).body.user.id as string;

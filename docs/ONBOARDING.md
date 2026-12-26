@@ -61,8 +61,8 @@ Ask for no patient data. A clinic that mostly treats children is not a good firs
 
 In **Settings**, signed in as the clinic's owner:
 
-1. **Clinic**: address and phone. **Doctor and signature**: registration number, signature. **Letterhead**: paper, margins, logo. **Two-step sign-in**: on for the owner.
-2. **Feature settings**: the fee, the token letter, days until the follow-up.
+1. **Clinic**: address and phone. **Doctor and signature**: registration number, signature. **Letterhead**: paper, margins, logo. Each doctor sets their own after signing in. **Two-step sign-in**: on for the owner.
+2. **Feature settings**: the fee, the token letter, days until the follow-up. With several doctors: a fee for each in **Team**, and the days and times of each in **Appointments → Appointment hours**.
 3. **Consent card** in the right language. Print it for the desk.
 4. **Templates**: their usual medicines, at least the first 30 before day one.
 5. **QR Check-In**: print the desk QR and scan it with two phones.

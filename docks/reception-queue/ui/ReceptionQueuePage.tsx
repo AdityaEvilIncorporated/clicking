@@ -40,6 +40,7 @@ import { printPdf } from './print-pdf';
 import { PrintList } from './PrintList';
 import { QueueList } from './QueueList';
 import {
+  feeFor,
   formatToken,
   type PatientMatchDto,
   type QueueItemDto,
@@ -478,7 +479,7 @@ export function ReceptionQueueDesk({
           key={paying.encounter_id}
           item={paying}
           token={tokenLabel(paying.token_number)}
-          defaultFeeInr={state.settings.default_fee_inr}
+          defaultFeeInr={feeFor(state.doctors, paying.doctor_id, state.settings.default_fee_inr)}
           takesSplit={state.takes_split ?? false}
           billingGst={state.billing_gst ?? null}
           offline={isOffline}

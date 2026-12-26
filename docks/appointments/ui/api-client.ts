@@ -53,7 +53,10 @@ export interface ScheduleResponse {
   endDate: string;
   view: 'day' | 'week';
   publicOrigin?: string | null;
+  /** Everyone who sees patients here. */
   doctors: AppointmentDoctor[];
+  /** The owner: may set each doctor's hours. */
+  canEditHours?: boolean;
   tokenPrefix: string;
   days: ScheduleDay[];
   bookings: AppointmentBooking[];
@@ -101,6 +104,40 @@ export async function fetchSchedule(params: {
     );
   }
   return (await res.json()) as ScheduleResponse;
+}
+
+export interface HoursWindow {
+  /** 0 is Sunday. */
+  day: number;
+  start: string;
+  end: string;
+}
+
+export interface DoctorHours {
+  id: string;
+  name: string;
+  /** null: no hours are set yet. */
+  slotMins: number | null;
+  windows: HoursWindow[];
+}
+
+export async function fetchDoctorHours(): Promise<DoctorHours[]> {
+  const res = await fetch('/api/d/appointments/hours', { credentials: 'include' });
+  if (!res.ok) throw new Error('Could not load the hours.');
+  return ((await res.json()) as { doctors: DoctorHours[] }).doctors;
+}
+
+export async function saveDoctorHours(
+  doctorId: string,
+  hours: { slotMins: number; windows: HoursWindow[] },
+): Promise<void> {
+  const res = await fetch(`/api/d/appointments/hours/${encodeURIComponent(doctorId)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(hours),
+  });
+  if (!res.ok) throw new Error('The hours were not saved. Try again.');
 }
 
 export async function createBooking(payload: CreateBookingPayload): Promise<AppointmentBooking> {

@@ -71,6 +71,8 @@ export interface ConsultHistoryItemDto {
   structured_rx: RxDraft;
   approved_at: string | null;
   approver?: RxApprover | null;
+  /** Its approver's own. */
+  letterhead?: ConsultLetterheadDto;
   /** Safety warnings the doctor overrode, with the typed reasons. */
   safety_overrides?: RxSafetyOverride[];
 }
@@ -102,6 +104,7 @@ export interface ConsultWorkspaceDto {
     phone?: string | null;
     city: string | null;
     state: string | null;
+    /** Of whoever will approve this visit. */
     letterhead: ConsultLetterheadDto;
     doctor_name: string;
     doctor_profile: DoctorProfile | null;
@@ -118,6 +121,8 @@ export interface ConsultWorkspaceDto {
     approved_by: string | null;
     /** The doctor details saved at approval. Absent or null on a draft. */
     approver?: RxApprover | null;
+    /** Its approver's own letterhead. Absent or null on a draft. */
+    letterhead?: ConsultLetterheadDto | null;
   };
   safety_alerts: SafetyAlert[];
   missing: MissingRxField[];

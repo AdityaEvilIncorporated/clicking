@@ -2,6 +2,8 @@ import {
   checkMeter,
   clinicSettings,
   clinicDoctorIds,
+  clinicDoctors,
+  doctorFees,
   clinicTx,
   defineDockApi,
   FRONT_DESK_ONLY,
@@ -221,7 +223,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
            LIMIT 30
         `);
 
-        const doctorIds = await clinicDoctorIds(tx);
+        const doctors = await clinicDoctors(tx);
 
         const [qr] = await tx.execute<{ waiting: number | null }>(sql`
           SELECT app.qr_checkins_waiting(${ctx.clinicId}::uuid) AS waiting
@@ -254,7 +256,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           // Reception has no consultation page.
           consultation: c.get('role') !== 'receptionist',
           settings: shownSettings,
-          doctors: people.filter((p) => doctorIds.has(p.id)),
+          doctors: people
+            .filter((p) => doctors.has(p.id))
+            .map((p) => ({ ...p, fee_inr: doctors.get(p.id) ?? null })),
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
@@ -743,8 +747,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
         const result = await clinicTx(c, async (tx) => {
           // Locks the visit, so two people changing its fee go one after the other.
-          const [visit] = await tx.execute<{ patient_id: string }>(sql`
-            SELECT patient_id
+          const [visit] = await tx.execute<{ patient_id: string; doctor_id: string | null }>(sql`
+            SELECT patient_id, doctor_id
               FROM encounters
              WHERE id = ${encounterId}::uuid AND clinic_id = ${ctx.clinicId}::uuid
                AND status NOT IN ('skipped', 'cancelled')
@@ -752,12 +756,15 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           `);
           if (!visit) return null;
           const docks = await moneyDocks(c, tx);
-          const { default_fee_inr: defaultFeeInr } = await clinicSettings(
+          const { default_fee_inr: clinicFeeInr } = await clinicSettings(
             tx,
             ctx.clinicId,
             manifest.id,
             settings,
           );
+          const fees = await doctorFees(tx, ctx.clinicId);
+          const defaultFeeInr =
+            (visit.doctor_id ? fees[visit.doctor_id] : undefined) ?? clinicFeeInr;
           const saved = (await savedFees(tx, docks, ctx.clinicId, [encounterId])).get(encounterId);
           // A part payment sent twice, or taken by two people, must not count twice.
           const owedPaise = body.data.owed_paise;

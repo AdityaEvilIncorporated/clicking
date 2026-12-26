@@ -166,6 +166,14 @@ const PATIENT_TABLES: TableCase[] = [
     touch: 'doctor_profile',
   },
   {
+    table: 'doctor_letterheads',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'user_id', 'letterhead'],
+      vals: [x.b.clinicId, x.a.ownerId, {}],
+    }),
+    touch: 'letterhead',
+  },
+  {
     table: 'rx_share_tokens',
     insertB: (x) => ({
       cols: [
