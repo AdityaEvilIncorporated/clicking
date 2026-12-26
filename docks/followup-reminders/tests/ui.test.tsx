@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReminderQueueItem } from '../api/schemas';
 import { ui } from '../ui';
 import FollowupRemindersPage from '../ui/FollowupRemindersPage';
+import PatientProfileTabSlot from '../ui/PatientProfileTabSlot';
 
 async function renderNode(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -175,5 +176,25 @@ describe('followup-reminders ui', () => {
     expect(out).toContain('Send again');
     expect(out).toContain('Returned on 21 Dec');
     expect(out).toContain(`/patients/${sampleItem.patient_id}`);
+  });
+
+  it('keeps PatientProfileTabSlot strictly English even for Hindi-consent items', async () => {
+    const out = await renderNode(
+      <PatientProfileTabSlot
+        patientId={sampleItem.patient_id}
+        skipInitialFetch
+        initialItems={[
+          {
+            ...sampleItem,
+            language: 'hi',
+            status: 'completed',
+            due_date: '2026-12-21',
+            returned_at: '2026-12-21T07:00:00.000Z',
+          },
+        ]}
+      />,
+    );
+    expect(out).toContain('Returned on 21 Dec');
+    expect(/[\u0900-\u097F]/.test(out)).toBe(false);
   });
 });

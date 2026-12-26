@@ -100,7 +100,7 @@ export async function searchClinicPatients(
   query: string,
   fetcher?: typeof fetch,
 ): Promise<ClinicPatientOption[]> {
-  const q = query.trim();
+  const q = query.trim().slice(0, 120);
   if (!q) return fetchClinicPatients(fetcher);
   const doFetch = fetcher ?? globalThis.fetch;
   const res = await doFetch('/api/patients/search', {

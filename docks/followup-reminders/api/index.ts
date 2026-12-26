@@ -378,6 +378,7 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
                    count(*) FILTER (WHERE status = 'sent' AND due_date >= ${today}::date)::int AS awaiting_return,
                    count(*) FILTER (
                      WHERE returned_at IS NOT NULL
+                       AND status <> 'dismissed'
                        AND due_date BETWEEN (${today}::date - 29) AND ${today}::date
                    )::int AS returned_30d,
                    count(*) FILTER (
@@ -722,14 +723,16 @@ export function createFollowupRemindersApi(deps: FollowupRemindersApiDeps = {}) 
             )
           `);
 
-          return fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+          const itemRow = await fetchReminderRow(tx, ctx.clinicId, parsedId.data);
+          if (!itemRow) return null;
+          return { row: itemRow, delivery: await deliveryFor(tx, parsedId.data) };
         });
 
         if (!updated) return c.json({ error: 'reminder_not_found' }, 404);
 
         return c.json({
           ok: true,
-          item: toQueueItem(updated, today, clinicName),
+          item: toQueueItem(updated.row, today, clinicName, updated.delivery),
           channel,
           language,
           message_preview: message,
