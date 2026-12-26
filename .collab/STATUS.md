@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 07:33 IST by AGY (v1.1.1 live on production with Clinic 1 AI Scribe ON; releasing v1.1.2 on main: T-153 Lab outside/in-clinic + inline consult reports, T-154 Complete consultation + past Rx PDFs + free-text Complaints, T-155 Lab technician role + Admin Overview AI cost/voice fix)
+updated: 2026-12-26 12:12 IST by AGY (releasing v1.1.3 on main: T-156 clinic pause/cancel/manual-days due notice on top of T-153..T-155)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
