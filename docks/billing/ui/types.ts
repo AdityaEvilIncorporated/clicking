@@ -1,6 +1,9 @@
 import type { DayTotals, InvoiceStatus, LineItemCategory, PaymentMethod } from '../api/schemas';
 
 export interface BillingConfigDto {
+  gst_enabled?: boolean;
+  default_gst_rate?: '0' | '5' | '12' | '18' | '28';
+  gst_mode?: 'exclusive' | 'inclusive';
   clinic_gstin: string;
   default_gst_bps: number;
   upi_vpa: string;

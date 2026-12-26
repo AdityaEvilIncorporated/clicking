@@ -36,6 +36,9 @@ describe('billing manifest', () => {
   it('has defaults for every setting and enforces GST bounds', () => {
     const defaults = settings.parse({});
     expect(defaults).toEqual({
+      gst_enabled: false,
+      default_gst_rate: '0',
+      gst_mode: 'exclusive',
       clinic_gstin: '',
       default_gst_bps: 0,
       upi_vpa: '',

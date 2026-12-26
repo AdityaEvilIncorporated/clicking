@@ -225,6 +225,173 @@ export function calculateInvoiceTotals(items: readonly LineItemInput[]): Calcula
   };
 }
 
+/**
+ * Reverse-GST calculation for a tax-inclusive gross amount (`quantity * unit_price_paise`).
+ * Extracts taxable value + CGST + SGST so `taxable + cgst + sgst === gross` always holds
+ * with zero rounding leak.
+ */
+export function calculateInclusiveLineItem(item: LineItemInput, sortOrder = 0): CalculatedLineItem {
+  const quantity = Math.trunc(item.quantity);
+  const unitPricePaise = Math.trunc(item.unit_price_paise);
+  const gstBps = Math.trunc(item.gst_bps);
+  if (!Number.isSafeInteger(quantity) || quantity < 1) {
+    throw new Error('quantity must be a positive integer');
+  }
+  if (!Number.isSafeInteger(unitPricePaise) || unitPricePaise < 0) {
+    throw new Error('unit_price_paise must be a non-negative integer');
+  }
+  if (!Number.isSafeInteger(gstBps) || gstBps < 0 || gstBps > 2800) {
+    throw new Error('gst_bps must be an integer between 0 and 2800');
+  }
+  const grossPaise = quantity * unitPricePaise;
+  if (!Number.isSafeInteger(grossPaise) || grossPaise > MAX_PG_INT32) {
+    throw new Error('line_total_paise exceeds Postgres int4 range');
+  }
+  if (gstBps === 0) {
+    return {
+      category: item.category,
+      description: item.description.trim(),
+      quantity,
+      unit_price_paise: unitPricePaise,
+      gst_bps: 0,
+      taxable_paise: grossPaise,
+      cgst_paise: 0,
+      sgst_paise: 0,
+      line_total_paise: grossPaise,
+      sort_order: sortOrder,
+    };
+  }
+  const taxablePaise = Math.floor(
+    (grossPaise * 10000 + Math.floor((10000 + gstBps) / 2)) / (10000 + gstBps),
+  );
+  const totalGstPaise = grossPaise - taxablePaise;
+  const cgstPaise = Math.floor(totalGstPaise / 2);
+  const sgstPaise = totalGstPaise - cgstPaise;
+  return {
+    category: item.category,
+    description: item.description.trim(),
+    quantity,
+    unit_price_paise: unitPricePaise,
+    gst_bps: gstBps,
+    taxable_paise: taxablePaise,
+    cgst_paise: cgstPaise,
+    sgst_paise: sgstPaise,
+    line_total_paise: grossPaise,
+    sort_order: sortOrder,
+  };
+}
+
+/** Calculates a single consultation fee invoice with optional GST in exclusive or inclusive mode. */
+export function calculateFeeWithGst(
+  feePaise: number,
+  gstBps: number,
+  mode: 'exclusive' | 'inclusive',
+): CalculatedInvoiceTotals {
+  const safeFee = Math.trunc(feePaise);
+  const safeBps = Math.max(0, Math.min(2800, Math.trunc(gstBps)));
+  const item: LineItemInput = {
+    category: 'consultation',
+    description: 'Consultation',
+    quantity: 1,
+    unit_price_paise: safeFee,
+    gst_bps: safeBps,
+  };
+  if (safeBps === 0 || mode === 'exclusive') {
+    return calculateInvoiceTotals([item]);
+  }
+  const line = calculateInclusiveLineItem(item, 0);
+  // Ensure line_items satisfies DB CHECK (taxable_paise = quantity * unit_price_paise).
+  const dbSafeLine: CalculatedLineItem = {
+    ...line,
+    unit_price_paise: line.taxable_paise,
+  };
+  return {
+    line_items: [dbSafeLine],
+    subtotal_paise: dbSafeLine.taxable_paise,
+    cgst_paise: dbSafeLine.cgst_paise,
+    sgst_paise: dbSafeLine.sgst_paise,
+    total_paise: dbSafeLine.line_total_paise,
+  };
+}
+
+const ONES = [
+  '',
+  'One',
+  'Two',
+  'Three',
+  'Four',
+  'Five',
+  'Six',
+  'Seven',
+  'Eight',
+  'Nine',
+  'Ten',
+  'Eleven',
+  'Twelve',
+  'Thirteen',
+  'Fourteen',
+  'Fifteen',
+  'Sixteen',
+  'Seventeen',
+  'Eighteen',
+  'Nineteen',
+] as const;
+const TENS = [
+  '',
+  '',
+  'Twenty',
+  'Thirty',
+  'Forty',
+  'Fifty',
+  'Sixty',
+  'Seventy',
+  'Eighty',
+  'Ninety',
+] as const;
+
+function under100Words(n: number): string {
+  if (n < 20) return ONES[n] ?? '';
+  const t = Math.floor(n / 10);
+  const o = n % 10;
+  return o > 0 ? `${TENS[t] ?? ''} ${ONES[o] ?? ''}` : (TENS[t] ?? '');
+}
+
+function under1000Words(n: number): string {
+  const h = Math.floor(n / 100);
+  const rem = n % 100;
+  const parts: string[] = [];
+  if (h > 0) parts.push(`${ONES[h] ?? ''} Hundred`);
+  if (rem > 0) parts.push(under100Words(rem));
+  return parts.join(' ');
+}
+
+function indianIntWords(n: number): string {
+  if (n === 0) return 'Zero';
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10_000_000);
+  const remCrore = n % 10_000_000;
+  const lakh = Math.floor(remCrore / 100_000);
+  const remLakh = remCrore % 100_000;
+  const thousand = Math.floor(remLakh / 1000);
+  const rest = remLakh % 1000;
+  if (crore > 0) parts.push(`${indianIntWords(crore)} Crore`);
+  if (lakh > 0) parts.push(`${under100Words(lakh)} Lakh`);
+  if (thousand > 0) parts.push(`${under100Words(thousand)} Thousand`);
+  if (rest > 0) parts.push(under1000Words(rest));
+  return parts.join(' ');
+}
+
+/** Converts integer paise to Indian currency words, e.g. 59000 -> "Rupees Five Hundred Ninety Only". */
+export function rupeesInWords(paise: number): string {
+  const safe = Math.max(0, Math.trunc(Number.isFinite(paise) ? paise : 0));
+  const rupees = Math.floor(safe / 100);
+  const remPaise = safe % 100;
+  if (remPaise === 0) {
+    return `Rupees ${indianIntWords(rupees)} Only`;
+  }
+  return `Rupees ${indianIntWords(rupees)} and ${under100Words(remPaise)} Paise Only`;
+}
+
 export interface MethodTotals {
   received_paise: number;
   refunded_paise: number;
