@@ -13,6 +13,7 @@ import { PaymentFields, usePayment } from './PaymentFields';
 import type { ChosenPayment } from './payment';
 import {
   allergyNames,
+  feeFor,
   formatAgeSex,
   parseAgeSex,
   parseAllergies,
@@ -65,7 +66,12 @@ export function NewTokenForm({
   const [showVitals, setShowVitals] = useState(false);
   const [vitalsDraft, setVitalsDraft] = useState(NO_VITALS);
   const [doctorId, setDoctorId] = useState('');
-  const payment = usePayment({ defaultFeeInr, takesSplit, billingGst });
+  const chosenDoctor = doctorId || (doctors.length === 1 ? (doctors[0]?.id ?? '') : '');
+  const payment = usePayment({
+    defaultFeeInr: feeFor(doctors, chosenDoctor, defaultFeeInr),
+    takesSplit,
+    billingGst,
+  });
   const [someoneNew, setSomeoneNew] = useState(false);
   const [language, setLanguage] = useState<'en' | 'hi'>('en');
   // Always starts unanswered. Left so, nothing is saved and what the patient said before stands.
@@ -106,7 +112,6 @@ export function NewTokenForm({
     onAddNewMember();
   };
 
-  const chosenDoctor = doctorId || (doctors.length === 1 ? (doctors[0]?.id ?? '') : '');
   const said = selectedPatient?.consents;
   const mayRecord = ambient ?? consentStanding(said?.ambient_recording) === 'agreed';
   const unanswered =

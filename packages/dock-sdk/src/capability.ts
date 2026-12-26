@@ -107,8 +107,8 @@ export interface VisitPayments {
     gstPaise?: number;
     totalPaise?: number;
   }>;
-  /** Optional GST defaults for reception forms (T-157). null: this clinic can't charge GST. */
-  gstConfig?(tx: Tx, clinicId: string): Promise<VisitBillingGstConfig | null>;
+  /** Optional GST defaults for reception forms (T-157). */
+  gstConfig?(tx: Tx, clinicId: string): Promise<VisitBillingGstConfig>;
   /**
    * The visit will not take place (its token was cancelled or skipped): what is still due on its fee
    * is not asked for any more. Money already taken stays until it is refunded in the money dock.

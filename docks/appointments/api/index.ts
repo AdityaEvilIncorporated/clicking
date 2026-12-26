@@ -1,5 +1,6 @@
 import {
   checkMeter,
+  clinicDoctorIds,
   clinicSettings,
   clinicTx,
   defineDockApi,
@@ -17,6 +18,7 @@ import {
 } from '@clinic-os/station/realtime';
 import { z } from 'zod';
 import { manifest, settings } from '../manifest';
+import { registerHoursRoutes } from './hours';
 import {
   CreateBookingInputSchema,
   PatchBookingInputSchema,
@@ -121,6 +123,8 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
   return defineDockApi(manifest, (r) => {
     r.get('/', (c) => c.json({ dock: manifest.id, ok: true }));
 
+    registerHoursRoutes(r);
+
     r.get('/schedule', requireFrontDesk(...STAFF_ROLES), async (c) => {
       const ctx = c.get('clinic');
       if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
@@ -140,8 +144,11 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
       const endDate = addDaysIso(anchorDate, days - 1);
       const doctorId = parsed.data.doctorId ?? null;
 
+      const people = (await c.get('clinicPeople')?.()) ?? [];
+
       const data = await clinicTx(c, async (tx) => {
-        const slotRows = await tx.execute<SlotConfigRow>(sql`
+        const doctorIds = await clinicDoctorIds(tx);
+        const savedSlots = await tx.execute<SlotConfigRow>(sql`
           SELECT id,
                  doctor_id,
                  doctor_name,
@@ -155,6 +162,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
            WHERE is_active = true
            ORDER BY day_of_week ASC, start_time ASC, doctor_name ASC
         `);
+
+        // Hours of someone who no longer sees patients here are not offered.
+        const slotRows = savedSlots.filter((s) => !s.doctor_id || doctorIds.has(s.doctor_id));
 
         const bookingRows = await tx.execute<BookingRow>(sql`
           SELECT b.id,
@@ -186,14 +196,19 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           'appointment_reminder',
           bookingRows.map((b) => b.id),
         );
-        return { slotRows, bookingRows, config, messages };
+        return { doctorIds, slotRows, bookingRows, config, messages };
       });
 
       const doctorMap = new Map<string, { id: string; name: string; specialty: string | null }>();
       const doctorNameById = new Map<string, string>();
+      // Every doctor can be booked, also one whose hours are not set yet.
+      for (const p of people) {
+        doctorNameById.set(p.id, p.name);
+        if (data.doctorIds.has(p.id)) doctorMap.set(p.id, { ...p, specialty: null });
+      }
       for (const s of data.slotRows) {
         if (s.doctor_id) {
-          doctorNameById.set(s.doctor_id, s.doctor_name);
+          if (!doctorNameById.has(s.doctor_id)) doctorNameById.set(s.doctor_id, s.doctor_name);
           if (!doctorMap.has(s.doctor_id)) {
             doctorMap.set(s.doctor_id, {
               id: s.doctor_id,
@@ -249,7 +264,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                 slotTime: t,
                 durationMins: w.slot_duration_mins,
                 doctorId: w.doctor_id,
-                doctorName: w.doctor_name,
+                doctorName: (w.doctor_id && doctorNameById.get(w.doctor_id)) || w.doctor_name,
               });
             }
           }
@@ -298,6 +313,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           (c.env as { PUBLIC_ORIGIN?: string } | undefined)?.PUBLIC_ORIGIN,
         ),
         doctors: [...doctorMap.values()],
+        canEditHours: c.get('role') === 'owner',
         tokenPrefix: data.config.token_prefix,
         days: timelineDays,
         bookings,
@@ -334,7 +350,10 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         const slotDate = parsed.data.slotDate;
 
         try {
+          const people = (await c.get('clinicPeople')?.()) ?? [];
+          const doctorId = parsed.data.doctorId ?? null;
           const created = await clinicTx(c, async (tx) => {
+            if (doctorId && !(await clinicDoctorIds(tx)).has(doctorId)) return null;
             const durationMins =
               parsed.data.durationMins ??
               (await clinicSettings(tx, ctx.clinicId, manifest.id, settings)).default_duration_mins;
@@ -385,7 +404,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
               VALUES (
                 ${ctx.clinicId}::uuid,
                 ${patientId}::uuid,
-                ${parsed.data.doctorId ?? null}::uuid,
+                ${doctorId}::uuid,
                 NULL,
                 ${phone},
                 ${parsed.data.patientName},
@@ -435,10 +454,11 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
             return row;
           });
 
+          if (!created) return c.json({ ok: false, error: 'unknown_doctor' }, 400);
           return c.json(
             {
               ok: true,
-              booking: serializeBooking(created, new Map()),
+              booking: serializeBooking(created, new Map(people.map((p) => [p.id, p.name]))),
             },
             201,
           );
@@ -680,6 +700,10 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
              FOR UPDATE OF b
           `);
           if (!existing) return { kind: 'not_found' as const };
+          const nextDoctor = parsed.data.doctorId;
+          if (nextDoctor && !(await clinicDoctorIds(tx)).has(nextDoctor)) {
+            return { kind: 'unknown_doctor' as const };
+          }
 
           const movesSlot =
             parsed.data.slotDate !== undefined || parsed.data.slotTime !== undefined || hasDoctor;
@@ -754,6 +778,9 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
 
         if (result.kind === 'not_found') {
           return c.json({ ok: false, error: 'not_found' }, 404);
+        }
+        if (result.kind === 'unknown_doctor') {
+          return c.json({ ok: false, error: 'unknown_doctor' }, 400);
         }
         if (result.kind === 'invalid_transition') {
           return c.json({ ok: false, error: 'invalid_transition', status: result.status }, 409);

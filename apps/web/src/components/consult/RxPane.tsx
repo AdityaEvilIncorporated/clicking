@@ -9,6 +9,7 @@ import { fetchRxApprover } from '../../lib/clinic-api';
 import {
   formatDurationLong,
   type ConsultHistoryItemDto,
+  type ConsultLetterheadDto,
   type ConsultWorkspaceDto,
 } from '../../lib/consult-api';
 import { generateRxPdfBlob } from '../../lib/rx-pdf/browser';
@@ -23,6 +24,8 @@ export interface RxPaneProps {
   /** Whether `rx` is the approved prescription, unchanged. */
   approved: boolean;
   approver?: RxApprover | null | undefined;
+  /** What `rx` prints on: its approver's own, or for a draft that of whoever will approve it. */
+  letterhead: ConsultLetterheadDto;
   onLang: (lang: PreviewLanguage) => void;
   onRepeat: (past: RxDraft) => void;
   /** While the microphone is on or its text is being written, the draft must not change. */
@@ -38,6 +41,7 @@ export function RxPane({
   lang,
   approved,
   approver,
+  letterhead,
   onLang,
   onRepeat,
   busy,
@@ -60,7 +64,7 @@ export function RxPane({
             label: 'Prescription',
             content: (
               <RxPaper
-                workspace={workspace}
+                workspace={{ ...workspace, clinic: { ...workspace.clinic, letterhead } }}
                 rx={rx}
                 lang={lang}
                 approved={approved}
@@ -152,7 +156,10 @@ function HistoryList({
                 approver,
               },
               patient: workspace.patient,
-              clinic: workspace.clinic,
+              clinic: {
+                ...workspace.clinic,
+                letterhead: item.letterhead ?? workspace.clinic.letterhead,
+              },
               vitals: {},
               language: lang,
             }),

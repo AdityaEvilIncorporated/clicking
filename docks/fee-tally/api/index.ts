@@ -4,6 +4,7 @@ import {
   clinicSettings,
   clinicTx,
   defineDockApi,
+  doctorFees,
   publish,
   requireFrontDesk,
   requireRole,
@@ -252,6 +253,7 @@ interface DaySummaryEntryRow {
   entry_id: string | null;
   encounter_id: string;
   patient_id: string;
+  doctor_id: string | null;
   patient_name: string;
   patient_phone: string;
   token_number: number;
@@ -286,21 +288,24 @@ export function createFeeTallyApi() {
       }
       const targetDate = dateStr ? dateStr.data : todayIstDate();
 
-      const { rows, close, billingActive, cashOuts, config } = await clinicTx(c, async (tx) => {
-        const [flags] = await tx.execute<{ billing: boolean }>(
-          sql`SELECT app.has_dock(${ctx.clinicId}::uuid, 'billing') AS billing`,
-        );
-        const [closeRow] = await tx.execute<DayCloseRow>(sql`
+      const { rows, close, billingActive, cashOuts, config, fees } = await clinicTx(
+        c,
+        async (tx) => {
+          const [flags] = await tx.execute<{ billing: boolean }>(
+            sql`SELECT app.has_dock(${ctx.clinicId}::uuid, 'billing') AS billing`,
+          );
+          const [closeRow] = await tx.execute<DayCloseRow>(sql`
             SELECT ${DAY_CLOSE_COLUMNS}
               FROM dk_fee_tally_day_closes
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND business_date = ${targetDate}::date
                AND reopened_at IS NULL
           `);
-        const visits = await tx.execute<DaySummaryEntryRow>(sql`
+          const visits = await tx.execute<DaySummaryEntryRow>(sql`
             SELECT f.id AS entry_id,
                    e.id AS encounter_id,
                    e.patient_id,
+                   e.doctor_id,
                    p.full_name AS patient_name,
                    p.phone AS patient_phone,
                    e.token_number,
@@ -341,14 +346,16 @@ export function createFeeTallyApi() {
                )
              ORDER BY e.token_number ASC, e.created_at ASC
           `);
-        return {
-          rows: visits,
-          close: closeRow,
-          billingActive: Boolean(flags?.billing),
-          cashOuts: await cashOutsOfDay(tx, ctx.clinicId, targetDate),
-          config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
-        };
-      });
+          return {
+            rows: visits,
+            close: closeRow,
+            billingActive: Boolean(flags?.billing),
+            cashOuts: await cashOutsOfDay(tx, ctx.clinicId, targetDate),
+            config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+            fees: await doctorFees(tx, ctx.clinicId),
+          };
+        },
+      );
       const defaultFeePaise = config.default_consult_fee_inr * 100;
 
       let cashPaise = 0;
@@ -430,7 +437,9 @@ export function createFeeTallyApi() {
             closed_at: closedAt,
           });
         } else if (row.visit_this_day && !row.billed && !billingActive) {
-          const expected = row.amount_paise ?? defaultFeePaise;
+          const ownFee = row.doctor_id ? fees[row.doctor_id] : undefined;
+          const expected =
+            row.amount_paise ?? (ownFee === undefined ? defaultFeePaise : ownFee * 100);
           pendingPaise += expected;
           unpaidCount += 1;
           unpaid.push({

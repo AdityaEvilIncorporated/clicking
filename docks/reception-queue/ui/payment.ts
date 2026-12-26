@@ -20,7 +20,9 @@ export function rupeesFromPaise(paise: number): string {
 
 export const GST_SLAB_OPTIONS = [
   { bps: 500, label: '5%' },
+  { bps: 1200, label: '12%' },
   { bps: 1800, label: '18%' },
+  { bps: 2800, label: '28%' },
 ] as const;
 
 export interface ReceptionBillBreakdown {

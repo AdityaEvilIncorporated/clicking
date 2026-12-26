@@ -117,6 +117,10 @@ export interface SettingsResponseDto {
   members: ClinicMemberDto[];
   invites: ClinicInviteDto[];
   doctors_front_desk?: boolean;
+  /** Owner only: the people who see patients. */
+  doctor_ids?: string[];
+  /** Owner only: whole rupees by user id. Left out: the clinic's consultation fee. */
+  doctor_fees?: Record<string, number>;
 }
 
 export interface AuditLogEntryDto {
@@ -255,6 +259,17 @@ export async function saveDoctorsFrontDesk(doctors: boolean): Promise<void> {
   });
   const body = await readJson<{ ok: boolean; error?: string }>(res);
   assertOk(res, body, 'This was not saved. Try again.');
+}
+
+export async function saveDoctorFees(fees: Record<string, number>): Promise<void> {
+  const res = await fetch('/api/settings/doctor-fees', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fees }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string }>(res);
+  assertOk(res, body, 'The fees were not saved. Try again.');
 }
 
 export async function fetchPatientDetail(id: string): Promise<PatientDetailDto> {

@@ -12,7 +12,14 @@ import {
   ownerRegistrations,
   users,
 } from '@clinic-os/db/schema';
-import { DOCTORS_FRONT_DESK, doctorsWorkFrontDesk } from '@clinic-os/dock-sdk/server';
+import {
+  clinicDoctorIds,
+  DOCTOR_FEES,
+  doctorFees,
+  DoctorFeesSchema,
+  DOCTORS_FRONT_DESK,
+  doctorsWorkFrontDesk,
+} from '@clinic-os/dock-sdk/server';
 import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 import {
   AuthError,
@@ -35,6 +42,7 @@ import {
   type InviteEmail,
   type MailResult,
 } from './invite-email';
+import { clinicLetterheads, saveOwnLetterhead } from './letterheads';
 
 export interface SettingsRouteVariables extends AuthRouteVariables {
   storage?: ObjectStorage | null;
@@ -94,6 +102,9 @@ const UpdateSettingsSchema = z.strictObject({
 const MyNameSchema = z.strictObject({ full_name: z.string().trim().min(1).max(120) });
 
 const FrontDeskSchema = z.strictObject({ doctors: z.boolean() });
+
+/** Every doctor with a fee of their own. Anyone left out has the clinic's consultation fee. */
+const DoctorFeesInputSchema = z.strictObject({ fees: DoctorFeesSchema });
 
 export const InviteStaffSchema = z
   .strictObject({
@@ -247,14 +258,6 @@ function deliver(
   });
 }
 
-const DEFAULT_LETTERHEAD: LetterheadConfig = {
-  mode: 'blank',
-  paper_size: 'A4',
-  top_margin_mm: 28,
-  bottom_margin_mm: 24,
-  left_margin_mm: 16,
-};
-
 /** Merges a partial letterhead update onto existing config without resetting omitted fields or logo_url. */
 function mergeLetterheadPatch(current: LetterheadConfig, patch: LetterheadPatch): LetterheadConfig {
   const defined: Record<string, unknown> = {};
@@ -356,20 +359,26 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         return { clinic: clinic ?? null, members, invites };
       });
 
-      const { settingsRow, registration, doctorsFrontDesk } = await dbs.clinicDb.withClinic(
-        ctx,
-        async (tx) => {
+      const { settingsRow, letterhead, registration, doctorsFrontDesk, doctors } =
+        await dbs.clinicDb.withClinic(ctx, async (tx) => {
           const [row] = await tx
             .select()
             .from(clinicSettings)
             .where(eq(clinicSettings.clinic_id, ctx.clinicId));
           return {
             settingsRow: row ?? null,
+            letterhead: (await clinicLetterheads(tx, ctx.clinicId))(ctx.userId),
             registration: ctx.role === 'owner' ? await ownRegistration(tx, ctx) : null,
             doctorsFrontDesk: await doctorsWorkFrontDesk(tx, ctx.clinicId),
+            doctors:
+              ctx.role === 'owner'
+                ? {
+                    ids: [...(await clinicDoctorIds(tx))],
+                    fees: await doctorFees(tx, ctx.clinicId),
+                  }
+                : null,
           };
-        },
-      );
+        });
       // Only the reader's own details, so nobody sees another person's as theirs (T-114).
       const own = controlData.members.find((m) => m.user_id === ctx.userId);
       const ownDetails =
@@ -387,20 +396,22 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           ? {
               practice_type: settingsRow.practice_type,
               phone: settingsRow.phone,
-              letterhead: LetterheadConfigSchema.parse(settingsRow.letterhead),
+              letterhead,
               owner_doctor_profile: ownDetails,
               updated_at: settingsRow.updated_at,
             }
           : {
               practice_type: 'solo' as const,
               phone: null,
-              letterhead: DEFAULT_LETTERHEAD,
+              letterhead,
               owner_doctor_profile: ownDetails,
               updated_at: null,
             },
         members: controlData.members,
         invites: controlData.invites,
         doctors_front_desk: doctorsFrontDesk,
+        // Owner only: who sees patients, and the fees of those who have their own (T-175).
+        ...(doctors ? { doctor_ids: doctors.ids, doctor_fees: doctors.fees } : {}),
       });
     } catch (err) {
       return handleError(c, err);
@@ -444,14 +455,6 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
         const nextPracticeType = input.practice_type ?? existing?.practice_type ?? 'solo';
         const nextPhone = input.phone !== undefined ? input.phone : (existing?.phone ?? null);
-        const current = existing?.letterhead
-          ? LetterheadConfigSchema.parse(existing.letterhead)
-          : DEFAULT_LETTERHEAD;
-        // The form does not send the logo: only the logo routes set or clear it.
-        const nextLetterhead = input.letterhead
-          ? mergeLetterheadPatch(current, input.letterhead)
-          : current;
-
         if (input.owner_doctor_profile) {
           await tx
             .insert(ownerRegistrations)
@@ -472,18 +475,23 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             clinic_id: ctx.clinicId,
             practice_type: nextPracticeType,
             phone: nextPhone,
-            letterhead: nextLetterhead,
           })
           .onConflictDoUpdate({
             target: clinicSettings.clinic_id,
             set: {
               practice_type: nextPracticeType,
               phone: nextPhone,
-              letterhead: nextLetterhead,
               updated_at: sql`now()`,
             },
           })
           .returning();
+
+        let letterhead = (await clinicLetterheads(tx, ctx.clinicId))(ctx.userId);
+        if (input.letterhead) {
+          // The form does not send the logo: only the logo routes set or clear it.
+          letterhead = mergeLetterheadPatch(letterhead, input.letterhead);
+          await saveOwnLetterhead(tx, ctx, letterhead);
+        }
 
         const sections = [
           input.clinic ? 'clinic' : null,
@@ -503,7 +511,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           metadata: { sections: sections.join(',') || 'none' },
         });
 
-        return row ? { ...row, registration: await ownRegistration(tx, ctx) } : null;
+        return row ? { ...row, letterhead, registration: await ownRegistration(tx, ctx) } : null;
       });
 
       return c.json({
@@ -512,7 +520,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           ? {
               practice_type: saved.practice_type,
               phone: saved.phone,
-              letterhead: LetterheadConfigSchema.parse(saved.letterhead),
+              letterhead: saved.letterhead,
               owner_doctor_profile: saved.registration,
               updated_at: saved.updated_at,
             }
@@ -523,7 +531,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
     }
   });
 
-  // Both owners and doctors can customize the clinic's prescription letterhead (T-157).
+  // Each owner and doctor has their own prescription letterhead (T-157, T-175).
   r.put('/api/settings/letterhead', async (c) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, ['owner', 'doctor']);
@@ -532,17 +540,9 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const input = LetterheadPatchSchema.parse(raw);
 
       const saved = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const [existing] = await tx
-          .select({ letterhead: clinicSettings.letterhead })
-          .from(clinicSettings)
-          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-        const current = existing?.letterhead
-          ? LetterheadConfigSchema.parse(existing.letterhead)
-          : DEFAULT_LETTERHEAD;
+        const current = (await clinicLetterheads(tx, ctx.clinicId))(ctx.userId);
         const nextLetterhead = mergeLetterheadPatch(current, input);
-        const [row] = await tx.execute<{ letterhead: unknown }>(
-          sql`SELECT app.save_clinic_letterhead(${JSON.stringify(nextLetterhead)}::text::jsonb) AS letterhead`,
-        );
+        await saveOwnLetterhead(tx, ctx, nextLetterhead);
         await tx.insert(auditLogs).values({
           clinic_id: ctx.clinicId,
           actor_user_id: ctx.userId,
@@ -555,7 +555,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             role: ctx.role,
           },
         });
-        return LetterheadConfigSchema.parse(row?.letterhead ?? nextLetterhead);
+        return nextLetterhead;
       });
 
       return c.json({ ok: true, letterhead: saved });
@@ -727,6 +727,39 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
     }
   });
 
+  // Settings > Team: a fee for each doctor (T-175).
+  r.put('/api/settings/doctor-fees', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const { fees } = DoctorFeesInputSchema.parse(await c.req.json().catch(() => ({})));
+      const known = await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
+        await tx.execute(sql`
+          SELECT pg_advisory_xact_lock(hashtextextended(${`dock-settings:${ctx.clinicId}`}, 0))`);
+        const doctors = await clinicDoctorIds(tx);
+        if (!Object.keys(fees).every((id) => doctors.has(id))) return false;
+        await tx.execute(sql`
+          INSERT INTO dock_settings (clinic_id, dock_id, key, value, updated_by)
+          VALUES (${ctx.clinicId}::uuid, ${DOCTOR_FEES.dock_id}, ${DOCTOR_FEES.key},
+                  ${JSON.stringify(fees)}::text::jsonb, ${ctx.userId}::uuid)
+          ON CONFLICT (clinic_id, dock_id, key) DO UPDATE
+            SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = now()`);
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.doctor_fees_changed',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: { doctors_with_own_fee: Object.keys(fees).length },
+        });
+        return true;
+      });
+      if (!known) return fail(c, 400, 'UNKNOWN_DOCTOR', 'That person does not see patients here');
+      return c.json({ ok: true, doctor_fees: fees });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
   r.get('/api/settings/signature', async (c) => {
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
@@ -755,23 +788,18 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
     }
   });
 
-  /** Saves or clears the logo's address in the letterhead (owner or doctor, T-157). */
+  /** Saves or clears the logo on the signed-in owner's or doctor's own letterhead. */
   async function setLogo(
     dbs: ReturnType<typeof needDbs>,
-    ctx: ClinicContext & { role: string },
+    ctx: ClinicContext & { role: Role },
     logoUrl: string | null,
   ) {
     await dbs.clinicDb.withClinic(ctx, async (tx) => {
-      const [existing] = await tx
-        .select()
-        .from(clinicSettings)
-        .where(eq(clinicSettings.clinic_id, ctx.clinicId));
-      const letterhead = LetterheadConfigSchema.parse({
-        ...(existing?.letterhead ?? DEFAULT_LETTERHEAD),
-        logo_url: logoUrl,
-      });
-      await tx.execute(
-        sql`SELECT app.save_clinic_letterhead(${JSON.stringify(letterhead)}::text::jsonb)`,
+      const current = (await clinicLetterheads(tx, ctx.clinicId))(ctx.userId);
+      await saveOwnLetterhead(
+        tx,
+        ctx,
+        LetterheadConfigSchema.parse({ ...current, logo_url: logoUrl }),
       );
       await tx.insert(auditLogs).values({
         clinic_id: ctx.clinicId,

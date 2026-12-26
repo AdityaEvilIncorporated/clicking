@@ -13,6 +13,7 @@ import {
   type DrugMatch,
 } from '@clinic-os/db/drugs';
 import { ClinicDbError } from '@clinic-os/db/router';
+import { clinicDoctorIds } from '@clinic-os/dock-sdk/server';
 import {
   auditLogs,
   clinicMemberships,
@@ -25,7 +26,6 @@ import {
   patients,
   prescriptions,
   users,
-  type LetterheadSettings,
 } from '@clinic-os/db/schema';
 import {
   needsOverrideReason,
@@ -60,7 +60,7 @@ import {
   consentStanding,
 } from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
-import { AuthError, LetterheadConfigSchema, assertClinicRole } from '@clinic-os/station/auth';
+import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
@@ -68,6 +68,7 @@ import { z } from 'zod';
 import type { AiEnv } from '@clinic-os/station/ai';
 import type { AuthRouteVariables } from './auth-routes';
 import { openCopiedDoses, placesIn } from './copied-doses';
+import { clinicLetterheads } from './letterheads';
 import { readClinicScribe } from './scribe/google';
 
 type C = Context<{ Variables: AuthRouteVariables }>;
@@ -476,13 +477,16 @@ export async function resolveApprover(
   return { ok: true, approver: approver.data };
 }
 
-const DEFAULT_LETTERHEAD: LetterheadSettings = {
-  mode: 'blank',
-  paper_size: 'A4',
-  top_margin_mm: 28,
-  bottom_margin_mm: 24,
-  left_margin_mm: 16,
-};
+/**
+ * Does this person treat only their own patients here (T-175)? A doctor always; an owner when they
+ * see patients themselves and another doctor works here too.
+ */
+async function hasOwnPatients(tx: Tx, ctx: { role: string; userId: string }): Promise<boolean> {
+  if (ctx.role === 'doctor') return true;
+  if (ctx.role !== 'owner') return false;
+  const doctors = await clinicDoctorIds(tx);
+  return doctors.size > 1 && doctors.has(ctx.userId);
+}
 
 function emptyDraft(): RxDraft {
   return {
@@ -557,14 +561,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           )
           .limit(50);
 
+        const ownOnly = await hasOwnPatients(tx, ctx);
         return rows.map<ConsultQueueItemDto>((row) => ({
           encounter_id: row.encounter_id,
           token_number: row.token_number,
           status: row.status,
           queue_position: row.queue_position,
           created_at: row.created_at,
-          with_another_doctor:
-            ctx.role === 'doctor' && row.doctor_id !== null && row.doctor_id !== ctx.userId,
+          with_another_doctor: ownOnly && row.doctor_id !== null && row.doctor_id !== ctx.userId,
           patient: {
             id: row.patient_id,
             full_name: row.full_name,
@@ -658,7 +662,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 // Nobody is opened who was not called in: writing into the wrong visit is easy.
                 eq(encounters.status, 'in_consult'),
                 // With several doctors, never the patient in another doctor's cabin.
-                ctx.role === 'doctor' ? mine : undefined,
+                (await hasOwnPatients(tx, ctx)) ? mine : undefined,
               ),
             )
             .orderBy(
@@ -725,6 +729,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             structured_rx: prescriptions.structured_rx,
             approved_at: prescriptions.approved_at,
             approver: prescriptions.approver,
+            approved_by: prescriptions.approved_by,
             safety_overrides: prescriptions.safety_overrides,
           })
           .from(prescriptions)
@@ -759,6 +764,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         );
 
         const { vitals, unread } = readVitals(enc.vitals);
+        const letterheadOf = await clinicLetterheads(tx, ctx.clinicId);
         // The viewer's own details only: never the owner's registration under someone else's name.
         const viewerProfileParsed = DoctorProfileSchema.safeParse(
           viewer.role === 'owner'
@@ -792,9 +798,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             state: controlInfo.clinicRow?.state ?? null,
             address: controlInfo.clinicRow?.address ?? null,
             phone: settingsRow?.phone ?? null,
-            letterhead: settingsRow?.letterhead
-              ? LetterheadConfigSchema.parse(settingsRow.letterhead)
-              : DEFAULT_LETTERHEAD,
+            // Of whoever will approve this visit: the reader, or for a nurse the visit's doctor.
+            letterhead: letterheadOf(ctx.role === 'nurse' ? enc.doctor_id : ctx.userId),
             doctor_name: viewer.name ?? 'Doctor',
             doctor_profile: (viewerProfileParsed.success
               ? viewerProfileParsed.data
@@ -811,6 +816,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 approved_at: latestRx.approved_at ?? null,
                 approved_by: latestRx.approved_by,
                 approver: latestRx.approver ?? null,
+                // An approved prescription keeps its approver's letterhead, whoever opens it.
+                letterhead:
+                  latestRx.status === 'approved' ? letterheadOf(latestRx.approved_by) : null,
               }
             : {
                 id: null,
@@ -822,6 +830,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
                 approved_at: null,
                 approved_by: null,
                 approver: null,
+                letterhead: null,
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
@@ -836,6 +845,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             structured_rx: h.structured_rx as RxDraft,
             approved_at: h.approved_at ?? null,
             approver: h.approver ?? null,
+            letterhead: letterheadOf(h.approved_by),
             safety_overrides: h.safety_overrides ?? [],
           })),
         };

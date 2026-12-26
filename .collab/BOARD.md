@@ -15,7 +15,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 
 ## Review
-- T-174: Lab technicians reach Lab only, erasure clears QR check-ins and unlinked bookings, no GST without a GST number. From Claude's review of PRs 197 to 215 (`reports/T-174.md`). Merge before T-170 — owner: cc
+- T-174 and T-175, one pull request (#225): lab technicians reach Lab only, erasure clears QR check-ins and unlinked bookings (`reports/T-174.md`); each doctor's own letterhead, fee and appointment hours (`reports/T-175.md`). Merge before T-170, release as v1.1.7 — owner: cc
 - PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)

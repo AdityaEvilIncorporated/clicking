@@ -79,6 +79,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/appointments/bookings': FRONT_DESK,
   'POST /api/d/appointments/bookings/:id/check-in': FRONT_DESK,
   'PATCH /api/d/appointments/bookings/:id': FRONT_DESK,
+  'PUT /api/d/appointments/hours/:doctorId': OWNER,
   // Money
   'POST /api/d/fee-tally/entries': FRONT_DESK,
   'POST /api/d/billing/invoices': BILLING,
@@ -166,6 +167,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PUT /api/settings': OWNER,
   'PUT /api/settings/features': OWNER,
   'PUT /api/settings/front-desk': OWNER,
+  'PUT /api/settings/doctor-fees': OWNER,
   'PUT /api/settings/letterhead': PRESCRIBER,
   'POST /api/settings/logo': PRESCRIBER,
   'DELETE /api/settings/logo': PRESCRIBER,
@@ -500,7 +502,7 @@ describe('a visit’s doctor', () => {
        ORDER BY u.full_name, u.id`;
     const state = await as('receptionist', 'GET', '/api/d/reception-queue/state');
     // The owner has no registration of their own here, so they see no patients.
-    expect(state.body.doctors).toEqual([...people]);
+    expect(state.body.doctors).toEqual(people.map((p) => ({ ...p, fee_inr: null })));
     expect(people.map((p) => p.id)).toContain(w.a.doctorId);
 
     const me = (await as('receptionist', 'GET', '/api/me')).body.user.id as string;

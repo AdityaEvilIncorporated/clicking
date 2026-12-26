@@ -35,7 +35,9 @@ export type GstMode = z.infer<typeof GstModeSchema>;
 export const GST_SLAB_OPTIONS = [
   { bps: 0, label: '0%' },
   { bps: 500, label: '5%' },
+  { bps: 1200, label: '12%' },
   { bps: 1800, label: '18%' },
+  { bps: 2800, label: '28%' },
 ] as const;
 
 export const LineItemInputSchema = z.strictObject({

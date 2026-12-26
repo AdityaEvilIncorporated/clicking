@@ -93,6 +93,9 @@ export function QueueList({
 
   const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'the doctor';
 
+  /** Tokens of different doctors are mixed in the list, so each says whose it is. */
+  const severalShown = doctors.length > 1 && doctorFilter === 'all';
+
   const takePayment = (item: QueueItemDto) => (
     <WordAction
       aria-label={`Take payment: ${item.patient_name}`}
@@ -130,7 +133,10 @@ export function QueueList({
             <p className="break-words text-soma-lg font-semibold">
               {personLine(item)} <DockSlot name="queue.card.badge" />
             </p>
-            <p className="text-soma-sm text-soma-muted">{detailLine(item)}</p>
+            <p className="text-soma-sm text-soma-muted">
+              {severalShown && `${item.doctor_id ? doctorName(item.doctor_id) : 'Any doctor'} · `}
+              {detailLine(item)}
+            </p>
           </div>
           {frontDesk && (
             <span className={cn('w-28', fee.due && 'font-semibold text-soma-amber')}>

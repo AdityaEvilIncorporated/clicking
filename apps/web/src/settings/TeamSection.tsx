@@ -7,6 +7,7 @@ import {
   type ClinicInviteDto,
   type ClinicMemberDto,
 } from '../lib/clinic-api';
+import { DoctorFees } from './DoctorFees';
 import { InviteForm, ROLE_OPTIONS } from './InviteForm';
 import { notSent } from './mailWords';
 import { SectionTitle } from './SectionTitle';
@@ -218,6 +219,9 @@ export function TeamSection({
           minWidth={640}
         />
       )}
+      {canEdit && settings.doctorIds.length > 1 ? (
+        <DoctorFees settings={settings} notify={notify} />
+      ) : null}
       {canEdit ? (
         <div className="max-w-xl">
           <OnOff

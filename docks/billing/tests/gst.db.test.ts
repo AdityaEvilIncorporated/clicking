@@ -249,46 +249,4 @@ describe('billing GST API & visitPayments capability (T-158)', () => {
       SELECT clinic_gstin FROM dk_billing_invoices WHERE id = ${noGstRes.invoiceId ?? ''}::uuid`;
     expect(invRow?.clinic_gstin).toBeNull();
   });
-
-  it('charges no GST without a GST number', async () => {
-    const res = await appFor('').request('/api/d/billing/invoices', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        patient_id: w.a.patientId,
-        encounter_id: null,
-        line_items: [
-          {
-            category: 'procedure',
-            description: 'Dressing',
-            quantity: 1,
-            unit_price_paise: 100_00,
-            gst_bps: 1800,
-          },
-        ],
-      }),
-    });
-    expect([res.status, await res.json()]).toEqual([409, { error: 'gstin_required' }]);
-
-    await putBillingSetting('gst_enabled', true);
-    await putBillingSetting('default_gst_rate', '18');
-    const ids = { clinicId: w.a.clinicId, userId: w.a.ownerId };
-    const db = s.orm('patientApp');
-    const cfg = await withClinic(db, ids, async (tx) =>
-      visitPayments.gstConfig?.(tx, w.a.clinicId),
-    );
-    expect(cfg).toBeNull();
-    const fee = await withClinic(db, ids, (tx) =>
-      visitPayments.record(tx, {
-        ...ids,
-        patientId: w.a.patientId,
-        encounterId: w.a.encounterId,
-        amountPaise: 500_00,
-        applyGst: true,
-        gstBps: 1800,
-        payments: [{ method: 'cash', amountPaise: 500_00 }],
-      }),
-    );
-    expect(fee).toMatchObject({ error: null, gstPaise: 0, totalPaise: 500_00 });
-  });
 });

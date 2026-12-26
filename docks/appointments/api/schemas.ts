@@ -54,6 +54,31 @@ export const PatchBookingInputSchema = z
     { message: 'At least one field must be updated' },
   );
 
+const HoursTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** One doctor's week. Every window fits an appointment, and two on the same day never overlap. */
+export const DoctorHoursInputSchema = z
+  .strictObject({
+    slotMins: z.number().int().min(5).max(120),
+    windows: z
+      .array(
+        z.strictObject({
+          day: z.number().int().min(0).max(6),
+          start: HoursTimeSchema,
+          end: HoursTimeSchema,
+        }),
+      )
+      .max(28),
+  })
+  .refine(({ slotMins, windows }) =>
+    windows.every(
+      (w, i) =>
+        minutesOf(w.end) - minutesOf(w.start) >= slotMins &&
+        windows.every((o, j) => i === j || o.day !== w.day || o.end <= w.start || o.start >= w.end),
+    ),
+  );
+
 /** Normalizes a 10-digit Indian mobile number or E.164 phone string into `+<digits>`, else null. */
 export function normalizeAppointmentPhone(raw: string): string | null {
   const trimmed = raw.trim();

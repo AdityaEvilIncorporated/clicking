@@ -55,7 +55,7 @@ export function RxPdfSaves({ workspace, approved, language }: RxPdfSavesProps) {
   // A visit opened again after approval: the page may have been closed before the PDF was saved.
   useEffect(() => {
     const { workspace: ws } = now.current;
-    const { id, status, version, structured_rx, approved_at } = ws.prescription;
+    const { id, status, version, structured_rx, approved_at, letterhead } = ws.prescription;
     if (!id || status !== 'approved') return;
     let open = true;
     void rxPdfIsMissing(id).then((missing) => {
@@ -75,7 +75,7 @@ export function RxPdfSaves({ workspace, approved, language }: RxPdfSavesProps) {
               approver: await fetchRxApprover(id),
             },
             patient: ws.patient,
-            clinic: ws.clinic,
+            clinic: { ...ws.clinic, letterhead: letterhead ?? ws.clinic.letterhead },
             vitals: ws.encounter.vitals,
             language: now.current.language,
           }),
