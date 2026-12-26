@@ -91,7 +91,7 @@ export interface AdminDealInput extends Omit<
   notes: string | null;
 }
 
-export type ClinicRole = 'owner' | 'doctor' | 'receptionist' | 'nurse';
+export type ClinicRole = 'owner' | 'doctor' | 'receptionist' | 'nurse' | 'lab';
 
 /** What happened to the invitation email. Only `sent` means that it was sent. */
 export type InviteMail = 'sent' | 'failed' | 'not_set_up' | 'wait' | 'limit';

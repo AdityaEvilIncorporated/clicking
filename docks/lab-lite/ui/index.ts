@@ -9,6 +9,7 @@ export const ui = defineDockUi(manifest, {
   routes: { '/lab-lite': () => import('./LabPage') },
   slots: {
     'consult.actions': () => import('./ConsultOrderSlot'),
+    'consult.history': () => import('./PatientOrdersSlot'),
     'patient.profile.tab': () => import('./PatientOrdersSlot'),
   },
   pastRecords: () => import('./PastLabResults'),

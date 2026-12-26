@@ -14,6 +14,7 @@ export interface ApproveBarProps {
   waiting: boolean;
   lang: PreviewLanguage;
   nextPatient: ConsultQueueItemDto | null;
+  onComplete?: () => void;
   onNavigate: (path: string) => void;
 }
 
@@ -32,9 +33,11 @@ export function ApproveBar({
   waiting,
   lang,
   nextPatient,
+  onComplete,
   onNavigate,
 }: ApproveBarProps) {
   const { approved, approving, workspace } = draft;
+  const finish = onComplete ?? (() => onNavigate('/consult'));
   // A field reached with the keyboard must not end up behind this bar.
   useEffect(() => {
     const html = document.documentElement;
@@ -90,6 +93,9 @@ export function ApproveBar({
         <WordAction busy={draft.saving} busyLabel="Saving" onClick={() => void draft.saveDraft()}>
           Save draft
         </WordAction>
+        {!approved && workspace.encounter.status === 'completed' && (
+          <WordAction onClick={finish}>Close visit</WordAction>
+        )}
         <span
           role="status"
           className={
@@ -113,19 +119,24 @@ export function ApproveBar({
             </span>
           )}
           {approved && nextPatient ? (
-            <FilledButton onClick={() => onNavigate(`/consult/${nextPatient.encounter_id}`)}>
-              {`Next: ${nextPatient.patient.full_name}`}
-            </FilledButton>
+            <>
+              <WordAction onClick={finish}>Complete consultation</WordAction>
+              <FilledButton onClick={() => onNavigate(`/consult/${nextPatient.encounter_id}`)}>
+                {`Next: ${nextPatient.patient.full_name}`}
+              </FilledButton>
+            </>
+          ) : approved ? (
+            <FilledButton onClick={finish}>Complete consultation</FilledButton>
           ) : (
             <FilledButton
               data-state={state}
-              disabled={state === 'blocked' || state === 'approved'}
+              disabled={state === 'blocked'}
               busy={approving}
               busyLabel="Approving"
               title="Ctrl or ⌘ and Enter"
               onClick={() => void draft.approve()}
             >
-              <span>{state === 'approved' ? 'Approved' : 'Approve'}</span>
+              <span>Approve</span>
             </FilledButton>
           )}
         </div>

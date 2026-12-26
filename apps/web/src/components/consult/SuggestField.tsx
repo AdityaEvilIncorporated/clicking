@@ -18,6 +18,8 @@ export interface SuggestFieldProps {
   onEnter?: () => void;
   /** Said above the list, for example that a search is running. */
   status?: string;
+  /** Whether focusing the input opens the suggestion list immediately. */
+  openOnFocus?: boolean;
   className?: string;
 }
 
@@ -34,6 +36,7 @@ export function SuggestField({
   placeholder,
   onEnter,
   status,
+  openOnFocus = true,
   className,
 }: SuggestFieldProps) {
   const listId = useId();
@@ -63,7 +66,13 @@ export function SuggestField({
     } else if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       if (active) pick(active);
-      else onEnter?.();
+      else {
+        if (!openOnFocus) {
+          setOpen(false);
+          setAt(-1);
+        }
+        onEnter?.();
+      }
     }
   };
 
@@ -78,14 +87,16 @@ export function SuggestField({
         aria-expanded={shown}
         aria-controls={shown ? listId : undefined}
         aria-activedescendant={active ? `${listId}-${at}` : undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          if (openOnFocus) setOpen(true);
+        }}
         onBlur={() => {
           setOpen(false);
           setAt(-1);
         }}
         onChange={(e) => {
           onChange(e.target.value);
-          setOpen(true);
+          setOpen(openOnFocus || e.target.value.trim().length > 0);
           setAt(-1);
         }}
         onKeyDown={onKeyDown}

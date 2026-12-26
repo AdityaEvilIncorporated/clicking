@@ -83,13 +83,15 @@ describe('MembershipSchema and DoctorProfileSchema', () => {
     created_at: NOW,
   };
 
-  it('accepts a doctor with a profile and a receptionist without one', () => {
+  it('accepts a doctor with a profile and a receptionist or lab technician without one', () => {
     ok(MembershipSchema, doctor);
     ok(MembershipSchema, { ...doctor, role: 'receptionist', doctor_profile: null });
+    ok(MembershipSchema, { ...doctor, role: 'lab', doctor_profile: null });
   });
   it('rejects a doctor without a profile, or a non-doctor with one', () => {
     bad(MembershipSchema, { ...doctor, doctor_profile: null });
     bad(MembershipSchema, { ...doctor, role: 'nurse' });
+    bad(MembershipSchema, { ...doctor, role: 'lab' });
   });
   it('rejects an unknown role', () => bad(MembershipSchema, { ...doctor, role: 'admin' }));
   it('profile needs reg no, council and a qualification', () => {

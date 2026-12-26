@@ -194,6 +194,7 @@ test('a lab order goes from the consultation to telling the patient', async ({ p
   await expect(form.getByText('Ordered: Sample test A')).toBeVisible();
   expect(state.placed).toEqual({
     encounter_id: ENCOUNTER,
+    patient_id: PATIENT,
     test_ids: [TEST_A],
     other_tests: [],
   });
@@ -222,4 +223,146 @@ test('a lab order goes from the consultation to telling the patient', async ({ p
   const tab = page.getByRole('region', { name: 'Lab orders' });
   await expect(tab).toContainText('Sample test A');
   await expect(tab).toContainText('Shared');
+});
+
+test('outside lab order skips collection and reports show inline in consult History', async ({
+  page,
+}) => {
+  const placed: unknown[] = [];
+  const orderState: Record<string, unknown> & { status: string; fulfillment: string } = {
+    id: ORDER,
+    order_number: 2,
+    patient_id: PATIENT,
+    patient_name: 'Test Asha',
+    patient_age: 40,
+    patient_sex: 'female',
+    encounter_id: ENCOUNTER,
+    fulfillment: 'outside',
+    status: 'ordered',
+    test_names: ['Sample test A', 'TSH'],
+    ordered_at: AT,
+    result_version: 0,
+    shared_version: null,
+    collected_at: null,
+    reviewed_at: null,
+    shared_at: null,
+    cancel_reason: null,
+    whatsapp_consent: true,
+    items: [
+      {
+        id: ITEM,
+        test_name: 'Sample test A',
+        sample_type: 'Blood',
+        unit: 'units',
+        reference_range: '1 to 5',
+        price_paise: 0,
+      },
+      {
+        id: '88888888-8888-4888-8888-888888888888',
+        test_name: 'TSH',
+        sample_type: 'Blood',
+        unit: null,
+        reference_range: null,
+        price_paise: 0,
+      },
+    ],
+    results: [],
+  };
+  let created = false;
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    (route) => {
+      const req = route.request();
+      const path = new URL(req.url()).pathname;
+      const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
+      const lab = path.replace('/api/d/lab-lite', '');
+      if (path === '/api/docks') return json({ ok: true, enabled: ['lab-lite'] });
+      if (path === '/api/consult/queue') return json({ ok: true, items: [] });
+      if (path === `/api/consult/${ENCOUNTER}`) {
+        return json({
+          ok: true,
+          workspace: {
+            ...workspace,
+            prescription: {
+              ...workspace.prescription,
+              structured_rx: {
+                ...workspace.prescription.structured_rx,
+                investigations: [{ name: 'Sample test A', source_quote: null }],
+              },
+            },
+          },
+        });
+      }
+      if (path === '/api/drugs/search') return json({ ok: true, items: [] });
+      if (lab === '/tests') {
+        return json({
+          ok: true,
+          tests: [
+            {
+              id: TEST_A,
+              name: 'Sample test A',
+              sample_type: 'Blood',
+              unit: 'units',
+              reference_range: '1 to 5',
+              price_paise: 0,
+            },
+          ],
+          settings: { sample_types: ['Blood'], own_test_list_only: false, has_in_clinic_lab: true },
+          can,
+        });
+      }
+      if (lab === `/encounters/${ENCOUNTER}/orders`) {
+        return json({ ok: true, orders: created ? [orderState] : [] });
+      }
+      if (lab === `/patients/${PATIENT}/orders`) {
+        return json({ ok: true, orders: created ? [orderState] : [], can });
+      }
+      if (lab === '/orders' && req.method() === 'POST') {
+        placed.push(req.postDataJSON());
+        created = true;
+        return json({ ok: true, order: orderState }, 201);
+      }
+      if (lab === '/orders') return json({ ok: true, orders: created ? [orderState] : [], can });
+      if (lab === `/orders/${ORDER}/review` && req.method() === 'POST') {
+        Object.assign(orderState, { status: 'reviewed', reviewed_at: AT });
+        return json({ ok: true, order: orderState });
+      }
+      if (lab === `/orders/${ORDER}`) return json({ ok: true, order: orderState, can });
+      return json({ ok: true });
+    },
+  );
+
+  // Pre-filled from Rx Tests, doctor switches to Outside lab and adds TSH.
+  await page.goto(`/consult/${ENCOUNTER}`);
+  await page.getByRole('button', { name: /more/i }).first().click();
+  const form = page.getByRole('form', { name: 'Order lab tests' });
+  await expect(form.getByLabel('Sample test A')).toBeChecked();
+  await form.getByLabel('Outside lab').check();
+  await form.getByLabel('Other test').fill('TSH');
+  await form.getByRole('button', { name: 'Order tests' }).click();
+  await expect(form.getByText('Outside lab · Ordered: Sample test A, TSH')).toBeVisible();
+  expect(placed[0]).toEqual({
+    encounter_id: ENCOUNTER,
+    patient_id: PATIENT,
+    test_ids: [TEST_A],
+    other_tests: ['TSH'],
+    fulfillment: 'outside',
+  });
+
+  // Lab page keeps outside order out of "To collect" and shows it under "Outside".
+  await page.goto('/lab-lite');
+  await expect(page.getByRole('tab', { name: 'To collect, 0' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Outside, 1' }).click();
+  await page.getByRole('button', { name: 'Mark done / attach, order 2' }).click();
+  const panel = page.getByRole('region', { name: 'Lab order' });
+  await expect(panel.getByRole('button', { name: 'Mark sample collected' })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Mark done (paper seen)' }).click();
+  await expect(panel.getByText('Outside report reviewed on paper')).toBeVisible();
+
+  // Returning patient in /consult sees the Lab section inline under History.
+  await page.goto(`/consult/${ENCOUNTER}`);
+  await page.getByRole('tab', { name: /History/ }).click();
+  const labHistory = page.getByRole('region', { name: 'Lab orders' });
+  await expect(labHistory).toContainText('Sample test A, TSH');
+  await expect(labHistory).toContainText('Outside lab · Done (outside lab)');
 });

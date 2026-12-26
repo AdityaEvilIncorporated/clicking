@@ -1,14 +1,19 @@
-import type { RxApprover, RxDraft } from '@clinic-os/schemas';
+import { DockSlot } from '@clinic-os/dock-sdk/react';
+import type { ApprovableRx, RxApprover, RxDraft } from '@clinic-os/schemas';
 import { PAGE_ROWS, Tabs, useShowMore, WordAction } from '@clinic-os/ui';
 import { useId, useState } from 'react';
-import { formatDateIst } from '../../consult/format';
+import { formatDateIst, formatFollowUpInput } from '../../consult/format';
 import { medicineName } from '../../consult/medicines';
 import { describeOverride, type PreviewLanguage } from '../../consult/rx-text';
+import { fetchRxApprover } from '../../lib/clinic-api';
 import {
   formatDurationLong,
   type ConsultHistoryItemDto,
   type ConsultWorkspaceDto,
 } from '../../lib/consult-api';
+import { generateRxPdfBlob } from '../../lib/rx-pdf/browser';
+import { rxPdfInput } from '../../lib/rx-pdf/from-consult';
+import { openPastRxPdf } from '../../lib/rx-pdf/open-past-rx';
 import { RxPaper } from './RxPaper';
 
 export interface RxPaneProps {
@@ -66,7 +71,22 @@ export function RxPane({
           {
             id: 'history',
             label: history.length > 0 ? `History (${history.length})` : 'History',
-            content: <HistoryList history={history} onRepeat={onRepeat} busy={busy} />,
+            content: (
+              <>
+                <DockSlot
+                  key={workspace.patient.id}
+                  name="consult.history"
+                  props={{ patientId: workspace.patient.id }}
+                />
+                <HistoryList
+                  history={history}
+                  workspace={workspace}
+                  lang={lang}
+                  onRepeat={onRepeat}
+                  busy={busy}
+                />
+              </>
+            ),
           },
           { id: 'said', label: 'What was said', content: <SaidList rx={rx} /> },
         ]}
@@ -99,51 +119,110 @@ function LanguagePick({ lang, onLang }: Pick<RxPaneProps, 'lang' | 'onLang'>) {
 
 function HistoryList({
   history,
+  workspace,
+  lang,
   onRepeat,
   busy,
 }: {
   history: ConsultHistoryItemDto[];
+  workspace: ConsultWorkspaceDto;
+  lang: PreviewLanguage;
   onRepeat: (past: RxDraft) => void;
   busy: boolean;
 }) {
   const { shown, hasMore, showMore } = useShowMore(history);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+
+  const openPdf = async (item: ConsultHistoryItemDto) => {
+    setOpeningId(item.id);
+    setPdfError(null);
+    try {
+      await openPastRxPdf({
+        prescriptionId: item.id,
+        version: item.version,
+        fallback: async () => {
+          const approver = item.approver ?? (await fetchRxApprover(item.id));
+          return generateRxPdfBlob(
+            await rxPdfInput({
+              prescription: {
+                version: item.version,
+                approved_at: item.approved_at,
+                structured_rx: item.structured_rx as ApprovableRx,
+                approver,
+              },
+              patient: workspace.patient,
+              clinic: workspace.clinic,
+              vitals: {},
+              language: lang,
+            }),
+          );
+        },
+      });
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : 'Could not open this prescription PDF.');
+    } finally {
+      setOpeningId(null);
+    }
+  };
+
   if (history.length === 0) return <p>No earlier approved prescriptions for this patient.</p>;
   return (
     <>
+      {pdfError && (
+        <p role="alert" className="pb-2 font-semibold text-soma-red">
+          {pdfError}
+        </p>
+      )}
       <ul>
         {shown.map((item) => {
-          const dx = item.structured_rx.diagnosis.map((d) => d.text).join(', ');
+          const rx = item.structured_rx;
+          const dx = rx.diagnosis.map((d) => d.text).join(', ');
+          const firstComplaint = rx.chief_complaints[0]?.text ?? '';
+          const complaints = rx.chief_complaints.map((c) => c.text).join(', ');
+          const tests = rx.investigations.map((i) => i.name).join(', ');
+          const advice = rx.advice.map((a) => a.text).join(', ');
+          const followUp = formatFollowUpInput(rx.follow_up);
           const when = item.approved_at ? formatDateIst(item.approved_at, 'en') : '';
+          const meta = [when, `v${item.version}`, item.approver?.name].filter(Boolean).join(' · ');
           return (
             <li key={item.id} className="border-b border-soma-band py-3">
               <div className="flex flex-wrap items-center gap-x-4">
-                <span className="min-w-0 font-bold">{dx || 'Prescription'}</span>
-                <span className="tabular-nums text-soma-muted">
-                  {`${when} v${item.version}`.trim()}
-                </span>
-                <WordAction
-                  className="ml-auto"
-                  disabled={busy}
-                  onClick={() => onRepeat(item.structured_rx)}
-                >
-                  Repeat Rx
-                </WordAction>
+                <span className="min-w-0 font-bold">{dx || firstComplaint || 'Prescription'}</span>
+                <span className="tabular-nums text-soma-muted">{meta}</span>
+                <div className="ml-auto flex flex-wrap items-center gap-x-4">
+                  <WordAction
+                    busy={openingId === item.id}
+                    busyLabel="Opening"
+                    disabled={openingId !== null && openingId !== item.id}
+                    onClick={() => void openPdf(item)}
+                  >
+                    Open PDF
+                  </WordAction>
+                  <WordAction disabled={busy} onClick={() => onRepeat(rx)}>
+                    Repeat Rx
+                  </WordAction>
+                </div>
               </div>
+              {complaints && <p className="text-soma-muted">{`C/o: ${complaints}`}</p>}
               <ol>
-                {item.structured_rx.medications.map((m, i) => (
+                {rx.medications.map((m, i) => (
                   <li key={i} className="flex flex-wrap justify-between gap-x-4">
                     <span className="min-w-0">{`${i + 1}. ${medicineName(m)}`}</span>
                     <span className="tabular-nums text-soma-muted">
-                      {[m.dose, m.frequency, formatDurationLong(m.duration)]
+                      {[m.dose, m.frequency, formatDurationLong(m.duration), m.instructions]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
                   </li>
                 ))}
               </ol>
+              {tests && <p className="text-soma-muted">{`Tests: ${tests}`}</p>}
+              {advice && <p className="text-soma-muted">{`Advice: ${advice}`}</p>}
+              {followUp && <p className="text-soma-muted">{`Follow-up: ${followUp}`}</p>}
               {(item.safety_overrides ?? []).map((o, i) => (
                 <p key={i} data-rx-override={o.code} className="text-soma-muted">
-                  {describeOverride(o, item.structured_rx)}
+                  {describeOverride(o, rx)}
                 </p>
               ))}
             </li>

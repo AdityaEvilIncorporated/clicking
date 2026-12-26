@@ -60,6 +60,7 @@ export interface ConsultHistoryItemDto {
   version: number;
   structured_rx: RxDraft;
   approved_at: string | null;
+  approver?: RxApprover | null;
   /** Safety warnings the doctor overrode, with the typed reasons. */
   safety_overrides?: RxSafetyOverride[];
 }

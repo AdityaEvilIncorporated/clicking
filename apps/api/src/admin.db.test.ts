@@ -12,6 +12,7 @@ import {
   type World,
 } from '@clinic-os/db/testing';
 import { createApp } from './index';
+import { currentPeriodStart } from './admin/shared';
 
 const s = openStack();
 const inbox = new TestOtpInbox();
@@ -325,5 +326,61 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
     expect(drugs.status).toBe(200);
     expect(drugs.body.stats).toBeDefined();
     expect(Array.isArray(drugs.body.items)).toBe(true);
+  });
+
+  it('computes overview AI cost without inflating audio_chunks and counts paid Google voice clinics', async () => {
+    const periodStart = currentPeriodStart();
+    const [freshGoogle] = await s.control<{ id: string }[]>`
+      INSERT INTO clinics (name, slug, data_region)
+      VALUES ('Test Google Cost Check', ${`test-google-${randomUUID().slice(0, 8)}`}, 'ap-mumbai-1')
+      RETURNING id`;
+    const [freshIndia] = await s.control<{ id: string }[]>`
+      INSERT INTO clinics (name, slug, data_region)
+      VALUES ('Test India Cost Check', ${`test-india-${randomUUID().slice(0, 8)}`}, 'ap-mumbai-1')
+      RETURNING id`;
+    const googleClinic = freshGoogle?.id ?? onboardedClinicId;
+    const indiaClinic = freshIndia?.id ?? w.a.clinicId;
+
+    const beforeOverview = await adminBrowser.call('/api/admin/overview');
+    expect(beforeOverview.status).toBe(200);
+    const beforeCogs = Number(beforeOverview.body.kpis.monthly_cogs_paise);
+    const beforeLive = Number(beforeOverview.body.kpis.scribe_live_clinics);
+
+    await s.control`
+      INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
+      VALUES
+        (${googleClinic}, 'ambient-scribe', 'audio_chunks', ${periodStart}, 5),
+        (${googleClinic}, 'ambient-scribe', 'consults', ${periodStart}, 2),
+        (${indiaClinic}, 'ambient-scribe', 'audio_chunks', ${periodStart}, 10),
+        (${indiaClinic}, 'ambient-scribe', 'consults', ${periodStart}, 3)
+      ON CONFLICT (clinic_id, dock_id, meter_key, period_start) DO UPDATE SET used = EXCLUDED.used`;
+
+    await s.control`
+      INSERT INTO google_scribe_calls (clinic_id, model_id, seconds, cost_paise, settled_at)
+      VALUES (${googleClinic}, 'gemini-3.8-flash', 45, 135, now())`;
+
+    await s.control`
+      INSERT INTO scribe_eval_runs (
+        clinic_id, dataset, provider, ai_mode, model_id, reading,
+        cases, tp, fp, fn, predicted_rows, hallucinated_rows,
+        pipeline_version, report_sha256
+      )
+      VALUES (
+        ${googleClinic}, 'owner_clips', 'vertex', 'vertex_global', 'gemini-3.8-flash', 'one_step',
+        20, 20, 0, 0, 20, 0,
+        'v1.1.2-test', ${'a'.repeat(64)}
+      )`;
+
+    await s.control`
+      INSERT INTO clinic_google_scribe (clinic_id, enabled, model_id, monthly_limit_inr, agreement_in_use, consent_in_use, memory_copy_off)
+      VALUES (${googleClinic}, true, 'gemini-3.8-flash', 1000, true, true, true)
+      ON CONFLICT (clinic_id) DO UPDATE SET enabled = true`;
+
+    const overview = await adminBrowser.call('/api/admin/overview');
+    expect(overview.status).toBe(200);
+    // googleClinic uses actual google_scribe_calls (135 paise), NOT 7*120=840.
+    // indiaClinic counts only consults (3*120=360 paise), NOT audio_chunks.
+    expect(Number(overview.body.kpis.monthly_cogs_paise) - beforeCogs).toBe(135 + 3 * 120);
+    expect(Number(overview.body.kpis.scribe_live_clinics) - beforeLive).toBe(1);
   });
 });

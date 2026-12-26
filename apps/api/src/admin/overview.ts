@@ -2,16 +2,18 @@
 import { withUser } from '@clinic-os/db/client';
 import { currentDeals, dealMonthlyPaise } from '@clinic-os/db/deals';
 import {
+  clinicGoogleScribe,
   clinics,
   clinicScribeSettings,
   clinicSubscriptions,
   dockRequests,
+  googleScribeCalls,
   plans,
   scribeEvalRuns,
   usageMeters,
 } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { clinicAccounts } from './payments';
 import { currentPeriodStart, handleError, needControlDb, type AdminRouter } from './shared';
 
@@ -23,44 +25,70 @@ export function registerOverviewRoutes(r: AdminRouter): void {
       const periodStart = currentPeriodStart();
 
       const data = await withUser(control, { userId }, async (tx) => {
-        const [clinicRows, subRows, planRows, reqRows, meterRows, scribeRows, evalRows, deals] =
-          await Promise.all([
-            tx
-              .select({
-                id: clinics.id,
-                name: clinics.name,
-                city: clinics.city,
-                created_at: clinics.created_at,
-              })
-              .from(clinics),
-            tx
-              .select({
-                clinic_id: clinicSubscriptions.clinic_id,
-                status: clinicSubscriptions.status,
-              })
-              .from(clinicSubscriptions),
-            tx.select().from(plans),
-            tx
-              .select({
-                id: dockRequests.id,
-                clinic_id: dockRequests.clinic_id,
-                dock_id: dockRequests.dock_id,
-                note: dockRequests.note,
-                status: dockRequests.status,
-                created_at: dockRequests.created_at,
-              })
-              .from(dockRequests)
-              .orderBy(desc(dockRequests.created_at))
-              .limit(50),
-            tx.select().from(usageMeters).where(eq(usageMeters.period_start, periodStart)),
-            tx.select().from(clinicScribeSettings),
-            tx
-              .select()
-              .from(scribeEvalRuns)
-              .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
-              .limit(25),
-            currentDeals(tx),
-          ]);
+        const [
+          clinicRows,
+          subRows,
+          planRows,
+          reqRows,
+          meterRows,
+          scribeRows,
+          googleScribeRows,
+          googleCallRows,
+          evalRows,
+          deals,
+        ] = await Promise.all([
+          tx
+            .select({
+              id: clinics.id,
+              name: clinics.name,
+              city: clinics.city,
+              created_at: clinics.created_at,
+            })
+            .from(clinics),
+          tx
+            .select({
+              clinic_id: clinicSubscriptions.clinic_id,
+              status: clinicSubscriptions.status,
+            })
+            .from(clinicSubscriptions),
+          tx.select().from(plans),
+          tx
+            .select({
+              id: dockRequests.id,
+              clinic_id: dockRequests.clinic_id,
+              dock_id: dockRequests.dock_id,
+              note: dockRequests.note,
+              status: dockRequests.status,
+              created_at: dockRequests.created_at,
+            })
+            .from(dockRequests)
+            .orderBy(desc(dockRequests.created_at))
+            .limit(50),
+          tx.select().from(usageMeters).where(eq(usageMeters.period_start, periodStart)),
+          tx.select().from(clinicScribeSettings),
+          tx
+            .select({
+              clinic_id: clinicGoogleScribe.clinic_id,
+              enabled: clinicGoogleScribe.enabled,
+            })
+            .from(clinicGoogleScribe),
+          tx
+            .select({
+              clinic_id: googleScribeCalls.clinic_id,
+              cost_paise: sql<number>`coalesce(sum(${googleScribeCalls.cost_paise}), 0)::int`,
+            })
+            .from(googleScribeCalls)
+            .where(
+              sql`${googleScribeCalls.started_at} >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata'`,
+            )
+            .groupBy(googleScribeCalls.clinic_id),
+          tx
+            .select()
+            .from(scribeEvalRuns)
+            .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
+            .limit(25),
+          currentDeals(tx),
+        ]);
 
         const clinicById = new Map(clinicRows.map((cl) => [cl.id, cl]));
         const activeSubs = subRows.filter((s) => s.status === 'active' || s.status === 'trialing');
@@ -71,15 +99,37 @@ export function registerOverviewRoutes(r: AdminRouter): void {
         }, 0);
 
         const openRequests = reqRows.filter((q) => q.status === 'open');
-        const scribeConsults = meterRows
-          .filter((m) => m.dock_id === 'ambient-scribe')
+        const googleCostByClinic = new Map<string, number>();
+        for (const g of googleCallRows) {
+          googleCostByClinic.set(
+            g.clinic_id,
+            (googleCostByClinic.get(g.clinic_id) ?? 0) + Number(g.cost_paise ?? 0),
+          );
+        }
+        const googlePaise = [...googleCostByClinic.values()].reduce((sum, v) => sum + v, 0);
+        // Only count finished consults (not per-10s audio_chunks) for non-Google clinics so costs
+        // aren't double-counted or inflated.
+        const nonGoogleScribeConsults = meterRows
+          .filter(
+            (m) =>
+              m.dock_id === 'ambient-scribe' &&
+              m.meter_key === 'consults' &&
+              !googleCostByClinic.has(m.clinic_id),
+          )
           .reduce((sum, m) => sum + m.used, 0);
         const waMessages = meterRows
           .filter((m) => m.dock_id === 'whatsapp-delivery')
           .reduce((sum, m) => sum + m.used, 0);
         // Conservative India unit estimate: ₹1.20 / AI consult + ₹0.40 / WhatsApp message.
-        const monthlyCogsPaise = scribeConsults * 120 + waMessages * 40;
-        const scribeLiveCount = scribeRows.filter((s) => s.live).length;
+        const monthlyCogsPaise = googlePaise + nonGoogleScribeConsults * 120 + waMessages * 40;
+        const liveVoiceClinics = new Set<string>();
+        for (const s of scribeRows) {
+          if (s.live) liveVoiceClinics.add(s.clinic_id);
+        }
+        for (const g of googleScribeRows) {
+          if (g.enabled) liveVoiceClinics.add(g.clinic_id);
+        }
+        const scribeLiveCount = liveVoiceClinics.size;
 
         const quotaAlerts = meterRows
           .map((m) => {

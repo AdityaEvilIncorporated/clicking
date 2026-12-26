@@ -55,7 +55,7 @@ afterAll(async () => {
   await s.end();
 });
 
-type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist';
+type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist' | 'lab';
 interface Reply {
   status: number;
   error?: string;
@@ -405,5 +405,94 @@ describe('the database itself refuses wrong steps', () => {
       [w.a.clinicId, o.id],
     );
     expect(lateItem.message).toContain('lab_order_is_fixed');
+  });
+
+  it('outside lab orders skip collection, allow doctor review, and accept attached reports', async () => {
+    const created = await call('doctor', 'POST', '/orders', {
+      encounter_id: w.a.encounterId,
+      other_tests: ['Outside CBC'],
+      fulfillment: 'outside',
+    });
+    expect(created.order).toMatchObject({ fulfillment: 'outside', status: 'ordered' });
+    const oid = created.order.id;
+
+    // Collection is refused for outside orders; in-clinic orders refuse /review.
+    expect((await call('nurse', 'POST', `/orders/${oid}/collect`)).error).toBe(
+      'outside_order_no_collect',
+    );
+    const clinicOrder = await newOrder();
+    expect((await call('doctor', 'POST', `/orders/${clinicOrder.id}/review`)).error).toBe(
+      'only_outside_order_reviewable',
+    );
+
+    // Only doctors/owners may mark an outside order done on paper.
+    expect((await call('nurse', 'POST', `/orders/${oid}/review`)).status).toBe(403);
+    expect((await call('receptionist', 'POST', `/orders/${oid}/review`)).status).toBe(403);
+    expect((await call('lab', 'POST', `/orders/${oid}/review`)).status).toBe(403);
+    const reviewed = await call('doctor', 'POST', `/orders/${oid}/review`);
+    expect(reviewed.order).toMatchObject({ status: 'reviewed', fulfillment: 'outside' });
+    expect(reviewed.order.reviewed_at).toBeTruthy();
+
+    // Attaching a PDF report directly to a reviewed outside order moves it to resulted.
+    const uploaded = await call(
+      'doctor',
+      'POST',
+      `/orders/${oid}/results`,
+      results({ base_version: 0, values: [] }, PDF),
+    );
+    expect(uploaded.order).toMatchObject({
+      status: 'resulted',
+      result_version: 1,
+      fulfillment: 'outside',
+    });
+    expect(uploaded.order.results[0]?.file?.type).toBe('application/pdf');
+    expect(uploaded.order.reviewed_at).toBeTruthy();
+
+    // Also allow attaching a report straight on an ordered (unreviewed) outside order.
+    const direct = await call('doctor', 'POST', '/orders', {
+      encounter_id: w.a.encounterId,
+      other_tests: ['Outside TSH'],
+      fulfillment: 'outside',
+    });
+    const directRes = await call(
+      'doctor',
+      'POST',
+      `/orders/${direct.order.id}/results`,
+      valueFor(direct.order, '2.4'),
+    );
+    expect(directRes.order).toMatchObject({ status: 'resulted', result_version: 1 });
+    expect(directRes.order.collected_at).toBeNull();
+  });
+
+  it('lab technician can run the full sample-to-report flow but cannot order or change tests', async () => {
+    expect((await call('lab', 'POST', '/tests', { name: 'Nope' })).status).toBe(403);
+    expect(
+      (await call('lab', 'POST', '/orders', { encounter_id: w.a.encounterId, other_tests: ['X'] }))
+        .status,
+    ).toBe(403);
+
+    const o = await newOrder();
+    expect((await call('lab', 'GET', '/orders')).status).toBe(200);
+    expect((await call('lab', 'POST', `/orders/${o.id}/collect`)).order.status).toBe('collected');
+
+    const saved = await call(
+      'lab',
+      'POST',
+      `/orders/${o.id}/results`,
+      results({ base_version: 0, values: [{ item_id: o.items[0]?.id, value: '12.5' }] }, PDF),
+    );
+    expect(saved.order.status).toBe('resulted');
+    const fileId = saved.order.results[0]?.file?.id;
+    expect(fileId).toBeTruthy();
+    expect((await appFor('lab').request(`/lab/orders/${o.id}/files/${fileId}`)).status).toBe(200);
+    expect((await call('lab', 'POST', `/orders/${o.id}/share`, { by_hand: true })).status).toBe(
+      200,
+    );
+
+    const toCancel = await newOrder();
+    expect(
+      (await call('lab', 'POST', `/orders/${toCancel.id}/cancel`, { reason: 'Patient left' })).order
+        .status,
+    ).toBe('cancelled');
   });
 });

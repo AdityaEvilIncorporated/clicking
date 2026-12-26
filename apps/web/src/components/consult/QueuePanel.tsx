@@ -43,7 +43,13 @@ export function QueuePanel({ items, activeId, onOpen, onClose }: QueuePanelProps
             const active = item.encounter_id === activeId;
             return (
               <li key={item.encounter_id} className="flex min-w-0 items-center gap-2 tabular-nums">
-                <span className="text-soma-muted">{active ? 'Now' : `#${item.token_number}`}</span>
+                <span className="text-soma-muted">
+                  {active
+                    ? 'Now'
+                    : item.status === 'completed'
+                      ? `#${item.token_number} · Done`
+                      : `#${item.token_number}`}
+                </span>
                 <WordAction
                   aria-current={active || undefined}
                   className="!whitespace-normal text-left"

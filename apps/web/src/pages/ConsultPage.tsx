@@ -32,9 +32,19 @@ export interface ConsultPageProps {
   initialQueue?: ConsultQueueItemDto[];
 }
 
-/** Reception has no consultation; the server refuses it too. */
+/** Reception and lab staff have no consultation; the server refuses them too. */
 export function ConsultPage(props: ConsultPageProps) {
-  if (useClinicRole() !== 'receptionist') return <Consultation {...props} />;
+  const role = useClinicRole();
+  if (role === 'lab') {
+    return (
+      <NotYourPage
+        words="This page is for the doctor."
+        back="Back to the lab"
+        onBack={() => props.onNavigate?.('/lab-lite')}
+      />
+    );
+  }
+  if (role !== 'receptionist') return <Consultation {...props} />;
   return (
     <NotYourPage
       words="This page is for the doctor."
@@ -112,6 +122,15 @@ function Consultation({
     navigate(`/consult/${nextUp.encounter_id}`);
   };
 
+  const completeConsultation = useCallback(() => {
+    refresh();
+    if (encounterId) {
+      navigate('/consult');
+    } else {
+      retry();
+    }
+  }, [encounterId, navigate, refresh, retry]);
+
   const queueButton = (
     <QueueButton
       count={waiting.length}
@@ -179,6 +198,7 @@ function Consultation({
             (d) => docks.includes(d.manifest.id) && d.slots['consult.actions'] !== undefined,
           )}
           onApproved={refresh}
+          onComplete={completeConsultation}
           onNavigate={navigate}
           queueButton={queueButton}
           queuePanel={queuePanel}

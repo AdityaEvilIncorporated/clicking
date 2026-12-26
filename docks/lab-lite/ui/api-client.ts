@@ -39,7 +39,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 
 export interface TestList {
   tests: LabTest[];
-  settings: { sample_types: string[]; own_test_list_only: boolean };
+  settings: { sample_types: string[]; own_test_list_only: boolean; has_in_clinic_lab?: boolean };
   can: LabPermissions;
 }
 type OneOrder = { order: LabOrderDetail; can?: LabPermissions };
@@ -53,12 +53,13 @@ export const fetchOrders = () =>
   call<{ orders: LabOrderSummary[]; can: LabPermissions }>('/orders');
 export const fetchVisits = () => call<{ visits: LabVisit[] }>('/visits');
 export const fetchPatientOrders = (patientId: string) =>
-  call<{ orders: LabOrderSummary[] }>(`/patients/${patientId}/orders`);
+  call<{ orders: LabOrderSummary[]; can?: LabPermissions }>(`/patients/${patientId}/orders`);
 export const fetchEncounterOrders = (encounterId: string) =>
   call<{ orders: LabOrderSummary[] }>(`/encounters/${encounterId}/orders`);
 export const fetchOrder = (id: string) => call<OneOrder>(`/orders/${id}`);
 export const createOrder = (input: CreateOrderInput) => call<OneOrder>('/orders', 'POST', input);
 export const collectOrder = (id: string) => call<OneOrder>(`/orders/${id}/collect`, 'POST');
+export const reviewOrder = (id: string) => call<OneOrder>(`/orders/${id}/review`, 'POST');
 export const cancelOrder = (id: string, reason: string) =>
   call<OneOrder>(`/orders/${id}/cancel`, 'POST', { reason });
 /** `wa_me_url` is null when Soma sends the message itself. */
@@ -88,6 +89,8 @@ const MESSAGES: Record<string, string> = {
   test_name_exists: 'A test with this name is already on the list.',
   meter_exhausted: 'The monthly limit for lab orders has been reached.',
   role_not_allowed: 'Your role cannot do this.',
+  outside_order_no_collect: 'Outside lab orders do not need sample collection.',
+  only_outside_order_reviewable: 'Only outside lab orders can be marked done on paper.',
 };
 export function errorText(err: unknown, fallback: string): string {
   return (err instanceof LabApiError && MESSAGES[err.code]) || fallback;

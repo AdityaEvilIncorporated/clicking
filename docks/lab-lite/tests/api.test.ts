@@ -15,7 +15,7 @@ import {
   sniffReportType,
 } from '../api/schemas';
 
-type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist';
+type Role = 'owner' | 'doctor' | 'nurse' | 'receptionist' | 'lab';
 const ID = '00000000-0000-4000-8000-0000000000aa';
 const ctx = {
   userId: '00000000-0000-4000-8000-00000000f001',
@@ -61,9 +61,10 @@ describe('lab-lite api access', () => {
   });
 
   it('only owners and doctors order tests or edit the test list', async () => {
-    for (const role of ['nurse', 'receptionist'] as const) {
+    for (const role of ['nurse', 'receptionist', 'lab'] as const) {
       for (const [method, path] of [
         ['POST', '/orders'],
+        ['POST', `/orders/${ID}/review`],
         ['GET', '/visits'],
         ['POST', '/tests'],
         ['PUT', `/tests/${ID}`],
@@ -78,6 +79,14 @@ describe('lab-lite api access', () => {
       expect((await send(role, 'POST', '/orders')).status).toBe(400);
       expect((await send(role, 'POST', '/tests')).status).toBe(400);
     }
+  });
+
+  it('lab technicians can collect, record results, cancel, share and open reports', async () => {
+    expect((await send('lab', 'POST', `/orders/${ID}/collect`)).status).not.toBe(403);
+    expect((await send('lab', 'POST', `/orders/${ID}/results`)).status).not.toBe(403);
+    expect((await send('lab', 'POST', `/orders/${ID}/cancel`)).status).not.toBe(403);
+    expect((await send('lab', 'GET', `/orders/${ID}/files/${ID}`)).status).not.toBe(403);
+    expect((await send('lab', 'POST', `/orders/${ID}/share`)).status).not.toBe(403);
   });
 
   it('receptionists cannot collect, enter, cancel or open reports', async () => {
@@ -166,5 +175,19 @@ describe('helpers', () => {
     expect(CreateOrderInputSchema.safeParse({ ...base, other_tests: ['Test X'] }).success).toBe(
       true,
     );
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...base,
+        other_tests: ['Test X'],
+        fulfillment: 'outside',
+      }).success,
+    ).toBe(true);
+    expect(
+      CreateOrderInputSchema.safeParse({
+        ...base,
+        other_tests: ['Test X'],
+        fulfillment: 'home',
+      }).success,
+    ).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: AGY
-time: 2026-12-26 02:40 IST
-did: merged PR #202 (018ea2a, 3/3 CI green); consult61-80 clean & noisy BOTH scored 100.0% F1 (63/63), 0/63 flagged, 0 invalid, GATE=PASS (live=0, zero app/model changes); handed owner Clinic 1 paid Google setup + v1.1.1 readiness steps
+time: 2026-12-26 07:33 IST
+did: verified fresh clone of dev (4cc5b1b) for v1.1.2 (format, typecheck, lint, 181 unit files, dock:matrix, test:safety, evals, 91 test:db files, 214 e2e, app-api build); opening release PR dev -> main

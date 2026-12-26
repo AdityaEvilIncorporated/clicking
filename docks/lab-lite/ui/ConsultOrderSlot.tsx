@@ -14,6 +14,13 @@ const idProp = (v: unknown): string | null => {
  */
 export default function ConsultOrderSlot(props: DockSlotProps = {}) {
   const encounterId = idProp(props.encounterId);
+  const suggestedTests = Array.isArray(props.investigations)
+    ? props.investigations.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+    : undefined;
+  const onSyncTests =
+    typeof props.onAddInvestigations === 'function'
+      ? (names: string[]) => (props.onAddInvestigations as (names: string[]) => void)(names)
+      : undefined;
   // Keyed on the visit so ticked tests can never carry over to the next patient.
   return encounterId ? (
     <div className="mt-1 bg-soma-wash p-3">
@@ -22,6 +29,8 @@ export default function ConsultOrderSlot(props: DockSlotProps = {}) {
         key={encounterId}
         encounterId={encounterId}
         patientId={idProp(props.patientId)}
+        {...(suggestedTests ? { suggestedTests } : {})}
+        {...(onSyncTests ? { onSyncTests } : {})}
       />
     </div>
   ) : null;

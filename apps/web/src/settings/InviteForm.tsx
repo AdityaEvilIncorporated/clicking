@@ -10,6 +10,7 @@ export const ROLE_OPTIONS: readonly { value: Role; label: string }[] = [
   { value: 'receptionist', label: 'Receptionist' },
   { value: 'doctor', label: 'Doctor' },
   { value: 'nurse', label: 'Nurse' },
+  { value: 'lab', label: 'Lab technician' },
   { value: 'owner', label: 'Owner' },
 ];
 

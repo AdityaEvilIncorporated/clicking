@@ -160,3 +160,15 @@ describe('nurse and normalized double-slash safety', () => {
     expect(resolvePostSignInPath('/patients/..//evil.example', 'receptionist')).toBe('/reception');
   });
 });
+
+describe('lab technician routing (T-155)', () => {
+  it('lands on /lab-lite and allows only /lab-lite and /settings', () => {
+    expect(landingPath('lab')).toBe('/lab-lite');
+    expect(resolvePostSignInPath('/lab-lite', 'lab')).toBe('/lab-lite');
+    expect(resolvePostSignInPath('/settings', 'lab')).toBe('/settings');
+    for (const blocked of ['/consult', '/reception', '/patients', '/overview', '/billing']) {
+      expect(canOpenAfterSignIn(blocked, 'lab')).toBe(false);
+      expect(resolvePostSignInPath(blocked, 'lab')).toBe('/lab-lite');
+    }
+  });
+});

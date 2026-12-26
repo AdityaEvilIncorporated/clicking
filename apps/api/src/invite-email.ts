@@ -107,6 +107,7 @@ const ROLE_WORDS: Record<Role, string> = {
   doctor: 'a doctor',
   receptionist: 'a receptionist',
   nurse: 'a nurse',
+  lab: 'a lab technician',
 };
 
 /**
