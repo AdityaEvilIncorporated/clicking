@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 14:13 IST by AGY (releasing v1.1.4 on main: T-157 hospital letterhead, T-158 billing optional GST & Tax Invoice, T-159 reception optional GST & printable bill, T-156 loadMe race fix)
+updated: 2026-12-26 17:26 IST by AGY (releasing v1.1.5 on main: T-159 fix for reception bill receipt envelope unwrapping, print-media layout, and Print bill visibility)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

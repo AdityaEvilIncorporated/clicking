@@ -746,3 +746,185 @@ test('a QR check-in is confirmed, and its fee is taken at once or later', async 
     [inCabin.encounter_id, { fee_status: 'upi', owed_paise: 30_000 }],
   ]);
 });
+
+test('reception bill printing unwraps receipt envelope and prints only the tax invoice', async ({
+  page,
+}) => {
+  const doctorId = '00000000-0000-4000-8000-00000000d001';
+  const invoiceId = '00000000-0000-4000-8000-00000000b101';
+  const waiting: Record<string, unknown>[] = [];
+
+  await page.route('**/api/d/reception-queue/**', (route) => {
+    const path = new URL(route.request().url()).pathname.replace('/api/d/reception-queue', '');
+    if (path === '/stream') {
+      return route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+    }
+    if (path === '/state') {
+      return route.fulfill({
+        json: {
+          ok: true,
+          settings: { default_fee_inr: 500, token_prefix: 'A', require_ambient_consent: true },
+          doctors: [{ id: doctorId, name: 'Dr. Sharma' }],
+          in_cabin: [],
+          waiting,
+          print_tray: [],
+          takes_split: true,
+          billing_gst: {
+            enabled: false,
+            defaultGstBps: 1800,
+            gstMode: 'exclusive',
+            clinicGstin: '27ABCDE1234F1Z5',
+          },
+          stats: { total_waiting: waiting.length, in_cabin_count: 0, avg_wait_minutes: 0 },
+        },
+      });
+    }
+    if (path === '/patients/search') return route.fulfill({ json: { patients: [] } });
+    if (path === '/check-in') {
+      waiting.push({
+        encounter_id: '00000000-0000-4000-8000-00000000e101',
+        patient_id: '00000000-0000-4000-8000-00000000p101',
+        doctor_id: doctorId,
+        token_number: 1,
+        status: 'waiting',
+        queue_position: 0,
+        vitals: {},
+        created_at: new Date().toISOString(),
+        patient_name: 'Test Print Patient',
+        patient_age_years: 34,
+        patient_sex: 'female',
+        patient_phone: '+919820100101',
+        allergies: [],
+        fee_status: 'cash',
+        fee_amount_paise: 59000,
+        invoice_id: invoiceId,
+        invoice_number: 'INV-20261226-0001',
+        gst_paise: 9000,
+        total_paise: 59000,
+        consent_ambient: false,
+        consent_whatsapp: false,
+        consent_language: 'en',
+      });
+      return route.fulfill({
+        status: 201,
+        json: {
+          ok: true,
+          encounter_id: '00000000-0000-4000-8000-00000000e101',
+          patient_id: '00000000-0000-4000-8000-00000000p101',
+          token_number: 1,
+          fee_status: 'cash',
+          fee_amount_paise: 59000,
+          fee_due_paise: 0,
+          payment_saved: true,
+          payment_error: null,
+          invoice_id: invoiceId,
+          invoice_number: 'INV-20261226-0001',
+          subtotal_paise: 50000,
+          gst_paise: 9000,
+          total_paise: 59000,
+        },
+      });
+    }
+    return route.fulfill({ json: { ok: true } });
+  });
+
+  await page.route(`**/api/d/billing/invoices/${invoiceId}/receipt`, (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        receipt: {
+          clinic_name: 'Test Clinic',
+          clinic_gstin: '27ABCDE1234F1Z5',
+          upi_vpa: null,
+          upi_payee_name: 'Test Clinic',
+          upi_uri: null,
+          invoice: {
+            id: invoiceId,
+            invoice_number: 'INV-20261226-0001',
+            invoice_date: '2026-12-26',
+            status: 'paid',
+            patient_name: 'Test Print Patient',
+            patient_phone: '+919820100101',
+            clinic_gstin: '27ABCDE1234F1Z5',
+            subtotal_paise: 50000,
+            cgst_paise: 4500,
+            sgst_paise: 4500,
+            total_paise: 59000,
+            paid_paise: 59000,
+            refunded_paise: 0,
+            due_paise: 0,
+            note: null,
+          },
+          line_items: [
+            {
+              id: 'li-1',
+              description: 'Consultation',
+              quantity: 1,
+              unit_price_paise: 50000,
+              gst_bps: 1800,
+              taxable_paise: 50000,
+              cgst_paise: 4500,
+              sgst_paise: 4500,
+              line_total_paise: 59000,
+            },
+          ],
+          payments: [
+            {
+              id: 'p-1',
+              method: 'cash',
+              amount_paise: 59000,
+              reference: null,
+              received_on: '2026-12-26',
+            },
+          ],
+          refunds: [],
+        },
+      },
+    }),
+  );
+
+  await page.addInitScript(() => {
+    (window as unknown as { __printCalls: number }).__printCalls = 0;
+    window.print = () => {
+      (window as unknown as { __printCalls: number }).__printCalls += 1;
+    };
+  });
+
+  await page.goto('/reception-queue?docks=reception-queue,billing');
+  await page.getByLabel('Phone or name').fill('9820100101');
+  await page.getByLabel('Name', { exact: true }).fill('Test Print Patient');
+  await page.getByRole('switch', { name: 'Include GST' }).click();
+  await expect(page.getByTestId('reception-gst-breakdown')).toContainText('CGST ₹45');
+  await expect(page.getByTestId('reception-gst-breakdown')).toContainText('SGST ₹45');
+  await expect(page.getByTestId('reception-gst-breakdown')).toContainText('Total ₹590');
+  await page.getByRole('button', { name: 'Give token' }).click();
+
+  await expect(page.getByText('Token A-01 given.')).toBeVisible();
+  await page.getByRole('button', { name: 'Print bill', exact: true }).first().click();
+
+  const modal = page.getByTestId('reception-receipt-modal');
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText('TAX INVOICE');
+  await expect(modal).toContainText('INV-20261226-0001');
+  await expect(modal).toContainText('CGST');
+  await expect(modal).toContainText('SGST');
+  await expect(modal).toContainText('₹590');
+  await expect(modal).toContainText('Rupees Five Hundred Ninety Only');
+
+  await page.getByRole('button', { name: 'Print Receipt' }).click();
+  expect(
+    await page.evaluate(() => (window as unknown as { __printCalls: number }).__printCalls),
+  ).toBe(1);
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('form', { name: 'New token' })).toBeHidden();
+  await expect(modal).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(modal).toHaveCount(0);
+
+  // Also open directly from the billed waiting row.
+  await page.getByRole('button', { name: 'Print bill: Test Print Patient' }).click();
+  await expect(page.getByTestId('reception-receipt-modal')).toContainText('INV-20261226-0001');
+});

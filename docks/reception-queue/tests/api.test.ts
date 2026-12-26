@@ -9,7 +9,8 @@ import type { DockEnv } from '@clinic-os/dock-sdk/server';
 import { CONSENT_NOTICE_VERSION } from '@clinic-os/schemas';
 import { createMemoryRealtime } from '@clinic-os/station/realtime';
 import { Hono } from 'hono';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fetchBillReceipt } from '../ui/api-client';
 import { z } from 'zod';
 import { api, createReceptionApi, createReceptionSubscriptions } from '../api';
 import { keepAllergyDetails } from '../api/allergies';
@@ -239,5 +240,80 @@ describe('reception-queue live updates', () => {
     expect(tray).toContain('"payload":{}');
 
     abort.abort();
+  });
+});
+
+describe('reception-queue bill receipt client', () => {
+  it('unwraps { ok, receipt } from the billing receipt endpoint and rejects malformed replies', async () => {
+    const sampleReceipt = {
+      clinic_name: 'Test Clinic',
+      clinic_gstin: '27ABCDE1234F1Z5',
+      upi_vpa: null,
+      upi_payee_name: 'Test Clinic',
+      upi_uri: null,
+      invoice: {
+        id: '00000000-0000-4000-8000-00000000b001',
+        invoice_number: 'INV-20261226-0001',
+        invoice_date: '2026-12-26',
+        status: 'paid',
+        patient_name: 'Test Patient',
+        patient_phone: '+919820100001',
+        clinic_gstin: '27ABCDE1234F1Z5',
+        subtotal_paise: 50000,
+        cgst_paise: 4500,
+        sgst_paise: 4500,
+        total_paise: 59000,
+        paid_paise: 59000,
+        refunded_paise: 0,
+        due_paise: 0,
+        note: null,
+      },
+      line_items: [
+        {
+          id: 'li-1',
+          description: 'Consultation',
+          quantity: 1,
+          unit_price_paise: 50000,
+          gst_bps: 1800,
+          taxable_paise: 50000,
+          cgst_paise: 4500,
+          sgst_paise: 4500,
+          line_total_paise: 59000,
+        },
+      ],
+      payments: [
+        {
+          id: 'p-1',
+          method: 'cash',
+          amount_paise: 59000,
+          reference: null,
+          received_on: '2026-12-26',
+        },
+      ],
+      refunds: [],
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, receipt: sampleReceipt }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    try {
+      const receipt = await fetchBillReceipt(sampleReceipt.invoice.id);
+      expect(receipt).toEqual(sampleReceipt);
+      await expect(fetchBillReceipt(sampleReceipt.invoice.id)).rejects.toThrow(
+        'Could not load the bill receipt.',
+      );
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

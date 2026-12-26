@@ -207,7 +207,11 @@ export async function fetchBillReceipt(invoiceId: string): Promise<BillReceiptDt
   const res = await fetch(`/api/d/billing/invoices/${encodeURIComponent(invoiceId)}/receipt`, {
     credentials: 'include',
   });
-  return readJson<BillReceiptDto>(res);
+  const data = await readJson<{ ok?: boolean; receipt?: BillReceiptDto }>(res);
+  if (!data?.receipt?.invoice) {
+    throw new Error('Could not load the bill receipt. Try again.');
+  }
+  return data.receipt;
 }
 
 export interface BillReceiptDto {
