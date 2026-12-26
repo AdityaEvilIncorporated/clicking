@@ -91,3 +91,107 @@ test('fits a phone screen', async ({ page }) => {
   await expect(page.getByText('Viral fever', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('an uploaded list is saved only as the doctor chose (T-146)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  const row = { salt: null, strength: null, form: null, candidates: [], duplicate_of_line: null };
+  const listed = {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    brand_name: 'Testol 500',
+    generic_salt: 'testamol',
+    strength: '500 mg',
+    dosage_form: 'tablet',
+    schedule: null,
+    is_clinic_custom: false,
+  };
+  const saved: unknown[] = [];
+  await page.route('**/formulary/upload/*', (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/doctors'))
+      return route.fulfill({
+        json: {
+          ok: true,
+          doctors: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Dr Asha' }],
+        },
+      });
+    if (path.endsWith('/preview'))
+      return route.fulfill({
+        json: {
+          ok: true,
+          rows: [
+            {
+              ...row,
+              line: 2,
+              name: 'Testol 500',
+              status: 'found',
+              match: listed,
+              not_checked: false,
+            },
+            {
+              ...row,
+              line: 3,
+              name: 'Clinic Syrup',
+              status: 'new',
+              match: null,
+              not_checked: true,
+            },
+            {
+              ...row,
+              line: 4,
+              name: 'Testal 500',
+              status: 'unclear',
+              match: null,
+              candidates: [listed],
+              not_checked: true,
+            },
+          ],
+          summary: { total: 3, found: 1, new_count: 1, unclear: 1, not_checked: 2, duplicates: 0 },
+        },
+      });
+    saved.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        ok: true,
+        added_custom: 1,
+        added_formulary: 2,
+        already_present: 0,
+        skipped: 1,
+        not_checked_count: 1,
+        doctor_count: 1,
+      },
+    });
+  });
+  await page.goto('/templates-formulary?docks=templates-formulary');
+  await page.getByRole('tab', { name: 'My medicines' }).click();
+  await page.getByRole('button', { name: 'Upload list' }).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name: 'list.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('name\nTestol 500\nClinic Syrup\nTestal 500'),
+  });
+  await page.getByRole('button', { name: 'Check file' }).click();
+  await expect(page.getByText('Testal 500')).toBeVisible();
+  // Nothing sideways on a phone.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole('button', { name: 'Save medicines' }).click();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeVisible();
+  expect(saved).toEqual([
+    {
+      doctor_ids: ['00000000-0000-4000-8000-0000000000a1'],
+      items: [
+        { line: 2, action: 'use_existing', drug_id: listed.id },
+        {
+          line: 3,
+          action: 'add_new',
+          name: 'Clinic Syrup',
+          salt: null,
+          strength: null,
+          form: null,
+        },
+        // A similar name is never joined by itself.
+        { line: 4, action: 'skip' },
+      ],
+    },
+  ]);
+});

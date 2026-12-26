@@ -5,6 +5,7 @@
 // Zero PII is ever logged or written into audit_logs metadata / event_outbox payloads.
 import { withClinic, type Db, type Tx } from '@clinic-os/db/client';
 import {
+  knownSalt,
   loadSafetyRules,
   matchDrug,
   recordFormularyUse,
@@ -594,7 +595,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         return hits.map((m) => ({
           drug_id: m.drug.id,
           brand_name: m.drug.brand_name,
-          generic_salt: m.drug.generic_salt,
+          generic_salt: knownSalt(m.drug.generic_salt),
           strength: m.drug.strength,
           dosage_form: m.drug.dosage_form,
           schedule: m.drug.schedule,

@@ -10,6 +10,8 @@ import {
   strengthMatch,
   sumOfStrengths,
   toSafetyMed,
+  UNKNOWN_SALT,
+  knownSalt,
   type CandidateSignals,
   type DrugRow,
 } from './index';
@@ -158,5 +160,34 @@ describe('toSafetyMed', () => {
       { salt: 'paracetamol', strength_mg: null },
     ]);
     expect(med.schedule).toBe('H1');
+  });
+  it('treats UNKNOWN_SALT custom brands as unchecked with empty salts (D-057)', () => {
+    const med = toSafetyMed(
+      {
+        ...drug,
+        clinic_id: '00000000-0000-4000-8000-0000000000a1',
+        brand_name: 'Local Herbal Drop',
+        generic_salt: UNKNOWN_SALT,
+        ingredients: [],
+        drug_classes: [],
+        source: 'custom',
+        schedule: null,
+      },
+      { units_per_admin: 1, admins_per_day: 2 },
+    );
+    expect(med.salts).toEqual([]);
+    expect(med.unchecked).toEqual(['allergy', 'dose', 'schedule', 'same_medicine']);
+  });
+
+  it("says that nobody checked the schedule of a clinic's own brand", () => {
+    const own = { ...drug, source: 'custom', schedule: null, unchecked: [] };
+    const once = { units_per_admin: 1, admins_per_day: 1 };
+    expect(toSafetyMed(own, once).unchecked).toEqual(['schedule']);
+    expect(toSafetyMed({ ...own, schedule: 'H1' }, once).unchecked).toEqual([]);
+  });
+
+  it('never gives "Not checked" as a salt', () => {
+    expect(knownSalt(UNKNOWN_SALT)).toBeNull();
+    expect(knownSalt('paracetamol')).toBe('paracetamol');
   });
 });
