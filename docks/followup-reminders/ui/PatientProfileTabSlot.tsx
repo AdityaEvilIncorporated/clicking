@@ -129,6 +129,11 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
     try {
       const updated = await updateReminderItem(item.id, patch, fetcher);
       setItems((prev) => prev.map((x) => (x.id === item.id ? updated : x)));
+      if (patch.due_date !== undefined) {
+        setRescheduleDrafts((prev) =>
+          Object.fromEntries(Object.entries(prev).filter(([k]) => k !== item.id)),
+        );
+      }
     } catch {
       setFailed(true);
     } finally {
@@ -209,13 +214,13 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
             const draftDate = rescheduleDrafts[item.id] ?? item.due_date;
             const returnedDate = item.returned_at ? item.returned_at.slice(0, 10) : null;
             const statusText = returnedDate
-              ? copy.returnedOn(formatShortDueDate(returnedDate, item.language))
+              ? copy.returnedOn(formatShortDueDate(returnedDate, 'en'))
               : STATUS_WORDS[item.status];
             return (
               <li key={item.id} className="flex flex-col gap-1 border-b border-soma-row py-2">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className={late > 0 ? 'font-semibold text-soma-red' : 'font-semibold'}>
-                    {formatShortDueDate(item.due_date, item.language)}
+                    {formatShortDueDate(item.due_date, 'en')}
                     {late > 0 ? ` · ${copy.daysLate(late)}` : ''}
                   </span>
                   <span
@@ -268,7 +273,7 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
                       }
                       className="w-36"
                     />
-                    {draftDate !== item.due_date && (
+                    {Boolean(draftDate) && draftDate !== item.due_date && (
                       <WordAction
                         disabled={busyId === item.id}
                         onClick={() => void handlePatch(item, { due_date: draftDate })}

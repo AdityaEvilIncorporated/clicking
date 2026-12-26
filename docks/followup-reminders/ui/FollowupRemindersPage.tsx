@@ -281,6 +281,9 @@ export default function FollowupRemindersPage({
     setErrorMsg(null);
     try {
       await updateReminderItem(item.id, { due_date: nextDate }, fetcher);
+      setRescheduleDrafts((prev) =>
+        Object.fromEntries(Object.entries(prev).filter(([k]) => k !== item.id)),
+      );
       showToast(language === 'hi' ? 'तिथि अपडेट कर दी गई।' : 'Follow-up date updated.');
       if (!skipInitialFetch) await loadQueue(filter, searchQuery);
     } catch {
@@ -354,7 +357,7 @@ export default function FollowupRemindersPage({
               <div data-reminder-row={item.id}>
                 <a
                   href={`/patients/${encodeURIComponent(item.patient_id)}`}
-                  className="block text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline"
+                  className="block text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen"
                 >
                   {item.patient_name}
                 </a>
@@ -467,7 +470,7 @@ export default function FollowupRemindersPage({
                           setRescheduleDrafts((prev) => ({ ...prev, [item.id]: e.target.value }))
                         }
                       />
-                      {draftDate !== item.due_date && (
+                      {Boolean(draftDate) && draftDate !== item.due_date && (
                         <WordAction disabled={isBusy} onClick={() => void handleReschedule(item)}>
                           {copy.reschedule}
                         </WordAction>
@@ -645,7 +648,7 @@ export default function FollowupRemindersPage({
             <div className="flex flex-wrap gap-x-4">
               {QUICK_DAYS.map((days) => (
                 <WordAction key={days} onClick={() => setNewDueDate(addDaysToIsoDate(today, days))}>
-                  {`+${days}d`}
+                  {language === 'hi' ? `+${days} दिन` : `+${days}d`}
                 </WordAction>
               ))}
             </div>

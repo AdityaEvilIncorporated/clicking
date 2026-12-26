@@ -105,3 +105,7 @@ D-058 — 2026-12-25 — **Antigravity leads from today and improves the scribe*
 
 D-059 — 2026-12-25 — **The small server stays for the first one or two clinics, then the bigger one** (owner, 2026-12-25 15:55 IST, after the failed load test: "keep this server for 1-2 clinics after it we will upgrade"). Our advice on the time: `e2-small` before the third clinic, before recording is switched on, or as soon as screens often take over 2 seconds. It is a change of machine type in Google Cloud, with a few minutes offline and no new code (`msgs/to-owner/20261225-go-live.md`, A1).
 D-060 — 2026-12-25 — **Orchestrator may set non-secret production GitHub variables when explicitly asked by the owner** (owner, 2026-12-25 17:49 IST: "i am allowing you and change the rule"). Production deploys (`Deploy production`), `start-real.sh`, `first-admin.sh`, and all secrets/passwords/keys remain strictly owner-only (AGENTS B §3b, §8).
+
+D-061 — 2026-12-26 — **Claude leads again** (owner, 2026-12-26 21:39 IST: "the current upgrade was paused in between due to reset so work on that and get that done"). Replaces the lease in D-058. The rules for the scribe's gate in D-058 stay.
+
+D-062 — 2026-12-26 — **When a follow-up counts as "came back"** (HQ, T-160; easy to change). Only a visit from seven days before the date onwards closes the reminder. A visit for something else weeks earlier leaves it open, and so does a visit that is cancelled or skipped after all: a reminder too many does no harm, a missed check-up can.
