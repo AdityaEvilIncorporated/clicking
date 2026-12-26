@@ -29,7 +29,16 @@ export type ReminderStatus = z.infer<typeof ReminderStatusSchema>;
 export const ReminderChannelSchema = z.enum(['wa_me', 'meta_cloud']);
 export type ReminderChannel = z.infer<typeof ReminderChannelSchema>;
 
-export const QueueFilterSchema = z.enum(['due', 'upcoming', 'sent', 'skipped', 'all']);
+export const FollowupOutcomeSchema = z.enum([
+  'no_answer',
+  'will_visit',
+  'rescheduled',
+  'visited_elsewhere',
+  'declined',
+]);
+export type FollowupOutcome = z.infer<typeof FollowupOutcomeSchema>;
+
+export const QueueFilterSchema = z.enum(['due', 'overdue', 'upcoming', 'sent', 'skipped', 'all']);
 export type QueueFilter = z.infer<typeof QueueFilterSchema>;
 
 export const DispatchModeSchema = z.enum(['auto', 'wa_me', 'meta_cloud']);
@@ -42,6 +51,7 @@ export const CreateReminderInputSchema = z.strictObject({
   due_date: DateStringSchema,
   language: ReminderLanguageSchema.default('en'),
   channel: ReminderChannelSchema.default('wa_me'),
+  reason: z.string().trim().max(160).nullable().optional(),
 });
 export type CreateReminderInput = z.infer<typeof CreateReminderInputSchema>;
 
@@ -56,10 +66,20 @@ export const UpdateReminderInputSchema = z
     status: ReminderStatusSchema.optional(),
     due_date: DateStringSchema.optional(),
     language: ReminderLanguageSchema.optional(),
+    reason: z.string().trim().max(160).nullable().optional(),
+    outcome: FollowupOutcomeSchema.nullable().optional(),
   })
-  .refine((v) => v.status !== undefined || v.due_date !== undefined || v.language !== undefined, {
-    message: 'at least one field must be provided',
-  });
+  .refine(
+    (v) =>
+      v.status !== undefined ||
+      v.due_date !== undefined ||
+      v.language !== undefined ||
+      v.reason !== undefined ||
+      v.outcome !== undefined,
+    {
+      message: 'at least one field must be provided',
+    },
+  );
 export type UpdateReminderInput = z.infer<typeof UpdateReminderInputSchema>;
 
 export interface ReminderQueueItem {
@@ -76,6 +96,13 @@ export interface ReminderQueueItem {
   channel: ReminderChannel;
   consent_granted: boolean;
   is_overdue: boolean;
+  days_overdue?: number;
+  reason?: string | null;
+  returned_encounter_id?: string | null;
+  returned_at?: string | null;
+  contact_attempts?: number;
+  last_contacted_at?: string | null;
+  last_outcome?: FollowupOutcome | null;
   message_preview: string;
   /** The automatic message about this date, if there is one. */
   delivery?: Delivery | null;
@@ -86,10 +113,20 @@ export interface ReminderQueueItem {
 
 export interface QueueCounts {
   due: number;
+  overdue?: number;
   upcoming: number;
   sent: number;
   skipped: number;
   all: number;
+}
+
+export interface FollowupTrackingSummary {
+  due_today: number;
+  overdue: number;
+  awaiting_return: number;
+  returned_30d: number;
+  total_due_30d: number;
+  return_rate_pct: number | null;
 }
 
 export interface QueueResponse {
@@ -97,6 +134,7 @@ export interface QueueResponse {
   today: string;
   filter: QueueFilter;
   counts: QueueCounts;
+  tracking?: FollowupTrackingSummary;
   /** The name the clinic's messages carry. The preview on screen must show the same. */
   clinic_name?: string;
   /** Today plus the clinic's own number of days. The form for a new reminder starts with it. */
@@ -138,6 +176,27 @@ export function addDaysToIsoDate(isoDate: string, days: number): string {
   const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
   const d = String(dt.getUTCDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/** Whole calendar days a follow-up is overdue relative to `today` (0 when due today or later). */
+export function daysOverdue(dueDate: string, today: string): number {
+  if (!isValidIsoCalendarDate(dueDate) || !isValidIsoCalendarDate(today)) return 0;
+  const due = dueDate.split('-');
+  const now = today.split('-');
+  const dueMs = Date.UTC(Number(due[0]), Number(due[1]) - 1, Number(due[2]));
+  const nowMs = Date.UTC(Number(now[0]), Number(now[1]) - 1, Number(now[2]));
+  return Math.max(0, Math.round((nowMs - dueMs) / 86_400_000));
+}
+
+/** Extracts an optional trimmed follow-up reason (`condition`) from `structured_rx.follow_up`. */
+export function extractFollowUpReason(structuredRx: unknown): string | null {
+  if (!structuredRx || typeof structuredRx !== 'object') return null;
+  const followUp = (structuredRx as { follow_up?: unknown }).follow_up;
+  if (!followUp || typeof followUp !== 'object') return null;
+  const condition = (followUp as { condition?: unknown }).condition;
+  if (typeof condition !== 'string') return null;
+  const cleaned = condition.trim().slice(0, 160);
+  return cleaned || null;
 }
 
 /** Formats `YYYY-MM-DD` as `DD-MM-YYYY` for patient-facing reminder messages. */
@@ -250,17 +309,37 @@ export function getReminderCopy(language: ReminderLanguage) {
   if (language === 'hi') {
     return {
       heading: 'फ़ॉलो-अप रिमाइंडर',
-      subtitle: 'स्वीकृत पर्चों से बने आगामी विज़िट रिमाइंडर।',
+      subtitle: 'स्वीकृत पर्चों से बने आगामी विज़िट रिमाइंडर और रोगी वापसी ट्रैकिंग।',
       tabs: {
         due: 'आज देय',
+        overdue: 'छूटे / विलंबित',
         upcoming: 'आगामी',
         sent: 'भेजे गए',
         skipped: 'पूर्ण / रद्द',
       },
+      summary: {
+        overdue: 'छूटे / विलंबित',
+        dueToday: 'आज देय',
+        awaitingReturn: 'वापसी प्रतीक्षित',
+        returnRate: '30 दिन वापसी दर',
+      },
+      outcomes: {
+        no_answer: 'जवाब नहीं',
+        will_visit: 'आएँगे',
+        rescheduled: 'तिथि बदली',
+        visited_elsewhere: 'कहीं और दिखाया',
+        declined: 'मना किया',
+      } satisfies Record<FollowupOutcome, string>,
       newButton: 'रिमाइंडर जोड़ें',
+      searchPlaceholder: 'नाम या अंतिम 4 अंक खोजें',
+      searchLabel: 'खोजें',
+      patientSearchLabel: 'रोगी खोजें (नाम या फ़ोन)',
+      reasonLabel: 'आंतरिक कारण / नोट',
+      reasonPlaceholder: 'संदेश में नहीं जाता (जैसे बुख़ार समीक्षा)',
       consentGranted: 'सहमति प्राप्त',
       consentMissing: 'सहमति नहीं',
       sendWhatsApp: 'व्हाट्सऐप भेजें',
+      sendAgain: 'फिर से भेजें',
       generateWaMe: 'लिंक बनाएँ',
       sendByHand: 'खुद भेजें',
       queued: 'रिमाइंडर कुछ मिनट में भेजा जाएगा।',
@@ -269,26 +348,51 @@ export function getReminderCopy(language: ReminderLanguage) {
       markDone: 'पूर्ण करें',
       dismiss: 'छोड़ें',
       reschedule: 'तिथि बदलें',
+      saveDate: 'सहेजें',
       overdue: 'विलंबित',
+      daysLate: (days: number) => `${days} दिन विलंबित`,
+      attempts: (n: number) => `${n} प्रयास`,
+      returnedOn: (date: string) => `वापसी: ${date}`,
       previewLabel: 'संदेश पूर्वावलोकन',
       empty: 'इस सूची में कोई रिमाइंडर नहीं है।',
       loading: 'लोड हो रहा है…',
       noConsentNote: 'व्हाट्सऐप सहमति न होने पर केवल मैन्युअल लिंक उपलब्ध है।',
+      outcomeSaved: 'संपर्क परिणाम सहेजा गया।',
     };
   }
   return {
     heading: 'Follow-up Reminders',
-    subtitle: 'Scheduled post-visit reminders generated from approved prescriptions.',
+    subtitle: 'Scheduled post-visit reminders and patient return tracking.',
     tabs: {
       due: 'Due Today',
+      overdue: 'Overdue',
       upcoming: 'Upcoming',
       sent: 'Sent',
       skipped: 'Done / Skipped',
     },
+    summary: {
+      overdue: 'Overdue / Missed',
+      dueToday: 'Due Today',
+      awaitingReturn: 'Awaiting Return',
+      returnRate: '30d Return Rate',
+    },
+    outcomes: {
+      no_answer: 'No answer',
+      will_visit: 'Will visit',
+      rescheduled: 'Rescheduled',
+      visited_elsewhere: 'Visited elsewhere',
+      declined: 'Declined',
+    } satisfies Record<FollowupOutcome, string>,
     newButton: 'Schedule Follow-up',
+    searchPlaceholder: 'Search name or last 4 digits',
+    searchLabel: 'Search',
+    patientSearchLabel: 'Search patient (name or phone)',
+    reasonLabel: 'Internal reason / note',
+    reasonPlaceholder: 'Staff only, never sent (e.g. fever review)',
     consentGranted: 'WhatsApp Consent',
     consentMissing: 'No Consent',
     sendWhatsApp: 'Send WhatsApp',
+    sendAgain: 'Send again',
     generateWaMe: 'Open wa.me',
     sendByHand: 'Send by hand',
     queued: 'The reminder goes out in a few minutes.',
@@ -297,10 +401,15 @@ export function getReminderCopy(language: ReminderLanguage) {
     markDone: 'Mark Done',
     dismiss: 'Skip',
     reschedule: 'Reschedule',
+    saveDate: 'Save',
     overdue: 'Overdue',
+    daysLate: (days: number) => `${days} ${days === 1 ? 'day' : 'days'} late`,
+    attempts: (n: number) => `${n} ${n === 1 ? 'attempt' : 'attempts'}`,
+    returnedOn: (date: string) => `Returned on ${date}`,
     previewLabel: 'Message preview',
     empty: 'No follow-up reminders in this queue.',
     loading: 'Loading…',
     noConsentNote: 'Manual wa.me link only until WhatsApp consent is recorded.',
+    outcomeSaved: 'Call outcome saved.',
   };
 }

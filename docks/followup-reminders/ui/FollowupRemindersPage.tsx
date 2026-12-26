@@ -11,13 +11,16 @@ import {
   WordAction,
 } from '@clinic-os/ui';
 import { deliveryWords } from '@clinic-os/station/messaging/delivery';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addDaysToIsoDate,
   buildReminderMessage,
+  daysOverdue,
   formatShortDueDate,
   getReminderCopy,
   todayIstDate,
+  type FollowupOutcome,
+  type FollowupTrackingSummary,
   type QueueCounts,
   type QueueFilter,
   type ReminderLanguage,
@@ -29,6 +32,7 @@ import {
   fetchClinicPatients,
   fetchReminderQueue,
   FollowupApiError,
+  searchClinicPatients,
   updateReminderItem,
   type ClinicPatientOption,
 } from './api-client';
@@ -37,6 +41,7 @@ export interface FollowupRemindersPageProps {
   clinicName?: string;
   initialItems?: ReminderQueueItem[];
   initialCounts?: QueueCounts;
+  initialTracking?: FollowupTrackingSummary;
   initialFilter?: QueueFilter;
   initialLanguage?: ReminderLanguage;
   initialToday?: string;
@@ -47,13 +52,27 @@ export interface FollowupRemindersPageProps {
 const linkWord =
   'inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]';
 
-const EMPTY_COUNTS: QueueCounts = { due: 0, upcoming: 0, sent: 0, skipped: 0, all: 0 };
-const TAB_KEYS: readonly Exclude<QueueFilter, 'all'>[] = ['due', 'upcoming', 'sent', 'skipped'];
+const EMPTY_COUNTS: QueueCounts = { due: 0, overdue: 0, upcoming: 0, sent: 0, skipped: 0, all: 0 };
+const TAB_KEYS: readonly Exclude<QueueFilter, 'all'>[] = [
+  'due',
+  'overdue',
+  'upcoming',
+  'sent',
+  'skipped',
+];
+const QUICK_DAYS = [3, 7, 14, 30] as const;
+const QUICK_OUTCOMES: readonly FollowupOutcome[] = [
+  'no_answer',
+  'will_visit',
+  'visited_elsewhere',
+  'declined',
+];
 
 export default function FollowupRemindersPage({
   clinicName: givenName = 'Clinic',
   initialItems,
   initialCounts,
+  initialTracking,
   initialFilter = 'due',
   initialLanguage = 'en',
   initialToday,
@@ -64,21 +83,33 @@ export default function FollowupRemindersPage({
   const [filter, setFilter] = useState<QueueFilter>(initialFilter);
   const [language, setLanguage] = useState<ReminderLanguage>(initialLanguage);
   const [today, setToday] = useState<string>(() => initialToday ?? todayIstDate());
+  const [defaultDueDate, setDefaultDueDate] = useState<string>(() =>
+    addDaysToIsoDate(initialToday ?? todayIstDate(), 7),
+  );
   const [items, setItems] = useState<ReminderQueueItem[]>(initialItems ?? []);
   const [counts, setCounts] = useState<QueueCounts>(initialCounts ?? EMPTY_COUNTS);
+  const [tracking, setTracking] = useState<FollowupTrackingSummary | null>(initialTracking ?? null);
   const [loading, setLoading] = useState<boolean>(!initialItems && !skipInitialFetch);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   const [rescheduleDrafts, setRescheduleDrafts] = useState<Record<string, string>>({});
   const [lastWaUrlById, setLastWaUrlById] = useState<Record<string, string>>({});
 
-  // Manual schedule drawer state
+  // Manual schedule form state
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [patientSearch, setPatientSearch] = useState('');
   const [patients, setPatients] = useState<ClinicPatientOption[]>([]);
   const [newPatientId, setNewPatientId] = useState('');
-  const [newDueDate, setNewDueDate] = useState(() => addDaysToIsoDate(todayIstDate(), 7));
+  const [newDueDate, setNewDueDate] = useState(() =>
+    addDaysToIsoDate(initialToday ?? todayIstDate(), 7),
+  );
+  const [newReason, setNewReason] = useState('');
   const [creating, setCreating] = useState(false);
+  const searchSeq = useRef(0);
+  const patientSeq = useRef(0);
 
   const [isOffline, setIsOffline] = useState<boolean>(
     typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
@@ -100,27 +131,44 @@ export default function FollowupRemindersPage({
     };
   }, []);
 
+  // Debounce queue search input to keep calls calm while typing.
+  useEffect(() => {
+    const t = setTimeout(() => setSearchQuery(searchInput.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3200);
   }, []);
 
   const loadQueue = useCallback(
-    async (targetFilter: QueueFilter) => {
+    async (targetFilter: QueueFilter, q: string) => {
+      const seq = (searchSeq.current += 1);
       setLoading(true);
       setErrorMsg(null);
       try {
-        const res = await fetchReminderQueue(targetFilter, fetcher ? { fetcher } : {});
+        const res = await fetchReminderQueue(targetFilter, {
+          ...(q ? { q } : {}),
+          ...(fetcher ? { fetcher } : {}),
+        });
+        if (seq !== searchSeq.current) return;
         setItems(res.items);
         setCounts(res.counts);
+        setTracking(res.tracking ?? null);
         setToday(res.today);
         if (res.clinic_name) setClinicName(res.clinic_name);
+        if (res.default_due_date) {
+          setDefaultDueDate(res.default_due_date);
+          setNewDueDate((prev) => (prev ? prev : (res.default_due_date ?? prev)));
+        }
       } catch {
+        if (seq !== searchSeq.current) return;
         setErrorMsg(
           language === 'hi' ? 'रिमाइंडर सूची लोड नहीं हो सकी।' : 'Unable to load follow-up queue.',
         );
       } finally {
-        setLoading(false);
+        if (seq === searchSeq.current) setLoading(false);
       }
     },
     [fetcher, language],
@@ -128,22 +176,25 @@ export default function FollowupRemindersPage({
 
   useEffect(() => {
     if (skipInitialFetch) return;
-    void loadQueue(filter);
-  }, [filter, loadQueue, skipInitialFetch]);
+    void loadQueue(filter, searchQuery);
+  }, [filter, loadQueue, searchQuery, skipInitialFetch]);
 
   useEffect(() => {
-    if (!scheduleOpen || patients.length > 0 || skipInitialFetch) return;
-    let cancelled = false;
-    void (async () => {
-      const list = await fetchClinicPatients(fetcher);
-      if (cancelled) return;
-      setPatients(list);
-      if (list[0]?.id) setNewPatientId((prev) => prev || list[0]?.id || '');
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [fetcher, patients.length, scheduleOpen, skipInitialFetch]);
+    if (!scheduleOpen || skipInitialFetch) return;
+    const seq = (patientSeq.current += 1);
+    const trimmed = patientSearch.trim();
+    const timer = setTimeout(() => {
+      void (async () => {
+        const list = trimmed
+          ? await searchClinicPatients(trimmed, fetcher)
+          : await fetchClinicPatients(fetcher);
+        if (seq !== patientSeq.current) return;
+        setPatients(list);
+        setNewPatientId((prev) => (list.some((p) => p.id === prev) ? prev : (list[0]?.id ?? '')));
+      })();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [fetcher, patientSearch, scheduleOpen, skipInitialFetch]);
 
   const handleDispatch = async (item: ReminderQueueItem, mode: 'auto' | 'wa_me') => {
     setBusyId(item.id);
@@ -163,7 +214,7 @@ export default function FollowupRemindersPage({
             ? 'व्हाट्सऐप लिंक तैयार है।'
             : 'WhatsApp link ready.',
       );
-      if (!skipInitialFetch) await loadQueue(filter);
+      if (!skipInitialFetch) await loadQueue(filter, searchQuery);
     } catch (err) {
       if (err instanceof FollowupApiError && err.code === 'whatsapp_consent_required') {
         setErrorMsg(copy.noConsentNote);
@@ -199,11 +250,25 @@ export default function FollowupRemindersPage({
             ? 'Marked as done.'
             : 'Reminder skipped.',
       );
-      if (!skipInitialFetch) await loadQueue(filter);
+      if (!skipInitialFetch) await loadQueue(filter, searchQuery);
     } catch {
       setErrorMsg(
         language === 'hi' ? 'स्थिति अपडेट नहीं हो सकी।' : 'Could not update reminder status.',
       );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleOutcome = async (item: ReminderQueueItem, outcome: FollowupOutcome) => {
+    setBusyId(item.id);
+    setErrorMsg(null);
+    try {
+      await updateReminderItem(item.id, { outcome }, fetcher);
+      showToast(copy.outcomeSaved);
+      if (!skipInitialFetch) await loadQueue(filter, searchQuery);
+    } catch {
+      setErrorMsg(language === 'hi' ? 'परिणाम सहेजा नहीं जा सका।' : 'Could not save call outcome.');
     } finally {
       setBusyId(null);
     }
@@ -217,7 +282,7 @@ export default function FollowupRemindersPage({
     try {
       await updateReminderItem(item.id, { due_date: nextDate }, fetcher);
       showToast(language === 'hi' ? 'तिथि अपडेट कर दी गई।' : 'Follow-up date updated.');
-      if (!skipInitialFetch) await loadQueue(filter);
+      if (!skipInitialFetch) await loadQueue(filter, searchQuery);
     } catch {
       setErrorMsg(language === 'hi' ? 'तिथि अपडेट नहीं हो सकी।' : 'Could not reschedule reminder.');
     } finally {
@@ -237,17 +302,30 @@ export default function FollowupRemindersPage({
           due_date: newDueDate,
           language,
           channel: 'wa_me',
+          ...(newReason.trim() ? { reason: newReason.trim() } : {}),
         },
         fetcher,
       );
       setScheduleOpen(false);
+      setPatientSearch('');
+      setNewReason('');
+      setNewDueDate(defaultDueDate);
       showToast(language === 'hi' ? 'रिमाइंडर जोड़ दिया गया।' : 'Follow-up scheduled.');
-      if (!skipInitialFetch) await loadQueue(filter);
+      if (!skipInitialFetch) await loadQueue(filter, searchQuery);
     } catch {
       setErrorMsg(language === 'hi' ? 'रिमाइंडर नहीं जोड़ा जा सका।' : 'Could not schedule follow-up.');
     } finally {
       setCreating(false);
     }
+  };
+
+  const summary = tracking ?? {
+    due_today: counts.due,
+    overdue: counts.overdue ?? 0,
+    awaiting_return: counts.sent,
+    returned_30d: 0,
+    total_due_30d: 0,
+    return_rate_pct: null,
   };
 
   const table = loading ? (
@@ -267,17 +345,46 @@ export default function FollowupRemindersPage({
           id: 'patient',
           header: language === 'hi' ? 'रोगी' : 'Patient',
           cell: (item) => {
-            const overdue = item.status === 'pending' && item.due_date < today;
+            const isOpen = item.status === 'pending' || item.status === 'sent';
+            const lateDays = isOpen ? (item.days_overdue ?? daysOverdue(item.due_date, today)) : 0;
+            const overdue = isOpen && lateDays > 0;
+            const attempts = item.contact_attempts ?? 0;
+            const returnedDate = item.returned_at ? item.returned_at.slice(0, 10) : null;
             return (
               <div data-reminder-row={item.id}>
-                <strong className="block text-soma-lg font-semibold">{item.patient_name}</strong>
+                <a
+                  href={`/patients/${encodeURIComponent(item.patient_id)}`}
+                  className="block text-soma-lg font-semibold text-soma-pen underline-offset-4 hover:underline"
+                >
+                  {item.patient_name}
+                </a>
                 <span className="block text-soma-sm text-soma-muted">
                   {item.patient_phone_masked}
                 </span>
                 <span className={`block ${overdue ? 'font-semibold text-soma-red' : ''}`}>
                   {formatShortDueDate(item.due_date, language)}
-                  {overdue ? ` · ${copy.overdue}` : ''}
+                  {overdue ? ` · ${copy.daysLate(lateDays)}` : ''}
                 </span>
+                {item.reason && (
+                  <span className="block break-words text-soma-sm text-soma-ink">
+                    {item.reason}
+                  </span>
+                )}
+                {returnedDate && (
+                  <span className="block text-soma-sm font-semibold text-soma-pen">
+                    {copy.returnedOn(formatShortDueDate(returnedDate, language))}
+                  </span>
+                )}
+                {(attempts > 0 || item.last_outcome) && (
+                  <span className="block text-soma-sm text-soma-muted">
+                    {[
+                      attempts > 0 ? copy.attempts(attempts) : '',
+                      item.last_outcome ? copy.outcomes[item.last_outcome] : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                )}
                 <span
                   className={`block text-soma-sm ${item.consent_granted ? 'text-soma-muted' : 'text-soma-amber'}`}
                 >
@@ -293,11 +400,13 @@ export default function FollowupRemindersPage({
           cell: (item) => {
             const isBusy = busyId === item.id;
             const isPending = item.status === 'pending';
+            const isSent = item.status === 'sent';
+            const isActionable = isPending || isSent;
             const draftDate = rescheduleDrafts[item.id] ?? item.due_date;
             const savedWaUrl = lastWaUrlById[item.id];
             return (
               <div className="flex flex-col gap-1">
-                {/* Single-language, non-clinical preview */}
+                {/* Single-language, non-clinical preview (never includes internal reason or PHI) */}
                 <p data-reminder-preview={item.id}>
                   {buildReminderMessage({ language, dueDate: item.due_date, clinicName })}
                 </p>
@@ -308,21 +417,28 @@ export default function FollowupRemindersPage({
                     {`WhatsApp: ${deliveryWords(item.delivery, language)}`}
                   </p>
                 )}
-                {!item.consent_granted && isPending && (
+                {!item.consent_granted && isActionable && (
                   <p className="text-soma-sm text-soma-amber">{copy.noConsentNote}</p>
                 )}
                 <div className="flex flex-wrap items-end gap-x-5 gap-y-1">
-                  {isPending && (
+                  {isActionable && (
                     <>
                       <WordAction
-                        disabled={isBusy || item.delivery?.state === 'waiting'}
+                        disabled={isBusy || (isPending && item.delivery?.state === 'waiting')}
                         onClick={() =>
-                          void handleDispatch(item, item.consent_granted ? 'auto' : 'wa_me')
+                          void handleDispatch(
+                            item,
+                            isPending && item.consent_granted ? 'auto' : 'wa_me',
+                          )
                         }
                       >
-                        {item.consent_granted ? copy.sendWhatsApp : copy.generateWaMe}
+                        {isSent
+                          ? copy.sendAgain
+                          : item.consent_granted
+                            ? copy.sendWhatsApp
+                            : copy.generateWaMe}
                       </WordAction>
-                      {(item.delivery ?? errorMsg) && item.consent_granted && (
+                      {(item.delivery ?? errorMsg) && isPending && item.consent_granted && (
                         <WordAction
                           disabled={isBusy}
                           onClick={() => void handleDispatch(item, 'wa_me')}
@@ -369,6 +485,20 @@ export default function FollowupRemindersPage({
                     </a>
                   )}
                 </div>
+                {isActionable && (
+                  <div className="flex flex-wrap gap-x-4">
+                    {QUICK_OUTCOMES.map((outcome) => (
+                      <WordAction
+                        key={outcome}
+                        disabled={isBusy}
+                        onClick={() => void handleOutcome(item, outcome)}
+                        className="text-soma-sm font-normal text-soma-muted hover:text-soma-pen"
+                      >
+                        {copy.outcomes[outcome]}
+                      </WordAction>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           },
@@ -401,7 +531,10 @@ export default function FollowupRemindersPage({
               { value: 'hi', label: 'हिन्दी' },
             ]}
           />
-          <WordAction onClick={() => void loadQueue(filter)} disabled={skipInitialFetch || loading}>
+          <WordAction
+            onClick={() => void loadQueue(filter, searchQuery)}
+            disabled={skipInitialFetch || loading}
+          >
             {language === 'hi' ? 'ताज़ा करें' : 'Refresh'}
           </WordAction>
           {scheduleOpen ? (
@@ -409,61 +542,149 @@ export default function FollowupRemindersPage({
               {language === 'hi' ? 'बंद करें' : 'Close'}
             </WordAction>
           ) : (
-            <FilledButton onClick={() => setScheduleOpen(true)}>{copy.newButton}</FilledButton>
+            <FilledButton
+              onClick={() => {
+                setNewDueDate(defaultDueDate);
+                setScheduleOpen(true);
+              }}
+            >
+              {copy.newButton}
+            </FilledButton>
           )}
         </div>
       </header>
 
+      <div
+        data-testid="followup-tracking-strip"
+        className="grid grid-cols-2 gap-3 bg-soma-wash p-4 tabular-nums md:grid-cols-4"
+      >
+        <button
+          type="button"
+          onClick={() => setFilter('overdue')}
+          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
+        >
+          <span className="text-soma-sm text-soma-muted">{copy.summary.overdue}</span>
+          <span
+            className={`font-soma-head text-soma-title font-semibold ${summary.overdue > 0 ? 'text-soma-red' : ''}`}
+          >
+            {summary.overdue}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilter('due')}
+          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
+        >
+          <span className="text-soma-sm text-soma-muted">{copy.summary.dueToday}</span>
+          <span className="font-soma-head text-soma-title font-semibold">{summary.due_today}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilter('sent')}
+          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
+        >
+          <span className="text-soma-sm text-soma-muted">{copy.summary.awaitingReturn}</span>
+          <span className="font-soma-head text-soma-title font-semibold">
+            {summary.awaiting_return}
+          </span>
+        </button>
+        <div className="flex min-w-0 flex-col items-start text-left">
+          <span className="text-soma-sm text-soma-muted">{copy.summary.returnRate}</span>
+          <span className="font-soma-head text-soma-title font-semibold text-soma-pen">
+            {summary.return_rate_pct === null ? '—' : `${summary.return_rate_pct}%`}
+          </span>
+        </div>
+      </div>
+
       {scheduleOpen && (
         <form
           onSubmit={(e) => void handleCreateManual(e)}
-          className="soma-in flex flex-wrap items-end gap-4 bg-soma-wash p-4"
+          className="soma-in flex flex-col gap-3 bg-soma-band p-4"
         >
-          {patients.length > 0 ? (
-            <SelectField
-              label={language === 'hi' ? 'रोगी' : 'Patient'}
-              required
-              value={newPatientId}
-              onChange={(e) => setNewPatientId(e.target.value)}
-              className="flex-[1_1_16rem]"
-            >
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.full_name}
-                </option>
-              ))}
-            </SelectField>
-          ) : (
+          <div className="flex flex-wrap items-end gap-4">
             <Field
-              label={language === 'hi' ? 'रोगी ID' : 'Patient ID'}
+              label={copy.patientSearchLabel}
+              type="search"
+              autoComplete="off"
+              value={patientSearch}
+              onChange={(e) => setPatientSearch(e.target.value)}
+              className="flex-[1_1_14rem]"
+            />
+            {patients.length > 0 ? (
+              <SelectField
+                label={language === 'hi' ? 'रोगी' : 'Patient'}
+                required
+                value={newPatientId}
+                onChange={(e) => setNewPatientId(e.target.value)}
+                className="flex-[1_1_16rem]"
+              >
+                {patients.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.full_name}
+                  </option>
+                ))}
+              </SelectField>
+            ) : (
+              <Field
+                label={language === 'hi' ? 'रोगी ID' : 'Patient ID'}
+                required
+                value={newPatientId}
+                onChange={(e) => setNewPatientId(e.target.value)}
+                className="flex-[1_1_16rem]"
+              />
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-4">
+            <Field
+              label={language === 'hi' ? 'देय तिथि' : 'Due Date'}
+              type="date"
               required
-              value={newPatientId}
-              onChange={(e) => setNewPatientId(e.target.value)}
+              value={newDueDate}
+              onChange={(e) => setNewDueDate(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-x-4">
+              {QUICK_DAYS.map((days) => (
+                <WordAction key={days} onClick={() => setNewDueDate(addDaysToIsoDate(today, days))}>
+                  {`+${days}d`}
+                </WordAction>
+              ))}
+            </div>
+            <Field
+              label={copy.reasonLabel}
+              placeholder={copy.reasonPlaceholder}
+              maxLength={160}
+              value={newReason}
+              onChange={(e) => setNewReason(e.target.value)}
               className="flex-[1_1_16rem]"
             />
-          )}
-          <Field
-            label={language === 'hi' ? 'देय तिथि' : 'Due Date'}
-            type="date"
-            required
-            value={newDueDate}
-            onChange={(e) => setNewDueDate(e.target.value)}
-          />
-          <FilledButton
-            type="submit"
-            busy={creating}
-            busyLabel={copy.loading}
-            disabled={!newPatientId}
-          >
-            {copy.newButton}
-          </FilledButton>
+            <FilledButton
+              type="submit"
+              busy={creating}
+              busyLabel={copy.loading}
+              disabled={!newPatientId}
+            >
+              {copy.newButton}
+            </FilledButton>
+          </div>
         </form>
       )}
+
+      <div className="flex flex-wrap items-end gap-4">
+        <Field
+          label={copy.searchLabel}
+          type="search"
+          autoComplete="off"
+          placeholder={copy.searchPlaceholder}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          className="w-full max-w-sm"
+        />
+      </div>
 
       {errorMsg && (
         <MessageLine tone="danger" lead={errorMsg}>
           {!skipInitialFetch && (
-            <WordAction onClick={() => void loadQueue(filter)}>
+            <WordAction onClick={() => void loadQueue(filter, searchQuery)}>
               {language === 'hi' ? 'फिर कोशिश करें' : 'Try again'}
             </WordAction>
           )}
@@ -473,13 +694,13 @@ export default function FollowupRemindersPage({
 
       <Tabs<QueueFilter>
         label={copy.heading}
-        // All four queues stay in reach on a phone.
+        // All queues stay in reach on a phone.
         className="[&_[role=tablist]]:flex-wrap"
         value={filter}
         onChange={setFilter}
         tabs={TAB_KEYS.map((key) => ({
           id: key,
-          label: `${copy.tabs[key]} (${counts[key]})`,
+          label: `${copy.tabs[key]} (${counts[key] ?? 0})`,
           content: table,
         }))}
       />
