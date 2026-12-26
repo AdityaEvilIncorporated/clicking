@@ -8,7 +8,7 @@ export interface AdminClinicAccount {
   clinic_id: string;
   clinic_name: string;
   clinic_city: string | null;
-  status: 'trialing' | 'active' | 'past_due' | 'cancelled' | null;
+  status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | null;
   billing_period: 'monthly' | 'quarterly' | 'yearly' | null;
   period_paise: number;
   next_due_on: string | null;

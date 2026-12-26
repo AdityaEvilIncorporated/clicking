@@ -19,7 +19,7 @@ export interface ClinicsDirectoryPageProps {
   onNavigate: (path: string) => void;
 }
 
-type StatusFilter = 'all' | 'active' | 'trialing' | 'past_due';
+type StatusFilter = 'all' | 'active' | 'trialing' | 'past_due' | 'paused' | 'cancelled';
 
 const EMPTY_PLANS: AdminPlan[] = [];
 
@@ -27,6 +27,7 @@ const STATUS_WORDS: Record<string, string> = {
   active: 'Active',
   trialing: 'Trial',
   past_due: 'Past due',
+  paused: 'Paused',
   cancelled: 'Cancelled',
 };
 
@@ -126,6 +127,8 @@ export function ClinicsDirectoryPage({
             { value: 'active', label: 'Active' },
             { value: 'trialing', label: 'Trial' },
             { value: 'past_due', label: 'Past due' },
+            { value: 'paused', label: 'Paused' },
+            { value: 'cancelled', label: 'Cancelled' },
           ]}
         />
       </div>
@@ -194,7 +197,16 @@ export function ClinicsDirectoryPage({
               id: 'status',
               header: 'Status',
               cell: (cl) => (
-                <span className={cl.subscription_status === 'past_due' ? 'text-soma-amber' : ''}>
+                <span
+                  className={
+                    cl.subscription_status === 'past_due'
+                      ? 'text-soma-amber'
+                      : cl.subscription_status === 'paused' ||
+                          cl.subscription_status === 'cancelled'
+                        ? 'text-soma-danger'
+                        : ''
+                  }
+                >
                   {STATUS_WORDS[cl.subscription_status] ?? 'No plan'}
                 </span>
               ),

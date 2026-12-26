@@ -5,6 +5,7 @@ import { sql, type SQLWrapper } from 'drizzle-orm';
 import { readTogether, type Db, type Row } from '@clinic-os/db/client';
 import type { Role } from '@clinic-os/schemas';
 import { ADMIN_PERMISSIONS, type AdminLevel, type AdminPermission } from './admin-access';
+import { evaluateClinicAccess, type ClinicAccessState } from './access';
 import type { ClinicAuth } from './better-auth';
 
 export const CLINIC_COOKIE = 'clinic_os_clinic_id';
@@ -43,6 +44,8 @@ export interface AuthenticatedContext {
   /** The selected clinic (header, cookie, or the only membership); null if none/invalid. */
   activeClinicId: string | null;
   activeRole: Role | null;
+  /** Live subscription access state for the active clinic (T-156). */
+  clinicAccess?: ClinicAccessState;
   /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
   totp_verified_at?: string | null;
   /** When THIS session began, which is when its code was entered (ISO timestamp). */
@@ -109,14 +112,22 @@ export interface SessionReads {
  */
 const rightsQuery = (userId: string) => sql`
   SELECT app.is_super_admin() AS is_super_admin, app.admin_level() AS admin_level,
-         m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role
+         m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role,
+         sub.status AS sub_status, sub.ends_at AS sub_ends_at,
+         sub.notice_sent_at AS sub_notice_sent_at, sub.notice_note AS sub_notice_note
     FROM (SELECT 1) AS one
     LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
       ON m.user_id = ${userId}::uuid AND m.active
+    LEFT JOIN LATERAL app.clinic_access_row(m.clinic_id) sub ON m.clinic_id IS NOT NULL
    ORDER BY c.name`;
 
 type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_level'> &
-  (WorkspaceMembership | { [K in keyof WorkspaceMembership]: null });
+  (WorkspaceMembership | { [K in keyof WorkspaceMembership]: null }) & {
+    sub_status: string | null;
+    sub_ends_at: string | Date | null;
+    sub_notice_sent_at: string | Date | null;
+    sub_notice_note: string | null;
+  };
 
 /** The database refused a query (SQLSTATE), as opposed to not being reachable. */
 function refusedByDatabase(err: unknown): boolean {
@@ -175,11 +186,24 @@ export async function getAuthenticatedContext(
           },
         ],
   );
+  const activeRow = wanted
+    ? rows.find((r) => r.clinic_id === wanted)
+    : memberships.length === 1
+      ? rows.find((r) => r.clinic_id === memberships[0]?.clinic_id)
+      : undefined;
   const active = wanted
     ? memberships.find((m) => m.clinic_id === wanted)
     : memberships.length === 1
       ? memberships[0]
       : undefined;
+  const clinicAccess = activeRow
+    ? evaluateClinicAccess({
+        status: activeRow.sub_status,
+        ends_at: activeRow.sub_ends_at,
+        notice_sent_at: activeRow.sub_notice_sent_at,
+        notice_note: activeRow.sub_notice_note,
+      })
+    : undefined;
   if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
     await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
   }
@@ -197,6 +221,7 @@ export async function getAuthenticatedContext(
     memberships,
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
+    ...(clinicAccess ? { clinicAccess } : {}),
     totp_verified_at: totpVerifiedAt,
     signed_in_at: Number.isNaN(signedInAt.getTime()) ? null : signedInAt.toISOString(),
   };

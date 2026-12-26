@@ -9,13 +9,14 @@ import {
   OpeningSoma,
   PageGuard,
   SkeletonRows,
+  WordAction,
 } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
 import { NotYourPage } from './components/NotYourPage';
 import { devEnabledDocks } from './dev-docks';
 
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
-import { fetchMe, selectWorkspace } from './lib/auth-client';
+import { fetchMe, selectWorkspace, signOut, type ClinicAccessDto } from './lib/auth-client';
 import { landingPath, resolvePostSignInPath } from './lib/post-sign-in-path';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
@@ -26,6 +27,7 @@ import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
+import { DownloadData } from './settings/DownloadData';
 
 /** Samples that a clinic never sees. They stay reachable in development for the framework tests. */
 const SAMPLE_DOCKS: ReadonlySet<string> = new Set(['hello-dock']);
@@ -148,6 +150,9 @@ function Pages({
   const [docksAsked, setDocksAsked] = useState(false);
   const [names, setNames] = useState<FrameNames>({});
   const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(false);
+  const [clinicAccess, setClinicAccess] = useState<ClinicAccessDto | null>(null);
+  const [meRole, setMeRole] = useState<Role | null>(null);
+  const refreshAccessRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (initialPath || typeof window === 'undefined') return;
@@ -236,6 +241,7 @@ function Pages({
       if (!authenticated || closed || typeof EventSource === 'undefined') return;
       es = new EventSource('/api/realtime/stream');
       const handleDockUpdate = (ev: MessageEvent) => {
+        refreshAccessRef.current?.();
         try {
           const parsed = JSON.parse(String(ev.data)) as {
             payload?: { enabled_docks?: unknown };
@@ -251,7 +257,10 @@ function Pages({
         void refreshDocks();
       };
       es.addEventListener('docks.updated', handleDockUpdate as EventListener);
-      es.addEventListener('realtime.resync', () => void refreshDocks());
+      es.addEventListener('realtime.resync', () => {
+        refreshAccessRef.current?.();
+        void refreshDocks();
+      });
     });
 
     return () => {
@@ -268,36 +277,48 @@ function Pages({
   // Who is here: the names in the frame, and the way to the sign-in when nobody is signed in.
   const askedAt = useRef(0);
   const sentToChoose = useRef(false);
+  const loadMe = useCallback(
+    (force = false) => {
+      if (!inClinic || initialPath) return;
+      if (!force && Date.now() - askedAt.current < ASK_AGAIN_MS) return;
+      void fetchMe()
+        .then((me) => {
+          if (!me) return leaveFor('/login');
+          if (me.activeClinicId === null) {
+            // Once only, so a clinic that does not stay chosen can't send the person round and round.
+            if (!sentToChoose.current) leaveFor('/');
+            sentToChoose.current = true;
+            return;
+          }
+          sentToChoose.current = false;
+          askedAt.current = Date.now();
+          setMeRole(me.activeRole);
+          setClinicAccess(me.clinicAccess ?? null);
+          const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
+          if (!here) return;
+          const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
+          setNames({ clinicName: here.clinic_name, who });
+        })
+        .catch(() => undefined);
+    },
+    [inClinic, initialPath, leaveFor],
+  );
   useEffect(() => {
-    if (!inClinic || initialPath || Date.now() - askedAt.current < ASK_AGAIN_MS) return;
-    let closed = false;
-    void fetchMe()
-      .then((me) => {
-        if (closed) return;
-        if (!me) return leaveFor('/login');
-        if (me.activeClinicId === null) {
-          // Once only, so a clinic that does not stay chosen can't send the person round and round.
-          if (!sentToChoose.current) leaveFor('/');
-          sentToChoose.current = true;
-          return;
-        }
-        sentToChoose.current = false;
-        askedAt.current = Date.now();
-        const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
-        if (!here) return;
-        const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
-        setNames({ clinicName: here.clinic_name, who });
-      })
-      .catch(() => undefined);
+    refreshAccessRef.current = () => loadMe(true);
     return () => {
-      closed = true;
+      refreshAccessRef.current = null;
     };
-  }, [inClinic, initialPath, leaveFor, section]);
+  }, [loadMe]);
+  useEffect(() => {
+    loadMe(false);
+  }, [loadMe, section]);
   useEffect(() => {
     if (!inClinic) return;
     return () => {
       askedAt.current = 0;
       setNames({});
+      setClinicAccess(null);
+      setMeRole(null);
     };
   }, [inClinic]);
 
@@ -427,6 +448,65 @@ function Pages({
 
   const page = clinicPage();
   if (!page) return <HomeRedirect replace={enterFromHome} />;
+
+  const effectiveRole = clinicRole ?? meRole;
+  const blocked = clinicAccess?.kind === 'blocked';
+  const showDueBanner = clinicAccess?.kind === 'due_notice' && !is('/consult');
+
+  if (blocked) {
+    const title =
+      clinicAccess.reason === 'paused'
+        ? 'Clinic access paused'
+        : clinicAccess.reason === 'cancelled'
+          ? 'Clinic access cancelled'
+          : 'Clinic access stopped';
+    const detail =
+      clinicAccess.reason === 'paused'
+        ? 'Access for this clinic is paused. Contact Soma support to resume.'
+        : clinicAccess.reason === 'cancelled'
+          ? 'Access for this clinic has been cancelled. Contact Soma support for help.'
+          : 'Access for this clinic stopped after the payment due period ended. Contact Soma support to resume.';
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+        <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
+          <div className="flex flex-col gap-2">
+            <h1 className="text-soma-lg font-semibold text-soma-ink">{title}</h1>
+            <p className="text-soma-ink">{detail}</p>
+            {clinicAccess.notice_note && (
+              <p className="text-soma-sm text-soma-muted">Note: {clinicAccess.notice_note}</p>
+            )}
+          </div>
+          {effectiveRole === 'owner' && (
+            <div className="border-t border-soma-line pt-4">
+              <DownloadData clinicName={names.clinicName ?? 'Clinic'} />
+            </div>
+          )}
+          <div className="border-t border-soma-line pt-3">
+            <WordAction
+              onClick={() => {
+                void signOut().finally(() => replace('/login'));
+              }}
+            >
+              Sign out
+            </WordAction>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const dueDays = clinicAccess?.days_left;
+  const dueBannerText =
+    clinicAccess?.kind === 'due_notice'
+      ? `Access stops ${
+          dueDays === 0
+            ? `at the end of today (${clinicAccess.ends_on} IST)`
+            : dueDays === 1
+              ? `in 1 day (end of ${clinicAccess.ends_on} IST)`
+              : `in ${dueDays} days (end of ${clinicAccess.ends_on} IST)`
+        }.${clinicAccess.notice_note ? ` ${clinicAccess.notice_note}` : ''}`
+      : null;
+
   // One frame for every page of the clinic: it stays in place while the page inside changes.
   return (
     <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
@@ -440,6 +520,16 @@ function Pages({
         onNavigate={navigate}
         {...names}
       >
+        {showDueBanner && dueBannerText && (
+          <div className="px-4 pt-3">
+            <MessageLine
+              tone="warn"
+              lead={clinicAccess?.status === 'cancelled' ? 'Access ending:' : 'Payment due:'}
+            >
+              {dueBannerText}
+            </MessageLine>
+          </div>
+        )}
         <PageGuard page={pathname}>{page}</PageGuard>
       </Frame>
     </DockProvider>

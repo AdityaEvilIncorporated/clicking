@@ -11,6 +11,7 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import { createDb, planRead, withClinic, type DbHandle, type Tx } from '@clinic-os/db/client';
 import {
+  clinicBlockedMessage,
   createClinicAuth,
   sessionMiddleware,
   TestEmailOtpProvider,
@@ -537,6 +538,45 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
         alongside: (c) => readAhead(c as unknown as import('hono').Context<ApiEnv>),
       }) as unknown as MiddlewareHandler<ApiEnv>),
   );
+
+  // 2a. Block clinic API calls when a clinic is paused, cancelled, or past its due date (T-156).
+  // Keeps auth, workspace switching, /api/me, SSE, owner data export, admin, and public routes open.
+  const BLOCKED_CLINIC_ALLOWLIST = [
+    '/api/health',
+    '/api/auth/',
+    '/api/me',
+    '/api/workspaces/',
+    '/api/onboarding/',
+    '/api/admin/',
+    '/api/docks',
+    '/api/realtime/stream',
+    '/api/clinic-export',
+    '/api/public/',
+  ] as const;
+
+  app.use('/api/*', async (c, next) => {
+    const access = c.get('session')?.clinicAccess;
+    if (access?.kind !== 'blocked') return next();
+    const { path } = c.req;
+    if (
+      BLOCKED_CLINIC_ALLOWLIST.some((prefix) =>
+        prefix.endsWith('/')
+          ? path.startsWith(prefix)
+          : path === prefix || path.startsWith(`${prefix}/`),
+      )
+    ) {
+      return next();
+    }
+    return c.json(
+      {
+        ok: false,
+        code: 'CLINIC_ACCESS_STOPPED',
+        error: clinicBlockedMessage(access),
+        clinicAccess: access,
+      },
+      402,
+    );
+  });
 
   // 2b. Mount clinic-scoped Postgres object storage fallback once clinic session & DBs are known.
   app.use('/api/*', async (c, next) => {
