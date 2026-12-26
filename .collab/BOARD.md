@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- Release v1.1.6 (T-160 follow-up tracking, T-146 a clinic's own medicine list): on `main`; the owner puts it live (`msgs/to-owner/20261226-ready-v1.1.6.md`)
+- Release v1.1.7 (T-174, T-175 and all of v1.1.6, which is skipped): the owner puts it live (`msgs/to-owner/20261226-ready-v1.1.7.md`)
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
 - **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
@@ -15,7 +15,6 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - T-152: Wire "Repeat Rx" from Patient Profile & add Fee Tally `loadSeq` date-switch guard — owner: cc (waits for Claude)
 
 ## Review
-- T-174 and T-175, one pull request (#225): lab technicians reach Lab only, erasure clears QR check-ins and unlinked bookings (`reports/T-174.md`); each doctor's own letterhead, fee and appointment hours (`reports/T-175.md`). Merge before T-170, release as v1.1.7 — owner: cc
 - PR #63: Draft legal pack (stays open for lawyer review)
 
 ## Blocked (not opened until what they need is there)
@@ -25,6 +24,8 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-175: Each doctor's own letterhead, fee and appointment hours (PR 225)
+- T-174: Lab technicians reach Lab only; erasure clears QR check-ins and unlinked bookings (PR 225)
 - T-146: A clinic uploads its own medicines (replaces PR 196)
 - T-160: Follow-up tracking (PRs 219, 220)
 - T-125, 3.8-flash-opt: Gemini 3.8 Flash thinkingLevel LOW (~45% cheaper), Vertex PROHIBITED_CONTENT inline-prompt fallback, eval normalizer & formulary dedup (PR 201); c041–c060 unsealed for diagnostics so consult61–consult80 unseen holdout required before Clinic #1
