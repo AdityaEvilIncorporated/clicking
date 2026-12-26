@@ -9,6 +9,16 @@ export const DEFAULT_LETTERHEAD: Required<RxPdfLetterhead> = {
   top_margin_mm: 28,
   bottom_margin_mm: 24,
   left_margin_mm: 16,
+  opening_hours: '',
+  style: 'classic',
+  accent_color: 'navy',
+  show_emblem: true,
+  header_badge: '',
+  doctor_credentials: '',
+  email: '',
+  footer_note: '',
+  show_drug_count: false,
+  valid_days: null,
 };
 
 function clamp(val: number, min: number, max: number): number {

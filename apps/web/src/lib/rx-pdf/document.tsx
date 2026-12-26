@@ -1,8 +1,12 @@
 import {
+  Circle,
   Document,
   Image,
+  Line,
   Page,
+  Path,
   StyleSheet,
+  Svg,
   Text,
   View,
   pdf,
@@ -21,6 +25,7 @@ import {
   formatVitals,
   labelsForLanguage,
 } from './format';
+import { resolvePalette, resolveStyle } from './letterhead-theme';
 import type { RxPdfInput } from './types';
 
 const PEN = '#1D3FA8';
@@ -50,12 +55,12 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: PEN,
   },
+  // Classic & minimal header
   clinicBlock: {
     maxWidth: '52%',
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
-  // Fixed box, so no logo can push the medicines down the page by its own shape.
   logo: {
     width: 40,
     height: 32,
@@ -90,19 +95,105 @@ const styles = StyleSheet.create({
     fontWeight: 700,
     color: INK,
   },
+  // Hospital banner header (T-157)
+  hospWrap: {
+    marginBottom: 10,
+  },
+  hospRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  hospBadge: {
+    width: 112,
+    paddingVertical: 10,
+    paddingHorizontal: 9,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: -10,
+  },
+  hospBadgeLogo: {
+    width: 44,
+    height: 32,
+    objectFit: 'contain',
+    marginBottom: 3,
+  },
+  hospBadgeText: {
+    fontSize: 7.5,
+    textAlign: 'center',
+    lineHeight: 1.3,
+    fontWeight: 700,
+  },
+  hospCenter: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingLeft: 18,
+    paddingRight: 10,
+    borderTopRightRadius: 12,
+    borderBottomRightRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  hospDoctorBlock: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  hospDoctorName: {
+    fontSize: 13.5,
+    fontWeight: 700,
+    color: INK,
+    marginBottom: 2,
+  },
+  hospDoctorMeta: {
+    fontSize: 8.2,
+    color: INK,
+    lineHeight: 1.32,
+  },
+  hospDoctorCreds: {
+    fontSize: 7.8,
+    color: MUTED,
+    lineHeight: 1.3,
+    marginTop: 1,
+  },
+  hospContactBar: {
+    marginTop: 5,
+    paddingVertical: 3.5,
+    paddingHorizontal: 10,
+    borderRadius: 6,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 14,
+  },
+  hospContactText: {
+    fontSize: 8,
+    fontWeight: 700,
+  },
   patientBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'baseline',
+    alignItems: 'flex-start',
     borderBottomWidth: 1,
     borderBottomColor: HAIRLINE,
-    paddingBottom: 6,
+    paddingVertical: 6,
+    marginBottom: 10,
+  },
+  patientBarHospital: {
+    borderTopWidth: 1.5,
+    borderBottomWidth: 1.5,
+    paddingVertical: 7,
     marginBottom: 10,
   },
   patientName: {
     fontSize: 11,
     fontWeight: 700,
     color: INK,
+  },
+  patientSub: {
+    fontSize: 8.5,
+    color: MUTED,
+    marginTop: 1,
   },
   metaText: {
     fontSize: 9,
@@ -172,9 +263,42 @@ const styles = StyleSheet.create({
   },
   footer: {
     marginTop: 'auto',
-    paddingTop: 16,
+    paddingTop: 14,
+  },
+  footerTopRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  footerMetaLeft: {
+    flex: 1,
     justifyContent: 'flex-end',
+  },
+  drugCountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  drugCountLabel: {
+    fontSize: 8.5,
+    color: INK,
+    marginRight: 6,
+  },
+  drugCountBox: {
+    minWidth: 24,
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderColor: INK,
+    borderRadius: 3,
+    textAlign: 'center',
+    fontSize: 9,
+    fontWeight: 700,
+  },
+  validText: {
+    fontSize: 8,
+    color: MUTED,
   },
   signatureBlock: {
     alignItems: 'flex-end',
@@ -201,7 +325,38 @@ const styles = StyleSheet.create({
     fontSize: 8,
     color: MUTED,
   },
+  footerAddressBar: {
+    marginTop: 10,
+    borderTopWidth: 1.5,
+    paddingTop: 5,
+    alignItems: 'center',
+  },
+  footerAddressText: {
+    fontSize: 8,
+    color: INK,
+    textAlign: 'center',
+  },
 });
+
+function PdfMedicalEmblem({ color }: { color: string }): ReactElement {
+  return (
+    <Svg width={34} height={38} viewBox="0 0 36 42">
+      <Line x1="18" y1="5" x2="18" y2="39" stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+      <Circle cx="18" cy="4" r="2.6" fill={color} />
+      <Path
+        d="M18 11 C11 7, 5 9, 2 12 C6 15, 11 14, 18 16 C25 14, 30 15, 34 12 C31 9, 25 7, 18 11 Z"
+        fill={color}
+      />
+      <Path
+        d="M12 18 C24 18, 24 24, 12 24 C23 24, 23 30, 14 31 C20 31, 21 35, 18 37"
+        stroke={color}
+        strokeWidth={1.6}
+        fill="none"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
 
 type PdfTextStyle = TextProps['style'];
 
@@ -242,15 +397,34 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
   const margins = computePageMarginsPt(input.letterhead);
   const labels = labelsForLanguage(input.language);
   const lang = input.language;
+  const lh = input.letterhead;
+  const styleKind = resolveStyle(lh?.style);
+  const palette = resolvePalette(lh?.accent_color);
+  const showEmblem = lh?.show_emblem !== false;
+  const showDrugCount =
+    lh?.show_drug_count === true || (styleKind === 'hospital' && lh?.show_drug_count !== false);
+  const validDays = lh?.valid_days ?? null;
 
   const location = [input.clinic.address, input.clinic.city, input.clinic.state]
     .filter((v): v is string => Boolean(v && v.trim()))
     .join(', ');
+  const footerLine = lh?.footer_note?.trim() || (styleKind === 'hospital' ? location : '') || null;
+  const contactItems = [input.clinic.phone, lh?.email, lh?.opening_hours].filter((v): v is string =>
+    Boolean(v && v.trim()),
+  );
+  const badgeText =
+    lh?.header_badge?.trim() ||
+    [input.clinic.name, input.clinic.city]
+      .filter((v): v is string => Boolean(v?.trim()))
+      .join('\n');
   const demo = formatPatientDemographics(input.patient.ageYears, input.patient.sex, lang);
   const dateText = formatRxDate(input.issuedAt, lang);
   const followUpText = formatFollowUp(input.rx.follow_up, lang);
   const vitalsText = formatVitals(input.patient.vitals, lang);
   const patientHeader = demo ? `${input.patient.fullName} · ${demo}` : input.patient.fullName;
+  const isHospital = styleKind === 'hospital';
+  const isMinimal = styleKind === 'minimal';
+  const accent = isMinimal ? INK : palette.primary;
 
   return (
     <Document title={`${input.clinic.name} Prescription`} author={input.doctor.name} creator="Soma">
@@ -279,19 +453,99 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
           </View>
         ) : null}
 
-        {margins.showClinicHeader ? (
-          <View style={styles.header}>
+        {margins.showClinicHeader && isHospital ? (
+          <View style={styles.hospWrap}>
+            <View style={styles.hospRow}>
+              <View style={[styles.hospBadge, { backgroundColor: palette.primary }]}>
+                {input.clinic.logoDataUrl ? (
+                  <Image style={styles.hospBadgeLogo} src={input.clinic.logoDataUrl} />
+                ) : null}
+                <MixedText
+                  style={[styles.hospBadgeText, { color: palette.textOnPrimary }]}
+                  language={lang}
+                  text={badgeText}
+                />
+              </View>
+              <View style={[styles.hospCenter, { backgroundColor: palette.tint }]}>
+                <View style={styles.hospDoctorBlock}>
+                  <MixedText
+                    style={styles.hospDoctorName}
+                    language={lang}
+                    text={input.doctor.name}
+                  />
+                  {input.doctor.qualifications?.length || input.doctor.registrationNumber ? (
+                    <MixedText
+                      style={styles.hospDoctorMeta}
+                      language={lang}
+                      text={[
+                        input.doctor.qualifications?.join(', '),
+                        input.doctor.registrationNumber
+                          ? `${labels.regNo} ${input.doctor.registrationNumber}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    />
+                  ) : null}
+                  {lh?.doctor_credentials?.trim() ? (
+                    <MixedText
+                      style={styles.hospDoctorCreds}
+                      language={lang}
+                      text={lh.doctor_credentials.trim()}
+                    />
+                  ) : input.doctor.specialty ? (
+                    <MixedText
+                      style={styles.hospDoctorCreds}
+                      language={lang}
+                      text={input.doctor.specialty}
+                    />
+                  ) : null}
+                </View>
+                {showEmblem ? <PdfMedicalEmblem color={palette.emblem} /> : null}
+              </View>
+            </View>
+            {contactItems.length > 0 ? (
+              <View style={[styles.hospContactBar, { backgroundColor: palette.primary }]}>
+                {contactItems.map((item, idx) => (
+                  <MixedText
+                    key={`${idx}-${item}`}
+                    style={[styles.hospContactText, { color: palette.textOnPrimary }]}
+                    language={lang}
+                    text={item}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : margins.showClinicHeader ? (
+          <View
+            style={[
+              styles.header,
+              {
+                borderBottomColor: accent,
+                borderBottomWidth: isMinimal ? 0.75 : 1.5,
+              },
+            ]}
+          >
             <View style={styles.clinicBlock}>
               {input.clinic.logoDataUrl ? (
                 <Image style={styles.logo} src={input.clinic.logoDataUrl} />
               ) : null}
               <View style={{ flexShrink: 1 }}>
-                <MixedText style={styles.clinicName} language={lang} text={input.clinic.name} />
+                <MixedText
+                  style={[styles.clinicName, { color: accent }]}
+                  language={lang}
+                  text={input.clinic.name}
+                />
                 {location ? (
                   <MixedText style={styles.clinicSub} language={lang} text={location} />
                 ) : null}
-                {input.clinic.phone ? (
-                  <Text style={styles.clinicSub}>{input.clinic.phone}</Text>
+                {contactItems.length > 0 ? (
+                  <MixedText
+                    style={styles.clinicSub}
+                    language={lang}
+                    text={contactItems.join(' · ')}
+                  />
                 ) : null}
               </View>
             </View>
@@ -311,12 +565,29 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
                   text={`${labels.regNo} ${input.doctor.registrationNumber}`}
                 />
               ) : null}
+              {lh?.doctor_credentials?.trim() ? (
+                <MixedText
+                  style={[styles.clinicSub, { textAlign: 'right' }]}
+                  language={lang}
+                  text={lh.doctor_credentials.trim()}
+                />
+              ) : null}
             </View>
           </View>
         ) : null}
 
-        <View style={styles.patientBar}>
-          <MixedText style={styles.patientName} language={lang} text={patientHeader} />
+        <View
+          style={[
+            styles.patientBar,
+            ...(isHospital ? [styles.patientBarHospital, { borderColor: palette.primary }] : []),
+          ]}
+        >
+          <View style={{ flex: 1, paddingRight: 8 }}>
+            <MixedText style={styles.patientName} language={lang} text={patientHeader} />
+            {input.patient.phone ? (
+              <Text style={styles.patientSub}>{input.patient.phone}</Text>
+            ) : null}
+          </View>
           {dateText ? (
             <MixedText
               style={styles.metaText}
@@ -354,7 +625,11 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
           </View>
         ) : null}
 
-        <MixedText style={styles.rxHeading} language={lang} text={labels.rxHeading} />
+        <MixedText
+          style={[styles.rxHeading, { color: accent }]}
+          language={lang}
+          text={labels.rxHeading}
+        />
 
         {input.rx.medications.map((med, idx) => {
           const primaryName = med.brand ?? med.generic_salt ?? '';
@@ -421,24 +696,56 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
         ) : null}
 
         <View style={styles.footer} wrap={false}>
-          <View style={styles.signatureBlock}>
-            {input.doctor.signatureDataUrl ? (
-              <Image src={input.doctor.signatureDataUrl} style={styles.signatureImage} />
-            ) : (
-              <View style={styles.signatureLine} />
-            )}
-            <MixedText style={styles.signatureName} language={lang} text={input.doctor.name} />
-            {input.doctor.registrationNumber ? (
+          <View style={styles.footerTopRow}>
+            <View style={styles.footerMetaLeft}>
+              {showDrugCount ? (
+                <View style={styles.drugCountRow}>
+                  <Text style={styles.drugCountLabel}>
+                    {lang === 'hi' ? 'कुल दवाइयाँ:' : 'No. of drugs prescribed'}
+                  </Text>
+                  <Text style={styles.drugCountBox}>{input.rx.medications.length}</Text>
+                </View>
+              ) : null}
+              {validDays ? (
+                <Text style={styles.validText}>
+                  {lang === 'hi'
+                    ? `(यह पर्चा ${validDays} दिनों के लिए मान्य है)`
+                    : `(Prescription valid for ${validDays} days)`}
+                </Text>
+              ) : null}
+            </View>
+            <View style={styles.signatureBlock}>
+              {input.doctor.signatureDataUrl ? (
+                <Image src={input.doctor.signatureDataUrl} style={styles.signatureImage} />
+              ) : (
+                <View style={styles.signatureLine} />
+              )}
               <MixedText
-                style={styles.signatureMeta}
+                style={styles.signatureName}
                 language={lang}
-                text={`${labels.regNo} ${input.doctor.registrationNumber}`}
+                text={isHospital ? `(${input.doctor.name})` : input.doctor.name}
               />
-            ) : null}
-            {input.doctor.council ? (
-              <MixedText style={styles.signatureMeta} language={lang} text={input.doctor.council} />
-            ) : null}
+              {input.doctor.registrationNumber ? (
+                <MixedText
+                  style={styles.signatureMeta}
+                  language={lang}
+                  text={`${labels.regNo} ${input.doctor.registrationNumber}`}
+                />
+              ) : null}
+              {input.doctor.council ? (
+                <MixedText
+                  style={styles.signatureMeta}
+                  language={lang}
+                  text={input.doctor.council}
+                />
+              ) : null}
+            </View>
           </View>
+          {margins.showClinicHeader && footerLine ? (
+            <View style={[styles.footerAddressBar, { borderTopColor: accent }]}>
+              <MixedText style={styles.footerAddressText} language={lang} text={footerLine} />
+            </View>
+          ) : null}
         </View>
       </Page>
     </Document>

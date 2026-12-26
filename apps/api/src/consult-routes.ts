@@ -790,6 +790,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             city: controlInfo.clinicRow?.city ?? null,
             state: controlInfo.clinicRow?.state ?? null,
             address: controlInfo.clinicRow?.address ?? null,
+            phone: settingsRow?.phone ?? null,
             letterhead: settingsRow?.letterhead ?? DEFAULT_LETTERHEAD,
             doctor_name: viewer.name ?? 'Doctor',
             doctor_profile: (viewerProfileParsed.success

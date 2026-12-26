@@ -435,6 +435,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         delete sent.logo_url;
         const nextLetterhead = input.letterhead
           ? LetterheadConfigSchema.parse({
+              ...current,
               ...sent,
               opening_hours: input.letterhead.opening_hours ?? current.opening_hours,
               logo_url: current.logo_url,
@@ -507,6 +508,54 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             }
           : null,
       });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // Both owners and doctors can customize the clinic's prescription letterhead (T-157).
+  r.put('/api/settings/letterhead', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner', 'doctor']);
+      const dbs = needDbs(c);
+      const raw: unknown = await c.req.json().catch(() => ({}));
+      const input = LetterheadConfigSchema.parse(raw);
+
+      const saved = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const [existing] = await tx
+          .select({ letterhead: clinicSettings.letterhead })
+          .from(clinicSettings)
+          .where(eq(clinicSettings.clinic_id, ctx.clinicId));
+        const current = existing?.letterhead
+          ? LetterheadConfigSchema.parse(existing.letterhead)
+          : DEFAULT_LETTERHEAD;
+        // Logo is managed exclusively through POST/DELETE /api/settings/logo.
+        const sent = { ...input };
+        delete sent.logo_url;
+        const nextLetterhead = LetterheadConfigSchema.parse({
+          ...current,
+          ...sent,
+          logo_url: current.logo_url,
+        });
+        const [row] = await tx.execute<{ letterhead: unknown }>(
+          sql`SELECT app.save_clinic_letterhead(${JSON.stringify(nextLetterhead)}::jsonb) AS letterhead`,
+        );
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'clinic.letterhead_updated',
+          entity_type: 'clinic',
+          entity_id: ctx.clinicId,
+          metadata: {
+            style: nextLetterhead.style ?? 'classic',
+            mode: nextLetterhead.mode,
+            role: ctx.role,
+          },
+        });
+        return LetterheadConfigSchema.parse(row?.letterhead ?? nextLetterhead);
+      });
+
+      return c.json({ ok: true, letterhead: saved });
     } catch (err) {
       return handleError(c, err);
     }
@@ -703,8 +752,8 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
     }
   });
 
-  /** Saves or clears the logo's address in the letterhead. */
-  async function setLogo(c: C, ctx: ClinicContext, logoUrl: string | null) {
+  /** Saves or clears the logo's address in the letterhead (owner or doctor, T-157). */
+  async function setLogo(c: C, ctx: ClinicContext & { role: string }, logoUrl: string | null) {
     await needDbs(c).clinicDb.withClinic(ctx, async (tx) => {
       const [existing] = await tx
         .select()
@@ -714,27 +763,23 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
         ...(existing?.letterhead ?? DEFAULT_LETTERHEAD),
         logo_url: logoUrl,
       });
-      await tx
-        .insert(clinicSettings)
-        .values({ clinic_id: ctx.clinicId, letterhead })
-        .onConflictDoUpdate({
-          target: clinicSettings.clinic_id,
-          set: { letterhead, updated_at: sql`now()` },
-        });
+      await tx.execute(
+        sql`SELECT app.save_clinic_letterhead(${JSON.stringify(letterhead)}::jsonb)`,
+      );
       await tx.insert(auditLogs).values({
         clinic_id: ctx.clinicId,
         actor_user_id: ctx.userId,
-        action: 'clinic.settings_updated',
+        action: 'clinic.letterhead_updated',
         entity_type: 'clinic',
         entity_id: ctx.clinicId,
-        metadata: { sections: 'logo' },
+        metadata: { sections: 'logo', role: ctx.role },
       });
     });
   }
 
   r.post('/api/settings/logo', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner', 'doctor']);
       const storage = c.get('storage');
       if (!storage) {
         return fail(c, 503, 'STORAGE_NOT_CONFIGURED', 'Object storage is not configured');
@@ -761,7 +806,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
   r.delete('/api/settings/logo', async (c) => {
     try {
-      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner', 'doctor']);
       await setLogo(c, ctx, null);
       return c.json({ ok: true });
     } catch (err) {

@@ -26,6 +26,16 @@ export const LetterheadConfigSchema = z.strictObject({
   bottom_margin_mm: z.number().int().min(12).max(48).default(24),
   left_margin_mm: z.number().int().min(8).max(40).default(16),
   opening_hours: z.string().trim().max(200).optional(),
+  /** Hospital-inspired visual style (T-157). Defaults to 'classic' for existing clinics. */
+  style: z.enum(['classic', 'hospital', 'minimal']).optional(),
+  accent_color: z.enum(['navy', 'teal', 'slate', 'maroon']).optional(),
+  show_emblem: z.boolean().optional(),
+  header_badge: z.string().trim().max(160).optional(),
+  doctor_credentials: z.string().trim().max(240).optional(),
+  email: z.string().trim().max(120).optional(),
+  footer_note: z.string().trim().max(240).optional(),
+  show_drug_count: z.boolean().optional(),
+  valid_days: z.number().int().min(1).max(365).nullable().optional(),
   /** Set by the logo upload only. Never an outside address: a printed page must not call out. */
   logo_url: z
     .string()
