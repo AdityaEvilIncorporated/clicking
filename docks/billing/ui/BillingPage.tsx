@@ -263,9 +263,11 @@ export function BillingPage({
       setReceipt(res.receipt);
     } catch {
       // Fallback to already-loaded invoice snapshot so offline preview still works.
+      const invHasGst =
+        inv.cgst_paise + inv.sgst_paise > 0 || inv.line_items.some((li) => li.gst_bps > 0);
       setReceipt({
         clinic_name: summary.clinic_name || clinicName,
-        clinic_gstin: inv.clinic_gstin ?? (summary.config.clinic_gstin || null),
+        clinic_gstin: inv.clinic_gstin ?? (invHasGst ? summary.config.clinic_gstin || null : null),
         upi_vpa: summary.config.upi_vpa || null,
         upi_payee_name: summary.config.upi_payee_name || summary.clinic_name || clinicName,
         upi_uri: inv.upi_uri ?? null,
@@ -509,9 +511,7 @@ export function BillingPage({
           // A visit of a day already closed can still be billed, on today's list.
           date={builder !== 'new' && summary.day_close ? todayIstDate() : selectedDate}
           defaultGstBps={
-            summary.config.gst_enabled
-              ? Number(summary.config.default_gst_rate ?? 0) * 100 || summary.config.default_gst_bps
-              : summary.config.default_gst_bps
+            Number(summary.config.default_gst_rate ?? 0) * 100 || summary.config.default_gst_bps
           }
           gstEnabled={summary.config.gst_enabled}
           gstMode={summary.config.gst_mode}

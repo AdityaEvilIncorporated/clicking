@@ -1,7 +1,6 @@
 import { Choice, Dialog, Field, FilledButton, OnOff, SelectField, WordAction } from '@clinic-os/ui';
 import { useMemo, useState } from 'react';
 import {
-  calculateInclusiveLineItem,
   calculateInvoiceTotals,
   formatInrFromPaise,
   GST_SLAB_OPTIONS,
@@ -9,6 +8,7 @@ import {
   rupeesInWords,
   type CreateInvoiceInput,
   type LineItemCategory,
+  type LineItemInput,
 } from '../api/schemas';
 import { createInvoice } from './api-client';
 import { ErrorLine, Line } from './common';
@@ -80,7 +80,7 @@ export function NewBillDialog({
   onSaved: (result: NewBillSavedResult) => Promise<void>;
 }) {
   const initialGstOn = gstEnabled ?? defaultGstBps > 0;
-  const fallbackGstBps = defaultGstBps > 0 ? defaultGstBps : 1800;
+  const fallbackGstBps = initialGstOn ? defaultGstBps : defaultGstBps > 0 ? defaultGstBps : 1800;
 
   const [patient, setPatient] = useState<BillingPatientOptionDto | null>(null);
   const patientId = visit?.patient_id ?? patient?.id;
@@ -121,63 +121,62 @@ export function NewBillDialog({
     });
   };
 
-  const { totals, lineTotalsByKey } = useMemo(() => {
+  const { totals, lineTotalsByKey, calcError } = useMemo(() => {
     const map = new Map<string, number>();
-    const normalizedLines: {
-      category: LineItemCategory;
-      description: string;
-      quantity: number;
-      unit_price_paise: number;
-      gst_bps: number;
-    }[] = [];
+    const activeKeys: string[] = [];
+    const normalizedLines: LineItemInput[] = [];
     for (const line of draftLines) {
       const qty = Number.parseInt(line.quantity, 10);
       const pricePaise = parseRupeesToPaise(line.unitPriceInr);
       if (!Number.isFinite(qty) || qty < 1 || pricePaise === null) continue;
-      const effectiveBps = includeGst ? line.gstBps : 0;
-      if (gstMode === 'inclusive' && effectiveBps > 0) {
-        const calc = calculateInclusiveLineItem({
-          category: line.category,
-          description: line.description.trim() || 'Item',
-          quantity: qty,
-          unit_price_paise: pricePaise,
-          gst_bps: effectiveBps,
-        });
-        map.set(line.key, calc.line_total_paise);
-        normalizedLines.push({
-          category: line.category,
-          description: line.description.trim() || 'Item',
-          quantity: 1,
-          unit_price_paise: calc.taxable_paise,
-          gst_bps: effectiveBps,
-        });
-      } else {
-        const calc = calculateInvoiceTotals([
-          {
-            category: line.category,
-            description: line.description.trim() || 'Item',
-            quantity: qty,
-            unit_price_paise: pricePaise,
-            gst_bps: effectiveBps,
-          },
-        ]);
-        map.set(line.key, calc.total_paise);
-        normalizedLines.push({
-          category: line.category,
-          description: line.description.trim() || 'Item',
-          quantity: qty,
-          unit_price_paise: pricePaise,
-          gst_bps: effectiveBps,
-        });
+      if (qty > 1000) {
+        return {
+          totals: { subtotal_paise: 0, cgst_paise: 0, sgst_paise: 0, total_paise: 0 },
+          lineTotalsByKey: map,
+          calcError: 'Quantity must be 1,000 or less per item',
+        };
       }
+      if (pricePaise > 50_000_000) {
+        return {
+          totals: { subtotal_paise: 0, cgst_paise: 0, sgst_paise: 0, total_paise: 0 },
+          lineTotalsByKey: map,
+          calcError: 'Rate cannot exceed ₹5,00,000 per item',
+        };
+      }
+      const effectiveBps = includeGst ? line.gstBps : 0;
+      activeKeys.push(line.key);
+      normalizedLines.push({
+        category: line.category,
+        description: line.description.trim() || 'Item',
+        quantity: qty,
+        unit_price_paise: pricePaise,
+        gst_bps: effectiveBps,
+      });
     }
     if (normalizedLines.length === 0) {
       return {
         totals: { subtotal_paise: 0, cgst_paise: 0, sgst_paise: 0, total_paise: 0 },
         lineTotalsByKey: map,
+        calcError: null as string | null,
       };
     }
-    return { totals: calculateInvoiceTotals(normalizedLines), lineTotalsByKey: map };
+    try {
+      const calculated = calculateInvoiceTotals(
+        normalizedLines,
+        includeGst ? gstMode : 'exclusive',
+      );
+      calculated.line_items.forEach((calc, idx) => {
+        const key = activeKeys[idx];
+        if (key) map.set(key, calc.line_total_paise);
+      });
+      return { totals: calculated, lineTotalsByKey: map, calcError: null as string | null };
+    } catch {
+      return {
+        totals: { subtotal_paise: 0, cgst_paise: 0, sgst_paise: 0, total_paise: 0 },
+        lineTotalsByKey: map,
+        calcError: 'Invoice amount is too large',
+      };
+    }
   }, [draftLines, gstMode, includeGst]);
 
   const change = (key: string, patch: Partial<DraftLineItem>) =>
@@ -186,6 +185,10 @@ export function NewBillDialog({
   const save = async () => {
     if (!patientId) {
       setError('Please select a patient');
+      return;
+    }
+    if (calcError) {
+      setError(calcError);
       return;
     }
     const lineItems: CreateInvoiceInput['line_items'] = [];
@@ -197,31 +200,27 @@ export function NewBillDialog({
         setError('Please fill valid description, quantity, and amount for every line item');
         return;
       }
-      const effectiveBps = includeGst ? line.gstBps : 0;
-      if (gstMode === 'inclusive' && effectiveBps > 0) {
-        const calc = calculateInclusiveLineItem({
-          category: line.category,
-          description: desc,
-          quantity: qty,
-          unit_price_paise: pricePaise,
-          gst_bps: effectiveBps,
-        });
-        lineItems.push({
-          category: line.category,
-          description: qty > 1 ? `${desc} (x${qty})` : desc,
-          quantity: 1,
-          unit_price_paise: calc.taxable_paise,
-          gst_bps: effectiveBps,
-        });
-      } else {
-        lineItems.push({
-          category: line.category,
-          description: desc,
-          quantity: qty,
-          unit_price_paise: pricePaise,
-          gst_bps: effectiveBps,
-        });
+      if (qty > 1000) {
+        setError('Quantity must be 1,000 or less per item');
+        return;
       }
+      if (pricePaise > 50_000_000) {
+        setError('Rate cannot exceed ₹5,00,000 per item');
+        return;
+      }
+      lineItems.push({
+        category: line.category,
+        description: desc,
+        quantity: qty,
+        unit_price_paise: pricePaise,
+        gst_bps: includeGst ? line.gstBps : 0,
+      });
+    }
+
+    const gstinTrimmed = includeGst ? gstin.trim().toUpperCase() : '';
+    if (gstinTrimmed && !/^[0-9A-Z]{15}$/.test(gstinTrimmed)) {
+      setError('GSTIN must be 15 letters or digits');
+      return;
     }
 
     const paid = readPaymentDraft(payDraft, totals.total_paise);
@@ -233,10 +232,10 @@ export function NewBillDialog({
     setSaving(true);
     setError(null);
     try {
-      const gstinTrimmed = includeGst ? gstin.trim().toUpperCase() : '';
       const created = await createInvoice({
         patient_id: patientId,
         line_items: lineItems,
+        gst_mode: includeGst ? gstMode : 'exclusive',
         invoice_date: date,
         ...(gstinTrimmed ? { clinic_gstin: gstinTrimmed } : { clinic_gstin: null }),
         payments: payNow ? paid.payments : [],
@@ -465,7 +464,9 @@ export function NewBillDialog({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        {error ? <ErrorLine message={error} onDismiss={() => setError(null)} /> : null}
+        {calcError || error ? (
+          <ErrorLine message={calcError ?? error ?? ''} onDismiss={() => setError(null)} />
+        ) : null}
       </div>
     </Dialog>
   );

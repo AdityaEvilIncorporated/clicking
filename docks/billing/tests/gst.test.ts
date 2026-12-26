@@ -99,4 +99,60 @@ describe('billing GST auto-calculation helpers (T-158)', () => {
     expect(rupeesInWords(1_25_000_00)).toBe('Rupees One Lakh Twenty Five Thousand Only');
     expect(rupeesInWords(2_00_00_000_00)).toBe('Rupees Two Crore Only');
   });
+
+  it('keeps inclusive totals exact for ₹100, ₹250, and multi-quantity items with zero 1-paisa drift', () => {
+    const r100 = calculateInvoiceTotals(
+      [
+        {
+          category: 'consultation',
+          description: 'OPD Consultation',
+          quantity: 1,
+          unit_price_paise: 100_00,
+          gst_bps: 1800,
+        },
+      ],
+      'inclusive',
+    );
+    expect(r100.total_paise).toBe(100_00);
+    expect(r100.subtotal_paise + r100.cgst_paise + r100.sgst_paise).toBe(100_00);
+
+    const r250 = calculateInvoiceTotals(
+      [
+        {
+          category: 'procedure',
+          description: 'ECG',
+          quantity: 1,
+          unit_price_paise: 250_00,
+          gst_bps: 1800,
+        },
+      ],
+      'inclusive',
+    );
+    expect(r250.total_paise).toBe(250_00);
+    expect(r250.subtotal_paise + r250.cgst_paise + r250.sgst_paise).toBe(250_00);
+
+    const qty2 = calculateInvoiceTotals(
+      [
+        {
+          category: 'procedure',
+          description: 'Dressing',
+          quantity: 2,
+          unit_price_paise: 100_00,
+          gst_bps: 1800,
+        },
+      ],
+      'inclusive',
+    );
+    const line = qty2.line_items[0];
+    expect(line?.quantity).toBe(2);
+    expect(line?.description).toBe('Dressing');
+    expect(line?.taxable_paise).toBe(2 * (line?.unit_price_paise ?? 0));
+    expect(qty2.total_paise).toBe(200_00);
+    expect(qty2.subtotal_paise + qty2.cgst_paise + qty2.sgst_paise).toBe(200_00);
+  });
+
+  it('rejects out-of-range gstBps in calculateFeeWithGst instead of clamping', () => {
+    expect(() => calculateFeeWithGst(500_00, -1, 'exclusive')).toThrow();
+    expect(() => calculateFeeWithGst(500_00, 2801, 'inclusive')).toThrow();
+  });
 });

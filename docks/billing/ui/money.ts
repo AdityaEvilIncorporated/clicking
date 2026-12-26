@@ -100,6 +100,8 @@ const MESSAGES: Record<string, string> = {
     'The fee for this visit was already taken in Fee Tally. Bill it here only if it is for something else.',
   already_cancelled: 'This entry is already cancelled.',
   id_already_used: 'This entry was not saved. Type it again.',
+  amount_overflow: 'The invoice total is too large.',
+  invalid_body: 'Check the bill details (such as GSTIN or amounts) and try again.',
   role_not_allowed: 'Your role can’t do this.',
 };
 

@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { calculateDayTotals, type PaymentMethod } from '../api/schemas';
 import { ui } from '../ui';
 import { BillingPage } from '../ui/BillingPage';
+import { NewBillDialog } from '../ui/NewBillDialog';
+import { ReceiptDialog } from '../ui/ReceiptDialog';
 import { generateQrMatrix, qrMatrixToSvgPath } from '../ui/qr';
 import { emptyPaymentDraft, errorText, readPaymentDraft } from '../ui/money';
-import type { BillingPaymentDto, BillingSummaryDto } from '../ui/types';
+import type { BillingPaymentDto, BillingReceiptDto, BillingSummaryDto } from '../ui/types';
 
 async function html(node: React.ReactNode): Promise<string> {
   const { prelude } = await prerender(node);
@@ -253,7 +255,74 @@ describe('billing ui', () => {
 
   it('never shows an error code to staff', () => {
     expect(errorText(new Error('day_closed'), 'x')).toContain('An owner can reopen it');
+    expect(errorText(new Error('amount_overflow'), 'x')).toContain('too large');
+    expect(errorText(new Error('invalid_body'), 'x')).toContain('Check the bill details');
     expect(errorText(new Error('http_500'), 'Try again.')).toBe('Try again.');
+  });
+
+  it('renders ReceiptDialog as TAX INVOICE with GST columns when GST applies and PAYMENT RECEIPT when GST is off', async () => {
+    const gstInvoice = SAMPLE_SUMMARY.invoices[0];
+    const nonGstInvoice = SAMPLE_SUMMARY.invoices[1];
+    expect(gstInvoice).toBeDefined();
+    expect(nonGstInvoice).toBeDefined();
+    if (!gstInvoice || !nonGstInvoice) return;
+
+    const gstReceipt: BillingReceiptDto = {
+      clinic_name: 'Arogya Care',
+      clinic_gstin: '27ABCDE1234F1Z5',
+      upi_vpa: 'arogyacare@upi',
+      upi_payee_name: 'Arogya Care',
+      upi_uri: gstInvoice.upi_uri ?? null,
+      invoice: gstInvoice,
+      line_items: gstInvoice.line_items,
+      payments: gstInvoice.payments,
+      refunds: [],
+    };
+    const gstOut = await html(
+      <ReceiptDialog receipt={gstReceipt} onShowQr={() => undefined} onClose={() => undefined} />,
+    );
+    expect(gstOut).toContain('TAX INVOICE');
+    expect(gstOut).toContain('GSTIN:');
+    expect(gstOut).toContain('27ABCDE1234F1Z5');
+    expect(gstOut).toContain('Taxable');
+    expect(gstOut).toContain('CGST');
+    expect(gstOut).toContain('SGST');
+    expect(gstOut).toContain('Rupees Nine Hundred Forty Four Only');
+
+    const plainReceipt: BillingReceiptDto = {
+      ...gstReceipt,
+      clinic_gstin: null,
+      invoice: { ...nonGstInvoice, clinic_gstin: null },
+      line_items: nonGstInvoice.line_items,
+      payments: nonGstInvoice.payments,
+    };
+    const plainOut = await html(
+      <ReceiptDialog receipt={plainReceipt} onShowQr={() => undefined} onClose={() => undefined} />,
+    );
+    expect(plainOut).toContain('PAYMENT RECEIPT');
+    expect(plainOut).not.toContain('TAX INVOICE');
+    expect(plainOut).not.toContain('GSTIN:');
+    expect(plainOut).not.toContain('>Taxable<');
+  });
+
+  it('renders NewBillDialog with configured 0% GST when enabled and inclusive mode caption', async () => {
+    const out = await html(
+      <NewBillDialog
+        date="2026-12-26"
+        defaultGstBps={0}
+        gstEnabled
+        gstMode="inclusive"
+        clinicGstin="27ABCDE1234F1Z5"
+        visit={null}
+        onClose={() => undefined}
+        onSaved={async () => undefined}
+      />,
+    );
+    expect(out).toContain('Include GST');
+    expect(out).toContain('GST extracted from entered rates');
+    expect(out).toContain('Quick add:');
+    expect(out).toContain('Print receipt after issuing');
+    expect(out).toContain('value="0" selected=""');
   });
 });
 

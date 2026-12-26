@@ -29,6 +29,9 @@ export const GstinSchema = z
   .toUpperCase()
   .regex(/^[0-9A-Z]{15}$/, 'GSTIN must be 15 alphanumeric characters');
 
+export const GstModeSchema = z.enum(['exclusive', 'inclusive']);
+export type GstMode = z.infer<typeof GstModeSchema>;
+
 export const GST_SLAB_OPTIONS = [
   { bps: 0, label: '0%' },
   { bps: 500, label: '5%' },
@@ -69,6 +72,7 @@ export const CreateInvoiceInputSchema = z.strictObject({
   /** Left out: the patient's visit that day, if there is one. null: a bill for something else. */
   encounter_id: z.uuid().nullable().optional(),
   line_items: z.array(LineItemInputSchema).min(1).max(50),
+  gst_mode: GstModeSchema.default('exclusive'),
   clinic_gstin: GstinSchema.nullable().optional(),
   note: z.string().trim().max(240).nullable().optional(),
   invoice_date: DateParamSchema.optional(),
@@ -198,8 +202,15 @@ export function calculateLineItemTotals(item: LineItemInput, sortOrder = 0): Cal
 }
 
 /** Deterministic integer-paise rollup across all line items of an invoice. */
-export function calculateInvoiceTotals(items: readonly LineItemInput[]): CalculatedInvoiceTotals {
-  const calculated = items.map((item, idx) => calculateLineItemTotals(item, idx));
+export function calculateInvoiceTotals(
+  items: readonly LineItemInput[],
+  gstMode: GstMode = 'exclusive',
+): CalculatedInvoiceTotals {
+  const calculated = items.map((item, idx) =>
+    gstMode === 'inclusive'
+      ? calculateInclusiveLineItem(item, idx)
+      : calculateLineItemTotals(item, idx),
+  );
   let subtotalPaise = 0;
   let cgstPaise = 0;
   let sgstPaise = 0;
@@ -261,9 +272,10 @@ export function calculateInclusiveLineItem(item: LineItemInput, sortOrder = 0): 
       sort_order: sortOrder,
     };
   }
-  const taxablePaise = Math.floor(
-    (grossPaise * 10000 + Math.floor((10000 + gstBps) / 2)) / (10000 + gstBps),
+  const unitTaxablePaise = Math.floor(
+    (unitPricePaise * 10000 + Math.floor((10000 + gstBps) / 2)) / (10000 + gstBps),
   );
+  const taxablePaise = quantity * unitTaxablePaise;
   const totalGstPaise = grossPaise - taxablePaise;
   const cgstPaise = Math.floor(totalGstPaise / 2);
   const sgstPaise = totalGstPaise - cgstPaise;
@@ -271,7 +283,8 @@ export function calculateInclusiveLineItem(item: LineItemInput, sortOrder = 0): 
     category: item.category,
     description: item.description.trim(),
     quantity,
-    unit_price_paise: unitPricePaise,
+    // Store pre-tax per-unit rate so DB CHECK (taxable_paise = quantity * unit_price_paise) holds.
+    unit_price_paise: unitTaxablePaise,
     gst_bps: gstBps,
     taxable_paise: taxablePaise,
     cgst_paise: cgstPaise,
@@ -285,10 +298,13 @@ export function calculateInclusiveLineItem(item: LineItemInput, sortOrder = 0): 
 export function calculateFeeWithGst(
   feePaise: number,
   gstBps: number,
-  mode: 'exclusive' | 'inclusive',
+  mode: GstMode,
 ): CalculatedInvoiceTotals {
   const safeFee = Math.trunc(feePaise);
-  const safeBps = Math.max(0, Math.min(2800, Math.trunc(gstBps)));
+  const safeBps = Math.trunc(gstBps);
+  if (!Number.isSafeInteger(safeBps) || safeBps < 0 || safeBps > 2800) {
+    throw new Error('gst_bps must be an integer between 0 and 2800');
+  }
   const item: LineItemInput = {
     category: 'consultation',
     description: 'Consultation',
@@ -296,22 +312,7 @@ export function calculateFeeWithGst(
     unit_price_paise: safeFee,
     gst_bps: safeBps,
   };
-  if (safeBps === 0 || mode === 'exclusive') {
-    return calculateInvoiceTotals([item]);
-  }
-  const line = calculateInclusiveLineItem(item, 0);
-  // Ensure line_items satisfies DB CHECK (taxable_paise = quantity * unit_price_paise).
-  const dbSafeLine: CalculatedLineItem = {
-    ...line,
-    unit_price_paise: line.taxable_paise,
-  };
-  return {
-    line_items: [dbSafeLine],
-    subtotal_paise: dbSafeLine.taxable_paise,
-    cgst_paise: dbSafeLine.cgst_paise,
-    sgst_paise: dbSafeLine.sgst_paise,
-    total_paise: dbSafeLine.line_total_paise,
-  };
+  return calculateInvoiceTotals([item], mode);
 }
 
 const ONES = [

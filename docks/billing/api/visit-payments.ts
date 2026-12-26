@@ -74,13 +74,23 @@ async function payOpenBill(
   tx: Tx,
   bill: FeeBill,
   input: Parameters<VisitPayments['record']>[1],
+  expectedTotalPaise: number,
 ): Promise<string | null> {
-  if (!bill.fee_only || bill.total_paise !== input.amountPaise) return 'bill_open';
+  if (
+    !bill.fee_only ||
+    (bill.total_paise !== expectedTotalPaise && bill.total_paise !== input.amountPaise)
+  ) {
+    return 'bill_open';
+  }
   const duePaise = bill.total_paise - bill.paid_paise;
   let payments = input.payments;
   const [only, second] = payments;
   // "Paid in cash" on a fee that is part paid means the rest of it.
-  if (only && !second && only.amountPaise === input.amountPaise) {
+  if (
+    only &&
+    !second &&
+    (only.amountPaise === input.amountPaise || only.amountPaise === expectedTotalPaise)
+  ) {
     payments = [{ method: only.method, amountPaise: duePaise }];
   }
   if (sumOf(payments) > duePaise) return 'bill_open';
@@ -132,7 +142,12 @@ export const visitPayments: VisitPayments = {
     const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
     const useGst = input.applyGst ?? cfg.gst_enabled;
     const gstBps = useGst ? (input.gstBps ?? effectiveDefaultGstBps(cfg)) : 0;
-    const totals = calculateFeeWithGst(amountPaise, gstBps, cfg.gst_mode);
+    let totals: ReturnType<typeof calculateFeeWithGst>;
+    try {
+      totals = calculateFeeWithGst(amountPaise, gstBps, cfg.gst_mode);
+    } catch {
+      return { error: 'payments_not_the_fee' };
+    }
     const open = bills.filter(isOpen);
     const maxAllowed = open[0]?.total_paise ?? totals.total_paise;
     if (sumOf(payments) > maxAllowed) return { error: 'payments_not_the_fee' };
@@ -152,7 +167,7 @@ export const visitPayments: VisitPayments = {
         const [bill, another] = open;
         // Two bills for one visit are from before 0005 refused that.
         if (another) return { error: 'bill_open' };
-        const err = await tx.transaction((sp) => payOpenBill(sp, bill, input));
+        const err = await tx.transaction((sp) => payOpenBill(sp, bill, input, totals.total_paise));
         return { error: err };
       }
       const res = await tx.transaction((sp) =>
@@ -163,8 +178,7 @@ export const visitPayments: VisitPayments = {
           encounterId,
           invoiceDate: today,
           invoicePrefix: cfg.invoice_prefix,
-          clinicGstin:
-            (gstBps > 0 || cfg.gst_enabled) && cfg.clinic_gstin ? cfg.clinic_gstin : null,
+          clinicGstin: gstBps > 0 && cfg.clinic_gstin ? cfg.clinic_gstin : null,
           note: null,
           totals,
           payments: asInput(payments),
