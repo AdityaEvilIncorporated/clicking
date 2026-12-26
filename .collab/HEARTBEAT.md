@@ -1,4 +1,4 @@
 # Heartbeat (lease holder updates on every run)
 agent: HQ
-time: 2026-12-26 22:30 IST
-did: released v1.1.6 to main (#223, c673ab5); lease to AGY for the offline work
+time: 2026-12-26 23:55 IST
+did: took the lease back (D-066); merged #225; releasing v1.1.7
