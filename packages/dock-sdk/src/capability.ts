@@ -22,6 +22,14 @@ export interface VisitPaymentPart {
   amountPaise: number;
 }
 
+/** GST settings exposed by a billing dock to reception (T-157). */
+export interface VisitBillingGstConfig {
+  enabled: boolean;
+  defaultGstBps: number;
+  gstMode: 'exclusive' | 'inclusive';
+  clinicGstin: string;
+}
+
 /** Money taken for a visit's fee. */
 export interface VisitPayment {
   encounterId: string;
@@ -31,6 +39,11 @@ export interface VisitPayment {
   payments: VisitPaymentPart[];
   /** What is still owed on it. Left out: nothing. */
   duePaise?: number;
+  invoiceId?: string;
+  invoiceNumber?: string;
+  subtotalPaise?: number;
+  gstPaise?: number;
+  totalPaise?: number;
 }
 
 /**
@@ -81,11 +94,21 @@ export interface VisitPayments {
        * less, and the rest stays due. Empty: all of it is due.
        */
       payments: readonly { method: 'cash' | 'upi'; amountPaise: number }[];
+      /** Optional GST override from reception (T-157). */
+      applyGst?: boolean;
+      gstBps?: number;
     },
   ): Promise<{
     error: string | null;
     /** The provider's meter to count, if a row was added. */ meter?: string;
+    invoiceId?: string;
+    invoiceNumber?: string;
+    subtotalPaise?: number;
+    gstPaise?: number;
+    totalPaise?: number;
   }>;
+  /** Optional GST defaults for reception forms (T-157). */
+  gstConfig?(tx: Tx, clinicId: string): Promise<VisitBillingGstConfig>;
   /**
    * The visit will not take place (its token was cancelled or skipped): what is still due on its fee
    * is not asked for any more. Money already taken stays until it is refunded in the money dock.

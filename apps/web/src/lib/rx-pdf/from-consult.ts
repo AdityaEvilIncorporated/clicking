@@ -58,6 +58,7 @@ export async function rxPdfInput({
     clinic: {
       logoDataUrl,
       address: clinic.address ?? null,
+      phone: clinic.phone ?? null,
       name: clinic.name,
       city: clinic.city,
       state: clinic.state,
@@ -72,6 +73,7 @@ export async function rxPdfInput({
     },
     patient: {
       fullName: patient.full_name,
+      phone: patient.phone ?? null,
       ageYears: patient.age_years,
       sex: patient.sex,
       weightKg: patient.weight_kg,

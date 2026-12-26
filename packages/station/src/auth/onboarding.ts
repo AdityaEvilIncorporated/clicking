@@ -19,20 +19,52 @@ import {
 } from '@clinic-os/db/schema';
 import { DoctorProfileSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
 
-export const LetterheadConfigSchema = z.strictObject({
-  mode: z.enum(['blank', 'preprinted']).default('blank'),
-  paper_size: z.enum(['A4', 'A5']).default('A4'),
-  top_margin_mm: z.number().int().min(12).max(64).default(28),
-  bottom_margin_mm: z.number().int().min(12).max(48).default(24),
-  left_margin_mm: z.number().int().min(8).max(40).default(16),
-  opening_hours: z.string().trim().max(200).optional(),
-  /** Set by the logo upload only. Never an outside address: a printed page must not call out. */
+const LETTERHEAD_FIELDS = {
+  mode: z.enum(['blank', 'preprinted']),
+  paper_size: z.enum(['A4', 'A5']),
+  top_margin_mm: z.number().int().min(12).max(64),
+  bottom_margin_mm: z.number().int().min(12).max(48),
+  left_margin_mm: z.number().int().min(8).max(40),
+  opening_hours: z.string().trim().max(200),
+  style: z.enum(['classic', 'hospital', 'minimal']),
+  accent_color: z.enum(['navy', 'teal', 'slate', 'maroon']),
+  show_emblem: z.boolean(),
+  header_badge: z.string().trim().max(160),
+  doctor_credentials: z.string().trim().max(240),
+  email: z.string().trim().max(120),
+  footer_note: z.string().trim().max(240),
+  show_drug_count: z.boolean(),
+  valid_days: z.number().int().min(1).max(365).nullable(),
   logo_url: z
     .string()
     .max(500)
     .regex(/^\/api\/settings\/logo\?key=[A-Za-z0-9%._-]+$/)
-    .nullable()
-    .optional(),
+    .nullable(),
+} as const;
+
+/** Partial letterhead patch without schema defaults, so omitted fields stay preserved. */
+export const LetterheadPatchSchema = z.strictObject(LETTERHEAD_FIELDS).partial();
+export type LetterheadPatch = z.infer<typeof LetterheadPatchSchema>;
+
+export const LetterheadConfigSchema = z.strictObject({
+  mode: LETTERHEAD_FIELDS.mode.default('blank'),
+  paper_size: LETTERHEAD_FIELDS.paper_size.default('A4'),
+  top_margin_mm: LETTERHEAD_FIELDS.top_margin_mm.default(28),
+  bottom_margin_mm: LETTERHEAD_FIELDS.bottom_margin_mm.default(24),
+  left_margin_mm: LETTERHEAD_FIELDS.left_margin_mm.default(16),
+  opening_hours: LETTERHEAD_FIELDS.opening_hours.optional(),
+  /** Hospital-inspired visual style (T-157). Defaults to 'classic' for existing clinics. */
+  style: LETTERHEAD_FIELDS.style.optional(),
+  accent_color: LETTERHEAD_FIELDS.accent_color.optional(),
+  show_emblem: LETTERHEAD_FIELDS.show_emblem.optional(),
+  header_badge: LETTERHEAD_FIELDS.header_badge.optional(),
+  doctor_credentials: LETTERHEAD_FIELDS.doctor_credentials.optional(),
+  email: LETTERHEAD_FIELDS.email.optional(),
+  footer_note: LETTERHEAD_FIELDS.footer_note.optional(),
+  show_drug_count: LETTERHEAD_FIELDS.show_drug_count.optional(),
+  valid_days: LETTERHEAD_FIELDS.valid_days.optional(),
+  /** Set by the logo upload only. Never an outside address: a printed page must not call out. */
+  logo_url: LETTERHEAD_FIELDS.logo_url.optional(),
 });
 export type LetterheadConfig = z.infer<typeof LetterheadConfigSchema>;
 

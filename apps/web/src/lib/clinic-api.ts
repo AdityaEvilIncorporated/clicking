@@ -163,6 +163,12 @@ export function resolveSignatureImgSrc(url: string | null | undefined): string |
   }
 }
 
+/** Allows only clinic-scoped logo proxy paths so a printed preview never calls out to external hosts. */
+export function resolveLogoImgSrc(url: string | null | undefined): string | null {
+  if (!url) return null;
+  return url.startsWith('/api/settings/logo?key=') ? url : null;
+}
+
 export interface PatientPage {
   patients: PatientSummary[];
   /** Pass to `fetchPatientPage` for the next page. Null on the last page. */
@@ -408,6 +414,19 @@ export async function saveMyName(fullName: string): Promise<void> {
   });
   const body = await readJson<{ ok: boolean; error?: string }>(res);
   assertOk(res, body, 'Your name was not saved. Try again.');
+}
+
+/** Saves the clinic's prescription letterhead (owner or doctor, T-157). */
+export async function saveLetterhead(letterhead: LetterheadConfig): Promise<LetterheadConfig> {
+  const res = await fetch('/api/settings/letterhead', {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(letterhead),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; letterhead?: LetterheadConfig }>(res);
+  assertOk(res, body, 'Could not save letterhead');
+  return body.letterhead ?? letterhead;
 }
 
 export async function revokeClinicInvite(id: string): Promise<void> {

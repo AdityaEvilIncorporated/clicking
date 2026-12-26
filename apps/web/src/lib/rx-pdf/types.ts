@@ -1,4 +1,5 @@
 import type { ApprovableRx, Language, RxDraft, Sex, Vitals } from '@clinic-os/schemas';
+import type { LetterheadAccent, LetterheadStyle } from './letterhead-theme';
 
 export interface RxPdfClinicInfo {
   name: string;
@@ -22,6 +23,7 @@ export interface RxPdfDoctorInfo {
 
 export interface RxPdfPatientInfo {
   fullName: string;
+  phone?: string | null;
   ageYears?: number | null;
   sex?: Sex | null;
   weightKg?: number | null;
@@ -34,6 +36,16 @@ export interface RxPdfLetterhead {
   top_margin_mm: number;
   bottom_margin_mm: number;
   left_margin_mm?: number;
+  opening_hours?: string;
+  style?: LetterheadStyle;
+  accent_color?: LetterheadAccent;
+  show_emblem?: boolean;
+  header_badge?: string;
+  doctor_credentials?: string;
+  email?: string;
+  footer_note?: string;
+  show_drug_count?: boolean;
+  valid_days?: number | null;
 }
 
 export interface RxPdfInput {

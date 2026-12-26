@@ -14,6 +14,7 @@ export interface ChoiceProps<V extends string> {
   /** null: nothing is chosen yet. Nothing is ever chosen for the person. */
   value: V | null;
   onChange: (value: V) => void;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -23,6 +24,7 @@ export function Choice<V extends string>({
   options,
   value,
   onChange,
+  disabled = false,
   className,
 }: ChoiceProps<V>) {
   const labelId = useId();
@@ -41,19 +43,24 @@ export function Choice<V extends string>({
               type="button"
               role="radio"
               aria-checked={on}
-              tabIndex={i === Math.max(chosen, 0) ? 0 : -1}
-              onClick={() => onChange(option.value)}
-              onKeyDown={(e) =>
+              tabIndex={disabled ? -1 : i === Math.max(chosen, 0) ? 0 : -1}
+              disabled={disabled}
+              onClick={() => {
+                if (!disabled) onChange(option.value);
+              }}
+              onKeyDown={(e) => {
+                if (disabled) return;
                 moveWithKeys(e, i, options.length, (n) => {
                   const next = options[n];
                   if (next) onChange(next.value);
-                })
-              }
+                });
+              }}
               className={cn(
                 'border-b-2 text-soma-lg',
                 on
                   ? 'border-soma-pen font-bold text-soma-ink'
                   : 'border-transparent text-soma-muted',
+                disabled && 'cursor-not-allowed opacity-60',
                 controlHeight,
                 focusRing,
               )}

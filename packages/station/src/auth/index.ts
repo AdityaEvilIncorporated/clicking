@@ -43,6 +43,7 @@ export {
 export {
   CompleteOnboardingSchema,
   LetterheadConfigSchema,
+  LetterheadPatchSchema,
   OnboardingDoctorInputSchema,
   OnboardingError,
   buildClinicSlug,
@@ -54,6 +55,7 @@ export {
   type ClinicSummary,
   type CompleteOnboardingInput,
   type LetterheadConfig,
+  type LetterheadPatch,
   type OnboardingDbs,
   type OnboardingErrorCode,
   type OnboardingResult,
