@@ -46,6 +46,7 @@ import {
 } from './schemas';
 import {
   askedPayments,
+  computeGstTotalPaise,
   feeOutcome,
   moneyDocks,
   notedFee,
@@ -88,6 +89,11 @@ interface QueueRow {
   allergies: unknown;
   fee_status: 'upi' | 'cash' | 'due' | null;
   fee_amount_paise: number | null;
+  invoice_id?: string | null;
+  invoice_number?: string | null;
+  subtotal_paise?: number | null;
+  gst_paise?: number | null;
+  total_paise?: number | null;
   consent_ambient: boolean | null;
   consent_whatsapp: boolean | null;
   consent_language: 'en' | 'hi' | null;
@@ -171,6 +177,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
         `);
         for (const row of queueRows) row.vitals = readVitals(row.vitals).vitals;
         const docks = await moneyDocks(c, tx);
+        const billingGst = (await docks[0]?.impl.gstConfig?.(tx, ctx.clinicId)) ?? null;
         if (docks.length > 0) {
           const ids = queueRows.map((row) => row.encounter_id);
           const fees = await savedFees(tx, docks, ctx.clinicId, ids);
@@ -179,6 +186,11 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             row.fee_status = shownFeeStatus(fee);
             // While some of it is due, the list says how much.
             row.fee_amount_paise = fee ? fee.duePaise || fee.amountPaise : row.fee_amount_paise;
+            row.invoice_id = fee?.invoiceId ?? null;
+            row.invoice_number = fee?.invoiceNumber ?? null;
+            row.subtotal_paise = fee?.subtotalPaise ?? null;
+            row.gst_paise = fee?.gstPaise ?? null;
+            row.total_paise = fee?.totalPaise ?? null;
           }
         }
 
@@ -248,6 +260,8 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           print_tray: trayRows,
           // Can a fee be taken part in cash and part by UPI? Only some money docks can save that.
           takes_split: docks[0]?.impl.takesSplit ?? false,
+          // Optional GST configuration from the active billing dock (null when Billing is off).
+          billing_gst: billingGst,
           // QR check-ins to confirm on /qr-checkin. null = the clinic doesn't have that feature.
           qr_checkins_waiting: qr?.waiting ?? null,
           stats: {
@@ -342,8 +356,21 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
 
         const result = await clinicTx(c, async (tx) => {
           const docks = await moneyDocks(c, tx);
+          const billingGst = (await docks[0]?.impl.gstConfig?.(tx, ctx.clinicId)) ?? null;
+          const applyGst = billingGst ? (input.apply_gst ?? billingGst.enabled) : false;
+          const gstBps = billingGst && applyGst ? (input.gst_bps ?? billingGst.defaultGstBps) : 0;
+          const chargeTotalPaise = billingGst
+            ? computeGstTotalPaise(input.fee_amount_paise, gstBps, billingGst.gstMode)
+            : input.fee_amount_paise;
+          if (
+            input.fee_status === 'split' &&
+            input.fee_split &&
+            input.fee_split.cash_paise + input.fee_split.upi_paise > chargeTotalPaise
+          ) {
+            return 'split_over_total' as const;
+          }
           const requestId = input.request_id ?? null;
-          const asked = askedPayments(input.fee_status, input.fee_amount_paise, input.fee_split);
+          const asked = askedPayments(input.fee_status, chargeTotalPaise, input.fee_split);
           if (requestId) {
             // The request id becomes the visit's id, so a check-in sent twice is one visit.
             await tx.execute(
@@ -475,6 +502,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             userId: ctx.userId,
             amountPaise: input.fee_amount_paise,
             payments: asked,
+            ...(billingGst ? { applyGst, gstBps } : {}),
           });
 
           await tx.execute(sql`
@@ -538,6 +566,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           };
         });
 
+        if (result === 'split_over_total') {
+          return c.json({ error: 'invalid_body', field: 'fee_split' }, 400);
+        }
         if (result === 'unknown_doctor') return c.json({ error: result }, 400);
         if (!result) return c.json({ error: 'patient_not_found' }, 404);
 
@@ -760,13 +791,30 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           // The person saw what is due on the bill, so it is that bill they pay.
           const seenPaise = owedPaise !== undefined && saved?.duePaise ? billedPaise : null;
           const amountPaise = body.data.fee_amount_paise ?? seenPaise ?? checkin.fee_amount_paise;
+          const billingGst = !saved
+            ? ((await docks[0]?.impl.gstConfig?.(tx, ctx.clinicId)) ?? null)
+            : null;
+          const applyGst = billingGst ? (body.data.apply_gst ?? billingGst.enabled) : false;
+          const gstBps =
+            billingGst && applyGst ? (body.data.gst_bps ?? billingGst.defaultGstBps) : 0;
+          const chargeTotalPaise = billingGst
+            ? computeGstTotalPaise(amountPaise, gstBps, billingGst.gstMode)
+            : amountPaise;
+          if (
+            body.data.fee_status === 'split' &&
+            body.data.fee_split &&
+            body.data.fee_split.cash_paise + body.data.fee_split.upi_paise > chargeTotalPaise
+          ) {
+            return 'split_over_total' as const;
+          }
           const { outcome, count } = await takeFee(c, tx, docks, {
             clinicId: ctx.clinicId,
             encounterId,
             patientId: visit.patient_id,
             userId: ctx.userId,
             amountPaise,
-            payments: askedPayments(body.data.fee_status, amountPaise, body.data.fee_split),
+            payments: askedPayments(body.data.fee_status, chargeTotalPaise, body.data.fee_split),
+            ...(billingGst ? { applyGst, gstBps } : {}),
           });
           await tx.execute(sql`
             UPDATE dk_reception_queue_checkins
@@ -790,6 +838,9 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           return { outcome, count };
         });
 
+        if (result === 'split_over_total') {
+          return c.json({ error: 'invalid_body', field: 'fee_split' }, 400);
+        }
         if (result === 'fee_changed') return c.json({ error: result }, 409);
         if (!result) return c.json({ error: 'checkin_not_found' }, 404);
         await result.count();

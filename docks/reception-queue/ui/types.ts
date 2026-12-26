@@ -21,6 +21,13 @@ export interface PatientMatchDto {
   consents?: Partial<Record<AskedConsent, ConsentAnswer | null>>;
 }
 
+export interface BillingGstConfigDto {
+  enabled: boolean;
+  defaultGstBps: number;
+  gstMode: 'exclusive' | 'inclusive';
+  clinicGstin: string;
+}
+
 export interface QueueItemDto {
   encounter_id: string;
   patient_id: string;
@@ -37,6 +44,11 @@ export interface QueueItemDto {
   allergies: Allergy[];
   fee_status: FeeStatus | null;
   fee_amount_paise: number | null;
+  invoice_id?: string | null;
+  invoice_number?: string | null;
+  subtotal_paise?: number | null;
+  gst_paise?: number | null;
+  total_paise?: number | null;
   consent_ambient: boolean | null;
   consent_whatsapp: boolean | null;
   consent_language: 'en' | 'hi' | null;
@@ -82,6 +94,8 @@ export interface ReceptionStateDto {
   qr_checkins_waiting?: number | null;
   /** The clinic's money dock can save one fee paid part in cash and part by UPI. */
   takes_split?: boolean;
+  /** Optional GST defaults from Billing (null or missing when Billing is off). */
+  billing_gst?: BillingGstConfigDto | null;
   stats: {
     total_waiting: number;
     in_cabin_count: number;

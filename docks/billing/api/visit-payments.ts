@@ -6,15 +6,10 @@ import {
   type VisitPaymentPart,
   type VisitPayments,
 } from '@clinic-os/dock-sdk/server';
-import { manifest, settings } from '../manifest';
+import { effectiveDefaultGstBps, manifest, settings } from '../manifest';
 import { issueBill, lockBillNumbers, payBill, writeOffBill } from './bills';
 import { refusalCode } from './money';
-import {
-  amountDuePaise,
-  calculateInvoiceTotals,
-  todayIstDate,
-  type InvoiceStatus,
-} from './schemas';
+import { amountDuePaise, calculateFeeWithGst, todayIstDate, type InvoiceStatus } from './schemas';
 
 /*
  * `payments.bill` (T-115): the fee of a check-in is a bill for the consultation from the start, paid,
@@ -79,13 +74,23 @@ async function payOpenBill(
   tx: Tx,
   bill: FeeBill,
   input: Parameters<VisitPayments['record']>[1],
+  expectedTotalPaise: number,
 ): Promise<string | null> {
-  if (!bill.fee_only || bill.total_paise !== input.amountPaise) return 'bill_open';
+  if (
+    !bill.fee_only ||
+    (bill.total_paise !== expectedTotalPaise && bill.total_paise !== input.amountPaise)
+  ) {
+    return 'bill_open';
+  }
   const duePaise = bill.total_paise - bill.paid_paise;
   let payments = input.payments;
   const [only, second] = payments;
   // "Paid in cash" on a fee that is part paid means the rest of it.
-  if (only && !second && only.amountPaise === input.amountPaise) {
+  if (
+    only &&
+    !second &&
+    (only.amountPaise === input.amountPaise || only.amountPaise === expectedTotalPaise)
+  ) {
     payments = [{ method: only.method, amountPaise: duePaise }];
   }
   if (sumOf(payments) > duePaise) return 'bill_open';
@@ -107,6 +112,16 @@ async function payOpenBill(
 export const visitPayments: VisitPayments = {
   takesSplit: true,
 
+  async gstConfig(tx, clinicId) {
+    const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
+    return {
+      enabled: cfg.gst_enabled,
+      defaultGstBps: effectiveDefaultGstBps(cfg),
+      gstMode: cfg.gst_mode,
+      clinicGstin: cfg.clinic_gstin,
+    };
+  },
+
   async record(tx, input) {
     const { clinicId, encounterId, amountPaise, payments } = input;
     const today = todayIstDate();
@@ -123,51 +138,67 @@ export const visitPayments: VisitPayments = {
     // Still due. Any bill there is says so already, or was refunded or written off on purpose.
     if (payments.length === 0 && (bills.length > 0 || amountPaise <= 0)) return { error: null };
     if (amountPaise <= 0) return { error: 'no_amount' };
-    if (sumOf(payments) > amountPaise) return { error: 'payments_not_the_fee' };
 
+    const cfg = await clinicSettings(tx, clinicId, manifest.id, settings);
+    const useGst = input.applyGst ?? cfg.gst_enabled;
+    const gstBps = useGst ? (input.gstBps ?? effectiveDefaultGstBps(cfg)) : 0;
+    let totals: ReturnType<typeof calculateFeeWithGst>;
     try {
-      const open = bills.filter(isOpen);
+      totals = calculateFeeWithGst(amountPaise, gstBps, cfg.gst_mode);
+    } catch {
+      return { error: 'payments_not_the_fee' };
+    }
+    const open = bills.filter(isOpen);
+    const maxAllowed = open[0]?.total_paise ?? totals.total_paise;
+    if (sumOf(payments) > maxAllowed) return { error: 'payments_not_the_fee' };
+
+    let created:
+      | {
+          id: string;
+          invoice_number: string;
+          subtotal_paise: number;
+          cgst_paise: number;
+          sgst_paise: number;
+          total_paise: number;
+        }
+      | undefined;
+    try {
       if (open[0]) {
         const [bill, another] = open;
         // Two bills for one visit are from before 0005 refused that.
         if (another) return { error: 'bill_open' };
-        return { error: await tx.transaction((sp) => payOpenBill(sp, bill, input)) };
+        const err = await tx.transaction((sp) => payOpenBill(sp, bill, input, totals.total_paise));
+        return { error: err };
       }
-      const { invoice_prefix: invoicePrefix } = await clinicSettings(
-        tx,
-        clinicId,
-        manifest.id,
-        settings,
-      );
-      await tx.transaction((sp) =>
+      const res = await tx.transaction((sp) =>
         issueBill(sp, {
           clinicId,
           userId: input.userId,
           patientId: input.patientId,
           encounterId,
           invoiceDate: today,
-          invoicePrefix,
-          clinicGstin: null,
+          invoicePrefix: cfg.invoice_prefix,
+          clinicGstin: gstBps > 0 && cfg.clinic_gstin ? cfg.clinic_gstin : null,
           note: null,
-          // The fee is what the patient pays, so no GST is added to it.
-          totals: calculateInvoiceTotals([
-            {
-              category: 'consultation',
-              description: 'Consultation',
-              quantity: 1,
-              unit_price_paise: amountPaise,
-              gst_bps: 0,
-            },
-          ]),
+          totals,
           payments: asInput(payments),
         }),
       );
+      created = res.inserted;
     } catch (err) {
       const error = refusalCode(err);
       if (error) return { error };
       throw err;
     }
-    return { error: null, meter: 'invoices_issued' };
+    return {
+      error: null,
+      meter: 'invoices_issued',
+      invoiceId: created.id,
+      invoiceNumber: created.invoice_number,
+      subtotalPaise: created.subtotal_paise,
+      gstPaise: created.cgst_paise + created.sgst_paise,
+      totalPaise: created.total_paise,
+    };
   },
 
   async release(tx, { clinicId, encounterId, userId, reason }) {
@@ -190,15 +221,22 @@ export const visitPayments: VisitPayments = {
   async saved(tx, clinicId, encounterIds) {
     if (encounterIds.length === 0) return [];
     const rows = await tx.execute<{
+      id: string;
+      invoice_number: string;
       encounter_id: string;
       status: InvoiceStatus;
+      subtotal_paise: number;
+      cgst_paise: number;
+      sgst_paise: number;
       total_paise: number;
       paid_paise: number;
       refunded_paise: number;
       payments: VisitPaymentPart[];
     }>(sql`
       SELECT DISTINCT ON (i.encounter_id)
-             i.encounter_id, i.status, i.total_paise, i.paid_paise, i.refunded_paise,
+             i.id, i.invoice_number, i.encounter_id, i.status,
+             i.subtotal_paise, i.cgst_paise, i.sgst_paise,
+             i.total_paise, i.paid_paise, i.refunded_paise,
              ${paymentsByMethod} AS payments
         FROM dk_billing_invoices i
        WHERE i.clinic_id = ${clinicId}::uuid
@@ -217,6 +255,11 @@ export const visitPayments: VisitPayments = {
       amountPaise: r.paid_paise - r.refunded_paise,
       payments: r.payments,
       duePaise: amountDuePaise(r),
+      invoiceId: r.id,
+      invoiceNumber: r.invoice_number,
+      subtotalPaise: r.subtotal_paise,
+      gstPaise: r.cgst_paise + r.sgst_paise,
+      totalPaise: r.total_paise,
     }));
   },
 };

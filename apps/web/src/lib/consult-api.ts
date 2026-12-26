@@ -51,6 +51,15 @@ export interface ConsultLetterheadDto {
   bottom_margin_mm: number;
   left_margin_mm?: number;
   opening_hours?: string;
+  style?: 'classic' | 'hospital' | 'minimal';
+  accent_color?: 'navy' | 'teal' | 'slate' | 'maroon';
+  show_emblem?: boolean;
+  header_badge?: string;
+  doctor_credentials?: string;
+  email?: string;
+  footer_note?: string;
+  show_drug_count?: boolean;
+  valid_days?: number | null;
   logo_url?: string | null;
 }
 
@@ -89,6 +98,7 @@ export interface ConsultWorkspaceDto {
     id: string;
     name: string;
     address?: string | null;
+    phone?: string | null;
     city: string | null;
     state: string | null;
     letterhead: ConsultLetterheadDto;

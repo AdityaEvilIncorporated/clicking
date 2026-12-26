@@ -40,6 +40,7 @@ export {
   type CapabilityImpl,
   type CapabilityMap,
   type CapabilityRegistry,
+  type VisitBillingGstConfig,
   type VisitPayment,
   type VisitPaymentPart,
   type VisitPayments,

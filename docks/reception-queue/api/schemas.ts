@@ -25,16 +25,23 @@ export const FeeSplitSchema = z.strictObject({
 });
 export type FeeSplit = z.infer<typeof FeeSplitSchema>;
 
-/** Amounts come with a split and only then, and add up to no more than the fee, when that is given. */
+/** Amounts come with a split and only then, and add up to no more than the fee (plus GST if applied). */
 const splitFits = (v: {
   fee_status: CheckInPayment;
   fee_amount_paise?: number | undefined;
   fee_split?: FeeSplit | undefined;
+  apply_gst?: boolean | undefined;
+  gst_bps?: number | undefined;
 }): boolean => {
   if (v.fee_status !== 'split') return v.fee_split === undefined;
   if (!v.fee_split) return false;
   const paid = v.fee_split.cash_paise + v.fee_split.upi_paise;
-  return paid > 0 && paid <= (v.fee_amount_paise ?? paid);
+  if (paid <= 0) return false;
+  if (v.fee_amount_paise === undefined) return true;
+  const maxGst = v.apply_gst
+    ? Math.floor((v.fee_amount_paise * (v.gst_bps ?? 2800) + 5000) / 10000)
+    : 0;
+  return paid <= v.fee_amount_paise + maxGst;
 };
 const SPLIT_MESSAGE = {
   message: 'A split needs an amount, and not more than the fee',
@@ -76,6 +83,8 @@ export const CheckInInputSchema = z
     fee_status: CheckInPaymentSchema.default('due'),
     fee_amount_paise: z.number().int().min(0).max(5_000_000).default(50_000),
     fee_split: FeeSplitSchema.optional(),
+    apply_gst: z.boolean().optional(),
+    gst_bps: z.number().int().min(0).max(2800).optional(),
     consent: ConsentInputSchema,
   })
   .refine((v) => Boolean(v.patient_id) !== Boolean(v.new_patient), {
@@ -100,6 +109,8 @@ export const UpdateFeeInputSchema = z
     /** What the screen said the patient owes. If that is no longer so, nothing is saved. */
     owed_paise: z.number().int().min(0).optional(),
     fee_split: FeeSplitSchema.optional(),
+    apply_gst: z.boolean().optional(),
+    gst_bps: z.number().int().min(0).max(2800).optional(),
   })
   .refine(splitFits, SPLIT_MESSAGE);
 

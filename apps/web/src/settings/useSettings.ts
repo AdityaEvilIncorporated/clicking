@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMe } from '../lib/auth-client';
 import {
   fetchSettings,
+  saveLetterhead as saveLetterheadApi,
   saveSettings,
   uploadSignatureFile,
   type ClinicInviteDto,
   type ClinicMemberDto,
   type SettingsResponseDto,
 } from '../lib/clinic-api';
+import type { LetterheadAccent, LetterheadStyle } from '../lib/rx-pdf/letterhead-theme';
 import { profileFrom } from './doctorDetails';
 import { removeLogoFile, uploadLogoFile } from './logo';
 
@@ -18,6 +20,15 @@ export interface SettingsForm {
   stateName: string;
   address: string;
   openingHours: string;
+  letterheadStyle: LetterheadStyle;
+  accentColor: LetterheadAccent;
+  showEmblem: boolean;
+  headerBadge: string;
+  doctorCredentials: string;
+  letterheadEmail: string;
+  footerNote: string;
+  showDrugCount: boolean;
+  validDays: string;
   logoUrl: string | null;
   practiceType: 'solo' | 'polyclinic' | 'specialty';
   phone: string;
@@ -36,21 +47,31 @@ export interface SettingsForm {
 
 function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm): SettingsForm {
   const s = res?.settings;
+  const lh = s?.letterhead;
   const doc = s?.owner_doctor_profile;
   return {
     clinicName: res?.clinic?.name ?? previous?.clinicName ?? '',
     city: res?.clinic?.city ?? '',
     stateName: res?.clinic?.state ?? '',
     address: res?.clinic?.address ?? '',
-    openingHours: s?.letterhead.opening_hours ?? '',
-    logoUrl: s?.letterhead.logo_url ?? null,
+    openingHours: lh?.opening_hours ?? '',
+    letterheadStyle: lh?.style ?? 'classic',
+    accentColor: lh?.accent_color ?? 'navy',
+    showEmblem: lh?.show_emblem ?? true,
+    headerBadge: lh?.header_badge ?? '',
+    doctorCredentials: lh?.doctor_credentials ?? '',
+    letterheadEmail: lh?.email ?? '',
+    footerNote: lh?.footer_note ?? '',
+    showDrugCount: lh?.show_drug_count ?? lh?.style === 'hospital',
+    validDays: lh?.valid_days ? String(lh.valid_days) : '',
+    logoUrl: lh?.logo_url ?? null,
     practiceType: s?.practice_type ?? 'solo',
     phone: s?.phone ?? '',
-    paperMode: s?.letterhead.mode ?? 'preprinted',
-    paperSize: s?.letterhead.paper_size ?? 'A4',
-    topMarginMm: s?.letterhead.top_margin_mm ?? 42,
-    bottomMarginMm: s?.letterhead.bottom_margin_mm ?? 24,
-    leftMarginMm: s?.letterhead.left_margin_mm ?? 16,
+    paperMode: lh?.mode ?? 'preprinted',
+    paperSize: lh?.paper_size ?? 'A4',
+    topMarginMm: lh?.top_margin_mm ?? 42,
+    bottomMarginMm: lh?.bottom_margin_mm ?? 24,
+    leftMarginMm: lh?.left_margin_mm ?? 16,
     doctorName: previous?.doctorName ?? '',
     regNumber: doc?.registration_number ?? previous?.regNumber ?? '',
     council: doc?.council ?? previous?.council ?? '',
@@ -60,12 +81,37 @@ function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm)
   };
 }
 
+function letterheadPayload(form: SettingsForm) {
+  const parsedValid = Number.parseInt(form.validDays.trim(), 10);
+  const validDays =
+    form.validDays.trim() && Number.isFinite(parsedValid) && parsedValid >= 1 && parsedValid <= 365
+      ? parsedValid
+      : null;
+  return {
+    mode: form.paperMode,
+    paper_size: form.paperSize,
+    top_margin_mm: form.topMarginMm,
+    bottom_margin_mm: form.bottomMarginMm,
+    left_margin_mm: form.leftMarginMm,
+    opening_hours: form.openingHours.trim(),
+    style: form.letterheadStyle,
+    accent_color: form.accentColor,
+    show_emblem: form.showEmblem,
+    header_badge: form.headerBadge.trim(),
+    doctor_credentials: form.doctorCredentials.trim(),
+    email: form.letterheadEmail.trim(),
+    footer_note: form.footerNote.trim(),
+    show_drug_count: form.showDrugCount,
+    valid_days: validDays,
+  };
+}
+
 export interface UseSettingsOptions {
   initial: SettingsResponseDto | undefined;
   notify: (message: string) => void;
 }
 
-/** Clinic settings as one form: letterhead, clinic and doctor are saved together. */
+/** Clinic settings as one form: letterhead (owner or doctor), clinic and doctor details. */
 export function useSettings({ initial, notify }: UseSettingsOptions) {
   const [form, setForm] = useState<SettingsForm>(() => formFrom(initial));
   const [role, setRole] = useState<Role>(initial?.role ?? 'owner');
@@ -138,21 +184,54 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     };
   }, [initial, load]);
 
+  const saveLetterheadOnly = async () => {
+    if (role !== 'owner' && role !== 'doctor') {
+      setError('Only an owner or doctor can edit the letterhead.');
+      return;
+    }
+    const rawDays = form.validDays.trim();
+    if (rawDays) {
+      const n = Number(rawDays);
+      if (!Number.isInteger(n) || n < 1 || n > 365) {
+        setError('Prescription validity days must be between 1 and 365.');
+        return;
+      }
+    }
+    setError(null);
+    setSaving(true);
+    try {
+      await saveLetterheadApi(letterheadPayload(form));
+      notify('Letterhead saved');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save letterhead');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async () => {
     if (role !== 'owner') {
       setError('Only the clinic owner can save clinic settings.');
       return;
     }
+    const rawDays = form.validDays.trim();
+    if (rawDays) {
+      const n = Number(rawDays);
+      if (!Number.isInteger(n) || n < 1 || n > 365) {
+        setError('Prescription validity days must be between 1 and 365.');
+        return;
+      }
+    }
     const details = profileFrom(
       { reg: form.regNumber, council: form.council, qualifications: form.qualificationsText },
       form.specialty.trim() || null,
     );
-    const filled = [
+    const filledCount = [
       details.registration_number,
       details.council,
       details.qualifications.length,
     ].filter(Boolean).length;
-    if (filled < 3 && (filled > 0 || hasDetails)) {
+    if (filledCount < 3 && (filledCount > 0 || hasDetails)) {
       setError(
         'Enter your registration number, medical council and qualifications under Doctor and signature.',
       );
@@ -170,21 +249,14 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
         },
         practice_type: form.practiceType,
         phone: form.phone.trim() || null,
-        letterhead: {
-          mode: form.paperMode,
-          paper_size: form.paperSize,
-          top_margin_mm: form.topMarginMm,
-          bottom_margin_mm: form.bottomMarginMm,
-          left_margin_mm: form.leftMarginMm,
-          opening_hours: form.openingHours.trim(),
-        },
-        ...(filled === 3
+        letterhead: letterheadPayload(form),
+        ...(filledCount === 3
           ? { owner_doctor_profile: { ...details, signature_url: form.signatureUrl } }
           : {}),
         ...(form.doctorName.trim() ? { doctor_full_name: form.doctorName.trim() } : {}),
       });
       setHasDetails(Boolean(saved?.owner_doctor_profile));
-      if (filled === 3) setSignatureWaits(false);
+      if (filledCount === 3) setSignatureWaits(false);
       notify('Settings saved');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save settings');
@@ -240,6 +312,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     set,
     role,
     canEdit: role === 'owner',
+    canEditLetterhead: role === 'owner' || role === 'doctor',
     hasDetails,
     dataRegion,
     members,
@@ -257,6 +330,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     setError,
     saving,
     save: () => void save(),
+    saveLetterhead: () => void saveLetterheadOnly(),
     uploading,
     uploadSignature,
     signatureWaits,

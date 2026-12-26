@@ -89,3 +89,92 @@ describe('RxPaper doctor (T-116)', () => {
     expect(renderToStaticMarkup(<RxPaper {...paper} approver={approver} />)).toContain('Dr. Test');
   });
 });
+
+describe('RxPaper hospital style (T-157)', () => {
+  it('renders hospital banner, credentials, drug count box, validity, and footer on blank paper', () => {
+    const html = renderToStaticMarkup(
+      <RxPaper
+        rx={{
+          ...RX,
+          medications: [
+            {
+              brand: 'Dolo 650',
+              generic_salt: 'Paracetamol',
+              dose: '1 tab',
+              frequency: 'TID',
+              duration: { value: 3, unit: 'days' },
+              route: 'oral',
+              instructions: 'after food',
+              source_quote: 'Dolo 650',
+              confidence: 1,
+            } as unknown as RxDraft['medications'][number],
+          ],
+        }}
+        lang="en"
+        workspace={
+          {
+            ...WORKSPACE,
+            patient: { ...WORKSPACE.patient, phone: '+919999900001' },
+            clinic: {
+              ...WORKSPACE.clinic,
+              phone: '+919876543210',
+              address: '10 Test Market',
+              city: 'Testpur',
+              letterhead: {
+                mode: 'blank',
+                paper_size: 'A4',
+                top_margin_mm: 24,
+                bottom_margin_mm: 20,
+                style: 'hospital',
+                accent_color: 'teal',
+                show_emblem: true,
+                header_badge: 'BRANCH ONE\nTESTPUR',
+                doctor_credentials: 'Senior Consultant, Internal Medicine',
+                email: 'clinic@example.test',
+                footer_note: 'Main Clinic Address, Testpur',
+                show_drug_count: true,
+                valid_days: 7,
+              },
+            },
+          } as ConsultWorkspaceDto
+        }
+      />,
+    );
+    expect(html).toContain('data-letterhead-style="hospital"');
+    expect(html).toContain('BRANCH ONE');
+    expect(html).toContain('Senior Consultant, Internal Medicine');
+    expect(html).toContain('clinic@example.test');
+    expect(html).toContain('No. of drugs prescribed');
+    expect(html).toContain('Prescription valid for 7 days');
+    expect(html).toContain('Main Clinic Address, Testpur');
+  });
+
+  it('hides hospital banner and footer on preprinted paper', () => {
+    const html = renderToStaticMarkup(
+      <RxPaper
+        rx={RX}
+        lang="en"
+        workspace={
+          {
+            ...WORKSPACE,
+            clinic: {
+              ...WORKSPACE.clinic,
+              address: '10 Test Market',
+              letterhead: {
+                mode: 'preprinted',
+                paper_size: 'A4',
+                top_margin_mm: 40,
+                bottom_margin_mm: 24,
+                style: 'hospital',
+                footer_note: 'Hidden Footer',
+                doctor_credentials: 'Hidden Credentials',
+              },
+            },
+          } as ConsultWorkspaceDto
+        }
+      />,
+    );
+    expect(html).not.toContain('Hidden Footer');
+    expect(html).not.toContain('Hidden Credentials');
+  });
+});

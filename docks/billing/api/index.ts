@@ -477,7 +477,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         const invoiceDate = input.invoice_date ?? todayIstDate();
         let totals: ReturnType<typeof calculateInvoiceTotals>;
         try {
-          totals = calculateInvoiceTotals(input.line_items);
+          totals = calculateInvoiceTotals(input.line_items, input.gst_mode);
         } catch {
           return c.json({ error: 'amount_overflow' }, 400);
         }
@@ -915,12 +915,15 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const duePaise = amountDuePaise(data.invoice);
       // An old bill of a switched-off dock can be read and printed, but takes no payment.
       const upiVpa = c.get('entitlement')?.enabled ? cfg.upi_vpa : '';
+      const hasGst =
+        data.invoice.cgst_paise + data.invoice.sgst_paise > 0 ||
+        data.lineItems.some((li) => li.gst_bps > 0);
 
       return c.json({
         ok: true,
         receipt: {
           clinic_name: clinicNameOf(c),
-          clinic_gstin: data.invoice.clinic_gstin ?? (cfg.clinic_gstin || null),
+          clinic_gstin: data.invoice.clinic_gstin ?? (hasGst ? cfg.clinic_gstin || null : null),
           upi_vpa: upiVpa || null,
           upi_payee_name: cfg.upi_payee_name,
           upi_uri: upiUriFor({ ...cfg, upi_vpa: upiVpa }, data.invoice.invoice_number, duePaise),

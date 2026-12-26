@@ -7,6 +7,7 @@ import type {
   WriteOffInput,
 } from '../api/schemas';
 import type {
+  BillingInvoiceDto,
   BillingPatientOptionDto,
   BillingReceiptDto,
   BillingSummaryDto,
@@ -42,8 +43,10 @@ export function searchBillingPatients(
   return requestJson('/patients/search', { method: 'POST', body: JSON.stringify({ q }) });
 }
 
-export function createInvoice(payload: CreateInvoiceInput): Promise<{ ok: true }> {
-  return requestJson<{ ok: true }>('/invoices', {
+export function createInvoice(
+  payload: CreateInvoiceInput,
+): Promise<{ ok: true; invoice?: BillingInvoiceDto }> {
+  return requestJson<{ ok: true; invoice?: BillingInvoiceDto }>('/invoices', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

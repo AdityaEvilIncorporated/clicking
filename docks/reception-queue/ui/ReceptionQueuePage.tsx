@@ -26,6 +26,7 @@ import {
   type CheckInRequest,
   type TakePaymentRequest,
 } from './api-client';
+import { BillReceiptDialog } from './BillReceiptDialog';
 import { NewTokenForm } from './NewTokenForm';
 import { PaymentDialog } from './PaymentDialog';
 import {
@@ -84,11 +85,14 @@ export function ReceptionQueueDesk({
   const [choosingFor, setChoosingFor] = useState<QueueItemDto | null>(null);
   /** The visit whose payment is being taken. */
   const [payingId, setPayingId] = useState<string | null>(null);
+  /** The bill whose printable receipt is open. */
+  const [receiptInvoiceId, setReceiptInvoiceId] = useState<string | null>(null);
   const searchSeq = useRef(0);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const qrDock = useDock('qr-checkin').enabled;
   const tvDock = useDock('tv-board').enabled;
   const followUpsDock = useDock('followup-reminders').enabled;
+  const billingEnabled = useDock('billing').enabled;
   const [followUpsDue, setFollowUpsDue] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState<boolean>(
@@ -103,7 +107,7 @@ export function ReceptionQueueDesk({
     clearTimeout(noticeTimer.current);
     setNotice(next);
     if (next?.tone === 'info' && !next.text.startsWith('Give back')) {
-      noticeTimer.current = setTimeout(() => setNotice(null), 4000);
+      noticeTimer.current = setTimeout(() => setNotice(null), next.invoiceId ? 12_000 : 4000);
     }
   }, []);
   const say = useCallback((lead: string) => show({ tone: 'info', lead, text: '' }), [show]);
@@ -312,6 +316,11 @@ export function ReceptionQueueDesk({
       {notice && (
         <MessageLine tone={notice.tone} lead={notice.lead}>
           {notice.text}{' '}
+          {billingEnabled && notice.invoiceId && (
+            <WordAction onClick={() => setReceiptInvoiceId(notice.invoiceId ?? null)}>
+              Print bill
+            </WordAction>
+          )}{' '}
           {notice.tone === 'warn' && <WordAction onClick={() => show(null)}>OK</WordAction>}
         </MessageLine>
       )}
@@ -328,6 +337,7 @@ export function ReceptionQueueDesk({
               doctors={state.doctors}
               defaultFeeInr={state.settings.default_fee_inr}
               takesSplit={state.takes_split ?? false}
+              billingGst={state.billing_gst ?? null}
               searchQuery={searchQuery}
               familyMatches={familyMatches}
               selectedPatient={selectedPatient}
@@ -389,6 +399,7 @@ export function ReceptionQueueDesk({
                         tokenPrefix={state.settings.token_prefix}
                         onCallNext={handleCallNext}
                         onTakePayment={(item) => setPayingId(item.encounter_id)}
+                        onPrintBill={billingEnabled ? (id) => setReceiptInvoiceId(id) : undefined}
                         onSkip={handleSkip}
                         onCancel={handleCancel}
                         onReorder={handleReorder}
@@ -466,10 +477,14 @@ export function ReceptionQueueDesk({
           token={tokenLabel(paying.token_number)}
           defaultFeeInr={state.settings.default_fee_inr}
           takesSplit={state.takes_split ?? false}
+          billingGst={state.billing_gst ?? null}
           offline={isOffline}
           onClose={() => setPayingId(null)}
           onSave={(request, chosen) => handlePayment(paying, request, chosen)}
         />
+      )}
+      {receiptInvoiceId && (
+        <BillReceiptDialog invoiceId={receiptInvoiceId} onClose={() => setReceiptInvoiceId(null)} />
       )}
       <Dialog
         open={choosingFor !== null}

@@ -44,6 +44,18 @@ export const manifest = defineManifest({
 // Port 6: auto-rendered settings. Every field needs a default.
 export const settings = defineSettings(
   z.object({
+    gst_enabled: setting(z.boolean().default(false), {
+      label: 'Enable GST on bills',
+      help: 'Automatically calculate and show CGST/SGST on new bills and at reception.',
+    }),
+    default_gst_rate: setting(z.enum(['0', '5', '12', '18', '28']).default('0'), {
+      label: 'Default GST rate (%)',
+      help: 'Applied automatically when GST is enabled.',
+    }),
+    gst_mode: setting(z.enum(['exclusive', 'inclusive']).default('exclusive'), {
+      label: 'GST calculation',
+      help: 'Exclusive adds GST on top of the fee; Inclusive extracts GST from the fee.',
+    }),
     clinic_gstin: setting(
       z
         .string()
@@ -88,3 +100,12 @@ export const settings = defineSettings(
 );
 
 export type BillingSettings = z.infer<typeof settings>;
+
+/** Effective default GST in basis points (0..2800), honoring the optional gst_enabled switch. */
+export function effectiveDefaultGstBps(
+  cfg: Pick<BillingSettings, 'gst_enabled' | 'default_gst_rate' | 'default_gst_bps'>,
+): number {
+  if (!cfg.gst_enabled) return 0;
+  const fromRate = Number(cfg.default_gst_rate) * 100;
+  return fromRate > 0 ? fromRate : cfg.default_gst_bps;
+}

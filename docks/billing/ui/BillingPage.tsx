@@ -164,6 +164,15 @@ export function BillingPage({
     void loadSummary(selectedDate);
   }, [loadSummary, selectedDate, skipInitialFetch]);
 
+  useEffect(() => {
+    if (skipInitialFetch || typeof window === 'undefined') return;
+    const receiptId = new URLSearchParams(window.location.search).get('receipt');
+    if (!receiptId) return;
+    void fetchInvoiceReceipt(receiptId)
+      .then((res) => setReceipt(res.receipt))
+      .catch(() => undefined);
+  }, [skipInitialFetch]);
+
   const goToDay = (date: string) => {
     if (date === selectedDate) return;
     setSelectedId(null);
@@ -254,9 +263,11 @@ export function BillingPage({
       setReceipt(res.receipt);
     } catch {
       // Fallback to already-loaded invoice snapshot so offline preview still works.
+      const invHasGst =
+        inv.cgst_paise + inv.sgst_paise > 0 || inv.line_items.some((li) => li.gst_bps > 0);
       setReceipt({
         clinic_name: summary.clinic_name || clinicName,
-        clinic_gstin: inv.clinic_gstin ?? (summary.config.clinic_gstin || null),
+        clinic_gstin: inv.clinic_gstin ?? (invHasGst ? summary.config.clinic_gstin || null : null),
         upi_vpa: summary.config.upi_vpa || null,
         upi_payee_name: summary.config.upi_payee_name || summary.clinic_name || clinicName,
         upi_uri: inv.upi_uri ?? null,
@@ -499,11 +510,15 @@ export function BillingPage({
         <NewBillDialog
           // A visit of a day already closed can still be billed, on today's list.
           date={builder !== 'new' && summary.day_close ? todayIstDate() : selectedDate}
-          defaultGstBps={summary.config.default_gst_bps}
+          defaultGstBps={
+            Number(summary.config.default_gst_rate ?? 0) * 100 || summary.config.default_gst_bps
+          }
+          gstEnabled={summary.config.gst_enabled}
+          gstMode={summary.config.gst_mode}
           clinicGstin={summary.config.clinic_gstin}
           visit={builder === 'new' ? null : builder}
           onClose={() => setBuilder(null)}
-          onSaved={async (leftPaise) => {
+          onSaved={async ({ leftPaise, invoiceId, printReceipt }) => {
             setBuilder(null);
             await loadSummary(selectedDate);
             showToast(
@@ -511,6 +526,14 @@ export function BillingPage({
                 ? `Invoice issued, ${formatInrFromPaise(leftPaise)} due`
                 : 'Invoice issued and settled',
             );
+            if (printReceipt && invoiceId) {
+              try {
+                const res = await fetchInvoiceReceipt(invoiceId);
+                setReceipt(res.receipt);
+              } catch {
+                // Invoice is already saved; staff can open receipt from the list.
+              }
+            }
           }}
         />
       ) : null}
