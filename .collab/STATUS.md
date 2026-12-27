@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-26 23:55 IST by HQ (v1.1.7 waits for the owner to put it live and includes v1.1.6, which is skipped; v1.1.5 is live with clinic 1's real data)
+updated: 2026-12-27 15:45 IST by HQ (v1.1.7 is live with clinic 1's real data; PR 229, Node 24, is in dev and not released)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
