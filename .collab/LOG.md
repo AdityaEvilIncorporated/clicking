@@ -289,3 +289,4 @@
 2026-12-26 22:30 IST | HQ | release | v1.1.6 merged to main (PR 223, c673ab5), all checks green; tag and going live by the owner; lease to AGY (D-063)
 2026-12-26 23:55 IST | HQ | T-174,T-175 | lease taken back on the owner's word (D-066); upgrade v1.1.5 to v1.1.7 tried on a local copy with made-up data (six migrations, no row changed, letterheads kept); PR 225 merged (b1bef55)
 2026-12-27 00:00 IST | HQ | release | v1.1.7 merged to main (PR 227, ea66a8e), all checks green; tag and going live by the owner
+2026-12-27 13:40 IST | HQ | upgrade | Node 22 to 24.24.0; hono 5.0.6, better-auth 1.7.32, wrangler 4.177.0, vite 8.4.6 (owner: "ya do it"); reaches the server at the next release
