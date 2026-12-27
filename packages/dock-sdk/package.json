@@ -15,7 +15,7 @@
     "@clinic-os/db": "workspace:*",
     "@clinic-os/schemas": "workspace:*",
     "drizzle-orm": "0.45.4",
-    "hono": "5.0.3",
+    "hono": "5.0.6",
     "postgres": "3.4.11",
     "zod": "4.6.7"
   },
@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@clinic-os/config": "workspace:*",
-    "@types/node": "22.20.8",
+    "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "react": "19.3.1",

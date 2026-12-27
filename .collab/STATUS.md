@@ -4,7 +4,7 @@ updated: 2026-12-26 23:55 IST by HQ (v1.1.7 waits for the owner to put it live a
 ## Environment (pinned)
 | Tool | Version | Notes |
 |---|---|---|
-| Node | 22.23.5 | `.nvmrc`; `engines` >=22.23.5 <23 |
+| Node | 24.24.0 | `.nvmrc`; `engines` >=24.24.0 <25; the server downloads it at the next `deploy-api.sh` |
 | pnpm | 10.28.0 | `packageManager`; one root `pnpm-lock.yaml` |
 | TypeScript | 6.0.3 | strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes (`packages/config/tsconfig.base.json`). Not 7.x: typescript-eslint 8.76 needs <6.1 |
 | ESLint | 10.17.0 | flat config from `packages/config/eslint`, typescript-eslint 8.76.0, rule `clinic-os/dock-isolation` |

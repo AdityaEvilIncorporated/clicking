@@ -7,7 +7,9 @@ Only the owner puts anything live (AGENTS B §3b). Soma runs on one server in Mu
 HQ tells you the tag, for example `v1.2.0`. On your computer, in your clone of the repository:
 
 ```bash
-git fetch --tags && git checkout v1.2.0 && pnpm install --frozen-lockfile
+git fetch --tags && git checkout v1.2.0
+nvm install                    # the Node this version needs (.nvmrc)
+corepack enable && pnpm install --frozen-lockfile
 infra/server/start.sh          # only when the release note says that infra/server changed
 infra/server/migrate.sh        # 1. tables. Ends with "applied: …" for each database
 infra/server/deploy-api.sh     # 2. the API. Ends with "ok: … is running"
