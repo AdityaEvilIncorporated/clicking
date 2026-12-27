@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- Release v1.1.7 (T-174, T-175 and all of v1.1.6, which is skipped): the owner puts it live (`msgs/to-owner/20261226-ready-v1.1.7.md`)
+- Nothing. v1.1.7 is live since 27 December 2026, 00:06 IST
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
 - **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
