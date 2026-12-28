@@ -15,6 +15,8 @@ export interface FrameProps {
   clinicName?: string;
   /** Signed-in person, shown under the menu on a computer. */
   who?: string;
+  /** Quiet control shown under the menu (for example, "Report a problem"). */
+  footer?: ReactNode;
   /** Opens a page without loading the app again: from the menu, and from any link in a page. */
   onNavigate?: (href: string) => void;
   /** Name of the menu for screen readers. */
@@ -40,6 +42,7 @@ export function Frame({
   current,
   clinicName,
   who,
+  footer,
   onNavigate,
   menuLabel = 'Main',
   children,
@@ -88,8 +91,13 @@ export function Frame({
             );
           })}
         </nav>
-        {who && (
-          <span className="mt-auto hidden px-3 text-soma-sm text-soma-muted md:block">{who}</span>
+        {(footer || who) && (
+          <div className="flex flex-col gap-1 px-2 md:mt-auto">
+            {footer}
+            {who && (
+              <span className="hidden px-1 text-soma-sm text-soma-muted md:block">{who}</span>
+            )}
+          </div>
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">{children}</div>

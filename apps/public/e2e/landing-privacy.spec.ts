@@ -27,9 +27,29 @@ test('home page: samples, contact dialog, no prices, zero external requests, pho
   await expect(page.getByText('1. Pan 40')).toBeVisible();
   await expect(page.getByText('₹')).toHaveCount(0);
 
+  let contactPayload: Record<string, unknown> | null = null;
+  await page.route('**/api/public/contact', async (route) => {
+    contactPayload = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+    await route.fulfill({ status: 201, json: { ok: true, id: 'contact-1' } });
+  });
+
   await page.getByRole('button', { name: 'Book a demo' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Contact us on WhatsApp' });
+  const dialog = page.getByRole('dialog', { name: 'Contact us' });
   await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Your name').fill('Dr. Test Visitor');
+  await dialog.getByLabel('Clinic name (optional)').fill('Sample Clinic');
+  await dialog.getByLabel('Phone number').fill('+919000000001');
+  await dialog.getByLabel('Topic').selectOption('pricing');
+  await dialog.getByLabel('Message').fill('Please share pricing for two doctors.');
+  await dialog.getByRole('button', { name: 'Send message' }).click();
+  await expect(dialog.getByText('Message sent.')).toBeVisible();
+  expect(contactPayload).toMatchObject({
+    name: 'Dr. Test Visitor',
+    clinic_name: 'Sample Clinic',
+    phone: '+919000000001',
+    category: 'pricing',
+    message: 'Please share pricing for two doctors.',
+  });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 

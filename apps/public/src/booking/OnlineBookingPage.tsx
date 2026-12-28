@@ -1,4 +1,4 @@
-import { Field, FilledButton, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
+import { Choice, Field, FilledButton, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   formatBookingDateChip,
@@ -27,6 +27,7 @@ export function OnlineBookingPage({
   const [loading, setLoading] = useState(!initialMeta);
   const [unavailable, setUnavailable] = useState(false);
 
+  const [selectedDoctorKey, setSelectedDoctorKey] = useState<string>('all');
   const [selectedDate, setSelectedDate] = useState<string>(initialMeta?.days[0] ?? '');
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>(() => {
     const firstDate = initialMeta?.days[0];
@@ -37,6 +38,7 @@ export function OnlineBookingPage({
   });
   const [phone, setPhone] = useState('');
   const [patientName, setPatientName] = useState('');
+  const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<PublicBookingConfirmation | null>(
@@ -89,8 +91,13 @@ export function OnlineBookingPage({
 
   const visibleDays = useMemo(() => (meta?.days ?? []).slice(0, 7), [meta]);
   const slotsForDate = useMemo(
-    () => (meta?.slots ?? []).filter((s) => s.slotDate === selectedDate),
-    [meta, selectedDate],
+    () =>
+      (meta?.slots ?? []).filter(
+        (s) =>
+          s.slotDate === selectedDate &&
+          (selectedDoctorKey === 'all' || (s.doctorId ?? s.doctorName) === selectedDoctorKey),
+      ),
+    [meta, selectedDate, selectedDoctorKey],
   );
   const activeSlot = useMemo(
     () =>
@@ -100,10 +107,27 @@ export function OnlineBookingPage({
     [slotsForDate, selectedSlotKey],
   );
 
+  function handleSelectDoctor(docKey: string) {
+    setSelectedDoctorKey(docKey);
+    setError(null);
+    const firstSlot = (meta?.slots ?? []).find(
+      (s) =>
+        s.slotDate === selectedDate &&
+        (docKey === 'all' || (s.doctorId ?? s.doctorName) === docKey),
+    );
+    setSelectedSlotKey(
+      firstSlot ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}` : '',
+    );
+  }
+
   function handleSelectDate(day: string) {
     setSelectedDate(day);
     setError(null);
-    const firstSlot = (meta?.slots ?? []).find((s) => s.slotDate === day);
+    const firstSlot = (meta?.slots ?? []).find(
+      (s) =>
+        s.slotDate === day &&
+        (selectedDoctorKey === 'all' || (s.doctorId ?? s.doctorName) === selectedDoctorKey),
+    );
     setSelectedSlotKey(
       firstSlot ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}` : '',
     );
@@ -132,6 +156,7 @@ export function OnlineBookingPage({
           slotTime: activeSlot.slotTime,
           patientPhone: phone.trim(),
           patientName: patientName.trim() || 'Patient',
+          ...(reason.trim() ? { reason: reason.trim() } : {}),
         }),
       });
       if (!res.ok) {
@@ -211,6 +236,20 @@ export function OnlineBookingPage({
               <p>No open appointment slots in the next 7 days.</p>
             ) : (
               <>
+                {multipleDoctors && meta && (
+                  <Choice
+                    label="Doctor"
+                    value={selectedDoctorKey}
+                    onChange={handleSelectDoctor}
+                    options={[
+                      { value: 'all', label: 'Any doctor' },
+                      ...meta.doctors.map((d) => ({
+                        value: d.id ?? d.name,
+                        label: d.name,
+                      })),
+                    ]}
+                  />
+                )}
                 <div role="group" aria-label="1. Choose Date">
                   <span className="block text-soma-sm text-soma-muted">1. Choose Date</span>
                   <div className="flex flex-wrap gap-x-6 tabular-nums">
@@ -274,6 +313,14 @@ export function OnlineBookingPage({
               value={patientName}
               onChange={(e) => setPatientName(e.target.value)}
               placeholder="e.g. Ramesh Verma"
+            />
+            <Field
+              label="Reason for visit (Optional)"
+              type="text"
+              maxLength={240}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Follow-up, fever"
             />
 
             {error && <MessageLine tone="danger" lead={error} />}

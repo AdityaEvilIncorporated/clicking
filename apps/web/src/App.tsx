@@ -13,6 +13,7 @@ import {
 } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
 import { NotYourPage } from './components/NotYourPage';
+import { ReportProblemDialog } from './components/ReportProblemDialog';
 import { devEnabledDocks } from './dev-docks';
 
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
@@ -145,6 +146,7 @@ function Pages({
   const [pathname, setPathname] = useState<string>(
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
   );
+  const [reportOpen, setReportOpen] = useState(false);
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
   /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
   const [docksAsked, setDocksAsked] = useState(false);
@@ -487,7 +489,8 @@ function Pages({
               <DownloadData clinicName={names.clinicName ?? 'Clinic'} />
             </div>
           )}
-          <div className="border-t border-soma-line pt-3">
+          <div className="flex flex-wrap items-center gap-4 border-t border-soma-line pt-3">
+            <WordAction onClick={() => setReportOpen(true)}>Report a problem</WordAction>
             <WordAction
               onClick={() => {
                 void signOut().finally(() => replace('/login'));
@@ -497,6 +500,11 @@ function Pages({
             </WordAction>
           </div>
         </main>
+        <ReportProblemDialog
+          open={reportOpen}
+          pagePath={pathname}
+          onClose={() => setReportOpen(false)}
+        />
       </div>
     );
   }
@@ -524,6 +532,14 @@ function Pages({
         })}
         current={menuEntry(pathname)}
         onNavigate={navigate}
+        footer={
+          <WordAction
+            className="min-h-[36px] self-start px-1 text-soma-sm font-normal text-soma-muted hover:text-soma-ink"
+            onClick={() => setReportOpen(true)}
+          >
+            Report a problem
+          </WordAction>
+        }
         {...names}
       >
         {showDueBanner && dueBannerText && (
@@ -538,6 +554,11 @@ function Pages({
         )}
         <PageGuard page={pathname}>{page}</PageGuard>
       </Frame>
+      <ReportProblemDialog
+        open={reportOpen}
+        pagePath={pathname}
+        onClose={() => setReportOpen(false)}
+      />
     </DockProvider>
   );
 }

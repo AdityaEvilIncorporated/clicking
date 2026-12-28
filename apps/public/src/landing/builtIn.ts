@@ -9,9 +9,9 @@ export const BUILT_IN_TEXT = {
   'home.headline': 'Clinic management and record keeping for small clinics',
   'home.intro': 'Soma runs your front desk, records, prescriptions and bills.',
   'home.button': 'Book a demo',
-  'demo.headline': 'Contact us on WhatsApp',
+  'demo.headline': 'Contact us',
   'demo.intro':
-    'We open WhatsApp with a short message asking for a demo and pricing. Do not add patient details.',
+    'Tell us about your clinic and we will reach out shortly. Do not add patient details.',
   'brand.company_name': 'AnAtom',
 } as const;
 

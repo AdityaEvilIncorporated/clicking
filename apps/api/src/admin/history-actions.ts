@@ -96,6 +96,7 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     groups: ['prices', 'features', 'clinics'],
   },
   'request.declined': { label: 'Declined a request', groups: ['features', 'clinics'] },
+  'support.updated': { label: 'Updated a support enquiry or report', groups: ['clinics'] },
   'integration.saved': { label: 'Changed a connection', groups: ['connections'] },
   'integration.tested': { label: 'Tested a connection', groups: ['connections'] },
   'integration.disabled': { label: 'Turned a connection off', groups: ['connections'] },

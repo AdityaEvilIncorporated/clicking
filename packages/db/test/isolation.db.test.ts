@@ -319,6 +319,32 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'note',
   },
   {
+    table: 'support_submissions',
+    insertB: (x) => ({
+      cols: [
+        'kind',
+        'clinic_id',
+        'user_id',
+        'reporter_role',
+        'reporter_name',
+        'category',
+        'subject',
+        'message',
+      ],
+      vals: [
+        'problem',
+        x.b.clinicId,
+        x.a.ownerId,
+        'owner',
+        'Test Intruder',
+        'bug',
+        'Intruder',
+        'Intruder',
+      ],
+    }),
+    touch: 'subject',
+  },
+  {
     table: 'feature_flags',
     insertB: (x) => ({
       cols: ['clinic_id', 'key', 'enabled'],

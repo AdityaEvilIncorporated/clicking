@@ -12,6 +12,8 @@ export const ADMIN_PERMISSIONS = {
   'requests.view': ['super_admin', 'support'],
   /** Approving a request switches a feature on, so that stays with a Super Admin. */
   'requests.decline': ['super_admin', 'support'],
+  'support.view': ['super_admin', 'support'],
+  'support.manage': ['super_admin', 'support'],
   'safety.view': ['super_admin', 'support'],
   /** Save drafts of texts and branding (used by the content store, T-071). */
   'content.draft': ['super_admin', 'editor'],

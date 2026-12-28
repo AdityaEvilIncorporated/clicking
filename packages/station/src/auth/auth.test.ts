@@ -166,6 +166,8 @@ describe('session helpers', () => {
       'clinics.view',
       'requests.view',
       'requests.decline',
+      'support.view',
+      'support.manage',
       'safety.view',
     ]);
     expect(() => assertAdmin(as(null), 'admin.open', now)).toThrow(/no admin access/);
