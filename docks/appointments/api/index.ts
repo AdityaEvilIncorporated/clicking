@@ -64,6 +64,8 @@ interface BookingRow {
   slot_time: string;
   duration_mins: number;
   status: 'booked' | 'checked_in' | 'completed' | 'cancelled' | 'no_show';
+  encounter_status?: string | null;
+  encounter_token?: number | null;
   reason: string | null;
   source: 'clinic' | 'public_web';
   reminder_sent_at: string | null;
@@ -90,12 +92,16 @@ function serializeBooking(row: BookingRow, doctorNameById: Map<string, string>) 
   const time = normalizeSlotTime(String(row.slot_time));
   const date = String(row.slot_date).slice(0, 10);
   const doctorName = row.doctor_id ? (doctorNameById.get(row.doctor_id) ?? null) : null;
+  const effectiveStatus =
+    row.status === 'checked_in' && row.encounter_status === 'completed' ? 'completed' : row.status;
   return {
     id: row.id,
     patientId: row.patient_id,
     doctorId: row.doctor_id,
     doctorName,
     encounterId: row.encounter_id,
+    encounterStatus: row.encounter_status ?? null,
+    tokenNumber: typeof row.encounter_token === 'number' ? row.encounter_token : null,
     patientPhone: row.patient_phone,
     maskedPhone: maskPhoneLast4(row.patient_phone),
     patientName: row.patient_name,
@@ -103,7 +109,7 @@ function serializeBooking(row: BookingRow, doctorNameById: Map<string, string>) 
     slotTime: time,
     slotTimeLabel: formatTime12h(time),
     durationMins: row.duration_mins,
-    status: row.status,
+    status: effectiveStatus,
     reason: row.reason,
     source: row.source,
     reminderSentAt: row.reminder_sent_at,
@@ -177,6 +183,8 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                  b.slot_time::text AS slot_time,
                  b.duration_mins,
                  b.status,
+                 e.status AS encounter_status,
+                 e.token_number AS encounter_token,
                  CASE WHEN coalesce(p.phone = '+910000000000', false) OR b.patient_phone = '+910000000000' THEN NULL ELSE b.reason END AS reason,
                  b.source,
                  b.reminder_sent_at::text AS reminder_sent_at,
@@ -184,6 +192,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                  b.updated_at::text AS updated_at
             FROM dk_appointments_bookings b
             LEFT JOIN patients p ON p.clinic_id = b.clinic_id AND p.id = b.patient_id
+            LEFT JOIN encounters e ON e.clinic_id = b.clinic_id AND e.id = b.encounter_id
            WHERE b.slot_date >= ${anchorDate}::date
              AND b.slot_date <= ${endDate}::date
              AND (${doctorId}::uuid IS NULL OR b.doctor_id = ${doctorId}::uuid)
@@ -271,8 +280,12 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         }
 
         const dayBookings = bookings.filter((b) => b.slotDate === date);
-        // Ensure ad-hoc bookings outside configured windows also show up in the day timeline.
+        // Ensure active ad-hoc bookings outside configured windows show up in the day timeline,
+        // without creating phantom empty slots for cancelled or no-show bookings.
         for (const b of dayBookings) {
+          if (b.status !== 'booked' && b.status !== 'checked_in' && b.status !== 'completed') {
+            continue;
+          }
           const key = `${b.slotDate}|${b.slotTime}|${b.doctorId ?? 'any'}`;
           if (!slotTimesSet.has(key)) {
             slotTimesSet.set(key, {
@@ -653,6 +666,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
         );
       }
 
+      const people = (await c.get('clinicPeople')?.()) ?? [];
       return c.json(
         {
           ok: true,
@@ -660,7 +674,14 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           patientId: result.patientId,
           tokenNumber: result.tokenNumber,
           token: `${result.config.token_prefix}-${String(result.tokenNumber).padStart(2, '0')}`,
-          booking: serializeBooking(result.booking, new Map()),
+          booking: serializeBooking(
+            {
+              ...result.booking,
+              encounter_status: 'waiting',
+              encounter_token: result.tokenNumber,
+            },
+            new Map(people.map((p) => [p.id, p.name])),
+          ),
         },
         200,
       );
@@ -727,6 +748,7 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
                SET status = coalesce(${parsed.data.status ?? null}, status),
                    slot_date = coalesce(${parsed.data.slotDate ?? null}::date, slot_date),
                    slot_time = coalesce(${nextTime}::time, slot_time),
+                   duration_mins = coalesce(${parsed.data.durationMins ?? null}::integer, duration_mins),
                    doctor_id = CASE WHEN ${hasDoctor}::boolean THEN ${parsed.data.doctorId ?? null}::uuid ELSE doctor_id END,
                    reason = CASE
                      WHEN ${existing.patient_erased}::boolean THEN NULL
@@ -786,7 +808,11 @@ export function createAppointmentsApi(opts: AppointmentsApiOptions = {}) {
           return c.json({ ok: false, error: 'invalid_transition', status: result.status }, 409);
         }
 
-        return c.json({ ok: true, booking: serializeBooking(result.row, new Map()) });
+        const people = (await c.get('clinicPeople')?.()) ?? [];
+        return c.json({
+          ok: true,
+          booking: serializeBooking(result.row, new Map(people.map((p) => [p.id, p.name]))),
+        });
       } catch (err) {
         if (sqlCodeOf(err) === '23505') {
           return c.json({ ok: false, error: 'slot_taken' }, 409);
