@@ -80,6 +80,11 @@ describe(`${TABLE} isolation`, () => {
       attempt(q, `SELECT * FROM public.dk_tv_board_resolve_device($1)`, [seedCodeA]),
     );
     expect(fnOff.code).toBe('42501');
+
+    const fnV2Off = await asRole(app, asA(), (q) =>
+      attempt(q, `SELECT * FROM public.dk_tv_board_resolve_device_v2($1)`, [seedCodeA]),
+    );
+    expect(fnV2Off.code).toBe('42501');
   });
 
   it('opens for Clinic A once enabled, and Clinic A still cannot read or write Clinic B rows', async () => {
@@ -102,6 +107,7 @@ describe(`${TABLE} isolation`, () => {
         [w.b.clinicId, codeBNew, w.a.ownerId],
       ),
       fnB: await attempt(q, `SELECT * FROM public.dk_tv_board_resolve_device($1)`, [codeB]),
+      fnV2B: await attempt(q, `SELECT * FROM public.dk_tv_board_resolve_device_v2($1)`, [codeB]),
       updB: await attempt(q, `UPDATE public.${TABLE} SET label = 'Hijacked' WHERE clinic_id = $1`, [
         w.b.clinicId,
       ]),
@@ -116,6 +122,7 @@ describe(`${TABLE} isolation`, () => {
     expect(res.rows.every((r) => r.clinic_id === w.a.clinicId)).toBe(true);
     expect(res.insB.code).toBe('42501');
     expect(res.fnB.code).toBe('42501');
+    expect(res.fnV2B.code).toBe('42501');
     expect(res.updB.count).toBe(0);
     expect(res.delB.count).toBe(0);
     expect(res.moveToB.code).toBe('42501');

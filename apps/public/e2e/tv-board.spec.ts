@@ -98,3 +98,70 @@ test('C3 waiting-room TV board renders 16:9 Stitch layout and updates live via S
   expect(hasOverflow).toBe(false);
   expect(externalRequests).toEqual([]);
 });
+
+test('multi-doctor TV board shows all active cabins in a grid', async ({ page }) => {
+  const board = {
+    ok: true,
+    deviceCode: DEVICE_CODE,
+    clinic: {
+      name: 'Multi-Doc Clinic',
+      slug: 'multi-doc',
+      cabinLabel: 'Main Hall',
+      doctorDisplay: null,
+    },
+    settings: {
+      showPatientName: false,
+      showQrFooter: false,
+      qrCheckinPath: null,
+      tokenPrefix: 'A',
+    },
+    nowServing: {
+      token: 'A-10',
+      tokenNumber: 10,
+      displayName: null,
+      doctorName: 'Dr. One',
+      cabinLabel: 'Cabin 1',
+    },
+    nowServingList: [
+      {
+        token: 'A-10',
+        tokenNumber: 10,
+        displayName: null,
+        doctorName: 'Dr. One',
+        cabinLabel: 'Cabin 1',
+      },
+      {
+        token: 'A-12',
+        tokenNumber: 12,
+        displayName: null,
+        doctorName: 'Dr. Two',
+        cabinLabel: 'Cabin 2',
+      },
+    ],
+    nextTokens: [
+      {
+        token: 'A-13',
+        tokenNumber: 13,
+        displayName: null,
+        doctorName: 'Dr. Two',
+        cabinLabel: 'Cabin 2',
+      },
+    ],
+  };
+
+  await page.route(`**/api/public/tv/${DEVICE_CODE}`, (route) => route.fulfill({ json: board }));
+  await page.route(`**/api/public/tv/${DEVICE_CODE}/stream`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream; charset=utf-8',
+      body: 'retry: 3000\n\n',
+    }),
+  );
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(`/p/tv/${DEVICE_CODE}`);
+
+  await expect(page.getByTestId('now-serving-grid')).toBeVisible();
+  await expect(page.getByText('Dr. One · Cabin 1')).toBeVisible();
+  await expect(page.getByText('Dr. Two · Cabin 2').first()).toBeVisible();
+});
