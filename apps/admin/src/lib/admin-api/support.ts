@@ -3,6 +3,7 @@ import { requestJson } from './client';
 
 export type SupportKind = 'contact' | 'problem';
 export type SupportStatus = 'open' | 'in_progress' | 'resolved' | 'closed';
+export type SupportUrgency = 'normal' | 'urgent';
 export type SupportCategory =
   | 'demo'
   | 'pricing'
@@ -12,12 +13,15 @@ export type SupportCategory =
   | 'scribe'
   | 'appointments'
   | 'lab'
+  | 'reception'
   | 'other';
 
 export interface AdminSupportSubmission {
   id: string;
   kind: SupportKind;
   status: SupportStatus;
+  urgency: SupportUrgency;
+  error_ref: string | null;
   clinic_id: string | null;
   user_id: string | null;
   reporter_role: string | null;
@@ -40,6 +44,7 @@ export interface AdminSupportCounts {
   open_total: number;
   open_contact: number;
   open_problem: number;
+  open_urgent: number;
 }
 
 export interface AdminSupportListResponse {
@@ -51,10 +56,12 @@ export interface AdminSupportListResponse {
 export function listAdminSupport(params?: {
   kind?: 'all' | SupportKind;
   status?: 'all' | 'active' | SupportStatus;
+  urgency?: 'all' | SupportUrgency;
 }): Promise<AdminSupportListResponse> {
   const sp = new URLSearchParams();
   if (params?.kind) sp.set('kind', params.kind);
   if (params?.status) sp.set('status', params.status);
+  if (params?.urgency) sp.set('urgency', params.urgency);
   const qs = sp.toString();
   return requestJson(`/api/admin/support${qs ? `?${qs}` : ''}`, { method: 'GET' });
 }

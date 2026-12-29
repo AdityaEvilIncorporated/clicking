@@ -563,7 +563,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     '/api/realtime/stream',
     '/api/clinic-export',
     '/api/public/',
-    '/api/support/reports',
+    '/api/support/',
   ] as const;
 
   app.use('/api/*', async (c, next) => {
@@ -593,7 +593,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   // 2a-1. A lab technician works in Lab only (T-174). Everything not named here is refused, so a new
   // route or dock is closed to them until it is added.
   const LAB_ROUTES =
-    /^\/api\/(health$|me$|docks$|auth\/|workspaces\/|onboarding\/|admin\/|public\/|realtime\/stream$|clinic\/bootstrap$|settings(\/|$)|support\/reports$|d\/lab-lite(\/|$))/;
+    /^\/api\/(health$|me$|docks$|auth\/|workspaces\/|onboarding\/|admin\/|public\/|realtime\/stream$|clinic\/bootstrap$|settings(\/|$)|support\/(reports|my-reports)$|d\/lab-lite(\/|$))/;
   app.use('/api/*', async (c, next) => {
     if (c.get('role') !== 'lab' || LAB_ROUTES.test(c.req.path)) return next();
     return c.json({ ok: false, code: 'FORBIDDEN', error: 'role_not_allowed' }, 403);

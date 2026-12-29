@@ -22,8 +22,9 @@ import {
   type TestOtpInbox,
 } from '@clinic-os/station/auth';
 import { withUser } from '@clinic-os/db/client';
+import { clinicMemberships, clinics } from '@clinic-os/db/schema';
 import { ClinicDbError } from '@clinic-os/db/router';
-import { sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthConfig } from './auth-config';
@@ -44,7 +45,42 @@ export interface AuthRouteVariables {
 type C = Context<{ Variables: AuthRouteVariables }>;
 
 const SelectWorkspaceSchema = z.strictObject({ clinic_id: z.uuid() });
+const SyncDoctorProfileSchema = z.strictObject({
+  source_clinic_id: z.uuid().optional(),
+});
 const WhatsAppSendSchema = z.strictObject({ phone: z.string().trim().min(8).max(20) });
+
+const MAX_OWNED_CLINICS = 3;
+
+interface DoctorProfileSummary {
+  registration_number: string;
+  council: string;
+  qualifications: string[];
+  specialty: string | null;
+  cabin: string | null;
+  has_signature: boolean;
+}
+
+function summarizeDoctorProfile(raw: unknown): DoctorProfileSummary | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const registration_number =
+    typeof obj.registration_number === 'string' ? obj.registration_number.trim() : '';
+  const council = typeof obj.council === 'string' ? obj.council.trim() : '';
+  const qualifications = Array.isArray(obj.qualifications)
+    ? obj.qualifications.filter((q): q is string => typeof q === 'string' && q.trim().length > 0)
+    : [];
+  if (!registration_number || !council || qualifications.length === 0) return null;
+  return {
+    registration_number,
+    council,
+    qualifications,
+    specialty:
+      typeof obj.specialty === 'string' && obj.specialty.trim() ? obj.specialty.trim() : null,
+    cabin: typeof obj.cabin === 'string' && obj.cabin.trim() ? obj.cabin.trim() : null,
+    has_signature: typeof obj.signature_url === 'string' && obj.signature_url.trim().length > 0,
+  };
+}
 
 function clinicCookie(c: C, clinicId: string): string {
   const env = c.get('authConfig')?.appEnv ?? 'production';
@@ -180,6 +216,144 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
       if (!m) throw new AuthError(403, 'FORBIDDEN', 'You do not have access to this clinic');
       c.header('Set-Cookie', clinicCookie(c, m.clinic_id));
       return c.json({ ok: true, activeClinicId: m.clinic_id, activeRole: m.role });
+    } catch (err) {
+      return handle(c, err);
+    }
+  });
+
+  // Multi-clinic hub summary: active memberships + non-PHI today IST aggregate counts.
+  r.get('/api/workspaces/summary', async (c) => {
+    try {
+      const s = assertSignedIn(c.get('session') ?? null);
+      const dbs = needDbs(c);
+
+      const rows = await withUser(dbs.control.db, { userId: s.user.id }, (tx) =>
+        tx
+          .select({
+            clinic_id: clinics.id,
+            clinic_name: clinics.name,
+            clinic_slug: clinics.slug,
+            city: clinics.city,
+            state: clinics.state,
+            role: clinicMemberships.role,
+            doctor_profile: clinicMemberships.doctor_profile,
+          })
+          .from(clinicMemberships)
+          .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
+          .where(and(eq(clinicMemberships.user_id, s.user.id), eq(clinicMemberships.active, true)))
+          .orderBy(asc(clinics.name), asc(clinics.id)),
+      );
+
+      const summaries = [];
+      for (const m of rows) {
+        let waiting_count: number | null = null;
+        let in_consult_count: number | null = null;
+        let completed_today: number | null = null;
+        let appointments_today: number | null = null;
+
+        try {
+          const stats = await dbs.clinicDb.withClinic(
+            { userId: s.user.id, clinicId: m.clinic_id },
+            async (tx) => {
+              const encRows = await tx.execute<{
+                waiting_count: number;
+                in_consult_count: number;
+                completed_today: number;
+              }>(sql`
+                SELECT
+                  count(*) FILTER (WHERE status = 'waiting')::int AS waiting_count,
+                  count(*) FILTER (WHERE status = 'in_consult')::int AS in_consult_count,
+                  count(*) FILTER (WHERE status = 'completed')::int AS completed_today
+                FROM encounters
+                WHERE clinic_id = ${m.clinic_id}::uuid
+                  AND (created_at AT TIME ZONE 'Asia/Kolkata')::date = (now() AT TIME ZONE 'Asia/Kolkata')::date
+              `);
+              const dockRows = await tx.execute<{ enabled: boolean }>(sql`
+                SELECT app.has_dock(${m.clinic_id}::uuid, 'appointments') AS enabled
+              `);
+              let appts: number | null = null;
+              if (dockRows[0]?.enabled) {
+                const apptRows = await tx.execute<{ count: number }>(sql`
+                  SELECT count(*)::int AS count
+                  FROM dk_appointments_bookings
+                  WHERE clinic_id = ${m.clinic_id}::uuid
+                    AND slot_date = (now() AT TIME ZONE 'Asia/Kolkata')::date
+                    AND status IN ('booked', 'checked_in')
+                `);
+                appts = Number(apptRows[0]?.count ?? 0);
+              }
+              return {
+                waiting_count: Number(encRows[0]?.waiting_count ?? 0),
+                in_consult_count: Number(encRows[0]?.in_consult_count ?? 0),
+                completed_today: Number(encRows[0]?.completed_today ?? 0),
+                appointments_today: appts,
+              };
+            },
+          );
+          waiting_count = stats.waiting_count;
+          in_consult_count = stats.in_consult_count;
+          completed_today = stats.completed_today;
+          appointments_today = stats.appointments_today;
+        } catch {
+          // Keep null counts when a clinic's patient DB is temporarily unavailable.
+        }
+
+        summaries.push({
+          clinic_id: m.clinic_id,
+          clinic_name: m.clinic_name,
+          clinic_slug: m.clinic_slug,
+          city: m.city,
+          state: m.state,
+          role: m.role,
+          doctor_profile_summary:
+            m.role === 'doctor' ? summarizeDoctorProfile(m.doctor_profile) : null,
+          waiting_count,
+          in_consult_count,
+          completed_today,
+          appointments_today,
+        });
+      }
+
+      const owned_count = rows.filter((m) => m.role === 'owner').length;
+      return c.json({
+        ok: true,
+        activeClinicId: s.activeClinicId,
+        owned_count,
+        max_owned_clinics: MAX_OWNED_CLINICS,
+        clinics: summaries,
+      });
+    } catch (err) {
+      return handle(c, err);
+    }
+  });
+
+  // Copies a doctor's own credentials to their other active doctor memberships, keeping each cabin.
+  r.post('/api/workspaces/sync-doctor-profile', async (c) => {
+    try {
+      const s = assertSignedIn(c.get('session') ?? null);
+      const dbs = needDbs(c);
+      const body = SyncDoctorProfileSchema.parse(await c.req.json().catch(() => ({})));
+      const sourceClinicId = body.source_clinic_id ?? s.activeClinicId;
+      if (!sourceClinicId) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Choose a source clinic first');
+      }
+      const sourceMembership = s.memberships.find(
+        (m) => m.clinic_id === sourceClinicId && m.role === 'doctor',
+      );
+      if (!sourceMembership) {
+        throw new AuthError(
+          403,
+          'FORBIDDEN',
+          'You need an active doctor profile in the source clinic to sync credentials',
+        );
+      }
+
+      const rows = await withUser(dbs.control.db, { userId: s.user.id }, (tx) =>
+        tx.execute<{ updated_count: number }>(sql`
+          SELECT app.sync_own_doctor_profile(${sourceClinicId}::uuid) AS updated_count
+        `),
+      );
+      return c.json({ ok: true, updated_count: Number(rows[0]?.updated_count ?? 0) });
     } catch (err) {
       return handle(c, err);
     }

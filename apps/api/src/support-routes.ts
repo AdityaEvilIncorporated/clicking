@@ -3,8 +3,8 @@
 // Never logs names, emails, phones, subjects, or message bodies.
 import { withUser } from '@clinic-os/db/client';
 import { clinics, supportSubmissions } from '@clinic-os/db/schema';
-import { assertClinicRole, AuthError } from '@clinic-os/station/auth';
-import { eq, sql } from 'drizzle-orm';
+import { assertClinicRole, assertSignedIn, AuthError } from '@clinic-os/station/auth';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
 import type { AuthRouteVariables } from './auth-routes';
@@ -27,8 +27,10 @@ const PublicContactSchema = z.strictObject({
 
 const ProblemReportSchema = z.strictObject({
   category: z
-    .enum(['bug', 'billing_print', 'scribe', 'appointments', 'lab', 'other'])
+    .enum(['bug', 'billing_print', 'scribe', 'appointments', 'lab', 'reception', 'other'])
     .default('bug'),
+  urgency: z.enum(['normal', 'urgent']).default('normal'),
+  error_ref: z.string().trim().max(40).optional(),
   subject: z.string().trim().min(1, 'Enter a short summary').max(160),
   message: z.string().trim().min(1, 'Describe what happened').max(2000),
   page_path: z.string().trim().max(300).optional(),
@@ -146,6 +148,7 @@ export function registerSupportRoutes<E extends { Variables: AuthRouteVariables 
         session?.user.full_name?.trim() || session?.user.email?.trim() || 'Clinic staff';
       const reporterEmail = session?.user.email?.trim() || null;
       const pagePath = cleanPagePath(parsed.page_path);
+      const errorRef = parsed.error_ref?.trim() || null;
 
       const saved = await withUser(dbs.control.db, { userId }, async (tx) => {
         const [clinicRow] = await tx
@@ -158,6 +161,8 @@ export function registerSupportRoutes<E extends { Variables: AuthRouteVariables 
           .values({
             kind: 'problem',
             status: 'open',
+            urgency: parsed.urgency,
+            error_ref: errorRef,
             clinic_id: clinicId,
             user_id: userId,
             reporter_role: role,
@@ -171,6 +176,8 @@ export function registerSupportRoutes<E extends { Variables: AuthRouteVariables 
           })
           .returning({
             id: supportSubmissions.id,
+            urgency: supportSubmissions.urgency,
+            error_ref: supportSubmissions.error_ref,
             created_at: supportSubmissions.created_at,
           });
         return row;
@@ -179,7 +186,56 @@ export function registerSupportRoutes<E extends { Variables: AuthRouteVariables 
       if (!saved) {
         return c.json({ ok: false, code: 'INTERNAL_ERROR', error: 'Could not save report' }, 500);
       }
-      return c.json({ ok: true, id: saved.id, created_at: saved.created_at }, 201);
+      return c.json(
+        {
+          ok: true,
+          id: saved.id,
+          urgency: saved.urgency,
+          error_ref: saved.error_ref,
+          created_at: saved.created_at,
+        },
+        201,
+      );
+    } catch (err) {
+      return handleError(c as unknown as C, err);
+    }
+  });
+
+  // Returns the caller's own last 20 problem reports (scoped by app_staff_own_read RLS).
+  app.get('/api/support/my-reports', async (c) => {
+    try {
+      const s = assertSignedIn(c.get('session') ?? null);
+      const dbs = c.get('dbs');
+      if (!dbs) {
+        return c.json(
+          { ok: false, code: 'DB_NOT_CONFIGURED', error: 'Reports are unavailable right now.' },
+          503,
+        );
+      }
+
+      const items = await withUser(dbs.control.db, { userId: s.user.id }, (tx) =>
+        tx
+          .select({
+            id: supportSubmissions.id,
+            status: supportSubmissions.status,
+            urgency: supportSubmissions.urgency,
+            error_ref: supportSubmissions.error_ref,
+            category: supportSubmissions.category,
+            page_path: supportSubmissions.page_path,
+            subject: supportSubmissions.subject,
+            admin_note: supportSubmissions.admin_note,
+            created_at: supportSubmissions.created_at,
+            updated_at: supportSubmissions.updated_at,
+          })
+          .from(supportSubmissions)
+          .where(
+            and(eq(supportSubmissions.kind, 'problem'), eq(supportSubmissions.user_id, s.user.id)),
+          )
+          .orderBy(desc(supportSubmissions.created_at), desc(supportSubmissions.id))
+          .limit(20),
+      );
+
+      return c.json({ ok: true, items });
     } catch (err) {
       return handleError(c as unknown as C, err);
     }

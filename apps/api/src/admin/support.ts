@@ -13,6 +13,7 @@ const KindFilterSchema = z.enum(['all', 'contact', 'problem']).default('all');
 const StatusFilterSchema = z
   .enum(['all', 'active', 'open', 'in_progress', 'resolved', 'closed'])
   .default('all');
+const UrgencyFilterSchema = z.enum(['all', 'urgent', 'normal']).default('all');
 
 const UpdateSupportSchema = z
   .strictObject({
@@ -30,10 +31,12 @@ export function registerSupportAdminRoutes(r: AdminRouter): void {
       const control = needControlDb(c);
       const kind = KindFilterSchema.catch('all').parse(c.req.query('kind') ?? 'all');
       const status = StatusFilterSchema.catch('all').parse(c.req.query('status') ?? 'all');
+      const urgency = UrgencyFilterSchema.catch('all').parse(c.req.query('urgency') ?? 'all');
 
       const result = await withUser(control, { userId }, async (tx) => {
         const filters: SQL[] = [];
         if (kind !== 'all') filters.push(eq(supportSubmissions.kind, kind));
+        if (urgency !== 'all') filters.push(eq(supportSubmissions.urgency, urgency));
         if (status === 'active') {
           filters.push(inArray(supportSubmissions.status, ['open', 'in_progress']));
         } else if (status !== 'all') {
@@ -52,6 +55,7 @@ export function registerSupportAdminRoutes(r: AdminRouter): void {
             open_total: sql<number>`count(*) FILTER (WHERE ${supportSubmissions.status} IN ('open', 'in_progress'))::int`,
             open_contact: sql<number>`count(*) FILTER (WHERE ${supportSubmissions.kind} = 'contact' AND ${supportSubmissions.status} IN ('open', 'in_progress'))::int`,
             open_problem: sql<number>`count(*) FILTER (WHERE ${supportSubmissions.kind} = 'problem' AND ${supportSubmissions.status} IN ('open', 'in_progress'))::int`,
+            open_urgent: sql<number>`count(*) FILTER (WHERE ${supportSubmissions.urgency} = 'urgent' AND ${supportSubmissions.status} IN ('open', 'in_progress'))::int`,
           })
           .from(supportSubmissions);
 
@@ -61,6 +65,7 @@ export function registerSupportAdminRoutes(r: AdminRouter): void {
             open_total: Number(countRow?.open_total ?? 0),
             open_contact: Number(countRow?.open_contact ?? 0),
             open_problem: Number(countRow?.open_problem ?? 0),
+            open_urgent: Number(countRow?.open_urgent ?? 0),
           },
         };
       });

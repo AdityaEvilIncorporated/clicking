@@ -287,4 +287,53 @@ describe('Contact Us and Report a Problem', () => {
     });
     expect(JSON.stringify(audit)).not.toContain('Fixed in print styles');
   });
+
+  it('stores urgency, error_ref, and reception category, filters urgent in admin, and serves caller my-reports with RLS isolation', async () => {
+    const urgentRes = await receptionistA.call('POST', '/api/support/reports', {
+      category: 'reception',
+      urgency: 'urgent',
+      error_ref: 'ERR-TEST-99',
+      subject: 'Queue screen stopped',
+      message: 'Patients cannot be checked in.',
+      page_path: '/reception-queue',
+    });
+    expect(urgentRes.status).toBe(201);
+    expect(urgentRes.body.urgency).toBe('urgent');
+    expect(urgentRes.body.error_ref).toBe('ERR-TEST-99');
+
+    const urgentList = await supportAdmin.call('GET', '/api/admin/support?urgency=urgent');
+    expect(urgentList.status).toBe(200);
+    expect(urgentList.body.counts.open_urgent).toBeGreaterThanOrEqual(1);
+    expect(
+      urgentList.body.items.some(
+        (i: { id: string; urgency: string; error_ref: string | null }) =>
+          i.id === urgentRes.body.id && i.urgency === 'urgent' && i.error_ref === 'ERR-TEST-99',
+      ),
+    ).toBe(true);
+
+    // Caller sees their own report; another staff member does not.
+    const mine = await receptionistA.call('GET', '/api/support/my-reports');
+    expect(mine.status).toBe(200);
+    expect(
+      mine.body.items.some(
+        (i: { id: string; urgency: string; error_ref: string | null }) =>
+          i.id === urgentRes.body.id && i.urgency === 'urgent' && i.error_ref === 'ERR-TEST-99',
+      ),
+    ).toBe(true);
+
+    const otherMine = await doctorA.call('GET', '/api/support/my-reports');
+    expect(otherMine.status).toBe(200);
+    expect(otherMine.body.items.some((i: { id: string }) => i.id === urgentRes.body.id)).toBe(
+      false,
+    );
+
+    // Paused clinic can still read my-reports.
+    await s.control`UPDATE clinic_subscriptions SET status = 'paused' WHERE clinic_id = ${w.a.clinicId}`;
+    try {
+      const pausedMine = await labA.call('GET', '/api/support/my-reports');
+      expect(pausedMine.status).toBe(200);
+    } finally {
+      await s.control`UPDATE clinic_subscriptions SET status = 'active' WHERE clinic_id = ${w.a.clinicId}`;
+    }
+  });
 });
