@@ -176,15 +176,28 @@ describe('sites', () => {
 
 describe('page rules of the three sites (T-059)', () => {
   const read = (path) => readFileSync(new URL(`../../apps/${path}`, import.meta.url), 'utf8');
+  const allRules = (site) => {
+    const out = new Map();
+    let current = null;
+    for (const line of read(`${site}/public/_headers`).split('\n')) {
+      if (!line.trim() || line.startsWith('#')) continue;
+      // Cloudflare ignores a line over 2,000 characters.
+      assert.ok(line.length < 2000);
+      if (!line.startsWith(' ')) {
+        current = [];
+        out.set(line.trim(), current);
+      } else {
+        assert.ok(current);
+        current.push(line);
+      }
+    }
+    return out;
+  };
   const rules = (site) => {
-    const lines = read(`${site}/public/_headers`)
-      .split('\n')
-      .filter((line) => line.trim() && !line.startsWith('#'));
-    assert.equal(lines.shift(), '/*');
+    const lines = allRules(site).get('/*');
+    assert.ok(lines);
     return Object.fromEntries(
       lines.map((line) => {
-        // Cloudflare ignores a line over 2,000 characters.
-        assert.ok(line.length < 2000);
         const [, name, value] = /^ {2}([\w-]+): (.+)$/.exec(line);
         return [name, value];
       }),
@@ -219,4 +232,29 @@ describe('page rules of the three sites (T-059)', () => {
       assert.doesNotMatch(read(`${site}/index.html`), /<script(?![^>]*\bsrc=)|\son\w+=|https?:/);
     });
   }
+
+  it('public /p/embed/book/* relaxes framing only and keeps strict script/source CSP', () => {
+    const embedLines = allRules('public').get('/p/embed/book/*');
+    assert.ok(embedLines);
+    assert.ok(embedLines.includes('  ! X-Frame-Options'));
+    const cspLine = embedLines.find((l) => l.startsWith('  Content-Security-Policy: '));
+    assert.ok(cspLine);
+    const csp = Object.fromEntries(
+      cspLine
+        .slice('  Content-Security-Policy: '.length)
+        .split('; ')
+        .map((d) => {
+          const [name, ...sources] = d.split(' ');
+          return [name, sources];
+        }),
+    );
+    assert.deepEqual(csp['default-src'], ["'none'"]);
+    assert.deepEqual(csp['script-src'], ["'self'"]);
+    assert.deepEqual(csp['object-src'], ["'none'"]);
+    assert.deepEqual(csp['frame-ancestors'], [
+      'https:',
+      'http://localhost:*',
+      'http://127.0.0.1:*',
+    ]);
+  });
 });
