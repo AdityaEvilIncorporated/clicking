@@ -45,6 +45,7 @@ function appFor(
     c.set('clinic', { clinicId, userId });
     c.set('role', role);
     c.set('db', db);
+    c.set('clinicPeople', async () => [{ id: w.a.ownerId, name: 'Dr. Owner', cabin: 'Cabin 1' }]);
     await next();
   });
   app.route('/api/d/billing', createDockRouter(billingApi, createDbEntitlements(controlDb)));
@@ -215,6 +216,13 @@ describe('billing DB end-to-end', () => {
     const sum = (await sumRes.json()) as {
       totals: Record<string, { received_paise: number; refunded_paise: number; net_paise: number }>;
       outstanding_paise: number;
+      invoices: { patient_code: string; doctor_id: string | null; doctor_name: string | null }[];
+      by_doctor: {
+        doctor_id: string | null;
+        doctor_name: string;
+        bill_count: number;
+        billed_paise: number;
+      }[];
     };
     // Paid by UPI, refunded ₹300 by UPI and ₹554 in cash: each refund comes off the method it left by.
     expect(sum.totals.upi).toEqual({
@@ -233,5 +241,20 @@ describe('billing DB end-to-end', () => {
       net_paise: 30_000,
     });
     expect(sum.outstanding_paise).toBe(0);
+    expect(sum.invoices.every((inv) => /^[A-Z0-9]{1,6}-\d{4,}$/.test(inv.patient_code))).toBe(true);
+    expect(sum.by_doctor.length).toBeGreaterThan(0);
+
+    // Search by Patient ID finds the patient and returns patient_code.
+    const firstCode = sum.invoices[0]?.patient_code ?? '';
+    const searchRes = await app.request('/api/d/billing/patients/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ q: firstCode }),
+    });
+    expect(searchRes.status).toBe(200);
+    expect(
+      ((await searchRes.json()) as { patients: { patient_code: string }[] }).patients[0]
+        ?.patient_code,
+    ).toBe(firstCode);
   });
 });

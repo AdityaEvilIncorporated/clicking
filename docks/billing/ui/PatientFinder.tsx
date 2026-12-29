@@ -49,7 +49,11 @@ export function PatientFinder({
       <div className="flex flex-wrap items-center gap-x-6">
         <p>
           <span className="block text-soma-sm text-soma-muted">Patient</span>
-          <strong className="font-semibold">{chosen.full_name}</strong> {chosen.phone}
+          <strong className="font-semibold">{chosen.full_name}</strong>{' '}
+          {chosen.patient_code ? (
+            <span className="tabular-nums text-soma-muted">{`${chosen.patient_code} · `}</span>
+          ) : null}
+          {chosen.phone}
         </p>
         <WordAction
           onClick={() => {
@@ -66,6 +70,7 @@ export function PatientFinder({
     <div className="flex flex-col gap-2">
       <Field
         label="Patient's name or phone"
+        placeholder="Name, phone or Patient ID"
         type="search"
         autoComplete="off"
         maxLength={120}
@@ -83,7 +88,12 @@ export function PatientFinder({
         <Choice
           label="Choose the patient"
           className="max-h-56 overflow-y-auto"
-          options={results.map((p) => ({ value: p.id, label: `${p.full_name}, ${p.phone}` }))}
+          options={results.map((p) => ({
+            value: p.id,
+            label: p.patient_code
+              ? `${p.full_name}, ${p.patient_code}, ${p.phone}`
+              : `${p.full_name}, ${p.phone}`,
+          }))}
           value={null}
           onChange={(id) => onChoose(results.find((p) => p.id === id) ?? null)}
         />

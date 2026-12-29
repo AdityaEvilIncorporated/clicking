@@ -358,3 +358,87 @@ describe('cash paid out', () => {
     expect(out).not.toContain('Record cash paid out');
   });
 });
+
+describe('patient ID and multi-doctor billing', () => {
+  it('shows patient_code, doctor filter, By doctor breakdown, and receipt ID + doctor', async () => {
+    const doc1 = '00000000-0000-4000-8000-00000000d001';
+    const doc2 = '00000000-0000-4000-8000-00000000d002';
+    const first = SAMPLE_SUMMARY.invoices[0];
+    const second = SAMPLE_SUMMARY.invoices[1];
+    if (!first || !second) throw new Error('missing sample invoices');
+    const summary: BillingSummaryDto = {
+      ...SAMPLE_SUMMARY,
+      doctors: [
+        { id: doc1, name: 'Dr. One', cabin: 'Cabin 1' },
+        { id: doc2, name: 'Dr. Two', cabin: 'Cabin 2' },
+      ],
+      by_doctor: [
+        {
+          doctor_id: doc1,
+          doctor_name: 'Dr. One',
+          bill_count: 1,
+          billed_paise: 94_400,
+          collected_paise: 94_400,
+          due_paise: 0,
+        },
+        {
+          doctor_id: doc2,
+          doctor_name: 'Dr. Two',
+          bill_count: 1,
+          billed_paise: 50_000,
+          collected_paise: 10_000,
+          due_paise: 40_000,
+        },
+      ],
+      invoices: [
+        {
+          ...first,
+          patient_code: 'SHC-0001',
+          doctor_id: doc1,
+          doctor_name: 'Dr. One',
+          doctor_cabin: 'Cabin 1',
+        },
+        {
+          ...second,
+          patient_code: 'SHC-0002',
+          doctor_id: doc2,
+          doctor_name: 'Dr. Two',
+          doctor_cabin: 'Cabin 2',
+        },
+      ],
+    };
+    const out = await html(
+      <DockProvider docks={[ui]} enabled={['billing']}>
+        <BillingPage initialSummary={summary} skipInitialFetch />
+      </DockProvider>,
+    );
+    expect(out).toContain('SHC-0001');
+    expect(out).toContain('SHC-0002');
+    expect(out).toContain('All doctors');
+    expect(out).toContain('By doctor');
+    expect(out).toContain('Dr. One (Cabin 1)');
+
+    const receipt: BillingReceiptDto = {
+      clinic_name: 'Arogya Care',
+      clinic_gstin: '27ABCDE1234F1Z5',
+      upi_vpa: null,
+      upi_payee_name: 'Arogya Care',
+      upi_uri: null,
+      invoice: {
+        ...first,
+        patient_code: 'SHC-0001',
+        doctor_id: doc1,
+        doctor_name: 'Dr. One',
+        doctor_cabin: 'Cabin 1',
+      },
+      line_items: first.line_items,
+      payments: first.payments,
+      refunds: [],
+    };
+    const receiptOut = await html(
+      <ReceiptDialog receipt={receipt} onShowQr={() => undefined} onClose={() => undefined} />,
+    );
+    expect(receiptOut).toContain('Patient ID: SHC-0001');
+    expect(receiptOut).toContain('Doctor: Dr. One (Cabin 1)');
+  });
+});
