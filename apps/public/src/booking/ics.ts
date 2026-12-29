@@ -50,7 +50,7 @@ export function buildBookingIcs(input: BookingIcsInput): string {
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Soma Clinic OS//Public Booking//EN',
+    'PRODID:-//Soma//Public Booking//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
