@@ -17,12 +17,20 @@ import { ReportProblemDialog } from './components/ReportProblemDialog';
 import { devEnabledDocks } from './dev-docks';
 
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
-import { fetchMe, selectWorkspace, signOut, type ClinicAccessDto } from './lib/auth-client';
+import {
+  fetchMe,
+  selectWorkspace,
+  signOut,
+  type ClinicAccessDto,
+  type WorkspaceMembershipDto,
+} from './lib/auth-client';
+import { getLastApiError, subscribeApiError } from './lib/error-context';
 import { landingPath, resolvePostSignInPath } from './lib/post-sign-in-path';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
 import { DocksPlanPage } from './pages/DocksPlanPage';
+import { MyClinicsPage } from './pages/MyClinicsPage';
 import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
@@ -147,6 +155,14 @@ function Pages({
     initialPath ?? (typeof window !== 'undefined' ? window.location.pathname : '/'),
   );
   const [reportOpen, setReportOpen] = useState(false);
+  const [reportInit, setReportInit] = useState<{
+    ref?: string | null;
+    summary?: string | null;
+  }>({});
+  const [hasRecentApiError, setHasRecentApiError] = useState(() => getLastApiError() !== null);
+  const [memberships, setMemberships] = useState<WorkspaceMembershipDto[]>([]);
+  const [activeClinicId, setActiveClinicId] = useState<string | null>(null);
+  const [switchingClinic, setSwitchingClinic] = useState(false);
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
   /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
   const [docksAsked, setDocksAsked] = useState(false);
@@ -165,6 +181,25 @@ function Pages({
 
   const section = pathname.split('/')[1];
   const inClinic = !BEFORE_CLINIC.includes(pathname) && !DEVELOPER_PAGES.includes(section ?? '');
+
+  useEffect(() => {
+    if (!inClinic) return;
+    setHasRecentApiError(getLastApiError() !== null);
+    return subscribeApiError((err) => setHasRecentApiError(err !== null));
+  }, [inClinic]);
+
+  useEffect(() => {
+    if (!inClinic || typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && e.shiftKey && (e.code === 'KeyR' || e.key.toLowerCase() === 'r')) {
+        e.preventDefault();
+        setReportInit({});
+        setReportOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inClinic]);
 
   // Replaces the address, so Back does not return to a page that only redirects.
   const replace = useCallback(
@@ -301,7 +336,10 @@ function Pages({
           askedAt.current = Date.now();
           setMeRole(me.activeRole);
           setClinicAccess(me.clinicAccess ?? null);
-          const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
+          const list = Array.isArray(me.memberships) ? me.memberships : [];
+          setMemberships(list);
+          setActiveClinicId(me.activeClinicId ?? null);
+          const here = list.find((m) => m.clinic_id === me.activeClinicId);
           if (!here) return;
           const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
           setNames({ clinicName: here.clinic_name, who });
@@ -318,6 +356,8 @@ function Pages({
       setNames({});
       setClinicAccess(null);
       setMeRole(null);
+      setMemberships([]);
+      setActiveClinicId(null);
     };
   }, [inClinic]);
   useEffect(() => {
@@ -438,6 +478,20 @@ function Pages({
       return <OwnerOverviewPage onNavigate={navigate} />;
     }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
+    if (is('/my-clinics')) {
+      return (
+        <MyClinicsPage
+          onNavigate={navigate}
+          onClinicSwitched={(nextId, nextRole) => {
+            setActiveClinicId(nextId);
+            setMeRole(nextRole);
+            onRole(nextRole);
+            askedAt.current = 0;
+            loadMe(true);
+          }}
+        />
+      );
+    }
 
     const dockPath = is('/templates') ? '/templates-formulary' : pathname;
     if (!findDockRoute(clinicDocks, dockPath)) return null;
@@ -490,7 +544,14 @@ function Pages({
             </div>
           )}
           <div className="flex flex-wrap items-center gap-4 border-t border-soma-line pt-3">
-            <WordAction onClick={() => setReportOpen(true)}>Report a problem</WordAction>
+            <WordAction
+              onClick={() => {
+                setReportInit({});
+                setReportOpen(true);
+              }}
+            >
+              Report a problem
+            </WordAction>
             <WordAction
               onClick={() => {
                 void signOut().finally(() => replace('/login'));
@@ -503,7 +564,12 @@ function Pages({
         <ReportProblemDialog
           open={reportOpen}
           pagePath={pathname}
-          onClose={() => setReportOpen(false)}
+          initialRef={reportInit.ref ?? null}
+          initialSummary={reportInit.summary ?? null}
+          onClose={() => {
+            setReportOpen(false);
+            setReportInit({});
+          }}
         />
       </div>
     );
@@ -521,6 +587,48 @@ function Pages({
         }.${clinicAccess.notice_note ? ` ${clinicAccess.notice_note}` : ''}`
       : null;
 
+  const handleSwitchClinic = async (nextClinicId: string) => {
+    if (!nextClinicId || nextClinicId === activeClinicId || switchingClinic) return;
+    setSwitchingClinic(true);
+    try {
+      await selectWorkspace(nextClinicId);
+      const target = memberships.find((m) => m.clinic_id === nextClinicId);
+      setActiveClinicId(nextClinicId);
+      if (target) {
+        setMeRole(target.role);
+        onRole(target.role);
+        setNames({
+          clinicName: target.clinic_name,
+          ...(names.who ? { who: names.who } : {}),
+        });
+        navigate(landingPath(target.role));
+      }
+      askedAt.current = 0;
+      loadMe(true);
+    } finally {
+      setSwitchingClinic(false);
+    }
+  };
+
+  const clinicSwitcher =
+    memberships.length > 1 ? (
+      <div className="flex flex-col gap-0.5">
+        <select
+          aria-label="Switch clinic"
+          disabled={switchingClinic}
+          value={activeClinicId ?? ''}
+          onChange={(e) => void handleSwitchClinic(e.target.value)}
+          className="w-full truncate rounded-none border-0 border-b border-soma-field bg-transparent py-1 text-soma-sm font-semibold text-soma-ink focus:border-soma-pen focus:outline-none"
+        >
+          {memberships.map((m) => (
+            <option key={m.clinic_id} value={m.clinic_id}>
+              {m.clinic_name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ) : undefined;
+
   // One frame for every page of the clinic: it stays in place while the page inside changes.
   return (
     <DockProvider docks={clinicDocks} enabled={resolvedDocks}>
@@ -532,13 +640,31 @@ function Pages({
         })}
         current={menuEntry(pathname)}
         onNavigate={navigate}
+        clinicSwitcher={clinicSwitcher}
         footer={
-          <WordAction
-            className="min-h-[36px] self-start px-1 text-soma-sm font-normal text-soma-muted hover:text-soma-ink"
-            onClick={() => setReportOpen(true)}
-          >
-            Report a problem
-          </WordAction>
+          <div className="flex flex-col gap-0.5">
+            {memberships.length > 1 && (
+              <a
+                href="/my-clinics"
+                className="flex min-h-[36px] items-center self-start px-1 text-soma-sm text-soma-muted hover:text-soma-ink"
+              >
+                All clinics ({memberships.length})
+              </a>
+            )}
+            <WordAction
+              className={
+                hasRecentApiError
+                  ? 'min-h-[36px] self-start px-1 text-soma-sm font-semibold text-soma-pen underline underline-offset-[3px]'
+                  : 'min-h-[36px] self-start px-1 text-soma-sm font-normal text-soma-muted hover:text-soma-ink'
+              }
+              onClick={() => {
+                setReportInit({});
+                setReportOpen(true);
+              }}
+            >
+              {hasRecentApiError ? 'Report error' : 'Report a problem'}
+            </WordAction>
+          </div>
         }
         {...names}
       >
@@ -552,12 +678,27 @@ function Pages({
             </MessageLine>
           </div>
         )}
-        <PageGuard page={pathname}>{page}</PageGuard>
+        <PageGuard
+          page={pathname}
+          onReport={({ errorName }) => {
+            setReportInit({
+              summary: errorName ? `Page crashed (${errorName})` : 'Page could not be shown',
+            });
+            setReportOpen(true);
+          }}
+        >
+          {page}
+        </PageGuard>
       </Frame>
       <ReportProblemDialog
         open={reportOpen}
         pagePath={pathname}
-        onClose={() => setReportOpen(false)}
+        initialRef={reportInit.ref ?? null}
+        initialSummary={reportInit.summary ?? null}
+        onClose={() => {
+          setReportOpen(false);
+          setReportInit({});
+        }}
       />
     </DockProvider>
   );

@@ -38,6 +38,7 @@ const RX_ROUTE_RE = /^\/p\/rx\/([^/]+)\/?$/;
 const PRIVACY_ROUTE_RE = /^\/p\/privacy\/([^/]+)\/?$/;
 const CHECKIN_ROUTE_RE = /^\/p\/checkin\/([^/]+)\/?$/;
 const BOOK_ROUTE_RE = /^\/p\/book\/([^/]+)\/?$/;
+const EMBED_BOOK_ROUTE_RE = /^\/p\/embed\/book\/([^/]+)\/?$/;
 const TV_ROUTE_RE = /^\/p\/tv\/([^/]+)\/?$/;
 const LEGAL_ROUTE_RE = /^\/legal\/([^/]+)\/?$/;
 
@@ -87,6 +88,19 @@ export function App({
         {...(initialCheckinMeta ? { initialMeta: initialCheckinMeta } : {})}
         {...(initialCheckinLanguage ? { initialLanguage: initialCheckinLanguage } : {})}
         {...(initialCheckinToken ? { initialToken: initialCheckinToken } : {})}
+      />
+    );
+  }
+
+  const embedBookMatch = EMBED_BOOK_ROUTE_RE.exec(pathname);
+  if (embedBookMatch?.[1]) {
+    const slug = decodeURIComponent(embedBookMatch[1]);
+    return (
+      <OnlineBookingPage
+        slug={slug}
+        embedded
+        {...(initialBookingMeta ? { initialMeta: initialBookingMeta } : {})}
+        {...(initialBookingConfirmation ? { initialConfirmation: initialBookingConfirmation } : {})}
       />
     );
   }

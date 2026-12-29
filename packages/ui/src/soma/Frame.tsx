@@ -13,6 +13,8 @@ export interface FrameProps {
   items: readonly FrameItem[];
   current: string;
   clinicName?: string;
+  /** Optional clinic switcher rendered below the logo for multi-clinic staff. */
+  clinicSwitcher?: ReactNode;
   /** Signed-in person, shown under the menu on a computer. */
   who?: string;
   /** Quiet control shown under the menu (for example, "Report a problem"). */
@@ -41,6 +43,7 @@ export function Frame({
   items,
   current,
   clinicName,
+  clinicSwitcher,
   who,
   footer,
   onNavigate,
@@ -66,8 +69,11 @@ export function Frame({
       <div className="flex min-w-0 flex-col gap-2 bg-soma-side px-2.5 py-3 md:w-44 md:shrink-0 md:py-4 print:hidden">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3">
           <Logo />
-          {clinicName && <span className="text-soma-sm text-soma-muted">{clinicName}</span>}
+          {clinicName && !clinicSwitcher && (
+            <span className="text-soma-sm text-soma-muted">{clinicName}</span>
+          )}
         </div>
+        {clinicSwitcher && <div className="px-3">{clinicSwitcher}</div>}
         <nav
           aria-label={menuLabel}
           className="flex flex-wrap gap-0.5 p-1 md:flex-col md:flex-nowrap"

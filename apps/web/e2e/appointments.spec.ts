@@ -184,3 +184,47 @@ test('patient search autofill, reschedule dialog, no-show, reopen, date nav and 
   await page.getByRole('radio', { name: 'Free slots' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Day' }).getByText('Asha Test')).toBeHidden();
 });
+
+test('Website & Share dialog switches doctor scope, generates embed code, and renders offline QR', async ({
+  page,
+}) => {
+  await page.route('**/api/d/appointments/**', async (route) => {
+    if (route.request().method() === 'GET') {
+      return route.fulfill({
+        json: {
+          ...schedule,
+          publicOrigin: 'https://soma.anatomlabs.in',
+        },
+      });
+    }
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/settings', (route) =>
+    route.fulfill({ json: { clinic: { slug: 'test-clinic', name: 'Test Clinic' } } }),
+  );
+
+  await page.goto('/appointments?docks=appointments');
+  await page.getByRole('button', { name: 'Website & Share' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Website & Share' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('https://soma.anatomlabs.in/p/book/test-clinic')).toBeVisible();
+
+  await dialog.getByLabel('Doctor link').selectOption('d1');
+  await expect(
+    dialog.getByText('https://soma.anatomlabs.in/p/book/test-clinic?doctor=d1'),
+  ).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Embed on website' }).click();
+  await expect(dialog.getByLabel('Embed iframe code')).toHaveValue(
+    /\/p\/embed\/book\/test-clinic\?doctor=d1/,
+  );
+
+  await dialog.getByRole('button', { name: 'Book button' }).click();
+  await expect(dialog.getByLabel('Floating book button code')).toHaveValue(
+    /\/p\/embed\/book\/test-clinic\?doctor=d1/,
+  );
+
+  await dialog.getByRole('button', { name: 'QR poster' }).click();
+  await expect(dialog.locator('svg[role="img"]')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Print QR poster' })).toBeVisible();
+});

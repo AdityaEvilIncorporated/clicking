@@ -6,3 +6,8 @@
   Referrer-Policy: same-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Permissions-Policy: microphone=(), camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), midi=(), display-capture=()
+
+# Embeddable appointment booking widget (T-168): may be framed on clinic websites.
+/p/embed/book/*
+  ! X-Frame-Options
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors https: http://localhost:* http://127.0.0.1:*

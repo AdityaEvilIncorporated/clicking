@@ -1,4 +1,5 @@
-import type { Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { buildSite, serveSite, type Site } from './built-sites';
 import { ENCOUNTER_ID, mockConsultApi } from './consult-harness';
 import { fakeServer, silentWav } from './scribe-harness';
@@ -128,6 +129,35 @@ test('what the rules forbid does not run, and only the clinic site may use the m
   await page.setContent(`<iframe src="${sites.web}/login"></iframe>`);
   await page.waitForTimeout(1_000);
   await expect(page.frameLocator('iframe').locator('#root')).toHaveCount(0);
+});
+
+test('public booking embed route allows framing while standalone booking stays locked', async ({
+  page,
+}) => {
+  const normal = await page.goto(`${sites.public}/p/book/x`);
+  const normalHeaders = normal?.headers() ?? {};
+  expect(normalHeaders['content-security-policy'] ?? '').toContain("frame-ancestors 'none'");
+  expect(normalHeaders['x-frame-options']).toBe('DENY');
+
+  const embed = await page.goto(`${sites.public}/p/embed/book/x`);
+  const embedHeaders = embed?.headers() ?? {};
+  expect(embedHeaders['content-security-policy'] ?? '').toContain('frame-ancestors https:');
+  expect(embedHeaders['x-frame-options']).toBeUndefined();
+
+  const host = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(
+      `<!doctype html><html><body><iframe src="${sites.public}/p/embed/book/x"></iframe></body></html>`,
+    );
+  });
+  await new Promise<void>((done) => host.listen(0, 'localhost', done));
+  try {
+    const port = (host.address() as AddressInfo).port;
+    await page.goto(`http://localhost:${port}/`);
+    await expect(page.frameLocator('iframe').locator('#root > *').first()).toBeVisible();
+  } finally {
+    await new Promise<void>((done) => host.close(() => done()));
+  }
 });
 
 test('the TV shows the queue and follows it live', async ({ page }) => {

@@ -190,6 +190,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/auth/*': NO_ROLE,
   'POST /api/auth/whatsapp-otp/send': NO_ROLE,
   'POST /api/workspaces/select': NO_ROLE,
+  'POST /api/workspaces/sync-doctor-profile': NO_ROLE,
   'POST /api/onboarding/complete': NO_ROLE,
   // Visitors, Meta and the payment company
   'POST /api/public/autopay/return': NO_ROLE,
@@ -357,7 +358,7 @@ describe('every route that changes something', () => {
 describe('a lab technician', () => {
   // A new page they need is added to LAB_ROUTES in index.ts and here.
   const OPEN =
-    /^\/(health)?$|^\/api\/(health|me|docks|clinic\/bootstrap|auth\/.*|workspaces\/.*|onboarding\/.*|admin\/.*|public\/.*|realtime\/stream|settings(\/.*)?|d\/lab-lite.*)$/;
+    /^\/(health)?$|^\/api\/(health|me|docks|clinic\/bootstrap|auth\/.*|workspaces\/.*|onboarding\/.*|admin\/.*|public\/.*|realtime\/stream|support\/my-reports|settings(\/.*)?|d\/lab-lite.*)$/;
 
   it('reads nothing outside Lab and their own account', async () => {
     const paths = [

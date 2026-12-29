@@ -655,6 +655,7 @@ export const contentVersions = pgTable('content_versions', {
 export const SUPPORT_ROLES = ['owner', 'doctor', 'receptionist', 'nurse', 'lab'] as const;
 export const SUPPORT_KINDS = ['contact', 'problem'] as const;
 export const SUPPORT_STATUSES = ['open', 'in_progress', 'resolved', 'closed'] as const;
+export const SUPPORT_URGENCIES = ['normal', 'urgent'] as const;
 export const SUPPORT_CATEGORIES = [
   'demo',
   'pricing',
@@ -664,6 +665,7 @@ export const SUPPORT_CATEGORIES = [
   'scribe',
   'appointments',
   'lab',
+  'reception',
   'other',
 ] as const;
 
@@ -671,6 +673,8 @@ export const supportSubmissions = pgTable('support_submissions', {
   id: id(),
   kind: text('kind', { enum: SUPPORT_KINDS }).notNull(),
   status: text('status', { enum: SUPPORT_STATUSES }).notNull().default('open'),
+  urgency: text('urgency', { enum: SUPPORT_URGENCIES }).notNull().default('normal'),
+  error_ref: text('error_ref'),
   clinic_id: uuid('clinic_id').references(() => clinics.id, { onDelete: 'set null' }),
   user_id: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
   reporter_role: text('reporter_role', { enum: SUPPORT_ROLES }),

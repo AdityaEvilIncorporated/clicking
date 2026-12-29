@@ -38,25 +38,70 @@ export async function buildSite(site: Site): Promise<string> {
   return outDir;
 }
 
-/** The headers of the one rule in `_headers`, which is for every address. */
+interface HeaderRule {
+  pattern: string;
+  entries: Array<{ name: string; value: string; remove: boolean }>;
+}
+
+function parseHeaderRules(folder: string): HeaderRule[] {
+  const rules: HeaderRule[] = [];
+  let current: HeaderRule | null = null;
+  for (const raw of readFileSync(join(folder, '_headers'), 'utf8').split('\n')) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (!raw.startsWith(' ') && !raw.startsWith('\t')) {
+      current = { pattern: trimmed, entries: [] };
+      rules.push(current);
+      continue;
+    }
+    if (!current) continue;
+    if (trimmed.startsWith('!')) {
+      const name = trimmed.slice(1).trim();
+      if (name) current.entries.push({ name, value: '', remove: true });
+      continue;
+    }
+    const colon = trimmed.indexOf(':');
+    if (colon === -1) continue;
+    current.entries.push({
+      name: trimmed.slice(0, colon).trim(),
+      value: trimmed.slice(colon + 1).trim(),
+      remove: false,
+    });
+  }
+  return rules;
+}
+
+function matchesPattern(pattern: string, pathname: string): boolean {
+  if (pattern === '/*') return true;
+  if (pattern.endsWith('*')) return pathname.startsWith(pattern.slice(0, -1));
+  return pathname === pattern;
+}
+
+/** The headers of the `/*` rule in `_headers`, which is for every address. */
 export function pageHeaders(folder: string): Record<string, string> {
-  const lines = readFileSync(join(folder, '_headers'), 'utf8')
-    .split('\n')
-    .filter((line) => line.trim() && !line.startsWith('#'));
-  if (lines.shift() !== '/*') throw new Error('expected one rule, for /*');
-  return Object.fromEntries(
-    lines.map((line) => {
-      const colon = line.indexOf(':');
-      return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
-    }),
-  );
+  const rule = parseHeaderRules(folder).find((r) => r.pattern === '/*');
+  if (!rule) throw new Error('expected a rule for /*');
+  return Object.fromEntries(rule.entries.filter((e) => !e.remove).map((e) => [e.name, e.value]));
+}
+
+/** Evaluates `_headers` rules matching `pathname` with Cloudflare Pages `! Header` removal. */
+export function pageHeadersFor(folder: string, pathname: string): Record<string, string> {
+  const out = new Map<string, { name: string; value: string }>();
+  for (const rule of parseHeaderRules(folder)) {
+    if (!matchesPattern(rule.pattern, pathname)) continue;
+    for (const entry of rule.entries) {
+      const key = entry.name.toLowerCase();
+      if (entry.remove) out.delete(key);
+      else out.set(key, { name: entry.name, value: entry.value });
+    }
+  }
+  return Object.fromEntries([...out.values()].map((e) => [e.name, e.value]));
 }
 
 export async function serveSite(
   folder: string,
   port = 0,
 ): Promise<{ url: string; server: Server }> {
-  const headers = pageHeaders(folder);
   const server = createServer((req, res) => {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost');
     if (pathname.startsWith('/api/')) return res.writeHead(404).end();
@@ -64,6 +109,7 @@ export async function serveSite(
     // Cloudflare Pages sends index.html for an address without a file.
     const file = existsSync(asked) && statSync(asked).isFile() ? asked : join(folder, 'index.html');
     const type = TYPES[extname(file)] ?? 'application/octet-stream';
+    const headers = pageHeadersFor(folder, pathname);
     res.writeHead(200, { ...headers, 'content-type': type });
     return createReadStream(file).pipe(res);
   });

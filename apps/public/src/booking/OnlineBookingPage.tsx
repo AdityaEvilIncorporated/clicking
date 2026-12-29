@@ -1,5 +1,5 @@
 import { Choice, Field, FilledButton, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   formatBookingDateChip,
   formatClinicNameFromBookSlug,
@@ -8,36 +8,62 @@ import {
   type PublicBookingConfirmation,
   type PublicBookingMeta,
 } from './format';
+import { buildBookingIcs } from './ics';
 import { ClinicBand, LINK, Offline, PAGE, TITLE, Word } from '../shared/ui';
+
+type VisitType = 'new' | 'follow_up';
 
 export interface OnlineBookingPageProps {
   slug: string;
+  /** Compact frameless mode for embedding in clinic websites via /p/embed/book/:slug. */
+  embedded?: boolean;
   /** Optional preloaded booking metadata for SSR / unit tests. */
   initialMeta?: PublicBookingMeta;
   /** Optional preloaded confirmation card for SSR / unit tests. */
   initialConfirmation?: PublicBookingConfirmation;
 }
 
+function readDoctorQueryParam(): string | null {
+  if (typeof window === 'undefined') return null;
+  const raw = new URLSearchParams(window.location.search).get('doctor')?.trim();
+  return raw || null;
+}
+
+function resolveDoctorKey(meta: PublicBookingMeta, requestedId: string | null): string {
+  if (!requestedId) return 'all';
+  const match = meta.doctors.find((d) => d.id === requestedId);
+  return match ? (match.id ?? match.name) : 'all';
+}
+
 export function OnlineBookingPage({
   slug,
+  embedded = false,
   initialMeta,
   initialConfirmation,
 }: OnlineBookingPageProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [meta, setMeta] = useState<PublicBookingMeta | null>(initialMeta ?? null);
   const [loading, setLoading] = useState(!initialMeta);
   const [unavailable, setUnavailable] = useState(false);
 
-  const [selectedDoctorKey, setSelectedDoctorKey] = useState<string>('all');
+  const [selectedDoctorKey, setSelectedDoctorKey] = useState<string>(() =>
+    initialMeta ? resolveDoctorKey(initialMeta, readDoctorQueryParam()) : 'all',
+  );
   const [selectedDate, setSelectedDate] = useState<string>(initialMeta?.days[0] ?? '');
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>(() => {
     const firstDate = initialMeta?.days[0];
-    const firstSlot = initialMeta?.slots.find((s) => s.slotDate === firstDate);
+    const docKey = initialMeta ? resolveDoctorKey(initialMeta, readDoctorQueryParam()) : 'all';
+    const firstSlot = initialMeta?.slots.find(
+      (s) =>
+        s.slotDate === firstDate && (docKey === 'all' || (s.doctorId ?? s.doctorName) === docKey),
+    );
     return firstSlot
       ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`
       : '';
   });
   const [phone, setPhone] = useState('');
   const [patientName, setPatientName] = useState('');
+  const [visitType, setVisitType] = useState<VisitType>('new');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +89,15 @@ export function OnlineBookingPage({
         const body = (await res.json()) as PublicBookingMeta;
         if (isCancelled()) return;
         setMeta(body);
+        const docKey = resolveDoctorKey(body, readDoctorQueryParam());
+        setSelectedDoctorKey(docKey);
         const firstDay = body.days[0] ?? '';
         setSelectedDate(firstDay);
-        const firstSlot = body.slots.find((s) => s.slotDate === firstDay);
+        const firstSlot = body.slots.find(
+          (s) =>
+            s.slotDate === firstDay &&
+            (docKey === 'all' || (s.doctorId ?? s.doctorName) === docKey),
+        );
         setSelectedSlotKey(
           firstSlot
             ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`
@@ -88,6 +120,23 @@ export function OnlineBookingPage({
       active = false;
     };
   }, [initialMeta, loadMeta]);
+
+  useEffect(() => {
+    if (!embedded || typeof window === 'undefined' || window.parent === window) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const sendHeight = () => {
+      window.parent.postMessage(
+        { type: 'soma:booking:resize', height: Math.ceil(el.getBoundingClientRect().height) },
+        '*',
+      );
+    };
+    sendHeight();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(sendHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [embedded, loading, confirmation, unavailable]);
 
   const visibleDays = useMemo(() => (meta?.days ?? []).slice(0, 7), [meta]);
   const slotsForDate = useMemo(
@@ -146,6 +195,13 @@ export function OnlineBookingPage({
 
     setSubmitting(true);
     setError(null);
+    const trimmedReason = reason.trim();
+    const combinedReason =
+      visitType === 'follow_up'
+        ? trimmedReason
+          ? `Follow-up: ${trimmedReason}`
+          : 'Follow-up'
+        : trimmedReason;
     try {
       const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/submit`, {
         method: 'POST',
@@ -156,7 +212,7 @@ export function OnlineBookingPage({
           slotTime: activeSlot.slotTime,
           patientPhone: phone.trim(),
           patientName: patientName.trim() || 'Patient',
-          ...(reason.trim() ? { reason: reason.trim() } : {}),
+          ...(combinedReason ? { reason: combinedReason } : {}),
         }),
       });
       if (!res.ok) {
@@ -166,6 +222,18 @@ export function OnlineBookingPage({
       }
       const confirmed = (await res.json()) as PublicBookingConfirmation;
       setConfirmation(confirmed);
+      if (embedded && typeof window !== 'undefined' && window.parent !== window) {
+        // Zero patient PII posted to host page.
+        window.parent.postMessage(
+          {
+            type: 'soma:booking:confirmed',
+            date: confirmed.slotDate,
+            time: confirmed.slotTime,
+            doctorName: confirmed.doctorName,
+          },
+          '*',
+        );
+      }
     } catch {
       setError('Network error. Please try again.');
     } finally {
@@ -173,28 +241,71 @@ export function OnlineBookingPage({
     }
   }
 
+  function handleDownloadIcs(conf: PublicBookingConfirmation) {
+    const ics = buildBookingIcs({
+      bookingId: conf.bookingId,
+      clinicName: conf.clinicName,
+      doctorName: conf.doctorName,
+      slotDate: conf.slotDate,
+      slotTime: conf.slotTime,
+      durationMins: conf.durationMins,
+    });
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `appointment-${conf.slotDate}.ics`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  const currentStep = !selectedDate ? 1 : !activeSlot ? 2 : 3;
+
   return (
-    <div className={PAGE}>
-      <ClinicBand name={clinicDisplayName}>
-        <nav aria-label="Booking and privacy" className="flex shrink-0 gap-4">
-          <span aria-current="page" className="inline-flex items-center font-semibold">
-            Book
-          </span>
-          <a href={`/p/privacy/${encodeURIComponent(slug)}`} className={LINK}>
-            Privacy
-          </a>
-        </nav>
-      </ClinicBand>
+    <div
+      ref={containerRef}
+      className={embedded ? 'flex flex-col bg-white font-soma text-soma-ink' : PAGE}
+    >
+      {embedded ? (
+        <header className="flex items-baseline justify-between border-b border-soma-row bg-soma-band px-4 py-2.5">
+          <span className="font-semibold text-soma-ink">{clinicDisplayName}</span>
+          <span className="text-soma-sm text-soma-muted">Book appointment</span>
+        </header>
+      ) : (
+        <ClinicBand name={clinicDisplayName}>
+          <nav aria-label="Booking and privacy" className="flex shrink-0 gap-4">
+            <span aria-current="page" className="inline-flex items-center font-semibold">
+              Book
+            </span>
+            <a href={`/p/privacy/${encodeURIComponent(slug)}`} className={LINK}>
+              Privacy
+            </a>
+          </nav>
+        </ClinicBand>
+      )}
       <Offline />
 
       {unavailable ? (
-        <main className="flex flex-1 flex-col items-start gap-3 p-5">
+        <main
+          className={
+            embedded
+              ? 'flex flex-col items-start gap-3 p-4'
+              : 'flex flex-1 flex-col items-start gap-3 p-5'
+          }
+        >
           <h1 className={TITLE}>Online Booking Unavailable</h1>
           <p>Please contact the clinic reception desk to schedule an appointment.</p>
           <WordAction onClick={() => window.location.reload()}>Try again</WordAction>
         </main>
       ) : confirmation ? (
-        <main id="booking-confirmation" className="soma-in flex flex-1 flex-col gap-4 p-5">
+        <main
+          id="booking-confirmation"
+          className={
+            embedded ? 'soma-in flex flex-col gap-3 p-4' : 'soma-in flex flex-1 flex-col gap-4 p-5'
+          }
+        >
           <p className="font-semibold">Appointment Confirmed</p>
           <div className="bg-soma-band p-5">
             <h1 className={TITLE}>{confirmation.clinicName}</h1>
@@ -204,20 +315,27 @@ export function OnlineBookingPage({
             </p>
           </div>
           <p>Please arrive 10 minutes before your slot for quick check-in at reception.</p>
-          <WordAction
-            className="self-start"
-            onClick={() => {
-              setConfirmation(null);
-              setError(null);
-              setSelectedSlotKey('');
-              void loadMeta();
-            }}
-          >
-            Book another slot
-          </WordAction>
+          <div className="flex flex-wrap items-center gap-4">
+            <FilledButton type="button" onClick={() => handleDownloadIcs(confirmation)}>
+              Add to Calendar (.ics)
+            </FilledButton>
+            <WordAction
+              className="self-start"
+              onClick={() => {
+                setConfirmation(null);
+                setError(null);
+                setSelectedSlotKey('');
+                setVisitType('new');
+                setReason('');
+                void loadMeta();
+              }}
+            >
+              Book another appointment
+            </WordAction>
+          </div>
         </main>
       ) : (
-        <main id="p-book" className="flex-1 p-5">
+        <main id="p-book" className={embedded ? 'p-4' : 'flex-1 p-5'}>
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
             <div>
               <h1 className={TITLE}>Book Appointment</h1>
@@ -227,6 +345,10 @@ export function OnlineBookingPage({
                     ? `${primaryDoctor.name} · ${primaryDoctor.specialty}`
                     : primaryDoctor.name
                   : clinicDisplayName}
+              </p>
+              <p className="mt-1 text-soma-sm text-soma-muted tabular-nums">
+                Step {currentStep} of 3 ·{' '}
+                {currentStep === 1 ? 'Date' : currentStep === 2 ? 'Time' : 'Confirm'}
               </p>
             </div>
 
@@ -313,6 +435,15 @@ export function OnlineBookingPage({
               value={patientName}
               onChange={(e) => setPatientName(e.target.value)}
               placeholder="e.g. Ramesh Verma"
+            />
+            <Choice
+              label="Visit type"
+              value={visitType}
+              onChange={setVisitType}
+              options={[
+                { value: 'new', label: 'New visit' },
+                { value: 'follow_up', label: 'Follow-up' },
+              ]}
             />
             <Field
               label="Reason for visit (Optional)"

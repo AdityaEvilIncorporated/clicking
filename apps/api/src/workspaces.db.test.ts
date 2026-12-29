@@ -1,0 +1,188 @@
+import { randomUUID } from 'node:crypto';
+import {
+  buildWorld,
+  CONTROL_APP_URL,
+  CONTROL_AUTH_URL,
+  DEV_CLINIC_DB_ENCRYPTION_KEY,
+  openStack,
+  PATIENT_APP_URL,
+  type World,
+} from '@clinic-os/db/testing';
+import { TestOtpInbox } from '@clinic-os/station/auth';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from './index';
+
+/*
+ * T-167: Multi-clinic hub summary (GET /api/workspaces/summary) and doctor credential sync
+ * (POST /api/workspaces/sync-doctor-profile) preserving each clinic's own cabin.
+ */
+
+const s = openStack();
+const inbox = new TestOtpInbox();
+const ORIGIN = 'http://localhost:5173';
+const app = createApp({
+  databases: {
+    controlUrl: CONTROL_APP_URL,
+    defaultPatientUrl: PATIENT_APP_URL,
+    encryptionKey: DEV_CLINIC_DB_ENCRYPTION_KEY,
+    authUrl: CONTROL_AUTH_URL,
+  },
+  authEnv: {
+    BETTER_AUTH_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
+    BETTER_AUTH_URL: 'http://localhost:8787',
+    WEB_ORIGIN: ORIGIN,
+    APP_ENV: 'test',
+    AUTH_OTP_PROVIDER: 'test',
+  },
+  testInbox: inbox,
+});
+
+class Browser {
+  private jar = new Map<string, string>();
+  constructor(readonly email: string) {}
+
+  async call(method: string, path: string, body?: unknown) {
+    const cookie = [...this.jar].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await app.request(path, {
+      method,
+      headers: {
+        origin: ORIGIN,
+        ...(cookie ? { cookie } : {}),
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    for (const line of res.headers.getSetCookie()) {
+      const pair = line.split(';')[0] ?? '';
+      const eq = pair.indexOf('=');
+      const [name, value] = [pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()];
+      if (!value || /max-age=0/i.test(line)) this.jar.delete(name);
+      else this.jar.set(name, value);
+    }
+    const text = await res.text();
+    const json = res.headers.get('content-type')?.includes('json') && text;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- JSON test bodies
+    return { status: res.status, body: (json ? JSON.parse(text) : {}) as Record<string, any> };
+  }
+
+  async signIn() {
+    await this.call('POST', '/api/auth/email-otp/send-verification-otp', {
+      email: this.email,
+      type: 'sign-in',
+    });
+    const otp = inbox.take('email', this.email)?.otp;
+    const res = await this.call('POST', '/api/auth/sign-in/email-otp', { email: this.email, otp });
+    expect(res.status).toBe(200);
+  }
+}
+
+let w: World;
+let multiDoc: Browser;
+let multiDocId: string;
+
+beforeAll(async () => {
+  w = await buildWorld(s);
+  multiDocId = randomUUID();
+  const email = `t167-doc-${multiDocId}@example.test`;
+  await s.control`INSERT INTO users (id, email, full_name) VALUES (${multiDocId}, ${email}, 'Dr. Multi Test')`;
+
+  // Active doctor membership in Clinic A (source) and Clinic B (target, different cabin).
+  const profileA = {
+    registration_number: 'MH-NEW-9999',
+    council: 'Maharashtra Medical Council',
+    qualifications: ['MBBS', 'MD'],
+    specialty: 'General Medicine',
+    cabin: 'Cabin A1',
+    signature_url: 'https://example.test/sig-a.png',
+  };
+  const profileB = {
+    registration_number: 'MH-OLD-1111',
+    council: 'Old Council',
+    qualifications: ['MBBS'],
+    specialty: null,
+    cabin: 'Cabin B7',
+    signature_url: null,
+  };
+  await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role, doctor_profile)
+    VALUES (${w.a.clinicId}, ${multiDocId}, 'doctor', ${s.control.json(profileA)})`;
+  await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role, doctor_profile)
+    VALUES (${w.b.clinicId}, ${multiDocId}, 'doctor', ${s.control.json(profileB)})`;
+
+  multiDoc = new Browser(email);
+  await multiDoc.signIn();
+  await multiDoc.call('POST', '/api/workspaces/select', { clinic_id: w.a.clinicId });
+});
+
+afterAll(async () => {
+  await s.end();
+});
+
+describe('multi-clinic workspaces summary and credential sync', () => {
+  it('returns summary counts across clinics with zero PHI and respects active clinic isolation', async () => {
+    const res = await multiDoc.call('GET', '/api/workspaces/summary');
+    expect(res.status).toBe(200);
+    expect(res.body.activeClinicId).toBe(w.a.clinicId);
+    expect(res.body.max_owned_clinics).toBe(3);
+    expect(res.body.owned_count).toBe(0);
+    expect(res.body.clinics).toHaveLength(2);
+
+    const clinicA = res.body.clinics.find(
+      (c: { clinic_id: string }) => c.clinic_id === w.a.clinicId,
+    );
+    const clinicB = res.body.clinics.find(
+      (c: { clinic_id: string }) => c.clinic_id === w.b.clinicId,
+    );
+    expect(clinicA.doctor_profile_summary).toMatchObject({
+      registration_number: 'MH-NEW-9999',
+      cabin: 'Cabin A1',
+      has_signature: true,
+    });
+    expect(clinicB.doctor_profile_summary).toMatchObject({
+      registration_number: 'MH-OLD-1111',
+      cabin: 'Cabin B7',
+      has_signature: false,
+    });
+    // Zero PHI: no raw patient names/phones or signature URLs in summary payload.
+    expect(JSON.stringify(res.body)).not.toContain('https://example.test/sig-a.png');
+    expect(typeof clinicA.waiting_count).toBe('number');
+    expect(typeof clinicA.completed_today).toBe('number');
+  });
+
+  it('syncs doctor credentials to other active doctor clinics while preserving each clinic cabin', async () => {
+    const syncRes = await multiDoc.call('POST', '/api/workspaces/sync-doctor-profile', {
+      source_clinic_id: w.a.clinicId,
+    });
+    expect(syncRes.status).toBe(200);
+    expect(syncRes.body.updated_count).toBe(1);
+
+    const [rowB] = await s.control<{ doctor_profile: Record<string, unknown> }[]>`
+      SELECT doctor_profile
+        FROM clinic_memberships
+       WHERE clinic_id = ${w.b.clinicId} AND user_id = ${multiDocId}`;
+    expect(rowB?.doctor_profile).toMatchObject({
+      registration_number: 'MH-NEW-9999',
+      council: 'Maharashtra Medical Council',
+      qualifications: ['MBBS', 'MD'],
+      specialty: 'General Medicine',
+      signature_url: 'https://example.test/sig-a.png',
+      cabin: 'Cabin B7',
+    });
+
+    // Does not affect another doctor's profile in Clinic B.
+    const [otherDocB] = await s.control<{ doctor_profile: Record<string, unknown> }[]>`
+      SELECT doctor_profile
+        FROM clinic_memberships
+       WHERE clinic_id = ${w.b.clinicId} AND user_id = ${w.b.doctorId}`;
+    expect(otherDocB?.doctor_profile?.registration_number).not.toBe('MH-NEW-9999');
+  });
+
+  it('refuses sync when caller is not a doctor in the source clinic', async () => {
+    const owner = new Browser(`owner-${w.a.ownerId}@example.test`);
+    await owner.signIn();
+    await owner.call('POST', '/api/workspaces/select', { clinic_id: w.a.clinicId });
+    const refused = await owner.call('POST', '/api/workspaces/sync-doctor-profile', {
+      source_clinic_id: w.a.clinicId,
+    });
+    expect(refused.status).toBe(403);
+  });
+});

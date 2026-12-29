@@ -28,6 +28,7 @@ import {
   type ScheduleDay,
 } from './api-client';
 import { HoursDialog } from './HoursDialog';
+import { WebsiteEmbedDialog } from './WebsiteEmbedDialog';
 
 type StatusFilter = 'all' | 'free' | 'booked' | 'checked_in' | 'completed' | 'missed';
 
@@ -578,6 +579,7 @@ export default function AppointmentsPage() {
   const [days, setDays] = useState<ScheduleDay[]>([]);
   const [canEditHours, setCanEditHours] = useState(false);
   const [hoursOpen, setHoursOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [hoursSavedFor, setHoursSavedFor] = useState<string | null>(null);
   const [clinic, setClinic] = useState<ClinicSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1024,6 +1026,7 @@ export default function AppointmentsPage() {
           )}
           {bookingLinkUrl && (
             <div className="flex flex-wrap gap-x-4 print:hidden">
+              <WordAction onClick={() => setShareOpen(true)}>Website & Share</WordAction>
               <WordAction onClick={() => void copyBookingLink()}>Copy booking link</WordAction>
               <a href={bookingLinkUrl} target="_blank" rel="noreferrer" className={linkWord}>
                 Public Booking Link
@@ -1123,6 +1126,17 @@ export default function AppointmentsPage() {
             setHoursSavedFor(name);
             void loadSchedule();
           }}
+        />
+      )}
+
+      {shareOpen && clinic?.slug && publicOrigin && (
+        <WebsiteEmbedDialog
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          clinicName={clinic.name || 'Clinic'}
+          clinicSlug={clinic.slug}
+          publicOrigin={publicOrigin}
+          doctors={doctors}
         />
       )}
 
