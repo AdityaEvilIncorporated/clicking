@@ -91,7 +91,11 @@ export function QueueList({
     await onReorder(ids);
   };
 
-  const doctorName = (id: string | null) => doctors.find((d) => d.id === id)?.name ?? 'the doctor';
+  const doctorLabel = (id: string | null) => {
+    const doc = doctors.find((d) => d.id === id);
+    if (!doc) return 'the doctor';
+    return doc.cabin ? `${doc.name} · ${doc.cabin}` : doc.name;
+  };
 
   /** Tokens of different doctors are mixed in the list, so each says whose it is. */
   const severalShown = doctors.length > 1 && doctorFilter === 'all';
@@ -131,10 +135,16 @@ export function QueueList({
           </strong>
           <div className="min-w-0 flex-1 basis-40">
             <p className="break-words text-soma-lg font-semibold">
-              {personLine(item)} <DockSlot name="queue.card.badge" />
+              {personLine(item)}{' '}
+              {item.patient_code ? (
+                <span className="text-soma-sm font-normal tabular-nums text-soma-muted">
+                  {`ID: ${item.patient_code}`}
+                </span>
+              ) : null}{' '}
+              <DockSlot name="queue.card.badge" />
             </p>
             <p className="text-soma-sm text-soma-muted">
-              {severalShown && `${item.doctor_id ? doctorName(item.doctor_id) : 'Any doctor'} · `}
+              {severalShown && `${item.doctor_id ? doctorLabel(item.doctor_id) : 'Any doctor'} · `}
               {detailLine(item)}
             </p>
           </div>
@@ -250,8 +260,15 @@ export function QueueList({
                   {formatToken(item.token_number, tokenPrefix)}
                 </span>
                 <div className="min-w-0">
-                  <p className="break-words text-soma-h2">{personLine(item)}</p>
-                  <p>With {doctorName(item.doctor_id)} now</p>
+                  <p className="break-words text-soma-h2">
+                    {personLine(item)}{' '}
+                    {item.patient_code ? (
+                      <span className="text-soma-sm font-normal tabular-nums text-soma-muted">
+                        {`ID: ${item.patient_code}`}
+                      </span>
+                    ) : null}
+                  </p>
+                  <p>With {doctorLabel(item.doctor_id)} now</p>
                 </div>
                 {frontDesk && canTakeFee(item) && takePayment(item)}
                 {frontDesk && onPrintBill && item.invoice_id && (

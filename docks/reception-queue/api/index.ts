@@ -66,6 +66,7 @@ export interface ReceptionApiOptions {
 interface PatientSearchRow {
   [key: string]: unknown;
   id: string;
+  patient_code: string;
   phone: string;
   full_name: string;
   age_years: number | null;
@@ -84,6 +85,7 @@ interface QueueRow {
   queue_position: number | null;
   vitals: Vitals;
   created_at: string;
+  patient_code: string;
   patient_name: string;
   patient_age_years: number | null;
   patient_sex: 'male' | 'female' | 'other' | null;
@@ -106,6 +108,7 @@ interface PrintTrayRow {
   prescription_id: string;
   encounter_id: string;
   patient_id: string;
+  patient_code: string;
   patient_name: string;
   patient_age_years: number | null;
   patient_sex: 'male' | 'female' | 'other' | null;
@@ -157,6 +160,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
                  e.queue_position,
                  e.vitals,
                  e.created_at::text AS created_at,
+                 p.patient_code,
                  p.full_name AS patient_name,
                  p.age_years AS patient_age_years,
                  p.sex AS patient_sex,
@@ -200,6 +204,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           SELECT pr.id AS prescription_id,
                  pr.encounter_id,
                  e.patient_id,
+                 p.patient_code,
                  p.full_name AS patient_name,
                  p.age_years AS patient_age_years,
                  p.sex AS patient_sex,
@@ -258,7 +263,10 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
           settings: shownSettings,
           doctors: people
             .filter((p) => doctors.has(p.id))
-            .map((p) => ({ ...p, fee_inr: doctors.get(p.id) ?? null })),
+            .map((p) => ({
+              ...p,
+              fee_inr: doctors.get(p.id) ?? null,
+            })),
           in_cabin: inCabin,
           waiting,
           print_tray: trayRows,
@@ -291,6 +299,7 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
       const patients = await clinicTx(c, (tx) =>
         tx.execute<PatientSearchRow>(sql`
           SELECT p.id,
+                 p.patient_code,
                  p.phone,
                  p.full_name,
                  p.age_years,
