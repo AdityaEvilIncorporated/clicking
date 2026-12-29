@@ -170,6 +170,62 @@ export async function sendWhatsAppOtp(
   return { status: body.status ?? 'stubbed', provider: body.provider ?? 'waba-stub' };
 }
 
+export interface DoctorProfileSummaryDto {
+  registration_number: string;
+  council: string;
+  qualifications: string[];
+  specialty: string | null;
+  cabin: string | null;
+  has_signature: boolean;
+}
+
+export interface WorkspaceSummaryItemDto {
+  clinic_id: string;
+  clinic_name: string;
+  clinic_slug: string;
+  city: string | null;
+  state: string | null;
+  role: Role;
+  doctor_profile_summary: DoctorProfileSummaryDto | null;
+  waiting_count: number | null;
+  in_consult_count: number | null;
+  completed_today: number | null;
+  appointments_today: number | null;
+}
+
+export interface WorkspacesSummaryDto {
+  ok: true;
+  activeClinicId: string | null;
+  owned_count: number;
+  max_owned_clinics: number;
+  clinics: WorkspaceSummaryItemDto[];
+}
+
+export async function fetchWorkspacesSummary(): Promise<WorkspacesSummaryDto> {
+  const res = await fetch('/api/workspaces/summary', { credentials: 'include' });
+  const body = await readJson<WorkspacesSummaryDto | { ok: false; error?: string }>(res);
+  if (!res.ok || !('ok' in body) || !body.ok) {
+    throw new Error(('error' in body && body.error) || 'Failed to load clinics');
+  }
+  return body;
+}
+
+export async function syncDoctorProfileAcrossClinics(
+  sourceClinicId?: string,
+): Promise<{ updated_count: number }> {
+  const res = await fetch('/api/workspaces/sync-doctor-profile', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(sourceClinicId ? { source_clinic_id: sourceClinicId } : {}),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; updated_count?: number }>(res);
+  if (!res.ok || !body.ok) {
+    throw new Error(body.error || 'Could not sync credentials');
+  }
+  return { updated_count: Number(body.updated_count ?? 0) };
+}
+
 export async function fetchClinicBootstrap(): Promise<ClinicBootstrapDto> {
   const res = await fetch('/api/clinic/bootstrap', { credentials: 'include' });
   const body = await readJson<ClinicBootstrapDto | { ok: false; error?: string }>(res);

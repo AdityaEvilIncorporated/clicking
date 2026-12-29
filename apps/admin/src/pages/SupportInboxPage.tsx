@@ -26,6 +26,7 @@ export interface SupportInboxPageProps {
 
 type KindFilter = 'all' | SupportKind;
 type StatusFilter = 'active' | 'resolved' | 'all';
+type UrgencyFilter = 'all' | 'urgent';
 
 const CATEGORY_LABELS: Record<string, string> = {
   demo: 'Demo request',
@@ -36,6 +37,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   scribe: 'Voice scribe',
   appointments: 'Appointments',
   lab: 'Lab',
+  reception: 'Front desk or queue',
   other: 'Other',
 };
 
@@ -61,10 +63,11 @@ function formatIst(iso: string): string {
 export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPageProps) {
   const [items, setItems] = useState<AdminSupportSubmission[]>(initialItems ?? []);
   const [counts, setCounts] = useState<AdminSupportCounts>(
-    initialCounts ?? { open_total: 0, open_contact: 0, open_problem: 0 },
+    initialCounts ?? { open_total: 0, open_contact: 0, open_problem: 0, open_urgent: 0 },
   );
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+  const [urgencyFilter, setUrgencyFilter] = useState<UrgencyFilter>('all');
   const [selectedId, setSelectedId] = useState<string | null>(initialItems?.[0]?.id ?? null);
   const [loading, setLoading] = useState(!initialItems);
   const [saving, setSaving] = useState(false);
@@ -96,6 +99,7 @@ export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPa
 
   const visible = items.filter((item) => {
     if (kindFilter !== 'all' && item.kind !== kindFilter) return false;
+    if (urgencyFilter === 'urgent' && item.urgency !== 'urgent') return false;
     if (statusFilter === 'active') return item.status === 'open' || item.status === 'in_progress';
     if (statusFilter === 'resolved') return item.status === 'resolved' || item.status === 'closed';
     return true;
@@ -153,6 +157,15 @@ export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPa
             { value: 'all', label: 'All' },
           ]}
         />
+        <Choice
+          label="Urgency"
+          value={urgencyFilter}
+          onChange={setUrgencyFilter}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'urgent', label: `Urgent (${counts.open_urgent})` },
+          ]}
+        />
       </div>
 
       {loading ? (
@@ -176,7 +189,12 @@ export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPa
                     selected.id === it.id && 'font-bold text-soma-pen',
                   )}
                 >
-                  <span>{it.subject}</span>
+                  <span>
+                    {it.urgency === 'urgent' && (
+                      <strong className="mr-1.5 font-bold text-red-700">Urgent</strong>
+                    )}
+                    {it.subject}
+                  </span>
                   <span className="text-soma-sm font-normal text-soma-muted tabular-nums">
                     {it.kind === 'contact' ? 'Enquiry' : 'Problem'} ·{' '}
                     {it.clinic_name ?? it.reporter_name} · {STATUS_LABELS[it.status]}
@@ -195,11 +213,22 @@ export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPa
                 </span>
               </div>
               <p className="text-soma-sm text-soma-muted">
+                {selected.urgency === 'urgent' && (
+                  <>
+                    <strong className="font-bold text-red-700">Urgent</strong> ·{' '}
+                  </>
+                )}
                 {selected.kind === 'contact' ? 'Contact enquiry' : 'Problem report'} ·{' '}
                 {CATEGORY_LABELS[selected.category] ?? selected.category} ·{' '}
                 <strong className="font-semibold text-soma-ink">
                   {STATUS_LABELS[selected.status]}
                 </strong>
+                {selected.error_ref && (
+                  <>
+                    {' '}
+                    · <span className="tabular-nums">Ref: {selected.error_ref}</span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -214,7 +243,16 @@ export function SupportInboxPage({ initialItems, initialCounts }: SupportInboxPa
               {selected.clinic_name && (
                 <div>
                   <span className="block text-soma-muted">Clinic</span>
-                  <span>{selected.clinic_name}</span>
+                  {selected.clinic_id ? (
+                    <a
+                      href={`/clinics/${selected.clinic_id}`}
+                      className="font-semibold text-soma-pen underline underline-offset-[3px]"
+                    >
+                      {selected.clinic_name}
+                    </a>
+                  ) : (
+                    <span>{selected.clinic_name}</span>
+                  )}
                 </div>
               )}
               {selected.contact_number && (

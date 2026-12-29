@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { FilledButton } from './Button';
+import { FilledButton, WordAction } from './Button';
 import { MessageLine } from './MessageLine';
 
 export interface PageGuardProps {
@@ -7,6 +7,8 @@ export interface PageGuardProps {
   page?: string;
   /** A second sentence, for example in Hindi on pages for patients. */
   more?: ReactNode;
+  /** Optional handler to open a problem report dialog without leaking error message/PII. */
+  onReport?: (info: { page?: string; errorName?: string }) => void;
   children: ReactNode;
 }
 
@@ -15,15 +17,25 @@ export interface PageGuardProps {
  * stays. Loading again also fetches the newest version of the app, the usual cure when a page and
  * the server were updated at different moments.
  */
-export class PageGuard extends Component<PageGuardProps, { failed: boolean }> {
-  override state = { failed: false };
+export class PageGuard extends Component<
+  PageGuardProps,
+  { failed: boolean; errorName: string | undefined }
+> {
+  override state: { failed: boolean; errorName: string | undefined } = {
+    failed: false,
+    errorName: undefined,
+  };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    const errorName =
+      error instanceof Error && error.name ? error.name.slice(0, 80) : 'RenderError';
+    return { failed: true, errorName };
   }
 
   override componentDidUpdate(before: PageGuardProps) {
-    if (this.state.failed && before.page !== this.props.page) this.setState({ failed: false });
+    if (this.state.failed && before.page !== this.props.page) {
+      this.setState({ failed: false, errorName: undefined });
+    }
   }
 
   override render() {
@@ -34,7 +46,21 @@ export class PageGuard extends Component<PageGuardProps, { failed: boolean }> {
           Load it again. If it happens again, tell your clinic or Soma.
         </MessageLine>
         {this.props.more}
-        <FilledButton onClick={() => window.location.reload()}>Load again</FilledButton>
+        <div className="flex flex-wrap items-center gap-4">
+          <FilledButton onClick={() => window.location.reload()}>Load again</FilledButton>
+          {this.props.onReport && (
+            <WordAction
+              onClick={() =>
+                this.props.onReport?.({
+                  ...(this.props.page ? { page: this.props.page } : {}),
+                  ...(this.state.errorName ? { errorName: this.state.errorName } : {}),
+                })
+              }
+            >
+              Report this problem
+            </WordAction>
+          )}
+        </div>
       </main>
     );
   }
