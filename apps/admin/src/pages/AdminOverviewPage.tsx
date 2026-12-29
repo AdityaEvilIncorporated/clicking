@@ -71,6 +71,9 @@ export function AdminOverviewPage({
                 ['Active clinics', `${data.kpis.active_clinics} of ${data.kpis.total_clinics}`],
                 ['Monthly revenue', formatInrPaise(data.kpis.mrr_paise)],
                 ['Requests waiting', data.kpis.pending_requests],
+                ...(data.kpis.open_support !== undefined
+                  ? [['Support & enquiries waiting', data.kpis.open_support] as [string, number]]
+                  : []),
                 [
                   'AI and WhatsApp cost this month',
                   `${formatInrPaise(data.kpis.monthly_cogs_paise)} of ${formatInrPaise(data.kpis.cogs_guardrail_paise)} limit`,

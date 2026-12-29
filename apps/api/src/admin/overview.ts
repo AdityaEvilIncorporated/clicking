@@ -10,6 +10,7 @@ import {
   googleScribeCalls,
   plans,
   scribeEvalRuns,
+  supportSubmissions,
   usageMeters,
 } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
@@ -36,6 +37,7 @@ export function registerOverviewRoutes(r: AdminRouter): void {
           googleCallRows,
           evalRows,
           deals,
+          openSupportRows,
         ] = await Promise.all([
           tx
             .select({
@@ -88,6 +90,11 @@ export function registerOverviewRoutes(r: AdminRouter): void {
             .orderBy(desc(scribeEvalRuns.recorded_at), desc(scribeEvalRuns.id))
             .limit(25),
           currentDeals(tx),
+          tx
+            .select({
+              count: sql<number>`count(*) FILTER (WHERE ${supportSubmissions.status} IN ('open', 'in_progress'))::int`,
+            })
+            .from(supportSubmissions),
         ]);
 
         const clinicById = new Map(clinicRows.map((cl) => [cl.id, cl]));
@@ -161,6 +168,7 @@ export function registerOverviewRoutes(r: AdminRouter): void {
             active_clinics: activeSubs.length,
             mrr_paise: mrrPaise,
             pending_requests: openRequests.length,
+            open_support: Number(openSupportRows[0]?.count ?? 0),
             monthly_cogs_paise: monthlyCogsPaise,
             cogs_guardrail_paise: 100_000,
             scribe_live_clinics: scribeLiveCount,

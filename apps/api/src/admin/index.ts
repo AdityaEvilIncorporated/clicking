@@ -30,6 +30,7 @@ import { registerPaymentsRoutes } from './payments';
 import { registerPeopleRoutes } from './people';
 import { registerRequestsRoutes } from './requests';
 import { registerSafetyRoutes } from './safety';
+import { registerSupportAdminRoutes } from './support';
 import type { AdminDeps, AdminRouter, C } from './shared';
 
 export type { IntegrationRouteVariables } from './integrations-shared';
@@ -48,6 +49,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerClinicScribeRoutes,
   registerClinicSubscriptionRoutes,
   registerRequestsRoutes,
+  registerSupportAdminRoutes,
   registerCatalogRoutes,
   registerPaymentsRoutes,
   registerAutopayRoutes,

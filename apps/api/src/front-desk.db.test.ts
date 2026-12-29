@@ -183,6 +183,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PATCH /api/owner/digest': OWNER,
   'POST /api/owner/autopay/approve': OWNER,
   'POST /api/owner/autopay/stop': OWNER,
+  'POST /api/support/reports': ALL_STAFF,
   // A person's own sign-in and clinic choice; a new clinic makes its creator the owner of that one.
   'POST /api/auth/*': NO_ROLE,
   'POST /api/auth/whatsapp-otp/send': NO_ROLE,
@@ -193,6 +194,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/public/autopay/webhook': NO_ROLE,
   'POST /api/public/book/:slug/submit': NO_ROLE,
   'POST /api/public/checkin/:slug/submit': NO_ROLE,
+  'POST /api/public/contact': NO_ROLE,
   'POST /api/public/rx/:token/verify': NO_ROLE,
   'POST /api/public/whatsapp/webhook': NO_ROLE,
 };

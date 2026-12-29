@@ -594,6 +594,25 @@ const ROUTES: Record<string, RouteCase> = {
       by: support,
     }),
   },
+  'GET /api/admin/support': { levels: WITH_SUPPORT },
+  'PATCH /api/admin/support/:id': {
+    levels: WITH_SUPPORT,
+    change: async () => {
+      const [row] = await s.control<{ id: string }[]>`
+        INSERT INTO support_submissions (
+          kind, status, reporter_name, reporter_email, category, subject, message
+        ) VALUES (
+          'contact', 'open', 'Test Visitor', 'visitor@example.test', 'demo',
+          'Demo enquiry', 'Interested in trying Soma.'
+        )
+        RETURNING id`;
+      return {
+        path: `/api/admin/support/${row?.id ?? ''}`,
+        body: { status: 'in_progress', admin_note: 'Looking into it' },
+        by: support,
+      };
+    },
+  },
   'GET /api/admin/catalog': { levels: SUPER },
   'POST /api/admin/plans': {
     levels: SUPER,

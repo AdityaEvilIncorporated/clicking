@@ -1,5 +1,14 @@
-import { Choice, Dialog, FilledButton, Logo, WordAction } from '@clinic-os/ui';
-import { useEffect, useState } from 'react';
+import {
+  Choice,
+  Dialog,
+  Field,
+  FilledButton,
+  Logo,
+  MessageLine,
+  SelectField,
+  WordAction,
+} from '@clinic-os/ui';
+import { useEffect, useState, type FormEvent } from 'react';
 import { LEGAL_PAGES } from '../legal/pages';
 import {
   isPublished,
@@ -98,8 +107,77 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
   const legal = LEGAL_PAGES.filter((p) => isPublished(site, p.key));
   const [scenarioId, setScenarioId] = useState<string>(DEMO_SCENARIOS[0]?.id ?? '');
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [contactName, setContactName] = useState('');
+  const [contactClinic, setContactClinic] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactCategory, setContactCategory] = useState<'demo' | 'pricing' | 'general'>('demo');
+  const [contactMessage, setContactMessage] = useState('');
+  const [contactWebsite, setContactWebsite] = useState('');
+  const [contactBusy, setContactBusy] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
+  const [contactSent, setContactSent] = useState(false);
   const sample = DEMO_SCENARIOS.find((s) => s.id === scenarioId) ?? DEMO_SCENARIOS[0];
-  const openDialog = () => setDialogOpen(true);
+  const openDialog = () => {
+    setContactError(null);
+    setContactSent(false);
+    setDialogOpen(true);
+  };
+  const closeDialog = () => setDialogOpen(false);
+  const resetContactForm = () => {
+    setContactName('');
+    setContactClinic('');
+    setContactPhone('');
+    setContactEmail('');
+    setContactCategory('demo');
+    setContactMessage('');
+    setContactWebsite('');
+    setContactError(null);
+    setContactSent(false);
+  };
+
+  async function submitContact(e: FormEvent) {
+    e.preventDefault();
+    if (!contactName.trim()) {
+      setContactError('Enter your name.');
+      return;
+    }
+    if (!contactPhone.trim() && !contactEmail.trim()) {
+      setContactError('Enter a phone number or email address.');
+      return;
+    }
+    if (!contactMessage.trim()) {
+      setContactError('Enter a short message.');
+      return;
+    }
+    setContactBusy(true);
+    setContactError(null);
+    try {
+      const res = await fetch('/api/public/contact', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          name: contactName.trim(),
+          clinic_name: contactClinic.trim() || undefined,
+          phone: contactPhone.trim() || undefined,
+          email: contactEmail.trim() || undefined,
+          category: contactCategory,
+          message: contactMessage.trim(),
+          website: contactWebsite || undefined,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!res.ok || !body.ok) {
+        setContactError(body.error ?? 'Could not send your message. Please try again.');
+        return;
+      }
+      setContactSent(true);
+    } catch {
+      setContactError('Network error. Please try again.');
+    } finally {
+      setContactBusy(false);
+    }
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-white font-soma text-soma-lg text-soma-ink">
@@ -242,22 +320,144 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
       <Dialog
         open={dialogOpen}
         title={word('demo.headline')}
-        onClose={() => setDialogOpen(false)}
+        onClose={closeDialog}
         actions={
-          <>
-            <WordAction onClick={() => setDialogOpen(false)}>Close</WordAction>
-            <a
-              href={whatsappDemoHref(phone)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={LINK}
-            >
-              Continue to WhatsApp
-            </a>
-          </>
+          contactSent ? (
+            <>
+              <WordAction onClick={resetContactForm}>Send another</WordAction>
+              <FilledButton onClick={closeDialog}>Close</FilledButton>
+            </>
+          ) : (
+            <>
+              {phone && (
+                <a
+                  href={whatsappDemoHref(phone)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${LINK} mr-auto`}
+                >
+                  Message on WhatsApp
+                </a>
+              )}
+              <WordAction disabled={contactBusy} onClick={closeDialog}>
+                Close
+              </WordAction>
+              <FilledButton
+                type="submit"
+                form="landing-contact-form"
+                busy={contactBusy}
+                busyLabel="Sending…"
+              >
+                Send message
+              </FilledButton>
+            </>
+          )
         }
       >
-        {word('demo.intro')}
+        {contactSent ? (
+          <MessageLine tone="info" lead="Message sent.">
+            Thank you — our team will reach out shortly.
+          </MessageLine>
+        ) : (
+          <form
+            id="landing-contact-form"
+            onSubmit={(e) => void submitContact(e)}
+            className="flex flex-col gap-3"
+          >
+            <p className="text-soma-sm text-soma-muted">{word('demo.intro')}</p>
+            <Field
+              label="Your name"
+              name="name"
+              required
+              maxLength={120}
+              value={contactName}
+              onChange={(e) => {
+                setContactName(e.target.value);
+                setContactError(null);
+              }}
+              placeholder="e.g. Dr. Ananya Sharma"
+            />
+            <Field
+              label="Clinic name (optional)"
+              name="clinic_name"
+              maxLength={160}
+              value={contactClinic}
+              onChange={(e) => setContactClinic(e.target.value)}
+              placeholder="e.g. Care Clinic"
+            />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Phone number"
+                name="phone"
+                type="tel"
+                inputMode="tel"
+                maxLength={32}
+                value={contactPhone}
+                onChange={(e) => {
+                  setContactPhone(e.target.value);
+                  setContactError(null);
+                }}
+                placeholder="+91 98…"
+              />
+              <Field
+                label="Email"
+                name="email"
+                type="email"
+                maxLength={160}
+                value={contactEmail}
+                onChange={(e) => {
+                  setContactEmail(e.target.value);
+                  setContactError(null);
+                }}
+                placeholder="you@clinic.in"
+              />
+            </div>
+            <SelectField
+              label="Topic"
+              name="category"
+              value={contactCategory}
+              onChange={(e) => setContactCategory(e.target.value as 'demo' | 'pricing' | 'general')}
+            >
+              <option value="demo">Book a demo</option>
+              <option value="pricing">Pricing enquiry</option>
+              <option value="general">General question</option>
+            </SelectField>
+            <div className="min-w-0 font-soma">
+              <label
+                htmlFor="landing-contact-message"
+                className="block text-soma-sm text-soma-muted"
+              >
+                Message
+              </label>
+              <textarea
+                id="landing-contact-message"
+                name="message"
+                required
+                rows={3}
+                maxLength={2000}
+                value={contactMessage}
+                onChange={(e) => {
+                  setContactMessage(e.target.value);
+                  setContactError(null);
+                }}
+                placeholder="Tell us what you would like to know."
+                className="w-full rounded-none border-0 border-b border-soma-field bg-transparent py-2 font-soma text-soma-lg text-soma-ink placeholder:text-soma-muted focus:border-soma-pen focus:outline-none focus:shadow-[0_2px_0_#1D3FA8]"
+              />
+            </div>
+            {/* Hidden honeypot for spam bots */}
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={contactWebsite}
+              onChange={(e) => setContactWebsite(e.target.value)}
+              className="hidden"
+            />
+            {contactError && <MessageLine tone="danger" lead={contactError} />}
+          </form>
+        )}
       </Dialog>
     </div>
   );

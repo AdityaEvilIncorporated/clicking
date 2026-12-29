@@ -452,6 +452,7 @@ describe('T-070: admin levels, Team, History and Safety', () => {
       'overview',
       'clinics',
       'requests',
+      'support',
       'catalog',
       'payments',
       'system',
@@ -461,7 +462,7 @@ describe('T-070: admin levels, Team, History and Safety', () => {
       'history',
       'safety',
     ]);
-    expect(keys('support')).toEqual(['clinics', 'requests', 'safety']);
+    expect(keys('support')).toEqual(['clinics', 'requests', 'support', 'safety']);
     expect(keys('editor')).toEqual(['website', 'legal']);
   });
 

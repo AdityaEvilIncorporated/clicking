@@ -17,7 +17,7 @@ export const WEBSITE_GROUPS: readonly ContentGroup[] = [
       'page.pricing',
     ],
   },
-  { title: 'WhatsApp box', keys: ['demo.headline', 'demo.intro'] },
+  { title: 'Contact box', keys: ['demo.headline', 'demo.intro'] },
   {
     title: 'Contact details',
     keys: ['contact.email', 'contact.phone', 'contact.address', 'contact.hours'],

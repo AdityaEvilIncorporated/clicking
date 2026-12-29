@@ -10,6 +10,7 @@ export interface AdminOverviewResponse {
     active_clinics: number;
     mrr_paise: number;
     pending_requests: number;
+    open_support?: number;
     monthly_cogs_paise: number;
     cogs_guardrail_paise: number;
     scribe_live_clinics: number;

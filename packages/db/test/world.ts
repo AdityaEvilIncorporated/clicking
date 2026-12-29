@@ -230,6 +230,12 @@ export async function makeClinic(
           VALUES (${c.clinicId}, 'tv-board', true, 'override', 'test')`;
   await o`INSERT INTO dock_requests (clinic_id, dock_id, requested_by)
           VALUES (${c.clinicId}, 'billing', ${c.ownerId})`;
+  await o`INSERT INTO support_submissions (
+            kind, clinic_id, user_id, reporter_role, reporter_name, category, subject, message
+          ) VALUES (
+            'problem', ${c.clinicId}, ${c.ownerId}, 'owner', 'Test Owner', 'bug',
+            'Test report', 'Synthetic problem report for isolation test.'
+          )`;
   await o`INSERT INTO feature_flags (key, clinic_id, enabled)
           VALUES ('test.flag', ${c.clinicId}, true)`;
 
