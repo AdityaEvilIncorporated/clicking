@@ -1,6 +1,7 @@
 import type { Tx } from '@clinic-os/db/client';
 import {
   checkMeter,
+  clinicDoctors,
   clinicSettings,
   clinicTx,
   defineDockApi,
@@ -56,8 +57,10 @@ interface InvoiceRow {
   clinic_id: string;
   encounter_id: string | null;
   patient_id: string;
+  patient_code: string;
   patient_name: string;
   patient_phone: string;
+  doctor_id: string | null;
   token_number: number | null;
   invoice_number: string;
   invoice_date: string;
@@ -214,8 +217,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       const body = PatientSearchInputSchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json({ error: 'invalid_body' }, 400);
       const patients = await clinicTx(c, (tx) =>
-        tx.execute<{ id: string; full_name: string; phone: string }>(sql`
-            SELECT p.id, p.full_name, p.phone
+        tx.execute<{ id: string; patient_code: string; full_name: string; phone: string }>(sql`
+            SELECT p.id, p.patient_code, p.full_name, p.phone
               FROM app.search_patients(${body.data.q}) hit
               JOIN patients p ON p.id = hit.patient_id
              ORDER BY hit.rank
@@ -235,14 +238,18 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       }
       const targetDate = parsedDate ? parsedDate.data : todayIstDate();
 
+      const people = (await c.get('clinicPeople')?.()) ?? [];
+
       const data = await clinicTx(c, async (tx) => {
         const invoiceRows = await tx.execute<InvoiceRow>(sql`
             SELECT i.id,
                    i.clinic_id,
                    i.encounter_id,
                    i.patient_id,
+                   p.patient_code,
                    p.full_name AS patient_name,
                    p.phone AS patient_phone,
+                   e.doctor_id,
                    e.token_number,
                    i.invoice_number,
                    i.invoice_date::text AS invoice_date,
@@ -360,6 +367,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         const earlierUnbilled = await earlierUnbilledDays(tx, ctx.clinicId, targetDate);
 
         const cfg = await configOf(tx, ctx.clinicId);
+        const doctorIds = await clinicDoctors(tx);
         return {
           invoiceRows,
           lineRows,
@@ -371,8 +379,20 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           earlierDue,
           earlierUnbilled,
           cfg,
+          doctorIds,
         };
       });
+
+      const doctors = people
+        .filter((p) => data.doctorIds.has(p.id))
+        .map((p) => ({ id: p.id, name: p.name, cabin: p.cabin ?? null }));
+      const doctorMap = new Map(doctors.map((d) => [d.id, d]));
+      const peopleMap = new Map(people.map((p) => [p.id, p]));
+      const doctorInfo = (doctorId: string | null) => {
+        if (!doctorId) return { name: null, cabin: null };
+        const info = doctorMap.get(doctorId) ?? peopleMap.get(doctorId);
+        return { name: info?.name ?? null, cabin: info?.cabin ?? null };
+      };
 
       const linesByInvoice = new Map<string, LineItemRow[]>();
       for (const li of data.lineRows) {
@@ -400,20 +420,56 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       const cfg = withPayee(c, data.cfg);
       let outstandingPaise = 0;
+      const byDoctorMap = new Map<
+        string,
+        {
+          doctor_id: string | null;
+          doctor_name: string;
+          bill_count: number;
+          billed_paise: number;
+          collected_paise: number;
+          due_paise: number;
+        }
+      >();
       const invoices = data.invoiceRows.map((inv) => {
         const duePaise = amountDuePaise(inv);
+        const remainingPaidPaise = Math.max(0, inv.paid_paise - inv.refunded_paise);
+        const doc = doctorInfo(inv.doctor_id);
         outstandingPaise += duePaise;
+        const key = inv.doctor_id ?? 'unassigned';
+        const bucket = byDoctorMap.get(key) ?? {
+          doctor_id: inv.doctor_id,
+          doctor_name: doc.name ?? 'Unassigned',
+          bill_count: 0,
+          billed_paise: 0,
+          collected_paise: 0,
+          due_paise: 0,
+        };
+        bucket.bill_count += 1;
+        bucket.billed_paise += inv.total_paise;
+        bucket.collected_paise += remainingPaidPaise;
+        bucket.due_paise += duePaise;
+        byDoctorMap.set(key, bucket);
         return {
           ...inv,
+          doctor_name: doc.name,
+          doctor_cabin: doc.cabin,
           token_prefix: cfg.token_prefix,
           due_paise: duePaise,
-          remaining_paid_paise: Math.max(0, inv.paid_paise - inv.refunded_paise),
+          remaining_paid_paise: remainingPaidPaise,
           upi_uri: upiUriFor(cfg, inv.invoice_number, duePaise),
           line_items: linesByInvoice.get(inv.id) ?? [],
           payments: paymentsByInvoice.get(inv.id) ?? [],
           refunds: refundsByInvoice.get(inv.id) ?? [],
         };
       });
+      const unbilledWithDoctor = data.unbilled.map((v) => {
+        const doc = doctorInfo(v.doctor_id);
+        return { ...v, doctor_name: doc.name, doctor_cabin: doc.cabin };
+      });
+      const byDoctor = [...byDoctorMap.values()].sort(
+        (a, b) => b.billed_paise - a.billed_paise || a.doctor_name.localeCompare(b.doctor_name),
+      );
 
       return c.json({
         ok: true,
@@ -430,7 +486,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         day_close: data.closeRow ? dayCloseDto(data.closeRow) : null,
         can_reopen_day: c.get('role') === 'owner',
         can_write_off: c.get('role') === 'owner',
-        unbilled_visits: data.unbilled,
+        doctors,
+        by_doctor: byDoctor,
+        unbilled_visits: unbilledWithDoctor,
         earlier_due: data.earlierDue,
         earlier_unbilled: data.earlierUnbilled,
         invoices,
@@ -484,10 +542,11 @@ export function createBillingApi(options: BillingApiOptions = {}) {
         const run = clinicTx(c, async (tx) => {
           const [patient] = await tx.execute<{
             id: string;
+            patient_code: string;
             full_name: string;
             phone: string;
           }>(sql`
-            SELECT id, full_name, phone
+            SELECT id, patient_code, full_name, phone
               FROM patients
              WHERE clinic_id = ${ctx.clinicId}::uuid
                AND id = ${input.patient_id}::uuid
@@ -496,20 +555,22 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           if (!patient) return { error: 'patient_not_found' as const };
 
           let encounterId = input.encounter_id ?? null;
+          let doctorId: string | null = null;
           if (input.encounter_id) {
-            const [enc] = await tx.execute<{ id: string }>(sql`
-              SELECT id
+            const [enc] = await tx.execute<{ id: string; doctor_id: string | null }>(sql`
+              SELECT id, doctor_id
                 FROM encounters
                WHERE clinic_id = ${ctx.clinicId}::uuid
                  AND id = ${input.encounter_id}::uuid
                LIMIT 1
             `);
             if (!enc) return { error: 'encounter_not_found' as const };
+            doctorId = enc.doctor_id;
           } else if (input.encounter_id === undefined) {
             // Link the visit, so the same fee can't be taken here and in the fee tally (README).
             // With several visits that day, the one the fee tally was paid for comes first.
-            const [visit] = await tx.execute<{ id: string }>(sql`
-              SELECT e.id
+            const [visit] = await tx.execute<{ id: string; doctor_id: string | null }>(sql`
+              SELECT e.id, e.doctor_id
                 FROM encounters e
                WHERE e.clinic_id = ${ctx.clinicId}::uuid
                  AND e.patient_id = ${input.patient_id}::uuid
@@ -525,6 +586,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                LIMIT 1
             `);
             encounterId = visit?.id ?? null;
+            doctorId = visit?.doctor_id ?? null;
           }
 
           const cfg = await configOf(tx, ctx.clinicId);
@@ -550,7 +612,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
               ...bill,
               clinic_id: ctx.clinicId,
               encounter_id: encounterId,
+              doctor_id: doctorId,
               patient_id: patient.id,
+              patient_code: patient.patient_code,
               patient_name: patient.full_name,
               patient_phone: patient.phone,
               line_items: lineItems,
@@ -841,6 +905,7 @@ export function createBillingApi(options: BillingApiOptions = {}) {
       if (!idCheck.success) return c.json({ error: 'invalid_invoice_id' }, 400);
 
       const invoiceId = idCheck.data;
+      const people = (await c.get('clinicPeople')?.()) ?? [];
 
       const data = await clinicTx(c, async (tx) => {
         const [invoice] = await tx.execute<InvoiceRow>(sql`
@@ -848,8 +913,10 @@ export function createBillingApi(options: BillingApiOptions = {}) {
                    i.clinic_id,
                    i.encounter_id,
                    i.patient_id,
+                   p.patient_code,
                    p.full_name AS patient_name,
                    p.phone AS patient_phone,
+                   e.doctor_id,
                    e.token_number,
                    i.invoice_number,
                    i.invoice_date::text AS invoice_date,
@@ -913,6 +980,9 @@ export function createBillingApi(options: BillingApiOptions = {}) {
 
       const cfg = withPayee(c, data.cfg);
       const duePaise = amountDuePaise(data.invoice);
+      const doc = data.invoice.doctor_id
+        ? people.find((p) => p.id === data.invoice.doctor_id)
+        : undefined;
       // An old bill of a switched-off dock can be read and printed, but takes no payment.
       const upiVpa = c.get('entitlement')?.enabled ? cfg.upi_vpa : '';
       const hasGst =
@@ -929,6 +999,8 @@ export function createBillingApi(options: BillingApiOptions = {}) {
           upi_uri: upiUriFor({ ...cfg, upi_vpa: upiVpa }, data.invoice.invoice_number, duePaise),
           invoice: {
             ...data.invoice,
+            doctor_name: doc?.name ?? null,
+            doctor_cabin: doc?.cabin ?? null,
             due_paise: duePaise,
             remaining_paid_paise: Math.max(
               0,

@@ -162,6 +162,13 @@ export const OPEN_ROUTES: readonly OpenRoute[] = [
     note: 'also 15 a minute per address and clinic (the route itself)',
   },
   {
+    method: 'POST',
+    path: '/api/public/contact',
+    gives: 'submits a contact or demo enquiry to the Soma admin inbox',
+    name: 'contact',
+    limits: [{ per: 'address', max: 10, window: HOUR }],
+  },
+  {
     method: 'GET',
     path: '/api/public/tv/:deviceCode',
     gives:

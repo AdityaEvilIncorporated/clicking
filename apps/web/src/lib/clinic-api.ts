@@ -12,6 +12,8 @@ import type { LetterheadConfig } from '@clinic-os/station/auth';
 export interface PatientSummary {
   id: string;
   clinic_id: string;
+  patient_number?: number;
+  patient_code?: string;
   phone: string;
   full_name: string;
   age_years: number | null;
@@ -36,6 +38,8 @@ export interface PatientConsentItem {
 export interface PatientEncounterItem {
   id: string;
   doctor_id: string | null;
+  doctor_name?: string | null;
+  doctor_cabin?: string | null;
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   vitals: Vitals;
@@ -52,6 +56,7 @@ export interface PatientPrescriptionItem {
   structured_rx: RxDraft;
   approved_at: string | null;
   approved_by: string | null;
+  approved_by_name?: string | null;
   /** false: another doctor's patient, so this doctor doesn't print or send it. */
   may_send?: boolean;
   created_at: string;
@@ -61,6 +66,7 @@ export interface PatientDetailDto {
   patient: Omit<PatientSummary, 'last_visit_at' | 'family_count'>;
   familyMembers: {
     id: string;
+    patient_code?: string;
     full_name: string;
     age_years: number | null;
     sex: Sex | null;
@@ -110,6 +116,7 @@ export interface SettingsResponseDto {
   settings: {
     practice_type: 'solo' | 'polyclinic' | 'specialty';
     phone: string | null;
+    patient_id_prefix?: string;
     letterhead: LetterheadConfig;
     owner_doctor_profile: DoctorProfile | null;
     updated_at: string | null;
@@ -236,6 +243,29 @@ export async function createPatient(payload: {
   return body.patient;
 }
 
+export async function updatePatientDetails(
+  id: string,
+  payload: {
+    full_name?: string;
+    phone?: string;
+    age_years?: number | null;
+    sex?: Sex | null;
+    weight_kg?: number | null;
+    abha_number?: string | null;
+  },
+): Promise<PatientSummary> {
+  const res = await fetch(`/api/patients/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; patient?: PatientSummary }>(res);
+  assertOk(res, body, 'Could not update patient details');
+  if (!body.patient) throw new Error('Patient missing in response');
+  return body.patient;
+}
+
 /** Adds one allergy. The server never changes or removes one here. Returns the whole list. */
 export async function addPatientAllergy(id: string, substance: string): Promise<Allergy[]> {
   const res = await fetch(`/api/patients/${encodeURIComponent(id)}/allergies`, {
@@ -340,6 +370,7 @@ export async function saveSettings(payload: {
   clinic?: { name: string; city: string | null; state: string | null; address?: string | null };
   practice_type?: 'solo' | 'polyclinic' | 'specialty';
   phone?: string | null;
+  patient_id_prefix?: string;
   letterhead?: LetterheadConfig;
   owner_doctor_profile?: DoctorProfile;
   doctor_full_name?: string;

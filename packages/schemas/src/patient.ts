@@ -27,6 +27,11 @@ export const AbhaNumberSchema = z
 export const PatientSchema = z.strictObject({
   id: UuidSchema,
   clinic_id: UuidSchema,
+  patient_number: z.number().int().positive().optional(),
+  patient_code: z
+    .string()
+    .regex(/^[A-Z0-9]{1,6}-[0-9]{4,}$/)
+    .optional(),
   phone: PhoneSchema,
   full_name: NonEmptyStringSchema,
   age_years: z.number().int().min(0).max(130).nullable(),

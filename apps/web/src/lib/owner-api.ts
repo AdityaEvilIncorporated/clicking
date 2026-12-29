@@ -82,6 +82,18 @@ export interface OwnerDiagnosisItemDto {
   pct: number;
 }
 
+export interface OwnerDoctorMetricDto {
+  doctor_id: string;
+  doctor_name: string;
+  specialty: string | null;
+  cabin: string | null;
+  patients_seen: number;
+  approved_rx: number;
+  scribe_consults: number;
+  scribe_adoption_pct: number;
+  collections_paise: number;
+}
+
 export interface OwnerOverviewDto {
   ok: true;
   role: Role;
@@ -98,6 +110,7 @@ export interface OwnerOverviewDto {
   daily_volume: OwnerDailyVolumeItemDto[];
   top_diagnoses: OwnerDiagnosisItemDto[];
   digest_enabled: boolean;
+  by_doctor?: OwnerDoctorMetricDto[];
 }
 
 async function readJson<T>(res: Response): Promise<T> {

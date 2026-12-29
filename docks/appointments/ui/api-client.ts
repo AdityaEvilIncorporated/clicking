@@ -13,6 +13,8 @@ export interface AppointmentBooking {
   doctorId: string | null;
   doctorName: string | null;
   encounterId: string | null;
+  encounterStatus?: string | null;
+  tokenNumber?: number | null;
   patientPhone: string;
   maskedPhone: string;
   patientName: string;
@@ -63,6 +65,7 @@ export interface ScheduleResponse {
 }
 
 export interface CreateBookingPayload {
+  patientId?: string | null;
   patientName: string;
   patientPhone: string;
   doctorId?: string | null;
@@ -178,12 +181,42 @@ export async function checkInBooking(bookingId: string): Promise<CheckInResult> 
   return (await res.json()) as CheckInResult;
 }
 
+export interface PatientSearchHit {
+  id: string;
+  full_name: string;
+  phone: string;
+  age_years: number | null;
+  sex: string | null;
+}
+
+export async function searchClinicPatients(q: string): Promise<PatientSearchHit[]> {
+  const query = q.trim();
+  if (query.length < 2) return [];
+  try {
+    const res = await fetch('/api/patients/search', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ q: query }),
+    });
+    if (!res.ok) return [];
+    const body = (await res.json()) as {
+      patients?: PatientSearchHit[];
+    };
+    return (body.patients ?? []).slice(0, 6);
+  } catch {
+    return [];
+  }
+}
+
 export async function updateBooking(
   bookingId: string,
   patch: {
     status?: 'booked' | 'completed' | 'cancelled' | 'no_show';
     slotDate?: string;
     slotTime?: string;
+    doctorId?: string | null;
+    durationMins?: number;
     reason?: string | null;
   },
 ): Promise<AppointmentBooking> {

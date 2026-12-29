@@ -81,6 +81,16 @@ describe('appointments api', () => {
       },
     );
     expect(badPatch.status).toBe(400);
+
+    const badDuration = await appWith(['appointments']).request(
+      '/api/d/appointments/bookings/00000000-0000-4000-8000-000000000001',
+      {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ durationMins: 2 }),
+      },
+    );
+    expect(badDuration.status).toBe(400);
   });
 
   it('formats time windows, Indian phones, and wa.me confirmation links deterministically', () => {

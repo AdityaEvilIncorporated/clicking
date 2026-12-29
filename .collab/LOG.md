@@ -288,3 +288,12 @@
 2026-12-26 22:05 IST | HQ | T-160,T-146 | PR 220 and 221 merged; T-146 reviewed, four faults fixed ("Not checked" printed as a salt, schedule of own medicines, same name with another salt, slow check)
 2026-12-26 22:30 IST | HQ | release | v1.1.6 merged to main (PR 223, c673ab5), all checks green; tag and going live by the owner; lease to AGY (D-063)
 2026-12-26 23:55 IST | HQ | T-174,T-175 | lease taken back on the owner's word (D-066); upgrade v1.1.5 to v1.1.7 tried on a local copy with made-up data (six migrations, no row changed, letterheads kept); PR 225 merged (b1bef55)
+2026-12-27 00:00 IST | HQ | release | v1.1.7 merged to main (PR 227, ea66a8e), all checks green; tag and going live by the owner
+2026-12-27 13:40 IST | HQ | upgrade | Node 22 to 24.24.0; hono 5.0.6, better-auth 1.7.32, wrangler 4.177.0, vite 8.4.6 (owner: "ya do it"); reaches the server at the next release
+2026-12-27 15:45 IST | HQ | release | v1.1.7 is live since 00:06 IST (Deploy production 51990839686 green: server and three sites on ea66a8e)
+2026-12-29 11:11 IST | AGY | T-161 | PR #232 squash-merged (5190572, CI 2/2 green: checks 7m11s, dev-services 7m7s); public Contact Us form, in-app Report a Problem & Admin Support Inbox (control/0037_support_inbox.sql)
+2026-12-29 11:11 IST | AGY | T-162 | PR #233 squash-merged (d1aca25, CI 2/2 green: checks 6m23s, dev-services 7m23s); appointments search, reschedule, KPIs, and lifecycle upgrades
+2026-12-29 11:44 IST | AGY | T-163 | PR #234 squash-merged (d0d10c9, CI 3/3 green: checks 7m10s, dev-services 7m33s, scribe evals 24s); custom-prefix Patient ID (patient/0038_patient_code.sql), full Patient Record, multi-doctor core, Owner by-doctor overview & shared dock contracts (control/0038_public_tv_doctors.sql)
+2026-12-29 16:12 IST | AGY | T-164 | PR #235 squash-merged (437ec4d, CI 2/2 green); reception-queue Patient ID & doctor cabin display
+2026-12-29 16:12 IST | AGY | T-165 | PR #236 squash-merged (c865e40, CI 2/2 green); billing Patient ID, Doctor filter & By-doctor collections breakdown
+2026-12-29 16:12 IST | AGY | T-166 | PR #237 squash-merged (ae1e3c8, CI 2/2 green); multi-doctor waiting-room TV cabin grid & optional doctor scope (docks/tv-board/db/migrations/0002_doctor_scope.sql)

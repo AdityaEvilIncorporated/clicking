@@ -87,8 +87,12 @@ export interface BillingInvoiceDto {
   clinic_id: string;
   encounter_id: string | null;
   patient_id: string;
+  patient_code?: string;
   patient_name: string;
   patient_phone: string;
+  doctor_id?: string | null;
+  doctor_name?: string | null;
+  doctor_cabin?: string | null;
   token_number: number | null;
   /** The clinic's own letters before a token number. */
   token_prefix?: string;
@@ -115,10 +119,29 @@ export interface BillingInvoiceDto {
   refunds: BillingRefundDto[];
 }
 
+export interface BillingDoctorDto {
+  id: string;
+  name: string;
+  cabin?: string | null;
+}
+
+export interface BillingByDoctorDto {
+  doctor_id: string | null;
+  doctor_name: string;
+  bill_count: number;
+  billed_paise: number;
+  collected_paise: number;
+  due_paise: number;
+}
+
 export interface UnbilledVisitDto {
   encounter_id: string;
   patient_id: string;
+  patient_code?: string;
   patient_name: string;
+  doctor_id?: string | null;
+  doctor_name?: string | null;
+  doctor_cabin?: string | null;
   token_number: number;
 }
 
@@ -140,6 +163,8 @@ export interface BillingSummaryDto {
   day_close: BillingDayCloseDto | null;
   can_reopen_day: boolean;
   can_write_off?: boolean;
+  doctors?: BillingDoctorDto[];
+  by_doctor?: BillingByDoctorDto[];
   /** This day's visits with no bill and no fee taken. */
   unbilled_visits?: UnbilledVisitDto[];
   /** Earlier days with bills still due, newest first. */
@@ -164,6 +189,7 @@ export type PatientBillDto = Pick<
 
 export interface BillingPatientOptionDto {
   id: string;
+  patient_code?: string;
   full_name: string;
   phone: string;
 }

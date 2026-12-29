@@ -22,6 +22,13 @@ export interface TvBoardTokenItem {
   token: string;
   tokenNumber: number;
   displayName: string | null;
+  doctorName?: string | null;
+  cabinLabel?: string | null;
+}
+
+export interface TvBoardNowServingItem extends TvBoardTokenItem {
+  cabinLabel: string;
+  doctorName?: string | null;
 }
 
 export interface TvBoardSnapshot {
@@ -39,7 +46,8 @@ export interface TvBoardSnapshot {
     qrCheckinPath: string | null;
     tokenPrefix: string;
   };
-  nowServing: (TvBoardTokenItem & { cabinLabel: string }) | null;
+  nowServing: TvBoardNowServingItem | null;
+  nowServingList?: TvBoardNowServingItem[];
   nextTokens: TvBoardTokenItem[];
   updatedAt: string;
 }
@@ -101,7 +109,11 @@ function needDbs(c: C) {
   return dbs;
 }
 
-async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTvBoard | null> {
+async function queryTvBoardState(
+  controlDb: Db | null,
+  db: Db,
+  deviceCode: string,
+): Promise<ResolvedTvBoard | null> {
   const devRows = await db.execute<Record<string, unknown>>(
     sql`SELECT clinic_id,
                device_code,
@@ -110,11 +122,12 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
                clinic_name,
                clinic_slug,
                doctor_display,
+               doctor_id,
                show_patient_name,
                show_qr_footer,
                qr_checkin_enabled,
                app.public_dock_setting(clinic_id, 'tv-board') AS token_prefix
-          FROM public.dk_tv_board_resolve_device(${deviceCode})`,
+          FROM public.dk_tv_board_resolve_device_v2(${deviceCode})`,
   );
   const dev = devRows[0];
   if (!dev) return null;
@@ -125,17 +138,37 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
   const qrCheckinEnabled = dev.qr_checkin_enabled === true;
   const clinicSlug = typeof dev.clinic_slug === 'string' ? dev.clinic_slug : null;
   const cabinLabel = String(dev.cabin_label ?? 'Cabin 1');
+  const scopedDoctorId = typeof dev.doctor_id === 'string' ? dev.doctor_id : null;
 
   const { token_prefix: tokenPrefix } = resolveSettings('tv-board', tvSettings, [
     { dock_id: SHARED_SETTINGS, key: 'token_prefix', value: dev.token_prefix },
   ]);
 
   const queueRows = await db.execute<Record<string, unknown>>(
-    sql`SELECT encounter_id, token_number, status, display_name
-          FROM app.lookup_tv_board_queue(${clinicId}::uuid, ${showPatientName}::boolean)`,
+    sql`SELECT encounter_id, doctor_id, token_number, status, display_name
+          FROM app.lookup_tv_board_queue_v2(${clinicId}::uuid, ${showPatientName}::boolean, ${scopedDoctorId}::uuid)`,
   );
 
-  let nowServing: (TvBoardTokenItem & { cabinLabel: string }) | null = null;
+  const doctorMap = new Map<string, { name: string; cabin: string | null }>();
+  if (controlDb) {
+    try {
+      const docRows = await controlDb.execute<Record<string, unknown>>(
+        sql`SELECT user_id, full_name, cabin FROM app.lookup_public_clinic_doctors(${clinicId}::uuid)`,
+      );
+      for (const d of docRows) {
+        if (typeof d.user_id === 'string' && typeof d.full_name === 'string') {
+          doctorMap.set(d.user_id, {
+            name: d.full_name,
+            cabin: typeof d.cabin === 'string' && d.cabin.trim() ? d.cabin.trim() : null,
+          });
+        }
+      }
+    } catch {
+      // Older control DB or unit test without lookup_public_clinic_doctors falls back to device cabinLabel.
+    }
+  }
+
+  const nowServingList: TvBoardNowServingItem[] = [];
   const nextTokens: TvBoardTokenItem[] = [];
 
   for (const row of queueRows) {
@@ -144,22 +177,31 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
       showPatientName && typeof row.display_name === 'string' && row.display_name.trim()
         ? row.display_name.trim()
         : null;
+    const rowDoctorId = typeof row.doctor_id === 'string' ? row.doctor_id : null;
+    const doc = rowDoctorId ? doctorMap.get(rowDoctorId) : undefined;
     const token = `${tokenPrefix}-${tokenNumber}`;
-    if (row.status === 'in_consult' && nowServing === null) {
-      nowServing = {
+    if (row.status === 'in_consult') {
+      nowServingList.push({
         token,
         tokenNumber,
         displayName,
-        cabinLabel,
-      };
+        doctorName: doc?.name ?? null,
+        cabinLabel: doc?.cabin ?? cabinLabel,
+      });
     } else if (row.status === 'waiting' && nextTokens.length < 5) {
       nextTokens.push({
         token,
         tokenNumber,
         displayName,
+        ...(doc?.name ? { doctorName: doc.name } : {}),
+        ...(doc?.cabin ? { cabinLabel: doc.cabin } : {}),
       });
     }
   }
+
+  const scopedDoctor = scopedDoctorId ? doctorMap.get(scopedDoctorId) : undefined;
+  const doctorDisplay =
+    scopedDoctor?.name ?? (typeof dev.doctor_display === 'string' ? dev.doctor_display : null);
 
   return {
     clinicId,
@@ -169,8 +211,8 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
       clinic: {
         name: String(dev.clinic_name ?? 'Clinic'),
         slug: clinicSlug,
-        cabinLabel,
-        doctorDisplay: typeof dev.doctor_display === 'string' ? dev.doctor_display : null,
+        cabinLabel: scopedDoctor?.cabin ?? cabinLabel,
+        doctorDisplay,
       },
       settings: {
         showPatientName,
@@ -179,7 +221,8 @@ async function queryTvBoardState(db: Db, deviceCode: string): Promise<ResolvedTv
           showQrFooter && qrCheckinEnabled && clinicSlug ? `/p/checkin/${clinicSlug}` : null,
         tokenPrefix,
       },
-      nowServing,
+      nowServing: nowServingList[0] ?? null,
+      nowServingList,
       nextTokens,
       updatedAt: new Date().toISOString(),
     },
@@ -195,7 +238,7 @@ export async function resolveTvBoardWithDbs(
   if (!clinicId) return null;
   try {
     const patientDb = await dbs.clinicDb.getClinicDb(clinicId);
-    return await queryTvBoardState(patientDb, deviceCode);
+    return await queryTvBoardState(dbs.control.db, patientDb, deviceCode);
   } catch (err) {
     if (err instanceof ClinicDbError && err.code === 'clinic_not_found') {
       return null;

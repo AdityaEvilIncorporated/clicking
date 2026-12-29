@@ -42,6 +42,7 @@ export const PatchBookingInputSchema = z
     slotDate: z.string().regex(DATE_RE).optional(),
     slotTime: z.string().regex(TIME_RE).optional(),
     doctorId: z.uuid().nullable().optional(),
+    durationMins: z.number().int().min(5).max(120).optional(),
     reason: z.string().trim().max(200).nullable().optional(),
   })
   .refine(
@@ -50,6 +51,7 @@ export const PatchBookingInputSchema = z
       v.slotDate !== undefined ||
       v.slotTime !== undefined ||
       v.doctorId !== undefined ||
+      v.durationMins !== undefined ||
       v.reason !== undefined,
     { message: 'At least one field must be updated' },
   );

@@ -23,6 +23,7 @@ export interface RxPdfDoctorInfo {
 
 export interface RxPdfPatientInfo {
   fullName: string;
+  patientCode?: string | null;
   phone?: string | null;
   ageYears?: number | null;
   sex?: Sex | null;

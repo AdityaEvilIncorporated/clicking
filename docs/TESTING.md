@@ -4,7 +4,7 @@ Run everything from the repo root (L-003). One root lockfile (L-002).
 
 ## Setup (once per clone)
 ```bash
-nvm use                                   # Node from .nvmrc (22.23.5)
+nvm install                               # Node from .nvmrc (24.24.0)
 corepack enable                           # pnpm from package.json "packageManager" (10.28.0)
 pnpm install --frozen-lockfile
 pnpm exec playwright install --with-deps chromium   # matches pinned @playwright/test (L-001)

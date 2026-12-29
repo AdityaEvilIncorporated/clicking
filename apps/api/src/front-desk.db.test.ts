@@ -107,6 +107,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/reception-queue/patients/search': EVERYONE,
   'POST /api/patients/:id/allergies': EVERYONE,
   'POST /api/patients/:id/consents': EVERYONE,
+  'PATCH /api/patients/:id': EVERYONE,
   'DELETE /api/patients/:id': PRESCRIBER,
   'POST /api/d/vitals-panel/entries': EVERYONE,
   'POST /api/d/followup-reminders/queue/search': EVERYONE,
@@ -119,6 +120,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'GET /api/consult/active': NURSING,
   'GET /api/consult/:encounterId': NURSING,
   'PATCH /api/consult/:encounterId/vitals': NURSING,
+  'PATCH /api/consult/:encounterId/doctor': NURSING,
   'POST /api/consult/:encounterId/safety-check': NURSING,
   'PUT /api/consult/:encounterId/draft': PRESCRIBER,
   'POST /api/consult/:encounterId/approve': PRESCRIBER,
@@ -183,6 +185,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PATCH /api/owner/digest': OWNER,
   'POST /api/owner/autopay/approve': OWNER,
   'POST /api/owner/autopay/stop': OWNER,
+  'POST /api/support/reports': ALL_STAFF,
   // A person's own sign-in and clinic choice; a new clinic makes its creator the owner of that one.
   'POST /api/auth/*': NO_ROLE,
   'POST /api/auth/whatsapp-otp/send': NO_ROLE,
@@ -193,6 +196,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/public/autopay/webhook': NO_ROLE,
   'POST /api/public/book/:slug/submit': NO_ROLE,
   'POST /api/public/checkin/:slug/submit': NO_ROLE,
+  'POST /api/public/contact': NO_ROLE,
   'POST /api/public/rx/:token/verify': NO_ROLE,
   'POST /api/public/whatsapp/webhook': NO_ROLE,
 };

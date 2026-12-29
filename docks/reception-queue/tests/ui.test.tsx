@@ -149,4 +149,27 @@ describe('reception-queue ui', () => {
     expect(out).toContain('Total <!-- -->₹590');
     expect(out).not.toContain('<svg');
   });
+
+  it('shows patient_code and doctor cabin when provided', async () => {
+    const { prelude } = await prerender(
+      <DockProvider docks={[ui]} enabled={['reception-queue']}>
+        <ReceptionQueueDesk
+          initialState={{
+            ...sampleState,
+            doctors: [
+              { id: '00000000-0000-4000-8000-00000000d001', name: 'Dr. Sharma', cabin: 'Cabin 2' },
+            ],
+            in_cabin: sampleState.in_cabin.map((item) => ({ ...item, patient_code: 'SHC-0012' })),
+            waiting: sampleState.waiting.map((item) => ({ ...item, patient_code: 'SHC-0013' })),
+          }}
+          skipInitialFetch
+        />
+      </DockProvider>,
+    );
+    const out = await new Response(prelude).text();
+    expect(out).toContain('ID: SHC-0012');
+    expect(out).toContain('ID: SHC-0013');
+    expect(out).toContain('Dr. Sharma · Cabin 2');
+    expect(out).not.toContain('<svg');
+  });
 });

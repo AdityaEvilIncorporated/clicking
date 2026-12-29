@@ -1,5 +1,7 @@
 import {
   checkMeter,
+  clinicDoctorIds,
+  clinicDoctors,
   clinicSettings,
   clinicTx,
   defineDockApi,
@@ -21,6 +23,7 @@ interface DeviceRow {
   clinic_name: string;
   clinic_slug: string | null;
   doctor_display: string | null;
+  doctor_id?: string | null;
   show_patient_name: boolean;
   show_qr_footer: boolean;
   last_seen_at: string | null;
@@ -44,6 +47,7 @@ function serializeDevice(row: DeviceRow, env: unknown) {
     clinicName: row.clinic_name,
     clinicSlug: row.clinic_slug,
     doctorDisplay: row.doctor_display,
+    doctorId: row.doctor_id ?? null,
     showPatientName: row.show_patient_name,
     showQrFooter: row.show_qr_footer,
     lastSeenAt: row.last_seen_at,
@@ -58,8 +62,12 @@ export const api = defineDockApi(manifest, (r) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
 
-    const { rows, config } = await clinicTx(c, async (tx) => ({
+    const clinicPeopleLoader = c.get('clinicPeople');
+    const people = clinicPeopleLoader ? await clinicPeopleLoader() : null;
+
+    const { rows, config, doctorIds } = await clinicTx(c, async (tx) => ({
       config: await clinicSettings(tx, ctx.clinicId, manifest.id, settings),
+      doctorIds: people ? await clinicDoctors(tx) : null,
       rows: await tx.execute<DeviceRow>(sql`
         SELECT id,
                device_code,
@@ -68,6 +76,7 @@ export const api = defineDockApi(manifest, (r) => {
                clinic_name,
                clinic_slug,
                doctor_display,
+               doctor_id,
                show_patient_name,
                show_qr_footer,
                last_seen_at::text AS last_seen_at,
@@ -78,9 +87,17 @@ export const api = defineDockApi(manifest, (r) => {
       `),
     }));
 
+    const doctors =
+      people && doctorIds
+        ? people
+            .filter((p) => doctorIds.has(p.id))
+            .map((p) => ({ id: p.id, name: p.name, cabin: p.cabin ?? null }))
+        : [];
+
     return c.json({
       ok: true,
       devices: rows.map((row) => serializeDevice(row, c.env)),
+      doctors,
       // What the form for a new screen starts with.
       newScreen: {
         cabinLabel: config.default_cabin_label,
@@ -108,8 +125,12 @@ export const api = defineDockApi(manifest, (r) => {
       const clinicName = parsed.data.clinicName ?? 'Clinic';
       const clinicSlug = parsed.data.clinicSlug ?? null;
       const doctorDisplay = parsed.data.doctorDisplay ?? null;
+      const doctorId = parsed.data.doctorId ?? null;
 
       const created = await clinicTx(c, async (tx) => {
+        if (doctorId && !(await clinicDoctorIds(tx)).has(doctorId)) {
+          return 'unknown_doctor' as const;
+        }
         const config = await clinicSettings(tx, ctx.clinicId, manifest.id, settings);
         const cabinLabel = parsed.data.cabinLabel ?? config.default_cabin_label;
         const showPatientName = parsed.data.showPatientName ?? config.default_show_patient_name;
@@ -123,6 +144,7 @@ export const api = defineDockApi(manifest, (r) => {
           clinic_name,
           clinic_slug,
           doctor_display,
+          doctor_id,
           show_patient_name,
           show_qr_footer,
           created_by
@@ -135,6 +157,7 @@ export const api = defineDockApi(manifest, (r) => {
           ${clinicName},
           ${clinicSlug},
           ${doctorDisplay},
+          ${doctorId}::uuid,
           ${showPatientName},
           ${showQrFooter},
           ${ctx.userId}::uuid
@@ -146,6 +169,7 @@ export const api = defineDockApi(manifest, (r) => {
                   clinic_name,
                   clinic_slug,
                   doctor_display,
+                  doctor_id,
                   show_patient_name,
                   show_qr_footer,
                   last_seen_at::text AS last_seen_at,
@@ -172,6 +196,10 @@ export const api = defineDockApi(manifest, (r) => {
         return row;
       });
 
+      if (created === 'unknown_doctor') {
+        return c.json({ ok: false, error: 'unknown_doctor' }, 400);
+      }
+
       return c.json({ ok: true, device: serializeDevice(created, c.env) }, 201);
     },
   );
@@ -193,8 +221,12 @@ export const api = defineDockApi(manifest, (r) => {
 
     const hasClinicSlug = parsed.data.clinicSlug !== undefined;
     const hasDoctorDisplay = parsed.data.doctorDisplay !== undefined;
+    const hasDoctorId = parsed.data.doctorId !== undefined;
 
     const updated = await clinicTx(c, async (tx) => {
+      if (parsed.data.doctorId && !(await clinicDoctorIds(tx)).has(parsed.data.doctorId)) {
+        return 'unknown_doctor' as const;
+      }
       const rows = await tx.execute<DeviceRow>(sql`
         UPDATE dk_tv_board_devices
            SET label = coalesce(${parsed.data.label ?? null}, label),
@@ -202,6 +234,7 @@ export const api = defineDockApi(manifest, (r) => {
                clinic_name = coalesce(${parsed.data.clinicName ?? null}, clinic_name),
                clinic_slug = CASE WHEN ${hasClinicSlug}::boolean THEN ${parsed.data.clinicSlug ?? null} ELSE clinic_slug END,
                doctor_display = CASE WHEN ${hasDoctorDisplay}::boolean THEN ${parsed.data.doctorDisplay ?? null} ELSE doctor_display END,
+               doctor_id = CASE WHEN ${hasDoctorId}::boolean THEN ${parsed.data.doctorId ?? null}::uuid ELSE doctor_id END,
                show_patient_name = coalesce(${parsed.data.showPatientName ?? null}::boolean, show_patient_name),
                show_qr_footer = coalesce(${parsed.data.showQrFooter ?? null}::boolean, show_qr_footer)
          WHERE id = ${idCheck.data}::uuid
@@ -212,6 +245,7 @@ export const api = defineDockApi(manifest, (r) => {
                    clinic_name,
                    clinic_slug,
                    doctor_display,
+                   doctor_id,
                    show_patient_name,
                    show_qr_footer,
                    last_seen_at::text AS last_seen_at,
@@ -237,6 +271,10 @@ export const api = defineDockApi(manifest, (r) => {
 
       return row;
     });
+
+    if (updated === 'unknown_doctor') {
+      return c.json({ ok: false, error: 'unknown_doctor' }, 400);
+    }
 
     if (!updated) {
       return c.json({ ok: false, error: 'not_found' }, 404);

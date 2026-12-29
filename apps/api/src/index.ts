@@ -77,6 +77,7 @@ import { registerPatientRoutes } from './patient-routes';
 import { registerRxShareRoutes } from './rx-share-routes';
 import { registerFeatureSettingsRoutes } from './feature-settings-routes';
 import { registerSettingsRoutes, type SettingsRouteVariables } from './settings-routes';
+import { registerSupportRoutes } from './support-routes';
 import {
   registerPublicTvRoutes,
   resolveTvBoardWithDbs,
@@ -121,7 +122,7 @@ export interface ApiVariables
 interface ReadAhead {
   userId: string;
   clinicId: string;
-  entitlements: ReturnType<typeof toEntitlements>;
+  entitlements?: ReturnType<typeof toEntitlements>;
   scribe?: ClinicScribeState;
   clinicPeople?: readonly ClinicPerson[];
 }
@@ -487,13 +488,19 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     const wanted = docks.filter((d) => path === '/api/docks' || d.manifest.id === dockId);
     const manifests = opts.entitlements ? [] : wanted.map((d) => d.manifest);
     const callDb = OPENS_PATIENT_DB.test(path) ? c.get('callDb') : undefined;
-    if (manifests.length === 0 && !callDb) return undefined;
+    const wantsConsultQueuePeople = path === '/api/consult/queue';
+    if (manifests.length === 0 && !callDb && !wantsConsultQueuePeople) return undefined;
     const aiEnv = aiEnvOf(buildIntegrationEnv(opts, c.env));
     // The voice docks ask for the clinic's switches on every call that carries voice.
     const wantsGate =
       manifests.length > 0 && (dockId === 'ambient-scribe' || dockId === 'quick-dictate');
-    // The front desk shows each doctor's name.
-    const wantsPeople = path === '/api/d/reception-queue/state' && manifests.length > 0;
+    // The front desk, billing summary, TV pairing, and consult queue show doctor names and cabins.
+    const wantsPeople =
+      wantsConsultQueuePeople ||
+      (manifests.length > 0 &&
+        (path === '/api/d/reception-queue/state' ||
+          path === '/api/d/billing/summary' ||
+          path === '/api/d/tv-board/devices'));
     let people: Awaited<ReturnType<typeof planRead<ClinicPerson[]>>> | undefined;
     let gate: Awaited<ReturnType<typeof planRead<ClinicScribeState>>> | undefined;
     return {
@@ -517,10 +524,14 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
       async use(ctx, rows) {
         const left = [...rows];
         if (callDb) callDb.know(ctx, left.shift()?.[0]);
-        if (manifests.length === 0) return;
+        const entitlements =
+          manifests.length > 0
+            ? toEntitlements(ctx.clinicId, manifests, left.shift() ?? [])
+            : undefined;
+        if (!entitlements && !people) return;
         c.set('readAhead', {
           ...ctx,
-          entitlements: toEntitlements(ctx.clinicId, manifests, left.shift() ?? []),
+          ...(entitlements ? { entitlements } : {}),
           ...(gate ? { scribe: await gate.finish(left) } : {}),
           ...(people ? { clinicPeople: await people.finish(left) } : {}),
         });
@@ -552,6 +563,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     '/api/realtime/stream',
     '/api/clinic-export',
     '/api/public/',
+    '/api/support/reports',
   ] as const;
 
   app.use('/api/*', async (c, next) => {
@@ -581,7 +593,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   // 2a-1. A lab technician works in Lab only (T-174). Everything not named here is refused, so a new
   // route or dock is closed to them until it is added.
   const LAB_ROUTES =
-    /^\/api\/(health$|me$|docks$|auth\/|workspaces\/|onboarding\/|admin\/|public\/|realtime\/stream$|clinic\/bootstrap$|settings(\/|$)|d\/lab-lite(\/|$))/;
+    /^\/api\/(health$|me$|docks$|auth\/|workspaces\/|onboarding\/|admin\/|public\/|realtime\/stream$|clinic\/bootstrap$|settings(\/|$)|support\/reports$|d\/lab-lite(\/|$))/;
   app.use('/api/*', async (c, next) => {
     if (c.get('role') !== 'lab' || LAB_ROUTES.test(c.req.path)) return next();
     return c.json({ ok: false, code: 'FORBIDDEN', error: 'role_not_allowed' }, 403);
@@ -716,6 +728,7 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
   registerSettingsRoutes(app);
   registerFeatureSettingsRoutes(app, docks);
   registerOwnerRoutes(app);
+  registerSupportRoutes(app);
   registerAdminRoutes(app, {
     publishClinicEvent,
     integrations: {
@@ -862,9 +875,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     }
     const found = c.get('readAhead');
     const known =
-      found && found.userId === clinic?.userId && found.clinicId === clinic.clinicId
+      found?.entitlements && found.userId === clinic?.userId && found.clinicId === clinic.clinicId
         ? {
             ...found,
+            entitlements: found.entitlements,
             clinicName:
               c.get('session')?.memberships.find((m) => m.clinic_id === found.clinicId)
                 ?.clinic_name ?? null,

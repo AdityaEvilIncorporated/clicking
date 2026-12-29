@@ -6,7 +6,7 @@ The voice scribe only writes down what the doctor said. It never suggests a diag
 
 ## Run it
 
-Needs Node 22 (`.nvmrc`), pnpm through Corepack, and Docker for the databases.
+Needs Node 24 (`.nvmrc`), pnpm through Corepack, and Docker for the databases.
 
 ```bash
 corepack enable

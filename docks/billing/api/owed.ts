@@ -20,7 +20,9 @@ export interface UnbilledVisitRow {
   [key: string]: unknown;
   encounter_id: string;
   patient_id: string;
+  patient_code: string;
   patient_name: string;
+  doctor_id: string | null;
   token_number: number;
 }
 
@@ -34,7 +36,12 @@ export async function unbilledVisits(
   date: string,
 ): Promise<UnbilledVisitRow[]> {
   return tx.execute<UnbilledVisitRow>(sql`
-    SELECT e.id AS encounter_id, e.patient_id, p.full_name AS patient_name, e.token_number
+    SELECT e.id AS encounter_id,
+           e.patient_id,
+           p.patient_code,
+           p.full_name AS patient_name,
+           e.doctor_id,
+           e.token_number
       FROM encounters e
       JOIN patients p ON p.clinic_id = e.clinic_id AND p.id = e.patient_id
      WHERE e.clinic_id = ${clinicId}::uuid

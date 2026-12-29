@@ -589,3 +589,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-152 Free text about a patient in a new column needs three things (T-160)
 → Erasure clears it (`DELETE /api/patients/:id`), the owner's download shows it (L-144), and no audit row or message holds it.
+
+### L-153 A machine with Node 22 can't install since the move to Node 24
+→ `pnpm install` stops on `engines`. On a Mac: `nvm install` (reads `.nvmrc`). A cloud session ships Node 22: download `node-v<.nvmrc>-linux-x64.tar.xz` from nodejs.org, check it against the sum in `infra/server/build-api.mjs`, unpack it outside the repo, put its `bin` first on `PATH`, then `corepack enable --install-directory <that bin>`.

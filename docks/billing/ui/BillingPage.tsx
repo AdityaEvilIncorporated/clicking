@@ -5,6 +5,7 @@ import {
   Field,
   MessageLine,
   OfflineMessage,
+  SelectField,
   SkeletonRows,
   WordAction,
 } from '@clinic-os/ui';
@@ -107,6 +108,7 @@ export function BillingPage({
   /** False until the server, or the caller, gave the day's figures. */
   const [loadedDate, setLoadedDate] = useState<string | null>(initialSummary?.date ?? null);
   const [view, setView] = useState<View>('bills');
+  const [doctorFilter, setDoctorFilter] = useState<string>('all');
   /** The new bill form: closed, for a patient still to be found, or for one visit. */
   const [builder, setBuilder] = useState<'new' | UnbilledVisitDto | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -285,7 +287,9 @@ export function BillingPage({
     const header = [
       'Invoice',
       'Token',
+      'Patient ID',
       'Patient',
+      'Doctor',
       'Items',
       'Subtotal (INR)',
       'CGST (INR)',
@@ -301,7 +305,9 @@ export function BillingPage({
       [
         csvCell(inv.invoice_number),
         csvCell(tokenLabel(inv)),
+        csvCell(inv.patient_code ?? ''),
         csvCell(inv.patient_name),
+        csvCell(inv.doctor_name ?? ''),
         csvCell(itemsSummary(inv)),
         csvCell(paiseToDecimalRupees(inv.subtotal_paise)),
         csvCell(paiseToDecimalRupees(inv.cgst_paise)),
@@ -403,20 +409,40 @@ export function BillingPage({
             )
           ) : (
             <>
-              <Choice<View>
-                label="Show"
-                className="print:hidden"
-                options={[
-                  { value: 'bills', label: 'Bills' },
-                  { value: 'drawer', label: 'Cash drawer' },
-                ]}
-                value={view}
-                onChange={setView}
-              />
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-2 print:hidden">
+                <Choice<View>
+                  label="Show"
+                  options={[
+                    { value: 'bills', label: 'Bills' },
+                    { value: 'drawer', label: 'Cash drawer' },
+                  ]}
+                  value={view}
+                  onChange={setView}
+                />
+                {view === 'bills' &&
+                  ((summary.doctors?.length ?? 0) > 1 || (summary.by_doctor?.length ?? 0) > 1) && (
+                    <SelectField
+                      label="Doctor"
+                      value={doctorFilter}
+                      onChange={(e) => setDoctorFilter(e.target.value)}
+                    >
+                      <option value="all">All doctors</option>
+                      {(summary.doctors ?? []).map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.cabin ? `${d.name} (${d.cabin})` : d.name}
+                        </option>
+                      ))}
+                      {summary.invoices.some((i) => !i.doctor_id) && (
+                        <option value="unassigned">Unassigned</option>
+                      )}
+                    </SelectField>
+                  )}
+              </div>
               {/* Both stay mounted, so a half-counted drawer is not lost by looking at a bill. */}
               <div hidden={view !== 'bills'}>
                 <BillsView
                   summary={summary}
+                  doctorFilter={doctorFilter}
                   selectedId={selectedId}
                   onOpen={openBill}
                   onNewBill={() => setBuilder('new')}

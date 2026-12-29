@@ -144,11 +144,11 @@ export const CONTENT_ITEMS = {
   'home.small_text': text('Home small text', 120, 'Taking early access requests.'),
   'home.closing_headline': text('Home closing headline', 90, 'See a sample visit'),
   'footer.line': text('Line under the logo', 120, 'Clinic management software. Soma by AnAtom.'),
-  'demo.headline': text('Demo box heading', 90, 'Contact us on WhatsApp'),
+  'demo.headline': text('Contact box heading', 90, 'Contact us'),
   'demo.intro': text(
-    'Demo box text',
+    'Contact box text',
     240,
-    'We open WhatsApp with a short message asking for a demo and pricing. Do not add patient details.',
+    'Tell us about your clinic and we will reach out shortly. Do not add patient details.',
   ),
 
   'contact.email': text('Support email', 254, null, {

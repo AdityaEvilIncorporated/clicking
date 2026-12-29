@@ -650,6 +650,45 @@ export const contentVersions = pgTable('content_versions', {
   published_at: tz('published_at').notNull().defaultNow(),
 });
 
+// ───────────── Support & enquiries inbox (control 0037, T-161) ─────────────
+
+export const SUPPORT_ROLES = ['owner', 'doctor', 'receptionist', 'nurse', 'lab'] as const;
+export const SUPPORT_KINDS = ['contact', 'problem'] as const;
+export const SUPPORT_STATUSES = ['open', 'in_progress', 'resolved', 'closed'] as const;
+export const SUPPORT_CATEGORIES = [
+  'demo',
+  'pricing',
+  'general',
+  'bug',
+  'billing_print',
+  'scribe',
+  'appointments',
+  'lab',
+  'other',
+] as const;
+
+export const supportSubmissions = pgTable('support_submissions', {
+  id: id(),
+  kind: text('kind', { enum: SUPPORT_KINDS }).notNull(),
+  status: text('status', { enum: SUPPORT_STATUSES }).notNull().default('open'),
+  clinic_id: uuid('clinic_id').references(() => clinics.id, { onDelete: 'set null' }),
+  user_id: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  reporter_role: text('reporter_role', { enum: SUPPORT_ROLES }),
+  reporter_name: text('reporter_name').notNull(),
+  reporter_email: text('reporter_email'),
+  contact_number: text('contact_number'),
+  clinic_name: text('clinic_name'),
+  category: text('category', { enum: SUPPORT_CATEGORIES }).notNull().default('general'),
+  page_path: text('page_path'),
+  subject: text('subject').notNull(),
+  message: text('message').notNull(),
+  admin_note: text('admin_note'),
+  resolved_by: uuid('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+  resolved_at: tz('resolved_at'),
+  created_at: createdAt(),
+  updated_at: updatedAt(),
+});
+
 /** Every control-plane table, keyed by its SQL name (drift and placement tests). */
 export const controlTables = {
   users,
@@ -691,4 +730,5 @@ export const controlTables = {
   admin_invites: adminInvites,
   content_drafts: contentDrafts,
   content_versions: contentVersions,
+  support_submissions: supportSubmissions,
 } as const;

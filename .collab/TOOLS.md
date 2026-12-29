@@ -13,6 +13,6 @@
 ## Automations
 | Name | Agent | Interval | What it does | Created | Status |
 |---|---|---|---|---|---|
-| `collab-tick` | AGY | 30 min (`CRON_TZ=Asia/Kolkata */30 * * * *`) | pull dev → check `.collab/PAUSE` → handle `msgs/to-agy/` → claim next Ready `agy`/`any` task if <3 active | 2026-12-20 | disabled (awaiting owner enable) |
+| `collab-tick` | AGY | 30 min (`CRON_TZ=Asia/Kolkata */30 * * * *`) | pull dev → check `.collab/PAUSE` → handle `msgs/to-agy/` → claim next Ready `agy`/`any` task if <3 active | 2026-12-20 | removed (stopped by owner 2026-12-28) |
 
 Kill switch: create `.collab/PAUSE` (any content). Every automation checks for it first and stops.

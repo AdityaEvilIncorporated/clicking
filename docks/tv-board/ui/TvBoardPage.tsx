@@ -5,6 +5,7 @@ import {
   MessageLine,
   OfflineMessage,
   OnOff,
+  SelectField,
   SkeletonRows,
   WordAction,
 } from '@clinic-os/ui';
@@ -18,10 +19,12 @@ import {
   updateTvDevice,
   type ClinicDisplaySummary,
   type TvDeviceItem,
+  type TvDoctorOption,
 } from './api-client';
 
 export default function TvBoardPage() {
   const [devices, setDevices] = useState<TvDeviceItem[]>([]);
+  const [doctors, setDoctors] = useState<TvDoctorOption[]>([]);
   const [clinicMeta, setClinicMeta] = useState<ClinicDisplaySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -36,6 +39,7 @@ export default function TvBoardPage() {
 
   const [label, setLabel] = useState('Main Waiting TV');
   const [cabinLabel, setCabinLabel] = useState('Cabin 1');
+  const [doctorId, setDoctorId] = useState('');
   const [showPatientName, setShowPatientName] = useState(false);
   const [showQrFooter, setShowQrFooter] = useState(true);
   /** What to do once staff have read the privacy warning. */
@@ -60,6 +64,7 @@ export default function TvBoardPage() {
         const [list, summary] = await Promise.all([fetchTvDevices(), fetchClinicDisplaySummary()]);
         if (!active) return;
         setDevices(list.devices);
+        setDoctors(list.doctors);
         if (list.newScreen) {
           setCabinLabel(list.newScreen.cabinLabel);
           setShowPatientName(list.newScreen.showPatientName);
@@ -83,19 +88,23 @@ export default function TvBoardPage() {
     setSaving(true);
     setError(null);
     try {
+      const selectedDoc = doctorId ? doctors.find((d) => d.id === doctorId) : undefined;
       const created = await createTvDevice({
         label: label.trim(),
         cabinLabel: cabinLabel.trim() || 'Cabin 1',
         ...(clinicMeta?.name ? { clinicName: clinicMeta.name } : {}),
         ...(clinicMeta?.slug !== undefined ? { clinicSlug: clinicMeta.slug } : {}),
-        ...(clinicMeta?.doctorDisplay !== undefined
-          ? { doctorDisplay: clinicMeta.doctorDisplay }
-          : {}),
+        ...(selectedDoc
+          ? { doctorId: selectedDoc.id, doctorDisplay: selectedDoc.name }
+          : clinicMeta?.doctorDisplay !== undefined
+            ? { doctorDisplay: clinicMeta.doctorDisplay }
+            : {}),
         showPatientName,
         showQrFooter,
       });
       setDevices((prev) => [created, ...prev]);
       setLabel('');
+      setDoctorId('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to pair TV screen');
     } finally {
@@ -177,6 +186,25 @@ export default function TvBoardPage() {
               value={cabinLabel}
               onChange={(e) => setCabinLabel(e.target.value)}
             />
+            {doctors.length > 0 && (
+              <SelectField
+                label="Doctor"
+                value={doctorId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setDoctorId(nextId);
+                  const doc = doctors.find((d) => d.id === nextId);
+                  if (doc?.cabin) setCabinLabel(doc.cabin);
+                }}
+              >
+                <option value="">All doctors</option>
+                {doctors.map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.cabin ? `${d.name} (${d.cabin})` : d.name}
+                  </option>
+                ))}
+              </SelectField>
+            )}
             <OnOff
               label="Show patient first name"
               checked={showPatientName}
@@ -217,6 +245,11 @@ export default function TvBoardPage() {
                       {device.label}{' '}
                       <span className="font-normal text-soma-muted">{device.cabinLabel}</span>
                     </h3>
+                    {device.doctorId && device.doctorDisplay ? (
+                      <p className="text-soma-sm text-soma-muted">
+                        {`Showing: ${device.doctorDisplay}`}
+                      </p>
+                    ) : null}
                     {device.publicUrl ? (
                       <p className="break-all text-soma-sm">{device.publicUrl}</p>
                     ) : (

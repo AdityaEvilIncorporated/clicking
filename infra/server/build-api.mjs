@@ -15,8 +15,8 @@ import { fileURLToPath } from 'node:url';
 
 /** From https://nodejs.org/dist/v<version>/SHASUMS256.txt. Change it together with .nvmrc. */
 const NODE = {
-  version: '22.23.5',
-  sha256: 'cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8', // linux-x64.tar.xz
+  version: '24.24.0',
+  sha256: 'e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17', // linux-x64.tar.xz
 };
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -36,7 +36,7 @@ try {
     outfile: join(work, 'server.mjs'),
     bundle: true,
     platform: 'node',
-    target: 'node22',
+    target: 'node24',
     format: 'esm',
     minify: true,
     legalComments: 'none',

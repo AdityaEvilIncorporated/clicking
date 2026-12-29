@@ -10,6 +10,7 @@ const FIELDS = [
   { key: 'regNumber', label: 'Registration number (NMC/IMC)', placeholder: 'KMC-48291' },
   { key: 'council', label: 'Medical council', placeholder: 'Karnataka Medical Council' },
   { key: 'specialty', label: 'Speciality (optional)', placeholder: 'General Medicine' },
+  { key: 'cabin', label: 'Cabin / Room (optional)', placeholder: 'Cabin 1' },
 ] as const;
 
 export function DoctorSection({ settings }: { settings: Settings }) {

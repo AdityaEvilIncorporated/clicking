@@ -14,16 +14,27 @@ import type {
 } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
 
+export interface ConsultDoctorOptionDto {
+  id: string;
+  name: string;
+  specialty: string | null;
+  cabin: string | null;
+}
+
 export interface ConsultQueueItemDto {
   encounter_id: string;
   token_number: number;
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  doctor_id?: string | null;
+  doctor_name?: string | null;
+  doctor_cabin?: string | null;
   /** In another doctor's cabin or queue. */
   with_another_doctor?: boolean;
   patient: {
     id: string;
+    patient_code?: string;
     full_name: string;
     age_years: number | null;
     sex: Sex | null;
@@ -82,6 +93,9 @@ export interface ConsultWorkspaceDto {
     id: string;
     token_number: number;
     status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
+    doctor_id?: string | null;
+    doctor_name?: string | null;
+    doctor_cabin?: string | null;
     vitals: Vitals;
     /** Saved long ago in words that can't be read as a measurement, such as "BP 120". */
     vitals_unread?: string[];
@@ -89,6 +103,7 @@ export interface ConsultWorkspaceDto {
   };
   patient: {
     id: string;
+    patient_code?: string;
     full_name: string;
     phone: string;
     age_years: number | null;
@@ -133,6 +148,7 @@ export interface ConsultWorkspaceDto {
   /** Why a clinic on paid Google can't use voice now (T-095). The doctor sees one sentence. */
   scribe_refusal?: string | null;
   history: ConsultHistoryItemDto[];
+  doctors?: ConsultDoctorOptionDto[];
 }
 
 export interface ConsultSafetyCheckResponseDto {
@@ -346,6 +362,32 @@ export async function fetchConsultQueue(): Promise<ConsultQueueItemDto[]> {
 }
 
 /** The doctor calls a waiting patient in, as "Call now" at the front desk does. */
+export async function reassignEncounterDoctor(
+  encounterId: string,
+  doctorId: string,
+): Promise<{ doctor_id: string; doctor_name: string | null; doctor_cabin: string | null }> {
+  const res = await fetch(`/api/consult/${encodeURIComponent(encounterId)}/doctor`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ doctor_id: doctorId }),
+  });
+  const body = await readJson<{
+    ok?: boolean;
+    code?: string;
+    error?: string;
+    doctor_id?: string;
+    doctor_name?: string | null;
+    doctor_cabin?: string | null;
+  }>(res);
+  assertOk(res, body, 'Could not assign another doctor');
+  return {
+    doctor_id: body.doctor_id ?? doctorId,
+    doctor_name: body.doctor_name ?? null,
+    doctor_cabin: body.doctor_cabin ?? null,
+  };
+}
+
 export async function callInPatient(encounterId: string): Promise<void> {
   const res = await fetch(
     `/api/d/reception-queue/queue/${encodeURIComponent(encounterId)}/call-next`,

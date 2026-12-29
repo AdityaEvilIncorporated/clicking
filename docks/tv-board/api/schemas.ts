@@ -9,6 +9,7 @@ export const CreateDeviceInputSchema = z.strictObject({
   clinicName: z.string().trim().min(1).max(120).optional(),
   clinicSlug: z.string().trim().regex(SLUG_RE).max(80).nullable().optional(),
   doctorDisplay: z.string().trim().min(1).max(120).nullable().optional(),
+  doctorId: z.uuid().nullable().optional(),
   showPatientName: z.boolean().optional(),
   showQrFooter: z.boolean().optional(),
 });
@@ -20,6 +21,7 @@ export const UpdateDeviceInputSchema = z
     clinicName: z.string().trim().min(1).max(120).optional(),
     clinicSlug: z.string().trim().regex(SLUG_RE).max(80).nullable().optional(),
     doctorDisplay: z.string().trim().min(1).max(120).nullable().optional(),
+    doctorId: z.uuid().nullable().optional(),
     showPatientName: z.boolean().optional(),
     showQrFooter: z.boolean().optional(),
   })

@@ -12,6 +12,7 @@ import type {
   AdminOverviewResponse,
   AdminPeopleResponse,
   AdminSafetyResponse,
+  AdminSupportListResponse,
 } from '../lib/admin-api';
 
 /** Data handed in up front by tests and server rendering. The live app loads its own. */
@@ -20,6 +21,7 @@ export interface AdminInitialData {
   initialClinics?: AdminClinicListItem[];
   initialClinicDetail?: AdminClinicDetail;
   initialRequests?: AdminDockRequestItem[];
+  initialSupport?: AdminSupportListResponse;
   initialCatalog?: AdminCatalogResponse;
   initialIntegrations?: AdminIntegrationsResponse;
   initialAiOps?: AdminAiOpsResponse;
