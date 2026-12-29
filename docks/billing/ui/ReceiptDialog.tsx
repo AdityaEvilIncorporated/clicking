@@ -53,7 +53,17 @@ export function ReceiptDialog({
             ) : null}
             <p className="mt-2 text-soma-sm text-soma-muted">Billed to</p>
             <p className="font-semibold">{invoice.patient_name}</p>
+            {invoice.patient_code ? (
+              <p className="text-soma-sm tabular-nums text-soma-muted">
+                {`Patient ID: ${invoice.patient_code}`}
+              </p>
+            ) : null}
             <p className="text-soma-sm text-soma-muted">{invoice.patient_phone}</p>
+            {invoice.doctor_name ? (
+              <p className="text-soma-sm text-soma-muted">
+                {`Doctor: ${invoice.doctor_name}${invoice.doctor_cabin ? ` (${invoice.doctor_cabin})` : ''}`}
+              </p>
+            ) : null}
           </div>
           <div className="text-right">
             <p className="font-semibold">{invoice.invoice_number}</p>

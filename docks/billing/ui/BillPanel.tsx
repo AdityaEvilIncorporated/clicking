@@ -65,9 +65,15 @@ export function BillPanel({
           {invoice.patient_name}
         </h2>
         <p className="text-soma-sm text-soma-muted">
+          {invoice.patient_code ? `ID: ${invoice.patient_code}, ` : ''}
           {tokenLabel(invoice) ? `Token ${tokenLabel(invoice)}, ` : ''}
           {invoice.invoice_number}
         </p>
+        {invoice.doctor_name ? (
+          <p className="text-soma-sm text-soma-muted">
+            {`Doctor: ${invoice.doctor_name}${invoice.doctor_cabin ? ` (${invoice.doctor_cabin})` : ''}`}
+          </p>
+        ) : null}
       </div>
       <div>
         {invoice.line_items.map((li) => (

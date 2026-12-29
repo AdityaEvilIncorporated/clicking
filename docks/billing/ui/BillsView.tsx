@@ -43,6 +43,7 @@ function statusLine(inv: BillingInvoiceDto, date: string): string {
 /** The day's bills, what they add up to, and the money received that day. */
 export function BillsView({
   summary,
+  doctorFilter = 'all',
   selectedId,
   onOpen,
   onNewBill,
@@ -50,17 +51,34 @@ export function BillsView({
   onDay,
 }: {
   summary: BillingSummaryDto;
+  doctorFilter?: string;
   selectedId: string | null;
   onOpen: (invoice: BillingInvoiceDto) => void;
   onNewBill: () => void;
   onBillVisit: (visit: UnbilledVisitDto) => void;
   onDay: (date: string) => void;
 }) {
-  const { invoices, totals, date } = summary;
+  const { totals, date } = summary;
+  const invoices =
+    doctorFilter === 'all'
+      ? summary.invoices
+      : doctorFilter === 'unassigned'
+        ? summary.invoices.filter((i) => !i.doctor_id)
+        : summary.invoices.filter((i) => i.doctor_id === doctorFilter);
   const sum = (of: (inv: BillingInvoiceDto) => number) => invoices.reduce((n, i) => n + of(i), 0);
   const hasOther = invoices.some((i) => netByMethod(i, 'other') !== 0);
   const writtenOff = sum(writtenOffPaise);
-  const unbilled = summary.unbilled_visits ?? [];
+  const unbilled = (summary.unbilled_visits ?? []).filter((v) =>
+    doctorFilter === 'all'
+      ? true
+      : doctorFilter === 'unassigned'
+        ? !v.doctor_id
+        : v.doctor_id === doctorFilter,
+  );
+  const byDoctor = summary.by_doctor ?? [];
+  const showByDoctor =
+    doctorFilter === 'all' &&
+    (byDoctor.length > 1 || ((summary.doctors?.length ?? 0) > 1 && byDoctor.length > 0));
   const earlierDue = summary.earlier_due ?? [];
   const earlierUnbilled = summary.earlier_unbilled ?? [];
   const notCashLabel = hasOther ? 'UPI, card, other' : 'UPI, card';
@@ -100,8 +118,12 @@ export function BillsView({
                   </strong>
                   <span className="block text-soma-sm text-soma-muted">{itemsSummary(inv)}</span>
                   <span className="block text-soma-sm text-soma-muted">
+                    {inv.patient_code ? `${inv.patient_code}, ` : ''}
                     {tokenLabel(inv) ? `${inv.invoice_number}, ` : ''}
                     {formatTimeIst(inv.issued_at)}
+                    {inv.doctor_name
+                      ? ` · ${inv.doctor_name}${inv.doctor_cabin ? ` (${inv.doctor_cabin})` : ''}`
+                      : ''}
                   </span>
                   <span className="block text-soma-sm">{statusLine(inv, date)}</span>
                 </span>
@@ -210,7 +232,9 @@ export function BillsView({
           <div className="flex gap-2">
             <dt className="text-soma-muted">Due</dt>
             <dd data-testid="billing-pending" className="font-semibold text-soma-amber">
-              {formatInrFromPaise(summary.outstanding_paise)}
+              {formatInrFromPaise(
+                doctorFilter === 'all' ? summary.outstanding_paise : sum((i) => i.due_paise),
+              )}
             </dd>
           </div>
           {writtenOff > 0 ? (
@@ -245,6 +269,28 @@ export function BillsView({
         </dl>
         {totals.all.refunded_paise > 0 ? (
           <p className="text-soma-red">{`After ${formatInrFromPaise(totals.all.refunded_paise)} refunded`}</p>
+        ) : null}
+        {showByDoctor ? (
+          <div className="mt-3 border-t border-soma-row pt-2">
+            <h2 className="font-semibold">By doctor</h2>
+            <ul className="mt-1 flex flex-col gap-1">
+              {byDoctor.map((d) => (
+                <li
+                  key={d.doctor_id ?? 'unassigned'}
+                  className="flex flex-wrap justify-between gap-x-6 text-soma-sm"
+                >
+                  <span>
+                    <strong className="font-semibold">{d.doctor_name}</strong>
+                    {` · ${d.bill_count} ${d.bill_count === 1 ? 'bill' : 'bills'}`}
+                  </span>
+                  <span>
+                    {`Billed ${formatInrFromPaise(d.billed_paise)} · Collected ${formatInrFromPaise(d.collected_paise)}`}
+                    {d.due_paise > 0 ? ` · Due ${formatInrFromPaise(d.due_paise)}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </section>
 
