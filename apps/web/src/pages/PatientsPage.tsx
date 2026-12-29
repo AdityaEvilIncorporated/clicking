@@ -665,7 +665,7 @@ export function PatientsPage({
   const [query, setQuery] = useState('');
   const [historyQuery, setHistoryQuery] = useState('');
   const [historyDoctor, setHistoryDoctor] = useState('all');
-  const [fullView, setFullView] = useState(Boolean(selectedPatientId));
+  const [fullView, setFullView] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [results, setResults] = useState<PatientSummary[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);

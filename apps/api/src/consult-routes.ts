@@ -586,6 +586,19 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
     try {
       const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
+      const readAhead = (
+        c.var as {
+          readAhead?: {
+            userId: string;
+            clinicId: string;
+            clinicPeople?: readonly { id: string; name: string; cabin?: string | null }[];
+          };
+        }
+      ).readAhead;
+      const preloadedPeople =
+        readAhead && readAhead.userId === ctx.userId && readAhead.clinicId === ctx.clinicId
+          ? readAhead.clinicPeople
+          : undefined;
 
       const { rows, ownOnly, doctorIds } = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         const encRows = await tx
@@ -622,11 +635,18 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         return {
           rows: encRows,
           ownOnly: await hasOwnPatients(tx, ctx),
-          doctorIds: await clinicDoctorIds(tx),
+          doctorIds: preloadedPeople ? new Set<string>() : await clinicDoctorIds(tx),
         };
       });
 
-      const doctors = await readClinicDoctorProfiles(dbs.control.db, ctx, doctorIds);
+      const doctors: ClinicDoctorOption[] = preloadedPeople
+        ? preloadedPeople.map((p) => ({
+            id: p.id,
+            name: p.name,
+            specialty: null,
+            cabin: p.cabin ?? null,
+          }))
+        : await readClinicDoctorProfiles(dbs.control.db, ctx, doctorIds);
       const docById = new Map(doctors.map((d) => [d.id, d]));
 
       const items = rows.map<ConsultQueueItemDto>((row) => {
@@ -718,9 +738,53 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           google: null,
         }));
 
-        return { clinicRow, scribeMode };
+        const memberRows = await tx
+          .select({
+            user_id: users.id,
+            full_name: users.full_name,
+            role: clinicMemberships.role,
+            doctor_profile: clinicMemberships.doctor_profile,
+          })
+          .from(clinicMemberships)
+          .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+          .where(
+            and(
+              eq(clinicMemberships.clinic_id, ctx.clinicId),
+              eq(clinicMemberships.active, true),
+              or(
+                inArray(clinicMemberships.role, ['owner', 'doctor']),
+                eq(clinicMemberships.user_id, ctx.userId),
+              ),
+            ),
+          );
+
+        return { clinicRow, scribeMode, memberRows };
       });
-      const viewer = await readApproverMember(dbs.control.db, ctx, ctx.userId);
+      const viewerRow = controlInfo.memberRows.find((row) => row.user_id === ctx.userId);
+      const viewer = {
+        name: viewerRow?.full_name ?? null,
+        role: viewerRow?.role ?? ctx.role,
+        profile: viewerRow?.doctor_profile ?? null,
+        clinicName: controlInfo.clinicRow?.name ?? null,
+      };
+      const doctors: ClinicDoctorOption[] = controlInfo.memberRows
+        .filter((row) => row.role === 'owner' || row.role === 'doctor')
+        .map((row) => {
+          const prof =
+            row.doctor_profile && typeof row.doctor_profile === 'object'
+              ? (row.doctor_profile as { specialty?: unknown; cabin?: unknown })
+              : null;
+          return {
+            id: row.user_id,
+            name: row.full_name,
+            specialty:
+              typeof prof?.specialty === 'string' && prof.specialty.trim()
+                ? prof.specialty.trim()
+                : null,
+            cabin: typeof prof?.cabin === 'string' && prof.cabin.trim() ? prof.cabin.trim() : null,
+          };
+        })
+        .sort((a, b) => a.name.localeCompare(b.name));
 
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
         let encounterId = rawEncounterId;
@@ -845,9 +909,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             : viewer.profile,
         );
 
-        const allDoctorIds = await clinicDoctorIds(tx);
         return {
-          allDoctorIds,
           encounter: {
             id: enc.id,
             token_number: enc.token_number,
@@ -930,16 +992,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
 
       if (payload === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
       if (payload) {
-        const docs = await readClinicDoctorProfiles(dbs.control.db, ctx, payload.allDoctorIds);
         const doc = payload.encounter.doctor_id
-          ? docs.find((d) => d.id === payload.encounter.doctor_id)
+          ? doctors.find((d) => d.id === payload.encounter.doctor_id)
           : undefined;
         Object.assign(payload.encounter, {
           doctor_name: doc?.name ?? null,
           doctor_cabin: doc?.cabin ?? null,
         });
-        Object.assign(payload, { doctors: docs });
-        Reflect.deleteProperty(payload, 'allDoctorIds');
+        Object.assign(payload, { doctors });
       }
       const prescription = payload?.prescription;
       // Older prescriptions saved no approver: then that doctor's own current details, never the

@@ -15,7 +15,7 @@ WITH numbered AS (
 )
 UPDATE public.patients p
    SET patient_number = n.rn,
-       patient_code = 'P-' || lpad(n.rn::text, 4, '0')
+       patient_code = 'P-' || CASE WHEN n.rn < 10000 THEN lpad(n.rn::text, 4, '0') ELSE n.rn::text END
   FROM numbered n
  WHERE p.id = n.id;
 
@@ -31,6 +31,8 @@ CREATE INDEX patients_clinic_code_idx
   ON public.patients (clinic_id, lower(patient_code));
 
 -- Assigns the next sequential patient_number and prefixed patient_code under a per-clinic lock.
+-- Uses a transaction-local counter (savepoint-safe) so bulk INSERT ... SELECT statements never
+-- collide with the statement snapshot, while still taking the clinic advisory lock for concurrency.
 CREATE FUNCTION app.assign_patient_code() RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = pg_catalog
@@ -38,6 +40,8 @@ AS $$
 DECLARE
   v_raw text;
   v_prefix text := 'P';
+  v_key text;
+  v_prev integer;
 BEGIN
   PERFORM pg_advisory_xact_lock(
     hashtextextended('clinic-os/patient-code/' || NEW.clinic_id::text, 0)
@@ -52,15 +56,24 @@ BEGIN
     v_prefix := v_raw;
   END IF;
 
-  IF NEW.patient_number IS NULL THEN
-    SELECT coalesce(max(p.patient_number), 0) + 1
-      INTO NEW.patient_number
+  v_key := 'soma.pnum_' || replace(NEW.clinic_id::text, '-', '');
+  v_prev := nullif(current_setting(v_key, true), '')::integer;
+
+  IF v_prev IS NULL THEN
+    SELECT coalesce(max(p.patient_number), 0)
+      INTO v_prev
       FROM public.patients p
      WHERE p.clinic_id = NEW.clinic_id;
   END IF;
 
+  IF NEW.patient_number IS NULL THEN
+    NEW.patient_number := v_prev + 1;
+  END IF;
+
+  PERFORM set_config(v_key, greatest(NEW.patient_number, v_prev)::text, true);
+
   IF NEW.patient_code IS NULL THEN
-    NEW.patient_code := v_prefix || '-' || lpad(NEW.patient_number::text, 4, '0');
+    NEW.patient_code := v_prefix || '-' || CASE WHEN NEW.patient_number < 10000 THEN lpad(NEW.patient_number::text, 4, '0') ELSE NEW.patient_number::text END;
   END IF;
 
   RETURN NEW;
@@ -111,9 +124,10 @@ AS $$
     SELECT p.id, p.name, p.created_at,
            least(
              CASE
+               WHEN n.q_compact = '' THEN NULL
                WHEN p.code = n.q OR p.code_compact = n.q_compact THEN 0
                WHEN starts_with(p.code, n.q) OR (n.bare IS NOT NULL AND p.num_text = n.bare) THEN 1
-               WHEN strpos(p.code, n.q) > 0 THEN 2
+               WHEN length(n.q_compact) >= 2 AND strpos(p.code, n.q) > 0 THEN 2
              END,
              CASE
                WHEN p.name = n.q THEN 0
