@@ -9,6 +9,10 @@ const booking = {
   reason: 'Sugar follow-up',
   source: 'clinic',
   status: 'booked',
+  slotDate: '2026-12-24',
+  slotTime: '10:00',
+  slotTimeLabel: '10:00 AM',
+  durationMins: 15,
   reminderSentAt: null,
   whatsappUrl: 'https://wa.me/910000000001',
 };
@@ -80,4 +84,103 @@ test('a failed load says so and can be retried; no sideways scroll on a phone', 
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('Asha Test')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('patient search autofill, reschedule dialog, no-show, reopen, date nav and filter', async ({
+  page,
+}) => {
+  const patches: Array<Record<string, unknown>> = [];
+  const missedBooking = {
+    ...booking,
+    id: 'b2',
+    patientName: 'Meera Missed',
+    status: 'no_show',
+    slotDate: '2026-12-24',
+    slotTime: '11:00',
+    slotTimeLabel: '11:00',
+  };
+  await page.route('**/api/patients/search', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        patients: [
+          {
+            id: 'p1',
+            full_name: 'Kiran Returning',
+            phone: '+919000000099',
+            age_years: 34,
+            sex: 'female',
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/d/appointments/**', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') {
+      return route.fulfill({
+        json: {
+          ...schedule,
+          days: [
+            {
+              date: '2026-12-24',
+              slots: [slot('10:00', booking), slot('10:15', null)],
+              bookings: [booking, missedBooking],
+            },
+          ],
+        },
+      });
+    }
+    if (request.method() === 'PATCH') {
+      const body = JSON.parse(request.postData() ?? '{}') as Record<string, unknown>;
+      patches.push(body);
+      return route.fulfill({
+        json: {
+          booking: {
+            ...booking,
+            ...body,
+            slotDate: String(body.slotDate ?? '2026-12-24'),
+            slotTimeLabel: String(body.slotTime ?? '10:00'),
+          },
+        },
+      });
+    }
+    return route.fulfill({ json: { booking } });
+  });
+  await page.route('**/api/settings', (route) =>
+    route.fulfill({ json: { clinic: { slug: 'test-clinic', name: 'Test Clinic' } } }),
+  );
+
+  await page.goto('/appointments?docks=appointments');
+
+  // Quick date navigation shifts date input.
+  await page.getByRole('button', { name: 'Next date' }).click();
+  await expect(page.getByRole('button', { name: 'Today' })).toBeVisible();
+
+  // Patient search autofills Name and Phone independently.
+  await page.getByLabel('Find existing patient').fill('Kiran');
+  await page.getByRole('button', { name: /Kiran Returning/ }).click();
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Kiran Returning');
+  await expect(page.getByLabel('Phone', { exact: true })).toHaveValue('+919000000099');
+
+  // Cancelled & no-show section renders with Reopen action.
+  await expect(page.getByText('Meera Missed')).toBeVisible();
+  await page.getByRole('button', { name: 'Reopen appointment for Meera Missed' }).click();
+  await expect.poll(() => patches).toContainEqual({ status: 'booked' });
+
+  // Reschedule dialog edits slot time and duration.
+  await page.getByRole('button', { name: 'More for Asha Test' }).click();
+  await page.getByRole('button', { name: 'Reschedule appointment for Asha Test' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Reschedule appointment' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Time').fill('11:30');
+  await dialog.getByLabel('Duration').selectOption('30');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect
+    .poll(() => patches)
+    .toContainEqual(expect.objectContaining({ slotTime: '11:30', durationMins: 30 }));
+
+  // Filter hides booked rows on Free slots.
+  await page.getByRole('radio', { name: 'Free slots' }).click();
+  await expect(page.getByRole('tabpanel', { name: 'Day' }).getByText('Asha Test')).toBeHidden();
 });
