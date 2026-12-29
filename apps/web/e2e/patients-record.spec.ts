@@ -28,84 +28,88 @@ test('Patient ID display, full-width record, history search, doctor filter, and 
   };
   let savedPatch: Record<string, unknown> | null = null;
 
-  await page.route('**/api/**', async (route) => {
-    const url = new URL(route.request().url());
-    const path = url.pathname;
-    const method = route.request().method();
-    if (path === '/api/docks') return route.fulfill({ json: { ok: true, enabled: [] } });
-    if (path === '/api/patients' && method === 'GET') {
-      return route.fulfill({
-        json: { ok: true, front_desk: true, patients: [patient], next_cursor: null },
-      });
-    }
-    if (path === `/api/patients/${PATIENT_ID}` && method === 'GET') {
-      return route.fulfill({
-        json: {
-          ok: true,
-          patient,
-          familyMembers: [],
-          consents: [],
-          encounters: [
-            {
-              id: ENC_1,
-              doctor_id: DOC_1,
-              doctor_name: 'Dr. One',
-              doctor_cabin: 'Cabin 1',
-              token_number: 4,
-              status: 'completed',
-              vitals: { bp_systolic: 124, bp_diastolic: 80 },
-              created_at: '2026-12-20T09:00:00.000Z',
-            },
-            {
-              id: ENC_2,
-              doctor_id: DOC_2,
-              doctor_name: 'Dr. Two',
-              doctor_cabin: 'Cabin 2',
-              token_number: 9,
-              status: 'waiting',
-              vitals: {},
-              created_at: '2026-12-21T09:00:00.000Z',
-            },
-          ],
-          prescriptions: [
-            {
-              id: '00000000-0000-4000-8000-0000000000r1',
-              encounter_id: ENC_1,
-              version: 1,
-              status: 'approved',
-              approved_by: DOC_1,
-              approved_by_name: 'Dr. One',
-              approved_at: '2026-12-20T09:15:00.000Z',
-              created_at: '2026-12-20T09:05:00.000Z',
-              structured_rx: {
-                audio_quality: null,
-                chief_complaints: [{ text: 'Cough', source_quote: null, confidence: null }],
-                diagnosis: [
-                  {
-                    text: 'Seasonal Bronchitis',
-                    certainty: 'confirmed',
-                    source_quote: null,
-                    confidence: null,
-                  },
-                ],
-                medications: [],
-                investigations: [],
-                advice: [],
-                follow_up: null,
-                prior_meds_mentioned_not_prescribed: [],
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      const method = route.request().method();
+      if (path === '/api/me') return route.fallback();
+      if (path === '/api/docks') return route.fulfill({ json: { ok: true, enabled: [] } });
+      if (path === '/api/patients' && method === 'GET') {
+        return route.fulfill({
+          json: { ok: true, front_desk: true, patients: [patient], next_cursor: null },
+        });
+      }
+      if (path === `/api/patients/${PATIENT_ID}` && method === 'GET') {
+        return route.fulfill({
+          json: {
+            ok: true,
+            patient,
+            familyMembers: [],
+            consents: [],
+            encounters: [
+              {
+                id: ENC_1,
+                doctor_id: DOC_1,
+                doctor_name: 'Dr. One',
+                doctor_cabin: 'Cabin 1',
+                token_number: 4,
+                status: 'completed',
+                vitals: { bp_systolic: 124, bp_diastolic: 80 },
+                created_at: '2026-12-20T09:00:00.000Z',
               },
-            },
-          ],
-        },
-      });
-    }
-    if (path === `/api/patients/${PATIENT_ID}` && method === 'PATCH') {
-      savedPatch = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
-      patient = { ...patient, ...savedPatch };
-      return route.fulfill({ json: { ok: true, patient } });
-    }
-    return route.fulfill({ json: { ok: true } });
-  });
+              {
+                id: ENC_2,
+                doctor_id: DOC_2,
+                doctor_name: 'Dr. Two',
+                doctor_cabin: 'Cabin 2',
+                token_number: 9,
+                status: 'waiting',
+                vitals: {},
+                created_at: '2026-12-21T09:00:00.000Z',
+              },
+            ],
+            prescriptions: [
+              {
+                id: '00000000-0000-4000-8000-0000000000r1',
+                encounter_id: ENC_1,
+                version: 1,
+                status: 'approved',
+                approved_by: DOC_1,
+                approved_by_name: 'Dr. One',
+                approved_at: '2026-12-20T09:15:00.000Z',
+                created_at: '2026-12-20T09:05:00.000Z',
+                structured_rx: {
+                  audio_quality: null,
+                  chief_complaints: [{ text: 'Cough', source_quote: null, confidence: null }],
+                  diagnosis: [
+                    {
+                      text: 'Seasonal Bronchitis',
+                      certainty: 'confirmed',
+                      source_quote: null,
+                      confidence: null,
+                    },
+                  ],
+                  medications: [],
+                  investigations: [],
+                  advice: [],
+                  follow_up: null,
+                  prior_meds_mentioned_not_prescribed: [],
+                },
+              },
+            ],
+          },
+        });
+      }
+      if (path === `/api/patients/${PATIENT_ID}` && method === 'PATCH') {
+        savedPatch = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+        patient = { ...patient, ...savedPatch };
+        return route.fulfill({ json: { ok: true, patient } });
+      }
+      return route.fulfill({ json: { ok: true } });
+    },
+  );
 
   await page.goto('/patients');
   await expect(page.getByText('ID: SHC-0042')).toBeVisible();
