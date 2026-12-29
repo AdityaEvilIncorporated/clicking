@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { ui } from '../ui';
+import { buildQrSvg, QUIET_ZONE } from '../ui/qr';
 
 async function html(enabled: string[]): Promise<string> {
   const { prelude } = await prerender(
@@ -44,5 +45,16 @@ describe('appointments ui', () => {
     expect(source).toContain('onChange={(e) => setPatientName(e.target.value)}');
     expect(source).toContain('value={patientPhone}');
     expect(source).toContain('onChange={(e) => setPatientPhone(e.target.value)}');
+  });
+
+  it('builds a valid offline QR SVG with quiet zone for long booking URLs with doctor UUID', () => {
+    const longUrl =
+      'https://soma.anatomlabs.in/p/book/sample-care-clinic-mumbai?doctor=00000000-0000-4000-8000-000000000001';
+    const qr = buildQrSvg(longUrl);
+    expect(qr.size).toBeGreaterThanOrEqual(21 + QUIET_ZONE * 2);
+    expect(qr.path).toContain('h1v1h-1z');
+    expect(qr.svg).toContain('shape-rendering="crispEdges"');
+    expect(qr.svg).toContain(`viewBox="0 0 ${qr.size} ${qr.size}"`);
+    expect(qr.svg).not.toContain('http://api.');
   });
 });
