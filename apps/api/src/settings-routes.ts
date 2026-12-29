@@ -20,7 +20,13 @@ import {
   DOCTORS_FRONT_DESK,
   doctorsWorkFrontDesk,
 } from '@clinic-os/dock-sdk/server';
-import { DoctorProfileSchema, RoleSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
+import {
+  DoctorProfileSchema,
+  PatientIdPrefixSchema,
+  RoleSchema,
+  type DoctorProfile,
+  type Role,
+} from '@clinic-os/schemas';
 import {
   AuthError,
   LetterheadConfigSchema,
@@ -93,6 +99,7 @@ const UpdateSettingsSchema = z.strictObject({
     .optional(),
   practice_type: z.enum(['solo', 'polyclinic', 'specialty']).optional(),
   phone: ClinicPhoneSchema.nullable().optional(),
+  patient_id_prefix: PatientIdPrefixSchema.optional(),
   letterhead: LetterheadPatchSchema.optional(),
   /** The signed-in owner's own details, never another owner's. */
   owner_doctor_profile: DoctorDetailsSchema.optional(),
@@ -138,6 +145,7 @@ const EditDoctorSchema = z.strictObject({
   council: DoctorProfileSchema.shape.council,
   qualifications: DoctorProfileSchema.shape.qualifications,
   specialty: DoctorProfileSchema.shape.specialty,
+  cabin: DoctorProfileSchema.shape.cabin,
 });
 
 class DbNotConfiguredError extends Error {}
@@ -388,6 +396,16 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             ? DoctorProfileSchema.parse(own.doctor_profile)
             : null;
 
+      const prefixOf = (raw: unknown): string => {
+        if (raw && typeof raw === 'object' && 'patient_id_prefix' in raw) {
+          const val = (raw as { patient_id_prefix?: unknown }).patient_id_prefix;
+          if (typeof val === 'string' && /^[A-Z0-9]{1,6}$/.test(val.trim().toUpperCase())) {
+            return val.trim().toUpperCase();
+          }
+        }
+        return 'P';
+      };
+
       return c.json({
         ok: true,
         role: ctx.role,
@@ -396,6 +414,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           ? {
               practice_type: settingsRow.practice_type,
               phone: settingsRow.phone,
+              patient_id_prefix: prefixOf(settingsRow.settings),
               letterhead,
               owner_doctor_profile: ownDetails,
               updated_at: settingsRow.updated_at,
@@ -403,6 +422,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           : {
               practice_type: 'solo' as const,
               phone: null,
+              patient_id_prefix: 'P',
               letterhead,
               owner_doctor_profile: ownDetails,
               updated_at: null,
@@ -455,6 +475,14 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
         const nextPracticeType = input.practice_type ?? existing?.practice_type ?? 'solo';
         const nextPhone = input.phone !== undefined ? input.phone : (existing?.phone ?? null);
+        const existingJson =
+          existing?.settings && typeof existing.settings === 'object'
+            ? (existing.settings as Record<string, unknown>)
+            : {};
+        const nextJson =
+          input.patient_id_prefix !== undefined
+            ? { ...existingJson, patient_id_prefix: input.patient_id_prefix }
+            : existingJson;
         if (input.owner_doctor_profile) {
           await tx
             .insert(ownerRegistrations)
@@ -475,12 +503,14 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             clinic_id: ctx.clinicId,
             practice_type: nextPracticeType,
             phone: nextPhone,
+            settings: nextJson,
           })
           .onConflictDoUpdate({
             target: clinicSettings.clinic_id,
             set: {
               practice_type: nextPracticeType,
               phone: nextPhone,
+              settings: nextJson,
               updated_at: sql`now()`,
             },
           })
@@ -495,7 +525,11 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
 
         const sections = [
           input.clinic ? 'clinic' : null,
-          input.practice_type !== undefined || input.phone !== undefined ? 'contact' : null,
+          input.practice_type !== undefined ||
+          input.phone !== undefined ||
+          input.patient_id_prefix !== undefined
+            ? 'contact'
+            : null,
           input.letterhead ? 'letterhead' : null,
           input.owner_doctor_profile !== undefined || input.doctor_full_name
             ? 'doctor_profile'
@@ -520,6 +554,13 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
           ? {
               practice_type: saved.practice_type,
               phone: saved.phone,
+              patient_id_prefix:
+                saved.settings &&
+                typeof saved.settings === 'object' &&
+                typeof (saved.settings as { patient_id_prefix?: unknown }).patient_id_prefix ===
+                  'string'
+                  ? (saved.settings as { patient_id_prefix: string }).patient_id_prefix
+                  : 'P',
               letterhead: saved.letterhead,
               owner_doctor_profile: saved.registration,
               updated_at: saved.updated_at,

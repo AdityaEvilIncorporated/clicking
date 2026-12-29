@@ -73,6 +73,7 @@ export async function rxPdfInput({
     },
     patient: {
       fullName: patient.full_name,
+      patientCode: patient.patient_code ?? null,
       phone: patient.phone ?? null,
       ageYears: patient.age_years,
       sex: patient.sex,

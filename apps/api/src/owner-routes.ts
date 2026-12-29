@@ -14,6 +14,7 @@ import { featureRefusal, isBuiltInFeature } from '@clinic-os/schemas';
 import {
   auditLogs,
   clinicDockOverrides,
+  clinicMemberships,
   clinics,
   clinicSettings,
   clinicSubscriptions,
@@ -21,7 +22,9 @@ import {
   docks,
   platformAuditEvents,
   usageMeters,
+  users,
 } from '@clinic-os/db/schema';
+import { clinicDoctorIds } from '@clinic-os/dock-sdk/server';
 import { AuthError, assertClinicRole } from '@clinic-os/station/auth';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Context, Hono } from 'hono';
@@ -592,6 +595,88 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
         const scribeAdoptionPct =
           patientsSeen > 0 ? Math.round((scribeConsults / patientsSeen) * 100) : 0;
 
+        // Per-doctor workload breakdown over the last 7 IST days.
+        const activeDoctorIds = await clinicDoctorIds(tx);
+        const byDoctorRows = await tx.execute<{
+          doctor_id: string | null;
+          patients_seen: number;
+          approved_rx: number;
+          scribe_consults: number;
+        }>(sql`
+          SELECT
+            e.doctor_id,
+            count(*)::int AS patients_seen,
+            count(*) FILTER (
+              WHERE EXISTS (
+                SELECT 1 FROM prescriptions pr
+                 WHERE pr.clinic_id = e.clinic_id
+                   AND pr.encounter_id = e.id
+                   AND pr.status = 'approved'
+              )
+            )::int AS approved_rx,
+            count(*) FILTER (
+              WHERE EXISTS (
+                SELECT 1 FROM prescriptions pr
+                 WHERE pr.clinic_id = e.clinic_id
+                   AND pr.encounter_id = e.id
+                   AND pr.ai_draft_rx IS NOT NULL
+              )
+            )::int AS scribe_consults
+          FROM encounters e
+          WHERE e.clinic_id = ${ctx.clinicId}::uuid
+            AND e.status <> 'cancelled'
+            AND (e.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ((now() AT TIME ZONE 'Asia/Kolkata')::date - 6)
+          GROUP BY e.doctor_id
+        `);
+
+        const docMoneySources = [
+          ...(money?.fee_tally
+            ? [
+                sql`SELECT e.doctor_id, f.amount_paise::bigint AS paise,
+                           (f.recorded_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+                      FROM dk_fee_tally_entries f
+                      JOIN encounters e ON e.clinic_id = f.clinic_id AND e.id = f.encounter_id
+                     WHERE f.clinic_id = ${ctx.clinicId}::uuid AND f.fee_status <> 'due'`,
+              ]
+            : []),
+          ...(money?.billing
+            ? [
+                sql`SELECT e.doctor_id, p.amount_paise::bigint AS paise, p.received_on AS day
+                      FROM dk_billing_payments p
+                      JOIN dk_billing_invoices i ON i.clinic_id = p.clinic_id AND i.id = p.invoice_id
+                      JOIN encounters e ON e.clinic_id = i.clinic_id AND e.id = i.encounter_id
+                     WHERE p.clinic_id = ${ctx.clinicId}::uuid`,
+                sql`SELECT e.doctor_id, -r.amount_paise::bigint AS paise, r.refunded_on AS day
+                      FROM dk_billing_refunds r
+                      JOIN dk_billing_invoices i ON i.clinic_id = r.clinic_id AND i.id = r.invoice_id
+                      JOIN encounters e ON e.clinic_id = i.clinic_id AND e.id = i.encounter_id
+                     WHERE r.clinic_id = ${ctx.clinicId}::uuid`,
+              ]
+            : []),
+        ];
+        const collectionsByDoctor = new Map<string, number>();
+        if (docMoneySources.length > 0) {
+          const docMoneyRows = await tx.execute<{ doctor_id: string | null; paise: string }>(sql`
+            SELECT m.doctor_id, sum(m.paise)::bigint AS paise
+              FROM (${sql.join(docMoneySources, sql` UNION ALL `)}) AS m (doctor_id, paise, day)
+             WHERE m.day BETWEEN (now() AT TIME ZONE 'Asia/Kolkata')::date - 6
+                             AND (now() AT TIME ZONE 'Asia/Kolkata')::date
+             GROUP BY m.doctor_id
+          `);
+          for (const row of docMoneyRows) {
+            if (row.doctor_id) collectionsByDoctor.set(row.doctor_id, Number(row.paise));
+          }
+        }
+
+        const doctorIdList = [
+          ...new Set([
+            ...activeDoctorIds,
+            ...byDoctorRows
+              .map((r) => r.doctor_id)
+              .filter((x): x is string => typeof x === 'string' && x.length > 0),
+          ]),
+        ];
+
         return {
           patients_seen: patientsSeen,
           patients_seen_delta_pct: patientsSeenDeltaPct,
@@ -611,14 +696,84 @@ export function registerOwnerRoutes<E extends { Variables: AuthRouteVariables }>
           })),
           top_diagnoses: topDiagnoses,
           digest_enabled: digestEnabled,
+          doctorIdList,
+          byDoctorRows,
+          collectionsByDoctor,
         };
       });
+
+      const staffMembers =
+        metrics.doctorIdList.length === 0
+          ? []
+          : await withClinic(dbs.control.db, ctx, (tx) =>
+              tx
+                .select({
+                  user_id: users.id,
+                  full_name: users.full_name,
+                  doctor_profile: clinicMemberships.doctor_profile,
+                })
+                .from(clinicMemberships)
+                .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+                .where(
+                  and(
+                    eq(clinicMemberships.clinic_id, ctx.clinicId),
+                    eq(clinicMemberships.active, true),
+                  ),
+                ),
+            );
+      const staffById = new Map(staffMembers.map((s) => [s.user_id, s]));
+      const statsByDoc = new Map(
+        metrics.byDoctorRows
+          .filter((r): r is typeof r & { doctor_id: string } => r.doctor_id !== null)
+          .map((r) => [r.doctor_id, r]),
+      );
+      const byDoctor = metrics.doctorIdList
+        .map((docId) => {
+          const staff = staffById.get(docId);
+          const prof =
+            staff?.doctor_profile && typeof staff.doctor_profile === 'object'
+              ? (staff.doctor_profile as { specialty?: unknown; cabin?: unknown })
+              : null;
+          const st = statsByDoc.get(docId);
+          const seen = Number(st?.patients_seen ?? 0);
+          const scribe = Number(st?.scribe_consults ?? 0);
+          return {
+            doctor_id: docId,
+            doctor_name: staff?.full_name ?? 'Doctor',
+            specialty:
+              typeof prof?.specialty === 'string' && prof.specialty.trim()
+                ? prof.specialty.trim()
+                : null,
+            cabin: typeof prof?.cabin === 'string' && prof.cabin.trim() ? prof.cabin.trim() : null,
+            patients_seen: seen,
+            approved_rx: Number(st?.approved_rx ?? 0),
+            scribe_consults: scribe,
+            scribe_adoption_pct: seen > 0 ? Math.round((scribe / seen) * 100) : 0,
+            collections_paise: metrics.collectionsByDoctor.get(docId) ?? 0,
+          };
+        })
+        .sort((a, b) =>
+          b.patients_seen !== a.patients_seen
+            ? b.patients_seen - a.patients_seen
+            : a.doctor_name.localeCompare(b.doctor_name),
+        );
+
+      const {
+        doctorIdList: _d,
+        byDoctorRows: _r,
+        collectionsByDoctor: _m,
+        ...publicMetrics
+      } = metrics;
+      void _d;
+      void _r;
+      void _m;
 
       return c.json({
         ok: true,
         role: ctx.role,
         clinic,
-        ...metrics,
+        ...publicMetrics,
+        by_doctor: byDoctor,
       });
     } catch (err) {
       return handleError(c, err);
