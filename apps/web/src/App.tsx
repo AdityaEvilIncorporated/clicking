@@ -336,9 +336,10 @@ function Pages({
           askedAt.current = Date.now();
           setMeRole(me.activeRole);
           setClinicAccess(me.clinicAccess ?? null);
-          setMemberships(me.memberships);
-          setActiveClinicId(me.activeClinicId);
-          const here = me.memberships.find((m) => m.clinic_id === me.activeClinicId);
+          const list = Array.isArray(me.memberships) ? me.memberships : [];
+          setMemberships(list);
+          setActiveClinicId(me.activeClinicId ?? null);
+          const here = list.find((m) => m.clinic_id === me.activeClinicId);
           if (!here) return;
           const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
           setNames({ clinicName: here.clinic_name, who });
