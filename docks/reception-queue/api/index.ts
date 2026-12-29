@@ -265,7 +265,6 @@ export function createReceptionApi(opts: ReceptionApiOptions = {}) {
             .filter((p) => doctors.has(p.id))
             .map((p) => ({
               ...p,
-              cabin: p.cabin ?? null,
               fee_inr: doctors.get(p.id) ?? null,
             })),
           in_cabin: inCabin,
