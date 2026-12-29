@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- Nothing. `v1.1.8` is tagged on `main` (`2a6b94b`) and ready for owner deploy (`msgs/to-owner/20261229-ready-v1.1.8.md`). `v1.1.7` is live since 27 December 2026, 00:06 IST.
+- Nothing. `v1.2.0` (`T-167..T-169`) is merged into `dev` (`d8eaf38`) and preparing for release. `v1.1.8` is tagged on `main` (`2a6b94b`). `v1.1.7` is live since 27 December 2026, 00:06 IST.
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
 - **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
@@ -24,6 +24,9 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-169: Doctor Website & Share kit with self-contained offline QR poster in `docks/appointments` (PR #241)
+- T-168: Public booking upgrades & embeddable `/p/embed/book/:slug` widget (PR #240)
+- T-167: Fast error reporting, admin triage & multi-clinic hub (PR #239, `control/0039_support_urgency_ref.sql`)
 - T-166: Multi-doctor waiting-room TV board with cabin grid & optional doctor scope (PR #237, `docks/tv-board/db/migrations/0002_doctor_scope.sql`)
 - T-165: Patient ID & multi-doctor filter/breakdown in billing (PR #236)
 - T-164: Patient ID & doctor cabin display in reception-queue (PR #235)
