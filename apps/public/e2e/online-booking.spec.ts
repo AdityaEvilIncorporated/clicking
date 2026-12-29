@@ -106,3 +106,85 @@ test('C5 online booking: 3-tap Date → Time Slot → WhatsApp flow and Privacy 
   expect(hasOverflow).toBe(false);
   expect(externalRequests).toEqual([]);
 });
+
+test('embed booking widget supports ?doctor preselect, Follow-up visit type, and .ics download', async ({
+  page,
+}) => {
+  let submittedBody: Record<string, unknown> | null = null;
+  await page.route('**/api/public/book/arogya-care-clinic/**', async (route) => {
+    const url = route.request().url();
+    if (url.endsWith('/info')) {
+      return route.fulfill({
+        status: 200,
+        json: {
+          ok: true,
+          clinic: {
+            name: 'Arogya Care Clinic',
+            slug: 'arogya-care-clinic',
+            city: 'Pune',
+            state: 'MH',
+          },
+          doctors: [
+            { id: 'doc-1', name: 'Dr. One', specialty: 'GP' },
+            { id: 'doc-2', name: 'Dr. Two', specialty: 'ENT' },
+          ],
+          days: ['2026-12-22'],
+          slots: [
+            {
+              doctorId: 'doc-1',
+              doctorName: 'Dr. One',
+              specialty: 'GP',
+              slotDate: '2026-12-22',
+              slotTime: '10:00',
+              slotTimeLabel: '10:00 AM',
+              durationMins: 15,
+            },
+            {
+              doctorId: 'doc-2',
+              doctorName: 'Dr. Two',
+              specialty: 'ENT',
+              slotDate: '2026-12-22',
+              slotTime: '11:30',
+              slotTimeLabel: '11:30 AM',
+              durationMins: 20,
+            },
+          ],
+        },
+      });
+    }
+    if (url.endsWith('/submit')) {
+      submittedBody = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({
+        status: 201,
+        json: {
+          ok: true,
+          bookingId: 'bk-embed-1',
+          clinicName: 'Arogya Care Clinic',
+          doctorName: 'Dr. Two',
+          slotDate: '2026-12-22',
+          slotTime: '11:30',
+          slotTimeLabel: '11:30 AM',
+          durationMins: 20,
+          status: 'booked',
+        },
+      });
+    }
+    return route.continue();
+  });
+
+  await page.goto('/p/embed/book/arogya-care-clinic?doctor=doc-2');
+  // Compact header omits standalone Privacy nav link.
+  await expect(page.getByRole('link', { name: 'Privacy' })).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Dr. Two' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /11:30 AM/ })).toBeVisible();
+  await expect(page.getByText('Step 3 of 3 · Confirm')).toBeVisible();
+
+  await page.getByRole('radio', { name: 'Follow-up' }).check();
+  await page.getByLabel('3. Your WhatsApp Number').fill('9820144120');
+  await page.getByRole('button', { name: 'Confirm Booking' }).click();
+
+  await expect(page.getByText('Appointment Confirmed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add to Calendar (.ics)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Book another appointment' })).toBeVisible();
+  expect(submittedBody).toMatchObject({ doctorId: 'doc-2', reason: 'Follow-up' });
+});
