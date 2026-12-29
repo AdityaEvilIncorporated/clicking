@@ -12,6 +12,7 @@ export type CheckInPayment = FeeStatus | 'split';
 
 export interface PatientMatchDto {
   id: string;
+  patient_code?: string;
   phone: string;
   full_name: string;
   age_years: number | null;
@@ -37,6 +38,7 @@ export interface QueueItemDto {
   queue_position: number | null;
   vitals: Vitals;
   created_at: string;
+  patient_code?: string;
   patient_name: string;
   patient_age_years: number | null;
   patient_sex: Sex | null;
@@ -58,6 +60,7 @@ export interface PrintTrayItemDto {
   prescription_id: string;
   encounter_id: string;
   patient_id: string;
+  patient_code?: string;
   patient_name: string;
   patient_age_years: number | null;
   patient_sex: Sex | null;
@@ -74,6 +77,8 @@ export interface PrintTrayItemDto {
 export interface DoctorOptionDto {
   id: string;
   name: string;
+  /** Optional consultation cabin / room label from the doctor's profile. */
+  cabin?: string | null;
   /** This doctor's own fee. null or missing: the clinic's consultation fee. */
   fee_inr?: number | null;
 }

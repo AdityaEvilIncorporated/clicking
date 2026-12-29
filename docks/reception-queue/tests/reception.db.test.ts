@@ -119,11 +119,28 @@ describe('reception-queue DB API end-to-end', () => {
       body: JSON.stringify({ q: '9820144120' }),
     });
     expect(searchRes.status).toBe(200);
-    const searchJson = (await searchRes.json()) as { patients: { full_name: string }[] };
+    const searchJson = (await searchRes.json()) as {
+      patients: { full_name: string; patient_code: string }[];
+    };
     expect(searchJson.patients.map((p) => p.full_name)).toEqual([
       'Test Ramesh Family',
       'Test Sunita Family',
     ]);
+    expect(searchJson.patients.every((p) => /^[A-Z0-9]{1,6}-\d{4,}$/.test(p.patient_code))).toBe(
+      true,
+    );
+
+    const firstCode = searchJson.patients[0]?.patient_code ?? '';
+    // Search by Patient ID finds the matching patient directly.
+    const byCode = await clinicApp.request('/api/d/reception-queue/patients/search', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ q: firstCode }),
+    });
+    expect(byCode.status).toBe(200);
+    expect(
+      ((await byCode.json()) as { patients: { patient_code: string }[] }).patients[0]?.patient_code,
+    ).toBe(firstCode);
 
     // Gate for patient 2 is true.
     const gate2 = await clinicApp.request(
@@ -142,13 +159,19 @@ describe('reception-queue DB API end-to-end', () => {
     const stateAfterReorder = (await (
       await clinicApp.request('/api/d/reception-queue/state')
     ).json()) as {
-      waiting: { encounter_id: string }[];
-      print_tray: { prescription_id: string }[];
+      waiting: { encounter_id: string; patient_code: string }[];
+      print_tray: { prescription_id: string; patient_code: string }[];
     };
     expect(stateAfterReorder.waiting.map((wRow) => wRow.encounter_id)).toEqual([
       body2.encounter_id,
       body1.encounter_id,
     ]);
+    expect(
+      stateAfterReorder.waiting.every((row) => /^[A-Z0-9]{1,6}-\d{4,}$/.test(row.patient_code)),
+    ).toBe(true);
+    expect(
+      stateAfterReorder.print_tray.every((row) => /^[A-Z0-9]{1,6}-\d{4,}$/.test(row.patient_code)),
+    ).toBe(true);
     // world.ts seeds one approved prescription for Clinic A; it appears in Ready to Print.
     expect(
       stateAfterReorder.print_tray.some((t) => t.prescription_id === w.a.approvedPrescriptionId),

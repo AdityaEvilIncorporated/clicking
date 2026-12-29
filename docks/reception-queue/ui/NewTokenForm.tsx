@@ -216,6 +216,7 @@ export function NewTokenForm({
         <Field
           ref={searchInputRef}
           label="Phone or name"
+          placeholder="Phone, name or Patient ID"
           type="search"
           autoComplete="off"
           value={searchQuery}
@@ -233,7 +234,8 @@ export function NewTokenForm({
               ...familyMatches.map((m) => {
                 const age = formatAgeSex(m.age_years, m.sex);
                 const first = m.full_name.split(/\s+/)[0] ?? m.full_name;
-                return { value: m.id, label: age ? `${first}, ${age}` : first };
+                const who = age ? `${first}, ${age}` : first;
+                return { value: m.id, label: m.patient_code ? `${who} · ${m.patient_code}` : who };
               }),
               { value: SOMEONE_NEW, label: 'Someone new' },
             ]}
@@ -245,6 +247,12 @@ export function NewTokenForm({
             }}
           />
         )}
+
+        {selectedPatient?.patient_code ? (
+          <p className="text-soma-sm tabular-nums text-soma-muted">
+            {`ID: ${selectedPatient.patient_code}`}
+          </p>
+        ) : null}
 
         <div className="flex gap-5">
           <Field
@@ -285,7 +293,7 @@ export function NewTokenForm({
             {doctors.length !== 1 && <option value="">Any doctor</option>}
             {doctors.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.name}
+                {d.cabin ? `${d.name} · ${d.cabin}` : d.name}
               </option>
             ))}
           </SelectField>
