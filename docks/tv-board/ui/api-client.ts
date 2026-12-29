@@ -8,6 +8,7 @@ export interface TvDeviceItem {
   clinicName: string;
   clinicSlug: string | null;
   doctorDisplay: string | null;
+  doctorId?: string | null;
   showPatientName: boolean;
   showQrFooter: boolean;
   lastSeenAt: string | null;
@@ -47,17 +48,29 @@ export interface NewScreenDefaults {
   showQrFooter: boolean;
 }
 
+export interface TvDoctorOption {
+  id: string;
+  name: string;
+  cabin: string | null;
+}
+
 export async function fetchTvDevices(): Promise<{
   devices: TvDeviceItem[];
+  doctors: TvDoctorOption[];
   newScreen: NewScreenDefaults | null;
 }> {
   const res = await fetch('/api/d/tv-board/devices', { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to load paired TV screens');
   const body = (await res.json()) as {
     devices?: TvDeviceItem[];
+    doctors?: TvDoctorOption[];
     newScreen?: NewScreenDefaults;
   };
-  return { devices: body.devices ?? [], newScreen: body.newScreen ?? null };
+  return {
+    devices: body.devices ?? [],
+    doctors: body.doctors ?? [],
+    newScreen: body.newScreen ?? null,
+  };
 }
 
 export async function createTvDevice(input: {
@@ -66,6 +79,7 @@ export async function createTvDevice(input: {
   clinicName?: string;
   clinicSlug?: string | null;
   doctorDisplay?: string | null;
+  doctorId?: string | null;
   showPatientName: boolean;
   showQrFooter: boolean;
 }): Promise<TvDeviceItem> {
@@ -85,6 +99,8 @@ export async function updateTvDevice(
   patch: Partial<{
     label: string;
     cabinLabel: string;
+    doctorId: string | null;
+    doctorDisplay: string | null;
     showPatientName: boolean;
     showQrFooter: boolean;
   }>,

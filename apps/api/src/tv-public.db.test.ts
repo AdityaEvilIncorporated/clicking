@@ -157,4 +157,48 @@ describe('Public TV Board DB integration (T-044)', () => {
     expect(sseText).toContain('"token":"A-14"');
     expect(sseText).toContain('"token":"A-15"');
   });
+
+  it('serves multi-doctor nowServingList with cabins and scopes a TV device to one doctor', async () => {
+    const scopedCode = `tv-${w.a.clinicId.replace(/-/g, '')}-doc00001`;
+    await s.control.unsafe(
+      `UPDATE public.clinic_memberships
+          SET doctor_profile = coalesce(doctor_profile, '{}'::jsonb) || '{"cabin":"Cabin B"}'::jsonb
+        WHERE clinic_id = $1 AND user_id = $2`,
+      [w.a.clinicId, w.a.doctorId],
+    );
+    await s.patient.unsafe(
+      `INSERT INTO public.dk_tv_board_devices (
+         clinic_id, device_code, label, cabin_label, clinic_name, doctor_id, show_patient_name, show_qr_footer, created_by
+       )
+       VALUES ($1, $2, 'Doctor Cabin B TV', 'Cabin 2', 'Arogya Care Clinic', $3, false, false, $4)`,
+      [w.a.clinicId, scopedCode, w.a.doctorId, w.a.ownerId],
+    );
+    await s.patient.unsafe(
+      `INSERT INTO public.encounters (clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+       VALUES ($1, $2, $3, 21, 'in_consult', NULL)`,
+      [w.a.clinicId, w.a.patientId, w.a.doctorId],
+    );
+
+    // Unscoped TV sees both active in-consult encounters (owner uses device cabin 'Cabin 1', doctor uses 'Cabin B').
+    const allRes = await app.request(`/api/public/tv/${deviceCodeA}`);
+    expect(allRes.status).toBe(200);
+    const allBody = (await allRes.json()) as {
+      nowServingList: Array<{ token: string; cabinLabel: string; doctorName: string | null }>;
+    };
+    expect(allBody.nowServingList.length).toBeGreaterThanOrEqual(2);
+    expect(allBody.nowServingList.map((i) => i.cabinLabel)).toEqual(
+      expect.arrayContaining(['Cabin 1', 'Cabin B']),
+    );
+
+    // Scoped TV sees only Dr. doctorId's active token (Cabin B).
+    const scopedRes = await app.request(`/api/public/tv/${scopedCode}`);
+    expect(scopedRes.status).toBe(200);
+    const scopedBody = (await scopedRes.json()) as {
+      clinic: { cabinLabel: string };
+      nowServingList: Array<{ token: string; cabinLabel: string; doctorName: string | null }>;
+    };
+    expect(scopedBody.clinic.cabinLabel).toBe('Cabin B');
+    expect(scopedBody.nowServingList).toHaveLength(1);
+    expect(scopedBody.nowServingList[0]?.cabinLabel).toBe('Cabin B');
+  });
 });

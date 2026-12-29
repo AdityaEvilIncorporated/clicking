@@ -6,6 +6,13 @@ export interface TvBoardToken {
   token: string;
   tokenNumber: number;
   displayName: string | null;
+  doctorName?: string | null;
+  cabinLabel?: string | null;
+}
+
+export interface TvBoardNowServing extends TvBoardToken {
+  cabinLabel: string;
+  doctorName?: string | null;
 }
 
 export interface TvBoardData {
@@ -22,7 +29,8 @@ export interface TvBoardData {
     qrCheckinPath: string | null;
     tokenPrefix: string;
   };
-  nowServing: (TvBoardToken & { cabinLabel: string }) | null;
+  nowServing: TvBoardNowServing | null;
+  nowServingList?: TvBoardNowServing[];
   nextTokens: TvBoardToken[];
   updatedAt?: string;
 }
@@ -154,7 +162,21 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
   const showQrFooter = board?.settings.showQrFooter ?? true;
   const qrPath = board?.settings.qrCheckinPath ?? 'Ask Reception';
   const nowServing = board?.nowServing ?? null;
+  const activeCabins =
+    board?.nowServingList && board.nowServingList.length > 0
+      ? board.nowServingList
+      : nowServing
+        ? [nowServing]
+        : [];
   const nextTokens = (board?.nextTokens ?? []).slice(0, 5);
+  const servingCaption = (item: TvBoardNowServing) => {
+    const parts = [
+      showName && item.displayName ? item.displayName : null,
+      item.doctorName ?? null,
+      item.cabinLabel,
+    ].filter(Boolean);
+    return parts.join(' · ');
+  };
 
   return (
     <div
@@ -170,22 +192,41 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
           <span lang="hi" className="text-[28px] leading-normal">
             अब आपकी बारी है
           </span>
-          <div
-            key={nowServing?.token ?? 'none'}
-            data-testid="now-serving-token"
-            className="soma-in font-soma-head text-[120px] font-bold leading-none tabular-nums md:text-[240px]"
-          >
-            {nowServing ? nowServing.token : '—'}
-          </div>
-          <p className="pt-4 text-[36px] leading-tight">
-            {nowServing
-              ? showName && nowServing.displayName
-                ? `${nowServing.displayName} · ${nowServing.cabinLabel}`
-                : nowServing.cabinLabel
-              : status === 'loading'
-                ? 'Connecting live queue…'
-                : `Queue Ready · ${cabinLabel}`}
-          </p>
+          {activeCabins.length > 1 ? (
+            <div
+              data-testid="now-serving-grid"
+              className="mt-6 grid w-full max-w-4xl gap-6 sm:grid-cols-2"
+            >
+              {activeCabins.map((item) => (
+                <div
+                  key={`${item.token}-${item.cabinLabel}`}
+                  className="border-t-2 border-white/40 pt-4"
+                >
+                  <div className="soma-in font-soma-head text-[96px] font-bold leading-none tabular-nums">
+                    {item.token}
+                  </div>
+                  <p className="pt-2 text-[28px] leading-tight">{servingCaption(item)}</p>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <>
+              <div
+                key={nowServing?.token ?? 'none'}
+                data-testid="now-serving-token"
+                className="soma-in font-soma-head text-[120px] font-bold leading-none tabular-nums md:text-[240px]"
+              >
+                {nowServing ? nowServing.token : '—'}
+              </div>
+              <p className="pt-4 text-[36px] leading-tight">
+                {nowServing
+                  ? servingCaption(nowServing)
+                  : status === 'loading'
+                    ? 'Connecting live queue…'
+                    : `Queue Ready · ${cabinLabel}`}
+              </p>
+            </>
+          )}
         </section>
 
         <div className="flex flex-1 flex-col gap-4 bg-soma-wash p-8">
@@ -206,19 +247,25 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
               <p className="text-[24px] text-soma-muted">No patients currently waiting</p>
             ) : (
               <ul className="tabular-nums">
-                {nextTokens.map((item) => (
-                  <li
-                    key={item.token}
-                    className="flex items-center justify-between gap-4 border-t border-soma-row py-3"
-                  >
-                    <span className="font-soma-head text-[52px] font-bold leading-none">
-                      {item.token}
-                    </span>
-                    <span className="text-[24px] text-soma-muted">
-                      {showName && item.displayName ? item.displayName : 'Waiting'}
-                    </span>
-                  </li>
-                ))}
+                {nextTokens.map((item) => {
+                  const sub = [item.doctorName, item.cabinLabel].filter(Boolean).join(' · ');
+                  return (
+                    <li
+                      key={item.token}
+                      className="flex items-center justify-between gap-4 border-t border-soma-row py-3"
+                    >
+                      <span className="font-soma-head text-[52px] font-bold leading-none">
+                        {item.token}
+                      </span>
+                      <span className="text-right text-[24px] text-soma-muted">
+                        <span className="block">
+                          {showName && item.displayName ? item.displayName : 'Waiting'}
+                        </span>
+                        {sub ? <span className="block text-[18px]">{sub}</span> : null}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
