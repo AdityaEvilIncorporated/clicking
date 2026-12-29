@@ -1,8 +1,13 @@
+import { Dialog, FilledButton, MessageLine, SelectField, WordAction } from '@clinic-os/ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { PreviewLanguage } from '../../consult/rx-text';
 import { RxPdfSaves } from '../../consult/RxPdfSaves';
 import { useConsultDraft } from '../../consult/useConsultDraft';
-import type { ConsultQueueItemDto, ConsultWorkspaceDto } from '../../lib/consult-api';
+import {
+  reassignEncounterDoctor,
+  type ConsultQueueItemDto,
+  type ConsultWorkspaceDto,
+} from '../../lib/consult-api';
 import { ActionRow, type VoicePhase } from './ActionRow';
 import { ApproveBar } from './ApproveBar';
 import { COLUMNS } from './ConsultStates';
@@ -40,9 +45,39 @@ export function ConsultWorkspace({
   const draft = useConsultDraft(initial, { canRepeatFromDock, onApproved });
   const { workspace, rx, approve } = draft;
   const [vitalsOpen, setVitalsOpen] = useState(false);
+  const [referOpen, setReferOpen] = useState(false);
+  const [referDoctorId, setReferDoctorId] = useState(initial.encounter.doctor_id ?? '');
+  const [referBusy, setReferBusy] = useState(false);
+  const [referError, setReferError] = useState<string | null>(null);
+  const [referSaved, setReferSaved] = useState<string | null>(null);
   const [lang, setLang] = useState<PreviewLanguage>('en');
   const [recording, setRecording] = useState<VoicePhase>('idle');
   const [dictating, setDictating] = useState<VoicePhase>('idle');
+  const clinicDoctors = workspace.doctors ?? [];
+  const canRefer =
+    clinicDoctors.length > 1 &&
+    workspace.encounter.status !== 'completed' &&
+    workspace.encounter.status !== 'cancelled';
+
+  const submitRefer = async () => {
+    if (!referDoctorId) return;
+    setReferBusy(true);
+    setReferError(null);
+    try {
+      const updated = await reassignEncounterDoctor(workspace.encounter.id, referDoctorId);
+      setReferOpen(false);
+      setReferSaved(
+        updated.doctor_name
+          ? `Assigned to ${updated.doctor_name}${updated.doctor_cabin ? ` (${updated.doctor_cabin})` : ''}.`
+          : 'Doctor reassigned.',
+      );
+      onApproved();
+    } catch (err) {
+      setReferError(err instanceof Error ? err.message : 'Could not reassign doctor.');
+    } finally {
+      setReferBusy(false);
+    }
+  };
 
   const voice = recording !== 'idle' ? recording : dictating;
   const busy = voice !== 'idle' || draft.settling;
@@ -78,9 +113,67 @@ export function ConsultWorkspace({
         workspace={workspace}
         vitalsOpen={vitalsOpen}
         onToggleVitals={() => setVitalsOpen(!vitalsOpen)}
+        onOpenRecord={() => onNavigate(`/patients/${workspace.patient.id}`)}
+        {...(canRefer
+          ? {
+              onReferDoctor: () => {
+                setReferError(null);
+                setReferDoctorId(
+                  clinicDoctors.find((d) => d.id !== workspace.encounter.doctor_id)?.id ??
+                    clinicDoctors[0]?.id ??
+                    '',
+                );
+                setReferOpen(true);
+              },
+            }
+          : {})}
         queueButton={queueButton}
       />
+      {referSaved && (
+        <div className="px-6 pt-2 print:hidden">
+          <MessageLine tone="info" lead={referSaved} />
+        </div>
+      )}
       {queuePanel}
+      {referOpen && (
+        <Dialog
+          open
+          title="Assign another doctor"
+          onClose={() => {
+            if (!referBusy) setReferOpen(false);
+          }}
+          actions={
+            <>
+              <WordAction disabled={referBusy} onClick={() => setReferOpen(false)}>
+                Cancel
+              </WordAction>
+              <FilledButton
+                busy={referBusy}
+                busyLabel="Saving…"
+                disabled={!referDoctorId}
+                onClick={() => void submitRefer()}
+              >
+                Assign doctor
+              </FilledButton>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <SelectField
+              label="Doctor"
+              value={referDoctorId}
+              onChange={(e) => setReferDoctorId(e.target.value)}
+            >
+              {clinicDoctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {[d.name, d.specialty, d.cabin].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </SelectField>
+            {referError && <MessageLine tone="danger" lead={referError} />}
+          </div>
+        </Dialog>
+      )}
       {vitalsOpen && (
         <VitalsPanel
           workspace={workspace}

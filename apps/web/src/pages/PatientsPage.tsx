@@ -2,6 +2,7 @@ import { DockProvider, DockSlot, hasPastRecords, PastRecords } from '@clinic-os/
 import type { Duration, RxApprover, Sex, Vitals } from '@clinic-os/schemas';
 import {
   Area,
+  Dialog,
   FilledButton,
   Field,
   MessageLine,
@@ -15,7 +16,7 @@ import {
   cn,
   useShowMore,
 } from '@clinic-os/ui';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PatientConsents } from '../components/PatientConsents';
 import { devEnabledDocks } from '../dev-docks';
 import { webDocks } from '../docks.gen';
@@ -30,7 +31,10 @@ import {
   fetchPatientPage,
   fetchPatients,
   fetchRxApprover,
+  updatePatientDetails,
   type PatientDetailDto,
+  type PatientEncounterItem,
+  type PatientPrescriptionItem,
   type PatientSummary,
 } from '../lib/clinic-api';
 import { openPastRxPdf } from '../lib/rx-pdf/open-past-rx';
@@ -80,6 +84,17 @@ function formatDuration(d: Duration | null): string {
   if (!d) return '';
   if (d === 'CONTINUE') return 'continue';
   return `${d.value} ${d.unit}`;
+}
+
+function formatVitalsBrief(v: Vitals): string {
+  const bits: string[] = [];
+  if (v.bp_systolic && v.bp_diastolic) bits.push(`BP ${v.bp_systolic}/${v.bp_diastolic}`);
+  else if (v.bp_systolic) bits.push(`BP ${v.bp_systolic}`);
+  if (v.pulse_bpm) bits.push(`PR ${v.pulse_bpm}`);
+  if (v.temperature_f) bits.push(`Temp ${v.temperature_f}°F`);
+  if (v.spo2_pct) bits.push(`SpO2 ${v.spo2_pct}%`);
+  if (v.weight_kg) bits.push(`${v.weight_kg} kg`);
+  return bits.join(' · ');
 }
 
 function vitalSeries(encounters: PatientDetailDto['encounters'], key: keyof Vitals): number[] {
@@ -206,6 +221,11 @@ function PatientTable({
                 >
                   {patientTitle(p)}
                 </button>
+                {p.patient_code ? (
+                  <span className="block text-soma-sm text-soma-muted tabular-nums">
+                    {p.patient_code}
+                  </span>
+                ) : null}
                 <span className="block text-soma-sm text-soma-muted md:hidden">
                   {p.phone}
                   <br />
@@ -254,23 +274,157 @@ function PatientTable({
   );
 }
 
+interface UnifiedVisit {
+  key: string;
+  dateIso: string;
+  encounter: PatientEncounterItem | null;
+  prescription: PatientPrescriptionItem | null;
+  doctorKey: string;
+  doctorLabel: string | null;
+  searchText: string;
+}
+
+function buildVisits(
+  encounters: readonly PatientEncounterItem[],
+  prescriptions: readonly PatientPrescriptionItem[],
+): UnifiedVisit[] {
+  const rxByEnc = new Map<string, PatientPrescriptionItem[]>();
+  for (const rx of prescriptions) {
+    const list = rxByEnc.get(rx.encounter_id) ?? [];
+    list.push(rx);
+    rxByEnc.set(rx.encounter_id, list);
+  }
+  const encById = new Map(encounters.map((e) => [e.id, e]));
+  const items: UnifiedVisit[] = [];
+  const usedRx = new Set<string>();
+
+  for (const enc of encounters) {
+    const rxs = rxByEnc.get(enc.id) ?? [];
+    const docName = enc.doctor_name ?? rxs[0]?.approved_by_name ?? null;
+    const docLabel = docName
+      ? enc.doctor_cabin
+        ? `${docName} (${enc.doctor_cabin})`
+        : docName
+      : null;
+    const doctorKey = enc.doctor_id ?? rxs[0]?.approved_by ?? (docName ? `name:${docName}` : '');
+
+    if (rxs.length === 0) {
+      const vitalsText = formatVitalsBrief(enc.vitals);
+      items.push({
+        key: `enc:${enc.id}`,
+        dateIso: enc.created_at,
+        encounter: enc,
+        prescription: null,
+        doctorKey,
+        doctorLabel: docLabel,
+        searchText: [docLabel, enc.status, vitalsText, `token ${enc.token_number}`]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase(),
+      });
+    } else {
+      for (const rx of rxs) {
+        usedRx.add(rx.id);
+        const rxDoc = rx.approved_by_name ?? docName;
+        const rxDocLabel = rxDoc
+          ? enc.doctor_cabin
+            ? `${rxDoc} (${enc.doctor_cabin})`
+            : rxDoc
+          : null;
+        const srx = rx.structured_rx;
+        const searchText = [
+          rxDocLabel,
+          formatVitalsBrief(enc.vitals),
+          ...srx.chief_complaints.map((c) => c.text),
+          ...srx.diagnosis.map((d) => d.text),
+          ...srx.medications.flatMap((m) => [m.brand, m.generic_salt, m.instructions]),
+          ...srx.investigations.map((i) => i.name),
+          ...srx.advice.map((a) => a.text),
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        items.push({
+          key: `rx:${rx.id}`,
+          dateIso: rx.approved_at ?? enc.created_at,
+          encounter: enc,
+          prescription: rx,
+          doctorKey: rx.approved_by ?? doctorKey,
+          doctorLabel: rxDocLabel,
+          searchText,
+        });
+      }
+    }
+  }
+
+  for (const rx of prescriptions) {
+    if (usedRx.has(rx.id)) continue;
+    const enc = encById.get(rx.encounter_id) ?? null;
+    const srx = rx.structured_rx;
+    items.push({
+      key: `rx:${rx.id}`,
+      dateIso: rx.approved_at ?? rx.created_at,
+      encounter: enc,
+      prescription: rx,
+      doctorKey: rx.approved_by ?? '',
+      doctorLabel: rx.approved_by_name ?? null,
+      searchText: [
+        rx.approved_by_name,
+        ...srx.chief_complaints.map((c) => c.text),
+        ...srx.diagnosis.map((d) => d.text),
+        ...srx.medications.flatMap((m) => [m.brand, m.generic_salt]),
+        ...srx.investigations.map((i) => i.name),
+        ...srx.advice.map((a) => a.text),
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase(),
+    });
+  }
+
+  return items.sort((a, b) => Date.parse(b.dateIso) - Date.parse(a.dateIso));
+}
+
 function VisitList({
-  prescriptions,
+  visits,
   onRepeat,
   onReprint,
   onOpenPdf,
   openingPdfId = null,
 }: {
-  prescriptions: PatientDetailDto['prescriptions'];
+  visits: readonly UnifiedVisit[];
   onRepeat: (rxId: string) => void;
   onReprint: (rxId: string) => void;
   onOpenPdf: (rx: PatientDetailDto['prescriptions'][number]) => void;
   openingPdfId?: string | null;
 }) {
-  const { shown, hasMore, showMore } = useShowMore(prescriptions);
+  const { shown, hasMore, showMore } = useShowMore(visits);
   return (
     <div className="flex flex-col gap-3">
-      {shown.map((rx) => {
+      {shown.map((v) => {
+        const rx = v.prescription;
+        const enc = v.encounter;
+        const vitalsText = enc ? formatVitalsBrief(enc.vitals) : '';
+        if (!rx) {
+          return (
+            <article key={v.key} className="border-b border-soma-row pb-3">
+              <strong className="text-soma-lg font-semibold">
+                {enc ? `Visit #${enc.token_number}` : 'Visit'}
+              </strong>{' '}
+              <span className="text-soma-sm tabular-nums text-soma-muted">
+                {formatDateIst(v.dateIso)}
+                {enc ? ` · ${enc.status.replace('_', ' ')}` : ''}
+              </span>
+              {v.doctorLabel && (
+                <p className="text-soma-sm text-soma-muted">{`Doctor: ${v.doctorLabel}`}</p>
+              )}
+              {vitalsText && (
+                <p className="text-soma-sm tabular-nums text-soma-muted">{vitalsText}</p>
+              )}
+              <p className="text-soma-sm text-soma-muted">No approved prescription saved.</p>
+            </article>
+          );
+        }
         const diag =
           rx.structured_rx.diagnosis?.[0]?.text ??
           rx.structured_rx.chief_complaints?.[0]?.text ??
@@ -286,11 +440,17 @@ function VisitList({
           })
           .join(', ');
         return (
-          <article key={rx.id}>
+          <article key={v.key} className="border-b border-soma-row pb-3">
             <strong className="text-soma-lg font-semibold">{diag}</strong>{' '}
             <span className="text-soma-sm tabular-nums text-soma-muted">
-              {formatDateIst(rx.approved_at ?? rx.created_at)}
+              {formatDateIst(v.dateIso)}
             </span>
+            {v.doctorLabel && (
+              <p className="text-soma-sm text-soma-muted">{`Doctor: ${v.doctorLabel}`}</p>
+            )}
+            {vitalsText && (
+              <p className="text-soma-sm tabular-nums text-soma-muted">{vitalsText}</p>
+            )}
             {complaints && <p className="text-soma-sm text-soma-muted">{`C/o: ${complaints}`}</p>}
             <p>{medsSummary || 'Advice only'}</p>
             {tests && <p className="text-soma-sm text-soma-muted">{`Tests: ${tests}`}</p>}
@@ -369,6 +529,123 @@ function AddAllergy({
   );
 }
 
+function EditPatientDialog({
+  patient,
+  onClose,
+  onSaved,
+}: {
+  patient: PatientDetailDto['patient'];
+  onClose: () => void;
+  onSaved: (updated: PatientSummary) => void;
+}) {
+  const [fullName, setFullName] = useState(patient.full_name);
+  const [phone, setPhone] = useState(patient.phone);
+  const [age, setAge] = useState(patient.age_years !== null ? String(patient.age_years) : '');
+  const [sex, setSex] = useState<Sex | ''>(patient.sex ?? '');
+  const [weight, setWeight] = useState(patient.weight_kg !== null ? String(patient.weight_kg) : '');
+  const [abha, setAbha] = useState(patient.abha_number ?? '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) return setError('Enter the patient name.');
+    if (!phone.trim()) return setError('Enter the mobile number.');
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await updatePatientDetails(patient.id, {
+        full_name: fullName.trim(),
+        phone: phone.trim(),
+        age_years: age.trim() ? Number.parseInt(age, 10) : null,
+        sex: sex || null,
+        weight_kg: weight.trim() ? Number.parseFloat(weight) : null,
+        abha_number: abha.trim() || null,
+      });
+      onSaved(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update patient details.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open
+      title="Edit patient details"
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+      actions={
+        <>
+          <WordAction disabled={saving} onClick={onClose}>
+            Cancel
+          </WordAction>
+          <FilledButton type="submit" form="edit-patient-form" busy={saving} busyLabel="Saving…">
+            Save details
+          </FilledButton>
+        </>
+      }
+    >
+      <form
+        id="edit-patient-form"
+        onSubmit={(e) => void submit(e)}
+        className="grid gap-3 sm:grid-cols-2"
+      >
+        <Field
+          label="Full name"
+          required
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          className="sm:col-span-2"
+        />
+        <Field
+          label="Mobile (+91)"
+          required
+          type="tel"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+        />
+        <Field
+          label="ABHA number (optional)"
+          value={abha}
+          onChange={(e) => setAbha(e.target.value)}
+          placeholder="91-0000-0000-0000"
+        />
+        <Field
+          label="Age (yrs)"
+          type="number"
+          min={0}
+          max={130}
+          value={age}
+          onChange={(e) => setAge(e.target.value)}
+        />
+        <SelectField label="Sex" value={sex} onChange={(e) => setSex(e.target.value as Sex | '')}>
+          <option value="">Select...</option>
+          <option value="male">Male</option>
+          <option value="female">Female</option>
+          <option value="other">Other</option>
+        </SelectField>
+        <Field
+          label="Weight (kg)"
+          type="number"
+          step="0.1"
+          min={0.5}
+          max={400}
+          value={weight}
+          onChange={(e) => setWeight(e.target.value)}
+        />
+        {error && (
+          <div className="sm:col-span-2">
+            <MessageLine tone="danger" lead={error} />
+          </div>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
 export function PatientsPage({
   selectedPatientId = null,
   onNavigate,
@@ -386,6 +663,9 @@ export function PatientsPage({
   const [frontDesk, setFrontDesk] = useState(Boolean(initialData));
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [query, setQuery] = useState('');
+  const [historyQuery, setHistoryQuery] = useState('');
+  const [historyDoctor, setHistoryDoctor] = useState('all');
+  const [fullView, setFullView] = useState(Boolean(selectedPatientId));
   const [cursor, setCursor] = useState<string | null>(null);
   const [results, setResults] = useState<PatientSummary[] | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -406,7 +686,7 @@ export function PatientsPage({
   /** Until the clinic's features are loaded, "not on" doesn't mean "switched off". */
   const [docksKnown, setDocksKnown] = useState(enabledDocks !== undefined);
 
-  // New patient modal state
+  // New patient / edit dialog state
   const [showNewForm, setShowNewForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
@@ -414,6 +694,7 @@ export function PatientsPage({
   const [newSex, setNewSex] = useState<Sex | ''>('');
   const [newAllergy, setNewAllergy] = useState('');
   const [creating, setCreating] = useState(false);
+  const [editingPatient, setEditingPatient] = useState(false);
 
   // DPDP + print state
   const [confirmErase, setConfirmErase] = useState(false);
@@ -560,6 +841,8 @@ export function PatientsPage({
     void (async () => {
       setLoadingDetail(true);
       setTab('visits');
+      setHistoryQuery('');
+      setHistoryDoctor('all');
       setConfirmErase(false);
       setErrorMsg(null);
       setChartError(null);
@@ -625,7 +908,11 @@ export function PatientsPage({
       setNewSex('');
       setNewAllergy('');
       selectPatient(created.id);
-      showToast('Patient added to directory');
+      showToast(
+        created.patient_code
+          ? `Patient added (${created.patient_code})`
+          : 'Patient added to directory',
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not add patient');
     } finally {
@@ -655,7 +942,7 @@ export function PatientsPage({
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `patient-${patientId}.json`;
+        a.download = `patient-${detail?.patient.patient_code ?? patientId}.json`;
         a.click();
         URL.revokeObjectURL(url);
       }
@@ -676,6 +963,7 @@ export function PatientsPage({
         setPatientsList((prev) => prev.filter((p) => p.id !== patientId));
         setResults((prev) => prev?.filter((p) => p.id !== patientId) ?? null);
         setActiveId(null);
+        setFullView(false);
         shownChart.current = null;
         setDetail(null);
         if (onNavigate) onNavigate('/patients');
@@ -698,6 +986,37 @@ export function PatientsPage({
     }
   };
 
+  const copyPatientCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      showToast(`Copied ${code}`);
+    } catch {
+      showToast(`Patient ID: ${code}`);
+    }
+  };
+
+  const allVisits = useMemo(
+    () => (detail ? buildVisits(detail.encounters, detail.prescriptions) : []),
+    [detail],
+  );
+  const visitDoctors = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const v of allVisits) {
+      if (v.doctorKey && v.doctorLabel && !map.has(v.doctorKey)) {
+        map.set(v.doctorKey, v.doctorLabel);
+      }
+    }
+    return [...map.entries()];
+  }, [allVisits]);
+  const filteredVisits = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return allVisits.filter((v) => {
+      if (historyDoctor !== 'all' && v.doctorKey !== historyDoctor) return false;
+      if (q && !v.searchText.includes(q)) return false;
+      return true;
+    });
+  }, [allVisits, historyQuery, historyDoctor]);
+
   const bpSeries = detail ? vitalSeries(detail.encounters, 'bp_systolic') : [];
   const vitalsAsWritten = detail?.encounters.flatMap((e) => e.vitals_unread ?? []) ?? [];
   const pulseSeries = detail ? vitalSeries(detail.encounters, 'pulse_bpm') : [];
@@ -709,117 +1028,135 @@ export function PatientsPage({
       <OfflineMessage offline={isOffline} />
       <DockProvider docks={webDocks} enabled={activeDocks}>
         <div className="flex flex-1 flex-col items-stretch lg:flex-row">
-          <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6 print:hidden">
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-              <h1 className="mr-auto font-soma-head text-soma-title">Patients</h1>
-              <Field
-                type="search"
-                label="Search patients"
-                placeholder="Name, phone or ABHA number"
-                autoComplete="off"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="w-full sm:w-64"
-              />
-              {frontDesk && !showNewForm && (
-                <FilledButton onClick={() => setShowNewForm(true)}>New patient</FilledButton>
-              )}
-            </div>
-
-            {errorMsg ? <MessageLine tone="danger" lead={errorMsg} /> : null}
-
-            {showNewForm ? (
-              <Area aria-label="Register patient">
-                <form onSubmit={handleCreatePatient} className="grid gap-4 sm:grid-cols-2">
-                  <h2 className="text-soma-h2 font-semibold sm:col-span-2">Register patient</h2>
-                  <Field
-                    label="Full name"
-                    required
-                    autoFocus
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                  />
-                  <Field
-                    label="Mobile (+91)"
-                    required
-                    type="tel"
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    placeholder="+919000011223"
-                  />
-                  <Field
-                    label="Age (yrs)"
-                    type="number"
-                    min={0}
-                    max={130}
-                    value={newAge}
-                    onChange={(e) => setNewAge(e.target.value)}
-                  />
-                  <SelectField
-                    label="Sex"
-                    value={newSex}
-                    onChange={(e) => setNewSex(e.target.value as Sex | '')}
-                  >
-                    <option value="">Select...</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </SelectField>
-                  <Field
-                    label="Known allergy (optional)"
-                    value={newAllergy}
-                    onChange={(e) => setNewAllergy(e.target.value)}
-                    className="sm:col-span-2"
-                  />
-                  <div className="flex justify-end gap-6 sm:col-span-2">
-                    <WordAction onClick={() => setShowNewForm(false)}>Cancel</WordAction>
-                    <FilledButton type="submit" busy={creating} busyLabel="Saving">
-                      Save patient
-                    </FilledButton>
-                  </div>
-                </form>
-              </Area>
-            ) : null}
-
-            {!term && listError ? (
-              <MessageLine tone="danger" lead={listError}>
-                <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
-              </MessageLine>
-            ) : term && searchError ? (
-              <MessageLine tone="danger" lead={searchError}>
-                <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
-              </MessageLine>
-            ) : loadingList || rows === null ? (
-              <SkeletonRows rows={6} label={term ? 'Searching patients' : 'Loading patients'} />
-            ) : rows.length === 0 ? (
-              <p role="status" className="text-soma-muted">
-                {term ? 'No patients match your search.' : 'No patients yet.'}
-              </p>
-            ) : (
-              <>
-                <PatientTable
-                  key={term}
-                  rows={rows}
-                  activeId={activeId}
-                  busy={busyAction}
-                  hasOlder={!term && cursor !== null}
-                  onOlder={loadOlder}
-                  onSelect={selectPatient}
-                  onQueue={frontDesk ? (p) => void handleAddToQueue(p) : undefined}
+          {!fullView && (
+            <main className="flex min-w-0 flex-1 flex-col gap-4 px-4 py-5 md:px-6 print:hidden">
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+                <h1 className="mr-auto font-soma-head text-soma-title">Patients</h1>
+                <Field
+                  type="search"
+                  label="Search patients"
+                  placeholder="Name, Patient ID, phone or ABHA"
+                  autoComplete="off"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="w-full sm:w-72"
                 />
-                {term && rows.length >= SEARCH_LIMIT ? (
-                  <p role="status" className="text-soma-sm text-soma-muted">
-                    Showing the first {SEARCH_LIMIT}. Type more to narrow the list.
-                  </p>
-                ) : null}
-              </>
-            )}
-          </main>
+                {frontDesk && !showNewForm && (
+                  <FilledButton onClick={() => setShowNewForm(true)}>New patient</FilledButton>
+                )}
+              </div>
+
+              {errorMsg ? <MessageLine tone="danger" lead={errorMsg} /> : null}
+
+              {showNewForm ? (
+                <Area aria-label="Register patient">
+                  <form onSubmit={handleCreatePatient} className="grid gap-4 sm:grid-cols-2">
+                    <h2 className="text-soma-h2 font-semibold sm:col-span-2">Register patient</h2>
+                    <Field
+                      label="Full name"
+                      required
+                      autoFocus
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                    />
+                    <Field
+                      label="Mobile (+91)"
+                      required
+                      type="tel"
+                      value={newPhone}
+                      onChange={(e) => setNewPhone(e.target.value)}
+                      placeholder="+919000011223"
+                    />
+                    <Field
+                      label="Age (yrs)"
+                      type="number"
+                      min={0}
+                      max={130}
+                      value={newAge}
+                      onChange={(e) => setNewAge(e.target.value)}
+                    />
+                    <SelectField
+                      label="Sex"
+                      value={newSex}
+                      onChange={(e) => setNewSex(e.target.value as Sex | '')}
+                    >
+                      <option value="">Select...</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </SelectField>
+                    <Field
+                      label="Known allergy (optional)"
+                      value={newAllergy}
+                      onChange={(e) => setNewAllergy(e.target.value)}
+                      className="sm:col-span-2"
+                    />
+                    <div className="flex justify-end gap-6 sm:col-span-2">
+                      <WordAction onClick={() => setShowNewForm(false)}>Cancel</WordAction>
+                      <FilledButton type="submit" busy={creating} busyLabel="Saving">
+                        Save patient
+                      </FilledButton>
+                    </div>
+                  </form>
+                </Area>
+              ) : null}
+
+              {!term && listError ? (
+                <MessageLine tone="danger" lead={listError}>
+                  <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
+                </MessageLine>
+              ) : term && searchError ? (
+                <MessageLine tone="danger" lead={searchError}>
+                  <WordAction onClick={() => setRetry((n) => n + 1)}>Try again</WordAction>
+                </MessageLine>
+              ) : loadingList || rows === null ? (
+                <SkeletonRows rows={6} label={term ? 'Searching patients' : 'Loading patients'} />
+              ) : rows.length === 0 ? (
+                <p role="status" className="text-soma-muted">
+                  {term ? 'No patients match your search.' : 'No patients yet.'}
+                </p>
+              ) : (
+                <>
+                  <PatientTable
+                    key={term}
+                    rows={rows}
+                    activeId={activeId}
+                    busy={busyAction}
+                    hasOlder={!term && cursor !== null}
+                    onOlder={loadOlder}
+                    onSelect={selectPatient}
+                    onQueue={frontDesk ? (p) => void handleAddToQueue(p) : undefined}
+                  />
+                  {term && rows.length >= SEARCH_LIMIT ? (
+                    <p role="status" className="text-soma-sm text-soma-muted">
+                      Showing the first {SEARCH_LIMIT}. Type more to narrow the list.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </main>
+          )}
 
           <aside
             aria-label="Patient chart"
-            className="flex min-w-0 flex-col gap-4 bg-soma-wash px-4 py-5 md:px-7 lg:w-[360px] lg:shrink-0"
+            className={cn(
+              'flex min-w-0 flex-col gap-4 bg-soma-wash px-4 py-5 md:px-7',
+              fullView ? 'flex-1' : 'lg:w-[380px] lg:shrink-0',
+            )}
           >
+            {fullView && (
+              <div className="flex flex-wrap items-center gap-4 print:hidden">
+                <WordAction
+                  onClick={() => {
+                    setFullView(false);
+                    if (onNavigate) onNavigate('/patients');
+                  }}
+                >
+                  All patients
+                </WordAction>
+              </div>
+            )}
+
             {chartError ? (
               <div className="print:hidden">
                 <MessageLine tone="danger" lead={chartError} />
@@ -839,21 +1176,39 @@ export function PatientsPage({
             ) : (
               <>
                 <div className={cn(reprintRx && 'print:hidden')}>
-                  <h2 ref={chartName} tabIndex={-1} className="font-soma-head text-soma-title">
-                    {patientTitle(detail.patient)}
-                  </h2>
-                  <p className="tabular-nums">
-                    {detail.patient.phone}
-                    {detail.patient.abha_number ? (
-                      <span className="block">ABHA {detail.patient.abha_number}</span>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 ref={chartName} tabIndex={-1} className="font-soma-head text-soma-title">
+                      {patientTitle(detail.patient)}
+                    </h2>
+                    {!fullView && (
+                      <WordAction className="print:hidden" onClick={() => setFullView(true)}>
+                        Full record
+                      </WordAction>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 text-soma-sm tabular-nums">
+                    {detail.patient.patient_code ? (
+                      <span className="inline-flex items-center gap-2 font-semibold text-soma-ink">
+                        <span>{`ID: ${detail.patient.patient_code}`}</span>
+                        <WordAction
+                          className="min-h-[32px] text-soma-sm print:hidden"
+                          onClick={() => void copyPatientCode(detail.patient.patient_code ?? '')}
+                        >
+                          Copy ID
+                        </WordAction>
+                      </span>
                     ) : null}
-                  </p>
+                    <span>{detail.patient.phone}</span>
+                    {detail.patient.abha_number ? (
+                      <span>{`ABHA ${detail.patient.abha_number}`}</span>
+                    ) : null}
+                  </div>
                   {detail.patient.allergies.map((a) => (
                     <strong key={a.substance} className="block font-semibold text-soma-red">
                       {`Allergy: ${a.substance}`}
                     </strong>
                   ))}
-                  <div className="print:hidden">
+                  <div className="flex flex-wrap items-center gap-x-5 print:hidden">
                     <AddAllergy
                       key={detail.patient.id}
                       patientId={detail.patient.id}
@@ -869,6 +1224,23 @@ export function PatientsPage({
                         showToast('Allergy saved');
                       }}
                     />
+                    {detail.patient.phone !== '+910000000000' && (
+                      <WordAction onClick={() => setEditingPatient(true)}>Edit details</WordAction>
+                    )}
+                    {frontDesk && detail.patient.phone !== '+910000000000' && (
+                      <WordAction
+                        disabled={busyAction}
+                        onClick={() =>
+                          void handleAddToQueue({
+                            ...detail.patient,
+                            last_visit_at: null,
+                            family_count: 1,
+                          })
+                        }
+                      >
+                        Add to Queue
+                      </WordAction>
+                    )}
                   </div>
                 </div>
 
@@ -877,7 +1249,7 @@ export function PatientsPage({
                     <span className="text-soma-sm text-soma-muted">Family</span>
                     {detail.familyMembers.map((f) => (
                       <WordAction key={f.id} onClick={() => selectPatient(f.id)}>
-                        {f.full_name}
+                        {f.patient_code ? `${f.full_name} (${f.patient_code})` : f.full_name}
                       </WordAction>
                     ))}
                   </div>
@@ -896,22 +1268,55 @@ export function PatientsPage({
                     {
                       id: 'visits',
                       label: 'Visits',
-                      content:
-                        detail.prescriptions.length === 0 ? (
-                          <p className="text-soma-muted">No approved prescriptions recorded yet.</p>
-                        ) : (
-                          <VisitList
-                            key={detail.patient.id}
-                            prescriptions={detail.prescriptions}
-                            openingPdfId={openingPdfId}
-                            onRepeat={(rxId) => {
-                              if (onNavigate) onNavigate(`/consult?repeatRx=${rxId}`);
-                              showToast('Prescription queued for repeat');
-                            }}
-                            onReprint={(rxId) => void handleReprint(rxId)}
-                            onOpenPdf={(rx) => void handleOpenPastPdf(rx)}
-                          />
-                        ),
+                      content: (
+                        <div className="flex flex-col gap-3">
+                          {allVisits.length > 0 && (
+                            <div className="flex flex-wrap items-end gap-3 print:hidden">
+                              <Field
+                                type="search"
+                                label="Search history"
+                                placeholder="Diagnosis, medicine, test, or doctor"
+                                value={historyQuery}
+                                onChange={(e) => setHistoryQuery(e.target.value)}
+                                className="min-w-0 flex-1"
+                              />
+                              {visitDoctors.length > 1 && (
+                                <SelectField
+                                  label="Doctor"
+                                  value={historyDoctor}
+                                  onChange={(e) => setHistoryDoctor(e.target.value)}
+                                >
+                                  <option value="all">All doctors</option>
+                                  {visitDoctors.map(([key, label]) => (
+                                    <option key={key} value={key}>
+                                      {label}
+                                    </option>
+                                  ))}
+                                </SelectField>
+                              )}
+                            </div>
+                          )}
+                          {allVisits.length === 0 ? (
+                            <p className="text-soma-muted">
+                              No visits or prescriptions recorded yet.
+                            </p>
+                          ) : filteredVisits.length === 0 ? (
+                            <p className="text-soma-muted">No matching visits found.</p>
+                          ) : (
+                            <VisitList
+                              key={detail.patient.id}
+                              visits={filteredVisits}
+                              openingPdfId={openingPdfId}
+                              onRepeat={(rxId) => {
+                                if (onNavigate) onNavigate(`/consult?repeatRx=${rxId}`);
+                                showToast('Prescription queued for repeat');
+                              }}
+                              onReprint={(rxId) => void handleReprint(rxId)}
+                              onOpenPdf={(rx) => void handleOpenPastPdf(rx)}
+                            />
+                          )}
+                        </div>
+                      ),
                     },
                     {
                       id: 'vitals',
@@ -1012,7 +1417,7 @@ export function PatientsPage({
                   ]}
                 />
 
-                {/* What the clinic's add-ons show about this patient. */}
+                {/* What the clinic's add-ons show about this patient (lab reports, vitals, follow-ups). */}
                 <div className={cn(reprintRx && 'print:hidden')}>
                   <DockSlot
                     key={detail.patient.id}
@@ -1025,7 +1430,10 @@ export function PatientsPage({
                   <div className="hidden border-t border-soma-row pt-3 print:block">
                     <h3 className="text-soma-h2 font-semibold">Prescription Reprint</h3>
                     <p>
-                      {detail.patient.full_name} · {detail.patient.phone}
+                      {detail.patient.full_name}
+                      {detail.patient.patient_code
+                        ? ` · ${detail.patient.patient_code}`
+                        : ''} · {detail.patient.phone}
                     </p>
                     <ul className="mt-2 list-disc pl-5">
                       {reprintRx.structured_rx.medications.map((m, idx) => (
@@ -1046,6 +1454,24 @@ export function PatientsPage({
           </aside>
         </div>
       </DockProvider>
+
+      {editingPatient && detail && (
+        <EditPatientDialog
+          patient={detail.patient}
+          onClose={() => setEditingPatient(false)}
+          onSaved={(updated) => {
+            setEditingPatient(false);
+            setDetail((d) => (d?.patient.id === updated.id ? { ...d, patient: updated } : d));
+            setPatientsList((prev) =>
+              prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)),
+            );
+            setResults((prev) =>
+              prev ? prev.map((p) => (p.id === updated.id ? { ...p, ...updated } : p)) : null,
+            );
+            showToast('Patient details saved');
+          }}
+        />
+      )}
 
       {toastMsg ? (
         <div className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md print:hidden">

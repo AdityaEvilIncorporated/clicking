@@ -1,4 +1,5 @@
-import { PAGE_ROWS, useShowMore, WordAction } from '@clinic-os/ui';
+import { Choice, PAGE_ROWS, useShowMore, WordAction } from '@clinic-os/ui';
+import { useState } from 'react';
 import { nameWithAge } from '../../consult/format';
 import type { ConsultQueueItemDto } from '../../lib/consult-api';
 import { Panel } from './Panel';
@@ -32,15 +33,33 @@ export interface QueuePanelProps {
 
 /** Today's patients. Pressing a name opens that visit. */
 export function QueuePanel({ items, activeId, onOpen, onClose }: QueuePanelProps) {
-  const { shown, hasMore, showMore } = useShowMore(items);
+  const [scope, setScope] = useState<'all' | 'mine'>('all');
+  const hasMultipleDoctors = items.some((i) => i.with_another_doctor);
+  const filtered =
+    scope === 'mine' && hasMultipleDoctors ? items.filter((i) => !i.with_another_doctor) : items;
+  const { shown, hasMore, showMore } = useShowMore(filtered);
   return (
     <Panel id={PANEL_ID} label="Consultation queue" onClose={onClose}>
-      {items.length === 0 ? (
+      {hasMultipleDoctors && (
+        <div className="mb-3">
+          <Choice<'mine' | 'all'>
+            label="Show"
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: 'mine', label: 'My patients' },
+              { value: 'all', label: 'All doctors' },
+            ]}
+          />
+        </div>
+      )}
+      {filtered.length === 0 ? (
         <p>No patients in today’s queue.</p>
       ) : (
-        <ul className="flex flex-wrap gap-x-8">
+        <ul className="flex flex-wrap gap-x-8 gap-y-2">
           {shown.map((item) => {
             const active = item.encounter_id === activeId;
+            const docNote = [item.doctor_name, item.doctor_cabin].filter(Boolean).join(' · ');
             return (
               <li key={item.encounter_id} className="flex min-w-0 items-center gap-2 tabular-nums">
                 <span className="text-soma-muted">
@@ -57,6 +76,9 @@ export function QueuePanel({ items, activeId, onOpen, onClose }: QueuePanelProps
                 >
                   {nameWithAge(item.patient)}
                 </WordAction>
+                {docNote && hasMultipleDoctors && (
+                  <span className="text-soma-sm text-soma-muted">{docNote}</span>
+                )}
               </li>
             );
           })}

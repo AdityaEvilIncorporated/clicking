@@ -81,6 +81,13 @@ export const clinicMembersCache = pgTable(
 export const patients = pgTable('patients', {
   id: id(),
   clinic_id: clinicId(),
+  /** Assigned atomically per clinic by BEFORE INSERT trigger patients_assign_code (patient 0038). */
+  patient_number: integer('patient_number')
+    .notNull()
+    .default(sql`NULL`),
+  patient_code: text('patient_code')
+    .notNull()
+    .default(sql`NULL`),
   phone: text('phone').notNull(),
   full_name: text('full_name').notNull(),
   age_years: integer('age_years'),

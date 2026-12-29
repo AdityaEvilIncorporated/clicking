@@ -25,6 +25,8 @@ export interface PatientBandProps {
   workspace: ConsultWorkspaceDto;
   vitalsOpen: boolean;
   onToggleVitals: () => void;
+  onOpenRecord?: () => void;
+  onReferDoctor?: () => void;
   queueButton: ReactNode;
 }
 
@@ -32,17 +34,24 @@ export function PatientBand({
   workspace,
   vitalsOpen,
   onToggleVitals,
+  onOpenRecord,
+  onReferDoctor,
   queueButton,
 }: PatientBandProps) {
   const { patient, encounter } = workspace;
   return (
     <Band queueButton={queueButton}>
-      <div className="flex min-w-0 gap-4 font-soma-head text-soma-title">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 font-soma-head text-soma-title">
         <span className="text-soma-pen">
           <span className="sr-only">Token </span>
           {encounter.token_number}
         </span>
         <h1 className="min-w-0 break-words">{nameWithAge(patient)}</h1>
+        {patient.patient_code && (
+          <span className="text-soma-sm font-normal text-soma-muted tabular-nums">
+            {patient.patient_code}
+          </span>
+        )}
       </div>
       {patient.allergies.map((a) => (
         <strong key={a.substance} className="bg-soma-red px-2 py-0.5 font-semibold text-white">
@@ -58,6 +67,8 @@ export function PatientBand({
       >
         {formatVitalsLine(encounter.vitals, encounter.vitals_unread) || 'Add vitals'}
       </WordAction>
+      {onOpenRecord && <WordAction onClick={onOpenRecord}>Full record</WordAction>}
+      {onReferDoctor && <WordAction onClick={onReferDoctor}>Refer doctor</WordAction>}
     </Band>
   );
 }

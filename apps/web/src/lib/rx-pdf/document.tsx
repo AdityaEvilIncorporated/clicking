@@ -586,8 +586,18 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
         >
           <View style={{ flex: 1, paddingRight: 8 }}>
             <MixedText style={styles.patientName} language={lang} text={patientHeader} />
-            {margins.showClinicHeader && isHospital && input.patient.phone ? (
-              <Text style={styles.patientSub}>{input.patient.phone}</Text>
+            {input.patient.patientCode ||
+            (margins.showClinicHeader && isHospital && input.patient.phone) ? (
+              <Text style={styles.patientSub}>
+                {[
+                  input.patient.patientCode ? `ID: ${input.patient.patientCode}` : null,
+                  margins.showClinicHeader && isHospital && input.patient.phone
+                    ? input.patient.phone
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </Text>
             ) : null}
           </View>
           {dateText ? (

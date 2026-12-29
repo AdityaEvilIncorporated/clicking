@@ -32,6 +32,7 @@ export interface SettingsForm {
   logoUrl: string | null;
   practiceType: 'solo' | 'polyclinic' | 'specialty';
   phone: string;
+  patientIdPrefix: string;
   paperMode: 'blank' | 'preprinted';
   paperSize: 'A4' | 'A5';
   topMarginMm: number;
@@ -42,6 +43,7 @@ export interface SettingsForm {
   council: string;
   qualificationsText: string;
   specialty: string;
+  cabin: string;
   signatureUrl: string | null;
 }
 
@@ -67,6 +69,7 @@ function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm)
     logoUrl: lh?.logo_url ?? null,
     practiceType: s?.practice_type ?? 'solo',
     phone: s?.phone ?? '',
+    patientIdPrefix: s?.patient_id_prefix ?? previous?.patientIdPrefix ?? 'P',
     paperMode: lh?.mode ?? 'preprinted',
     paperSize: lh?.paper_size ?? 'A4',
     topMarginMm: lh?.top_margin_mm ?? 42,
@@ -77,6 +80,7 @@ function formFrom(res: SettingsResponseDto | undefined, previous?: SettingsForm)
     council: doc?.council ?? previous?.council ?? '',
     qualificationsText: doc?.qualifications.join(', ') ?? previous?.qualificationsText ?? '',
     specialty: doc ? (doc.specialty ?? '') : (previous?.specialty ?? ''),
+    cabin: doc ? (doc.cabin ?? '') : (previous?.cabin ?? ''),
     signatureUrl: doc ? doc.signature_url : (previous?.signatureUrl ?? null),
   };
 }
@@ -229,6 +233,7 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
     const details = profileFrom(
       { reg: form.regNumber, council: form.council, qualifications: form.qualificationsText },
       form.specialty.trim() || null,
+      form.cabin.trim() || null,
     );
     const filledCount = [
       details.registration_number,
@@ -253,6 +258,9 @@ export function useSettings({ initial, notify }: UseSettingsOptions) {
         },
         practice_type: form.practiceType,
         phone: form.phone.trim() || null,
+        ...(form.patientIdPrefix.trim()
+          ? { patient_id_prefix: form.patientIdPrefix.trim().toUpperCase() }
+          : {}),
         letterhead: letterheadPayload(form),
         ...(filledCount === 3
           ? { owner_doctor_profile: { ...details, signature_url: form.signatureUrl } }

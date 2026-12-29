@@ -61,6 +61,21 @@ export function ClinicSection({ settings }: { settings: Settings }) {
           onChange={(e) => set('phone', e.target.value)}
         />
         <div>
+          <Field
+            label="Patient ID prefix"
+            value={form.patientIdPrefix}
+            maxLength={6}
+            disabled={!canEdit}
+            placeholder="P"
+            onChange={(e) =>
+              set('patientIdPrefix', e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+            }
+          />
+          <span className="block pt-1 text-soma-sm text-soma-muted tabular-nums">
+            {`New patients get IDs like ${form.patientIdPrefix.trim() || 'P'}-0001. Existing patient IDs do not change.`}
+          </span>
+        </div>
+        <div>
           <span className="block text-soma-sm text-soma-muted">Records are stored in</span>
           <span className="block py-2 text-soma-lg">India ({dataRegion})</span>
         </div>

@@ -19,9 +19,17 @@ export const DoctorProfileSchema = z.strictObject({
   council: NonEmptyStringSchema,
   qualifications: z.array(NonEmptyStringSchema).min(1),
   specialty: NonEmptyStringSchema.nullable(),
+  cabin: NonEmptyStringSchema.max(40).nullable().optional(),
   signature_url: z.url().nullable(),
 });
 export type DoctorProfile = z.infer<typeof DoctorProfileSchema>;
+
+/** Per-clinic prefix for human-readable Patient IDs (e.g. P -> P-0001, SHC -> SHC-0001). */
+export const PatientIdPrefixSchema = z
+  .string()
+  .trim()
+  .transform((s) => s.toUpperCase())
+  .pipe(z.string().regex(/^[A-Z0-9]{1,6}$/, 'Use 1 to 6 letters or numbers, such as P or SHC'));
 
 export const MembershipSchema = z
   .strictObject({

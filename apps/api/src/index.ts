@@ -493,8 +493,12 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     // The voice docks ask for the clinic's switches on every call that carries voice.
     const wantsGate =
       manifests.length > 0 && (dockId === 'ambient-scribe' || dockId === 'quick-dictate');
-    // The front desk shows each doctor's name.
-    const wantsPeople = path === '/api/d/reception-queue/state' && manifests.length > 0;
+    // The front desk, billing summary, and TV pairing screens show each doctor's name and cabin.
+    const wantsPeople =
+      manifests.length > 0 &&
+      (path === '/api/d/reception-queue/state' ||
+        path === '/api/d/billing/summary' ||
+        path === '/api/d/tv-board/devices');
     let people: Awaited<ReturnType<typeof planRead<ClinicPerson[]>>> | undefined;
     let gate: Awaited<ReturnType<typeof planRead<ClinicScribeState>>> | undefined;
     return {

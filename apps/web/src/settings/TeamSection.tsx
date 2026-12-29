@@ -123,7 +123,21 @@ export function TeamSection({
       cell: (p) => <strong className="font-semibold">{p.name}</strong>,
     },
     { id: 'email', header: 'Email', cell: (p) => p.email },
-    { id: 'role', header: 'Role', cell: (p) => roleLabel(p.role) },
+    {
+      id: 'role',
+      header: 'Role',
+      cell: (p) => {
+        const cabin = p.member?.doctor_profile?.cabin;
+        const specialty = p.member?.doctor_profile?.specialty;
+        const meta = [specialty, cabin].filter(Boolean).join(' · ');
+        return (
+          <>
+            <span>{roleLabel(p.role)}</span>
+            {meta ? <span className="block text-soma-sm text-soma-muted">{meta}</span> : null}
+          </>
+        );
+      },
+    },
     {
       id: 'status',
       header: 'Status',

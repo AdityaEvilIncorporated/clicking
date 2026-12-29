@@ -7,6 +7,8 @@ import { SHARED_SETTINGS } from '../settings';
 export interface ClinicPerson {
   id: string;
   name: string;
+  /** Optional consultation cabin / room label from the doctor's profile. */
+  cabin?: string | null;
 }
 
 /** Where each doctor's own fee is saved (dock_settings, patient 0021: only an owner writes it). */

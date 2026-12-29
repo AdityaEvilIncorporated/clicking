@@ -169,6 +169,64 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
               ]}
             />
 
+            {data.by_doctor && data.by_doctor.length > 0 && (
+              <section aria-label="By doctor">
+                <h2 className="pb-3 text-soma-h2 font-semibold">By doctor (last 7 days)</h2>
+                <Table
+                  caption="By doctor (last 7 days)"
+                  className="max-w-[780px]"
+                  minWidth={360}
+                  rows={data.by_doctor}
+                  rowKey={(d) => d.doctor_id}
+                  columns={[
+                    {
+                      id: 'doctor',
+                      header: 'Doctor',
+                      cell: (d) => (
+                        <>
+                          <strong className="font-semibold">{d.doctor_name}</strong>
+                          {(d.specialty || d.cabin) && (
+                            <span className="block text-soma-sm text-soma-muted">
+                              {[d.specialty, d.cabin].filter(Boolean).join(' · ')}
+                            </span>
+                          )}
+                        </>
+                      ),
+                    },
+                    {
+                      id: 'patients',
+                      header: 'Patients',
+                      numeric: true,
+                      cell: (d) => count.format(d.patients_seen),
+                    },
+                    {
+                      id: 'rx',
+                      header: 'Prescriptions',
+                      numeric: true,
+                      cell: (d) => count.format(d.approved_rx),
+                    },
+                    {
+                      id: 'voice',
+                      header: 'Voice',
+                      numeric: true,
+                      cell: (d) => `${d.scribe_adoption_pct}%`,
+                    },
+                    ...(moneyTracked
+                      ? [
+                          {
+                            id: 'collected',
+                            header: 'Collected',
+                            numeric: true,
+                            cell: (d: NonNullable<OwnerOverviewDto['by_doctor']>[number]) =>
+                              formatInrFromPaise(d.collections_paise),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              </section>
+            )}
+
             <div className="flex flex-wrap gap-x-14 gap-y-8 tabular-nums">
               <section className="min-w-0 flex-[1_1_300px]">
                 <h2 className="pb-3 text-soma-h2 font-semibold">Patients each day</h2>

@@ -507,15 +507,72 @@ export interface ConsultQueueItemDto {
   status: 'waiting' | 'in_consult' | 'completed' | 'skipped' | 'cancelled';
   queue_position: number | null;
   created_at: string;
+  doctor_id: string | null;
+  doctor_name: string | null;
+  doctor_cabin: string | null;
   /** In another doctor's cabin or queue: not who is next for this doctor. */
   with_another_doctor: boolean;
   patient: {
     id: string;
+    patient_code: string;
     full_name: string;
     age_years: number | null;
     sex: Sex | null;
     allergies: Allergy[];
   };
+}
+
+interface ClinicDoctorOption {
+  id: string;
+  name: string;
+  specialty: string | null;
+  cabin: string | null;
+}
+
+const ReassignDoctorSchema = z.strictObject({
+  doctor_id: z.uuid(),
+});
+
+async function readClinicDoctorProfiles(
+  controlDb: Db,
+  ctx: { userId: string; clinicId: string },
+  doctorIds: ReadonlySet<string>,
+): Promise<ClinicDoctorOption[]> {
+  if (doctorIds.size === 0) return [];
+  const rows = await withClinic(controlDb, ctx, (tx) =>
+    tx
+      .select({
+        user_id: users.id,
+        full_name: users.full_name,
+        doctor_profile: clinicMemberships.doctor_profile,
+      })
+      .from(clinicMemberships)
+      .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+      .where(
+        and(
+          eq(clinicMemberships.clinic_id, ctx.clinicId),
+          eq(clinicMemberships.active, true),
+          inArray(clinicMemberships.user_id, [...doctorIds]),
+        ),
+      ),
+  );
+  return rows
+    .map((row) => {
+      const prof =
+        row.doctor_profile && typeof row.doctor_profile === 'object'
+          ? (row.doctor_profile as { specialty?: unknown; cabin?: unknown })
+          : null;
+      return {
+        id: row.user_id,
+        name: row.full_name,
+        specialty:
+          typeof prof?.specialty === 'string' && prof.specialty.trim()
+            ? prof.specialty.trim()
+            : null,
+        cabin: typeof prof?.cabin === 'string' && prof.cabin.trim() ? prof.cabin.trim() : null,
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function registerConsultRoutes<E extends { Variables: AuthRouteVariables }>(
@@ -530,8 +587,8 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
       const dbs = needDbs(c);
 
-      const items = await dbs.clinicDb.withClinic(ctx, async (tx) => {
-        const rows = await tx
+      const { rows, ownOnly, doctorIds } = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const encRows = await tx
           .select({
             encounter_id: encounters.id,
             token_number: encounters.token_number,
@@ -540,6 +597,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             created_at: encounters.created_at,
             doctor_id: encounters.doctor_id,
             patient_id: patients.id,
+            patient_code: patients.patient_code,
             full_name: patients.full_name,
             age_years: patients.age_years,
             sex: patients.sex,
@@ -561,25 +619,40 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           )
           .limit(50);
 
-        const ownOnly = await hasOwnPatients(tx, ctx);
-        return rows.map<ConsultQueueItemDto>((row) => ({
+        return {
+          rows: encRows,
+          ownOnly: await hasOwnPatients(tx, ctx),
+          doctorIds: await clinicDoctorIds(tx),
+        };
+      });
+
+      const doctors = await readClinicDoctorProfiles(dbs.control.db, ctx, doctorIds);
+      const docById = new Map(doctors.map((d) => [d.id, d]));
+
+      const items = rows.map<ConsultQueueItemDto>((row) => {
+        const doc = row.doctor_id ? docById.get(row.doctor_id) : undefined;
+        return {
           encounter_id: row.encounter_id,
           token_number: row.token_number,
           status: row.status,
           queue_position: row.queue_position,
           created_at: row.created_at,
+          doctor_id: row.doctor_id,
+          doctor_name: doc?.name ?? null,
+          doctor_cabin: doc?.cabin ?? null,
           with_another_doctor: ownOnly && row.doctor_id !== null && row.doctor_id !== ctx.userId,
           patient: {
             id: row.patient_id,
+            patient_code: row.patient_code,
             full_name: row.full_name,
             age_years: row.age_years,
             sex: row.sex,
             allergies: parseAllergies(row.allergies),
           },
-        }));
+        };
       });
 
-      return c.json({ ok: true, items });
+      return c.json({ ok: true, items, doctors });
     } catch (err) {
       return handleError(c, err);
     }
@@ -772,17 +845,21 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             : viewer.profile,
         );
 
+        const allDoctorIds = await clinicDoctorIds(tx);
         return {
+          allDoctorIds,
           encounter: {
             id: enc.id,
             token_number: enc.token_number,
             status: enc.status,
+            doctor_id: enc.doctor_id,
             vitals,
             vitals_unread: unread,
             created_at: enc.created_at,
           },
           patient: {
             id: pat.id,
+            patient_code: pat.patient_code,
             full_name: pat.full_name,
             phone: pat.phone,
             age_years: pat.age_years,
@@ -852,6 +929,18 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       });
 
       if (payload === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      if (payload) {
+        const docs = await readClinicDoctorProfiles(dbs.control.db, ctx, payload.allDoctorIds);
+        const doc = payload.encounter.doctor_id
+          ? docs.find((d) => d.id === payload.encounter.doctor_id)
+          : undefined;
+        Object.assign(payload.encounter, {
+          doctor_name: doc?.name ?? null,
+          doctor_cabin: doc?.cabin ?? null,
+        });
+        Object.assign(payload, { doctors: docs });
+        Reflect.deleteProperty(payload, 'allDoctorIds');
+      }
       const prescription = payload?.prescription;
       // Older prescriptions saved no approver: then that doctor's own current details, never the
       // reader's. A doctor without details leaves the line empty.
@@ -1416,6 +1505,88 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           prescription_id: outcome.prescription.id,
           version: outcome.prescription.version,
         },
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // ── Refer / reassign an encounter to another doctor in the same clinic ────────
+  r.patch('/api/consult/:encounterId/doctor', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CONSULT_ROLES]);
+      const encounterId = parseUuid(c.req.param('encounterId'));
+      if (!encounterId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid encounter id');
+      const raw: unknown = await c.req.json().catch(() => null);
+      const { doctor_id: targetDoctorId } = ReassignDoctorSchema.parse(raw);
+      const dbs = needDbs(c);
+
+      const outcome = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        const doctorIds = await clinicDoctorIds(tx);
+        if (!doctorIds.has(targetDoctorId)) {
+          return { kind: 'unknown_doctor' as const };
+        }
+        const [enc] = await tx
+          .select({
+            id: encounters.id,
+            status: encounters.status,
+            doctor_id: encounters.doctor_id,
+          })
+          .from(encounters)
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)))
+          .for('update');
+        if (!enc) return { kind: 'not_found' as const };
+        if (enc.status === 'completed' || enc.status === 'cancelled') {
+          return { kind: 'invalid_state' as const };
+        }
+
+        await tx
+          .update(encounters)
+          .set({ doctor_id: targetDoctorId })
+          .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
+
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'encounter.doctor_reassigned',
+          entity_type: 'encounter',
+          entity_id: encounterId,
+          metadata: {
+            from_doctor_id: enc.doctor_id,
+            to_doctor_id: targetDoctorId,
+          },
+        });
+        return { kind: 'ok' as const, doctorIds };
+      });
+
+      if (outcome.kind === 'unknown_doctor') {
+        return fail(c, 400, 'unknown_doctor', 'Choose one of the clinic’s doctors');
+      }
+      if (outcome.kind === 'not_found') {
+        return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
+      }
+      if (outcome.kind === 'invalid_state') {
+        return fail(c, 409, 'invalid_state', 'Completed or cancelled visits cannot be reassigned');
+      }
+
+      const docs = await readClinicDoctorProfiles(dbs.control.db, ctx, outcome.doctorIds);
+      const target = docs.find((d) => d.id === targetDoctorId);
+
+      if (options.publishClinicEvent) {
+        await options
+          .publishClinicEvent(c, ctx.clinicId, {
+            type: 'queue.updated',
+            payload: { encounter_id: encounterId, doctor_id: targetDoctorId },
+          })
+          .catch(() => undefined);
+      }
+
+      return c.json({
+        ok: true,
+        encounter_id: encounterId,
+        doctor_id: targetDoctorId,
+        doctor_name: target?.name ?? null,
+        doctor_cabin: target?.cabin ?? null,
       });
     } catch (err) {
       return handleError(c, err);

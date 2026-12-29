@@ -61,6 +61,26 @@ const CreatePatientSchema = z.strictObject({
   allergies: z.array(AllergySchema).max(30).default([]),
 });
 
+const UpdatePatientSchema = z
+  .strictObject({
+    full_name: z.string().trim().min(1, 'Patient name is required').max(120).optional(),
+    phone: z.string().trim().min(8).max(20).optional(),
+    age_years: z.number().int().min(0).max(130).nullable().optional(),
+    sex: SexSchema.nullable().optional(),
+    weight_kg: z.number().positive().max(400).nullable().optional(),
+    abha_number: AbhaNumberSchema.nullable().optional(),
+  })
+  .refine(
+    (v) =>
+      v.full_name !== undefined ||
+      v.phone !== undefined ||
+      v.age_years !== undefined ||
+      v.sex !== undefined ||
+      v.weight_kg !== undefined ||
+      v.abha_number !== undefined,
+    { message: 'At least one field must be updated' },
+  );
+
 const SearchPatientsSchema = z.strictObject({ q: z.string().trim().max(120) });
 
 const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}[ T][\d:.]+(?:Z|[+-][\d:]+)$/;
@@ -170,6 +190,8 @@ function parseAllergies(raw: unknown): Allergy[] {
 export interface PatientSummaryDto {
   id: string;
   clinic_id: string;
+  patient_number: number;
+  patient_code: string;
   phone: string;
   full_name: string;
   age_years: number | null;
@@ -224,6 +246,8 @@ async function toSummaries(
   return rows.map((p) => ({
     id: p.id,
     clinic_id: p.clinic_id,
+    patient_number: p.patient_number,
+    patient_code: p.patient_code,
     phone: p.phone,
     full_name: p.full_name,
     age_years: p.age_years,
@@ -382,7 +406,8 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
       const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
       const patientId = parseUuidParam(c.req.param('id'));
       if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
-      const clinicDb = needClinicDb(c);
+      const dbs = needDbs(c);
+      const clinicDb = dbs.clinicDb;
       const frontDesk = await isFrontDesk(c, ctx);
 
       const detail = await clinicDb.withClinic(ctx, async (tx) => {
@@ -396,6 +421,7 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           tx
             .select({
               id: patients.id,
+              patient_code: patients.patient_code,
               full_name: patients.full_name,
               age_years: patients.age_years,
               sex: patients.sex,
@@ -432,6 +458,15 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
                 )
                 .orderBy(desc(prescriptions.approved_at), desc(prescriptions.version));
 
+        const staffIds = [
+          ...new Set(
+            [
+              ...encounterRows.map((e) => e.doctor_id),
+              ...approvedRx.map((rx) => rx.approved_by),
+            ].filter((x): x is string => typeof x === 'string' && x.length > 0),
+          ),
+        ];
+
         const mine = new Set(
           encounterRows.filter((e) => e.doctor_id === ctx.userId).map((e) => e.id),
         );
@@ -442,20 +477,170 @@ export function registerPatientRoutes<E extends { Variables: AuthRouteVariables 
           },
           familyMembers: familyRows.filter((f) => f.id !== patient.id),
           consents: consentRows,
-          encounters: encounterRows.map((e) => {
-            const { vitals, unread } = readVitals(e.vitals);
-            return { ...e, vitals, vitals_unread: unread };
-          }),
-          // A doctor prints and sends their own patients' only, as the share route enforces.
-          prescriptions: approvedRx.map((rx) => ({
-            ...rx,
-            may_send: frontDesk || rx.approved_by === ctx.userId || mine.has(rx.encounter_id),
-          })),
+          encounterRows,
+          approvedRx,
+          staffIds,
+          mine,
         };
       });
 
       if (!detail) return fail(c, 404, 'NOT_FOUND', 'Patient not found');
-      return c.json({ ok: true, ...detail });
+
+      const staffInfo =
+        detail.staffIds.length === 0
+          ? []
+          : await withClinic(dbs.control.db, ctx, (tx) =>
+              tx
+                .select({
+                  user_id: users.id,
+                  full_name: users.full_name,
+                  doctor_profile: clinicMemberships.doctor_profile,
+                })
+                .from(clinicMemberships)
+                .innerJoin(users, eq(users.id, clinicMemberships.user_id))
+                .where(
+                  and(
+                    eq(clinicMemberships.clinic_id, ctx.clinicId),
+                    inArray(clinicMemberships.user_id, detail.staffIds),
+                  ),
+                ),
+            );
+      const staffById = new Map(
+        staffInfo.map((s) => {
+          const prof =
+            s.doctor_profile && typeof s.doctor_profile === 'object'
+              ? (s.doctor_profile as { cabin?: unknown })
+              : null;
+          return [
+            s.user_id,
+            {
+              name: s.full_name,
+              cabin:
+                typeof prof?.cabin === 'string' && prof.cabin.trim() ? prof.cabin.trim() : null,
+            },
+          ];
+        }),
+      );
+
+      return c.json({
+        ok: true,
+        patient: detail.patient,
+        familyMembers: detail.familyMembers,
+        consents: detail.consents,
+        encounters: detail.encounterRows.map((e) => {
+          const { vitals, unread } = readVitals(e.vitals);
+          const doc = e.doctor_id ? staffById.get(e.doctor_id) : undefined;
+          return {
+            ...e,
+            vitals,
+            vitals_unread: unread,
+            doctor_name: doc?.name ?? null,
+            doctor_cabin: doc?.cabin ?? null,
+          };
+        }),
+        // A doctor prints and sends their own patients' only, as the share route enforces.
+        prescriptions: detail.approvedRx.map((rx) => {
+          const doc = rx.approved_by ? staffById.get(rx.approved_by) : undefined;
+          const approver =
+            rx.approver && typeof rx.approver === 'object'
+              ? (rx.approver as { name?: unknown })
+              : null;
+          return {
+            ...rx,
+            approved_by_name:
+              typeof approver?.name === 'string' && approver.name.trim()
+                ? approver.name
+                : (doc?.name ?? null),
+            may_send:
+              frontDesk || rx.approved_by === ctx.userId || detail.mine.has(rx.encounter_id),
+          };
+        }),
+      });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.patch('/api/patients/:id', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, [...CLINICAL_ROLES]);
+      const patientId = parseUuidParam(c.req.param('id'));
+      if (!patientId) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid patient id');
+      const clinicDb = needClinicDb(c);
+      const raw: unknown = await c.req.json().catch(() => null);
+      const input = UpdatePatientSchema.parse(raw);
+
+      let normalizedPhone: string | undefined;
+      if (input.phone !== undefined) {
+        normalizedPhone = normalizeIndianPhone(input.phone);
+        if (!/^\+[1-9][0-9]{7,14}$/.test(normalizedPhone)) {
+          return fail(c, 400, 'VALIDATION_ERROR', 'Enter a valid +91 mobile number');
+        }
+      }
+
+      const updated = await clinicDb.withClinic(ctx, async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(patients)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)))
+          .for('update');
+        if (!existing) return { kind: 'not_found' as const };
+        if (existing.phone === ERASED_PHONE) return { kind: 'erased' as const };
+
+        const fields: string[] = [];
+        const patch: Partial<typeof patients.$inferInsert> = {};
+        if (input.full_name !== undefined) {
+          patch.full_name = input.full_name;
+          fields.push('full_name');
+        }
+        if (normalizedPhone !== undefined) {
+          patch.phone = normalizedPhone;
+          fields.push('phone');
+        }
+        if (input.age_years !== undefined) {
+          patch.age_years = input.age_years;
+          fields.push('age_years');
+        }
+        if (input.sex !== undefined) {
+          patch.sex = input.sex;
+          fields.push('sex');
+        }
+        if (input.weight_kg !== undefined) {
+          patch.weight_kg = input.weight_kg;
+          fields.push('weight_kg');
+        }
+        if (input.abha_number !== undefined) {
+          patch.abha_number = input.abha_number;
+          fields.push('abha_number');
+        }
+
+        const [row] = await tx
+          .update(patients)
+          .set(patch)
+          .where(and(eq(patients.clinic_id, ctx.clinicId), eq(patients.id, patientId)))
+          .returning();
+        if (!row) return { kind: 'not_found' as const };
+
+        await tx.insert(auditLogs).values({
+          clinic_id: ctx.clinicId,
+          actor_user_id: ctx.userId,
+          action: 'patient.updated',
+          entity_type: 'patient',
+          entity_id: patientId,
+          metadata: { fields: fields.join(',') },
+        });
+
+        return {
+          kind: 'ok' as const,
+          patient: { ...row, allergies: parseAllergies(row.allergies) },
+        };
+      });
+
+      if (updated.kind === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Patient not found');
+      if (updated.kind === 'erased') {
+        return fail(c, 409, 'PATIENT_ERASED', 'Erased patient records cannot be edited');
+      }
+      return c.json({ ok: true, patient: updated.patient });
     } catch (err) {
       return handleError(c, err);
     }
