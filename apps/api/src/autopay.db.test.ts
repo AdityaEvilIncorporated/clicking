@@ -144,7 +144,9 @@ const setStatus = async (c: ClinicWorld, action: string) => {
   });
 };
 const env = { CONTROL_DATABASE_URL: CONTROL_APP_URL } as never;
-const run = () => runAutopayJob(env, new Date().setUTCMinutes(7, 0, 0), { provider });
+/** The job's minute, on the same India day as `today`: the clock's own hour can be the day before. */
+const JOB_TIME = Date.parse(`${today}T06:07:00Z`);
+const run = () => runAutopayJob(env, JOB_TIME, { provider });
 const active = async () => {
   const c = await clinic();
   await propose(c);
@@ -434,7 +436,7 @@ describe('charges', () => {
         collectCharge: async (_, id) => void taken.push(id),
         ...change,
       };
-      const go = () => runAutopayJob(env, new Date().setUTCMinutes(7, 0, 0), { provider: waiting });
+      const go = () => runAutopayJob(env, JOB_TIME, { provider: waiting });
       return { taken, go };
     };
     const down = async () => {
