@@ -79,7 +79,8 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/appointments/bookings': FRONT_DESK,
   'POST /api/d/appointments/bookings/:id/check-in': FRONT_DESK,
   'PATCH /api/d/appointments/bookings/:id': FRONT_DESK,
-  'PUT /api/d/appointments/hours/:doctorId': OWNER,
+  // A doctor sets only their own hours: several-doctors.db.test.ts.
+  'PUT /api/d/appointments/hours/:doctorId': { roles: ['owner', 'doctor'] },
   // Money
   'POST /api/d/fee-tally/entries': FRONT_DESK,
   'POST /api/d/billing/invoices': BILLING,

@@ -78,7 +78,8 @@ const MENUS: Record<Role, string[]> = {
     ...['Front desk', 'Patients', 'Appointments', 'Follow-ups', 'Billing', 'Lab', 'Settings'],
   ],
   doctor: [
-    ...['Front desk', 'Patients', 'Follow-ups', 'Consultation', 'Templates', 'Lab', 'Settings'],
+    ...['Front desk', 'Patients', 'My hours', 'Follow-ups', 'Consultation', 'Templates', 'Lab'],
+    'Settings',
   ],
   owner: [
     ...['Front desk', 'Patients', 'Appointments', 'Follow-ups', 'Billing', 'Consultation'],
