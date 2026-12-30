@@ -68,6 +68,7 @@ export function registerAdminRoutes<
 >(app: Hono<E>, opts: AdminRouteOptions): void {
   const deps: AdminDeps = {
     getEncryptionKey: (c) => opts.integrations.getEncryptionKey(c as unknown as IntegrationContext),
+    getEnv: (c) => opts.integrations.getEnv(c as unknown as IntegrationContext),
     emit: async (c, clinicId, event) => {
       if (!opts.publishClinicEvent) return;
       try {

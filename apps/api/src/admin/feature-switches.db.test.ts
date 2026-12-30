@@ -39,6 +39,7 @@ let w: World;
 const deps: AdminDeps = {
   emit: async () => undefined,
   getEncryptionKey: () => DEV_CLINIC_DB_ENCRYPTION_KEY,
+  getEnv: () => ({}),
 };
 
 function admin(clinicDb: Pick<typeof router, 'getClinicDb'> = router) {

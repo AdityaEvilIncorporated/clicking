@@ -3,6 +3,7 @@
 // withUser(control.db, { userId }, ...) so Postgres RLS on the control plane enforces admin rights.
 // Zero PHI exists in the control plane; no PII or secrets are ever logged.
 import { AuthError } from '@clinic-os/station/auth';
+import type { IntegrationEnv } from '@clinic-os/station/integrations';
 import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import type { Context, Hono } from 'hono';
 import { z } from 'zod';
@@ -23,6 +24,8 @@ export class SwitchNotSentError extends Error {
 export interface AdminDeps {
   /** The key that signs what is sent to a clinic's patient database. */
   getEncryptionKey: (c: C) => string | undefined;
+  /** All settings of the connections. A part of them is not enough: the way to Razorpay is one. */
+  getEnv: (c: C) => IntegrationEnv;
   /** Tells a clinic's open screens about a change. A failed send never undoes the saved change. */
   emit: (c: C, clinicId: string, event: RealtimeEventInput) => Promise<void>;
 }
