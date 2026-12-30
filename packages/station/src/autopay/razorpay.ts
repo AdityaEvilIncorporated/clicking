@@ -224,6 +224,65 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     url: pageOf(invoice.short_url),
   });
 
+  // PROBE, test keys only, never merged: how Razorpay lists what we made.
+  async function probe(ref: string): Promise<string> {
+    const r = receiptOf(ref);
+    const out: Json = {};
+    const brief = (x: Json) => ({
+      id: x.id,
+      entity: x.entity,
+      type: x.type,
+      status: x.status,
+      mine: x.receipt === r,
+      receiptType: x.receipt === null ? 'null' : typeof x.receipt,
+      order: x.order_id,
+      cust: x.customer_id,
+      token: x.token_id,
+      refNote: object(x.notes).ref === ref,
+      recurring: x.recurring,
+      details: x.recurring_details,
+      method: x.method,
+      invoice: x.invoice_id,
+    });
+    const get = async (path: string) => {
+      try {
+        const res = await send('GET', path);
+        const j = object(await res.json().catch(() => null));
+        const items = list(j.items);
+        out[path.replace(r, 'R')] = res.ok
+          ? Array.isArray(j.items)
+            ? { n: items.length, first: items.slice(0, 3).map(brief) }
+            : brief(j)
+          : { http: res.status, says: object(j.error).description };
+        return Array.isArray(j.items) ? items : [j];
+      } catch {
+        out[path] = 'no answer';
+        return [];
+      }
+    };
+    await get(`/invoices?receipt=${r}`);
+    await get(`/invoices?type=link&receipt=${r}`);
+    await get('/invoices?count=5');
+    await get('/invoices?type=link&count=5');
+    await get(`/orders?receipt=${r}`);
+    const orders = await get('/orders?count=5');
+    const pays = await get('/payments?count=5');
+    const p = pays.find((x) => object(x.notes).ref === ref) ?? pays[0];
+    if (p) {
+      await get(`/payments/${text(p.id)}`);
+      await get(`/orders/${text(p.order_id)}/payments`);
+      await get(`/orders/${text(p.order_id)}`);
+      await get(`/invoices?payment_id=${text(p.id)}`);
+      if (p.invoice_id) await get(`/invoices/${text(p.invoice_id)}`);
+      if (p.customer_id) {
+        await get(`/customers/${text(p.customer_id)}/tokens`);
+        if (p.token_id) await get(`/customers/${text(p.customer_id)}/tokens/${text(p.token_id)}`);
+      }
+    }
+    void orders;
+    return JSON.stringify(out);
+  }
+
   return {
     id: 'razorpay',
     live,
@@ -240,6 +299,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     },
 
     async createMandate(r) {
+      if (!live) throw new AutopayError('unavailable', await probe(r.ref));
       const made = await must('POST', '/subscription_registration/auth_links', {
         customer: { name: r.payer.name, email: r.payer.email, contact: r.payer.phone },
         type: 'link',
