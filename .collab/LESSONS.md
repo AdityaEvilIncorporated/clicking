@@ -625,3 +625,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-164 Our server can't reach an outside service that has no IPv6 address (T-180)
 → `soma-db` has IPv6 only, Razorpay has IPv4 only, so on the live site every call failed ("Razorpay could not be reached") although all tests, run elsewhere, passed. The calls now go through the clinic site on Cloudflare (`/relay/razorpay/`, `infra/deploy/pages-site.mjs`). Before using a new service, look for an AAAA record. Pass the whole settings object on: the admin routes built their own with one field, and lost the new one (v1.3.3).
+
+### L-165 Autopay database tests fail between 00:00 and 00:30 India time
+→ The tests took `today` as the India date but ran the job at minute 7 of the current UTC hour, which was still the day before. The job now runs at a fixed hour of `today`. Build a test's clock from the same day it uses for its data.
