@@ -118,26 +118,29 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
 
   /** null = Razorpay has no such thing. */
   async function call(method: string, path: string, body?: object): Promise<Json | null> {
+    const what = `${method} ${path.replace(/\?.*$/, '').replace(/[a-z]+_[A-Za-z0-9]{14}/g, ':id')}`;
     let res: Response;
     try {
       res = await send(method, path, body);
     } catch {
-      throw new AutopayError('unavailable');
+      throw new AutopayError('unavailable', `${what} no answer`);
     }
     const answer = (await res.json().catch(() => null)) as unknown;
     if (res.ok) {
       // Only a deletion may answer with nothing.
-      if (answer === null && method !== 'DELETE') throw new AutopayError('unavailable');
+      if (answer === null && method !== 'DELETE') {
+        throw new AutopayError('unavailable', `${what} empty`);
+      }
       return object(answer);
     }
     if (res.status === 404) return null;
     // Wrong keys and too many calls say nothing about the request itself.
     if (res.status >= 500 || [401, 403, 408, 409, 429].includes(res.status)) {
-      throw new AutopayError('unavailable');
+      throw new AutopayError('unavailable', `${what} ${res.status}`);
     }
     // An unknown id is a 400 here, told apart only by this sentence.
     if (/does not exist/i.test(text(object(object(answer).error).description))) return null;
-    throw new AutopayError('refused');
+    throw new AutopayError('refused', `${what} ${res.status}`);
   }
 
   const must = async (...args: Parameters<typeof call>) => {
@@ -275,8 +278,15 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
         `/customers/${id(found.token.customer)}/tokens/${id(found.token.id)}`,
       );
       if (!token) return 'ended';
-      const state = TOKEN_STATES[text(object(token.recurring_details).status)];
-      if (!state) throw new AutopayError('unavailable');
+      const theirs = text(object(token.recurring_details).status);
+      const state = TOKEN_STATES[theirs];
+      if (!state) {
+        const word = /^[a-z_]{0,30}$/.test(theirs) ? theirs : 'other';
+        throw new AutopayError(
+          'unavailable',
+          `token "${word}" recurring ${token.recurring === true}`,
+        );
+      }
       return state;
     },
     async cancelMandate(ref) {
