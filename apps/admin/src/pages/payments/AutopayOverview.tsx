@@ -39,14 +39,19 @@ export function AutopayOverview({ onOpen }: { onOpen: (clinicId: string) => void
   const missing = data?.setup ? missingSteps(data.setup) : [];
 
   return (
-    <section aria-label="Autopay" className="flex flex-col gap-3">
-      <h2 className="text-soma-h2 font-semibold">Autopay</h2>
+    <section aria-label="Online payments" className="flex flex-col gap-3">
+      <h2 className="text-soma-h2 font-semibold">Online payments</h2>
       {problem && (
         <MessageLine tone="danger" lead="Did not work.">
           {problem}
         </MessageLine>
       )}
-      <Loaded label="Loading autopay" data={data} failed={failed} onRetry={() => void reload()}>
+      <Loaded
+        label="Loading online payments"
+        data={data}
+        failed={failed}
+        onRetry={() => void reload()}
+      >
         {({ connection, last_check_on, differences, keys_state = null, late = [], setup }) => (
           <>
             <p>
@@ -115,8 +120,8 @@ export function AutopayOverview({ onOpen }: { onOpen: (clinicId: string) => void
           }
         >
           <p>
-            From now on, autopay takes money from clinics that approve it. Saving other keys turns
-            this off again.
+            From now on, clinics can pay their bills online, and autopay takes money from clinics
+            that approve it. Saving other keys turns this off again.
           </p>
           {missing.length > 0 && (
             <p className="text-soma-amber">Not done yet: {missing.join(', ')}.</p>

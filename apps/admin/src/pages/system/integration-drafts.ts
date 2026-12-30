@@ -23,7 +23,7 @@ export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: 
     subtitle: 'Staff & Super Admin sign-in codes (ZeptoMail India, Brevo, or dev inbox)',
   },
   payments: {
-    title: 'Autopay',
+    title: 'Payments',
     subtitle: 'How clinics pay AnAtom',
   },
 };

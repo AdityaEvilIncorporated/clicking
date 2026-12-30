@@ -72,6 +72,20 @@ describe('integrations catalog & validation', () => {
     expect(edited.secretHints).toEqual({ apiKey: '…9988' });
   });
 
+  it('refuses Razorpay keys that are for the other kind of money', () => {
+    const def = findProviderDefinition('payments', 'razorpay');
+    if (!def) throw new Error('no razorpay');
+    const secrets = { keyId: 'rzp_live_made_up', keySecret: 'x', webhookSecret: 'y' };
+    expect(() => validateProviderPayload(def, { environment: 'test' }, secrets)).toThrow(
+      /starts with rzp_test_/,
+    );
+    expect(
+      validateProviderPayload(def, { environment: 'live' }, secrets).settings.environment,
+    ).toBe('live');
+    // Also when only the setting changes and the old keys stay.
+    expect(() => validateProviderPayload(def, { environment: 'test' }, {}, secrets)).toThrow();
+  });
+
   it('never leaks submitted values in validation errors', () => {
     const def = findProviderDefinition('email', 'zeptomail');
     expect(def).toBeDefined();

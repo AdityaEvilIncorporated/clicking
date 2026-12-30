@@ -17,16 +17,16 @@ export interface AutopaySetupListProps {
 function keysNote({ connection, keysState, setup }: AutopaySetupListProps): string {
   if (connection === 'problem') return 'The saved keys can’t be read. Save them again.';
   if (connection === 'test_with_real') return 'Soma holds real data, so it needs the live keys.';
-  if (!setup.environment) return 'Enter them under AI and connections, Autopay.';
-  if (keysState === 'refused') return 'Cashfree refuses them. Save new ones.';
-  if (keysState === 'unreachable') return 'Saved, but Cashfree can’t be reached to check them.';
+  if (!setup.environment) return 'Enter them under AI and connections, Payments.';
+  if (keysState === 'refused') return 'Razorpay refuses them. Save new ones.';
+  if (keysState === 'unreachable') return 'Saved, but Razorpay can’t be reached to check them.';
   if (keysState === null) return 'Saved, and not checked yet.';
   return setup.environment === 'live'
-    ? 'Live keys. Cashfree accepts them.'
-    : 'Test keys. Cashfree accepts them. Save the live keys when the test has worked.';
+    ? 'Live keys. Razorpay accepts them.'
+    : 'Test keys. Razorpay accepts them. Save the live keys when the test has worked.';
 }
 
-/** What must be done, in order, before autopay takes real money (T-132). */
+/** What must be done, in order, before clinics can pay real money (T-132). */
 export function AutopaySetupList(props: AutopaySetupListProps) {
   const { connection, keysState, setup, busy, onTick } = props;
   const account = setup.environment === 'live' ? 'live' : 'test';
@@ -38,24 +38,12 @@ export function AutopaySetupList(props: AutopaySetupListProps) {
       note: keysNote(props),
     },
     {
-      title: `Webhook address entered at Cashfree, in the ${account} account`,
+      title: `Webhook address entered at Razorpay, in the ${account} account`,
       done: setup.webhook,
       step: 'webhook',
       locked: !setup.environment,
+      note: 'Use the webhook secret you saved here. Choose payment.captured, payment.failed and payment_link.paid.',
       more: <CopyText text={setup.webhook_url} label="the webhook address" />,
-    },
-    {
-      title: `UPI Autopay switched on by Cashfree, in the ${account} account`,
-      done: setup.upi,
-      step: 'upi',
-      locked: !setup.environment,
-    },
-    {
-      title: 'Charges above ₹15,000 switched on by Cashfree',
-      done: setup.upi_high,
-      step: 'upi_high',
-      locked: !setup.environment,
-      note: 'Only needed for such charges.',
     },
     {
       title: 'Tried with test keys',
@@ -69,18 +57,26 @@ export function AutopaySetupList(props: AutopaySetupListProps) {
     {
       title: 'Real money on',
       done: connection === 'live',
-      ...(connection === 'live' ? {} : { note: 'The last step. It needs the live keys.' }),
+      ...(connection === 'live' ? {} : { note: 'It needs the live keys.' }),
+    },
+    {
+      title: `UPI Autopay switched on by Razorpay, in the ${account} account`,
+      done: setup.upi,
+      step: 'upi',
+      locked: !setup.environment,
+      note: setup.upi
+        ? 'Clinics can approve autopay with UPI or a card.'
+        : 'Can wait. Until you tick this, clinics approve autopay with a card. They can pay single bills by UPI already.',
     },
   ];
 
-  return <SetupList label="Autopay set-up" lines={lines} busy={busy} onTick={onTick} />;
+  return <SetupList label="Payment set-up" lines={lines} busy={busy} onTick={onTick} />;
 }
 
 /** Steps that should be done before real money, in words. */
 export function missingSteps(setup: AutopaySetup): string[] {
   return [
     setup.webhook ? null : 'the webhook address',
-    setup.upi ? null : 'UPI Autopay at Cashfree',
     setup.tried ? null : 'the test with test keys',
   ].filter((x) => x !== null);
 }

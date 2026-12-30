@@ -11,6 +11,7 @@ import {
 } from '../lib/owner-api';
 import { webDocks } from '../docks.gen';
 import { AutopaySection } from './AutopaySection';
+import { PaySection } from './PaySection';
 import { RequestDialog, type RequestTarget } from './RequestDialog';
 import { SectionTitle } from './SectionTitle';
 
@@ -210,7 +211,12 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
           </ul>
         ) : null}
       </div>
-      {data.role === 'owner' ? <AutopaySection /> : null}
+      {data.role === 'owner' ? (
+        <>
+          <PaySection />
+          <AutopaySection />
+        </>
+      ) : null}
       {data.docks.length === 0 ? (
         <p className="text-soma-muted">No optional features are available yet.</p>
       ) : (

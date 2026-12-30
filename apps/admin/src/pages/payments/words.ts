@@ -18,6 +18,7 @@ export const MANUAL_METHOD_WORDS: Record<PaymentMethod, string> = {
 export const METHOD_WORDS: Record<AdminPayment['method'], string> = {
   ...MANUAL_METHOD_WORDS,
   autopay: 'Autopay',
+  online: 'Online, Razorpay',
 };
 
 export const AUTOPAY_PERIOD_WORDS: Record<AutopayPeriod, string> = {
@@ -43,16 +44,16 @@ export const KEYS_PROBLEM: Partial<
   Record<NonNullable<AutopayKeysState>, { lead: string; next: string }>
 > = {
   refused: {
-    lead: 'Cashfree refuses the saved keys.',
+    lead: 'Razorpay refuses the saved keys.',
     next: 'Nothing is charged. Save new ones under AI and connections.',
   },
   unreachable: {
-    lead: 'Cashfree can’t be reached.',
+    lead: 'Razorpay can’t be reached.',
     next: 'Soma tries again every hour. The keys may be fine.',
   },
 };
 
-/** Above this a clinic approves every single charge in its UPI app (RBI, ₹15,000). */
+/** Above this a clinic approves every single charge (RBI, ₹15,000). */
 export const PIN_FREE_PAISE = 1_500_000;
 
 export function rupees(paise: number): string {

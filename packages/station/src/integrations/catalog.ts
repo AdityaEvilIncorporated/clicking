@@ -1,6 +1,7 @@
 import { maskSecretValue } from '@clinic-os/db/crypto';
 import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
+import { razorpayKeyFits } from '../autopay/razorpay';
 import { DEFAULT_GRAPH_VERSION } from './whatsapp';
 
 export const INTEGRATION_KINDS = [
@@ -646,13 +647,13 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     fields: [],
   },
 
-  // ───────────── Autopay: clinics paying AnAtom (T-113) ─────────────
+  // ───────────── Clinics paying AnAtom (T-113, T-180) ─────────────
   {
     kind: 'payments',
     providerId: 'fake',
-    label: 'Practice autopay (no money moves)',
+    label: 'Practice payments (no money moves)',
     description:
-      'Approves and charges by itself. For trying the screens. It forgets everything when the server restarts.',
+      'Approves and pays by itself. For trying the screens. It forgets everything when the server restarts.',
     residency: 'synthetic_only',
     allowedInRealMode: false,
     settingsSchema: z.object({}),
@@ -661,17 +662,17 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
   },
   {
     kind: 'payments',
-    providerId: 'cashfree',
-    label: 'Cashfree UPI Autopay',
+    providerId: 'razorpay',
+    label: 'Razorpay',
     description:
-      'Clinics approve in their own UPI app. Test keys move no money. Live keys do nothing until a Super Admin turns on real money on the Payments page.',
+      'Autopay, and payments by UPI or card that a clinic makes itself. Test keys move no money. Live keys do nothing until a Super Admin turns on real money on the Payments page.',
     residency: 'india',
     allowedInRealMode: true,
     settingsSchema: z.object({ environment: z.enum(['test', 'live']).default('test') }),
     secretsSchema: z.object({
-      clientId: nonEmpty('App ID'),
-      clientSecret: nonEmpty('Secret key'),
-      webhookSecret: z.string().optional(),
+      keyId: nonEmpty('Key ID'),
+      keySecret: nonEmpty('Key secret'),
+      webhookSecret: nonEmpty('Webhook secret'),
     }),
     fields: [
       {
@@ -686,15 +687,16 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
           { value: 'live', label: 'Real payments' },
         ],
       },
-      { name: 'clientId', label: 'App ID', type: 'password', required: true, secret: true },
-      { name: 'clientSecret', label: 'Secret key', type: 'password', required: true, secret: true },
+      { name: 'keyId', label: 'Key ID', type: 'password', required: true, secret: true },
+      { name: 'keySecret', label: 'Key secret', type: 'password', required: true, secret: true },
       {
         name: 'webhookSecret',
         label: 'Webhook secret',
         type: 'password',
-        required: false,
+        required: true,
         secret: true,
-        helpText: 'Only if Cashfree shows a separate one. Otherwise the secret key is used.',
+        helpText:
+          'You choose this one: a long password. Type the same one at Razorpay with the webhook address.',
       },
     ],
   },
@@ -775,6 +777,18 @@ export function validateProviderPayload(
       path,
       path ? `Check secret field: ${path}` : 'Invalid secret configuration',
     );
+  }
+
+  if (def.providerId === 'razorpay') {
+    const live = settingsRes.data.environment === 'live';
+    if (!razorpayKeyFits(mergedSecrets.keyId ?? '', live)) {
+      throw new IntegrationValidationError(
+        'keyId',
+        live
+          ? 'These are not live keys. A live Key ID starts with rzp_live_'
+          : 'These are not test keys. A test Key ID starts with rzp_test_',
+      );
+    }
   }
 
   const validatedSecrets: Record<string, string> = {};

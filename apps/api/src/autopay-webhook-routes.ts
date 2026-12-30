@@ -17,6 +17,7 @@ import { addMonths } from './admin/payments';
 import { fail, handleError, needControlDb } from './admin/shared';
 import type { IntegrationRouteVariables } from './admin/integrations-shared';
 import { isWith, loadItem, MONTHS_IN_AUTOPAY, syncItem, type Autopay } from './autopay-job';
+import { syncPaymentById } from './online-payments';
 import type { SettingsRouteVariables } from './settings-routes';
 
 type Variables = SettingsRouteVariables & IntegrationRouteVariables;
@@ -28,6 +29,7 @@ const ApproveSchema = z.strictObject({
   autopay_id: z.uuid(),
   /** For the payment company, which needs it to reach the owner. Passed on, never stored. */
   phone: z.string().regex(/^[6-9]\d{9}$/),
+  method: z.enum(['card', 'upi']),
 });
 
 const PERIOD_WORDS = {
@@ -36,6 +38,13 @@ const PERIOD_WORDS = {
   half_yearly: 'every 6 months',
   yearly: 'yearly',
 } as const;
+
+/** The most that UPI allows for an approval whose amount may vary (Razorpay's limits page). */
+const UPI_MAX_PAISE = 2_500_000;
+
+/** What these terms can be approved with. UPI joins the card once a Super Admin ticks it. */
+const methodsFor = (upiOn: boolean, a: Pick<Autopay, 'max_paise'>) =>
+  upiOn && a.max_paise <= UPI_MAX_PAISE ? (['card', 'upi'] as const) : (['card'] as const);
 
 export interface AutopayRouteOptions {
   getEnv: (c: C) => IntegrationEnv & { WEB_ORIGIN?: string };
@@ -80,6 +89,7 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
     const message = await provider?.readWebhook(c.req.raw.headers, raw);
     if (!provider || !message) return refuse();
     const db = needControlDb(c);
+    if (message.paymentId) await syncPaymentById(db, provider, message.paymentId);
     const item = message.ref ? await loadItem(db, message.ref) : null;
     // If the company or the database can't be reached this fails, and the company sends it again.
     if (item && isWith(provider, item.autopay)) await syncItem(db, provider, item, istToday());
@@ -109,16 +119,19 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
             .where(eq(clinicAutopayCharges.clinic_id, ctx.clinicId))
             .orderBy(desc(clinicAutopayCharges.period_from))
             .limit(12),
+          upiOn:
+            (await tx.execute<{ yes: boolean }>(sql`SELECT app.autopay_upi_on() AS yes`))[0]
+              ?.yes === true,
         }));
       let data = await read();
       const approving = data.rows.find((a) => a.status === 'approving');
       if (approving) {
-        // The owner has probably just come back from the UPI app.
+        // The owner has probably just come back from the payment company's page.
         const { provider } = await connection(c);
         await syncNow(db, provider, approving.mandate_ref);
         data = await read();
       }
-      const { rows, charges } = data;
+      const { rows, charges, upiOn } = data;
       const terms = (a: Autopay | undefined) =>
         a
           ? {
@@ -131,6 +144,7 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
               first_charge_on: a.first_charge_on,
               ends_on: a.ends_on,
               practice: !a.live,
+              methods: methodsFor(upiOn, a),
             }
           : null;
       const current = rows.find((a) => a.status === 'active' || a.status === 'paused');
@@ -186,6 +200,8 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
             .from(clinicAutopays)
             .where(eq(clinicAutopays.id, input.autopay_id));
           if (!a || !provider || !isWith(provider, a)) return null;
+          const [upi] = await tx.execute<{ yes: boolean }>(sql`SELECT app.autopay_upi_on() AS yes`);
+          if (!methodsFor(upi?.yes === true, a).some((m) => m === input.method)) return null;
           const [clinic] = await tx
             .select({ name: clinics.name })
             .from(clinics)
@@ -206,11 +222,11 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
           if (state === 'missing') {
             const made = await p.createMandate({
               ref: found.ref,
+              method: input.method,
               maxPaise: found.a.max_paise,
               endsOn: found.a.ends_on,
               title: `${brand.productLine}, ${PERIOD_WORDS[found.a.billing_period]}`,
               payer: { name: found.clinicName, email, phone: input.phone },
-              returnUrl: `${webOrigin(c)}/api/public/autopay/return`,
             });
             if (made.kind === 'done') await syncNow(db, p, found.ref);
             return made;
@@ -231,10 +247,8 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
       }
       return c.json({
         ok: true,
-        checkout:
-          next.kind === 'checkout'
-            ? `/api/owner/autopay/checkout#${provider.live ? 'production' : 'sandbox'}.${next.session}`
-            : null,
+        // The payment company's own page; null = approved already.
+        page: next.kind === 'page' ? next.url : null,
       });
     } catch (err) {
       if (err instanceof AutopayError) {
@@ -242,32 +256,6 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
       }
       return handleError(c, err);
     }
-  });
-
-  // Opens Cashfree's own page. Its script never runs inside Soma: `sandbox` without
-  // allow-same-origin gives this page no cookies and no access to anything of ours. The session is
-  // behind the #, so it is in no log.
-  r.get('/api/owner/autopay/checkout', (c) => {
-    const nonce = crypto.randomUUID();
-    return c.html(
-      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Approve autopay</title>
-<p id="m">Opening the payment page.</p>
-<script nonce="${nonce}" src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
-<script nonce="${nonce}">
-const [mode, ...rest] = location.hash.slice(1).split('.');
-const failed = () => { document.getElementById('m').textContent = 'The payment page did not open. Go back and try again.'; };
-try {
-  Cashfree({ mode }).subscriptionsCheckout({ subsSessionId: rest.join('.'), redirectTarget: '_self' })
-    .then((r) => { if (r && r.error) failed(); }, failed);
-} catch { failed(); }
-</script></html>`,
-      200,
-      {
-        'cache-control': 'no-store',
-        'referrer-policy': 'no-referrer',
-        'content-security-policy': `sandbox allow-scripts allow-forms allow-popups allow-top-navigation; default-src 'none'; script-src 'nonce-${nonce}' https://sdk.cashfree.com; style-src 'unsafe-inline'; img-src https://*.cashfree.com data:; connect-src https://*.cashfree.com; frame-src https://*.cashfree.com; form-action https://*.cashfree.com; frame-ancestors 'none'`,
-      },
-    );
   });
 
   r.post('/api/owner/autopay/stop', async (c) => {

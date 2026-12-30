@@ -12,10 +12,14 @@
 export type MandateState = 'waiting' | 'active' | 'paused' | 'ended' | 'missing';
 
 /** What the clinic does next: open the company's own page, or nothing more. */
-export type ApprovalStep = { kind: 'checkout'; session: string } | { kind: 'done' };
+export type ApprovalStep = { kind: 'page'; url: string } | { kind: 'done' };
+
+/** What the clinic approves autopay with. */
+export type MandateMethod = 'card' | 'upi';
 
 export interface MandateRequest {
   ref: string;
+  method: MandateMethod;
   /** The highest amount one charge may reach. This is what the clinic approves. */
   maxPaise: number;
   endsOn: string | null;
@@ -23,7 +27,24 @@ export interface MandateRequest {
   title: string;
   /** Passed on and never stored or logged by us. */
   payer: { name: string; email: string; phone: string };
+}
+
+/** One payment that a clinic makes itself, on the company's own page. */
+export interface PaymentRequest {
+  /** Our id. The company keeps one payment per id. */
+  id: string;
+  amountPaise: number;
+  title: string;
   returnUrl: string;
+}
+
+export interface PaymentState {
+  status: 'open' | 'paid' | 'closed';
+  amountPaise: number;
+  /** The company's page, where it can be paid. */
+  url: string;
+  reference: string | null;
+  paidOn: string | null;
 }
 
 export type ChargeFailure =
@@ -63,13 +84,30 @@ export interface AutopayProvider {
   /** null: the company has never heard of this charge. */
   getCharge(ref: string, chargeId: string): Promise<ChargeState | null>;
   cancelCharge(ref: string, chargeId: string): Promise<void>;
-  /** Every charge of one approval, without the approval's own small check payment. */
-  listCharges(ref: string): Promise<(ChargeState & { chargeId: string })[]>;
+  /**
+   * Takes an announced charge once its time has come. Does nothing before that, or if it was asked
+   * before. Two calls at the same moment are not safe: only the hourly job calls it, under a lock.
+   * A company that takes the money by itself has no need of it.
+   */
+  collectCharge?(ref: string, chargeId: string): Promise<void>;
+  /**
+   * The company's side of an approval's charges, for the daily check. `known` are the charges we
+   * have; a company that can list the rest adds them.
+   */
+  listCharges(
+    ref: string,
+    known: readonly string[],
+  ): Promise<(ChargeState & { chargeId: string })[]>;
+  /** The page to pay on. Asking again with the same id gives the same payment. */
+  createPayment(request: PaymentRequest): Promise<PaymentState>;
+  /** null: the company has never heard of this payment. */
+  getPayment(id: string): Promise<PaymentState | null>;
+  cancelPayment(id: string): Promise<void>;
   /**
    * null unless the message is proven to come from the company. It only says what to look at: the
    * caller then asks the company itself, so repeats and old messages do no harm.
    */
-  readWebhook(headers: Headers, raw: string): Promise<{ ref: string } | null>;
+  readWebhook(headers: Headers, raw: string): Promise<{ ref?: string; paymentId?: string } | null>;
 }
 
 /**

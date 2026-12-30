@@ -11,7 +11,12 @@ import {
   type ClinicWorld,
   type World,
 } from '@clinic-os/db/testing';
-import { createFakeAutopayProvider, createFakeCompany } from '@clinic-os/station/autopay';
+import {
+  AutopayError,
+  createFakeAutopayProvider,
+  createFakeCompany,
+  type AutopayProvider,
+} from '@clinic-os/station/autopay';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerAutopayRoutes } from './admin/autopay';
@@ -19,6 +24,7 @@ import type { AdminRouter } from './admin/shared';
 import type { AuthRouteVariables } from './auth-routes';
 import { addDays, runAutopayJob } from './autopay-job';
 import { registerAutopayPublicRoutes } from './autopay-webhook-routes';
+import { registerOnlinePaymentRoutes } from './online-payment-routes';
 
 /*
  * T-113 against the real control database, with a stand-in payment company that follows the same
@@ -73,6 +79,9 @@ beforeAll(async () => {
   registerAutopayPublicRoutes(app as never, {
     getEnv: () => ({ WEB_ORIGIN: 'https://web.example.test' }),
   });
+  registerOnlinePaymentRoutes(app as never, {
+    getEnv: () => ({ WEB_ORIGIN: 'https://web.example.test' }),
+  });
 });
 beforeEach(() => {
   connected = true;
@@ -123,9 +132,9 @@ const propose = (c: ClinicWorld, change: Partial<typeof TERMS> = {}) =>
   admin('POST', `/clinics/${c.clinicId}/autopay`, { ...TERMS, ...change });
 const adminView = async (c: ClinicWorld) =>
   (await admin('GET', `/clinics/${c.clinicId}/autopay`)).body;
-const approve = async (c: ClinicWorld) => {
+const approve = async (c: ClinicWorld, method = 'card') => {
   const { body } = await owner(c, 'GET');
-  return owner(c, 'POST', '/approve', { autopay_id: body.waiting.id, phone: '9000000000' });
+  return owner(c, 'POST', '/approve', { autopay_id: body.waiting.id, phone: '9000000000', method });
 };
 const setStatus = async (c: ClinicWorld, action: string) => {
   const { current, waiting } = await adminView(c);
@@ -175,15 +184,14 @@ const mandateOf = (ref: string) => {
   return mandate;
 };
 /** A message as the company sends it. */
-const message = (ref: string, change: { secret?: string; extra?: object } = {}) => {
-  const raw = JSON.stringify({ ref, ...change.extra });
-  const at = String(Date.now());
+const message = (ref: string | null, change: { secret?: string; extra?: object } = {}) => {
+  const raw = JSON.stringify({ ...(ref ? { ref } : {}), ...change.extra });
   const signature = createHmac('sha256', change.secret ?? company.webhookSecret)
-    .update(at + raw)
+    .update(raw)
     .digest('base64');
   return app.request('/api/public/autopay/webhook', {
     method: 'POST',
-    headers: { 'x-webhook-timestamp': at, 'x-webhook-signature': signature },
+    headers: { 'x-webhook-signature': signature },
     body: raw,
   });
 };
@@ -205,7 +213,7 @@ describe('approval', () => {
     expect(seen.current).toBeNull();
     expect(seen.waiting).toMatchObject({ ...TERMS, status: 'awaiting_approval' });
 
-    expect(await approve(c)).toMatchObject({ status: 200, body: { checkout: null } });
+    expect(await approve(c)).toMatchObject({ status: 200, body: { page: null } });
     expect((await owner(c, 'GET')).body).toMatchObject({
       waiting: null,
       current: { status: 'active' },
@@ -214,31 +222,48 @@ describe('approval', () => {
     expect(await actions(c)).toEqual(['autopay.created', 'autopay.approved']);
   });
 
-  it('waits for the UPI app, goes on with the same approval, and can start over', async () => {
+  it('waits for the bank, goes on with the same approval, and can start over', async () => {
     company.approvesAtOnce = false;
     const c = await clinic();
     await propose(c);
     const first = await approve(c);
-    expect(first.body.checkout).toMatch(/^\/api\/owner\/autopay\/checkout#sandbox\.practice-soma-/);
+    expect(first.body.page).toMatch(/^https:\/\/practice\.invalid\/soma-/);
     const ref = await refOf(c);
-    expect((await approve(c)).body.checkout).toBe(first.body.checkout);
+    expect((await approve(c)).body.page).toBe(first.body.page);
     expect((await owner(c, 'GET')).body.waiting.status).toBe('approving');
 
-    // The clinic said no in the UPI app: the same terms can be approved with a new approval.
+    // The clinic said no on the page: the same terms can be approved with a new approval.
     mandateOf(ref).state = 'ended';
-    expect((await approve(c)).body.checkout).toContain('practice-soma-');
+    expect((await approve(c)).body.page).toContain('/soma-');
     expect(await refOf(c)).not.toBe(ref);
     mandateOf(await refOf(c)).state = 'active';
     expect((await owner(c, 'GET')).body.current.status).toBe('active');
   });
 
-  it('opens the company’s page without Soma’s cookies, and comes back to our own address', async () => {
+  it('takes a card only, until a Super Admin says that UPI Autopay is on', async () => {
+    const c = await clinic();
+    await propose(c);
+    expect((await owner(c, 'GET')).body.waiting.methods).toEqual(['card']);
+    expect((await approve(c, 'upi')).status).toBe(409);
+    await s.control`INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc)
+      VALUES ('payments', 'razorpay', true, '{"environment":"test"}', 'made-up')`;
+    try {
+      const tick = (done: boolean) => admin('PUT', '/autopay/setup', { step: 'upi', done });
+      expect((await tick(true)).status).toBe(200);
+      expect((await owner(c, 'GET')).body.waiting.methods).toEqual(['card', 'upi']);
+      expect((await approve(c, 'upi')).status).toBe(200);
+      // Above ₹25,000 UPI can't hold an approval whose amount may change.
+      const big = await clinic();
+      await propose(big, { max_paise: 2_500_001 });
+      expect((await owner(big, 'GET')).body.waiting.methods).toEqual(['card']);
+      await tick(false);
+    } finally {
+      await s.control`DELETE FROM provider_configs WHERE kind = 'payments'`;
+    }
+  });
+
+  it('comes back to our own address', async () => {
     who = { id: w.superAdminId };
-    const page = await app.request('/api/owner/autopay/checkout');
-    const policy = page.headers.get('content-security-policy') ?? '';
-    expect(policy).toMatch(/^sandbox /);
-    expect(policy).not.toContain('allow-same-origin');
-    expect(policy).toContain("default-src 'none'");
     const back = await app.request('/api/public/autopay/return?to=https://other.example', {
       method: 'POST',
     });
@@ -299,7 +324,7 @@ describe('approval', () => {
     await propose(a);
     await propose(b);
     const theirs = (await owner(b, 'GET')).body.waiting.id;
-    const steal = { autopay_id: theirs, phone: '9000000000' };
+    const steal = { autopay_id: theirs, phone: '9000000000', method: 'card' };
     expect((await owner(a, 'POST', '/approve', steal)).status).toBe(409);
     expect((await owner(a, 'GET')).body.waiting.id).not.toBe(theirs);
     who = { id: a.doctorId, clinic: a, role: 'doctor' };
@@ -398,6 +423,60 @@ describe('charges', () => {
     expect(await actions(c)).toContain('autopay.charge_failed');
   });
 
+  describe('at a company that waits to be told to take the money', () => {
+    /** The charge has come due there, and nothing but `collectCharge` takes it. */
+    const waits = (change: Partial<AutopayProvider> = {}) => {
+      const taken: string[] = [];
+      const waiting: AutopayProvider = {
+        ...provider,
+        getCharge: async (ref, id) => company.mandates.get(ref)?.charges.get(id) ?? null,
+        collectCharge: async (_, id) => void taken.push(id),
+        ...change,
+      };
+      const go = () => runAutopayJob(env, new Date().setUTCMinutes(7, 0, 0), { provider: waiting });
+      return { taken, go };
+    };
+    const down = async () => {
+      throw new AutopayError('unavailable');
+    };
+
+    it('takes it', async () => {
+      const c = await active();
+      const { taken, go } = waits();
+      await go();
+      expect(taken).toContain((await charges(c))[0]?.id);
+    });
+
+    it('never takes it from a clinic that stopped or paid, also if it can’t be called off', async () => {
+      const [stopped, paid] = [await active(), await active()];
+      await run();
+      company.down = true;
+      await owner(stopped, 'POST', '/stop');
+      company.down = false;
+      await s.control`INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+        VALUES (${paid.clinicId}, 500000, ${today}, 'cash', ${w.superAdminId})`;
+      const { taken, go } = waits({ cancelCharge: down });
+      await go();
+      for (const c of [stopped, paid]) {
+        expect(taken).not.toContain((await charges(c))[0]?.id);
+        expect((await charges(c)).map((x) => x.status)).toEqual(['scheduled']);
+      }
+    });
+
+    it('takes nothing while a payment by the clinic itself can’t be read', async () => {
+      const c = await active();
+      await run();
+      await s.control`INSERT INTO clinic_online_payments (clinic_id, provider, live, amount_paise)
+        VALUES (${c.clinicId}, 'fake', false, 500000)`;
+      const unread = waits({ getPayment: down });
+      await unread.go();
+      expect(unread.taken).not.toContain((await charges(c))[0]?.id);
+      const read = waits();
+      await read.go();
+      expect(read.taken).toContain((await charges(c))[0]?.id);
+    });
+  });
+
   it('charges nothing it could not announce in time', async () => {
     const c = await quiet();
     company.down = true;
@@ -445,7 +524,7 @@ describe('stopping', () => {
     expect((await charges(c)).map((x) => x.status)).toEqual(['cancelled']);
   });
 
-  it('shows a pause and a stop made in the UPI app', async () => {
+  it('shows a pause and a stop made at the bank', async () => {
     const c = await active();
     const mandate = mandateOf(await refOf(c));
     mandate.state = 'paused';
@@ -479,6 +558,131 @@ describe('messages from the payment company', () => {
     expect((await charges(c)).map((x) => x.status)).toEqual(['scheduled']);
     expect(await payments(c)).toEqual([]);
     expect((await message(`soma-${randomUUID()}`)).status).toBe(200);
+  });
+});
+
+describe('paying by oneself', () => {
+  const pay = (c: ClinicWorld, method = 'GET', amount_paise = 500000) => {
+    who = { id: c.ownerId, clinic: c, role: 'owner' };
+    return call(method, '/api/owner/pay', method === 'GET' ? undefined : { amount_paise });
+  };
+  const made = (c: ClinicWorld) =>
+    s.control<{ id: string; status: string; amount_paise: number }[]>`
+      SELECT id, status, amount_paise FROM clinic_online_payments
+       WHERE clinic_id = ${c.clinicId} AND amount_paise > 100 ORDER BY created_at`;
+  const settle = (id: string) => {
+    const known = company.payments.get(id);
+    if (!known) throw new Error('the company does not know this payment');
+    Object.assign(known, { status: 'paid', reference: 'x', paidOn: today });
+  };
+
+  it('shows what is owed, makes one payment of two clicks, and writes it once', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    expect((await pay(c)).body).toMatchObject({
+      due: { amount_paise: 500000, due_on: FIRST, late: false },
+      practice: true,
+      last_paid: null,
+    });
+    const both = await Promise.all([pay(c, 'POST'), pay(c, 'POST')]);
+    expect(both.map((x) => x.status)).toEqual([200, 200]);
+    const [one, ...rest] = await made(c);
+    expect(rest).toEqual([]);
+    const id = one?.id ?? '';
+
+    // A forged message says nothing, and a real one only makes us look.
+    const forged = await message(null, { secret: 'wrong', extra: { paymentId: id } });
+    expect(forged.status).toBe(403);
+    await message(null, { extra: { paymentId: id, status: 'paid' } });
+    expect(await payments(c)).toEqual([]);
+
+    settle(id);
+    const seen = () => message(null, { extra: { paymentId: id } });
+    await Promise.all([seen(), seen(), run(), pay(c)]);
+    expect(await payments(c)).toMatchObject([{ amount_paise: 500000, method: 'online' }]);
+    expect((await pay(c)).body).toMatchObject({
+      last_paid: { amount_paise: 500000, on: today },
+    });
+  });
+
+  it('is found by the hourly job when nobody comes back and no message arrives', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await pay(c, 'POST');
+    settle((await made(c))[0]?.id ?? '');
+    await run();
+    expect(await payments(c)).toMatchObject([{ amount_paise: 500000, method: 'online' }]);
+  });
+
+  it('writes the amount that came in, so that the rest stays owed', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await pay(c, 'POST');
+    const id = (await made(c))[0]?.id ?? '';
+    settle(id);
+    Object.assign(company.payments.get(id) ?? {}, { amountPaise: 200000 });
+    await run();
+    expect(await payments(c)).toMatchObject([{ amount_paise: 200000, method: 'online' }]);
+    expect((await pay(c)).body.due.amount_paise).toBe(300000);
+  });
+
+  it('never puts away a real payment that the keys in use can’t show', async () => {
+    const c = await clinic();
+    await s.control`INSERT INTO clinic_online_payments (clinic_id, provider, live, amount_paise)
+      VALUES (${c.clinicId}, 'razorpay', true, 500000)`;
+    expect((await pay(c, 'POST')).body.code).toBe('NOT_CONNECTED');
+    expect(await made(c)).toMatchObject([{ status: 'open' }]);
+  });
+
+  it('asks for the new amount when what is owed has changed, and closes the old page', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await pay(c, 'POST');
+    await s.control`INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+      VALUES (${c.clinicId}, 200000, ${today}, 'cash', ${w.superAdminId})`;
+    expect((await pay(c, 'POST')).body.code).toBe('CHANGED');
+    expect((await pay(c)).body.due.amount_paise).toBe(300000);
+    expect((await pay(c, 'POST', 300000)).status).toBe(200);
+    expect(await made(c)).toMatchObject([
+      { status: 'closed', amount_paise: 500000 },
+      { status: 'open', amount_paise: 300000 },
+    ]);
+    const [old] = await made(c);
+    expect(company.payments.get(old?.id ?? '')?.status).toBe('closed');
+  });
+
+  it('leaves the next bill to autopay once that is on', async () => {
+    expect((await pay(await active())).body.due).toBeNull();
+  });
+
+  it('is for the owner only, and hidden without a connection', async () => {
+    const c = await clinic();
+    who = { id: c.doctorId, clinic: c, role: 'doctor' };
+    expect((await call('GET', '/api/owner/pay')).status).toBe(403);
+    expect((await call('POST', '/api/owner/pay', { amount_paise: 500000 })).status).toBe(403);
+    connected = false;
+    expect((await pay(c)).body.due).toBeNull();
+    expect((await pay(c, 'POST')).body.code).toBe('NOT_CONNECTED');
+    expect(await made(c)).toEqual([]);
+  });
+
+  it('can’t be written as paid by hand', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await pay(c, 'POST');
+    for (const userId of [c.ownerId, w.superAdminId]) {
+      const clinicId = userId === c.ownerId ? c.clinicId : null;
+      await asRole(s.controlApp, { userId, clinicId }, async (q) => {
+        for (const text of [
+          `UPDATE clinic_online_payments SET status = 'paid' WHERE clinic_id = $1`,
+          `INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+             VALUES ($1, 100, '2026-12-01', 'online', app.current_user_id())`,
+        ]) {
+          const res = await attempt(q, text, [c.clinicId]);
+          expect([text, res.ok]).toEqual([text, false]);
+        }
+      });
+    }
   });
 });
 

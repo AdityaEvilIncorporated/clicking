@@ -1,10 +1,11 @@
-import { verifyTimestampSignature } from './cashfree';
+import { verifyHmac } from './signature';
 import {
   AutopayError,
   type AutopayProvider,
   type ChargeFailure,
   type ChargeState,
   type MandateState,
+  type PaymentState,
 } from './types';
 
 interface FakeCharge extends ChargeState {
@@ -17,6 +18,7 @@ export interface FakeCompany {
     string,
     { state: MandateState; maxPaise: number; charges: Map<string, FakeCharge> }
   >;
+  payments: Map<string, PaymentState>;
   /** Today at the company, YYYY-MM-DD in India. Charges run when their day has come. */
   today: () => string;
   /** false: approvals wait until a test sets the state. */
@@ -31,6 +33,7 @@ export interface FakeCompany {
 export function createFakeCompany(options: Partial<FakeCompany> = {}): FakeCompany {
   return {
     mandates: new Map(),
+    payments: new Map(),
     today: () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10),
     approvesAtOnce: true,
     nextFailure: null,
@@ -82,11 +85,11 @@ export function createFakeAutopayProvider(company: FakeCompany = practice): Auto
       });
       return company.approvesAtOnce
         ? { kind: 'done' }
-        : { kind: 'checkout', session: `practice-${r.ref}` };
+        : { kind: 'page', url: `https://practice.invalid/${r.ref}` };
     },
     resumeApproval: async (ref) => {
       if (!find(ref)) throw new AutopayError('refused');
-      return { kind: 'checkout', session: `practice-${ref}` };
+      return { kind: 'page', url: `https://practice.invalid/${ref}` };
     },
     getMandate: async (ref) => find(ref)?.state ?? 'missing',
     cancelMandate: async (ref) => {
@@ -121,14 +124,36 @@ export function createFakeAutopayProvider(company: FakeCompany = practice): Auto
     },
     listCharges: async (ref) =>
       [...(settled(ref)?.charges ?? [])].map(([chargeId, c]) => ({ chargeId, ...c })),
+    // Paid at once, and straight back: there is no practice bank to visit.
+    createPayment: async (r) => {
+      if (company.down) throw new AutopayError('unavailable');
+      const known = company.payments.get(r.id);
+      if (known) return known;
+      const paid = company.approvesAtOnce;
+      const payment: PaymentState = {
+        status: paid ? 'paid' : 'open',
+        amountPaise: r.amountPaise,
+        url: r.returnUrl,
+        reference: paid ? `practice-${r.id.slice(0, 8)}` : null,
+        paidOn: paid ? company.today() : null,
+      };
+      company.payments.set(r.id, payment);
+      return payment;
+    },
+    getPayment: async (id) => {
+      if (company.down) throw new AutopayError('unavailable');
+      return company.payments.get(id) ?? null;
+    },
+    cancelPayment: async (id) => {
+      if (company.down) throw new AutopayError('unavailable');
+      const payment = company.payments.get(id);
+      if (payment?.status === 'open') payment.status = 'closed';
+    },
     readWebhook: async (headers, raw) => {
-      const ok = await verifyTimestampSignature(
-        company.webhookSecret,
-        headers.get('x-webhook-timestamp') ?? '',
-        raw,
-        headers.get('x-webhook-signature') ?? '',
-      );
-      return ok ? { ref: String((JSON.parse(raw) as { ref?: unknown }).ref) } : null;
+      const signature = headers.get('x-webhook-signature') ?? '';
+      if (!(await verifyHmac(company.webhookSecret, raw, signature, 'base64'))) return null;
+      const { ref, paymentId } = JSON.parse(raw) as { ref?: string; paymentId?: string };
+      return { ...(ref ? { ref } : {}), ...(paymentId ? { paymentId } : {}) };
     },
   };
 }

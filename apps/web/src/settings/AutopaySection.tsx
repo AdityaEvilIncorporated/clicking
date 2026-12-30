@@ -1,12 +1,14 @@
-import { Dialog, Field, FilledButton, MessageLine, WordAction } from '@clinic-os/ui';
+import { Choice, Dialog, Field, FilledButton, MessageLine, WordAction } from '@clinic-os/ui';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   approveOwnerAutopay,
   fetchOwnerAutopay,
   stopOwnerAutopay,
+  type AutopayMethod,
   type OwnerAutopayDto,
   type OwnerAutopayTermsDto,
 } from '../lib/owner-api';
+import { day, rupees } from './money';
 
 const PERIOD_WORDS: Record<OwnerAutopayTermsDto['billing_period'], string> = {
   monthly: 'every month',
@@ -14,15 +16,6 @@ const PERIOD_WORDS: Record<OwnerAutopayTermsDto['billing_period'], string> = {
   half_yearly: 'every 6 months',
   yearly: 'every year',
 };
-const dayFormat = new Intl.DateTimeFormat('en-IN', {
-  timeZone: 'UTC',
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-});
-const day = (d: string) => dayFormat.format(new Date(`${d}T00:00:00Z`));
-const rupees = (paise: number) =>
-  `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100)}`;
 const LIMIT_PAISE = 1_500_000;
 
 /** Exactly the terms that are approved, before and after. */
@@ -53,6 +46,9 @@ export function AutopaySection() {
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<'approve' | 'stop' | null>(null);
   const [phone, setPhone] = useState('');
+  const [method, setMethod] = useState<AutopayMethod | null>(null);
+  /** The payment company's page for the approval. It opens beside Soma and doesn't lead back. */
+  const [page, setPage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -73,6 +69,22 @@ export function AutopaySection() {
     };
   }, [attempt]);
 
+  // Back from the payment company's page: ask again what came of it.
+  useEffect(() => {
+    if (!page) return;
+    const look = () => {
+      if (document.visibilityState === 'visible') setAttempt((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [page]);
+  const waits = data?.waiting != null;
+  useEffect(() => {
+    if (!page || waits) return;
+    setPage(null);
+    setOpen(null);
+  }, [page, waits]);
+
   if (failed) {
     return (
       <MessageLine tone="danger" lead="Autopay did not load.">
@@ -88,6 +100,7 @@ export function AutopaySection() {
   const close = () => {
     if (busy) return;
     setOpen(null);
+    setPage(null);
     setError(null);
   };
   const run = async (work: () => Promise<string | null>) => {
@@ -95,7 +108,7 @@ export function AutopaySection() {
     setError(null);
     try {
       const message = await work();
-      if (message === null) return; // The browser is leaving for the payment page.
+      if (message === null) return; // The page to open is shown now.
       setDone(message);
       setOpen(null);
       setAttempt((n) => n + 1);
@@ -112,11 +125,16 @@ export function AutopaySection() {
       setError('Enter a 10-digit mobile number.');
       return;
     }
+    const chosen = waiting?.methods.length === 1 ? waiting.methods[0] : method;
+    if (!chosen) {
+      setError('Choose card or UPI.');
+      return;
+    }
     void run(async () => {
       if (!waiting) return '';
-      const { checkout } = await approveOwnerAutopay(waiting.id, digits);
-      if (!checkout) return 'Autopay is on.';
-      window.location.assign(checkout);
+      const next = await approveOwnerAutopay(waiting.id, digits, chosen);
+      if (!next.page) return 'Autopay is on.';
+      setPage(next.page);
       return null;
     });
   };
@@ -125,7 +143,7 @@ export function AutopaySection() {
       const { confirmed } = await stopOwnerAutopay();
       return confirmed
         ? 'Autopay is stopped.'
-        : 'Autopay is stopped here. Your UPI app may show it for up to an hour.';
+        : 'Autopay is stopped here. Your bank or UPI app may show it for up to an hour.';
     });
 
   return (
@@ -137,7 +155,7 @@ export function AutopaySection() {
           <p>
             <strong className="font-semibold">
               {waiting.status === 'approving'
-                ? 'Waiting for your approval in your UPI app.'
+                ? 'Waiting for your approval on Razorpay’s page.'
                 : current
                   ? 'New terms are waiting for your approval.'
                   : 'Autopay to AnAtom, for Soma.'}
@@ -149,13 +167,13 @@ export function AutopaySection() {
           <Terms terms={waiting} />
           <p className="text-soma-muted">
             You are told the amount and the date at least 24 hours before each charge. You can stop
-            at any time, here or in your UPI app.
+            at any time, here or with your bank.
             {waiting.max_paise > LIMIT_PAISE
-              ? ' Charges above ₹15,000 need your approval each time.'
+              ? ' Your bank asks you to approve each charge above ₹15,000.'
               : ''}
           </p>
           <div className="flex flex-wrap items-center gap-6">
-            <FilledButton onClick={() => setOpen('approve')}>Approve in UPI app</FilledButton>
+            <FilledButton onClick={() => setOpen('approve')}>Approve autopay</FilledButton>
             {!current ? <WordAction onClick={() => setOpen('stop')}>Say no</WordAction> : null}
           </div>
         </div>
@@ -170,7 +188,7 @@ export function AutopaySection() {
               ? `${rupees(upcoming.amount_paise)} is charged on ${day(upcoming.charge_on)} for Soma, for the period from ${day(upcoming.period_from)}.`
               : current.status === 'paused'
                 ? current.paused_by === 'clinic'
-                  ? 'You paused it in your UPI app. You can resume it there.'
+                  ? 'You paused it at your bank or in your UPI app. You can resume it there.'
                   : 'Nothing is charged for now.'
                 : next_on
                   ? `The next charge is on ${day(next_on)}.`
@@ -185,8 +203,8 @@ export function AutopaySection() {
       {!current && !waiting ? <p>Autopay is off. Nothing more is charged.</p> : null}
       {lastFailed ? (
         <MessageLine tone="warn" lead="The last charge did not go through.">
-          {rupees(lastFailed.amount_paise)} on {day(lastFailed.charge_on)}. Contact us to pay
-          another way.
+          {rupees(lastFailed.amount_paise)} on {day(lastFailed.charge_on)}. You can pay it yourself
+          under Your bill.
         </MessageLine>
       ) : null}
       {current?.practice || waiting?.practice ? (
@@ -202,16 +220,55 @@ export function AutopaySection() {
             <WordAction disabled={busy} onClick={close}>
               Cancel
             </WordAction>
-            <FilledButton type="submit" form={formId} busy={busy} busyLabel="Opening">
-              Continue
-            </FilledButton>
+            {page ? null : (
+              <FilledButton type="submit" form={formId} busy={busy} busyLabel="Preparing">
+                Continue
+              </FilledButton>
+            )}
           </>
         }
       >
-        <form id={formId} noValidate className="flex flex-col gap-4" onSubmit={approve}>
-          <p>You approve these terms in your own UPI app, on the payment company’s page.</p>
+        {page ? (
+          <div className="flex flex-col gap-4">
+            <p>Razorpay takes ₹1 once to check your card or UPI ID. It is not given back.</p>
+            <p>
+              <a
+                href={page}
+                target="_blank"
+                rel="noreferrer"
+                className="font-semibold text-soma-pen underline"
+              >
+                Open Razorpay’s page
+              </a>
+              , approve there, and come back here.
+            </p>
+          </div>
+        ) : null}
+        <form
+          id={formId}
+          noValidate
+          hidden={page !== null}
+          className={page ? undefined : 'flex flex-col gap-4'}
+          onSubmit={approve}
+        >
+          {waiting && waiting.methods.length > 1 ? (
+            <Choice
+              label="Charge it to"
+              options={[
+                { value: 'card', label: 'Card' },
+                { value: 'upi', label: 'UPI' },
+              ]}
+              value={method}
+              onChange={(next) => {
+                setMethod(next);
+                setError(null);
+              }}
+            />
+          ) : (
+            <p>Autopay is charged to your credit or debit card.</p>
+          )}
           <Field
-            label="Your mobile number, for the payment company"
+            label="Your mobile number, for Razorpay"
             type="tel"
             inputMode="numeric"
             autoComplete="tel"

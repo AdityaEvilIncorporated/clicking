@@ -39,7 +39,7 @@ export interface IntegrationRouteOptions {
 
 export function failIntegration(
   c: IntegrationContext,
-  status: 400 | 401 | 403 | 404 | 409 | 502 | 503,
+  status: 400 | 401 | 403 | 404 | 409 | 422 | 502 | 503,
   code: string,
   error: string,
 ) {

@@ -610,3 +610,12 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-159 A mark that slides between words is measured when it moves, not stored (T-177)
 → Tab labels change width ("3 waiting" to "4 waiting") without the choice changing, so a stored place is stale. `useGlidingMark` reads both words at the change.
+
+### L-160 A call-off that fails must not be followed by the thing it was meant to stop (T-180)
+→ The autopay job swallowed a failed cancel and then took the money in the same pass. The decision (`unwanted`) is now kept, and nothing is taken against it. Test such steps with a company that says no.
+
+### L-161 The test site's Worker can't use the Aiven database (T-180)
+→ `DATABASE_ERROR` on every call since the sites left the server (25 December). Most likely the certificate: Aiven signs its own, and a Worker accepts only public ones (tried with a self-signed Postgres: `TLS handshake failed: invalid peer certificate`). postgres.js on Node doesn't check it with `sslmode=require`, so migrate and seed still work. Hyperdrive would solve it. Until then use `infra/local/try-soma.sh`.
+
+### L-162 A 5xx reply loses its words (T-180)
+→ `Test connection` answered 502, so the person read "Not saved. Try again in a minute." instead of "Razorpay did not accept these keys". What a person can mend is a 4xx.
