@@ -25,7 +25,7 @@ import { registerAutopayPublicRoutes } from './autopay-webhook-routes';
 
 /*
  * T-132: setting autopay up, terms that wait for real money, and keys that stop working. Real
- * control database and real rules; Cashfree is a stand-in that answers as its docs say. Made-up
+ * control database and real rules; Razorpay is a stand-in that answers as its docs say. Made-up
  * keys, no network, no money.
  */
 
@@ -35,26 +35,27 @@ const today = istToday();
 let w: World;
 let app: Hono<{ Variables: AuthRouteVariables }>;
 let who: { id: string; clinic?: ClinicWorld };
-/** How Cashfree answers a question about keys or an approval. */
-let answers: number | 'down' = 404;
+/** How Razorpay answers a question about keys or an approval. */
+let answers: number | 'down' = 200;
 const asked: string[] = [];
+const PAGE = 'https://rzp.io/i/made-up';
 
-const cashfree: FetchLike = async (input, init) => {
+const razorpay: FetchLike = async (input, init) => {
   asked.push(`${init?.method ?? 'GET'} ${String(input)}`);
   if (answers === 'down') throw new Error('no network');
-  if (init?.method === 'POST') return Response.json({ subscription_session_id: 'made-up' });
-  return Response.json({}, { status: answers });
+  if (init?.method === 'POST') return Response.json({ id: 'inv_1', short_url: PAGE });
+  return Response.json({ items: [] }, { status: answers });
 };
 class TestRegistry extends IntegrationRegistry {
   override resolveAutopayProvider(
     ...[env, snapshot, o]: Parameters<IntegrationRegistry['resolveAutopayProvider']>
   ) {
-    return super.resolveAutopayProvider(env, snapshot, { ...o, fetch: cashfree });
+    return super.resolveAutopayProvider(env, snapshot, { ...o, fetch: razorpay });
   }
   override checkAutopayKeys(
     ...[env, snapshot]: Parameters<IntegrationRegistry['checkAutopayKeys']>
   ) {
-    return super.checkAutopayKeys(env, snapshot, cashfree);
+    return super.checkAutopayKeys(env, snapshot, razorpay);
   }
 }
 
@@ -101,7 +102,7 @@ const reset = async () => {
 };
 beforeEach(async () => {
   await reset();
-  answers = 404;
+  answers = 200;
   asked.length = 0;
 });
 afterAll(async () => {
@@ -114,11 +115,15 @@ async function saveKeys(environment: 'test' | 'live') {
   const secret = await encryptIntegrationSecrets(
     await deriveIntegrationsKey(DEV_CLINIC_DB_ENCRYPTION_KEY),
     'payments',
-    'cashfree',
-    { clientId: 'MADE-UP', clientSecret: 'made-up-secret' },
+    'razorpay',
+    {
+      keyId: `rzp_${environment}_MADEUP`,
+      keySecret: 'made-up-secret',
+      webhookSecret: 'made-up-secret-2',
+    },
   );
   await s.control`INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc)
-    VALUES ('payments', 'cashfree', true, ${s.control.json({ environment })}, ${secret})
+    VALUES ('payments', 'razorpay', true, ${s.control.json({ environment })}, ${secret})
     ON CONFLICT (kind) DO UPDATE SET settings = EXCLUDED.settings, secret_enc = EXCLUDED.secret_enc,
       version = provider_configs.version + 1`;
 }
@@ -168,7 +173,7 @@ const run = () =>
       CLINIC_DB_ENCRYPTION_KEY: DEV_CLINIC_DB_ENCRYPTION_KEY,
     } as never,
     new Date().setUTCMinutes(7, 0, 0),
-    { fetch: cashfree },
+    { fetch: razorpay },
   );
 
 describe('one click', () => {
@@ -192,7 +197,8 @@ describe('terms that wait for real money', () => {
     expect(await viewOf(c)).toMatchObject({ connection: 'live_off', waiting: { offer: 'held' } });
     expect((await owner(c, 'GET')).body.waiting).toBeNull();
     const id = (await rowsOf(c))[0]?.id;
-    const approve = () => owner(c, 'POST', '/approve', { autopay_id: id, phone: '9000000000' });
+    const approve = () =>
+      owner(c, 'POST', '/approve', { autopay_id: id, phone: '9000000000', method: 'card' });
     expect((await approve()).status).toBe(409);
     // Also past the API: the database itself says no.
     const [direct] = await s.controlApp.begin(async (q) => {
@@ -210,7 +216,7 @@ describe('terms that wait for real money', () => {
     expect((await owner(c, 'GET')).body.waiting).toBeNull();
     expect((await approve()).status).toBe(409);
     await setLive(true);
-    expect((await approve()).body.checkout).toMatch(/#production\.made-up$/);
+    expect((await approve()).body.page).toBe(PAGE);
   });
 
   it('ask the admin for a new date when the first charge is too near', async () => {
@@ -248,7 +254,7 @@ describe('the set-up list', () => {
     const seen = await overview();
     expect(seen.setup).toMatchObject({ environment: 'test', ...done });
     expect(seen.setup.webhook_url).toMatch(/^https?:\/\/.+\/api\/public\/autopay\/webhook$/);
-    expect(JSON.stringify(seen)).not.toMatch(/made-up-secret|MADE-UP/);
+    expect(JSON.stringify(seen)).not.toMatch(/made-up-secret|MADEUP/);
 
     await saveKeys('live');
     expect((await overview()).setup).toMatchObject({
@@ -271,7 +277,7 @@ describe('the keys', () => {
     expect(await overview()).toMatchObject({ connection: 'live_off', keys_state: 'refused' });
     answers = 'down';
     expect((await overview()).keys_state).toBe('unreachable');
-    answers = 404;
+    answers = 200;
     expect((await overview()).keys_state).toBe('ok');
     asked.length = 0;
     await overview();
@@ -293,7 +299,7 @@ describe('the keys', () => {
     answers = 403;
     await run();
     expect((await viewOf(c)).keys_state).toBe('refused');
-    answers = 404;
+    answers = 200;
     await run();
     expect((await viewOf(c)).keys_state).toBe('ok');
   });

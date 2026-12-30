@@ -218,6 +218,8 @@ export async function updateOwnerDigest(enabled: boolean): Promise<boolean> {
   return Boolean(body.digest_enabled);
 }
 
+export type AutopayMethod = 'card' | 'upi';
+
 /** The clinic's autopay (T-113). Days are calendar days in India, money is paise. */
 export interface OwnerAutopayTermsDto {
   id: string;
@@ -230,6 +232,8 @@ export interface OwnerAutopayTermsDto {
   ends_on: string | null;
   /** No money moves. */
   practice: boolean;
+  /** What these terms can be approved with. */
+  methods: AutopayMethod[];
 }
 
 export interface OwnerAutopayDto {
@@ -260,13 +264,40 @@ async function postAutopay<T>(path: string, payload: object, fallback: string): 
   return assertOk(res, body, fallback) as T;
 }
 
-/** checkout: the page to go to for the approval; null = approved already. */
-export const approveOwnerAutopay = (autopayId: string, phone: string) =>
-  postAutopay<{ checkout: string | null }>(
+/** page: the payment company's page for the approval; null = approved already. */
+export const approveOwnerAutopay = (autopayId: string, phone: string, method: AutopayMethod) =>
+  postAutopay<{ page: string | null }>(
     'approve',
-    { autopay_id: autopayId, phone },
+    { autopay_id: autopayId, phone, method },
     'The approval did not start. Try again.',
   );
 
 export const stopOwnerAutopay = () =>
   postAutopay<{ confirmed: boolean }>('stop', {}, 'Autopay was not stopped. Try again.');
+
+/** What the clinic owes AnAtom and can pay online now (T-177). */
+export interface OwnerPayDto {
+  ok: true;
+  due: { amount_paise: number; due_on: string | null; late: boolean } | null;
+  /** No money moves. */
+  practice: boolean;
+  last_paid: { amount_paise: number; on: string } | null;
+}
+
+export async function fetchOwnerPay(): Promise<OwnerPayDto> {
+  const res = await fetch('/api/owner/pay', { credentials: 'include' });
+  const body = await readJson<OwnerPayDto | { ok: false; error?: string }>(res);
+  return assertOk(res, body, 'Your bill did not load') as OwnerPayDto;
+}
+
+/** The payment company's page for exactly this amount. */
+export async function startOwnerPayment(amountPaise: number): Promise<{ url: string }> {
+  const res = await fetch('/api/owner/pay', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ amount_paise: amountPaise }),
+  });
+  const body = await readJson<{ ok: boolean; url: string; error?: string }>(res);
+  return assertOk(res, body, 'The payment page did not open. Try again.') as { url: string };
+}

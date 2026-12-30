@@ -169,7 +169,7 @@ export function AutopayDialog(props: AutopayDialogProps) {
         />
         {highest > PIN_FREE_PAISE && (
           <p role="status" className="text-soma-amber">
-            The clinic must approve each charge above ₹15,000 in its UPI app.
+            The clinic must approve each charge above ₹15,000.
             {shorter &&
               amountPaise !== null &&
               amountPaise > PIN_FREE_PAISE &&

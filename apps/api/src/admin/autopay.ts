@@ -85,7 +85,7 @@ export async function autopayConnection(
 /** The account that new terms are made for. While real money is off, terms wait for it. */
 function accountOf(state: ConnectionState, provider: AutopayProvider | null) {
   if (provider) return { provider: provider.id, live: provider.live };
-  return state === 'live_off' ? { provider: 'cashfree', live: true } : null;
+  return state === 'live_off' ? { provider: 'razorpay', live: true } : null;
 }
 
 /** The saved keys of a real payment company, if any. */
@@ -94,7 +94,7 @@ async function savedKeys(tx: Tx) {
     .select()
     .from(providerConfigs)
     .where(and(eq(providerConfigs.kind, 'payments'), eq(providerConfigs.enabled, true)));
-  if (cfg?.provider_id !== 'cashfree') return null;
+  if (cfg?.provider_id !== 'razorpay') return null;
   const environment = cfg.settings.environment === 'live' ? 'live' : 'test';
   return { environment, version: cfg.version } as const;
 }
@@ -225,7 +225,7 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
           .where(
             and(
               eq(clinicAutopayCharges.status, 'paid'),
-              eq(clinicAutopays.provider, 'cashfree'),
+              eq(clinicAutopays.provider, 'razorpay'),
               eq(clinicAutopays.live, false),
             ),
           )

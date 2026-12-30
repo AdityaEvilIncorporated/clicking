@@ -18,6 +18,7 @@ import { safeLog } from '@clinic-os/station/observability';
 import { sql } from 'drizzle-orm';
 import { accountFor, addMonths, type Subscription } from './admin/payments';
 import type { Env } from './env';
+import { openPayments, syncPayment } from './online-payments';
 
 /*
  * Autopay (T-113): what a clinic owes comes from its deal, the rules are in the control database
@@ -156,6 +157,8 @@ export async function syncItem(
   provider: AutopayProvider,
   item: AutopayItem,
   today: string,
+  /** Only the hourly job takes money, because only one of it runs at a time. */
+  options: { collect?: boolean } = {},
 ): Promise<void> {
   const ref = item.autopay.mandate_ref;
   if (!ref) return;
@@ -174,6 +177,16 @@ export async function syncItem(
     if (known?.status === 'scheduled' && !letRun && (stopped || isPaidAnyway(now, c))) {
       await provider.cancelCharge(ref, c.id).catch(() => undefined);
       known = await provider.getCharge(ref, c.id);
+    }
+    if (known?.status === 'scheduled' && options.collect && provider.collectCharge) {
+      try {
+        await provider.collectCharge(ref, c.id);
+        known = (await provider.getCharge(ref, c.id)) ?? known;
+      } catch (err) {
+        if (!(err instanceof AutopayError) || err.code !== 'refused') throw err;
+        await provider.cancelCharge(ref, c.id);
+        known = dropped('failed', c, 'refused');
+      }
     }
     if (known) await saveCharge(db, c.id, known);
     else if (stopped) await saveCharge(db, c.id, dropped('cancelled', c, null));
@@ -275,7 +288,12 @@ export function compare(
 
 async function check(db: Db, provider: AutopayProvider, ref: string): Promise<void> {
   const mandate = await provider.getMandate(ref);
-  const theirs = await provider.listCharges(ref);
+  const ours = (await loadItem(db, ref))?.charges ?? [];
+  const theirs = await provider.listCharges(
+    ref,
+    // A period that needed nothing never got a charge there.
+    ours.filter((c) => c.status !== 'skipped').map((c) => c.id),
+  );
   // Money that a lost message never told us about is written now; only what is left is listed.
   for (const t of theirs) {
     if (t.status !== 'paid') continue;
@@ -324,8 +342,14 @@ export async function runAutopayJob(
     const [row] = await db.execute<{ work: Work }>(sql`SELECT app.autopay_work() AS work`);
     const work = row?.work;
     if (!work) return true;
+    // Two of these at once could ask for the same money twice. The lock ends with the connection.
+    const [lock] = await db.execute<{ mine: boolean }>(
+      sql`SELECT pg_try_advisory_lock(hashtextextended('autopay-job', 0)) AS mine`,
+    );
+    if (!lock?.mine) return true;
     await checkKeys(db, env, work.snapshot, deps.fetch);
-    if (work.items.length === 0) return true;
+    const open = await openPayments(db);
+    if (work.items.length === 0 && open.length === 0) return true;
     let provider = deps.provider;
     if (!provider) {
       try {
@@ -341,13 +365,20 @@ export async function runAutopayJob(
         return false;
       }
     }
+    for (const payment of open) {
+      try {
+        await syncPayment(db, provider, payment);
+      } catch {
+        safeLog('error', { code: 'AUTOPAY_CLINIC_FAILED' });
+      }
+    }
     const [first] = await db.execute<{ yes: boolean }>(
       sql`SELECT app.autopay_start_check() AS yes`,
     );
     for (const item of work.items) {
       if (!isWith(provider, item.autopay)) continue;
       try {
-        await syncItem(db, provider, item, today);
+        await syncItem(db, provider, item, today, { collect: true });
         if (first?.yes && item.autopay.mandate_ref) {
           await check(db, provider, item.autopay.mandate_ref);
         }

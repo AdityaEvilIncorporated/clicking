@@ -13,7 +13,9 @@ const TERMS = {
   first_charge_on: '2027-01-05',
   ends_on: null,
   practice: false,
+  methods: ['card'],
 };
+const NO_BILL = { ok: true, due: null, practice: false, last_paid: null };
 const NOTHING = {
   ok: true,
   current: null as object | null,
@@ -24,7 +26,13 @@ const NOTHING = {
   charges: [] as object[],
 };
 
-async function stand(page: Page, role: 'owner' | 'doctor', autopay: { now: object }) {
+const PAGE = 'https://rzp.io/i/made-up';
+
+async function stand(
+  page: Page,
+  role: 'owner' | 'doctor',
+  autopay: { now: object; bill?: object },
+) {
   const sent: { path: string; body: unknown }[] = [];
   let reads = 0;
   await page.route('**/api/**', async (route) => {
@@ -89,20 +97,28 @@ async function stand(page: Page, role: 'owner' | 'doctor', autopay: { now: objec
       reads += 1;
       return json(autopay.now);
     }
-    if (path === '/api/owner/autopay/checkout') {
-      return route.fulfill({ contentType: 'text/html', body: '<p>Payment company</p>' });
+    if (path === '/api/owner/pay') {
+      if (request.method() === 'GET') return json(autopay.bill ?? NO_BILL);
+      sent.push({ path, body: request.postDataJSON() });
+      return json({ ok: true, url: PAGE });
     }
     if (request.method() === 'POST' && path.startsWith('/api/owner/autopay/')) {
       sent.push({ path, body: request.postDataJSON() });
-      return json({ ok: true, confirmed: true, checkout: '/api/owner/autopay/checkout#sandbox.x' });
+      return json({ ok: true, confirmed: true, page: PAGE });
     }
     return json({ ok: false, error: 'Not stubbed' }, 404);
   });
+  await page
+    .context()
+    .route(PAGE, (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<p>Payment company</p>' }),
+    );
   return { sent, reads: () => reads };
 }
 
 test('shows the exact terms and goes to the payment company to approve', async ({ page }) => {
-  const { sent } = await stand(page, 'owner', { now: { ...NOTHING, waiting: TERMS } });
+  const autopay = { now: { ...NOTHING, waiting: TERMS } as object };
+  const { sent } = await stand(page, 'owner', autopay);
   await page.goto('/docks');
   const section = page.getByRole('region', { name: 'Autopay' });
   for (const text of ['₹5,000 every month', '₹8,000', '5 Jan 2027', 'When you stop it']) {
@@ -111,7 +127,7 @@ test('shows the exact terms and goes to the payment company to approve', async (
   await expect(section.getByText('Nothing is charged before you approve.')).toBeVisible();
   await expect(section.getByText(/GST/)).toHaveCount(0);
 
-  await section.getByRole('button', { name: 'Approve in UPI app' }).click();
+  await section.getByRole('button', { name: 'Approve autopay' }).click();
   const dialog = page.getByRole('dialog', { name: 'Approve autopay' });
   await dialog.getByLabel(/Your mobile number/).fill('12345');
   await dialog.getByRole('button', { name: 'Continue' }).click();
@@ -119,10 +135,55 @@ test('shows the exact terms and goes to the payment company to approve', async (
   expect(sent).toEqual([]);
   await dialog.getByLabel(/Your mobile number/).fill('+91 90000 00000');
   await dialog.getByRole('button', { name: 'Continue' }).click();
-  await expect(page.getByText('Payment company', { exact: true })).toBeVisible();
+  const opened = page.context().waitForEvent('page');
+  await dialog.getByRole('link', { name: 'Open Razorpay’s page' }).click();
+  await expect((await opened).getByText('Payment company', { exact: true })).toBeVisible();
   expect(sent).toEqual([
-    { path: '/api/owner/autopay/approve', body: { autopay_id: TERMS.id, phone: '9000000000' } },
+    {
+      path: '/api/owner/autopay/approve',
+      body: { autopay_id: TERMS.id, phone: '9000000000', method: 'card' },
+    },
   ]);
+
+  // Approved there, and back here.
+  autopay.now = { ...NOTHING, current: { ...TERMS, status: 'active' }, next_on: '2027-01-05' };
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(section.getByText('The next charge is on 5 Jan 2027.')).toBeVisible();
+  await expect(dialog).toBeHidden();
+});
+
+test('offers UPI beside the card once it is switched on, and chooses neither', async ({ page }) => {
+  const waiting = { ...TERMS, methods: ['card', 'upi'] };
+  const { sent } = await stand(page, 'owner', { now: { ...NOTHING, waiting } });
+  await page.goto('/docks');
+  await page.getByRole('button', { name: 'Approve autopay' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Approve autopay' });
+  await dialog.getByLabel(/Your mobile number/).fill('9000000000');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Choose card or UPI.');
+  await dialog.getByRole('radio', { name: 'UPI' }).click();
+  await dialog.getByRole('button', { name: 'Continue' }).click();
+  await expect.poll(() => sent.map((r) => r.body)).toMatchObject([{ method: 'upi' }]);
+});
+
+test('pays the bill on the payment company’s page', async ({ page }) => {
+  const bill = {
+    ...NO_BILL,
+    due: { amount_paise: 500000, due_on: '2026-12-20', late: true },
+    last_paid: { amount_paise: 450000, on: '2026-11-20' },
+  };
+  const { sent } = await stand(page, 'owner', { now: NOTHING, bill });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/docks');
+  const section = page.getByRole('region', { name: 'Your bill' });
+  await expect(section.getByText('₹5,000 has been due since 20 Dec 2026.')).toBeVisible();
+  await expect(section.getByText('₹4,500 received on 20 Nov 2026. Thank you.')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  await section.getByRole('button', { name: 'Pay ₹5,000' }).click();
+  await expect(page.getByText('Payment company', { exact: true })).toBeVisible();
+  expect(sent).toEqual([{ path: '/api/owner/pay', body: { amount_paise: 500000 } }]);
 });
 
 test('shows the coming charge with its reason, and stops autopay', async ({ page }) => {
@@ -177,7 +238,7 @@ test('the Overview has one line while terms wait, and only for the owner', async
     true,
   );
   await page.getByRole('button', { name: 'See the terms' }).press('Enter');
-  await expect(page.getByRole('button', { name: 'Approve in UPI app' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve autopay' })).toBeVisible();
 
   await page.unrouteAll();
   const doctor = await stand(page, 'doctor', { now: { ...NOTHING, waiting: TERMS } });

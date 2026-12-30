@@ -252,8 +252,8 @@ test('the set-up list copies the address, ticks a step and fits a phone', async 
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/payments');
-  const list = page.getByRole('list', { name: 'Autopay set-up' });
-  await expect(list.getByRole('listitem')).toHaveCount(6);
+  const list = page.getByRole('list', { name: 'Payment set-up' });
+  await expect(list.getByRole('listitem')).toHaveCount(5);
   await expect(list.getByText('Soma saw a test charge go through.')).toBeVisible();
   await expect(page.getByText('Choose a new first charge date.')).toBeVisible();
   await list.getByRole('button', { name: 'Copy' }).click();
@@ -269,7 +269,8 @@ test('the set-up list copies the address, ticks a step and fits a phone', async 
     true,
   );
   await page.getByRole('button', { name: 'Turn on real money' }).click();
-  await expect(page.getByText('Not done yet: UPI Autopay at Cashfree.')).toBeVisible();
+  // UPI Autopay can come later: nothing else is missing.
+  await expect(page.getByText(/^Not done yet:/)).toHaveCount(0);
 });
 
 for (const [name, overview, words] of [
@@ -277,9 +278,9 @@ for (const [name, overview, words] of [
   [
     'refused keys',
     { connection: 'live', keys_state: 'refused' },
-    'Cashfree refuses the saved keys.',
+    'Razorpay refuses the saved keys.',
   ],
-  ['no answer', { connection: 'live', keys_state: 'unreachable' }, 'Cashfree can’t be reached.'],
+  ['no answer', { connection: 'live', keys_state: 'unreachable' }, 'Razorpay can’t be reached.'],
   [
     'test keys with real data',
     { connection: 'test_with_real', keys_state: 'ok' },

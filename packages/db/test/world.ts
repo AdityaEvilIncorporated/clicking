@@ -212,6 +212,8 @@ export async function makeClinic(
           (${c.clinicId}, ${c.doctorId}, 'doctor', ${o.json(doctorProfile)})`;
   await o`INSERT INTO clinic_subscriptions (clinic_id, plan_id, status)
           VALUES (${c.clinicId}, ${SEED_IDS.planMvp}, 'active')`;
+  await o`INSERT INTO clinic_online_payments (clinic_id, provider, live, amount_paise, status)
+          VALUES (${c.clinicId}, 'fake', false, 100, 'closed')`;
   // Autopay terms that ran once and ended, long before any test's own dates (control 0018).
   const [autopay] = await o<{ id: string }[]>`
           INSERT INTO clinic_autopays (clinic_id, provider, live, amount_paise, max_paise, billing_period,

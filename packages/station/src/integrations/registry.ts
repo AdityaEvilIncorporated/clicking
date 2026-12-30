@@ -5,8 +5,9 @@ import {
   type IntegrationCryptoKey,
 } from '@clinic-os/db/crypto';
 import {
-  createCashfreeAutopayProvider,
   createFakeAutopayProvider,
+  createRazorpayProvider,
+  razorpayKeyFits,
   type AutopayProvider,
   type KeysState,
 } from '../autopay';
@@ -655,7 +656,7 @@ export class IntegrationRegistry {
       dataMode,
     };
     if (cfg.provider_id === 'fake') return { provider: createFakeAutopayProvider(), meta };
-    if (cfg.provider_id !== 'cashfree') {
+    if (cfg.provider_id !== 'razorpay') {
       throw new IntegrationConfigError(`Unknown payment provider: ${cfg.provider_id}`);
     }
     const live = cfg.settings.environment === 'live';
@@ -666,11 +667,15 @@ export class IntegrationRegistry {
       throw new IntegrationModeError('Test payment keys are refused in real mode');
     }
     const secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
+    // Test payments must never be written down as money, nor real ones as practice.
+    if (!razorpayKeyFits(secrets.keyId ?? '', live)) {
+      throw new IntegrationConfigError('The saved Razorpay keys are not for this environment');
+    }
     return {
-      provider: createCashfreeAutopayProvider({
+      provider: createRazorpayProvider({
         live,
-        clientId: secrets.clientId ?? '',
-        clientSecret: secrets.clientSecret ?? '',
+        keyId: secrets.keyId ?? '',
+        keySecret: secrets.keySecret ?? '',
         ...(secrets.webhookSecret ? { webhookSecret: secrets.webhookSecret } : {}),
         ...(options.fetch ? { fetch: options.fetch } : {}),
       }),
@@ -688,17 +693,17 @@ export class IntegrationRegistry {
     fetch?: FetchLike,
   ): Promise<KeysState | null> {
     const cfg = this.activeConfig(snapshot, 'payments');
-    if (cfg?.provider_id !== 'cashfree') return null;
+    if (cfg?.provider_id !== 'razorpay') return null;
     let secrets: Record<string, string>;
     try {
       secrets = await this.decryptSecrets(cfg, env.CLINIC_DB_ENCRYPTION_KEY);
     } catch {
       return null;
     }
-    return createCashfreeAutopayProvider({
+    return createRazorpayProvider({
       live: cfg.settings.environment === 'live',
-      clientId: secrets.clientId ?? '',
-      clientSecret: secrets.clientSecret ?? '',
+      keyId: secrets.keyId ?? '',
+      keySecret: secrets.keySecret ?? '',
       ...(fetch ? { fetch } : {}),
     }).checkKeys();
   }
@@ -1043,18 +1048,27 @@ export async function testProviderConnection(
     }
 
     case 'payments': {
-      if (providerId === 'cashfree') {
-        const keys = await createCashfreeAutopayProvider({
-          live: settings.environment === 'live',
-          clientId: secrets.clientId ?? '',
-          clientSecret: secrets.clientSecret ?? '',
+      if (providerId === 'razorpay') {
+        const live = settings.environment === 'live';
+        const keyId = secrets.keyId ?? '';
+        if (!razorpayKeyFits(keyId, live)) {
+          throw new IntegrationConfigError(
+            live
+              ? 'These are not live keys. A live Key ID starts with rzp_live_'
+              : 'These are not test keys. A test Key ID starts with rzp_test_',
+          );
+        }
+        const keys = await createRazorpayProvider({
+          live,
+          keyId,
+          keySecret: secrets.keySecret ?? '',
           fetch: doFetch,
         }).checkKeys();
         if (keys !== 'ok') {
           throw new IntegrationConfigError(
             keys === 'refused'
-              ? 'Cashfree did not accept these keys'
-              : 'Cashfree could not be reached. Try again',
+              ? 'Razorpay did not accept these keys'
+              : 'Razorpay could not be reached. Try again',
           );
         }
       }
@@ -1064,9 +1078,9 @@ export async function testProviderConnection(
         provider_id: providerId,
         latency_ms: Date.now() - started,
         detail:
-          providerId === 'cashfree'
-            ? 'Cashfree accepted the keys. Nothing was charged.'
-            : 'Practice autopay is ready. No money moves.',
+          providerId === 'razorpay'
+            ? 'Razorpay accepted the keys. Nothing was charged.'
+            : 'Practice payments are ready. No money moves.',
       };
     }
 

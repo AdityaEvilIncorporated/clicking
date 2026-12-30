@@ -250,7 +250,7 @@ export const clinicDealNotes = pgTable('clinic_deal_notes', {
 });
 
 // What each clinic has paid (control 0017, T-073). Rows never change; a wrong one is reversed.
-/** What a person can enter. Autopay payments are written by the database only (control 0018). */
+/** What a person can enter. Autopay and online payments are written by the database only (0018, 0040). */
 export const PAYMENT_METHODS = ['upi', 'bank_transfer', 'cash', 'card'] as const;
 
 export const clinicPayments = pgTable('clinic_payments', {
@@ -258,12 +258,28 @@ export const clinicPayments = pgTable('clinic_payments', {
   clinic_id: clinicId(),
   amount_paise: integer('amount_paise').notNull(),
   paid_on: date('paid_on', { mode: 'string' }).notNull(),
-  method: text('method', { enum: [...PAYMENT_METHODS, 'autopay'] }).notNull(),
+  method: text('method', { enum: [...PAYMENT_METHODS, 'autopay', 'online'] }).notNull(),
   reference: text('reference'),
   note: text('note'),
   reverses_id: uuid('reverses_id'),
   created_by: uuid('created_by').references(() => users.id),
   created_at: createdAt(),
+});
+
+/** A payment that a clinic made itself (control 0040, T-177). Written by the database only. */
+export const clinicOnlinePayments = pgTable('clinic_online_payments', {
+  id: id(),
+  clinic_id: clinicId(),
+  provider: text('provider').notNull(),
+  live: boolean('live').notNull(),
+  amount_paise: integer('amount_paise').notNull(),
+  status: text('status', { enum: ['open', 'paid', 'closed'] })
+    .notNull()
+    .default('open'),
+  payment_id: uuid('payment_id').references(() => clinicPayments.id),
+  created_by: uuid('created_by').references(() => users.id),
+  created_at: createdAt(),
+  updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
 export const AUTOPAY_PERIODS = ['monthly', 'quarterly', 'half_yearly', 'yearly'] as const;
@@ -710,6 +726,7 @@ export const controlTables = {
   clinic_deals: clinicDeals,
   clinic_deal_notes: clinicDealNotes,
   clinic_payments: clinicPayments,
+  clinic_online_payments: clinicOnlinePayments,
   clinic_autopays: clinicAutopays,
   clinic_autopay_charges: clinicAutopayCharges,
   clinic_autopay_differences: clinicAutopayDifferences,

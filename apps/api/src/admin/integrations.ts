@@ -153,7 +153,7 @@ export function registerIntegrationsRoutes(
 
       const { state, provider } = await autopayConnection(c, control, env);
       resolvedEntries.payments = {
-        provider_id: provider?.id ?? (state === 'live_off' ? 'cashfree' : 'unconfigured'),
+        provider_id: provider?.id ?? (state === 'live_off' ? 'razorpay' : 'unconfigured'),
         source: state === 'none' ? 'default' : 'config',
       };
 
