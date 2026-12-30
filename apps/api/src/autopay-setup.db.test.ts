@@ -175,13 +175,15 @@ const created = async (c: ClinicWorld) =>
   ).length;
 let n = 400;
 const clinic = () => makeClinic(s, 'Setup', (n += 1));
+/** The job's minute, on the same India day as `today`: the clock's own hour can be the day before. */
+const JOB_TIME = Date.parse(`${today}T06:07:00Z`);
 const run = () =>
   runAutopayJob(
     {
       CONTROL_DATABASE_URL: CONTROL_APP_URL,
       CLINIC_DB_ENCRYPTION_KEY: DEV_CLINIC_DB_ENCRYPTION_KEY,
     } as never,
-    new Date().setUTCMinutes(7, 0, 0),
+    JOB_TIME,
     { fetch: razorpay },
   );
 
