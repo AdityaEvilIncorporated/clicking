@@ -619,3 +619,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-162 A 5xx reply loses its words (T-180)
 → `Test connection` answered 502, so the person read "Not saved. Try again in a minute." instead of "Razorpay did not accept these keys". What a person can mend is a 4xx.
+
+### L-163 Razorpay's invoice list leaves out registration links (T-180)
+→ `GET /invoices?receipt=` answers with an empty list for an autopay approval, although the link is an invoice and `GET /invoices/:id` knows it. Making a second link with the same receipt is a 400. So the clinic approved and Soma never noticed. Look for the order (`GET /orders?receipt=`) and keep the link's id in the order's notes. A fake that is written from the docs can't show this: try the real test keys once before a release.
