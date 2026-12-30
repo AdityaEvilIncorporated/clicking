@@ -304,3 +304,4 @@
 2026-12-29 18:15 IST | AGY | release | v1.2.0 merged to main (PR #242, merge commit 454fdeb, CI 2/2 green: checks 7m11s, dev-services 10m16s; fresh-clone format/typecheck/lint/test + 100/100 db 1404/1404 + 17/17 E2E smoke) and tagged v1.2.0; owner note msgs/to-owner/20261229-ready-v1.2.0.md ready to deploy
 2026-12-30 14:25 IST | HQ | T-176 | v1.1.8 and v1.2.0 checked in a browser on the owner's word (work asked for while PAUSE stands); eight faults fixed, see reports/T-176.md
 2026-12-30 14:33 IST | HQ | T-176 | PR #243 squash-merged (e38e941, CI green: checks, dev-services, evals); v1.2.1 prepared, owner note msgs/to-owner/20261230-ready-v1.2.1.md
+2026-12-30 14:52 IST | HQ | release | v1.2.1 tagged and put live by the owner (Deploy production run 52719454416 green; the run before it stopped because the server was not on v1.2.1 yet); embed page opens inside another site, /p/book stays locked, three sites and API answer
