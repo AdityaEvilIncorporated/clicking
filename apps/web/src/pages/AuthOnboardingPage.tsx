@@ -12,6 +12,7 @@ import {
 import {
   authClient,
   signOut as endSession,
+  ClinicUnfinished,
   completeOnboarding,
   fetchMe,
   selectWorkspace,
@@ -95,6 +96,8 @@ export function AuthOnboardingPage({
   const [paperSize, setPaperSize] = useState<'A4' | 'A5'>('A4');
   const [topMargin, setTopMargin] = useState('28');
   const [bottomMargin, setBottomMargin] = useState('24');
+  /** Created, but not finished: trying again must not make a second clinic. */
+  const [unfinished, setUnfinished] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const topMarginMm = clampMm(topMargin, 12, 64);
   const bottomMarginMm = clampMm(bottomMargin, 12, 48);
@@ -341,6 +344,7 @@ export function AuthOnboardingPage({
     setSubmitting(true);
     try {
       await completeOnboarding({
+        ...(unfinished ? { clinic_id: unfinished } : {}),
         clinic_name: trimmedClinic,
         city: city.trim() || null,
         state: null,
@@ -366,6 +370,7 @@ export function AuthOnboardingPage({
       });
       navigate(landingPath('owner'), 'owner');
     } catch (err) {
+      if (err instanceof ClinicUnfinished) setUnfinished(err.clinicId);
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save clinic setup.');
     } finally {
       setSubmitting(false);
@@ -581,6 +586,10 @@ export function AuthOnboardingPage({
                 { value: 'specialty', label: 'Specialty' },
               ]}
             />
+            <p>
+              It opens when AnAtom has set its price and you have accepted the agreement. You can
+              fill in its details now.
+            </p>
             <p className="text-soma-muted">Records are kept in Mumbai.</p>
             <FilledButton type="submit">Continue</FilledButton>
             {me && (
@@ -695,8 +704,8 @@ export function AuthOnboardingPage({
               <WordAction className="self-start" onClick={() => window.print()}>
                 Test print
               </WordAction>
-              <FilledButton type="submit" busy={submitting} busyLabel="Opening">
-                Open my clinic
+              <FilledButton type="submit" busy={submitting} busyLabel="Saving">
+                Save my clinic
               </FilledButton>
               <WordAction className="self-start" onClick={() => goTo(2)}>
                 Back

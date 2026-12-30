@@ -375,8 +375,8 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
         ),
       );
       const closed = row?.closed === true;
-      const open = closed ? s.activeClinicId : made;
-      if (open) c.header('Set-Cookie', clinicCookie(c, open));
+      const open = (closed && s.activeClinicId) || made;
+      c.header('Set-Cookie', clinicCookie(c, open));
       return closed;
     };
     try {

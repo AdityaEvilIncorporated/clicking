@@ -200,9 +200,18 @@ describe('multi-clinic workspaces summary and credential sync', () => {
       // The first clinic never needs the switch; nothing offers to add one to a person without any.
       expect(await mayAdd()).toBe(false);
       const first = await owner.call('POST', '/api/onboarding/complete', body('Test One'));
+      // A sign-up is closed too, until its price is set and its owner has agreed (T-185).
+      const early = await owner.call('GET', '/api/patients');
+      expect([first.body.opens_later, early.status, early.body.clinicAccess.reason]).toEqual([
+        true,
+        402,
+        'price',
+      ]);
+      await s.control`UPDATE clinics_to_open SET opened_at = now()
+        WHERE clinic_id = ${first.body.clinic.id}`;
       const second = await owner.call('POST', '/api/onboarding/complete', body('Test Two'));
+      expect(second.body.opens_later).toBe(true);
       expect([first.status, second.status]).toEqual([201, 201]);
-      expect([first.body.opens_later, second.body.opens_later]).toEqual([false, true]);
       const [one, two] = [first.body.clinic.id as string, second.body.clinic.id as string];
 
       // The first one stays open. The second is closed, and so are its public pages.

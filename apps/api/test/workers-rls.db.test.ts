@@ -238,6 +238,10 @@ describe('T-009 on workerd: Better Auth email OTP, onboarding and the session mi
       letterhead: { mode: 'blank', paper_size: 'A4', top_margin_mm: 28, bottom_margin_mm: 24 },
     });
     expect(done.status).toBe(201);
+    // Closed until its price is set and its owner has agreed (T-185): agreement.db.test.ts.
+    expect((await call('/api/clinic/bootstrap')).status).toBe(402);
+    await s.control`UPDATE clinics_to_open SET opened_at = now()
+      WHERE clinic_id = ${done.body.clinic.id}`;
     const boot = await call('/api/clinic/bootstrap');
     expect(boot.status).toBe(200);
     expect(boot.body).toMatchObject({ role: 'owner', queueCount: 0 });

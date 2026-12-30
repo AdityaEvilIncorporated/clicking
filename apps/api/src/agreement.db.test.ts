@@ -312,6 +312,28 @@ describe('a clinic that somebody adds next to their own (T-184)', () => {
     expect(await patients()).toEqual([200, undefined]);
   });
 
+  it('leaves alone the clinics that exist, and those that AnAtom makes and invites an owner to', async () => {
+    const email = `t185-owner-${randomUUID()}@example.test`;
+    const ownerId = randomUUID();
+    const made = await call(boss, 'POST', '/api/admin/clinics', {
+      name: 'Test Invited',
+      owner_email: email,
+      starting_docks: ['billing'],
+    });
+    const id = made.body.clinic.id as string;
+    await s.control`INSERT INTO users (id, email, email_verified, full_name)
+      VALUES (${ownerId}, ${email}, true, 'Test Invited Owner')`;
+    const invited = await signIn(ownerId);
+    // Their invitation is accepted when they come in, and nobody has asked them to agree.
+    expect((await call(invited, 'GET', '/api/me')).status).toBe(200);
+    await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role)
+      VALUES (${id}, ${ownerId}, 'owner') ON CONFLICT DO NOTHING`;
+    expect((await call(invited, 'GET', '/api/patients', undefined, id)).status).toBe(200);
+    const closed = await s.control`SELECT clinic_id FROM clinics_to_open
+      WHERE clinic_id IN (${id}, ${w.a.clinicId}, ${w.b.clinicId})`;
+    expect(closed).toHaveLength(0);
+  });
+
   it('can be read by nobody and opened by nobody but the database', async () => {
     const owner = { userId: w.a.ownerId, clinicId: w.a.clinicId };
     for (const text of [
