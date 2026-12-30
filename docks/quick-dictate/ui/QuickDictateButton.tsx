@@ -324,7 +324,7 @@ export function QuickDictateButton({
     'aria-label':
       phase === 'recording'
         ? `Stop quick dictation (${remainingSec}s left)`
-        : 'Quick Dictate up to 60 seconds',
+        : 'Quick dictate up to 60 seconds',
   };
 
   return (
@@ -338,7 +338,7 @@ export function QuickDictateButton({
         </FilledButton>
       ) : (
         <WordAction {...shared} busy={phase === 'processing'} busyLabel="Writing">
-          {phase === 'done' ? 'Dictate Again' : 'Quick Dictate'}
+          {phase === 'done' ? 'Dictate again' : 'Quick dictate'}
           <span className="font-normal tabular-nums">{`${clampedMax}s`}</span>
         </WordAction>
       )}

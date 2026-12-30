@@ -1,6 +1,6 @@
 import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { useCallback, useState } from 'react';
-import { Dialog, FilledButton, LongList, WordAction, cn } from '@clinic-os/ui';
+import { Dialog, FilledButton, LongList, TravellingToken, WordAction, cn } from '@clinic-os/ui';
 import { canTakeFee, feeLabel } from './payment';
 import {
   formatAgeSex,
@@ -130,9 +130,9 @@ export function QueueList({
         className="min-w-0 flex-1 py-2"
       >
         <div className="flex flex-wrap items-center gap-x-4">
-          <strong className="w-14 shrink-0 font-soma-head text-[22px] leading-7">
-            {formatToken(item.token_number, tokenPrefix)}
-          </strong>
+          <span className="w-14 shrink-0 font-soma-head text-[22px] leading-7">
+            <TravellingToken id={id}>{formatToken(item.token_number, tokenPrefix)}</TravellingToken>
+          </span>
           <div className="min-w-0 flex-1 basis-40">
             <p className="break-words text-soma-lg font-semibold">
               {personLine(item)}{' '}
@@ -184,7 +184,7 @@ export function QueueList({
           </WordAction>
         </div>
         {open && (
-          <div className="flex flex-wrap gap-x-6 sm:pl-[72px]">
+          <div className="soma-in flex flex-wrap gap-x-6 sm:pl-[72px]">
             <WordAction onClick={() => void callNext(item)}>Call now</WordAction>
             {takesVitals && vitalsId !== id && (
               <WordAction onClick={() => setVitalsId(id)}>Add vitals</WordAction>
@@ -225,7 +225,7 @@ export function QueueList({
           </div>
         )}
         {open && vitalsId === id && (
-          <div className="pb-2 sm:pl-[72px]">
+          <div className="soma-in pb-2 sm:pl-[72px]">
             <DockSlot
               name="reception.side-panel"
               props={{
@@ -254,12 +254,14 @@ export function QueueList({
               <div
                 key={item.encounter_id}
                 data-testid="in-cabin-card"
-                className="soma-in flex items-center gap-4"
+                className="flex items-center gap-4"
               >
-                <span className="font-soma-head text-[44px] font-bold leading-none text-soma-pen">
-                  {formatToken(item.token_number, tokenPrefix)}
+                <span className="font-soma-head text-[44px] leading-none text-soma-pen">
+                  <TravellingToken id={item.encounter_id}>
+                    {formatToken(item.token_number, tokenPrefix)}
+                  </TravellingToken>
                 </span>
-                <div className="min-w-0">
+                <div className="soma-in min-w-0">
                   <p className="break-words text-soma-h2">
                     {personLine(item)}{' '}
                     {item.patient_code ? (

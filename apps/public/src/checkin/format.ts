@@ -21,11 +21,11 @@ export const CHECKIN_COPY = {
   en: {
     headerSuffix: 'Check-In',
     languageLabel: 'Select language',
-    title: 'Quick Self Check-In',
+    title: 'Self check-in',
     subtitle: 'Takes less than 20 seconds',
-    mobileLabel: 'Mobile Number',
+    mobileLabel: 'Mobile number',
     mobilePlaceholder: '98201 44120',
-    fullNameLabel: 'Full Name',
+    fullNameLabel: 'Full name',
     fullNamePlaceholder: 'e.g. Sunita Verma',
     ageLabel: 'Age',
     sexLabel: 'Sex',
@@ -35,7 +35,7 @@ export const CHECKIN_COPY = {
       other: 'Other',
     },
     sexUnset: 'Select',
-    symptomLabel: 'Main Symptom (Optional)',
+    symptomLabel: 'Main Symptom (optional)',
     symptomLabels: {
       Fever: 'Fever',
       'Cough / Cold': 'Cough / Cold',
@@ -44,9 +44,9 @@ export const CHECKIN_COPY = {
     // The notice itself comes from CONSENT_NOTICES, the same words as at the front desk.
     agreeWhatsapp: 'I agree to WhatsApp messages.',
     agreeRecording: 'I agree to the recording.',
-    submitButton: 'Get Token',
+    submitButton: 'Get token',
     submitting: 'Issuing Token…',
-    checkedInBadge: 'Checked In',
+    checkedInBadge: 'Checked in',
     tokenHeading: 'Your check-in number',
     confirmAtDesk:
       'Show this number at the reception desk. They will confirm your details and give you a new number for the queue.',

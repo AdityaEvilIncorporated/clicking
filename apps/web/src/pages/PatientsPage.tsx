@@ -257,7 +257,7 @@ function PatientTable({
                       onQueue(p);
                     }}
                   >
-                    Add to Queue
+                    Add to queue
                   </WordAction>
                 )}
               </td>
@@ -1238,7 +1238,7 @@ export function PatientsPage({
                           })
                         }
                       >
-                        Add to Queue
+                        Add to queue
                       </WordAction>
                     )}
                   </div>
@@ -1428,7 +1428,7 @@ export function PatientsPage({
 
                 {reprintRx && reprintApprover ? (
                   <div className="hidden border-t border-soma-row pt-3 print:block">
-                    <h3 className="text-soma-h2 font-semibold">Prescription Reprint</h3>
+                    <h3 className="text-soma-h2 font-semibold">Reprint a prescription</h3>
                     <p>
                       {detail.patient.full_name}
                       {detail.patient.patient_code

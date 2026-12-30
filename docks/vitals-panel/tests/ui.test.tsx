@@ -135,8 +135,8 @@ describe('vitals-panel ui', () => {
       </DockProvider>,
     );
     expect(enabledConsult).toContain('data-vitals-consult-slot');
-    expect(enabledConsult).toContain('Vitals Summary');
-    expect(enabledConsult).toContain('Sync Weight');
+    expect(enabledConsult).toContain('Vitals summary');
+    expect(enabledConsult).toContain('Copy weight');
     expect(enabledConsult).not.toContain('slot:');
 
     for (const slotName of ['patient.profile.tab', 'reception.side-panel', 'consult.actions']) {
@@ -164,7 +164,7 @@ describe('vitals-panel ui', () => {
       />,
     );
     expect(out).toContain('Pediatric weight needed');
-    expect(out).toContain('Sync Weight');
+    expect(out).toContain('Copy weight');
   });
 
   it('renders patient.profile.tab and reception.sidePanel directly without errors', async () => {

@@ -6,13 +6,13 @@ import type { AdminClinicDetail, AdminEvalRun } from '../../lib/admin-api';
 
 const SIDEBAR_LABELS: Record<string, string> = {
   'ambient-scribe': 'Consult (Scribe)',
-  'reception-queue': 'Front Desk',
+  'reception-queue': 'Front desk',
   'templates-formulary': 'Templates',
   'fee-tally': 'Billing',
-  billing: 'Billing Pro',
+  billing: 'Billing',
   appointments: 'Appointments',
-  'mini-pharmacy': 'Mini Pharmacy',
-  'lab-lite': 'Lab Lite',
+  'mini-pharmacy': 'Mini pharmacy',
+  'lab-lite': 'Lab',
   analytics: 'Overview',
   'hello-dock': 'Hello dock',
 };

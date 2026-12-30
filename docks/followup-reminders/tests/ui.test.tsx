@@ -50,7 +50,7 @@ describe('followup-reminders ui', () => {
       </DockProvider>,
     );
     expect(out).toContain('data-dock-page="followup-reminders"');
-    expect(out).toContain('Due Today');
+    expect(out).toContain('Due today');
     expect(out).toContain('Upcoming');
     expect(out).toContain('Sent');
     expect(out).not.toContain('slot:');
@@ -70,9 +70,9 @@ describe('followup-reminders ui', () => {
       />,
     );
     expect(enHtml).toContain('Ramesh Verma');
-    expect(enHtml).toContain('WhatsApp Consent');
+    expect(enHtml).toContain('Agreed to WhatsApp');
     expect(enHtml).toContain('Send WhatsApp');
-    expect(enHtml).toContain('Mark Done');
+    expect(enHtml).toContain('Mark as done');
     const enPreviewMatch = /data-reminder-preview="[^"]+"[^>]*>([^<]+)<\/p>/.exec(enHtml);
     expect(enPreviewMatch?.[1]).toBeTruthy();
     expect(/[\u0900-\u097F]/.test(enPreviewMatch?.[1] ?? '')).toBe(false);
@@ -166,8 +166,7 @@ describe('followup-reminders ui', () => {
       />,
     );
     expect(out).toContain('followup-tracking-strip');
-    expect(out).toContain('Overdue / Missed');
-    expect(out).toContain('30d Return Rate');
+    expect(out).toContain('Came back in the last 30 days:');
     expect(out).toContain('50%');
     expect(out).toContain('Sugar review');
     expect(out).toContain('3 days late');

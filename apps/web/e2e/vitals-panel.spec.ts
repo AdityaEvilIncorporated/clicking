@@ -231,7 +231,7 @@ test('a weight synced in the consult is kept when the vitals popover is saved', 
   await expect(weight).toHaveValue('18');
   const checksBefore = calls.safetyChecks;
   await weight.fill('12');
-  await page.getByRole('button', { name: 'Sync Weight' }).click();
+  await page.getByRole('button', { name: 'Copy weight' }).click();
   await expect(page.getByText('Weight synced (12 kg)')).toBeVisible();
   await expect.poll(() => calls.safetyChecks).toBeGreaterThan(checksBefore);
 
@@ -340,8 +340,8 @@ test('the vitals fields fit in the chart', async ({ page }) => {
 });
 
 for (const [via, held] of [
-  ['Sync Weight', 'write'],
-  ['Sync Weight', 'safety check'],
+  ['Copy weight', 'write'],
+  ['Copy weight', 'safety check'],
   ['vitals popover', 'write'],
   ['vitals popover', 'safety check'],
 ] as const) {
@@ -357,10 +357,10 @@ for (const [via, held] of [
     await page.goto(`/consult/${ENCOUNTER}`);
 
     // Patient A: start a save whose response is held back.
-    if (via === 'Sync Weight') {
+    if (via === 'Copy weight') {
       await page.getByRole('button', { name: /more/i }).first().click();
       await page.locator('[data-vitals-consult-slot]').getByLabel('Weight (kg)').fill('12');
-      await page.getByRole('button', { name: 'Sync Weight' }).click();
+      await page.getByRole('button', { name: 'Copy weight' }).click();
     } else {
       await page.getByTitle('Edit vitals').click();
       await page

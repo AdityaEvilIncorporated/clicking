@@ -1,4 +1,6 @@
 import { useId } from 'react';
+import { Mark } from './Mark';
+import { useGlidingMark } from './motion';
 import { cn } from '../utils/cn';
 import { moveWithKeys } from './keys';
 import { controlHeight, focusRing } from './shared';
@@ -29,12 +31,13 @@ export function Choice<V extends string>({
 }: ChoiceProps<V>) {
   const labelId = useId();
   const chosen = options.findIndex((o) => o.value === value);
+  const row = useGlidingMark<HTMLDivElement>(chosen < 0 ? null : value);
   return (
     <div className={cn('min-w-0 font-soma', className)}>
       <span id={labelId} className="block text-soma-sm text-soma-muted">
         {label}
       </span>
-      <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-x-6">
+      <div ref={row} role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-x-6">
         {options.map((option, i) => {
           const on = i === chosen;
           return (
@@ -42,6 +45,7 @@ export function Choice<V extends string>({
               key={option.value}
               type="button"
               role="radio"
+              data-mark-of={option.value}
               aria-checked={on}
               tabIndex={disabled ? -1 : i === Math.max(chosen, 0) ? 0 : -1}
               disabled={disabled}
@@ -56,16 +60,15 @@ export function Choice<V extends string>({
                 });
               }}
               className={cn(
-                'border-b-2 text-soma-lg',
-                on
-                  ? 'border-soma-pen font-bold text-soma-ink'
-                  : 'border-transparent text-soma-muted',
+                'relative text-soma-lg',
+                on ? 'font-bold text-soma-ink' : 'text-soma-muted',
                 disabled && 'cursor-not-allowed opacity-60',
                 controlHeight,
                 focusRing,
               )}
             >
               {option.label}
+              {on && <Mark />}
             </button>
           );
         })}

@@ -148,7 +148,7 @@ export function IntegrationCard({ kind, data, drafts, integrations }: Integratio
           busyLabel="Testing"
           onClick={() => void onTestCard(kind)}
         >
-          Test Connection
+          Test connection
         </WordAction>
         {existing?.enabled && (
           <WordAction

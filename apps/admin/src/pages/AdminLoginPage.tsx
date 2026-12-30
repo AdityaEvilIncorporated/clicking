@@ -166,7 +166,7 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
               onChange={(e) => setEmail(e.target.value)}
             />
             <FilledButton type="submit" busy={busy} busyLabel="Sending code">
-              Send Sign-In Code
+              Send sign-in code
             </FilledButton>
           </form>
         )}
@@ -232,7 +232,7 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
               </div>
             </fieldset>
             <FilledButton type="submit" busy={busy} busyLabel="Checking">
-              Verify &amp; Sign In
+              Sign in
             </FilledButton>
           </form>
         )}

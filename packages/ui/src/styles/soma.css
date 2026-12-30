@@ -19,6 +19,57 @@
     transform: none;
   }
 }
+/* Written from left to right: the outer part uncovers what the inner part keeps in place. */
+@keyframes somaWrite {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes somaWriteIn {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes somaSign {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes somaGrow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes somaNudge {
+  20% {
+    transform: translateX(-5px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+  80% {
+    transform: translateX(-2px);
+  }
+}
+@keyframes somaRise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+@keyframes somaCall {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes somaFade {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes somaWait {
   from {
     opacity: 1;
@@ -42,7 +93,45 @@
 }
 
 .soma-in {
-  animation: somaIn 0.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: somaIn 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+/* Rows of a list that opens come in one after the other. */
+.soma-row-in {
+  animation: somaIn 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(var(--soma-turn, 0) * 28ms);
+}
+.soma-write {
+  overflow: hidden;
+  animation: somaWrite 0.42s cubic-bezier(0.4, 0.1, 0.3, 1) backwards;
+}
+.soma-write-in {
+  animation: somaWriteIn 0.42s cubic-bezier(0.4, 0.1, 0.3, 1) backwards;
+}
+/* The line under a doctor's name, drawn at the moment of approval. */
+.soma-sign {
+  transform-origin: left;
+  animation: somaSign 0.5s cubic-bezier(0.4, 0.1, 0.3, 1) 0.25s backwards;
+}
+/* Bars of a chart. */
+.soma-grow {
+  transform-origin: bottom;
+  animation: somaGrow 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  animation-delay: calc(var(--soma-turn, 0) * 40ms);
+}
+/* A light across the waiting-room screen when a new token is called. */
+.soma-call {
+  opacity: 0;
+  animation: somaCall 1.4s ease-out;
+}
+/* A safety warning that just appeared. Once, and small: the words do the work. */
+.soma-nudge {
+  animation: somaNudge 0.32s ease-out;
+}
+.soma-dialog[open] {
+  animation: somaRise 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+.soma-dialog[open]::backdrop {
+  animation: somaFade 0.2s ease-out backwards;
 }
 .soma-wait {
   animation: somaWait 0.9s ease-in-out infinite alternate;
@@ -52,6 +141,14 @@
 }
 .soma-slide {
   animation: somaSlide 1.3s ease-in-out infinite;
+}
+/* The line under "On" is drawn from the left, and goes back when switched off. */
+.soma-switch {
+  transform-origin: left;
+  transition: transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.soma-switch.soma-off {
+  transform: scaleX(0);
 }
 .soma-press {
   transition: transform 0.09s ease-out;
@@ -66,15 +163,33 @@
 
 @media (prefers-reduced-motion: reduce) {
   .soma-in,
+  .soma-row-in,
+  .soma-write,
+  .soma-write-in,
+  .soma-sign,
+  .soma-grow,
+  .soma-nudge,
+  .soma-call,
+  .soma-dialog[open],
+  .soma-dialog[open]::backdrop,
   .soma-wait,
   .soma-spin,
   .soma-slide {
     animation: none;
   }
+  .soma-switch,
   .soma-press {
     transition: none;
   }
   .soma-press:active:not(:disabled) {
     transform: none;
+  }
+}
+@media print {
+  .soma-in,
+  .soma-row-in,
+  .soma-write,
+  .soma-write-in {
+    animation: none;
   }
 }

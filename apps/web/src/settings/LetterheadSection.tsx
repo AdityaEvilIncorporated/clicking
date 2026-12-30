@@ -124,7 +124,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                       placeholder="e.g. Clinic name, branch or timings"
                       value={form.headerBadge}
                       onChange={(e) => set('headerBadge', e.target.value)}
-                      className="w-full border-0 border-b border-soma-field bg-transparent py-1 text-soma-md focus:border-soma-pen focus:outline-none"
+                      className="w-full border-0 border-b border-soma-field bg-transparent py-1 text-soma-md placeholder:text-soma-muted focus:border-soma-pen focus:outline-none"
                     />
                   </div>
                 </>
@@ -141,7 +141,7 @@ export function LetterheadSection({ settings }: { settings: Settings }) {
                   placeholder="e.g. Senior Consultant, General Medicine"
                   value={form.doctorCredentials}
                   onChange={(e) => set('doctorCredentials', e.target.value)}
-                  className="w-full border-0 border-b border-soma-field bg-transparent py-1 text-soma-md focus:border-soma-pen focus:outline-none"
+                  className="w-full border-0 border-b border-soma-field bg-transparent py-1 text-soma-md placeholder:text-soma-muted focus:border-soma-pen focus:outline-none"
                 />
               </div>
               <Field

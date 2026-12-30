@@ -74,7 +74,7 @@ export default function QrCheckinPage() {
     >
       <header className="flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="min-w-0">
-          <h1 className="font-soma-head text-soma-title">QR Self Check-In</h1>
+          <h1 className="font-soma-head text-soma-title">Self check-in by QR</h1>
           <p className="text-soma-muted">
             Walk-in patients scan the desk QR and type their details. Confirm who they are here to
             add them to the queue.

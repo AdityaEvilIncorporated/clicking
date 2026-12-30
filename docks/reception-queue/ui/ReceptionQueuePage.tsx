@@ -8,6 +8,7 @@ import {
   SkeletonRows,
   Tabs,
   WordAction,
+  comesFrom,
 } from '@clinic-os/ui';
 import {
   callNextEncounter,
@@ -187,6 +188,8 @@ export function ReceptionQueueDesk({
     show(null);
     try {
       const res = await checkInPatient(payload);
+      // The new token goes from the button that gave it to its place in the queue.
+      comesFrom(`token-${res.encounter_id}`, document.querySelector('[data-gives-token]'));
       searchSeq.current += 1;
       setSearchQuery('');
       setFamilyMatches([]);
@@ -317,7 +320,12 @@ export function ReceptionQueueDesk({
           </MessageLine>
         )}
         {notice && (
-          <MessageLine tone={notice.tone} lead={notice.lead}>
+          // On a wide screen it lies over the page: a message must not push the queue down.
+          <MessageLine
+            tone={notice.tone}
+            lead={notice.lead}
+            className="lg:fixed lg:bottom-3 lg:right-5 lg:z-20 lg:max-w-xl lg:px-5 [&.bg-soma-wash]:bg-soma-band"
+          >
             {notice.text}{' '}
             {notice.invoiceId && (
               <WordAction onClick={() => setReceiptInvoiceId(notice.invoiceId ?? null)}>

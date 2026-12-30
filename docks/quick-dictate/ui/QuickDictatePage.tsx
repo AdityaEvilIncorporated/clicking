@@ -77,7 +77,7 @@ export default function QuickDictatePage() {
               busyLabel="Loading"
               onClick={() => void handleRepeatLast()}
             >
-              Repeat Last Rx
+              Repeat last Rx
             </WordAction>
           </div>
 

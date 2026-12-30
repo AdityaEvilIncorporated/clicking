@@ -197,7 +197,7 @@ export function AmbientScribeRecorder(props: AmbientScribeRecorderProps) {
           className="self-start"
           onClick={() => press((c) => c.start())}
         >
-          Start Recording
+          Start recording
         </FilledButton>
       )}
 

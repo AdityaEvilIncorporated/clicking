@@ -359,6 +359,7 @@ export function NewTokenForm({
 
           <FilledButton
             type="submit"
+            data-gives-token
             busy={busy}
             busyLabel="Giving token"
             disabled={offline}

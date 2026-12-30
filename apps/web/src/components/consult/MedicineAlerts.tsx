@@ -48,7 +48,7 @@ export function MedicineAlert({
   };
   const removable = alert.indexes.filter((i) => medications[i] !== undefined);
   return (
-    <div {...attrs} className="soma-in flex flex-col py-1">
+    <div {...attrs} className="soma-nudge flex flex-col py-1">
       <p role="alert" className="font-semibold text-soma-red">
         {describeSafetyAlert(alert)}
       </p>

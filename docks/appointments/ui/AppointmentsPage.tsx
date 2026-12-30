@@ -673,10 +673,10 @@ export default function AppointmentsPage() {
 
   const headingDoctor = useMemo(() => {
     if (selectedDoctorId) {
-      return doctors.find((d) => d.id === selectedDoctorId)?.name ?? 'Clinic Schedule';
+      return doctors.find((d) => d.id === selectedDoctorId)?.name ?? 'Clinic schedule';
     }
     if (doctors.length > 1) return 'All doctors';
-    return doctors[0]?.name ?? 'Clinic Schedule';
+    return doctors[0]?.name ?? 'Clinic schedule';
   }, [doctors, selectedDoctorId]);
 
   const summary = useMemo(() => {
@@ -1026,10 +1026,10 @@ export default function AppointmentsPage() {
           )}
           {bookingLinkUrl && (
             <div className="flex flex-wrap gap-x-4 print:hidden">
-              <WordAction onClick={() => setShareOpen(true)}>Website & Share</WordAction>
+              <WordAction onClick={() => setShareOpen(true)}>Website and sharing</WordAction>
               <WordAction onClick={() => void copyBookingLink()}>Copy booking link</WordAction>
               <a href={bookingLinkUrl} target="_blank" rel="noreferrer" className={linkWord}>
-                Public Booking Link
+                Open booking page
               </a>
             </div>
           )}
@@ -1068,7 +1068,7 @@ export default function AppointmentsPage() {
             lead={copied === 'yes' ? 'Booking link copied.' : 'Could not copy the link.'}
             className="mb-3 print:hidden"
           >
-            {copied === 'failed' && 'Open the Public Booking Link and copy its address.'}
+            {copied === 'failed' && 'Press Open booking page and copy its address.'}
           </MessageLine>
         )}
         {hoursSavedFor && (
@@ -1100,7 +1100,7 @@ export default function AppointmentsPage() {
                 { value: 'booked', label: 'Booked' },
                 { value: 'checked_in', label: 'Checked in' },
                 { value: 'completed', label: 'Completed' },
-                { value: 'missed', label: 'Cancelled / No-show' },
+                { value: 'missed', label: 'Cancelled or missed' },
               ]}
             />
           </div>

@@ -555,7 +555,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
 
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto(`${PUBLIC_ORIGIN}/p/rx/${SHARE_TOKEN}`);
-    await expect(page.getByRole('heading', { name: 'Unlock Prescription' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Open prescription' })).toBeVisible();
     await expect(page.getByText('Test Aarav Mehta')).toHaveCount(0);
 
     for (const digit of ['4', '8', '2', '1']) {
@@ -567,7 +567,7 @@ test.describe('T-025 Pilot Hardening: Full Pilot Loop & Offline Drill', () => {
     await expect(page.getByRole('heading', { name: '1. Dolo 650 Tab' })).toBeVisible();
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download Official PDF' }).click();
+    await page.getByRole('button', { name: 'Download PDF' }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe('prescription-v1.pdf');
   });

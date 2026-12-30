@@ -293,7 +293,7 @@ export function OnlineBookingPage({
               : 'flex flex-1 flex-col items-start gap-3 p-5'
           }
         >
-          <h1 className={TITLE}>Online Booking Unavailable</h1>
+          <h1 className={TITLE}>Online booking is not available</h1>
           <p>Please contact the clinic reception desk to schedule an appointment.</p>
           <WordAction onClick={() => window.location.reload()}>Try again</WordAction>
         </main>
@@ -304,7 +304,7 @@ export function OnlineBookingPage({
             embedded ? 'soma-in flex flex-col gap-3 p-4' : 'soma-in flex flex-1 flex-col gap-4 p-5'
           }
         >
-          <p className="font-semibold">Appointment Confirmed</p>
+          <p className="font-semibold">Appointment booked</p>
           <div className="bg-soma-band p-5">
             <h1 className={TITLE}>{confirmation.clinicName}</h1>
             <p>{confirmation.doctorName}</p>
@@ -336,7 +336,7 @@ export function OnlineBookingPage({
         <main id="p-book" className={embedded ? 'p-4' : 'flex-1 p-5'}>
           <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4">
             <div>
-              <h1 className={TITLE}>Book Appointment</h1>
+              <h1 className={TITLE}>Book an appointment</h1>
               <p className="text-soma-muted">
                 {primaryDoctor
                   ? primaryDoctor.specialty
@@ -366,8 +366,8 @@ export function OnlineBookingPage({
                     ]}
                   />
                 )}
-                <div role="group" aria-label="1. Choose Date">
-                  <span className="block text-soma-sm text-soma-muted">1. Choose Date</span>
+                <div role="group" aria-label="1. Choose a date">
+                  <span className="block text-soma-sm text-soma-muted">1. Choose a date</span>
                   <div className="flex flex-wrap gap-x-6 tabular-nums">
                     {visibleDays.slice(0, 6).map((day) => (
                       <Word
@@ -381,8 +381,8 @@ export function OnlineBookingPage({
                   </div>
                 </div>
 
-                <div role="group" aria-label="2. Choose Time Slot">
-                  <span className="block text-soma-sm text-soma-muted">2. Choose Time Slot</span>
+                <div role="group" aria-label="2. Choose a time">
+                  <span className="block text-soma-sm text-soma-muted">2. Choose a time</span>
                   <div
                     className={
                       multipleDoctors
@@ -413,7 +413,7 @@ export function OnlineBookingPage({
             )}
 
             <Field
-              label="3. Your WhatsApp Number"
+              label="3. Your WhatsApp number"
               type="tel"
               inputMode="tel"
               value={phone}
@@ -424,7 +424,7 @@ export function OnlineBookingPage({
               placeholder="+91 98..."
             />
             <Field
-              label="Name (Optional)"
+              label="Name (optional)"
               type="text"
               value={patientName}
               onChange={(e) => setPatientName(e.target.value)}
@@ -440,7 +440,7 @@ export function OnlineBookingPage({
               ]}
             />
             <Field
-              label="Reason for visit (Optional)"
+              label="Reason for visit (optional)"
               type="text"
               maxLength={240}
               value={reason}
@@ -457,7 +457,7 @@ export function OnlineBookingPage({
               busyLabel="Confirming…"
               disabled={!activeSlot}
             >
-              Confirm Booking
+              Book
             </FilledButton>
           </form>
         </main>

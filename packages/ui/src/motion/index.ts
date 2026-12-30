@@ -38,7 +38,12 @@ export { AdminKpiSkeleton, type AdminKpiSkeletonProps } from './AdminKpiSkeleton
 
 export { OfflineHairlineBar, type OfflineHairlineBarProps } from './OfflineHairlineBar';
 
-export { LockedFeatureCard, type LockedFeatureCardProps } from './LockedFeatureCard';
+export {
+  LockedFeatureCard,
+  NotBuiltPage,
+  type LockedFeatureCardProps,
+  type NotBuiltPageProps,
+} from './LockedFeatureCard';
 
 export { EmptyQueueState, type EmptyQueueStateProps } from './EmptyQueueState';
 

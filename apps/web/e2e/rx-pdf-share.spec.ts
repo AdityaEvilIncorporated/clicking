@@ -351,7 +351,7 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
 
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`${PUBLIC_ORIGIN}/p/rx/${SHARE_TOKEN}`);
-  await expect(page.getByRole('heading', { name: 'Unlock Prescription' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Open prescription' })).toBeVisible();
   await expect(page.getByText('Test Ramesh Verma')).toHaveCount(0);
 
   for (const digit of ['1', '9', '7', '8']) {
@@ -366,7 +366,7 @@ test('T-024 E2E: approve Rx -> client-side PDF -> neutral wa.me share -> C2 PIN 
   await expect(page.getByText('1 Night').first()).toBeVisible();
 
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Official PDF' }).click();
+  await page.getByRole('button', { name: 'Download PDF' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('prescription-v1.pdf');
 });
