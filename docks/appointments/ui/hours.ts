@@ -68,3 +68,45 @@ export function toWindows(week: Week, slotMins: number): HoursWindow[] {
     return sittings;
   });
 }
+
+const clock = (hhmm: string) => {
+  const h = Number(hhmm.slice(0, 2));
+  return `${h % 12 || 12}:${hhmm.slice(3, 5)} ${h >= 12 ? 'PM' : 'AM'}`;
+};
+const span = (w: HoursWindow) => `${clock(w.start)} to ${clock(w.end)}`;
+
+/** A week in words, days with the same times together. Empty when no hours are set. */
+export function weekInWords(windows: readonly HoursWindow[]): string {
+  const runs: { first: string; last: string; times: string }[] = [];
+  let before = '';
+  for (const { day, name } of WEEK) {
+    const times = windows
+      .filter((w) => w.day === day)
+      .sort((a, b) => a.start.localeCompare(b.start))
+      .map(span)
+      .join(' and ');
+    const run = runs.at(-1);
+    if (times && times === before && run) run.last = name;
+    else if (times) runs.push({ first: name, last: name, times });
+    before = times;
+  }
+  return runs
+    .map((r) => `${r.first === r.last ? r.first : `${r.first} to ${r.last}`}, ${r.times}`)
+    .join('; ');
+}
+
+/** One person can't sit in two clinics at once: the words to show for the first clash, or null. */
+export function clashWith(
+  windows: readonly HoursWindow[],
+  elsewhere: readonly { name: string; windows: readonly HoursWindow[] }[],
+): string | null {
+  for (const { day, name } of WEEK) {
+    for (const w of windows.filter((x) => x.day === day)) {
+      for (const clinic of elsewhere) {
+        const hit = clinic.windows.find((o) => o.day === day && o.start < w.end && w.start < o.end);
+        if (hit) return `${name}: this doctor is at ${clinic.name} from ${span(hit)}.`;
+      }
+    }
+  }
+  return null;
+}

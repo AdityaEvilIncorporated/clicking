@@ -124,20 +124,67 @@ export interface DoctorHours {
   windows: HoursWindow[];
 }
 
-export async function fetchDoctorHours(): Promise<DoctorHours[]> {
-  const res = await fetch('/api/d/appointments/hours', { credentials: 'include' });
+/** One clinic whose hours this person may set, with the doctors they may set them for. */
+export interface HoursClinic {
+  /** null: the clinic this page is open in, when the list of clinics could not be read. */
+  id: string | null;
+  name: string;
+  doctors: DoctorHours[];
+}
+
+const inClinic = (clinicId: string | null): Record<string, string> =>
+  clinicId ? { 'x-clinic-id': clinicId } : {};
+
+async function fetchDoctorHours(clinicId: string | null): Promise<DoctorHours[]> {
+  const res = await fetch('/api/d/appointments/hours', {
+    credentials: 'include',
+    headers: inClinic(clinicId),
+  });
   if (!res.ok) throw new Error('Could not load the hours.');
   return ((await res.json()) as { doctors: DoctorHours[] }).doctors;
 }
 
+/**
+ * This clinic first, then the person's other clinics. The server checks their role in each. A
+ * clinic without appointments, or that can't be read, is left out; `unread` says there was one.
+ */
+export async function fetchHoursClinics(): Promise<{ clinics: HoursClinic[]; unread: string[] }> {
+  const res = await fetch('/api/me', { credentials: 'include' }).catch(() => null);
+  const me = (res?.ok ? await res.json().catch(() => null) : null) as {
+    activeClinicId?: string | null;
+    memberships?: { clinic_id: string; clinic_name: string; role: string }[];
+  } | null;
+  const own = me?.memberships?.find((m) => m.clinic_id === me.activeClinicId);
+  const others = own
+    ? (me?.memberships ?? []).filter(
+        (m) => m !== own && (m.role === 'owner' || m.role === 'doctor'),
+      )
+    : [];
+  const [doctors, ...rest] = await Promise.all([
+    fetchDoctorHours(own?.clinic_id ?? null),
+    ...others.map((m) => fetchDoctorHours(m.clinic_id).catch(() => null)),
+  ]);
+  const clinics: HoursClinic[] = [
+    { id: own?.clinic_id ?? null, name: own?.clinic_name ?? 'This clinic', doctors },
+  ];
+  const unread: string[] = [];
+  others.forEach((m, i) => {
+    const list = rest[i];
+    if (list) clinics.push({ id: m.clinic_id, name: m.clinic_name, doctors: list });
+    else unread.push(m.clinic_name);
+  });
+  return { clinics, unread };
+}
+
 export async function saveDoctorHours(
+  clinicId: string | null,
   doctorId: string,
   hours: { slotMins: number; windows: HoursWindow[] },
 ): Promise<void> {
   const res = await fetch(`/api/d/appointments/hours/${encodeURIComponent(doctorId)}`, {
     method: 'PUT',
     credentials: 'include',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...inClinic(clinicId) },
     body: JSON.stringify(hours),
   });
   if (!res.ok) throw new Error('The hours were not saved. Try again.');

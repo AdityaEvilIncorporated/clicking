@@ -31,6 +31,16 @@ export interface PublicBookSlotRow {
   duration_mins: number;
 }
 
+/** A clinic of the same owner, with the doctors who also work in the asked one (control 0041). */
+export interface PublicBookSiteRow {
+  id: string;
+  name: string;
+  slug: string;
+  city: string | null;
+  address: string | null;
+  doctor_ids: string[];
+}
+
 export interface PublicBookSubmitResultRow {
   booking_id: string;
   doctor_id: string | null;
@@ -51,6 +61,7 @@ export interface PublicBookRouteOptions {
   /** Optional test overrides so unit tests can run without Postgres. */
   lookupClinicBySlug?: (slug: string) => Promise<PublicBookClinicRow | null>;
   listOpenSlots?: (clinicId: string, days: number) => Promise<PublicBookSlotRow[]>;
+  listBookingClinics?: (clinicId: string) => Promise<PublicBookSiteRow[]>;
   createBooking?: (input: {
     clinicId: string;
     doctorId: string | null;
@@ -189,6 +200,21 @@ async function queryOpenSlots(
   }));
 }
 
+async function queryBookingClinics(control: Db, clinicId: string): Promise<PublicBookSiteRow[]> {
+  const rows = await control.execute<Record<string, unknown>>(
+    sql`SELECT id, name, slug, city, address, doctor_ids
+          FROM app.lookup_booking_clinics(${clinicId}::uuid)`,
+  );
+  return rows.map((r) => ({
+    id: String(r.id),
+    name: String(r.name),
+    slug: String(r.slug),
+    city: typeof r.city === 'string' ? r.city : null,
+    address: typeof r.address === 'string' ? r.address : null,
+    doctor_ids: Array.isArray(r.doctor_ids) ? r.doctor_ids.map(String) : [],
+  }));
+}
+
 function handleError(c: C, err: unknown): Response {
   if (err instanceof DbNotConfiguredError) {
     return fail(c, 503, 'DB_NOT_CONFIGURED', err.message);
@@ -246,6 +272,42 @@ export function registerPublicBookRoutes<E extends { Variables: SettingsRouteVar
     return null;
   }
 
+  const openSlots = async (c: C, clinicId: string): Promise<PublicBookSlotRow[]> =>
+    opts.listOpenSlots
+      ? opts.listOpenSlots(clinicId, HORIZON_DAYS)
+      : queryOpenSlots(await needDbs(c).clinicDb.getClinicDb(clinicId), clinicId, HORIZON_DAYS);
+
+  /**
+   * The clinics the patient can choose between: this one, and the owner's others where a doctor of
+   * this one has open times now. Empty when there is nothing to choose. A clinic that can't be read
+   * is left out: it must not take this clinic's own booking page down.
+   */
+  async function bookingClinics(c: C, clinicId: string): Promise<PublicBookSiteRow[]> {
+    let found: PublicBookSiteRow[];
+    try {
+      found = opts.listBookingClinics
+        ? await opts.listBookingClinics(clinicId)
+        : await queryBookingClinics(needDbs(c).control.db, clinicId);
+    } catch {
+      return [];
+    }
+    const others = await Promise.all(
+      found
+        .filter((site) => site.id !== clinicId)
+        .map(async (site) => {
+          const slots = await openSlots(c, site.id).catch(() => []);
+          const offered = new Set(slots.map((s) => s.doctor_id));
+          return { ...site, doctor_ids: site.doctor_ids.filter((id) => offered.has(id)) };
+        }),
+    );
+    const open = new Map(others.filter((o) => o.doctor_ids.length > 0).map((o) => [o.id, o]));
+    if (open.size === 0) return [];
+    const shared = [...new Set([...open.values()].flatMap((o) => o.doctor_ids))];
+    return found.flatMap((site) =>
+      site.id === clinicId ? [{ ...site, doctor_ids: shared }] : (open.get(site.id) ?? []),
+    );
+  }
+
   r.get('/api/public/book/:slug/info', async (c) => {
     try {
       const slug = c.req.param('slug').trim().toLowerCase();
@@ -254,13 +316,8 @@ export function registerPublicBookRoutes<E extends { Variables: SettingsRouteVar
         return fail(c, 404, 'CLINIC_NOT_FOUND', 'Clinic booking link not found');
       }
 
-      const rawSlots = opts.listOpenSlots
-        ? await opts.listOpenSlots(clinic.id, HORIZON_DAYS)
-        : await queryOpenSlots(
-            await needDbs(c).clinicDb.getClinicDb(clinic.id),
-            clinic.id,
-            HORIZON_DAYS,
-          );
+      const rawSlots = await openSlots(c, clinic.id);
+      const clinics = await bookingClinics(c, clinic.id);
 
       const doctorMap = new Map<
         string,
@@ -297,6 +354,13 @@ export function registerPublicBookRoutes<E extends { Variables: SettingsRouteVar
             city: clinic.city,
             state: clinic.state,
           },
+          clinics: clinics.map((site) => ({
+            name: site.name,
+            slug: site.slug,
+            city: site.city,
+            address: site.address,
+            doctorIds: site.doctor_ids,
+          })),
           doctors: [...doctorMap.values()],
           days: [...daySet].sort(),
           slots,

@@ -187,3 +187,81 @@ test('embed booking widget supports ?doctor preselect, Follow-up visit type, and
   await expect(page.getByRole('button', { name: 'Book another appointment' })).toBeVisible();
   expect(submittedBody).toMatchObject({ doctorId: 'doc-2', reason: 'Follow-up' });
 });
+
+test('a patient chooses the clinic, sees that clinic’s times and books there (T-181)', async ({
+  page,
+}) => {
+  const DOCTOR = '00000000-0000-4000-8000-000000000d01';
+  const clinics = [
+    { name: 'Test West', slug: 'test-west', city: 'Pune', address: '1 Test Road' },
+    { name: 'Test East', slug: 'test-east', city: 'Pune', address: '9 Sample Street, Pune' },
+  ].map((c) => ({ ...c, doctorIds: [DOCTOR] }));
+  const times: Record<string, [string, string]> = {
+    'test-west': ['10:00', '10:00 AM'],
+    'test-east': ['17:00', '05:00 PM'],
+  };
+  let eastDown = true;
+  const booked: string[] = [];
+  await page.route('**/api/public/book/**', async (route) => {
+    const parts = new URL(route.request().url()).pathname.split('/');
+    const slug = parts.at(-2) ?? '';
+    const [slotTime = '', slotTimeLabel = ''] = times[slug] ?? [];
+    const clinic = clinics.find((c) => c.slug === slug);
+    if (parts.at(-1) === 'submit') {
+      booked.push(slug);
+      return route.fulfill({
+        status: 201,
+        json: {
+          ...{ ok: true, bookingId: 'b1', clinicName: clinic?.name, doctorName: 'Dr. Test' },
+          ...{ slotDate: '2026-12-23', slotTime, slotTimeLabel, durationMins: 15 },
+          status: 'booked',
+        },
+      });
+    }
+    if (slug === 'test-east' && eastDown) return route.fulfill({ status: 503, json: {} });
+    const slot = { doctorId: DOCTOR, doctorName: 'Dr. Test', specialty: null, durationMins: 15 };
+    return route.fulfill({
+      json: {
+        ok: true,
+        clinic: { ...clinic, state: null },
+        clinics,
+        doctors: [
+          ...(slug === 'test-east' ? [{ id: 'other', name: 'Dr. Other', specialty: null }] : []),
+          { id: DOCTOR, name: 'Dr. Test', specialty: null },
+        ],
+        days: ['2026-12-23'],
+        slots: [{ ...slot, slotDate: '2026-12-23', slotTime, slotTimeLabel }],
+      },
+    });
+  });
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/p/book/test-west');
+  const choice = page.getByRole('radiogroup', { name: 'Clinic' });
+  await expect(choice.getByRole('radio')).toHaveText(['Test West', 'Test East']);
+  await expect(page.getByText('1 Test Road, Pune')).toBeVisible();
+  await expect(page.getByRole('button', { name: '10:00 AM' })).toBeVisible();
+  await page.getByLabel('3. Your WhatsApp Number').fill('9000000181');
+
+  // The other clinic can't be opened just now: this one stays, with what was typed.
+  await choice.getByRole('radio', { name: 'Test East' }).click();
+  await expect(page.getByText('Could not open that clinic. Please try again.')).toBeVisible();
+  await expect(choice.getByRole('radio', { name: 'Test West' })).toBeChecked();
+  await expect(page.getByRole('button', { name: '10:00 AM' })).toBeVisible();
+
+  eastDown = false;
+  await choice.getByRole('radio', { name: 'Test East' }).click();
+  await expect(page.getByRole('button', { name: '05:00 PM' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '10:00 AM' })).toHaveCount(0);
+  // West has only this doctor; at East, with two, they stay the chosen one.
+  await expect(page.getByRole('radio', { name: 'Dr. Test' })).toBeChecked();
+  await expect(page.getByText('9 Sample Street, Pune')).toBeVisible();
+  await expect(page.getByRole('banner').getByText('Test East')).toBeVisible();
+  await expect(page.getByLabel('3. Your WhatsApp Number')).toHaveValue('9000000181');
+  await page.getByRole('button', { name: 'Book', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Test East' })).toBeVisible();
+  await expect(page.getByText('9 Sample Street, Pune')).toBeVisible();
+  expect(booked).toEqual(['test-east']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+});

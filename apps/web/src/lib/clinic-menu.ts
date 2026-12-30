@@ -42,9 +42,10 @@ export function clinicMenu({ role, docks, doctorsFrontDesk = false }: MenuFor): 
     { id: 'patients', label: 'Patients', href: '/patients', show: true },
     {
       id: 'appointments',
-      label: 'Appointments',
+      // A doctor away from the front desk sets their own hours there, and nothing else.
+      label: frontDesk ? 'Appointments' : 'My hours',
       href: '/appointments',
-      show: frontDesk && has('appointments'),
+      show: role !== null && has('appointments'),
     },
     {
       id: 'followups',
