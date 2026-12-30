@@ -1,5 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { LongList, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
+import { LongList, MessageLine, SkeletonRows, WordAction, whatsAppTab } from '@clinic-os/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addDaysToIsoDate,
@@ -83,11 +83,12 @@ function DueFollowUps({
     setBusyId(item.id);
     setProblem(null);
     setNotice(null);
+    const chat = whatsAppTab();
     try {
       const mode = item.status === 'pending' && item.consent_granted ? 'auto' : 'wa_me';
       const res = await dispatchReminderItem(item.id, { mode, language: item.language });
       if (res.channel === 'meta_cloud') setNotice(getReminderCopy('en').queued);
-      if (res.wa_me_url) window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
+      if (res.wa_me_url) chat.open(res.wa_me_url);
       await load();
     } catch (err) {
       const code = err instanceof FollowupApiError ? err.code : '';
@@ -100,6 +101,7 @@ function DueFollowUps({
             : 'The reminder was not sent. Try again.',
       );
     } finally {
+      chat.close();
       setBusyId(null);
     }
   };

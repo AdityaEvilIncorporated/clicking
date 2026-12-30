@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Dialog, FilledButton, SkeletonRows, WordAction } from '@clinic-os/ui';
+import { Dialog, FilledButton, SkeletonRows, WordAction, billWhatsAppUrl } from '@clinic-os/ui';
 import { fetchBillReceipt, type BillReceiptDto } from './api-client';
 import { formatGstPercent, rupeesFromPaise, rupeesInWords } from './payment';
 
@@ -75,6 +75,8 @@ export function BillReceiptDialog({
       ? Math.max(0, invoice.total_paise - invoice.paid_paise)
       : 0;
 
+  const chat = receipt?.invoice ? billWhatsAppUrl(receipt.clinic_name, receipt.invoice) : null;
+
   return (
     <Dialog
       open
@@ -83,6 +85,16 @@ export function BillReceiptDialog({
       className="!w-[min(44rem,calc(100vw-2rem))] print:!static print:!max-h-none print:!w-full print:!overflow-visible print:!p-0 print:backdrop:!bg-transparent"
       actions={
         <div className="flex flex-wrap justify-end gap-x-6 print:hidden">
+          {chat ? (
+            <a
+              href={chat}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline md:min-h-[40px]"
+            >
+              Send on WhatsApp
+            </a>
+          ) : null}
           <WordAction onClick={onClose}>Close</WordAction>
           <FilledButton disabled={!receipt?.invoice} onClick={() => window.print()}>
             Print Receipt

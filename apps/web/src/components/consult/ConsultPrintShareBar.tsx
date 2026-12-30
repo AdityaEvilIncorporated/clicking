@@ -1,6 +1,6 @@
 import type { Language, Vitals } from '@clinic-os/schemas';
 import { deliveryWords, type Delivery } from '@clinic-os/station/messaging/delivery';
-import { WordAction } from '@clinic-os/ui';
+import { WordAction, whatsAppTab } from '@clinic-os/ui';
 import { useEffect, useRef, useState } from 'react';
 import { pdfSaveDone } from '../../consult/rx-pdf-saves';
 import type { ConsultApproveResponseDto, ConsultWorkspaceDto } from '../../lib/consult-api';
@@ -105,19 +105,12 @@ export function ConsultPrintShareBar({
     }
   }
 
-  function openWhatsApp(url: string) {
-    try {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {
-      // Popup blockers or headless environments can still use the rendered link.
-    }
-  }
-
   /** `auto` asks Soma to send it; when the clinic has that off, the prepared chat opens. */
   async function handleShare(mode: 'auto' | 'hand') {
     if (sharing) return;
     setSharing(mode);
     setErrorMsg(null);
+    const chat = whatsAppTab();
     try {
       const input = await buildPdfInput(false);
       const blob = await generateRxPdfBlob(input);
@@ -160,12 +153,13 @@ export function ConsultPrintShareBar({
         setDelivery(sent);
         await refreshDelivery();
       } else {
-        openWhatsApp(next.whatsappUrl);
+        chat.open(next.whatsappUrl);
         onNotify?.('WhatsApp share link ready');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not create WhatsApp share link');
     } finally {
+      chat.close();
       setSharing(null);
     }
   }
