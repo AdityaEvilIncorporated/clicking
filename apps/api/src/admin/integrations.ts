@@ -402,7 +402,8 @@ export function registerIntegrationsRoutes(
           probeErr instanceof IntegrationModeError || probeErr instanceof IntegrationConfigError
             ? probeErr.message
             : 'Connection test failed — check credentials and region settings';
-        return failIntegration(c, 502, 'CONNECTION_TEST_FAILED', safeMsg);
+        // Not a 5xx: those words are replaced on the way, and the person would not learn what is wrong.
+        return failIntegration(c, 422, 'CONNECTION_TEST_FAILED', safeMsg);
       }
 
       await withUser(control, { userId }, (tx) =>

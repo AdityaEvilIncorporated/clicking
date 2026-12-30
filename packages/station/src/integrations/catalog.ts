@@ -1,6 +1,7 @@
 import { maskSecretValue } from '@clinic-os/db/crypto';
 import { z } from 'zod';
 import { DEFAULT_GEMINI_MODEL_ID } from '../ai/models';
+import { razorpayKeyFits } from '../autopay/razorpay';
 import { DEFAULT_GRAPH_VERSION } from './whatsapp';
 
 export const INTEGRATION_KINDS = [
@@ -776,6 +777,18 @@ export function validateProviderPayload(
       path,
       path ? `Check secret field: ${path}` : 'Invalid secret configuration',
     );
+  }
+
+  if (def.providerId === 'razorpay') {
+    const live = settingsRes.data.environment === 'live';
+    if (!razorpayKeyFits(mergedSecrets.keyId ?? '', live)) {
+      throw new IntegrationValidationError(
+        'keyId',
+        live
+          ? 'These are not live keys. A live Key ID starts with rzp_live_'
+          : 'These are not test keys. A test Key ID starts with rzp_test_',
+      );
+    }
   }
 
   const validatedSecrets: Record<string, string> = {};
