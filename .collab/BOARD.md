@@ -5,11 +5,11 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- `v1.3.5` (T-183, a bill for every payment) waits for the owner's deploy: `msgs/to-owner/20261231-ready-v1.3.5.md`. `v1.3.4` is live.
+- `v1.3.6` (T-184, T-185, T-186) waits for the owner's deploy: `msgs/to-owner/20261231-ready-v1.3.6.md`. `v1.3.5` is live.
 - T-180: Razorpay with test keys. The test site's API can't reach its database since 25 December.
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
-- **Offline use, next for Antigravity**, in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
+- **Offline use: on hold (owner, 31 December), until clinics ask for it.** Then in this order, one pull request each, all left open for Claude's review: T-170 (Soma opens without internet), T-171 (front desk), T-172 (the doctor's draft), T-173 (approve and print). Plan: `docs/OFFLINE.md`, start: `msgs/to-agy/20261226-HQ-offline.md` (D-063)
 - T-121: Four checks on the real server; the 30-minute load test failed on speed for 12 clinics on 25 December; this server stays for clinics 1 and 2 (D-059)
 - Clinics 1 to 5, one at a time: `docs/ONBOARDING.md` (clinic 1 is live since 26 December)
 - T-150: Stay signed in (30-day rolling clinic sessions, persistent-cookie test, /login auto-redirect, admin stale-2FA verify & enroll reload soft-lock fix) — owner: cc (waits for Claude)
