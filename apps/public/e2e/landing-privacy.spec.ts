@@ -18,9 +18,7 @@ test('home page: samples, contact dialog, no prices, zero external requests, pho
 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'Clinic management and record keeping for small clinics' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'One token. The whole visit.' })).toBeVisible();
   await expect(page.getByText('Ramesh Verma · 48M')).toBeVisible();
   await page.getByRole('radio', { name: 'Acidity' }).click();
   await expect(page.getByText('Meena Iyer · 36F')).toBeVisible();
@@ -33,7 +31,7 @@ test('home page: samples, contact dialog, no prices, zero external requests, pho
     await route.fulfill({ status: 201, json: { ok: true, id: 'contact-1' } });
   });
 
-  await page.getByRole('button', { name: 'Book a demo' }).click();
+  await page.getByRole('button', { name: 'Book a demo' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Contact us' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Your name').fill('Dr. Test Visitor');
@@ -89,7 +87,7 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
 
   // Initial English mode: zero Hindi body copy and zero Devanagari font requests
   await expect(page.getByText('Arogya Care Clinic')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Patient Privacy Promise' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your privacy' })).toBeVisible();
   await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toBeVisible();
   await expect(page.getByText('रोगी गोपनीयता आश्वासन')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/T-038-c5-privacy-en.png', fullPage: true });
@@ -98,7 +96,7 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
   await page.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(page.getByRole('heading', { name: 'रोगी गोपनीयता आश्वासन' })).toBeVisible();
   await expect(page.getByText(CONSENT_NOTICES.hi.ambient_recording)).toBeVisible();
-  await expect(page.getByText('Patient Privacy Promise')).toHaveCount(0);
+  await expect(page.getByText('Your privacy')).toHaveCount(0);
   await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toHaveCount(0);
 
   // Confirm no horizontal overflow at 360px
@@ -112,4 +110,53 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
   await page.waitForTimeout(300);
   expect(devanagariRequests.length).toBeGreaterThan(0);
   expect(externalRequests).toEqual([]);
+});
+
+test('home page: the visit can be tried out, and nothing moves for someone who asked for that', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const filmRequests: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/film/')) filmRequests.push(req.url());
+  });
+  await page.goto('/');
+
+  await page.getByRole('button', { name: 'Give the next token' }).click();
+  await expect(page.getByText('Token 15 is next.')).toBeAttached();
+
+  const queue = page.getByRole('list', { name: 'The queue' }).getByRole('listitem');
+  await expect(queue).toHaveCount(3);
+  await page.getByRole('button', { name: 'Books online' }).click();
+  await expect(queue).toHaveCount(4);
+  await expect(queue.last()).toContainText('Anita Desai');
+
+  // An empty field stops the approval; a chosen one lets it through.
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('How often?')).toBeVisible();
+  await expect(page.getByText('Approved and saved.')).toHaveCount(0);
+  await page.getByLabel('How often').selectOption('0-0-1');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByText('Approved and saved.')).toBeVisible();
+
+  // The film waits for a press on play: nothing of it is downloaded before.
+  const film = page.getByLabel('The Soma film');
+  await expect(film).toHaveAttribute('preload', 'none');
+  await expect(film).toHaveAttribute('src', '/film/soma.mp4');
+  expect(filmRequests).toEqual([]);
+  await expect(page.getByRole('link', { name: 'Watch the film' })).toHaveAttribute('href', '#film');
+  await expect(page.getByText(/other tools, not Soma/)).toHaveCount(2);
+
+  const motion: string[] = [];
+  page.on('request', (req) => {
+    if (/animejs|story\/motion/.test(req.url())) motion.push(req.url());
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'One token. The whole visit.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show it again' })).toHaveCount(0);
+  await expect(page.getByText('Follow-up: after 3 days')).toBeVisible();
+  expect(motion).toEqual([]);
+  expect(errors).toEqual([]);
 });

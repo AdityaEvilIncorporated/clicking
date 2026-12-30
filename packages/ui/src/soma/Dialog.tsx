@@ -35,12 +35,12 @@ export function Dialog({ open, title, onClose, children, actions, className }: D
         if (open) onClose();
       }}
       className={cn(
-        'w-[min(26rem,calc(100vw-2rem))] rounded-soma bg-white p-6 font-soma text-soma-md text-soma-ink backdrop:bg-soma-ink/40',
+        'soma-dialog w-[min(26rem,calc(100vw-2rem))] rounded-soma bg-white p-6 font-soma text-soma-md text-soma-ink backdrop:bg-soma-ink/40',
         className,
       )}
     >
       {open && (
-        <div className="soma-in flex flex-col gap-3">
+        <div className="flex flex-col gap-3">
           <h2 id={titleId} className="text-soma-h2 font-semibold">
             {title}
           </h2>

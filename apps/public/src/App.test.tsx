@@ -85,7 +85,7 @@ describe('public App (T-024)', () => {
       />,
     );
     expect(html).toContain('Arogya Care Clinic');
-    expect(html).toContain('Unlock Prescription');
+    expect(html).toContain('Open prescription');
     expect(html).toContain('Enter last 4 digits of your phone or issued PIN');
     expect(html).not.toContain('Ramesh Verma');
     expect(html).not.toContain('Dolo 650');
@@ -103,8 +103,8 @@ describe('public App (T-024)', () => {
     expect(html).toContain('1 Afternoon');
     expect(html).toContain('1 Night');
     expect(html).toContain('Take after food · For 5 days');
-    expect(html).toContain('Add Follow-up to Calendar');
-    expect(html).toContain('Download Official PDF');
+    expect(html).toContain('Add follow-up to calendar');
+    expect(html).toContain('Download PDF');
     expect(html).not.toContain('खाना खाने के बाद');
   });
 
@@ -147,7 +147,7 @@ describe('public App C1 home & C5 privacy card (T-038)', () => {
       <App initialPath="/p/privacy/arogya-care-clinic" initialPrivacyLanguage="en" />,
     );
     expect(html).toContain('Arogya Care Clinic');
-    expect(html).toContain('Patient Privacy Promise');
+    expect(html).toContain('Your privacy');
     expect(html).toContain(CONSENT_NOTICES.en.ambient_recording);
     expect(html).toContain('Your health records are stored encrypted in Mumbai, India.');
     expect(html).not.toContain('रोगी गोपनीयता आश्वासन');
@@ -162,7 +162,7 @@ describe('public App C1 home & C5 privacy card (T-038)', () => {
     expect(html).toContain('रोगी गोपनीयता आश्वासन');
     expect(html).toContain(CONSENT_NOTICES.hi.ambient_recording);
     expect(html).toContain('आपके स्वास्थ्य रिकॉर्ड मुंबई, भारत में एन्क्रिप्ट करके रखे जाते हैं।');
-    expect(html).not.toContain('Patient Privacy Promise');
+    expect(html).not.toContain('Your privacy');
     expect(html).not.toContain(CONSENT_NOTICES.en.ambient_recording);
   });
 });
@@ -184,7 +184,7 @@ describe('public App C4 QR self check-in (T-043)', () => {
       />,
     );
     expect(html).toContain('Arogya Care · Check-In');
-    expect(html).toContain('Quick Self Check-In');
+    expect(html).toContain('Self check-in');
     expect(html).toContain(CONSENT_NOTICES.en.whatsapp_rx);
     expect(html).toContain(CONSENT_NOTICES.en.ambient_recording);
     expect(html).not.toContain('त्वरित सेल्फ चेक-इन');
@@ -243,12 +243,12 @@ describe('public App C3 Waiting Room TV Board (T-044)', () => {
       />,
     );
     expect(html).toContain('Arogya Care Clinic');
-    expect(html).toContain('Now Serving');
+    expect(html).toContain('Now serving');
     expect(html).toContain('अब आपकी बारी है');
     expect(html).toContain('A-14');
     expect(html).toContain('A-15');
     expect(html).toContain('अगले टोकन');
-    expect(html).toContain('QR: /p/checkin/arogya-care-clinic');
+    expect(html).toContain('Scan to check in by phone');
     // showPatientName is false -> must never render patient names even if present in input
     expect(html).not.toContain('Ramesh');
     expect(html).not.toContain('Sunita');
@@ -284,7 +284,7 @@ describe('public App C3 Waiting Room TV Board (T-044)', () => {
     );
     expect(html).toContain('Ramesh · Cabin 1');
     expect(html).toContain('Sunita');
-    expect(html).not.toContain('Scan QR at reception desk');
+    expect(html).not.toContain('Scan to check in');
   });
 });
 
@@ -332,10 +332,10 @@ describe('public App C5 Online Booking (T-046)', () => {
       />,
     );
     expect(html).toContain('Arogya Care Clinic');
-    expect(html).toContain('Book Appointment');
-    expect(html).toContain('1. Choose Date');
-    expect(html).toContain('2. Choose Time Slot');
-    expect(html).toContain('3. Your WhatsApp Number');
+    expect(html).toContain('Book an appointment');
+    expect(html).toContain('1. Choose a date');
+    expect(html).toContain('2. Choose a time');
+    expect(html).toContain('3. Your WhatsApp number');
     expect(html).toContain('10:30 AM');
     expect(html).toContain('href="/p/privacy/arogya-care-clinic"');
     expect(html).not.toContain('fonts.googleapis.com');
@@ -358,7 +358,7 @@ describe('public App C5 Online Booking (T-046)', () => {
         }}
       />,
     );
-    expect(html).toContain('Appointment Confirmed');
+    expect(html).toContain('Appointment booked');
     expect(html).toContain('Dr. Ananya Sharma');
     expect(html).toContain('10:30 AM');
   });

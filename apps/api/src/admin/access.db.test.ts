@@ -681,8 +681,8 @@ const ROUTES: Record<string, RouteCase> = {
     change: async () => {
       // Made-up bytes in place of saved keys: they are never opened here.
       await s.control`INSERT INTO provider_configs (kind, provider_id, enabled, settings, secret_enc)
-        VALUES ('payments', 'cashfree', true, '{"environment": "live"}', 'v1.made.up')
-        ON CONFLICT (kind) DO UPDATE SET provider_id = 'cashfree', enabled = true,
+        VALUES ('payments', 'razorpay', true, '{"environment": "live"}', 'v1.made.up')
+        ON CONFLICT (kind) DO UPDATE SET provider_id = 'razorpay', enabled = true,
           settings = EXCLUDED.settings, secret_enc = EXCLUDED.secret_enc`;
       return { path: '/api/admin/autopay/live', body: { live: true, confirm: true } };
     },

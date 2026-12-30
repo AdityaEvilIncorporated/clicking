@@ -303,6 +303,14 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'amount_paise',
   },
   {
+    table: 'clinic_online_payments',
+    insertB: (x) => ({
+      cols: ['clinic_id', 'provider', 'live', 'amount_paise'],
+      vals: [x.b.clinicId, 'fake', false, 100],
+    }),
+    touch: 'amount_paise',
+  },
+  {
     table: 'clinic_dock_overrides',
     insertB: (x) => ({
       cols: ['clinic_id', 'dock_id', 'enabled', 'source'],

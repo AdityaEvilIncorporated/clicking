@@ -211,7 +211,7 @@ describe('Soma controls', () => {
     expect(css).toContain("@import '@fontsource/mukta/400.css';");
     expect(css).toContain("@import '@fontsource/anek-latin/700.css';");
     const frames = css.match(/@keyframes[^{]+\{(?:[^{}]*\{[^{}]*\})+\s*\}/g) ?? [];
-    expect(frames).toHaveLength(4);
+    expect(frames).toHaveLength(12);
     for (const frame of frames) {
       for (const [, property] of frame.matchAll(/^\s*([a-z-]+):/gm)) {
         expect(['opacity', 'transform']).toContain(property);

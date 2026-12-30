@@ -6,8 +6,9 @@ export const BUILT_IN_TEXT = {
   'site.search_title': 'Soma by AnAtom — clinic management and records',
   'site.search_description':
     'Soma is clinic management and record-keeping software for small clinics.',
-  'home.headline': 'Clinic management and record keeping for small clinics',
-  'home.intro': 'Soma runs your front desk, records, prescriptions and bills.',
+  'home.headline': 'One token. The whole visit.',
+  'home.intro':
+    'Soma runs your front desk, records, prescriptions and bills. Clinic management and record keeping for small clinics.',
   'home.button': 'Book a demo',
   'demo.headline': 'Contact us',
   'demo.intro':

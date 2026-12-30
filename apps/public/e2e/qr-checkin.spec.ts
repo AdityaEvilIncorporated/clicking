@@ -62,7 +62,7 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
   await page.goto('/p/checkin/arogya-care-clinic');
 
   await expect(page.getByText('Arogya Care · Check-In')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Quick Self Check-In' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Self check-in' })).toBeVisible();
 
   await page.getByLabel('Mobile Number').fill('9820144120');
   await page.getByLabel('Full Name').fill('Ramesh Test');
@@ -79,7 +79,7 @@ test('C4 QR self check-in: no lookup, empty consent boxes, EN/हिन्दी
   await page.getByRole('button', { name: 'Fever' }).click();
   await page.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(page.getByRole('heading', { name: 'त्वरित सेल्फ चेक-इन' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Quick Self Check-In' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Self check-in' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'EN' }).click();
   await page.getByRole('button', { name: 'Get Token' }).click();

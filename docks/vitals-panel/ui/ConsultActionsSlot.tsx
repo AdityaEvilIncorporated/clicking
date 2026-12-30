@@ -147,7 +147,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
 
   return (
     <div data-vitals-consult-slot="" className="font-soma text-soma-md text-soma-ink">
-      <h3 className="font-soma-head text-soma-h2">Vitals Summary</h3>
+      <h3 className="font-soma-head text-soma-h2">Vitals summary</h3>
       <p className="tabular-nums">
         {loading
           ? 'Loading vitals'
@@ -171,7 +171,7 @@ export default function ConsultActionsSlot(props: DockSlotProps = {}) {
           onChange={(e) => setWeightInput(e.target.value)}
         />
         <WordAction type="submit" busy={syncing} busyLabel="Saving" disabled={!patientId}>
-          Sync Weight
+          Copy weight
         </WordAction>
       </form>
 

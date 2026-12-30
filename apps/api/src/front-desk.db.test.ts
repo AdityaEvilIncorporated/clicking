@@ -185,6 +185,7 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'PATCH /api/owner/digest': OWNER,
   'POST /api/owner/autopay/approve': OWNER,
   'POST /api/owner/autopay/stop': OWNER,
+  'POST /api/owner/pay': OWNER,
   'POST /api/support/reports': ALL_STAFF,
   // A person's own sign-in and clinic choice; a new clinic makes its creator the owner of that one.
   'POST /api/auth/*': NO_ROLE,

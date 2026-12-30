@@ -109,7 +109,7 @@ function Switch({
       ))}
       {ready && !ready.connected && (
         <div>
-          <WordAction onClick={onOpenConnections}>Open Connections</WordAction>
+          <WordAction onClick={onOpenConnections}>Open connections</WordAction>
         </div>
       )}
       {connection.failed && (

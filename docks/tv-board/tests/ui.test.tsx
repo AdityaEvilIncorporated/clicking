@@ -22,7 +22,7 @@ describe('tv-board ui', () => {
   it('lazy-loads the Waiting Room TV management page when enabled', async () => {
     const out = await html(['tv-board']);
     expect(out).toContain('data-dock-page="tv-board"');
-    expect(out).toContain('Pair New TV Screen');
+    expect(out).toContain('Add a TV');
     expect(out).toContain('Show patient first name');
   });
 });

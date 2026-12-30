@@ -50,6 +50,7 @@ import {
 } from '@clinic-os/station/server';
 import { sql } from 'drizzle-orm';
 import { Hono, type MiddlewareHandler } from 'hono';
+import { registerOnlinePaymentRoutes } from './online-payment-routes';
 import { registerAutopayPublicRoutes } from './autopay-webhook-routes';
 import { registerAdminRoutes, type IntegrationRouteVariables } from './admin';
 import { AuthConfigError, readAuthConfig, type AuthConfig } from './auth-config';
@@ -670,6 +671,10 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
   });
   registerAutopayPublicRoutes(app, {
+    getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
+    ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
+  });
+  registerOnlinePaymentRoutes(app, {
     getEnv: (c) => buildIntegrationEnv(opts, c.env as Env),
     ...(opts.integrationFetch ? { fetch: opts.integrationFetch } : {}),
   });

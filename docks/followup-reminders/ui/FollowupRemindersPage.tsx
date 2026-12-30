@@ -557,47 +557,13 @@ export default function FollowupRemindersPage({
         </div>
       </header>
 
-      <div
-        data-testid="followup-tracking-strip"
-        className="grid grid-cols-2 gap-3 bg-soma-wash p-4 tabular-nums md:grid-cols-4"
-      >
-        <button
-          type="button"
-          onClick={() => setFilter('overdue')}
-          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
-        >
-          <span className="text-soma-sm text-soma-muted">{copy.summary.overdue}</span>
-          <span
-            className={`font-soma-head text-soma-title font-semibold ${summary.overdue > 0 ? 'text-soma-red' : ''}`}
-          >
-            {summary.overdue}
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('due')}
-          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
-        >
-          <span className="text-soma-sm text-soma-muted">{copy.summary.dueToday}</span>
-          <span className="font-soma-head text-soma-title font-semibold">{summary.due_today}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setFilter('sent')}
-          className="flex min-w-0 flex-col items-start text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-soma-pen"
-        >
-          <span className="text-soma-sm text-soma-muted">{copy.summary.awaitingReturn}</span>
-          <span className="font-soma-head text-soma-title font-semibold">
-            {summary.awaiting_return}
-          </span>
-        </button>
-        <div className="flex min-w-0 flex-col items-start text-left">
-          <span className="text-soma-sm text-soma-muted">{copy.summary.returnRate}</span>
-          <span className="font-soma-head text-soma-title font-semibold text-soma-pen">
-            {summary.return_rate_pct === null ? '—' : `${summary.return_rate_pct}%`}
-          </span>
-        </div>
-      </div>
+      {/* The tabs below already say how many are due, late and sent. */}
+      {summary.return_rate_pct !== null && (
+        <p data-testid="followup-tracking-strip" className="bg-soma-wash px-4 py-3 tabular-nums">
+          {copy.summary.returnRate}{' '}
+          <strong className="font-semibold">{`${summary.return_rate_pct}%`}</strong>
+        </p>
+      )}
 
       {scheduleOpen && (
         <form
@@ -639,7 +605,7 @@ export default function FollowupRemindersPage({
           </div>
           <div className="flex flex-wrap items-end gap-4">
             <Field
-              label={language === 'hi' ? 'देय तिथि' : 'Due Date'}
+              label={language === 'hi' ? 'देय तिथि' : 'Due date'}
               type="date"
               required
               value={newDueDate}

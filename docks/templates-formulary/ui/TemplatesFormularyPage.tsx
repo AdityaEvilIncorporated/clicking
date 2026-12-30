@@ -151,7 +151,7 @@ export function TemplatesFormularyPage({
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Add Medicine modal state
+  // Add medicine modal state
   const [drugModalOpen, setDrugModalOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [drugQuery, setDrugQuery] = useState('');
@@ -542,7 +542,7 @@ export function TemplatesFormularyPage({
                 setDrugModalOpen(true);
               }}
             >
-              Add Medicine
+              Add medicine
             </FilledButton>
           </div>
         )}
@@ -628,7 +628,7 @@ export function TemplatesFormularyPage({
                 Medications (blank doses stay unset until resolved in consult)
               </span>
               <WordAction onClick={() => setFormMeds((prev) => [...prev, { ...EMPTY_MED_ROW }])}>
-                Add Row
+                Add row
               </WordAction>
             </div>
             <div className="flex flex-col gap-2">

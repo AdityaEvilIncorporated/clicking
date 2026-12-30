@@ -1,5 +1,4 @@
 import {
-  Choice,
   Dialog,
   Field,
   FilledButton,
@@ -23,10 +22,16 @@ import {
 import { RichBlocks } from '../shared/RichBlocks';
 import { FOCUS, LINK, Offline } from '../shared/ui';
 import { BUILT_IN_TEXT, FEATURES, PATIENT_DATA, PRICING, type Row } from './builtIn';
-import { DEMO_SCENARIOS, whatsappDemoHref } from './demoData';
+import { whatsappDemoHref } from './demoData';
+import { Film } from './story/Film';
+import { Hero } from './story/Hero';
+import { Story } from './story/Story';
+import { useKit } from './story/useKit';
+import { City } from './story/Visit';
+import './story/story.css';
 
-const WRAP = 'mx-auto w-full max-w-[1160px] px-6';
-const H2 = 'mb-6 font-soma-head text-soma-title';
+const WRAP = 'st-wrap';
+const H2 = 'mb-6 font-soma-head text-[clamp(28px,3vw,40px)] font-bold leading-[1.1]';
 
 function Rows({ rows }: { rows: readonly Row[] }) {
   return (
@@ -105,7 +110,7 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
   const address = publishedText(site, 'contact.address');
   const hours = publishedText(site, 'contact.hours');
   const legal = LEGAL_PAGES.filter((p) => isPublished(site, p.key));
-  const [scenarioId, setScenarioId] = useState<string>(DEMO_SCENARIOS[0]?.id ?? '');
+  const kit = useKit();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [contactName, setContactName] = useState('');
   const [contactClinic, setContactClinic] = useState('');
@@ -117,7 +122,6 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
   const [contactBusy, setContactBusy] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
   const [contactSent, setContactSent] = useState(false);
-  const sample = DEMO_SCENARIOS.find((s) => s.id === scenarioId) ?? DEMO_SCENARIOS[0];
   const openDialog = () => {
     setContactError(null);
     setContactSent(false);
@@ -202,60 +206,18 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
           </nav>
         </header>
 
-        <section className={`${WRAP} flex flex-wrap items-center gap-x-16 gap-y-10 py-10 md:py-16`}>
-          <div className="min-w-0 flex-[1_1_320px]">
-            <h1 className="mb-5 font-soma-head text-[40px] font-bold leading-[1.05] md:text-[56px]">
-              {word('home.headline')}
-            </h1>
-            <p className="mb-7 max-w-[36ch] text-[20px] leading-normal">{word('home.intro')}</p>
-            <FilledButton className="min-h-[52px] px-6" onClick={openDialog}>
-              {word('home.button')}
-            </FilledButton>
-          </div>
-
-          <div className="min-w-0 flex-[1_1_320px]">
-            <Choice
-              label="Sample prescription"
-              options={DEMO_SCENARIOS.map((s) => ({ value: s.id, label: s.label }))}
-              value={scenarioId}
-              onChange={setScenarioId}
-              className="mb-4"
-            />
-            {sample ? (
-              <div key={sample.id} className="soma-in bg-white p-6 tabular-nums">
-                <p className="pb-3">
-                  <strong className="font-soma-head">Arogya Care Clinic</strong>
-                  <br />
-                  {sample.patientLabel}
-                </p>
-                <ol>
-                  {sample.medications.map((med, i) => (
-                    <li
-                      key={med.brand}
-                      className="flex flex-wrap justify-between gap-x-4 border-t border-soma-row py-3"
-                    >
-                      <span>
-                        <strong className="font-semibold">
-                          {i + 1}. {med.brand}
-                        </strong>
-                        <span className="block text-soma-sm text-soma-muted">
-                          {med.genericSalt}
-                        </span>
-                      </span>
-                      <span>
-                        {med.schedule}, {med.timing.toLowerCase()}, {med.duration}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ) : null}
-            <p className="pt-3 text-soma-sm text-soma-muted">Made-up patient and medicines.</p>
-          </div>
-        </section>
+        <Hero
+          kit={kit}
+          headline={word('home.headline')}
+          intro={word('home.intro')}
+          button={word('home.button')}
+          onDemo={openDialog}
+        />
       </div>
 
       <main className="flex-1">
+        <Film />
+        <Story kit={kit} />
         <section id="features" className={`${WRAP} py-10 md:py-16`}>
           <Section page={features} builtIn={FEATURES} />
         </section>
@@ -278,6 +240,8 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
             <WordAction onClick={openDialog}>Contact us</WordAction>
           </div>
         </section>
+
+        <City kit={kit} button={word('home.button')} onDemo={openDialog} />
       </main>
 
       <footer className={`${WRAP} flex flex-col gap-4 py-8`}>

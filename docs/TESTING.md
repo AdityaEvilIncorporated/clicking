@@ -32,6 +32,9 @@ docker compose -f docker-compose.dev.yml down -v        # stop and wipe data
 ```
 Dev URLs: control plane `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev`, shared patient DB `postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5434/clinic_os_patients` (D-024, T-018), `redis://127.0.0.1:6379`, Upstash REST `http://127.0.0.1:8079` (token `dev_only_not_secret`). CI job `dev-services` starts the same stack, checks it is healthy, migrates + seeds both DBs, runs `pnpm test:db`, and round-trips the backup scripts for both DBs.
 
+## Trying all of Soma on one computer (T-180)
+`infra/local/try-soma.sh` starts the databases, the API and the clinic and admin sites with made-up people, prints the addresses and the sign-in codes, and runs the every-minute jobs. Ctrl+C stops it, `--wipe` deletes what was entered. Use it for Razorpay's test keys: the live site refuses them, and the test site's Worker can't reach its database (L-161). Razorpay's webhook can't reach it; Soma asks Razorpay by itself when the owner comes back and every hour.
+
 ## Database tests (T-005, T-018)
 ```bash
 docker compose -f docker-compose.dev.yml up -d --wait

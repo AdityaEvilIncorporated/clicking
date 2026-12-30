@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-30 14:35 IST by HQ (T-176 merged into dev @ e38e941; ready for v1.2.1 release; v1.2.0 is live)
+updated: 2026-12-30 19:43 IST by HQ (T-177, T-179 and T-180 in dev; ready for v1.3.0; v1.2.1 is live)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

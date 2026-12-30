@@ -66,7 +66,7 @@ export function ApproveBar({
         </div>
       )}
       {approved && (
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-1 px-6 pt-2">
+        <div className="soma-in flex flex-wrap items-center gap-x-8 gap-y-1 px-6 pt-2">
           <strong role="status" className="font-semibold">
             {`Prescription v${approved.prescription.version} approved & saved`}
           </strong>

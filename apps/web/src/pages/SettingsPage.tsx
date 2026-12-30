@@ -1,4 +1,12 @@
-import { MessageLine, OfflineMessage, SkeletonRows, WordAction, cn } from '@clinic-os/ui';
+import {
+  MessageLine,
+  OfflineMessage,
+  SkeletonRows,
+  WordAction,
+  cn,
+  Mark,
+  useGlidingMark,
+} from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import { signOut } from '../lib/auth-client';
 import type { AuditLogEntryDto, SettingsResponseDto } from '../lib/clinic-api';
@@ -39,6 +47,7 @@ export function SettingsPage({
   initialPlan,
 }: SettingsPageProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
+  const nav = useGlidingMark<HTMLElement>(tab);
   const [toast, setToast] = useState<string | null>(null);
   const offline = useOffline();
   const settings = useSettings({ initial: initialState?.settings, notify: setToast });
@@ -103,6 +112,7 @@ export function SettingsPage({
       <OfflineMessage offline={offline} />
       <div className="flex min-w-0 flex-1 flex-col lg:flex-row">
         <nav
+          ref={nav}
           aria-label="Settings sections"
           className="flex flex-wrap gap-x-4 bg-soma-wash px-3 py-3 lg:w-52 lg:shrink-0 lg:flex-col lg:flex-nowrap lg:py-5 print:hidden"
         >
@@ -118,14 +128,14 @@ export function SettingsPage({
               className="min-h-[44px] px-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]"
             >
               <span
+                data-mark-of={s.id}
                 className={cn(
-                  'border-b-2 pb-1',
-                  tab === s.id
-                    ? 'border-soma-pen font-bold text-soma-ink'
-                    : 'border-transparent text-soma-muted',
+                  'relative pb-1.5',
+                  tab === s.id ? 'font-bold text-soma-ink' : 'text-soma-muted',
                 )}
               >
                 {s.label}
+                {tab === s.id && <Mark />}
               </span>
             </button>
           ))}

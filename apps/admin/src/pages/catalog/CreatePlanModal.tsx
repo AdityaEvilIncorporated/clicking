@@ -40,7 +40,7 @@ export function CreatePlanModal({ data, form }: CreatePlanModalProps) {
         <>
           <WordAction onClick={() => setCreateOpen(false)}>Cancel</WordAction>
           <FilledButton type="submit" form="create-plan" busy={createBusy} busyLabel="Creating">
-            Create Plan
+            Create plan
           </FilledButton>
         </>
       }
@@ -49,7 +49,7 @@ export function CreatePlanModal({ data, form }: CreatePlanModalProps) {
         <Problem text={createError} />
         <Field
           id="plan-name"
-          label="Plan Name"
+          label="Plan name"
           required
           value={planName}
           onChange={(e) => {
@@ -61,7 +61,7 @@ export function CreatePlanModal({ data, form }: CreatePlanModalProps) {
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             id="plan-key"
-            label="Plan Key"
+            label="Plan key"
             required
             value={planKey}
             onChange={(e) => {

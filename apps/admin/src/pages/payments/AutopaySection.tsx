@@ -77,7 +77,7 @@ function differenceWords(d: AutopayDifference): string {
 
 function statusWords(a: AdminAutopay): string {
   if (a.status === 'active') return 'On';
-  return a.paused_by === 'clinic' ? 'Paused by the clinic in its UPI app' : 'Paused';
+  return a.paused_by === 'clinic' ? 'Paused by the clinic at its bank or UPI app' : 'Paused';
 }
 
 /** One clinic's autopay. The clinic approves it, and can stop it at any time. */
@@ -203,8 +203,8 @@ export function AutopaySection({
                     {held && ' The clinic sees it once real money is on.'}
                     {first.max_paise > PIN_FREE_PAISE && (
                       <span className="block text-soma-amber">
-                        The clinic must approve each charge above ₹15,000 in its UPI app. A shorter
-                        period can avoid that.
+                        The clinic must approve each charge above ₹15,000. A shorter period can
+                        avoid that.
                       </span>
                     )}
                   </p>

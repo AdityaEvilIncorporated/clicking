@@ -33,3 +33,27 @@ export function LockedFeatureCard({
     </section>
   );
 }
+
+export interface NotBuiltPageProps {
+  /** The dock's id. */
+  dock: string;
+  name: string;
+  description: string;
+}
+
+/** The page of a feature that is planned. It promises no date. */
+export function NotBuiltPage({ dock, name, description }: NotBuiltPageProps) {
+  return (
+    <section data-dock-page={dock} className="max-w-xl p-6 font-soma text-soma-md text-soma-ink">
+      <h1 className="font-soma-head text-soma-title">{name}</h1>
+      <p className="pt-3">{description}</p>
+      <p className="py-3 text-soma-muted">This is planned and does not work yet.</p>
+      <a
+        href="/docks"
+        className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]"
+      >
+        See your clinic’s features
+      </a>
+    </section>
+  );
+}

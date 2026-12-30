@@ -166,7 +166,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     const html = renderToString(<App initialAuthState="unauthenticated" initialPath="/login" />);
     expect(html).toContain('Admin sign-in');
     expect(html).toContain('then your authenticator app');
-    expect(html).toContain('Send Sign-In Code');
+    expect(html).toContain('Send sign-in code');
 
     const totpHtml = renderToString(
       <App initialAuthState="unauthenticated" initialLoginPhase="totp" initialPath="/login" />,
@@ -215,7 +215,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
       <App initialAuthState="authenticated" initialPath="/requests" initialRequests={REQUESTS} />,
     );
     expect(html).toContain('Lab Lite Request');
-    expect(html).toContain('Approve Included');
+    expect(html).toContain('Approve, included');
     expect(html).toContain('Grant 14-Day Trial');
     expect(html).toContain('Decline');
     expect(html).not.toContain('₹499');
@@ -294,7 +294,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(html).toContain('AI and connections');
     expect(html).toContain('Test or real data');
     expect(html).toContain('set · …9876');
-    expect(html).toContain('AI Scribe Pipeline');
+    expect(html).toContain('AI scribe');
     expect(html).toContain('Email OTP');
     expect(html).not.toContain('material-symbols-outlined');
   });
@@ -344,7 +344,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
       <App initialAuthState="authenticated" initialPath="/catalog" initialCatalog={catalog} />,
     );
     expect(html).toContain('Plans and features');
-    expect(html).toContain('Create Plan');
+    expect(html).toContain('Create plan');
     expect(html).toContain('Ambient Scribe');
 
     expect(html).toContain('Included');
@@ -504,7 +504,7 @@ describe('T-070: admin levels, Team, History and Safety', () => {
       />,
     );
     expect(inbox).toContain('Decline');
-    expect(inbox).not.toContain('Approve Included');
+    expect(inbox).not.toContain('Approve, included');
     expect(inbox).not.toContain('Grant 14-Day Trial');
   });
 

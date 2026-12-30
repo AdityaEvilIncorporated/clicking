@@ -1,7 +1,15 @@
-import { useLayoutEffect, useRef, useState, type Key, type ReactNode } from 'react';
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type Key,
+  type ReactNode,
+} from 'react';
 import { cn } from '../utils/cn';
 import { WordAction } from './Button';
-import { PAGE_ROWS, useShowMore } from './LongList';
+import { PAGE_ROWS, useListIsLive, useRowArrival, useShowMore } from './LongList';
+import { useSlidingRows } from './motion';
 
 export interface TableColumn<T> {
   id: string;
@@ -41,6 +49,16 @@ function useNarrow(minWidth: number) {
   return { ref, narrow };
 }
 
+interface ArrivingRowProps extends HTMLAttributes<HTMLTableRowElement> {
+  index: number;
+  live: boolean;
+}
+
+function ArrivingRow({ index, live, className, ...rest }: ArrivingRowProps) {
+  const arrival = useRowArrival(index, live);
+  return <tr {...rest} style={arrival.style} className={cn(className, arrival.className)} />;
+}
+
 /** Rows and columns; on a small screen, one block per row, so no action hides behind a swipe. */
 export function Table<T>({
   caption,
@@ -52,6 +70,8 @@ export function Table<T>({
 }: TableProps<T>) {
   const { shown, hasMore, showMore } = useShowMore(rows);
   const { ref, narrow } = useNarrow(minWidth);
+  const live = useListIsLive();
+  const body = useSlidingRows<HTMLTableSectionElement>();
   return (
     <div className={cn('font-soma text-soma-md text-soma-ink', className)}>
       <div ref={ref} className="overflow-x-auto">
@@ -82,10 +102,13 @@ export function Table<T>({
               ))}
             </tr>
           </thead>
-          <tbody role="rowgroup" className={cn(narrow && 'block')}>
-            {shown.map((row) => (
-              <tr
+          <tbody ref={body} role="rowgroup" className={cn(narrow && 'block')}>
+            {shown.map((row, index) => (
+              <ArrivingRow
                 key={rowKey(row)}
+                data-row={String(rowKey(row))}
+                index={index}
+                live={live}
                 role="row"
                 className={cn(narrow && 'block border-b border-soma-row py-2')}
               >
@@ -113,7 +136,7 @@ export function Table<T>({
                     </Cell>
                   );
                 })}
-              </tr>
+              </ArrivingRow>
             ))}
           </tbody>
         </table>

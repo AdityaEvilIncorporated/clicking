@@ -3,11 +3,11 @@ import type { AdminIntegrationKind, AdminIntegrationsResponse } from '../../lib/
 
 export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: string }> = {
   ai: {
-    title: 'AI Scribe Pipeline',
+    title: 'AI scribe',
     subtitle: 'Transcription & extraction model (Vertex Mumbai, Azure/Bedrock India, or AI Studio)',
   },
   storage: {
-    title: 'Object Storage',
+    title: 'Object storage',
     subtitle: 'Doctor signatures, letterhead assets & Rx PDFs (GCS asia-south1 or Postgres)',
   },
   realtime: {
@@ -23,7 +23,7 @@ export const KIND_META: Record<AdminIntegrationKind, { title: string; subtitle: 
     subtitle: 'Staff & Super Admin sign-in codes (ZeptoMail India, Brevo, or dev inbox)',
   },
   payments: {
-    title: 'Autopay',
+    title: 'Payments',
     subtitle: 'How clinics pay AnAtom',
   },
 };

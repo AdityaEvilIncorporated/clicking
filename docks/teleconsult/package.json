@@ -14,7 +14,6 @@
   "dependencies": {
     "@clinic-os/dock-sdk": "workspace:*",
     "@clinic-os/ui": "workspace:*",
-    "lucide-react": "1.94.0",
     "react": "19.3.1",
     "zod": "4.6.7"
   },
