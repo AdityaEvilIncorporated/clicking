@@ -1,4 +1,4 @@
-import { Dialog, FilledButton, WordAction } from '@clinic-os/ui';
+import { Dialog, FilledButton, WordAction, billWhatsAppUrl } from '@clinic-os/ui';
 import {
   formatGstPercent,
   formatInrFromPaise,
@@ -26,6 +26,7 @@ export function ReceiptDialog({
     Boolean(receipt.clinic_gstin) ||
     receipt.line_items.some((li) => li.gst_bps > 0);
   const showGstColumns = receipt.line_items.some((li) => li.gst_bps > 0);
+  const chat = billWhatsAppUrl(receipt.clinic_name, invoice);
   const docTitle = hasGst ? 'TAX INVOICE' : 'PAYMENT RECEIPT';
 
   return (
@@ -37,6 +38,16 @@ export function ReceiptDialog({
       actions={
         <div className="flex flex-wrap justify-end gap-x-6 print:hidden">
           {receipt.upi_uri ? <WordAction onClick={onShowQr}>UPI QR</WordAction> : null}
+          {chat ? (
+            <a
+              href={chat}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline md:min-h-[40px]"
+            >
+              Send on WhatsApp
+            </a>
+          ) : null}
           <WordAction onClick={onClose}>Close</WordAction>
           <FilledButton onClick={() => window.print()}>Print Receipt</FilledButton>
         </div>

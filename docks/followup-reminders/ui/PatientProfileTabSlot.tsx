@@ -1,5 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
-import { Field, WordAction } from '@clinic-os/ui';
+import { Field, WordAction, whatsAppTab } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import {
   addDaysToIsoDate,
@@ -106,16 +106,16 @@ export default function PatientProfileTabSlot(props: DockSlotProps = {}) {
   const handleDispatch = async (item: ReminderQueueItem) => {
     setBusyId(item.id);
     setFailed(false);
+    const chat = whatsAppTab();
     try {
       const mode = item.status === 'pending' && item.consent_granted ? 'auto' : 'wa_me';
       const res = await dispatchReminderItem(item.id, { mode, language: item.language }, fetcher);
-      if (res.wa_me_url && typeof window !== 'undefined') {
-        window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
-      }
+      if (res.wa_me_url) chat.open(res.wa_me_url);
       setItems((prev) => prev.map((x) => (x.id === item.id ? res.item : x)));
     } catch {
       setFailed(true);
     } finally {
+      chat.close();
       setBusyId(null);
     }
   };

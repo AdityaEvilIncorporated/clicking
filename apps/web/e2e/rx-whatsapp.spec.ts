@@ -42,9 +42,18 @@ async function open(page: Page, answer: Delivery, later: Delivery = answer) {
   await page.addInitScript(() => {
     const opened: string[] = [];
     Object.assign(window, { opened });
+    // With no address yet it is the tab made at the tap; it counts once it is sent somewhere.
     window.open = (url) => {
-      opened.push(String(url));
-      return null;
+      if (url) {
+        opened.push(String(url));
+        return null;
+      }
+      const location = {
+        set href(to: string) {
+          opened.push(to);
+        },
+      };
+      return { closed: false, location, close: () => undefined } as unknown as Window;
     };
   });
   await page.setViewportSize({ width: 390, height: 844 });

@@ -44,9 +44,18 @@ async function signIn(browser: Browser, email: string): Promise<Page> {
       if (isFrame) top.seen.framePrints += 1;
       else top.seen.pagePrints += 1;
     };
+    // With no address yet it is the tab made at the tap; it counts once it is sent somewhere.
     window.open = (url) => {
-      top.seen.opened.push(String(url));
-      return null;
+      if (url) {
+        top.seen.opened.push(String(url));
+        return null;
+      }
+      const location = {
+        set href(to: string) {
+          top.seen.opened.push(to);
+        },
+      };
+      return { closed: false, location, close: () => undefined } as unknown as Window;
     };
     const make = URL.createObjectURL.bind(URL);
     URL.createObjectURL = (file: Blob) => {

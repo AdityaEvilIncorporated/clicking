@@ -15,6 +15,8 @@ import {
   WordAction,
   cn,
   useShowMore,
+  whatsAppTab,
+  whatsAppUrl,
 } from '@clinic-os/ui';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PatientConsents } from '../components/PatientConsents';
@@ -24,6 +26,7 @@ import {
   addPatientAllergy,
   addPatientToQueue,
   createPatient,
+  createRxLink,
   deleteOrErasePatient,
   exportPatientBundle,
   fetchEnabledDocks,
@@ -390,13 +393,17 @@ function VisitList({
   onRepeat,
   onReprint,
   onOpenPdf,
+  onWhatsApp,
   openingPdfId = null,
+  sendingId = null,
 }: {
   visits: readonly UnifiedVisit[];
   onRepeat: (rxId: string) => void;
   onReprint: (rxId: string) => void;
   onOpenPdf: (rx: PatientDetailDto['prescriptions'][number]) => void;
+  onWhatsApp: (rxId: string) => void;
   openingPdfId?: string | null;
+  sendingId?: string | null;
 }) {
   const { shown, hasMore, showMore } = useShowMore(visits);
   return (
@@ -468,6 +475,14 @@ function VisitList({
                     Open PDF
                   </WordAction>
                   <WordAction onClick={() => onReprint(rx.id)}>Print again</WordAction>
+                  <WordAction
+                    busy={sendingId === rx.id}
+                    busyLabel="Opening"
+                    disabled={sendingId !== null && sendingId !== rx.id}
+                    onClick={() => onWhatsApp(rx.id)}
+                  >
+                    WhatsApp
+                  </WordAction>
                 </>
               )}
             </div>
@@ -701,6 +716,7 @@ export function PatientsPage({
   const [reprintRxId, setReprintRxId] = useState<string | null>(null);
   const [reprintApprover, setReprintApprover] = useState<RxApprover | null>(null);
   const [openingPdfId, setOpeningPdfId] = useState<string | null>(null);
+  const [sendingId, setSendingId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -731,6 +747,19 @@ export function PatientsPage({
       showToast(err instanceof Error ? err.message : 'Could not open this prescription PDF.');
     } finally {
       setOpeningPdfId(null);
+    }
+  };
+
+  const handleWhatsApp = async (rxId: string) => {
+    const chat = whatsAppTab();
+    setSendingId(rxId);
+    try {
+      chat.open(await createRxLink(rxId));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not make the WhatsApp message');
+    } finally {
+      chat.close();
+      setSendingId(null);
     }
   };
 
@@ -1199,6 +1228,16 @@ export function PatientsPage({
                       </span>
                     ) : null}
                     <span>{detail.patient.phone}</span>
+                    {whatsAppUrl(detail.patient.phone) ? (
+                      <a
+                        href={whatsAppUrl(detail.patient.phone) ?? undefined}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[32px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline print:hidden"
+                      >
+                        Message on WhatsApp
+                      </a>
+                    ) : null}
                     {detail.patient.abha_number ? (
                       <span>{`ABHA ${detail.patient.abha_number}`}</span>
                     ) : null}
@@ -1307,6 +1346,8 @@ export function PatientsPage({
                               key={detail.patient.id}
                               visits={filteredVisits}
                               openingPdfId={openingPdfId}
+                              sendingId={sendingId}
+                              onWhatsApp={(rxId) => void handleWhatsApp(rxId)}
                               onRepeat={(rxId) => {
                                 if (onNavigate) onNavigate(`/consult?repeatRx=${rxId}`);
                                 showToast('Prescription queued for repeat');

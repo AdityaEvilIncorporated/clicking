@@ -359,6 +359,20 @@ export async function fetchRxApprover(prescriptionId: string): Promise<RxApprove
   return body.approver;
 }
 
+/** Makes the patient's link to the stored prescription PDF and the WhatsApp message carrying it. */
+export async function createRxLink(prescriptionId: string): Promise<string> {
+  const res = await fetch(`/api/rx/${encodeURIComponent(prescriptionId)}/share`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ language: 'en' }),
+  });
+  const body = await readJson<{ ok: boolean; error?: string; whatsappUrl?: string }>(res);
+  assertOk(res, body, 'Could not make the WhatsApp message');
+  if (!body.whatsappUrl) throw new Error('Could not make the WhatsApp message');
+  return body.whatsappUrl;
+}
+
 export async function fetchSettings(): Promise<SettingsResponseDto> {
   const res = await fetch('/api/settings', { credentials: 'include' });
   const body = await readJson<SettingsResponseDto | { ok: false; error?: string }>(res);
