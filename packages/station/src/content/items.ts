@@ -130,15 +130,11 @@ export const CONTENT_ITEMS = {
     160,
     'Soma is clinic management and record-keeping software for small clinics.',
   ),
-  'home.headline': text(
-    'Home headline',
-    90,
-    'Clinic management and record keeping for small clinics',
-  ),
+  'home.headline': text('Home headline', 90, 'One token. The whole visit.'),
   'home.intro': text(
     'Home text under the headline',
     240,
-    'Soma runs your front desk, records, prescriptions and bills.',
+    'Soma runs your front desk, records, prescriptions and bills. Clinic management and record keeping for small clinics.',
   ),
   'home.button': text('Home button', 30, 'Book a demo'),
   'home.small_text': text('Home small text', 120, 'Taking early access requests.'),

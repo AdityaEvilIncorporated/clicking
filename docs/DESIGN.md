@@ -47,6 +47,7 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 - Only `transform` and `opacity` move, for about 0.2 s. Nothing loops except the recording bars and loading shapes.
 - With reduced motion on, nothing moves and nothing is lost.
 - The recording bars follow the microphone. The timer and bars change their own elements and never redraw the page.
+- The public home page may do more, since it sells: one paper token goes through a visit (`apps/public/src/landing/story`). The same limits hold: only `transform` and `opacity`, nothing loops, a movement ends on a page that was complete without it, and the motion code (anime.js) loads after the text.
 - A page shows its menu at once and pale shapes where the data will be, in the same size, so nothing jumps.
 - A button shows that it is working only when the step takes longer than a moment.
 - **Long lists draw 20 rows, then "Show 20 more".** Only a new row moves. Test: with 300 waiting patients and the processor slowed 4 times, pressing "Call next" never freezes the screen for more than 100 ms. In the design, 300 drawn rows froze it for up to 2.7 s, and 20 rows for 50 ms.
