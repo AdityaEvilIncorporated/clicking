@@ -30,6 +30,15 @@ export interface AdminPayment {
   note: string | null;
   reverses_id: string | null;
   reversed: boolean;
+  /** The clinic's bill for it (T-183). null: a practice payment or a reversal. */
+  bill: {
+    number: string;
+    /** The email that still has to go out. */
+    mail: 'bill' | 'cancelled' | null;
+    mail_tries: number;
+    mailed_at: string | null;
+    no_details: boolean;
+  } | null;
 }
 
 export interface NewPayment {
@@ -66,5 +75,13 @@ export function reversePayment(
   return requestJson(`${ofClinic(clinicId)}/${encodeURIComponent(paymentId)}/reverse`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
+  });
+}
+
+/** The clinic's owner gets the bill by email once more, within a minute or two. */
+export function sendBillAgain(clinicId: string, paymentId: string): Promise<{ ok: true }> {
+  return requestJson(`${ofClinic(clinicId)}/${encodeURIComponent(paymentId)}/bill-email`, {
+    method: 'POST',
+    body: '{}',
   });
 }

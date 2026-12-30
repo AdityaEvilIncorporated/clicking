@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from './signed-in';
 
 /* T-113: the clinic owner approves autopay, sees the next charge and stops it. API stood in for. */
@@ -31,7 +32,7 @@ const PAGE = 'https://rzp.io/i/made-up';
 async function stand(
   page: Page,
   role: 'owner' | 'doctor',
-  autopay: { now: object; bill?: object },
+  autopay: { now: object; bill?: object; bills?: object[] },
 ) {
   const sent: { path: string; body: unknown }[] = [];
   let reads = 0;
@@ -97,6 +98,7 @@ async function stand(
       reads += 1;
       return json(autopay.now);
     }
+    if (path === '/api/owner/bills') return json({ ok: true, bills: autopay.bills ?? [] });
     if (path === '/api/owner/pay') {
       if (request.method() === 'GET') return json(autopay.bill ?? NO_BILL);
       sent.push({ path, body: request.postDataJSON() });
@@ -246,4 +248,46 @@ test('the Overview has one line while terms wait, and only for the owner', async
   await page.waitForLoadState('networkidle');
   await expect(page.getByText('Autopay is waiting')).toHaveCount(0);
   expect(doctor.reads()).toBe(0);
+});
+
+test('lists a bill for each payment and downloads one as a PDF', async ({ page }) => {
+  const bill = {
+    id: 'bill-1',
+    payment_id: 'pay-1',
+    number: 'SOMA/26-27/0002',
+    issued_on: '2026-12-30',
+    clinic_name: 'Test Clinic अल्फा',
+    clinic_address: '1 Test Road\nTestpur',
+    seller: {
+      owner_name: 'Test Person',
+      address: '2 Test Road\nTestpur 000000',
+      email: 'hello@example.test',
+      contact_number: '+91 90000 00000',
+      gstin: null,
+    },
+    amount_paise: 1500000,
+    paid_on: '2026-12-30',
+    method: 'online',
+    reference: 'pay_test',
+    period_from: null,
+    period_to: null,
+    cancelled_on: null,
+  };
+  const bills = [
+    bill,
+    { ...bill, id: 'bill-2', number: 'SOMA/26-27/0001', cancelled_on: '2026-12-29' },
+  ];
+  await stand(page, 'owner', { now: NOTHING, bills });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/docks');
+  const section = page.getByRole('region', { name: 'Past bills' });
+  await expect(section.getByText('Cancelled')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+  const waiting = page.waitForEvent('download');
+  await section.getByRole('button', { name: 'Download bill SOMA/26-27/0002' }).click();
+  const file = await waiting;
+  expect(file.suggestedFilename()).toBe('SOMA-26-27-0002.pdf');
+  expect((await readFile(await file.path())).subarray(0, 5).toString()).toBe('%PDF-');
 });

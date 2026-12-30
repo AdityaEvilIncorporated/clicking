@@ -65,10 +65,12 @@ const MOVING_ROWS = 40;
 
 /**
  * When rows are added, removed or change places, the others slide to their new place instead of
- * jumping. Each row carries `data-row`, its key. Ref goes on the list.
+ * jumping. Each row carries `data-row`, its key. Ref goes on the list. In another `layout`, such as
+ * blocks on a phone, every row is somewhere else: then nothing slides.
  */
-export function useSlidingRows<E extends HTMLElement>(): RefObject<E | null> {
+export function useSlidingRows<E extends HTMLElement>(layout = ''): RefObject<E | null> {
   const root = useRef<E>(null);
+  const drawn = useRef(layout);
   const places = useRef(new Map<string, number>());
   // After every draw: also a row that opens moves the ones below it.
   useLayoutEffect(() => {
@@ -80,7 +82,9 @@ export function useSlidingRows<E extends HTMLElement>(): RefObject<E | null> {
     // Read everything first, then move: reading in between would make the browser lay out again.
     for (const row of rows) next.set(row.dataset.row ?? '', row.offsetTop);
     places.current = next;
-    if (old.size === 0 || !canMove()) return;
+    const same = drawn.current === layout;
+    drawn.current = layout;
+    if (!same || old.size === 0 || !canMove()) return;
     for (const row of rows) {
       const from = old.get(row.dataset.row ?? '');
       const to = next.get(row.dataset.row ?? '') ?? 0;

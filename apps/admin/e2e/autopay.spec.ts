@@ -57,7 +57,7 @@ const charge = (id: string, month: string, status: string, reason: string | null
   reason,
 });
 
-async function stand(page: Page, autopay: object, overview: object = {}) {
+async function stand(page: Page, autopay: object, overview: object = {}, payments: object[] = []) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   const replies: Record<string, unknown> = {
     '/api/admin/whoami': { ok: true, userId: 'admin-1', twoFactor: true, level: 'super_admin' },
@@ -70,7 +70,7 @@ async function stand(page: Page, autopay: object, overview: object = {}) {
       differences: [],
       ...overview,
     },
-    [`/api/admin/clinics/${CLINIC}/payments`]: { ok: true, account: ACCOUNT, payments: [] },
+    [`/api/admin/clinics/${CLINIC}/payments`]: { ok: true, account: ACCOUNT, payments },
     [`/api/admin/clinics/${CLINIC}/autopay`]: autopay,
   };
   await page.route('**/api/**', async (route) => {
@@ -293,3 +293,42 @@ for (const [name, overview, words] of [
     await expect(page.getByText(words)).toBeVisible();
   });
 }
+
+test('shows where each bill stands and emails one again', async ({ page }) => {
+  const payment = (id: string, bill: object | null) => ({
+    id,
+    amount_paise: 500000,
+    paid_on: '2026-12-30',
+    method: 'upi',
+    reference: null,
+    note: null,
+    reverses_id: null,
+    reversed: false,
+    bill: bill && {
+      number: `SOMA/26-27/000${id}`,
+      mail: null,
+      mail_tries: 0,
+      mailed_at: null,
+      no_details: false,
+      ...bill,
+    },
+  });
+  const sent = await stand(page, EMPTY, {}, [
+    payment('4', { no_details: true, mail: 'bill' }),
+    payment('3', { mail: 'bill' }),
+    payment('2', { mailed_at: '2026-12-30T19:00:00Z' }),
+    payment('1', {}),
+  ]);
+  await openClinic(page);
+  await expect(page.getByText('Bills are waiting for AnAtom’s details.')).toBeVisible();
+  await expect(page.getByText('Going out by email')).toBeVisible();
+  await expect(page.getByText('Not emailed')).toBeVisible();
+  // 19:00 UTC is the next day in India.
+  await expect(page.getByText('Emailed on 31 Dec 2026')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Email bill/ })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Email bill SOMA/26-27/0002' }).click();
+  await expect(page.getByText('Bill SOMA/26-27/0002 goes out by email')).toBeVisible();
+  expect(sent).toEqual([
+    { method: 'POST', path: `/api/admin/clinics/${CLINIC}/payments/2/bill-email`, body: {} },
+  ]);
+});

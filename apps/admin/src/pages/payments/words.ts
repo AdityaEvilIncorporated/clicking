@@ -21,6 +21,15 @@ export const METHOD_WORDS: Record<AdminPayment['method'], string> = {
   online: 'Online, Razorpay',
 };
 
+/** Where the email of a bill stands. A bill from before bills existed was never emailed. */
+export function billWords(bill: NonNullable<AdminPayment['bill']>): string {
+  if (bill.no_details) return 'Waiting for AnAtom’s details';
+  if (bill.mail) return bill.mail_tries > 0 ? 'The email did not go out yet' : 'Going out by email';
+  if (!bill.mailed_at) return 'Not emailed';
+  const day = new Date(Date.parse(bill.mailed_at) + 330 * 60_000).toISOString().slice(0, 10);
+  return `Emailed on ${dayWords(day)}`;
+}
+
 export const AUTOPAY_PERIOD_WORDS: Record<AutopayPeriod, string> = {
   monthly: 'Every month',
   quarterly: 'Every 3 months',

@@ -18,6 +18,7 @@
     "./autopay": "./src/autopay/index.ts",
     "./content": "./src/content/index.ts",
     "./agreement": "./src/agreement/index.ts",
+    "./bills": "./src/bills/index.ts",
     "./observability": "./src/observability/index.ts"
   },
   "scripts": {

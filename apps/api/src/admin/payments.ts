@@ -10,8 +10,9 @@ import {
   PAYMENT_METHODS,
 } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { billsOf } from '../bills';
 import { writeAudit } from './audit';
 import { fail, handleError, needControlDb, UuidSchema, type AdminRouter } from './shared';
 
@@ -285,9 +286,26 @@ export function registerPaymentsRoutes(r: AdminRouter): void {
           .where(eq(clinicPayments.clinic_id, clinicId.data))
           .orderBy(desc(clinicPayments.paid_on), desc(clinicPayments.created_at));
         const reversed = new Set(payments.map((p) => p.reverses_id));
+        const bills = new Map((await billsOf(tx, clinicId.data)).map((b) => [b.payment_id, b]));
         return {
           account,
-          payments: payments.map((p) => ({ ...p, reversed: reversed.has(p.id) })),
+          payments: payments.map((p) => {
+            const bill = bills.get(p.id);
+            return {
+              ...p,
+              reversed: reversed.has(p.id),
+              bill: bill
+                ? {
+                    number: bill.number,
+                    mail: bill.mail,
+                    mail_tries: bill.mail_tries,
+                    mailed_at: bill.mailed_at,
+                    /** AnAtom's details are missing, so the bill is not finished and not sent. */
+                    no_details: bill.seller === null,
+                  }
+                : null,
+            };
+          }),
         };
       });
       if (!data) return fail(c, 404, 'NOT_FOUND', 'Clinic not found');
@@ -386,6 +404,44 @@ export function registerPaymentsRoutes(r: AdminRouter): void {
         return fail(c, 409, 'ALREADY_REVERSED', 'This payment was already reversed');
       }
       return c.json({ ok: true }, 201);
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  // The bill once more by email. The job sends it within a minute or two.
+  r.post('/api/admin/clinics/:id/payments/:paymentId/bill-email', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const clinicId = UuidSchema.safeParse(c.req.param('id'));
+      const paymentId = UuidSchema.safeParse(c.req.param('paymentId'));
+      if (!clinicId.success || !paymentId.success) {
+        return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic or payment id');
+      }
+      const result = await withUser(needControlDb(c), { userId }, async (tx) => {
+        const bill = (await billsOf(tx, clinicId.data)).find(
+          (b) => b.payment_id === paymentId.data,
+        );
+        if (!bill) return 'not_found' as const;
+        const [row] = await tx.execute<{ yes: boolean }>(
+          sql`SELECT app.bill_mail_again(${paymentId.data}::uuid) AS yes`,
+        );
+        if (!row?.yes) return 'wait' as const;
+        await writeAudit(tx, {
+          actorId: userId,
+          action: 'payment.bill_sent_again',
+          target: `clinic:${clinicId.data}`,
+          before: null,
+          after: { number: bill.number },
+          details: { payment_id: paymentId.data },
+        });
+        return 'done' as const;
+      });
+      if (result === 'not_found') return fail(c, 404, 'NOT_FOUND', 'Bill not found');
+      if (result === 'wait') {
+        return fail(c, 409, 'WAIT', 'This bill is on its way already. Look again in two minutes.');
+      }
+      return c.json({ ok: true });
     } catch (err) {
       return handleError(c, err);
     }

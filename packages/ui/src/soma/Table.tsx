@@ -71,7 +71,7 @@ export function Table<T>({
   const { shown, hasMore, showMore } = useShowMore(rows);
   const { ref, narrow } = useNarrow(minWidth);
   const live = useListIsLive();
-  const body = useSlidingRows<HTMLTableSectionElement>();
+  const body = useSlidingRows<HTMLTableSectionElement>(narrow ? 'blocks' : 'rows');
   return (
     <div className={cn('font-soma text-soma-md text-soma-ink', className)}>
       <div ref={ref} className="overflow-x-auto">
