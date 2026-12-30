@@ -50,6 +50,8 @@ The database has no open port on the internet. `cloudflared` on the server makes
 
 Why IPv6: it is [free](https://cloud.google.com/vpc/network-pricing?hl=en), while an IPv4 address costs $0.005 an hour, about ₹330 a month. The Ubuntu, Cloudflare tunnel and Google Storage addresses all answer on IPv6 (checked 2026-12-24). `cloudflared` must run with `--edge-ip-version 6`. If Google refuses a server with IPv6 and no IPv4, or the tunnel is unreliable, add an IPv4 address: the firewall stays the same.
 
+Razorpay has no IPv6 address (seen 2026-12-30), so the server's calls to it go through the clinic site on Cloudflare, `/relay/razorpay/` (`infra/deploy/pages-site.mjs`, T-180). Check any new outside service for an IPv6 address first.
+
 ## Postgres and the tunnel
 
 - Postgres listens on `127.0.0.1` only, with TLS on and password sign-in by SCRAM. The certificate comes from a small private authority made on the server; its public certificate is uploaded to Cloudflare so the connection uses `verify_full`.

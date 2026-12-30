@@ -8,8 +8,10 @@ import {
   createFakeAutopayProvider,
   createRazorpayProvider,
   razorpayKeyFits,
+  throughRelay,
   type AutopayProvider,
   type KeysState,
+  type RazorpayRelay,
 } from '../autopay';
 import { createScribeProvider } from '../ai/factory';
 import type { AiEnv } from '../ai/mode';
@@ -106,7 +108,13 @@ export interface IntegrationEnv {
   BREVO_FROM_NAME?: string;
   WA_PHONE_NUMBER_ID?: string;
   WA_ACCESS_TOKEN?: string;
+  /** Our own server only: it can't reach Razorpay itself (T-180). */
+  RAZORPAY_RELAY?: RazorpayRelay;
 }
+
+/** How Razorpay is reached: as told, through the relay, or directly. */
+const razorpayFetch = (relay?: RazorpayRelay, fetch?: FetchLike) =>
+  fetch ? { fetch } : relay ? { fetch: throughRelay(relay) } : {};
 
 export interface ResolveAiOptions {
   fetch?: FetchLike;
@@ -677,7 +685,7 @@ export class IntegrationRegistry {
         keyId: secrets.keyId ?? '',
         keySecret: secrets.keySecret ?? '',
         ...(secrets.webhookSecret ? { webhookSecret: secrets.webhookSecret } : {}),
-        ...(options.fetch ? { fetch: options.fetch } : {}),
+        ...razorpayFetch(env.RAZORPAY_RELAY, options.fetch),
       }),
       meta,
     };
@@ -704,7 +712,7 @@ export class IntegrationRegistry {
       live: cfg.settings.environment === 'live',
       keyId: secrets.keyId ?? '',
       keySecret: secrets.keySecret ?? '',
-      ...(fetch ? { fetch } : {}),
+      ...razorpayFetch(env.RAZORPAY_RELAY, fetch),
     }).checkKeys();
   }
 
@@ -819,6 +827,7 @@ export interface TestConnectionOptions {
   appEnv?: string;
   fetch?: FetchLike;
   realtimeHub?: DurableObjectNamespaceLike;
+  razorpayRelay?: RazorpayRelay;
   pingPostgres?: () => Promise<void>;
   createPostgresStorage?: () => ObjectStorage;
 }
@@ -1062,7 +1071,7 @@ export async function testProviderConnection(
           live,
           keyId,
           keySecret: secrets.keySecret ?? '',
-          fetch: doFetch,
+          ...razorpayFetch(options.razorpayRelay, options.fetch),
         }).checkKeys();
         if (keys !== 'ok') {
           throw new IntegrationConfigError(

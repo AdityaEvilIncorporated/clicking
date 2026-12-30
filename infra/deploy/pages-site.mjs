@@ -9,6 +9,7 @@
  *   - Worker: the proxy calls it through a service binding, with no second address.
  *   - Server: the proxy calls its address on the Cloudflare tunnel. The Pages project needs the
  *     secret API_PROXY_KEY, the same value as on the server, which refuses everyone else.
+ *     The clinic site then also holds functions/relay/razorpay/[[path]].js, the server's way out.
  */
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -45,6 +46,50 @@ export const SERVER_PROXY = `export async function onRequest({ request, env }) {
     return await fetch(target, init);
   } catch {
     return Response.json({ ok: false, code: 'API_UNREACHABLE' }, { status: 502 });
+  }
+}
+`;
+
+/**
+ * The other way round: our server's calls to Razorpay, which it can't reach itself (T-180). The
+ * server has IPv6 only, Razorpay has IPv4 only. For the server alone, to Razorpay's API alone, and
+ * nothing is kept. The mark tells the server that the answer is Razorpay's
+ * (packages/station/src/autopay/razorpay-relay.ts).
+ */
+export const RAZORPAY_RELAY = `const digest = async (text) =>
+  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+
+async function sameKey(given, expected) {
+  if (!given || !expected) return false;
+  const [a, b] = await Promise.all([digest(given), digest(expected)]);
+  return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0;
+}
+
+export async function onRequest({ request, env }) {
+  if (!(await sameKey(request.headers.get('x-soma-proxy-key'), env.API_PROXY_KEY))) {
+    return Response.json({ ok: false, code: 'SERVER_ONLY' }, { status: 403 });
+  }
+  const url = new URL(request.url);
+  const target = 'https://api.razorpay.com/v1/' + url.pathname.slice('/relay/razorpay/'.length);
+  const headers = new Headers();
+  for (const name of ['accept', 'authorization', 'content-type']) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const init = { method: request.method, headers, redirect: 'manual' };
+  if (request.method !== 'GET' && request.method !== 'HEAD') init.body = await request.text();
+  try {
+    const answer = await fetch(target + url.search, init);
+    return new Response(answer.body, {
+      status: answer.status,
+      headers: {
+        'content-type': answer.headers.get('content-type') ?? 'application/json',
+        'cache-control': 'no-store',
+        'x-soma-relay': 'razorpay',
+      },
+    });
+  } catch {
+    return Response.json({ ok: false, code: 'RAZORPAY_UNREACHABLE' }, { status: 502 });
   }
 }
 `;
@@ -95,6 +140,10 @@ export function writePagesSite(app, project, apiWorker, folder) {
     join(folder, 'functions/api/[[path]].js'),
     onServer(apiWorker) ? SERVER_PROXY : PROXY,
   );
+  if (app === 'web' && onServer(apiWorker)) {
+    mkdirSync(join(folder, 'functions/relay/razorpay'), { recursive: true });
+    writeFileSync(join(folder, 'functions/relay/razorpay/[[path]].js'), RAZORPAY_RELAY);
+  }
   writeFileSync(
     join(folder, 'wrangler.json'),
     JSON.stringify(pagesConfig(project, apiWorker), null, 2),
