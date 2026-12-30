@@ -313,3 +313,4 @@
 2026-12-30 22:30 IST | HQ | T-180 | The admin's payment routes get the way to Razorpay too; v1.3.3 prepared
 2026-12-31 00:25 IST | HQ | - | one-tap WhatsApp: patient record and receipts get it, tab opens at the tap so browsers don't block it (owner's ask; work asked for while PAUSE stands)
 2026-12-31 00:10 IST | HQ | release | home page Sign in link; v1.3.4 prepared, owner note msgs/to-owner/20261231-ready-v1.3.4.md
+2026-12-31 00:50 IST | HQ | release | v1.3.4 now holds #257, #258, #260, #262; owner note updated
