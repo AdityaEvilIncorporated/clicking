@@ -316,3 +316,4 @@
 2026-12-31 00:50 IST | HQ | release | v1.3.4 now holds #257, #258, #260, #262; owner note updated
 2026-12-31 00:52 IST | HQ | T-183 | A numbered bill for every payment to AnAtom, by email and as a PDF; for the release after v1.3.4 (control 0043)
 2026-12-31 01:02 IST | HQ | release | v1.3.4 released to main (133f38d); the owner makes the tag, the session's git can't push tags
+2026-12-31 01:20 IST | HQ | release | v1.3.4 put live by the owner (Deploy production run 52825801298 green); home, Sign in link, sign-in pages, API health and new admin/web code seen; signed-in pages not checked
