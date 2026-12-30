@@ -44,11 +44,18 @@ function razorpay() {
         short_url: PAGE,
       };
       store.invoices.push(invoice);
+      store.orders.push({
+        id: 'order_auth',
+        receipt: body.receipt,
+        notes: body.notes,
+        created_at: Math.floor(Date.now() / 1000),
+      });
       return Response.json(invoice);
     }
     if (kind === 'invoices') {
       if (more === 'cancel') Object.assign(store.invoices[0] ?? {}, { status: 'cancelled' });
-      return items(store.invoices.filter((x) => x.receipt === url.searchParams.get('receipt')));
+      // The real list leaves these links out: they are found by their id only.
+      return id ? Response.json(store.invoices.find((x) => x.id === id)) : items([]);
     }
     if (kind === 'customers') {
       if (!more)
@@ -68,7 +75,8 @@ function razorpay() {
     if (kind === 'orders') {
       if (more === 'payments') return items(store.payments.filter((p) => p.order_id === id));
       if (method === 'POST') {
-        store.orders.push({ id: `order_${store.orders.length + 1}`, ...body });
+        const n = store.orders.filter((o) => o.id !== 'order_auth').length + 1;
+        store.orders.push({ id: `order_${n}`, ...body });
         return Response.json(store.orders.at(-1));
       }
       const order = store.orders.find((o) => o.id === id);
@@ -166,6 +174,21 @@ describe('approval', () => {
     expect(String(sent[0]?.body.receipt).length).toBeLessThanOrEqual(40);
     expect(await provider.getMandate(REF)).toBe('waiting');
     expect(await provider.resumeApproval(REF)).toEqual({ kind: 'page', url: PAGE });
+  });
+
+  it('keeps the way back to the page in the order, and does without it if it must', async () => {
+    const { provider, store } = razorpay();
+    await provider.createMandate(REQUEST);
+    expect(store.orders[0]?.notes).toEqual({ ref: REF, link: 'inv_1' });
+    expect(await provider.resumeApproval(REF)).toEqual({ kind: 'page', url: PAGE });
+    expect(await provider.getMandate(REF)).toBe('waiting');
+
+    Object.assign(store.orders[0] ?? {}, { notes: { ref: REF } });
+    expect(await provider.getMandate(REF)).toBe('waiting');
+    await expect(provider.cancelMandate(REF)).rejects.toMatchObject({ code: 'unavailable' });
+    vi.setSystemTime(Date.now() + 3 * 3600_000);
+    expect(await provider.getMandate(REF)).toBe('ended');
+    await provider.cancelMandate(REF);
   });
 
   it('knows nothing of an unknown approval, and refuses a page that is not Razorpay’s', async () => {

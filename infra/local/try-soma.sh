@@ -9,7 +9,8 @@
 # Works with the old bash 3.2 that macOS ships.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-stack='docker compose -f docker-compose.dev.yml'
+# Its own databases: those of development work on this computer may be on another version.
+stack='docker compose -p soma-try -f docker-compose.dev.yml'
 die() {
   printf '\nSTOPPED: %s\n' "$*" >&2
   exit 1
@@ -26,6 +27,8 @@ for port in 5173 5174 8787; do
   ! (exec 3<> "/dev/tcp/127.0.0.1/$port") 2> /dev/null || die "port $port is in use. Stop the other program first"
 done
 
+# Development's databases use the same ports. Stopping them keeps their data.
+docker compose -p clinic-os-dev -f docker-compose.dev.yml stop > /dev/null 2>&1 || true
 echo 'Starting the databases. The first time takes a few minutes.'
 $stack up -d --wait > /dev/null 2>&1 || die 'the databases did not start'
 pnpm --silent --filter @clinic-os/db run migrate
