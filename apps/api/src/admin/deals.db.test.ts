@@ -48,6 +48,7 @@ beforeAll(async () => {
   registerClinicSubscriptionRoutes(router, {
     emit: async () => undefined,
     getEncryptionKey: () => undefined,
+    getEnv: () => ({}),
   });
   registerCatalogRoutes(router);
   registerClinicsRoutes(router);
@@ -56,6 +57,7 @@ beforeAll(async () => {
   registerRequestsRoutes(router, {
     emit: async () => undefined,
     getEncryptionKey: () => undefined,
+    getEnv: () => ({}),
   });
 });
 afterAll(async () => {

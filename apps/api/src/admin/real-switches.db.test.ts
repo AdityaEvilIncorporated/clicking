@@ -29,7 +29,11 @@ const REFUSED = [
   [UNBUILT, 'FEATURE_NOT_BUILT'],
 ] as const;
 
-const deps: AdminDeps = { emit: async () => undefined, getEncryptionKey: () => undefined };
+const deps: AdminDeps = {
+  emit: async () => undefined,
+  getEncryptionKey: () => undefined,
+  getEnv: () => ({}),
+};
 
 beforeAll(async () => {
   w = await buildWorld(s);
