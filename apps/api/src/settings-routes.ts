@@ -22,6 +22,8 @@ import {
 } from '@clinic-os/dock-sdk/server';
 import {
   DoctorProfileSchema,
+  ERROR_MESSAGES,
+  MULTIPLE_DOCTORS,
   PatientIdPrefixSchema,
   RoleSchema,
   type DoctorProfile,
@@ -168,6 +170,7 @@ const STAFF_REFUSALS: Record<string, readonly [403 | 409, string, string]> = {
   ],
   self_removal: [409, 'SELF_REMOVAL', 'You cannot remove yourself. Ask another owner to do it.'],
   not_owner: [403, 'FORBIDDEN', 'Only a clinic owner can manage staff'],
+  add_doctor_off: [409, 'ADD_DOCTOR_OFF', ERROR_MESSAGES.ADD_DOCTOR_OFF],
 };
 
 export function staffRefusal(err: unknown) {
@@ -178,7 +181,28 @@ export function staffRefusal(err: unknown) {
     : undefined;
 }
 
+class SecondDoctorError extends Error {}
+
+/**
+ * Whether the owner is a doctor here is in the patient DB, where control 0046 can't see it. So that
+ * part of "Multiple doctors" is checked here: an owner with their own registration is a doctor too.
+ */
+async function refuseSecondDoctor(dbs: ReturnType<typeof needDbs>, ctx: ClinicContext) {
+  const second = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+    const [row] = await tx.execute<{ second: boolean }>(sql`
+      SELECT NOT app.has_dock(${ctx.clinicId}::uuid, ${MULTIPLE_DOCTORS})
+         AND EXISTS (SELECT 1 FROM owner_registrations r
+                       JOIN app.current_clinic_members() m ON m.user_id = r.user_id AND m.role = 'owner'
+                      WHERE r.clinic_id = ${ctx.clinicId}::uuid) AS second`);
+    return row?.second === true;
+  });
+  if (second) throw new SecondDoctorError();
+}
+
 export function handleError(c: C, err: unknown): Response {
+  if (err instanceof SecondDoctorError) {
+    return fail(c, 409, 'ADD_DOCTOR_OFF', ERROR_MESSAGES.ADD_DOCTOR_OFF);
+  }
   const refusal = staffRefusal(err);
   if (refusal) return fail(c, ...refusal);
   if (err instanceof DbNotConfiguredError) {
@@ -484,6 +508,14 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
             ? { ...existingJson, patient_id_prefix: input.patient_id_prefix }
             : existingJson;
         if (input.owner_doctor_profile) {
+          // The owner becomes a doctor here: refused if there is one, and one is all they may have.
+          const [other] = await tx.execute<{ second: boolean }>(sql`
+            SELECT NOT app.has_dock(${ctx.clinicId}::uuid, ${MULTIPLE_DOCTORS})
+               AND EXISTS (SELECT 1 FROM app.current_clinic_members() m WHERE m.role = 'doctor')
+               AND NOT EXISTS (SELECT 1 FROM owner_registrations r
+                                WHERE r.clinic_id = ${ctx.clinicId}::uuid
+                                  AND r.user_id = ${ctx.userId}::uuid) AS second`);
+          if (other?.second) throw new SecondDoctorError();
           await tx
             .insert(ownerRegistrations)
             .values({
@@ -923,6 +955,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const dbs = needDbs(c);
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = InviteStaffSchema.parse(raw);
+      if (input.role === 'doctor') await refuseSecondDoctor(dbs, ctx);
       const mailer = await inviteMailer(c, 'clinic');
 
       const { row: outcome, email } = await withClinic(dbs.control.db, ctx, async (tx) => {
@@ -1047,6 +1080,7 @@ export function registerSettingsRoutes<E extends { Variables: SettingsRouteVaria
       const raw: unknown = await c.req.json().catch(() => ({}));
       const input = ChangeRoleSchema.parse(raw);
       const dbs = needDbs(c);
+      if (input.role === 'doctor') await refuseSecondDoctor(dbs, ctx);
 
       let found = false;
       await runStaffChange(dbs, ctx, async (tx) => {

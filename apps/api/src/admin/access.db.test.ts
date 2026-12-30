@@ -1518,3 +1518,39 @@ describe('clinic setup from the admin', () => {
     expect((await owner.call('GET', `/api/settings/logo?key=${other}`)).status).toBe(403);
   });
 });
+
+it('"Multiple doctors" off: the admin cannot add a second doctor either, and is told why (T-186)', async () => {
+  const path = `/api/admin/clinics/${w.a.clinicId}/staff`;
+  const set = (enabled: boolean) => s.control`
+    INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+    VALUES (${w.a.clinicId}, 'multi-doctor', ${enabled}, 'override')
+    ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = EXCLUDED.enabled`;
+  const doctor_profile = {
+    registration_number: 'TEST-186',
+    council: 'Test Medical Council',
+    qualifications: ['MBBS'],
+    specialty: null,
+    signature_url: null,
+  };
+  const invite = () =>
+    boss.browser.call('POST', path, {
+      email: `t186-${randomUUID()}@example.test`,
+      full_name: 'Test Doctor',
+      role: 'doctor',
+      doctor_profile,
+    });
+  await set(false);
+  for (const refused of [
+    await invite(),
+    await boss.browser.call('PATCH', `${path}/${await nurse()}`, {
+      role: 'doctor',
+      doctor_profile,
+    }),
+  ]) {
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'ADD_DOCTOR_OFF' });
+    expect(refused.body.error).toContain('Switch it on first');
+  }
+  await set(true);
+  expect((await invite()).status).toBeLessThan(300);
+});

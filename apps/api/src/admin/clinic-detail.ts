@@ -50,8 +50,16 @@ const EditClinicSchema = z.strictObject({
 /** A refusal from the database's staff rules, in words; anything else goes to handleError. */
 function staffError(c: C, err: unknown): Response {
   const refusal = staffRefusal(err);
-  // Only the last-owner rule can apply here: the rest need the clinic's own owner to act.
+  // The other rules need the clinic's own owner to act.
   if (refusal?.[1] === 'LAST_OWNER') return fail(c, 409, refusal[1], refusal[2]);
+  if (refusal?.[1] === 'ADD_DOCTOR_OFF') {
+    return fail(
+      c,
+      409,
+      refusal[1],
+      '“Multiple doctors” is off for this clinic, and it has a doctor. Switch it on first.',
+    );
+  }
   return handleError(c, err);
 }
 
