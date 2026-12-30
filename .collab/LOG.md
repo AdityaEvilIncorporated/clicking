@@ -311,3 +311,4 @@
 2026-12-30 21:45 IST | HQ | T-180 | The live server can't reach Razorpay (IPv6 only); its calls go through the clinic site; v1.3.2 prepared, owner note msgs/to-owner/20261230-ready-v1.3.2.md
 2026-12-30 22:20 IST | HQ | release | v1.3.2 put live by the owner (Deploy production run 52792450169 green); live keys accepted, webhook enabled, real money turned on at the owner's word
 2026-12-30 22:30 IST | HQ | T-180 | The admin's payment routes get the way to Razorpay too; v1.3.3 prepared
+2026-12-31 00:20 IST | HQ | T-180 | The autopay test that failed just after midnight IST: the test's clock was wrong, live billing dates are right (checked for every hour of six days)

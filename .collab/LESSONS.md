@@ -625,3 +625,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-164 Our server can't reach an outside service that has no IPv6 address (T-180)
 → `soma-db` has IPv6 only, Razorpay has IPv4 only, so on the live site every call failed ("Razorpay could not be reached") although all tests, run elsewhere, passed. The calls now go through the clinic site on Cloudflare (`/relay/razorpay/`, `infra/deploy/pages-site.mjs`). Before using a new service, look for an AAAA record. Pass the whole settings object on: the admin routes built their own with one field, and lost the new one (v1.3.3).
+
+### L-165 A test that sets the clock back to minute 7 is in yesterday just after midnight IST (T-180)
+→ `asks only for what is still owed` failed only from 00:00 to 00:30 IST: 18:45 UTC set back to 18:07 UTC is 23:37 IST of the day before, one day too early to book the charge. The live job uses the real time and Indian dates throughout, so bills and charges were right. When a test moves the clock, check the Indian day too.
