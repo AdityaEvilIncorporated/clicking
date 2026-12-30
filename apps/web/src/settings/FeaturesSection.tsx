@@ -215,6 +215,11 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
         <>
           <PaySection />
           <AutopaySection />
+          <div>
+            <WordAction onClick={() => onNavigate('/agreement')}>
+              Your agreement with AnAtom
+            </WordAction>
+          </div>
         </>
       ) : null}
       {data.docks.length === 0 ? (

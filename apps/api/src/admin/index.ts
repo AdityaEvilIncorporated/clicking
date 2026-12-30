@@ -4,6 +4,7 @@ import type { RealtimeEventInput } from '@clinic-os/station/realtime';
 import type { Hono } from 'hono';
 import type { Env } from '../env';
 import { registerAccessRoutes } from './access';
+import { registerAgreementAdminRoutes } from './agreements';
 import { registerAiOpsRoutes } from './ai-ops';
 import { registerAutopayRoutes } from './autopay';
 import { registerCatalogRoutes } from './catalog';
@@ -52,6 +53,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerSupportAdminRoutes,
   registerCatalogRoutes,
   registerPaymentsRoutes,
+  registerAgreementAdminRoutes,
   registerAutopayRoutes,
   registerDrugsRoutes,
   registerDrugListRoutes,

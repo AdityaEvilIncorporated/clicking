@@ -391,6 +391,17 @@ async function nurse(): Promise<string> {
   return (row as { id: string }).id;
 }
 
+/** Another phone each time, so that every save changes something. */
+const agreementDetails = () => ({
+  owner_name: 'Test Provider',
+  address: 'Test Street 1, Testpur',
+  contact_number: `+91 90000 ${String(10000 + Math.floor(Math.random() * 90000))}`,
+  email: 'provider@example.test',
+  courts: 'Testpur',
+  support_hours: 'Monday to Saturday, 9 am to 7 pm',
+  gstin: null,
+});
+
 const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/whoami': { levels: SUPER },
   'GET /api/admin/access': { levels: ALL },
@@ -662,6 +673,30 @@ const ROUTES: Record<string, RouteCase> = {
       const base = `/api/admin/clinics/${w.a.clinicId}/payments`;
       await boss.browser.call('POST', base, body);
       return { path: `${base}/${body.id}/reverse`, body: { reason: 'Test wrong entry' } };
+    },
+  },
+  'PUT /api/admin/agreement-details': {
+    levels: SUPER,
+    change: async () => ({ path: '/api/admin/agreement-details', body: agreementDetails() }),
+  },
+  'GET /api/admin/clinics/:id/agreement': { levels: SUPER },
+  'POST /api/admin/clinics/:id/agreement': {
+    levels: SUPER,
+    change: async () => {
+      await boss.browser.call('PUT', '/api/admin/agreement-details', agreementDetails());
+      return {
+        path: `/api/admin/clinics/${w.a.clinicId}/agreement`,
+        body: { price_fixed_months: 12, medicine_details_signed: false },
+      };
+    },
+  },
+  'DELETE /api/admin/clinics/:id/agreement': {
+    levels: SUPER,
+    change: async () => {
+      const path = `/api/admin/clinics/${w.a.clinicId}/agreement`;
+      await boss.browser.call('PUT', '/api/admin/agreement-details', agreementDetails());
+      await boss.browser.call('POST', path, { price_fixed_months: 12 });
+      return { path };
     },
   },
   'GET /api/admin/autopay': { levels: SUPER },

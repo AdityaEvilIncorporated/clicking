@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Field, FilledButton, SelectField, WordAction } from '@clinic-os/ui';
 import { Check } from '../../components/bits';
 import type { AdminClinicDetail } from '../../lib/admin-api';
+import { AgreementSection } from './AgreementSection';
 import { DealEditor } from './DealEditor';
 
 export type SubscriptionStatus = 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled';
@@ -46,6 +47,8 @@ export function BillingTab({
   saveSubscription,
   onDealSaved,
 }: BillingTabProps) {
+  /** The agreement is made from the saved deal, so it loads again after each save. */
+  const [dealSaves, setDealSaves] = useState(0);
   const [confirmAction, setConfirmAction] = useState<'pause' | 'cancel' | null>(null);
   const [actionNote, setActionNote] = useState('');
   const [actionEmail, setActionEmail] = useState(true);
@@ -245,7 +248,18 @@ export function BillingTab({
         </form>
       )}
 
-      {canChange && <DealEditor detail={detail} onSaved={onDealSaved} />}
+      {canChange && (
+        <>
+          <DealEditor
+            detail={detail}
+            onSaved={async (message) => {
+              await onDealSaved(message);
+              setDealSaves((n) => n + 1);
+            }}
+          />
+          <AgreementSection key={dealSaves} clinicId={detail.clinic.id} />
+        </>
+      )}
     </div>
   );
 }
