@@ -1,6 +1,6 @@
 import { RxDraftSchema, type RxDraft } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
-import { onSignOut } from '../lib/auth-client';
+import { NotReadyToLeave, onLeaveClinic, onSignOut } from '../lib/auth-client';
 import {
   ConsultApiError,
   saveConsultDraft,
@@ -162,6 +162,11 @@ export class DraftKeeper {
     );
   }
 
+  /** Something typed is not on the server. */
+  unsaved(): boolean {
+    return [...this.visits.values()].some((v) => v.unsaved !== null);
+  }
+
   /** The page is closing: the last chance to send. */
   flushWhenClosing(): void {
     for (const [id, visit] of this.visits) {
@@ -295,6 +300,16 @@ if (typeof window !== 'undefined') {
     if (document.visibilityState === 'hidden') draftKeeper.flush();
   });
   window.addEventListener('online', () => draftKeeper.flush());
+  onLeaveClinic(async (anyway) => {
+    draftKeeper.flush();
+    await draftKeeper.settled(null);
+    if (!anyway && draftKeeper.unsaved()) {
+      throw new NotReadyToLeave(
+        'A prescription here is not saved yet. Check the internet, then try again.',
+        true,
+      );
+    }
+  });
   onSignOut(async () => {
     draftKeeper.flush();
     await draftKeeper.settled(null);

@@ -6,7 +6,7 @@ import {
   SkeletonRows,
   WordAction,
 } from '@clinic-os/ui';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   agree,
   AgreementChangedError,
@@ -244,10 +244,17 @@ export interface AgreementPageProps {
   /** Missing when nobody can work before the owner has agreed. */
   onLater?: () => void;
   onSignOut?: () => void;
+  /** The way to the person's other clinics, shown with "Sign out". */
+  otherClinics?: ReactNode;
 }
 
 /** The clinic's owner reads the price and the terms, agrees, and then sees the bill (T-182). */
-export function AgreementPage({ onContinue, onLater, onSignOut }: AgreementPageProps) {
+export function AgreementPage({
+  onContinue,
+  onLater,
+  onSignOut,
+  otherClinics,
+}: AgreementPageProps) {
   const [data, setData] = useState<AgreementDto | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -336,7 +343,8 @@ export function AgreementPage({ onContinue, onLater, onSignOut }: AgreementPageP
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-7 bg-white p-4 font-soma text-soma-md text-soma-ink sm:p-8">
       {content()}
       {onSignOut ? (
-        <div className="print:hidden">
+        <div className="flex flex-col items-start gap-3 print:hidden">
+          {otherClinics}
           <WordAction onClick={onSignOut}>Sign out</WordAction>
         </div>
       ) : null}

@@ -48,6 +48,8 @@ export interface AuthenticatedContext {
   clinicAccess?: ClinicAccessState;
   /** AnAtom asks the owner of the active clinic to agree to the terms (T-182). */
   agreementAsked?: boolean;
+  /** An owner who may add another clinic: "Multiple clinics" is on and the limit not reached (T-184). */
+  mayAddClinic?: boolean;
   /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
   totp_verified_at?: string | null;
   /** When THIS session began, which is when its code was entered (ISO timestamp). */
@@ -114,6 +116,7 @@ export interface SessionReads {
  */
 const rightsQuery = (userId: string) => sql`
   SELECT app.is_super_admin() AS is_super_admin, app.admin_level() AS admin_level,
+         (SELECT app.may_add_clinic()) AS may_add_clinic,
          m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role,
          sub.status AS sub_status, sub.ends_at AS sub_ends_at,
          sub.notice_sent_at AS sub_notice_sent_at, sub.notice_note AS sub_notice_note,
@@ -131,6 +134,7 @@ type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_le
     sub_notice_sent_at: string | Date | null;
     sub_notice_note: string | null;
     agreement: 'first' | 'asked' | null;
+    may_add_clinic: boolean;
   };
 
 /** The database refused a query (SQLSTATE), as opposed to not being reachable. */
@@ -232,6 +236,9 @@ export async function getAuthenticatedContext(
     activeRole: active?.role ?? null,
     ...(clinicAccess ? { clinicAccess } : {}),
     ...(activeRow?.agreement && active?.role === 'owner' ? { agreementAsked: true } : {}),
+    ...(first.may_add_clinic && memberships.some((m) => m.role === 'owner')
+      ? { mayAddClinic: true }
+      : {}),
     totp_verified_at: totpVerifiedAt,
     signed_in_at: Number.isNaN(signedInAt.getTime()) ? null : signedInAt.toISOString(),
   };

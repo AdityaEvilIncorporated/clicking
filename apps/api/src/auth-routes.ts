@@ -107,7 +107,8 @@ function handle(c: C, err: unknown): Response {
     return fail(c, 400, 'VALIDATION_ERROR', path ? `Check the field: ${path}` : 'Invalid input');
   }
   if (err instanceof OnboardingError) {
-    if (err.code === 'CLINIC_LIMIT') return fail(c, 409, err.code, err.message);
+    if (err.code === 'CLINIC_LIMIT' || err.code === 'ADD_CLINIC_OFF')
+      return fail(c, 409, err.code, err.message);
     if (err.code === 'NOT_OWNER') return fail(c, 403, err.code, err.message);
     return fail(c, 503, err.code, err.message, { clinic_id: err.clinicId });
   }
@@ -320,6 +321,7 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
         activeClinicId: s.activeClinicId,
         owned_count,
         max_owned_clinics: MAX_OWNED_CLINICS,
+        may_add_clinic: s.mayAddClinic === true,
         clinics: summaries,
       });
     } catch (err) {

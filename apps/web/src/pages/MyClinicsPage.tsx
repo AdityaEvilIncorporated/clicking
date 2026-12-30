@@ -9,8 +9,11 @@ import {
 import type { Role } from '@clinic-os/schemas';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  ClinicUnfinished,
   completeOnboarding,
   fetchWorkspacesSummary,
+  leaveClinic,
+  selectWorkspace,
   startInClinic,
   switchClinic,
   syncDoctorProfileAcrossClinics,
@@ -20,6 +23,8 @@ import {
 import { landingPath } from '../lib/post-sign-in-path';
 
 export interface MyClinicsPageProps {
+  /** Goes up each time "Add a clinic" is chosen in the menu. 0: the page was opened to look. */
+  addAsked?: number;
   onNavigate: (path: string) => void;
 }
 
@@ -31,7 +36,7 @@ const ROLE_LABELS: Record<Role, string> = {
   lab: 'Lab',
 };
 
-export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
+export function MyClinicsPage({ addAsked = 0, onNavigate }: MyClinicsPageProps) {
   const [summary, setSummary] = useState<WorkspacesSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,13 +44,19 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(addAsked > 0);
   const [clinicName, setClinicName] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
   const [practiceType, setPracticeType] = useState<'solo' | 'polyclinic' | 'specialty'>('solo');
+  /** Created, but not finished: trying again must not make a second clinic. */
+  const [unfinished, setUnfinished] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAddOpen(addAsked > 0);
+  }, [addAsked]);
 
   const load = async () => {
     setLoading(true);
@@ -107,7 +118,10 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
     setCreating(true);
     setCreateError(null);
     try {
+      // The new clinic opens at once, so this one is left first.
+      await leaveClinic();
       await completeOnboarding({
+        ...(unfinished ? { clinic_id: unfinished } : {}),
         clinic_name: clinicName.trim(),
         city: city.trim() || null,
         state: stateName.trim() || null,
@@ -128,6 +142,13 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
       setStateName('');
       startInClinic('/reception');
     } catch (err) {
+      if (err instanceof ClinicUnfinished) {
+        setUnfinished(err.clinicId);
+        // The server has already moved to the new clinic, and this page still shows the old one.
+        if (summary?.activeClinicId) {
+          await selectWorkspace(summary.activeClinicId).catch(() => window.location.assign('/'));
+        }
+      }
       setCreateError(err instanceof Error ? err.message : 'Could not create clinic.');
     } finally {
       setCreating(false);
@@ -137,8 +158,14 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
   const doctorClinics = summary?.clinics.filter((c) => c.role === 'doctor') ?? [];
   const activeDoctorClinic = doctorClinics.find((c) => c.clinic_id === summary?.activeClinicId);
   const canSyncCredentials = doctorClinics.length >= 2;
-  const canAddClinic =
-    summary !== null && summary.owned_count > 0 && summary.owned_count < summary.max_owned_clinics;
+  const canAddClinic = summary?.may_add_clinic === true;
+  // Said only to someone who came to add one.
+  const whyNot =
+    !summary || canAddClinic || summary.owned_count === 0
+      ? null
+      : summary.owned_count >= summary.max_owned_clinics
+        ? `You own ${summary.owned_count} clinics, the most one account can have. Ask Soma support for more.`
+        : 'Adding clinics is not switched on for you. Ask Soma support to turn it on.';
 
   return (
     <main className="flex min-w-0 flex-1 flex-col gap-6 p-5">
@@ -162,10 +189,8 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
               {syncing ? 'Syncing…' : 'Sync my credentials to other clinics'}
             </WordAction>
           )}
-          {canAddClinic && (
-            <FilledButton onClick={() => setAddOpen((prev) => !prev)}>
-              {addOpen ? 'Cancel' : 'Add another clinic'}
-            </FilledButton>
+          {canAddClinic && !addOpen && (
+            <FilledButton onClick={() => setAddOpen(true)}>Add a clinic</FilledButton>
           )}
         </div>
       </div>
@@ -173,12 +198,18 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
       {error && <MessageLine tone="danger" lead={error} />}
       {syncMessage && <MessageLine tone="info" lead={syncMessage} />}
 
+      {addOpen && whyNot && <MessageLine lead={whyNot} />}
+
       {addOpen && canAddClinic && (
         <form
           onSubmit={(e) => void handleCreateClinic(e)}
           className="flex flex-col gap-4 bg-soma-band p-4"
         >
-          <h2 className="text-soma-h2 font-semibold text-soma-ink">Add another clinic</h2>
+          <h2 className="text-soma-h2 font-semibold text-soma-ink">Add a clinic</h2>
+          <p>
+            It gets its own patients, team, settings and plan. Nothing is copied or shared from this
+            clinic.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field
               label="Clinic name"
@@ -219,6 +250,9 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
             <FilledButton type="submit" busy={creating} busyLabel="Creating…">
               Create clinic
             </FilledButton>
+            <WordAction disabled={creating} onClick={() => setAddOpen(false)}>
+              Cancel
+            </WordAction>
             <span className="text-soma-sm text-soma-muted tabular-nums">
               Owned clinics: {summary.owned_count} of {summary.max_owned_clinics}
             </span>

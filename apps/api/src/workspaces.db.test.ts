@@ -185,4 +185,58 @@ describe('multi-clinic workspaces summary and credential sync', () => {
     });
     expect(refused.status).toBe(403);
   });
+
+  describe('"Multiple clinics" (T-184)', () => {
+    const body = (clinic_name: string) => ({ clinic_name });
+    const flip = (clinicId: string, enabled: boolean) => s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${clinicId}, 'multi-location', ${enabled}, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = EXCLUDED.enabled`;
+
+    it('off stops adding clinics only: the ones there stay reachable, and on brings it back', async () => {
+      const owner = new Browser(`t184-${randomUUID()}@example.test`);
+      await owner.signIn();
+      const mayAdd = async () => (await owner.call('GET', '/api/me')).body.mayAddClinic === true;
+      // The first clinic never needs the switch; nothing offers to add one to a person without any.
+      expect(await mayAdd()).toBe(false);
+      const first = await owner.call('POST', '/api/onboarding/complete', body('Test One'));
+      const second = await owner.call('POST', '/api/onboarding/complete', body('Test Two'));
+      expect([first.status, second.status]).toEqual([201, 201]);
+      const [one, two] = [first.body.clinic.id as string, second.body.clinic.id as string];
+
+      // On in one of the two is enough.
+      await flip(one, false);
+      expect(await mayAdd()).toBe(true);
+      await flip(two, false);
+      expect(await mayAdd()).toBe(false);
+      const refused = await owner.call('POST', '/api/onboarding/complete', body('Test Three'));
+      expect(refused).toMatchObject({ status: 409, body: { code: 'ADD_CLINIC_OFF' } });
+      expect((await owner.call('GET', '/api/workspaces/summary')).body).toMatchObject({
+        owned_count: 2,
+        may_add_clinic: false,
+      });
+      for (const id of [one, two]) {
+        expect((await owner.call('POST', '/api/workspaces/select', { clinic_id: id })).status).toBe(
+          200,
+        );
+        expect((await owner.call('GET', '/api/clinic/bootstrap')).body.clinic.id).toBe(id);
+      }
+
+      // A clinic that is stopped does not count, even with the switch on.
+      await flip(one, true);
+      expect(await mayAdd()).toBe(true);
+      await s.control`UPDATE clinic_subscriptions SET status = 'paused' WHERE clinic_id = ${one}`;
+      expect(await mayAdd()).toBe(false);
+      await s.control`UPDATE clinic_subscriptions SET status = 'active' WHERE clinic_id = ${one}`;
+      expect(
+        (await owner.call('POST', '/api/onboarding/complete', body('Test Three'))).status,
+      ).toBe(201);
+      // Three is the most.
+      expect(await mayAdd()).toBe(false);
+    });
+
+    it('is never offered to somebody who only works in a clinic', async () => {
+      expect((await multiDoc.call('GET', '/api/me')).body.mayAddClinic).toBeUndefined();
+    });
+  });
 });

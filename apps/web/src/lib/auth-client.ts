@@ -15,6 +15,48 @@ export const onSignOut = (run: () => Promise<void>): void => {
   beforeSignOut.add(run);
 };
 
+/** Why this clinic can't be left yet, in words for the screen. */
+export class NotReadyToLeave extends Error {
+  override readonly name = 'NotReadyToLeave';
+  constructor(
+    message: string,
+    /** The person may leave all the same: what is not saved is then lost. */
+    readonly mayLeave: boolean,
+  ) {
+    super(message);
+  }
+}
+
+const beforeLeaving = new Set<(anyway: boolean) => Promise<void>>();
+
+/** Work to finish before another clinic opens. It rejects with NotReadyToLeave when it can't. */
+export const onLeaveClinic = (run: (anyway: boolean) => Promise<void>): void => {
+  beforeLeaving.add(run);
+};
+
+/** Held while a voice recording runs or is written up. Every tab of the browser can see it. */
+const VOICE_LOCK = 'soma.voice';
+
+/** Until the returned function runs, no tab of this browser opens another clinic. */
+export function holdClinicForVoice(): () => void {
+  let release = () => {};
+  const done = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  void navigator.locks?.request(VOICE_LOCK, { mode: 'shared' }, () => done).catch(() => undefined);
+  return release;
+}
+
+/** Saves this clinic's unfinished work, then forgets it. Call it before any change of clinic. */
+export async function leaveClinic(anyway = false): Promise<void> {
+  const locks = await navigator.locks?.query().catch(() => null);
+  if (locks?.held?.some((l) => l.name === VOICE_LOCK)) {
+    throw new NotReadyToLeave('A recording is running. Finish it first, then switch.', false);
+  }
+  for (const run of beforeLeaving) await run(anyway);
+  await Promise.all([...beforeSignOut].map((run) => run()));
+}
+
 export async function signOut() {
   await Promise.all([...beforeSignOut].map((run) => run()));
   return authClient.signOut();
@@ -54,9 +96,13 @@ export interface MeResponseDto {
   clinicAccess?: ClinicAccessDto;
   /** The clinic's owner is asked to agree to the price and terms (T-182). */
   agreementAsked?: boolean;
+  /** This owner may add another clinic (T-184). */
+  mayAddClinic?: boolean;
 }
 
 export interface OnboardingPayload {
+  /** Finishes a clinic that was created without its records (see ClinicUnfinished). */
+  clinic_id?: string;
   clinic_name: string;
   city: string | null;
   state: string | null;
@@ -160,10 +206,21 @@ export function onClinicChangedElsewhere(changed: () => void): () => void {
 }
 
 /** From one clinic to another: unfinished work is saved first, in the clinic it belongs to. */
-export async function switchClinic(clinicId: string, path: string): Promise<void> {
-  await Promise.all([...beforeSignOut].map((run) => run()));
+export async function switchClinic(clinicId: string, path: string, anyway = false): Promise<void> {
+  await leaveClinic(anyway);
   await selectWorkspace(clinicId);
   startInClinic(path);
+}
+
+/** The clinic exists, but its records could not be set up yet. Sending its id again finishes it. */
+export class ClinicUnfinished extends Error {
+  override readonly name = 'ClinicUnfinished';
+  constructor(
+    message: string,
+    readonly clinicId: string,
+  ) {
+    super(message);
+  }
 }
 
 export async function completeOnboarding(payload: OnboardingPayload): Promise<{
@@ -179,7 +236,11 @@ export async function completeOnboarding(payload: OnboardingPayload): Promise<{
     ok: boolean;
     error?: string;
     clinic?: { id: string; name: string; slug: string };
+    clinic_id?: string;
   }>(res);
+  if (!res.ok && body.clinic_id) {
+    throw new ClinicUnfinished(body.error || 'Could not complete clinic setup', body.clinic_id);
+  }
   if (!res.ok || !body.ok || !body.clinic) {
     throw new Error(body.error || 'Could not complete clinic setup');
   }
@@ -232,6 +293,7 @@ export interface WorkspacesSummaryDto {
   activeClinicId: string | null;
   owned_count: number;
   max_owned_clinics: number;
+  may_add_clinic: boolean;
   clinics: WorkspaceSummaryItemDto[];
 }
 

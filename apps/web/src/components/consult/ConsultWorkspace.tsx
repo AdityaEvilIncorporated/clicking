@@ -1,5 +1,6 @@
 import { Dialog, FilledButton, MessageLine, SelectField, WordAction } from '@clinic-os/ui';
 import { useEffect, useState, type ReactNode } from 'react';
+import { holdClinicForVoice } from '../../lib/auth-client';
 import type { PreviewLanguage } from '../../consult/rx-text';
 import { RxPdfSaves } from '../../consult/RxPdfSaves';
 import { useConsultDraft } from '../../consult/useConsultDraft';
@@ -84,6 +85,9 @@ export function ConsultWorkspace({
 
   const voice = recording !== 'idle' ? recording : dictating;
   const busy = voice !== 'idle' || draft.settling;
+  const speaking = voice !== 'idle';
+  // Opening another clinic would cut the recording off, also when it is done in another tab.
+  useEffect(() => (speaking ? holdClinicForVoice() : undefined), [speaking]);
   const blocked =
     voice === 'recording'
       ? 'You can approve after the recording'

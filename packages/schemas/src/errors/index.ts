@@ -30,6 +30,7 @@ export const ERROR_MESSAGES = {
   CLINIC_REQUIRED: 'Choose a clinic to continue.',
   CLINIC_NOT_FOUND: 'We could not find this clinic.',
   CLINIC_LIMIT: 'This account has reached its limit of clinics.',
+  ADD_CLINIC_OFF: 'Adding clinics is not switched on for you. Ask Soma support to turn it on.',
   NOT_OWNER: 'Only the clinic owner can do this.',
   DOCK_DISABLED: 'This feature is not switched on for your clinic.',
 

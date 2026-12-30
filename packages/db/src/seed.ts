@@ -31,7 +31,7 @@ export const DOCK_CATALOG: readonly {
   { id: 'mini-pharmacy', name: 'Mini pharmacy', tier: 'shell' },
   { id: 'lab-lite', name: 'Lab lite', tier: 'v2' },
   { id: 'analytics', name: 'Analytics', tier: 'shell' },
-  { id: 'multi-location', name: 'Multi-location', tier: 'shell' },
+  { id: 'multi-location', name: 'Multiple clinics', tier: 'v1' },
   { id: 'abdm', name: 'ABDM', tier: 'shell' },
   { id: 'patient-portal', name: 'Patient portal', tier: 'shell' },
   { id: 'teleconsult', name: 'Teleconsult', tier: 'shell' },
@@ -72,7 +72,7 @@ export async function seedControl(sql: Sql): Promise<void> {
       INSERT INTO plans (id, key, name, monthly_price_paise)
       VALUES (${I.planMvp}, 'mvp_pilot', 'MVP pilot (synthetic)', 0)
       ON CONFLICT (id) DO NOTHING`;
-    for (const d of DOCK_CATALOG.filter((x) => x.tier === 'mvp')) {
+    for (const d of DOCK_CATALOG.filter((x) => x.tier === 'mvp' || x.id === 'multi-location')) {
       await tx`
         INSERT INTO plan_docks (plan_id, dock_id) VALUES (${I.planMvp}, ${d.id})
         ON CONFLICT DO NOTHING`;

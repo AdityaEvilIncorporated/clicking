@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential sync', async ({
   page,
@@ -54,6 +54,7 @@ test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential s
             activeClinicId: clinicA,
             owned_count: 0,
             max_owned_clinics: 3,
+            may_add_clinic: false,
             clinics: [
               {
                 clinic_id: clinicA,
@@ -115,7 +116,8 @@ test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential s
   );
 
   await page.goto('/my-clinics');
-  await expect(page.getByRole('combobox', { name: 'Switch clinic' })).toBeVisible();
+  const switcher = page.getByRole('button', { name: /Switch clinic/ });
+  await expect(switcher).toContainText('Alpha Care');
   await expect(page.getByRole('heading', { name: 'My clinics' })).toBeVisible();
   await expect(page.getByText('Alpha Care (current)')).toBeVisible();
   await expect(page.getByRole('table').getByText('Beta Health')).toBeVisible();
@@ -125,10 +127,272 @@ test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential s
 
   // A mark that only a page loaded again loses.
   await page.evaluate(() => Object.assign(window, { before: true }));
-  await page.getByRole('combobox', { name: 'Switch clinic' }).selectOption(clinicB);
+  await switcher.click();
+  const list = page.getByRole('list', { name: 'Your clinics' });
+  await expect(list.getByText('Pune, open now')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add a clinic' })).toHaveCount(0);
+  await list.getByRole('button', { name: /Beta Health/ }).click();
   await page.waitForURL(/\/consult$/);
-  await expect(page.getByRole('combobox', { name: 'Switch clinic' })).toHaveValue(clinicB);
+  await expect(switcher).toContainText('Beta Health');
   expect(switchedTo).toBe(clinicB);
   // Nothing of the clinic before stays in the page: not its patients, features or live updates.
   expect(await page.evaluate(() => 'before' in window)).toBe(false);
+});
+
+const CLINIC_A = '11111111-1111-4111-8111-111111111111';
+const CLINIC_B = '22222222-2222-4222-8222-222222222222';
+
+/** An owner with one or two clinics. Returns the clinics that were chosen, and drafts refused. */
+async function asOwner(
+  page: Page,
+  {
+    clinics = 1,
+    mayAdd = true,
+    blocked = false,
+  }: { clinics?: 1 | 2; mayAdd?: boolean; blocked?: boolean },
+) {
+  const chosen: string[] = [];
+  const created: unknown[] = [];
+  const memberships = [
+    {
+      clinic_id: CLINIC_A,
+      clinic_name: 'Alpha Care',
+      clinic_slug: 'a',
+      city: 'Pune',
+      role: 'owner',
+    },
+    {
+      clinic_id: CLINIC_B,
+      clinic_name: 'Beta Health',
+      clinic_slug: 'b',
+      city: 'Mumbai',
+      role: 'owner',
+    },
+  ].slice(0, clinics);
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const active = chosen.at(-1) ?? CLINIC_A;
+      if (path === '/api/me') {
+        return route.fulfill({
+          json: {
+            ok: true,
+            user: { id: 'u1', email: 'o@example.test', full_name: 'Test Owner' },
+            memberships,
+            activeClinicId: active,
+            activeRole: 'owner',
+            ...(mayAdd ? { mayAddClinic: true } : {}),
+            ...(blocked && active === CLINIC_A
+              ? { clinicAccess: { kind: 'blocked', status: 'paused', reason: 'paused' } }
+              : {}),
+          },
+        });
+      }
+      if (path === '/api/docks') {
+        return route.fulfill({ json: { ok: true, enabled: [], role: 'owner' } });
+      }
+      if (path === '/api/workspaces/summary') {
+        return route.fulfill({
+          json: {
+            ok: true,
+            activeClinicId: active,
+            owned_count: clinics,
+            max_owned_clinics: 3,
+            may_add_clinic: mayAdd,
+            clinics: memberships.map((m) => ({ ...m, state: null, doctor_profile_summary: null })),
+          },
+        });
+      }
+      if (path === '/api/workspaces/select') {
+        chosen.push((route.request().postDataJSON() as { clinic_id: string }).clinic_id);
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (path === '/api/onboarding/complete') {
+        created.push(route.request().postDataJSON());
+        return created.length === 1
+          ? route.fulfill({
+              status: 503,
+              json: { ok: false, error: 'Clinic created, try again.', clinic_id: CLINIC_B },
+            })
+          : route.fulfill({
+              status: 201,
+              json: { ok: true, clinic: { id: CLINIC_B, name: 'New', slug: 'new' } },
+            });
+      }
+      return route.fulfill({ json: { ok: true } });
+    },
+  );
+  return { chosen, created };
+}
+
+test('an owner of one clinic adds a clinic from the menu, and a retry never makes two', async ({
+  page,
+}) => {
+  const { chosen, created } = await asOwner(page, {});
+  await page.goto('/my-clinics');
+  // Opened to look: no form in the way.
+  await expect(page.getByRole('heading', { name: 'My clinics' })).toBeVisible();
+  await expect(page.getByLabel('Clinic name')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Add a clinic' }).click();
+  await page.getByLabel('Clinic name').fill('New');
+  await page.getByRole('button', { name: 'Create clinic' }).click();
+  await expect(page.getByText('Clinic created, try again.')).toBeVisible();
+  // The page still shows the first clinic, so the server is back in it.
+  expect(chosen).toEqual([CLINIC_A]);
+  await page.getByRole('button', { name: 'Create clinic' }).click();
+  await page.waitForURL(/\/reception/);
+  expect(created).toHaveLength(2);
+  expect(created[0]).not.toHaveProperty('clinic_id');
+  expect(created[1]).toMatchObject({ clinic_id: CLINIC_B });
+});
+
+test('with "Multiple clinics" off nothing offers to add one, and switching still works', async ({
+  page,
+}) => {
+  const { chosen } = await asOwner(page, { clinics: 2, mayAdd: false });
+  await page.goto('/my-clinics?add=1');
+  await expect(page.getByText(/Adding clinics is not switched on for you/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a clinic' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Switch clinic/ }).click();
+  await expect(page.getByRole('link', { name: 'Add a clinic' })).toHaveCount(0);
+  await page.getByRole('button', { name: /Beta Health/ }).click();
+  await expect(page.getByRole('button', { name: /Switch clinic/ })).toContainText('Beta Health');
+  expect(chosen).toEqual([CLINIC_B]);
+});
+
+test('a recording in any tab keeps the clinic open', async ({ page, context }) => {
+  const { chosen } = await asOwner(page, { clinics: 2 });
+  await page.goto('/my-clinics');
+  const other = await context.newPage();
+  await other.goto(new URL('/robots.txt', page.url()).href);
+  await other.evaluate(() => {
+    void navigator.locks.request('soma.voice', { mode: 'shared' }, () => new Promise(() => {}));
+  });
+  await page.getByRole('button', { name: /Switch clinic/ }).click();
+  await page.getByRole('button', { name: /Beta Health/ }).click();
+  await expect(page.getByRole('alert')).toContainText('A recording is running');
+  await expect(page.getByRole('button', { name: 'Switch anyway' })).toHaveCount(0);
+  expect(chosen).toEqual([]);
+  await other.close();
+  await page.getByRole('button', { name: /Beta Health/ }).click();
+  await expect.poll(() => chosen).toEqual([CLINIC_B]);
+});
+
+test('a paused clinic does not lock its owner out of the other one', async ({ page }) => {
+  const { chosen } = await asOwner(page, { clinics: 2, blocked: true });
+  await page.goto('/reception');
+  await expect(page.getByRole('heading', { name: 'Clinic access paused' })).toBeVisible();
+  await page.getByRole('button', { name: /Beta Health/ }).click();
+  await expect(page.getByRole('button', { name: /Switch clinic/ })).toContainText('Beta Health');
+  expect(chosen).toEqual([CLINIC_B]);
+});
+
+/*
+ * The whole way on the real API and both databases, as in two-accounts.spec.ts:
+ *   E2E_LIVE_DB=1 pnpm exec playwright test apps/web/e2e/multi-clinic.spec.ts --project=web
+ */
+test('live: no patient or unsaved work crosses from one clinic to the other', async ({ page }) => {
+  test.skip(process.env.E2E_LIVE_DB !== '1', 'needs the local API and databases (E2E_LIVE_DB=1)');
+  test.setTimeout(60_000);
+  const shot = async (name: string) => {
+    if (!process.env.E2E_SHOTS) return;
+    // The list has moved to its place.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` });
+  };
+  const run = String(Date.now()).slice(-8);
+  const email = `two-clinics-${run}@example.test`;
+  const patient = `Test Patient ${run}`;
+  const post = async (path: string, data: unknown) => {
+    const res = await page.request.post(path, {
+      data,
+      headers: { origin: 'http://localhost:5173' },
+    });
+    expect(res.ok(), path).toBe(true);
+  };
+  const switcher = page.getByRole('button', { name: /Switch clinic|Hide clinics/ });
+  const switchTo = async (name: string) => {
+    await switcher.click();
+    await page.getByRole('list', { name: 'Your clinics' }).getByRole('button', { name }).click();
+  };
+
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await expect(page.getByText('We emailed you a 6-digit code.')).toBeVisible();
+  const code = await page.request.get(
+    `/api/auth/test-otp?channel=email&recipient=${encodeURIComponent(email)}`,
+  );
+  await page
+    .getByLabel('6-digit code from the email')
+    .fill(((await code.json()) as { otp: string }).otp);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('6-digit code from the email')).toHaveCount(0);
+  await post('/api/onboarding/complete', { clinic_name: 'Test North', city: 'Pune' });
+
+  // The second clinic is added from the menu, and opens empty.
+  await page.goto('/reception-queue');
+  await shot('1-one-clinic');
+  await page.getByRole('link', { name: 'Add a clinic' }).click();
+  await page.getByLabel('Clinic name').fill('Test South');
+  await page.getByLabel('City').fill('Mumbai');
+  await shot('2-add-a-clinic');
+  await page.getByRole('button', { name: 'Create clinic' }).click();
+  await expect(switcher).toContainText('Test South');
+
+  await switchTo('Test North');
+  await expect(switcher).toContainText('Test North');
+  await page.goto('/reception-queue');
+  await page.getByLabel('Phone or name').fill(`98${run}`);
+  await page.getByLabel('Name', { exact: true }).fill(patient);
+  await page.getByLabel('Age, sex').fill('41F');
+  await page.getByRole('radio', { name: 'Cash' }).click();
+  await page.getByRole('radio', { name: 'Agrees', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Give token' }).click();
+  await expect(page.getByTestId('waiting-queue-list')).toContainText(patient);
+  await page.goto('/consult');
+  await page.getByRole('button', { name: /^Queue/ }).click();
+  await page.getByRole('button', { name: new RegExp(patient) }).click();
+  await expect(page.getByRole('heading', { name: new RegExp(patient) })).toBeVisible();
+
+  // The internet fails just then: the switch waits, and nothing is lost.
+  const saves = /\/api\/consult\/.*draft/;
+  await page.route(saves, (route) => route.abort());
+  await page.getByLabel('Add medicine').fill('Test Tonic');
+  await page.getByText('Add “Test Tonic” manually').click();
+  await switchTo('Test South');
+  await expect(page.getByRole('alert').filter({ hasText: 'not saved yet' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Switch anyway' })).toBeVisible();
+  await shot('3-not-saved-yet');
+  await page.unroute(saves);
+
+  // With the internet back it is saved in its own clinic first, then the other one opens.
+  await page
+    .getByRole('list', { name: 'Your clinics' })
+    .getByRole('button', { name: 'Test South' })
+    .click();
+  await expect(switcher).toContainText('Test South');
+  await expect(page.getByText(patient)).toHaveCount(0);
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/patients');
+  await page.goto('/patients');
+  await answered;
+  await expect(page.getByRole('heading', { name: 'Patients' })).toBeVisible();
+  await expect(page.getByText(patient)).toHaveCount(0);
+  await shot('4-other-clinic');
+
+  await switchTo('Test North');
+  await expect(switcher).toContainText('Test North');
+  await page.goto('/consult');
+  await page.getByRole('button', { name: /^Queue/ }).click();
+  await page.getByRole('button', { name: new RegExp(patient) }).click();
+  await expect(page.getByRole('region', { name: 'Medications' })).toContainText('Test Tonic');
+  await switcher.click();
+  await expect(page.getByRole('link', { name: 'Today in all clinics' })).toBeVisible();
+  await shot('5-list-open');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/my-clinics');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: /Switch clinic/ }).click();
+  await shot('6-phone');
 });
