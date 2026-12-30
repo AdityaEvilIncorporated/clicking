@@ -1,3 +1,4 @@
+import { onBackOnline } from '@clinic-os/offline';
 import { RxDraftSchema, type RxDraft } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
 import { onSignOut } from '../lib/auth-client';
@@ -294,7 +295,7 @@ if (typeof window !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') draftKeeper.flush();
   });
-  window.addEventListener('online', () => draftKeeper.flush());
+  onBackOnline(() => draftKeeper.flush());
   onSignOut(async () => {
     draftKeeper.flush();
     await draftKeeper.settled(null);

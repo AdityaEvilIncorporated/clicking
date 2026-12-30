@@ -1,5 +1,6 @@
 import { DockSlot, useDock } from '@clinic-os/dock-sdk/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAsOf, useBackOnline, useOffline } from '@clinic-os/offline/react';
 import {
   Dialog,
   MessageLine,
@@ -96,11 +97,8 @@ export function ReceptionQueueDesk({
   const followUpsDock = useDock('followup-reminders').enabled;
   const [followUpsDue, setFollowUpsDue] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? !navigator.onLine
-      : false,
-  );
+  const isOffline = useOffline();
+  const asOf = useAsOf();
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   // A warning stays until it is closed or replaced; anything else goes by itself.
@@ -125,16 +123,8 @@ export function ReceptionQueueDesk({
     }
   }, []);
 
-  useEffect(() => {
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
+  // What happened on other computers in the meantime.
+  useBackOnline(() => void refreshState());
 
   useEffect(() => {
     if (skipInitialFetch) return;
@@ -313,7 +303,7 @@ export function ReceptionQueueDesk({
       <div
         className={receiptInvoiceId ? 'flex flex-1 flex-col print:hidden' : 'flex flex-1 flex-col'}
       >
-        <OfflineMessage offline={isOffline} />
+        <OfflineMessage offline={isOffline} asOf={asOf} />
         {errorMsg && (
           <MessageLine tone="danger" lead="The queue did not load.">
             {errorMsg} <WordAction onClick={() => void refreshState()}>Try again</WordAction>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAsOf, useBackOnline, useOffline } from '@clinic-os/offline/react';
 import { FilledButton, MessageLine, OfflineMessage, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { signOut, fetchClinicBootstrap, type ClinicBootstrapDto } from '../lib/auth-client';
 
@@ -23,9 +24,8 @@ export function ReceptionPage({
   const [data, setData] = useState<ClinicBootstrapDto | null>(initialState ?? null);
   const [loading, setLoading] = useState<boolean>(!initialState);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
+  const isOffline = useOffline();
+  const asOf = useAsOf();
   const role = data?.role ?? null;
   // The front desk works on the queue page, so this address opens it.
   const opensQueue = role !== null && role !== 'doctor' && has('reception-queue');
@@ -41,17 +41,6 @@ export function ReceptionPage({
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
-
-  useEffect(() => {
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
 
   useEffect(() => {
     if (opensQueue) onReplace?.('/reception-queue');
@@ -70,6 +59,8 @@ export function ReceptionPage({
     }
   };
 
+  useBackOnline(() => void loadBootstrap());
+
   useEffect(() => {
     if (initialState) return;
     void loadBootstrap();
@@ -77,7 +68,7 @@ export function ReceptionPage({
 
   return (
     <>
-      <OfflineMessage offline={isOffline} />
+      <OfflineMessage offline={isOffline} asOf={asOf} />
       {errorMsg && (
         <MessageLine tone="danger" lead="That did not work.">
           {errorMsg} <WordAction onClick={() => void loadBootstrap()}>Retry</WordAction>

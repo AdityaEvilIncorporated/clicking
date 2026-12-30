@@ -1,4 +1,5 @@
 import { useDock } from '@clinic-os/dock-sdk/react';
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Area,
   Choice,
@@ -99,11 +100,7 @@ export function BillingPage({
   const [frontDeskOnly, setFrontDeskOnly] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? !navigator.onLine
-      : false,
-  );
+  const isOffline = useOffline();
 
   /** False until the server, or the caller, gave the day's figures. */
   const [loadedDate, setLoadedDate] = useState<string | null>(initialSummary?.date ?? null);
@@ -147,18 +144,6 @@ export function BillingPage({
       setErrorMsg(errorText(err, 'The bills could not be loaded. Try again.'));
       setLoadFailed(true);
     }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
   }, []);
 
   useEffect(() => {

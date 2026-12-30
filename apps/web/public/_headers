@@ -8,3 +8,6 @@
   Referrer-Policy: same-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   Permissions-Policy: microphone=(self), camera=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), midi=(), display-capture=()
+# T-170. The browser asks for the worker each time, so a new version or "off" is seen at once.
+/sw.js
+  Cache-Control: no-cache

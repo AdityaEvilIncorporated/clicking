@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Dialog,
   Field,
@@ -33,9 +34,7 @@ export default function TvBoardPage() {
   const [error, setError] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [offline, setOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
+  const offline = useOffline();
 
   const [label, setLabel] = useState('Waiting room');
   const [cabinLabel, setCabinLabel] = useState('Cabin 1');
@@ -44,16 +43,6 @@ export default function TvBoardPage() {
   const [showQrFooter, setShowQrFooter] = useState(true);
   /** What to do once staff have read the privacy warning. */
   const [namesWarning, setNamesWarning] = useState<{ accept: () => void } | null>(null);
-
-  useEffect(() => {
-    const update = () => setOffline(!navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;

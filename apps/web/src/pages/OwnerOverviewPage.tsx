@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   FilledButton,
   MessageLine,
@@ -26,20 +27,7 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [autopayWaits, setAutopayWaits] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [isOffline, setIsOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
-
-  useEffect(() => {
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
+  const isOffline = useOffline();
 
   useEffect(() => {
     if (initialState) return;

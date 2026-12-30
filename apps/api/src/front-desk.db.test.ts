@@ -152,6 +152,10 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/lab-lite/orders/:id/results': LAB_RECORD,
   'POST /api/d/lab-lite/orders/:id/share': ALL_STAFF,
   // The waiting room screen
+  // Which computers may keep today's patients: anyone asks, the owner decides.
+  'POST /api/d/offline-use/computers': EVERYONE,
+  'POST /api/d/offline-use/computers/:id/approve': OWNER,
+  'POST /api/d/offline-use/computers/:id/remove': OWNER,
   'POST /api/d/tv-board/devices': SCREENS,
   'PATCH /api/d/tv-board/devices/:id': SCREENS,
   'DELETE /api/d/tv-board/devices/:id': SCREENS,

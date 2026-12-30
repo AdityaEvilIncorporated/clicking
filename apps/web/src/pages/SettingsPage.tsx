@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   MessageLine,
   OfflineMessage,
@@ -23,7 +24,6 @@ import { SignInSection } from '../settings/SignInSection';
 import { TeamSection } from '../settings/TeamSection';
 import { YourNameSection } from '../settings/YourNameSection';
 import { SECTIONS, type SettingsTab } from '../settings/types';
-import { useOffline } from '../settings/useOffline';
 import { useSettings } from '../settings/useSettings';
 
 export type { SettingsTab };
@@ -31,6 +31,8 @@ export type { SettingsTab };
 export interface SettingsPageProps {
   initialTab?: SettingsTab;
   onNavigate?: ((path: string) => void) | undefined;
+  /** The clinic may keep the day on a computer, so the page for that is offered. */
+  offlineUse?: boolean;
   /** Optional preloaded state for isolated SSR / unit tests. */
   initialState?: {
     settings: SettingsResponseDto;
@@ -43,6 +45,7 @@ export interface SettingsPageProps {
 export function SettingsPage({
   initialTab = 'letterhead',
   onNavigate,
+  offlineUse = false,
   initialState,
   initialPlan,
 }: SettingsPageProps) {
@@ -139,6 +142,14 @@ export function SettingsPage({
               </span>
             </button>
           ))}
+          {offlineUse && (
+            <WordAction
+              className="px-3 text-left font-normal text-soma-muted"
+              onClick={() => go('/offline-use')}
+            >
+              Work without internet
+            </WordAction>
+          )}
           <WordAction
             className="px-3"
             onClick={() => {

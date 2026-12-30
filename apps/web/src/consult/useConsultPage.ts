@@ -108,28 +108,11 @@ export function useConsultDocks(given: readonly string[] | undefined, preloaded:
   return given ?? loaded;
 }
 
-function subscribeOnline(onChange: () => void): () => void {
-  window.addEventListener('online', onChange);
-  window.addEventListener('offline', onChange);
-  return () => {
-    window.removeEventListener('online', onChange);
-    window.removeEventListener('offline', onChange);
-  };
-}
-
 /** Another patient's prescription could not be saved yet, and waits in this page. */
 export function useOthersUnsaved(encounterId: string | null): boolean {
   return useSyncExternalStore(
     draftKeeper.subscribe,
     () => draftKeeper.othersFailed(encounterId),
-    () => false,
-  );
-}
-
-export function useOffline(): boolean {
-  return useSyncExternalStore(
-    subscribeOnline,
-    () => !navigator.onLine,
     () => false,
   );
 }

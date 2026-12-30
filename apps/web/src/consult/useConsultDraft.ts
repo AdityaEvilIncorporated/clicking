@@ -133,9 +133,10 @@ export function useConsultDraft(
   // Every change is kept as the draft by itself, so leaving the page loses nothing.
   const opened = useRef({ rx, repeated });
   useEffect(() => {
+    if (initial.from_this_computer) return;
     if (opened.current.rx === rx && opened.current.repeated === repeated) return;
     draftKeeper.keep(encounterId, { rx, ai: aiDraft, toConfirm: repeated });
-  }, [encounterId, rx, aiDraft, repeated]);
+  }, [encounterId, initial, rx, aiDraft, repeated]);
   useEffect(() => () => draftKeeper.flush(encounterId), [encounterId]);
   const saveState = useSyncExternalStore(
     draftKeeper.subscribe,

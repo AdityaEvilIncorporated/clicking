@@ -1,5 +1,6 @@
 import { DockProvider, DockSlot, hasPastRecords, PastRecords } from '@clinic-os/dock-sdk/react';
 import type { Duration, RxApprover, Sex, Vitals } from '@clinic-os/schemas';
+import { useAsOf, useBackOnline, useOffline } from '@clinic-os/offline/react';
 import {
   Area,
   Dialog,
@@ -679,9 +680,8 @@ export function PatientsPage({
   /** The chart on screen, for the loader to go back to when another one cannot be read. */
   const shownChart = useRef<string | null>(initialData?.detail?.patient.id ?? null);
   const [chartError, setChartError] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
+  const isOffline = useOffline();
+  const asOf = useAsOf();
   const [activeDocks, setActiveDocks] = useState<string[]>([...(enabledDocks ?? [])]);
   /** Until the clinic's features are loaded, "not on" doesn't mean "switched off". */
   const [docksKnown, setDocksKnown] = useState(enabledDocks !== undefined);
@@ -737,17 +737,6 @@ export function PatientsPage({
   useEffect(() => {
     if (selectedPatientId !== undefined) setActiveId(selectedPatientId);
   }, [selectedPatientId]);
-
-  useEffect(() => {
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
 
   useEffect(() => {
     if (initialData) return;
@@ -1025,7 +1014,7 @@ export function PatientsPage({
 
   return (
     <>
-      <OfflineMessage offline={isOffline} />
+      <OfflineMessage offline={isOffline} asOf={asOf} />
       <DockProvider docks={webDocks} enabled={activeDocks}>
         <div className="flex flex-1 flex-col items-stretch lg:flex-row">
           {!fullView && (

@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Choice,
   Field,
@@ -111,25 +112,9 @@ export default function FollowupRemindersPage({
   const searchSeq = useRef(0);
   const patientSeq = useRef(0);
 
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? !navigator.onLine
-      : false,
-  );
+  const isOffline = useOffline();
 
   const copy = getReminderCopy(language);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
 
   // Debounce queue search input to keep calls calm while typing.
   useEffect(() => {

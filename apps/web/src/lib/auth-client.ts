@@ -1,6 +1,8 @@
+import { isOffline } from '@clinic-os/offline';
 import type { Role } from '@clinic-os/schemas';
 import { createAuthClient } from 'better-auth/react';
 import { emailOTPClient, twoFactorClient } from 'better-auth/client/plugins';
+import { forgetThisDay, personAnswered } from './offline';
 
 export const authClient = createAuthClient({
   baseURL: typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:5173',
@@ -15,10 +17,34 @@ export const onSignOut = (run: () => Promise<void>): void => {
   beforeSignOut.add(run);
 };
 
+const SIGN_OUT_OWED = 'soma.sign-out-owed';
+const owe = (owed: boolean): void => {
+  try {
+    if (owed) window.localStorage.setItem(SIGN_OUT_OWED, '1');
+    else window.localStorage.removeItem(SIGN_OUT_OWED);
+  } catch {
+    // No storage: the server's own time limit ends the session.
+  }
+};
+const owed = (): boolean => {
+  try {
+    return window.localStorage.getItem(SIGN_OUT_OWED) !== null;
+  } catch {
+    return false;
+  }
+};
+
 export async function signOut() {
   await Promise.all([...beforeSignOut].map((run) => run()));
+  await forgetThisDay();
+  // Without internet the server can't end the session now. It is ended before anything else is
+  // asked, so the next person does not find this one signed in.
+  if (isOffline()) owe(true);
   return authClient.signOut();
 }
+
+/** Somebody signed in after all, so there is no older session left to end. */
+export const signedIn = (): void => owe(false);
 
 export interface WorkspaceMembershipDto {
   clinic_id: string;
@@ -110,12 +136,22 @@ async function readJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchMe(): Promise<MeResponseDto | null> {
+  if (owed()) {
+    if (isOffline()) return null;
+    const ended = await authClient.signOut();
+    if (ended.error) throw new Error('Could not sign out');
+    owe(false);
+  }
   const res = await fetch('/api/me', { credentials: 'include' });
-  if (res.status === 401) return null;
+  if (res.status === 401) {
+    personAnswered(null);
+    return null;
+  }
   const body = await readJson<MeResponseDto | { ok: false; error?: string }>(res);
   if (!res.ok || !('ok' in body) || !body.ok) {
     throw new Error(('error' in body && body.error) || 'Failed to load account');
   }
+  personAnswered(body);
   return body;
 }
 
@@ -160,6 +196,7 @@ export function onClinicChangedElsewhere(changed: () => void): () => void {
 /** From one clinic to another: unfinished work is saved first, in the clinic it belongs to. */
 export async function switchClinic(clinicId: string, path: string): Promise<void> {
   await Promise.all([...beforeSignOut].map((run) => run()));
+  await forgetThisDay();
   await selectWorkspace(clinicId);
   startInClinic(path);
 }

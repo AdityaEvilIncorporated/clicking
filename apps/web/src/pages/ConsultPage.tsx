@@ -1,3 +1,4 @@
+import { useAsOf, useBackOnline, useOffline } from '@clinic-os/offline/react';
 import { DockProvider } from '@clinic-os/dock-sdk/react';
 import { MessageLine, OfflineMessage } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
@@ -9,7 +10,6 @@ import {
   useConsultDocks,
   useConsultLoad,
   useConsultQueue,
-  useOffline,
   useOthersUnsaved,
   useQueueNews,
 } from '../consult/useConsultPage';
@@ -67,6 +67,7 @@ function Consultation({
   const { items, refresh } = useConsultQueue(encounterId, initialQueue, preloaded);
   const docks = useConsultDocks(enabledDocks, preloaded);
   const offline = useOffline();
+  const asOf = useAsOf();
   const [queueOpen, setQueueOpen] = useState(false);
 
   const navigate = useCallback(
@@ -96,6 +97,12 @@ function Consultation({
   const activeId = workspace?.encounter.id ?? null;
   const othersUnsaved = useOthersUnsaved(activeId ?? encounterId);
   const waiting = items.filter((q) => q.status === 'waiting' || q.status === 'in_consult');
+
+  // Work on an open visit stays. Only a copy, or a visit that did not open, is loaded again.
+  useBackOnline(() => {
+    refresh();
+    if (load.state === 'failed' || !workspace || workspace.from_this_computer) retry();
+  });
 
   const nobodyOpen = load.state === 'ready' && !workspace;
   useQueueNews(nobodyOpen && !preloaded, refresh);
@@ -152,7 +159,7 @@ function Consultation({
 
   const content = (
     <>
-      <OfflineMessage offline={offline} />
+      <OfflineMessage offline={offline} asOf={asOf} />
       {othersUnsaved && (
         <MessageLine tone="warn" lead="Another patient's prescription is not saved yet.">
           Keep this page open. It is saved as soon as the connection works.

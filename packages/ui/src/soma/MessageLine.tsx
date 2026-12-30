@@ -35,13 +35,28 @@ export interface OfflineMessageProps {
    * with a test that proves it.
    */
   keepsChanges?: boolean;
+  /** When the page was last true, if it now comes from this computer (docs/OFFLINE.md). */
+  asOf?: number | null;
   className?: string;
 }
 
-export function OfflineMessage({ offline, keepsChanges = false, className }: OfflineMessageProps) {
+const clock = (at: number): string =>
+  new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Kolkata',
+  }).format(at);
+
+export function OfflineMessage({
+  offline,
+  keepsChanges = false,
+  asOf = null,
+  className,
+}: OfflineMessageProps) {
   if (!offline) return null;
   return (
     <MessageLine tone="warn" lead="No internet." {...(className ? { className } : {})}>
+      {asOf !== null && `As of ${clock(asOf)}. `}
       {keepsChanges
         ? 'Keep working. Your changes are saved on this computer.'
         : "You can read this page. Changes can't be saved until it is back."}

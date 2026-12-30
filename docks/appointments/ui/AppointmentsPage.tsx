@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Choice,
   Dialog,
@@ -123,23 +124,6 @@ function isMissed(booking: AppointmentBooking): boolean {
 
 const linkWord =
   'inline-flex min-h-[44px] items-center whitespace-nowrap font-semibold text-soma-pen underline-offset-4 hover:text-soma-deep hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-soma-pen md:min-h-[40px]';
-
-function useOffline(): boolean {
-  const [offline, setOffline] = useState(
-    () => typeof navigator !== 'undefined' && navigator.onLine === false,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const update = () => setOffline(!navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
-  return offline;
-}
 
 function SlotTable({
   day,

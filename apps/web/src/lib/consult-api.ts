@@ -1,3 +1,4 @@
+import { AS_OF_HEADER } from '@clinic-os/offline';
 import type { SafetyAlert, Schedule } from '@clinic-os/safety';
 import type {
   Allergy,
@@ -13,6 +14,8 @@ import type {
   Vitals,
 } from '@clinic-os/schemas';
 import type { ScribeDraft } from '@clinic-os/scribe';
+
+import { refreshDay } from './offline';
 
 export interface ConsultDoctorOptionDto {
   id: string;
@@ -89,6 +92,11 @@ export interface ConsultHistoryItemDto {
 }
 
 export interface ConsultWorkspaceDto {
+  /**
+   * Opened without internet from this computer's copy (T-170), which can be older than the draft on
+   * the server. So it is only read: an edit of it would replace the newer draft later.
+   */
+  from_this_computer?: true;
   encounter: {
     id: string;
     token_number: number;
@@ -416,7 +424,10 @@ export async function fetchConsultWorkspace(
     workspace?: ConsultWorkspaceDto | null;
   }>(res);
   assertOk(res, body, 'Failed to load consultation workspace');
-  return body.workspace ?? null;
+  const workspace = body.workspace ?? null;
+  return workspace && res.headers.has(AS_OF_HEADER)
+    ? { ...workspace, from_this_computer: true }
+    : workspace;
 }
 
 export async function patchConsultVitals(
@@ -497,6 +508,7 @@ export async function saveConsultDraft(
     { ok?: boolean; code?: string; error?: string } & Partial<ConsultSaveDraftResponseDto>
   >(res);
   assertOk(res, body, 'Could not save prescription draft');
+  refreshDay();
   if (!body.prescription) {
     throw new ConsultApiError(500, 'INVALID_RESPONSE', 'Draft response missing prescription');
   }

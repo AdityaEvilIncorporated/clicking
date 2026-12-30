@@ -1,4 +1,5 @@
 import type { DockSlotProps } from '@clinic-os/dock-sdk/react';
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Area,
   Field,
@@ -70,9 +71,7 @@ function orderFromUrl(): string | null {
 export default function LabPage(_props: DockSlotProps = {}) {
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
-  const [offline, setOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
+  const offline = useOffline();
   const [orders, setOrders] = useState<LabOrderSummary[] | null>(null);
   const [can, setCan] = useState<LabPermissions | null>(null);
   /** An order id, `new` for the order form, or null for no panel. */
@@ -113,15 +112,6 @@ export default function LabPage(_props: DockSlotProps = {}) {
   useEffect(() => {
     void loadOrders();
   }, [loadOrders]);
-  useEffect(() => {
-    const change = () => setOffline(!navigator.onLine);
-    window.addEventListener('online', change);
-    window.addEventListener('offline', change);
-    return () => {
-      window.removeEventListener('online', change);
-      window.removeEventListener('offline', change);
-    };
-  }, []);
   useEffect(() => {
     if (open && open !== 'new') void loadOrder(open);
   }, [loadOrder, open]);

@@ -93,6 +93,7 @@ const PAGES: Readonly<Record<string, string>> = {
   '/overview': 'overview',
   '/settings': 'settings',
   '/docks': 'settings',
+  '/offline-use': 'settings',
 };
 
 /** The menu entry to mark for this address; empty when it belongs to none. */

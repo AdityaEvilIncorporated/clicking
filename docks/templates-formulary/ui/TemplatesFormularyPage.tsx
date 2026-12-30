@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Dialog,
   Field,
@@ -103,23 +104,6 @@ function fromDraftMedRow(row: DraftMedRow): TemplateMedication | null {
     route: null,
     instructions,
   };
-}
-
-function useOffline(): boolean {
-  const [offline, setOffline] = useState(
-    () => typeof navigator !== 'undefined' && navigator.onLine === false,
-  );
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const update = () => setOffline(!navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
-  return offline;
 }
 
 export function TemplatesFormularyPage({

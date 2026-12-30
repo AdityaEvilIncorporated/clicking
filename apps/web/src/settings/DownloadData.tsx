@@ -2,7 +2,7 @@ import { Field, FilledButton, MessageLine, WordAction } from '@clinic-os/ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { authClient, fetchMe } from '../lib/auth-client';
 import type { ClinicDownload } from '../lib/clinic-download';
-import { useOffline } from './useOffline';
+import { useOffline } from '@clinic-os/offline/react';
 
 type State =
   | { is: 'ready' }

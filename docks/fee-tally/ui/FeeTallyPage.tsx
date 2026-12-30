@@ -1,3 +1,4 @@
+import { useOffline } from '@clinic-os/offline/react';
 import { Area, Field, MessageLine, OfflineMessage, Table, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { formatInrFromPaise, parseRupeesToPaise, todayIstDate } from '../api/schemas';
@@ -77,11 +78,7 @@ export function FeeTallyPage({
   const [upiRefDrafts, setUpiRefDrafts] = useState<Record<string, string>>({});
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
-      ? !navigator.onLine
-      : false,
-  );
+  const isOffline = useOffline();
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -100,18 +97,6 @@ export function FeeTallyPage({
       setErrorMsg(errorText(err, 'The day could not be loaded. Try again.'));
       setLoadFailed(true);
     }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
   }, []);
 
   useEffect(() => {

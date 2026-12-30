@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useOffline } from '@clinic-os/offline/react';
 import {
   Choice,
   Field,
@@ -15,6 +16,7 @@ import {
   completeOnboarding,
   fetchMe,
   selectWorkspace,
+  signedIn,
   type MeResponseDto,
   type WorkspaceMembershipDto,
 } from '../lib/auth-client';
@@ -57,9 +59,7 @@ export function AuthOnboardingPage({
 }: AuthOnboardingPageProps) {
   const [step, setStep] = useState<OnboardingStep>(initialStep);
   const [booting, setBooting] = useState<boolean>(!skipSessionCheck);
-  const [isOffline, setIsOffline] = useState<boolean>(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
+  const isOffline = useOffline();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -109,17 +109,6 @@ export function AuthOnboardingPage({
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
   };
-
-  useEffect(() => {
-    const onOnline = () => setIsOffline(false);
-    const onOffline = () => setIsOffline(true);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
 
   useEffect(() => {
     if (skipSessionCheck) return;
@@ -198,6 +187,7 @@ export function AuthOnboardingPage({
 
   /** After the last code. No session here means that the sign-in did not work: say so. */
   const enter = async () => {
+    signedIn();
     const account = await openClinic();
     if (account !== null) return;
     startAgain();

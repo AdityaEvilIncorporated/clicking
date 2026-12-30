@@ -84,8 +84,10 @@ export function ConsultWorkspace({
 
   const voice = recording !== 'idle' ? recording : dictating;
   const busy = voice !== 'idle' || draft.settling;
-  const blocked =
-    voice === 'recording'
+  const readOnly = initial.from_this_computer === true;
+  const blocked = readOnly
+    ? 'You can approve when the internet is back'
+    : voice === 'recording'
       ? 'You can approve after the recording'
       : voice === 'writing'
         ? 'Writing the prescription'
@@ -184,31 +186,38 @@ export function ConsultWorkspace({
           onClose={() => setVitalsOpen(false)}
         />
       )}
+      {readOnly && (
+        <MessageLine lead="This patient is shown from this computer." className="print:hidden">
+          You can read the visit. Write on paper, or here when the internet is back.
+        </MessageLine>
+      )}
       <main className={COLUMNS}>
         <section
           aria-label="Consultation notes and prescription"
           className="flex min-w-0 flex-col gap-4 bg-white px-6 py-4 print:hidden"
         >
-          <ActionRow
-            draft={draft}
-            recording={recording}
-            dictating={dictating}
-            onRecording={setRecording}
-            onDictating={setDictating}
-            hasMore={hasMore}
-            hasTemplates={hasTemplates}
-            hasDictation={canRepeatFromDock}
-          />
-          <ProblemFields {...notes} />
-          {rx.prior_meds_mentioned_not_prescribed.length > 0 && (
-            <p className="text-soma-muted">
-              {`Mentioned as prior meds (not prescribed): ${rx.prior_meds_mentioned_not_prescribed
-                .map((p) => p.name)
-                .join(', ')}`}
-            </p>
-          )}
-          <MedicineList draft={draft} />
-          <PlanFields {...notes} />
+          <fieldset disabled={readOnly} className="contents">
+            <ActionRow
+              draft={draft}
+              recording={recording}
+              dictating={dictating}
+              onRecording={setRecording}
+              onDictating={setDictating}
+              hasMore={hasMore}
+              hasTemplates={hasTemplates}
+              hasDictation={canRepeatFromDock}
+            />
+            <ProblemFields {...notes} />
+            {rx.prior_meds_mentioned_not_prescribed.length > 0 && (
+              <p className="text-soma-muted">
+                {`Mentioned as prior meds (not prescribed): ${rx.prior_meds_mentioned_not_prescribed
+                  .map((p) => p.name)
+                  .join(', ')}`}
+              </p>
+            )}
+            <MedicineList draft={draft} />
+            <PlanFields {...notes} />
+          </fieldset>
         </section>
         <RxPane
           workspace={workspace}
@@ -221,7 +230,7 @@ export function ConsultWorkspace({
           approver={draft.approved?.prescription.approver ?? saved.approver}
           onLang={setLang}
           onRepeat={draft.repeatPast}
-          busy={busy}
+          busy={busy || readOnly}
         />
       </main>
       <RxPdfSaves workspace={workspace} approved={draft.approved} language={lang} />

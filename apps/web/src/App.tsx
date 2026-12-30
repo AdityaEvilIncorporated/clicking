@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DockProvider, DockRoute, findDockRoute } from '@clinic-os/dock-sdk/react';
 import { RoleSchema, type Role } from '@clinic-os/schemas';
+import { isOffline, onBackOnline } from '@clinic-os/offline';
+import { useOffline } from '@clinic-os/offline/react';
 import {
   FilledButton,
   Frame,
@@ -27,6 +29,7 @@ import {
   type WorkspaceMembershipDto,
 } from './lib/auth-client';
 import { getLastApiError, subscribeApiError } from './lib/error-context';
+import { refreshDay } from './lib/offline';
 import { landingPath, resolvePostSignInPath } from './lib/post-sign-in-path';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
@@ -38,6 +41,7 @@ import { PatientsPage } from './pages/PatientsPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
+import { NewVersion } from './components/NewVersion';
 import { DownloadData } from './settings/DownloadData';
 
 /** Samples that a clinic never sees. They stay reachable in development for the framework tests. */
@@ -47,19 +51,7 @@ const SAMPLE_DOCKS: ReadonlySet<string> = new Set(['hello-dock']);
 function HomeRedirect({ replace }: { replace: (path: string, role?: Role) => void }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [offline, setOffline] = useState(
-    typeof navigator !== 'undefined' ? !navigator.onLine : false,
-  );
-
-  useEffect(() => {
-    const update = () => setOffline(!navigator.onLine);
-    window.addEventListener('online', update);
-    window.addEventListener('offline', update);
-    return () => {
-      window.removeEventListener('online', update);
-      window.removeEventListener('offline', update);
-    };
-  }, []);
+  const offline = useOffline();
 
   useEffect(() => {
     let cancelled = false;
@@ -167,13 +159,13 @@ function Pages({
   const [switchingClinic, setSwitchingClinic] = useState(false);
   const [switchFailed, setSwitchFailed] = useState(false);
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
+  const refreshAccessRef = useRef<(() => void) | null>(null);
   /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
   const [docksAsked, setDocksAsked] = useState(false);
   const [names, setNames] = useState<FrameNames>({});
   const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(false);
   const [clinicAccess, setClinicAccess] = useState<ClinicAccessDto | null>(null);
   const [meRole, setMeRole] = useState<Role | null>(null);
-  const refreshAccessRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (initialPath || typeof window === 'undefined') return;
@@ -281,9 +273,11 @@ function Pages({
     };
     document.addEventListener('visibilitychange', onReturn);
 
-    void refreshDocks().then((authenticated) => {
+    const connect = async () => {
+      const authenticated = await refreshDocks();
       if (!closed) setDocksAsked(true);
-      if (!authenticated || closed || typeof EventSource === 'undefined') return;
+      if (!authenticated || closed || isOffline() || typeof EventSource === 'undefined') return;
+      es?.close();
       es = new EventSource('/api/realtime/stream');
       const handleDockUpdate = (ev: MessageEvent) => {
         refreshAccessRef.current?.();
@@ -306,11 +300,20 @@ function Pages({
         refreshAccessRef.current?.();
         void refreshDocks();
       });
+      for (const news of ['queue.updated', 'realtime.resync']) {
+        es.addEventListener(news, refreshDay);
+      }
+    };
+    void connect();
+    const stopWaiting = onBackOnline(() => {
+      refreshAccessRef.current?.();
+      void connect();
     });
 
     return () => {
       closed = true;
       document.removeEventListener('visibilitychange', onReturn);
+      stopWaiting();
       es?.close();
       setLiveDocks(null);
       setDocksAsked(false);
@@ -466,7 +469,11 @@ function Pages({
         />
       );
     }
-    if (is('/settings')) return <SettingsPage onNavigate={navigate} />;
+    if (is('/settings')) {
+      return (
+        <SettingsPage onNavigate={navigate} offlineUse={resolvedDocks.includes('offline-use')} />
+      );
+    }
     if (is('/overview')) {
       if (clinicRole && clinicRole !== 'owner') {
         return (
@@ -660,6 +667,7 @@ function Pages({
         }
         {...names}
       >
+        <NewVersion />
         {showDueBanner && dueBannerText && (
           <div className="px-4 pt-3">
             <MessageLine
