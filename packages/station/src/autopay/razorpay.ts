@@ -247,6 +247,49 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     },
 
     async createMandate(r) {
+      if (!live) {
+        // PROBE
+        const R = receiptOf(r.ref);
+        const lines: string[] = [];
+        const look = async (name: string, method: string, path: string, body?: object) => {
+          const res = await send(method, path, body);
+          const j = object(await res.json().catch(() => null));
+          const items = Array.isArray(j.items) ? list(j.items) : [j];
+          lines.push(
+            `${name} ${res.status} n${items.length} ` +
+              items
+                .slice(0, 6)
+                .map(
+                  (x) =>
+                    `[${text(x.status)} mine=${x.receipt === R} rec=${x.receipt === null ? 'null' : typeof x.receipt} note=${object(x.notes).ref === r.ref} link=${Boolean(object(x.notes).link)} amt=${text(x.amount)}]`,
+                )
+                .join('') +
+              text(object(j.error).description),
+          );
+          return items;
+        };
+        await look('receipt', 'GET', `/orders?receipt=${R}`);
+        await look('receipt+auth0', 'GET', `/orders?receipt=${R}&authorized=0`);
+        const all = await look('orders', 'GET', '/orders?count=10');
+        await look('auth0', 'GET', '/orders?count=10&authorized=0');
+        await look('expand', 'GET', '/orders?count=10&expand[]=payments');
+        await look('linklist', 'GET', '/subscription_registration/auth_links?count=5');
+        await look('invoices', 'GET', '/invoices?count=10&type=invoice');
+        await look('again', 'POST', '/subscription_registration/auth_links', {
+          customer: { name: r.payer.name, email: r.payer.email, contact: r.payer.phone },
+          type: 'link',
+          amount: CHECK_PAISE,
+          currency: 'INR',
+          description: r.title,
+          subscription_registration: { method: r.method, max_amount: r.maxPaise },
+          receipt: R,
+          email_notify: false,
+          sms_notify: false,
+          expire_by: now() + APPROVE_WITHIN_SECONDS,
+        });
+        void all;
+        throw new AutopayError('unavailable', lines.join('; '));
+      }
       const made = await must('POST', '/subscription_registration/auth_links', {
         customer: { name: r.payer.name, email: r.payer.email, contact: r.payer.phone },
         type: 'link',
