@@ -9,9 +9,9 @@ import {
 import type { Role } from '@clinic-os/schemas';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
+  ClinicUnfinished,
   completeOnboarding,
   fetchWorkspacesSummary,
-  startInClinic,
   switchClinic,
   syncDoctorProfileAcrossClinics,
   type WorkspaceSummaryItemDto,
@@ -20,6 +20,10 @@ import {
 import { landingPath } from '../lib/post-sign-in-path';
 
 export interface MyClinicsPageProps {
+  /** Goes up each time "Add a clinic" is chosen in the menu. 0: the page was opened to look. */
+  addAsked?: number;
+  /** A clinic was added, and this one stays open. */
+  onAdded?: () => void;
   onNavigate: (path: string) => void;
 }
 
@@ -31,7 +35,7 @@ const ROLE_LABELS: Record<Role, string> = {
   lab: 'Lab',
 };
 
-export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
+export function MyClinicsPage({ addAsked = 0, onAdded, onNavigate }: MyClinicsPageProps) {
   const [summary, setSummary] = useState<WorkspacesSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -39,13 +43,21 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
 
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(addAsked > 0);
   const [clinicName, setClinicName] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
   const [practiceType, setPracticeType] = useState<'solo' | 'polyclinic' | 'specialty'>('solo');
+  /** Created, but not finished: trying again must not make a second clinic. */
+  const [unfinished, setUnfinished] = useState<string | null>(null);
+  /** The name of the clinic that was just added. */
+  const [added, setAdded] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setAddOpen(addAsked > 0);
+  }, [addAsked]);
 
   const load = async () => {
     setLoading(true);
@@ -106,8 +118,11 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
     }
     setCreating(true);
     setCreateError(null);
+    setAdded(null);
     try {
+      // The new clinic is closed at first, so this one stays open and nothing here has to be left.
       await completeOnboarding({
+        ...(unfinished ? { clinic_id: unfinished } : {}),
         clinic_name: clinicName.trim(),
         city: city.trim() || null,
         state: stateName.trim() || null,
@@ -126,8 +141,12 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
       setClinicName('');
       setCity('');
       setStateName('');
-      startInClinic('/reception');
+      setUnfinished(null);
+      setAdded(clinicName.trim());
+      onAdded?.();
+      await load();
     } catch (err) {
+      if (err instanceof ClinicUnfinished) setUnfinished(err.clinicId);
       setCreateError(err instanceof Error ? err.message : 'Could not create clinic.');
     } finally {
       setCreating(false);
@@ -137,8 +156,14 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
   const doctorClinics = summary?.clinics.filter((c) => c.role === 'doctor') ?? [];
   const activeDoctorClinic = doctorClinics.find((c) => c.clinic_id === summary?.activeClinicId);
   const canSyncCredentials = doctorClinics.length >= 2;
-  const canAddClinic =
-    summary !== null && summary.owned_count > 0 && summary.owned_count < summary.max_owned_clinics;
+  const canAddClinic = summary?.may_add_clinic === true;
+  // Said only to someone who came to add one.
+  const whyNot =
+    !summary || canAddClinic || summary.owned_count === 0
+      ? null
+      : summary.owned_count >= summary.max_owned_clinics
+        ? `You own ${summary.owned_count} clinics, the most one account can have. Ask Soma support for more.`
+        : 'Adding clinics is not switched on for you. Ask Soma support to turn it on.';
 
   return (
     <main className="flex min-w-0 flex-1 flex-col gap-6 p-5">
@@ -162,10 +187,8 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
               {syncing ? 'Syncing…' : 'Sync my credentials to other clinics'}
             </WordAction>
           )}
-          {canAddClinic && (
-            <FilledButton onClick={() => setAddOpen((prev) => !prev)}>
-              {addOpen ? 'Cancel' : 'Add another clinic'}
-            </FilledButton>
+          {canAddClinic && !addOpen && (
+            <FilledButton onClick={() => setAddOpen(true)}>Add a clinic</FilledButton>
           )}
         </div>
       </div>
@@ -173,12 +196,26 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
       {error && <MessageLine tone="danger" lead={error} />}
       {syncMessage && <MessageLine tone="info" lead={syncMessage} />}
 
+      {added && (
+        <MessageLine lead={`${added} is added.`}>
+          AnAtom sets its price first. Then open it here to read and accept the agreement, and it
+          starts.
+        </MessageLine>
+      )}
+
+      {addOpen && whyNot && <MessageLine lead={whyNot} />}
+
       {addOpen && canAddClinic && (
         <form
           onSubmit={(e) => void handleCreateClinic(e)}
           className="flex flex-col gap-4 bg-soma-band p-4"
         >
-          <h2 className="text-soma-h2 font-semibold text-soma-ink">Add another clinic</h2>
+          <h2 className="text-soma-h2 font-semibold text-soma-ink">Add a clinic</h2>
+          <p>
+            It gets its own patients, team, settings and plan. Nothing is copied or shared from this
+            clinic. It opens when AnAtom has set its price and you have accepted the agreement.
+            Until then you keep working here.
+          </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field
               label="Clinic name"
@@ -216,9 +253,12 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
           </div>
           {createError && <MessageLine tone="danger" lead={createError} />}
           <div className="flex flex-wrap items-center gap-4">
-            <FilledButton type="submit" busy={creating} busyLabel="Creating…">
-              Create clinic
+            <FilledButton type="submit" busy={creating} busyLabel="Adding…">
+              Add clinic
             </FilledButton>
+            <WordAction disabled={creating} onClick={() => setAddOpen(false)}>
+              Cancel
+            </WordAction>
             <span className="text-soma-sm text-soma-muted tabular-nums">
               Owned clinics: {summary.owned_count} of {summary.max_owned_clinics}
             </span>
@@ -263,10 +303,24 @@ export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
                       </div>
                     </td>
                     <td className="py-3 pr-4 text-soma-sm">{ROLE_LABELS[clinic.role]}</td>
-                    <td className="py-3 pr-4 tabular-nums">{clinic.waiting_count ?? '—'}</td>
-                    <td className="py-3 pr-4 tabular-nums">{clinic.in_consult_count ?? '—'}</td>
-                    <td className="py-3 pr-4 tabular-nums">{clinic.completed_today ?? '—'}</td>
-                    <td className="py-3 pr-4 tabular-nums">{clinic.appointments_today ?? '—'}</td>
+                    {clinic.opens_after ? (
+                      <td colSpan={4} className="py-3 pr-4 text-soma-sm">
+                        {clinic.opens_after === 'price'
+                          ? 'Not open yet. AnAtom sets its price first.'
+                          : clinic.role === 'owner'
+                            ? 'Open it to accept the agreement.'
+                            : 'Opens when its owner has accepted the agreement.'}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="py-3 pr-4 tabular-nums">{clinic.waiting_count ?? '—'}</td>
+                        <td className="py-3 pr-4 tabular-nums">{clinic.in_consult_count ?? '—'}</td>
+                        <td className="py-3 pr-4 tabular-nums">{clinic.completed_today ?? '—'}</td>
+                        <td className="py-3 pr-4 tabular-nums">
+                          {clinic.appointments_today ?? '—'}
+                        </td>
+                      </>
+                    )}
                     <td className="py-3 text-right">
                       <WordAction
                         disabled={switchingId !== null}

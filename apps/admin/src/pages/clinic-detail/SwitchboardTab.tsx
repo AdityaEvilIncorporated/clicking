@@ -1,4 +1,5 @@
 import { Dialog, FilledButton, OnOff, WordAction } from '@clinic-os/ui';
+import { MULTIPLE_CLINICS, MULTIPLE_DOCTORS } from '@clinic-os/schemas';
 import { useState } from 'react';
 import { Heading } from '../../components/bits';
 import { FEE_TALLY_LACKS } from '../../lib/billing-words';
@@ -72,7 +73,7 @@ export function SwitchboardTab({
 
   const menu = [
     ...detail.docks
-      .filter((d) => d.enabled)
+      .filter((d) => d.enabled && d.id !== MULTIPLE_CLINICS && d.id !== MULTIPLE_DOCTORS)
       .map((d) => ({ id: d.id, label: SIDEBAR_LABELS[d.id] ?? d.name })),
     { id: 'patients', label: 'Patients' },
     { id: 'settings', label: 'Settings' },
@@ -154,9 +155,13 @@ export function SwitchboardTab({
         }
       >
         <p>
-          {askOff && STAYS_READABLE[askOff.id]
-            ? `The clinic cannot use this feature until it is switched on again. ${STAYS_READABLE[askOff.id]} can still be read in each patient’s record, under Past records. Nothing is deleted.`
-            : 'The clinic will not see this feature or the records made with it. Nothing is deleted, and they come back when it is switched on again.'}
+          {askOff?.id === MULTIPLE_CLINICS
+            ? 'The owner cannot add another clinic. The clinics they already have keep working, and they can still switch between them. If they own several clinics, switch it off for each one.'
+            : askOff?.id === MULTIPLE_DOCTORS
+              ? 'The clinic cannot add another doctor. Doctors who are there keep working, and an invitation that was already sent can still be accepted.'
+              : askOff && STAYS_READABLE[askOff.id]
+                ? `The clinic cannot use this feature until it is switched on again. ${STAYS_READABLE[askOff.id]} can still be read in each patient’s record, under Past records. Nothing is deleted.`
+                : 'The clinic will not see this feature or the records made with it. Nothing is deleted, and they come back when it is switched on again.'}
         </p>
         {askOff && GONE_FROM_CONSULT[askOff.id] && (
           <p className="mt-2 font-semibold">{GONE_FROM_CONSULT[askOff.id]}</p>

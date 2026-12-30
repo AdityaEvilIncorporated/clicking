@@ -260,6 +260,95 @@ describe('a clinic that already works', () => {
   });
 });
 
+describe('a clinic that somebody adds next to their own (T-184)', () => {
+  it('is closed until its price is set and its owner has agreed, also when the asking is taken back', async () => {
+    const owner = await signIn(w.a.ownerId);
+    await call(boss, 'PUT', '/api/admin/agreement-details', DETAILS);
+    const made = await call(owner, 'POST', '/api/onboarding/complete', {
+      clinic_name: 'Test Added',
+    });
+    expect([made.status, made.body.opens_later]).toEqual([201, true]);
+    const id = made.body.clinic.id as string;
+    const patients = async () => {
+      const r = await call(owner, 'GET', '/api/patients', undefined, id);
+      return [r.status, r.body.clinicAccess?.reason];
+    };
+    const inAdmin = async () => {
+      const list = (await call(boss, 'GET', '/api/admin/clinics')).body.clinics;
+      const overview = (await call(boss, 'GET', '/api/admin/overview')).body.clinics_to_open;
+      const [a, b] = [list, overview].map(
+        (rows) =>
+          rows.find((r: { id?: string; clinic_id?: string }) => (r.id ?? r.clinic_id) === id)
+            ?.waiting_for ?? null,
+      );
+      expect(a).toBe(b);
+      return a;
+    };
+    expect([await patients(), await inAdmin()]).toEqual([[402, 'price'], 'price']);
+    expect((await call(owner, 'GET', '/api/patients', undefined, w.a.clinicId)).status).toBe(200);
+
+    // The owner can't open it alone: nothing to agree to, and the admin can't ask without a price.
+    expect((await call(owner, 'GET', '/api/agreement', undefined, id)).body.open).toBeNull();
+    await setPrice(id, 0);
+    expect((await call(boss, 'POST', askPath(id), TERMS)).status).toBe(409);
+    await setPrice(id, 900000);
+    expect((await call(boss, 'GET', askPath(id))).body).toMatchObject({
+      first: true,
+      to_open: true,
+    });
+
+    expect((await call(boss, 'POST', askPath(id), TERMS)).status).toBe(200);
+    expect([await patients(), await inAdmin()]).toEqual([[402, 'agreement'], 'agreement']);
+    expect((await call(boss, 'DELETE', askPath(id))).status).toBe(200);
+    expect([await patients(), await inAdmin()]).toEqual([[402, 'price'], 'price']);
+    expect((await call(boss, 'POST', askPath(id), TERMS)).status).toBe(200);
+
+    const { open } = (await call(owner, 'GET', '/api/agreement', undefined, id)).body;
+    expect((await call(owner, 'POST', '/api/agreement', answer(open), id)).status).toBe(201);
+    expect([await patients(), await inAdmin()]).toEqual([[200, undefined], null]);
+
+    // Asked again later, it is like any other clinic with an owner: never stopped.
+    expect((await call(boss, 'POST', askPath(id), TERMS)).status).toBe(200);
+    expect(await patients()).toEqual([200, undefined]);
+  });
+
+  it('leaves alone the clinics that exist, and those that AnAtom makes and invites an owner to', async () => {
+    const email = `t185-owner-${randomUUID()}@example.test`;
+    const ownerId = randomUUID();
+    const made = await call(boss, 'POST', '/api/admin/clinics', {
+      name: 'Test Invited',
+      owner_email: email,
+      starting_docks: ['billing'],
+    });
+    const id = made.body.clinic.id as string;
+    await s.control`INSERT INTO users (id, email, email_verified, full_name)
+      VALUES (${ownerId}, ${email}, true, 'Test Invited Owner')`;
+    const invited = await signIn(ownerId);
+    // Their invitation is accepted when they come in, and nobody has asked them to agree.
+    expect((await call(invited, 'GET', '/api/me')).status).toBe(200);
+    await s.control`INSERT INTO clinic_memberships (clinic_id, user_id, role)
+      VALUES (${id}, ${ownerId}, 'owner') ON CONFLICT DO NOTHING`;
+    expect((await call(invited, 'GET', '/api/patients', undefined, id)).status).toBe(200);
+    const closed = await s.control`SELECT clinic_id FROM clinics_to_open
+      WHERE clinic_id IN (${id}, ${w.a.clinicId}, ${w.b.clinicId})`;
+    expect(closed).toHaveLength(0);
+  });
+
+  it('can be read by nobody and opened by nobody but the database', async () => {
+    const owner = { userId: w.a.ownerId, clinicId: w.a.clinicId };
+    for (const text of [
+      'SELECT * FROM clinics_to_open',
+      'UPDATE clinics_to_open SET opened_at = now()',
+    ]) {
+      expect((await asRole(s.controlApp, owner, (q) => attempt(q, text))).code).toBe('42501');
+    }
+    const [n] = await asRole(s.controlApp, owner, (q) =>
+      q.unsafe('SELECT count(*)::int AS n FROM app.clinics_waiting()'),
+    );
+    expect(n?.n).toBe(0);
+  });
+});
+
 describe('the database', () => {
   it('lets nobody but a Super Admin ask, and nobody but the owner agree', async () => {
     const colleague = { userId: w.a.doctorId, clinicId: w.a.clinicId };

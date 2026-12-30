@@ -16,6 +16,8 @@ const STARTING_DOCK_OPTIONS = [
   { id: 'reception-queue', label: 'Front desk and tokens' },
   { id: 'mini-pharmacy', label: 'Mini pharmacy' },
   { id: 'fee-tally', label: 'Billing and day close' },
+  { id: 'multi-doctor', label: 'Multiple doctors' },
+  { id: 'multi-location', label: 'Multiple clinics' },
 ] as const;
 
 export interface OnboardDrawerProps {
@@ -43,6 +45,8 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
     'reception-queue': true,
     'mini-pharmacy': false,
     'fee-tally': true,
+    'multi-doctor': true,
+    'multi-location': true,
   });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

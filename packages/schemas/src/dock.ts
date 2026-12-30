@@ -124,12 +124,16 @@ export const UNBUILT_FEATURE_IDS: readonly string[] = [
   'paper-rx-scan',
   'mini-pharmacy',
   'analytics',
-  'multi-location',
   'abdm',
   'patient-portal',
   'teleconsult',
   'specialty-packs',
 ];
+
+/** The switch that lets a clinic's owner add another clinic (T-184). It has no pages of its own. */
+export const MULTIPLE_CLINICS = 'multi-location';
+/** The switch that lets a clinic have more than one doctor (T-186). No pages of its own either. */
+export const MULTIPLE_DOCTORS = 'multi-doctor';
 
 export const isBuiltInFeature = (id: string) => BUILT_IN_FEATURE_IDS.includes(id);
 export const isUnbuiltFeature = (id: string) => UNBUILT_FEATURE_IDS.includes(id);

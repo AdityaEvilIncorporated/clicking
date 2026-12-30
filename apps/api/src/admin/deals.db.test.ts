@@ -585,3 +585,22 @@ describe('a paid add-on and payments (T-073)', () => {
     expect(list).toHaveLength(2);
   });
 });
+
+it('"Multiple doctors" and "Multiple clinics" can each have a price in a deal, which turns them on (T-186)', async () => {
+  const ids = ['multi-doctor', 'multi-location'];
+  const w = await buildWorld(s);
+  const { clinicId } = w.a;
+  const offered = (await call('GET', dealsPath(clinicId))).body;
+  expect(JSON.stringify(offered)).toContain('Multiple doctors');
+  expect(JSON.stringify(offered)).toContain('Multiple clinics');
+
+  const features = Object.fromEntries(
+    ids.map((id) => [id, { addon_price_paise: 50000, limits: {} }]),
+  );
+  expect((await save(clinicId, { features })).status).toBeLessThan(300);
+  expect((await call('GET', dealsPath(clinicId))).body.versions[0].features).toMatchObject(
+    Object.fromEntries(ids.map((id) => [id, { addon_price_paise: 50000 }])),
+  );
+  const on = (await access(w.a)).docks as unknown as { id: string; enabled: boolean }[];
+  expect(on.filter((d) => ids.includes(d.id) && d.enabled)).toHaveLength(2);
+});

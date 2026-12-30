@@ -12,6 +12,7 @@ import {
   WordAction,
 } from '@clinic-os/ui';
 import { webDocks } from './docks.gen';
+import { ClinicList, ClinicSwitcher } from './components/ClinicSwitcher';
 import { NotYourPage } from './components/NotYourPage';
 import { ReportProblemDialog } from './components/ReportProblemDialog';
 import { devEnabledDocks } from './dev-docks';
@@ -22,7 +23,6 @@ import {
   onClinicChangedElsewhere,
   selectWorkspace,
   signOut,
-  switchClinic,
   type ClinicAccessDto,
   type WorkspaceMembershipDto,
 } from './lib/auth-client';
@@ -138,6 +138,9 @@ interface FrameNames {
 /** `/consult?repeatRx=1` is the page `/consult`. */
 const pathOf = (address: string) => address.split(/[?#]/)[0] ?? address;
 
+/** `/my-clinics?add=1` opens the page with the form for a new clinic. */
+const asksToAdd = (address: string) => /[?&]add=1\b/.test(address);
+
 /** Signing in and choosing a clinic happen here, so no clinic's features are known yet. */
 const BEFORE_CLINIC = ['/', '/login', '/onboarding'];
 
@@ -168,8 +171,10 @@ function Pages({
   const [hasRecentApiError, setHasRecentApiError] = useState(() => getLastApiError() !== null);
   const [memberships, setMemberships] = useState<WorkspaceMembershipDto[]>([]);
   const [activeClinicId, setActiveClinicId] = useState<string | null>(null);
-  const [switchingClinic, setSwitchingClinic] = useState(false);
-  const [switchFailed, setSwitchFailed] = useState(false);
+  const [mayAddClinic, setMayAddClinic] = useState(false);
+  const [addAsked, setAddAsked] = useState(() =>
+    !initialPath && typeof window !== 'undefined' && asksToAdd(window.location.search) ? 1 : 0,
+  );
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
   /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
   const [docksAsked, setDocksAsked] = useState(false);
@@ -365,6 +370,7 @@ function Pages({
           const list = Array.isArray(me.memberships) ? me.memberships : [];
           setMemberships(list);
           setActiveClinicId(me.activeClinicId ?? null);
+          setMayAddClinic(me.mayAddClinic === true);
           const here = list.find((m) => m.clinic_id === me.activeClinicId);
           if (!here) return;
           const who = [me.user.full_name, ROLE_WORDS[here.role]].filter(Boolean).join(', ');
@@ -386,6 +392,7 @@ function Pages({
       setMeRole(null);
       setMemberships([]);
       setActiveClinicId(null);
+      setMayAddClinic(false);
     };
   }, [inClinic]);
   useEffect(() => {
@@ -406,6 +413,7 @@ function Pages({
   const navigate = (nextPath: string) => {
     if (typeof window !== 'undefined' && !initialPath) window.history.pushState({}, '', nextPath);
     setPathname(pathOf(nextPath));
+    setAddAsked((n) => (asksToAdd(nextPath) ? n + 1 : 0));
   };
   // From the sign-in or the choice of a clinic to the page that was asked for, if this role can open it.
   const enter = (path: string, role?: Role) => navigate(takeWanted(path, role));
@@ -526,7 +534,13 @@ function Pages({
     }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
     if (is('/my-clinics')) {
-      return <MyClinicsPage onNavigate={navigate} />;
+      return (
+        <MyClinicsPage
+          addAsked={addAsked}
+          onAdded={() => refreshAccessRef.current?.()}
+          onNavigate={navigate}
+        />
+      );
     }
 
     const dockPath = is('/templates') ? '/templates-formulary' : pathname;
@@ -551,23 +565,61 @@ function Pages({
   const blocked = clinicAccess?.kind === 'blocked';
   const showDueBanner = clinicAccess?.kind === 'due_notice' && !is('/consult');
 
-  if (blocked && clinicAccess.reason === 'agreement') {
-    if (effectiveRole === 'owner') {
-      return <AgreementPage onContinue={openAgain} onSignOut={leave} />;
+  // A clinic that is closed to them must not keep anyone from their other clinics.
+  const otherClinics = memberships.length > 1 && (
+    <section aria-label="Other clinics" className="w-full border-t border-soma-line pt-3">
+      <h2 className="font-semibold text-soma-ink">Open another clinic</h2>
+      <ClinicList
+        memberships={memberships.filter((m) => m.clinic_id !== activeClinicId)}
+        activeClinicId={activeClinicId}
+      />
+    </section>
+  );
+
+  if (blocked && (clinicAccess.reason === 'agreement' || clinicAccess.reason === 'price')) {
+    const priceFirst = clinicAccess.reason === 'price';
+    if (effectiveRole === 'owner' && !priceFirst) {
+      return <AgreementPage onContinue={openAgain} onSignOut={leave} otherClinics={otherClinics} />;
     }
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6 font-soma">
         <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
-          <h1 className="text-soma-lg font-semibold text-soma-ink">Your clinic opens soon</h1>
+          <h1 className="text-soma-lg font-semibold text-soma-ink">
+            {priceFirst
+              ? `${names.clinicName ?? 'This clinic'} is not open yet`
+              : 'Your clinic opens soon'}
+          </h1>
           <p className="text-soma-ink">
-            The clinic’s owner has to sign in and agree to the terms first. Then everybody can
-            start.
+            {!priceFirst
+              ? 'The clinic’s owner has to sign in and agree to the terms first. Then everybody can start.'
+              : effectiveRole === 'owner'
+                ? 'Your details are saved. AnAtom sets the price next. Then you read and accept the agreement here, and the clinic opens. Come back and press Check again to see if it is ready.'
+                : 'AnAtom sets its price first. Then the clinic’s owner accepts the agreement, and everybody can start.'}
           </p>
+          {otherClinics}
           <div className="flex flex-wrap items-center gap-4">
             <FilledButton onClick={openAgain}>Check again</FilledButton>
+            <WordAction
+              onClick={() => {
+                setReportInit({});
+                setReportOpen(true);
+              }}
+            >
+              Report a problem
+            </WordAction>
             <WordAction onClick={leave}>Sign out</WordAction>
           </div>
         </main>
+        <ReportProblemDialog
+          open={reportOpen}
+          pagePath={pathname}
+          initialRef={reportInit.ref ?? null}
+          initialSummary={reportInit.summary ?? null}
+          onClose={() => {
+            setReportOpen(false);
+            setReportInit({});
+          }}
+        />
       </div>
     );
   }
@@ -586,7 +638,7 @@ function Pages({
           ? 'Access for this clinic has been cancelled. Contact Soma support for help.'
           : 'Access for this clinic stopped after the payment due period ended. Contact Soma support to resume.';
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6 font-soma">
         <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
           <div className="flex flex-col gap-2">
             <h1 className="text-soma-lg font-semibold text-soma-ink">{title}</h1>
@@ -595,6 +647,7 @@ function Pages({
               <p className="text-soma-sm text-soma-muted">Note: {clinicAccess.notice_note}</p>
             )}
           </div>
+          {otherClinics}
           {effectiveRole === 'owner' && (
             <div className="border-t border-soma-line pt-4">
               <DownloadData clinicName={names.clinicName ?? 'Clinic'} />
@@ -651,41 +704,14 @@ function Pages({
         }.${clinicAccess.notice_note ? ` ${clinicAccess.notice_note}` : ''}`
       : null;
 
-  const handleSwitchClinic = async (nextClinicId: string) => {
-    const target = memberships.find((m) => m.clinic_id === nextClinicId);
-    if (!target || nextClinicId === activeClinicId || switchingClinic) return;
-    setSwitchingClinic(true);
-    setSwitchFailed(false);
-    try {
-      await switchClinic(target.clinic_id, landingPath(target.role));
-    } catch {
-      setSwitchFailed(true);
-      setSwitchingClinic(false);
-    }
-  };
-
   const clinicSwitcher =
-    memberships.length > 1 ? (
-      <div className="flex flex-col gap-0.5">
-        <select
-          aria-label="Switch clinic"
-          disabled={switchingClinic}
-          value={activeClinicId ?? ''}
-          onChange={(e) => void handleSwitchClinic(e.target.value)}
-          className="w-full truncate rounded-none border-0 border-b border-soma-field bg-transparent py-1 text-soma-sm font-semibold text-soma-ink focus:border-soma-pen focus:outline-none"
-        >
-          {memberships.map((m) => (
-            <option key={m.clinic_id} value={m.clinic_id}>
-              {m.clinic_name}
-            </option>
-          ))}
-        </select>
-        {switchFailed && (
-          <span role="alert" className="text-soma-sm text-soma-red">
-            Could not open that clinic. Try again.
-          </span>
-        )}
-      </div>
+    names.clinicName && (memberships.length > 1 || mayAddClinic) ? (
+      <ClinicSwitcher
+        clinicName={names.clinicName}
+        mayAddClinic={mayAddClinic}
+        memberships={memberships}
+        activeClinicId={activeClinicId}
+      />
     ) : undefined;
 
   // One frame for every page of the clinic: it stays in place while the page inside changes.
@@ -702,14 +728,6 @@ function Pages({
         clinicSwitcher={clinicSwitcher}
         footer={
           <div className="flex flex-col gap-0.5">
-            {memberships.length > 1 && (
-              <a
-                href="/my-clinics"
-                className="flex min-h-[36px] items-center self-start px-1 text-soma-sm text-soma-muted hover:text-soma-ink"
-              >
-                All clinics ({memberships.length})
-              </a>
-            )}
             <WordAction
               className={
                 hasRecentApiError

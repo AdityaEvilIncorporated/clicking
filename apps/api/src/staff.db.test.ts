@@ -292,3 +292,99 @@ it('cancelling an invitation is recorded, without the invited person’s details
     },
   ]);
 });
+
+describe('"Multiple doctors" (T-186)', () => {
+  const REFUSED = { status: 409, code: 'ADD_DOCTOR_OFF' };
+  const profile = {
+    registration_number: 'TEST-186',
+    council: 'Test Medical Council',
+    qualifications: ['MBBS'],
+    specialty: null,
+    signature_url: null,
+  };
+  const flip = async (enabled: boolean) => {
+    await s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${w.a.clinicId}, 'multi-doctor', ${enabled}, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = EXCLUDED.enabled`;
+    // The patient database keeps only the features that are on.
+    await s.owner(w.a.target)`
+      DELETE FROM clinic_docks_cache WHERE clinic_id = ${w.a.clinicId} AND dock_id = 'multi-doctor'`;
+    if (enabled) {
+      await s.owner(w.a.target)`
+        INSERT INTO clinic_docks_cache (clinic_id, dock_id) VALUES (${w.a.clinicId}, 'multi-doctor')`;
+    }
+  };
+  const newEmail = () => `t186-${randomUUID()}@example.test`;
+
+  it('off refuses another doctor on every path, keeps those there, and on allows it again', async () => {
+    await flip(true);
+    const owner = await signedIn(`owner-${w.a.ownerId}@example.test`);
+    const add = async (email: string, role = 'doctor') => {
+      const { status, body } = await owner.call('/api/settings/staff/invite', {
+        method: 'POST',
+        body: {
+          email,
+          full_name: 'Test Person',
+          role,
+          ...(role === 'doctor' ? { doctor_profile: profile } : {}),
+        },
+      });
+      return { status, code: body.code };
+    };
+    const early = newEmail();
+    expect((await add(early)).status).toBeLessThan(300);
+
+    await flip(false);
+    expect(await add(newEmail())).toEqual(REFUSED);
+    // Other staff are not touched by it, and the invitation from before can be corrected.
+    const nurse = newEmail();
+    await signedIn(nurse);
+    expect((await add(nurse, 'nurse')).status).toBeLessThan(300);
+    expect((await add(early)).status).toBeLessThan(300);
+
+    const [n] = await s.control<{ id: string }[]>`SELECT id FROM users WHERE email = ${nurse}`;
+    const toDoctor = async () => {
+      const { status, body } = await owner.call(
+        `/api/settings/staff/members/${await memberId(w.a.clinicId, n?.id ?? '')}`,
+        { method: 'PATCH', body: { role: 'doctor', doctor_profile: profile } },
+      );
+      return { status, code: body.code };
+    };
+    expect(await toDoctor()).toEqual(REFUSED);
+
+    // The doctor who is there still works, and the one invited before still gets in.
+    const doctor = await signedIn(`doctor-${w.a.doctorId}@example.test`);
+    expect((await doctor.call('/api/settings')).body.role).toBe('doctor');
+    const invited = await signedIn(early);
+    await invited.call('/api/me');
+    const me = await invited.call('/api/settings');
+    expect(me.body).toMatchObject({ ok: true, role: 'doctor' });
+
+    await flip(true);
+    expect((await toDoctor()).status).toBe(200);
+  });
+
+  it('counts an owner with their own registration as the one doctor', async () => {
+    await flip(false);
+    const owner = await signedIn(`owner-${w.a.ownerId}@example.test`);
+    const own = () =>
+      owner.call('/api/settings', {
+        method: 'PUT',
+        body: { owner_doctor_profile: profile },
+      });
+    const refused = await own();
+    expect({ status: refused.status, code: refused.body.code }).toEqual(REFUSED);
+
+    const path = `/api/settings/staff/members/${await memberId(w.a.clinicId, w.a.doctorId)}`;
+    expect((await owner.call(path, { method: 'PATCH', body: { role: 'nurse' } })).status).toBe(200);
+    expect((await own()).status).toBe(200);
+    const back = await owner.call(path, {
+      method: 'PATCH',
+      body: { role: 'doctor', doctor_profile: profile },
+    });
+    expect({ status: back.status, code: back.body.code }).toEqual(REFUSED);
+    // Their own details can still be corrected.
+    expect((await own()).status).toBe(200);
+  });
+});

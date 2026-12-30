@@ -221,6 +221,12 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
     });
   });
 
+  it('is closed until its price is set and its owner has agreed', async () => {
+    const early = await b.call('/api/clinic/bootstrap');
+    expect([early.status, early.body.clinicAccess.reason]).toEqual([402, 'price']);
+    await s.control`UPDATE clinics_to_open SET opened_at = now() WHERE clinic_id = ${clinicId}`;
+  });
+
   it('lands on an empty reception (bootstrap via the clinic cookie)', async () => {
     const res = await b.call('/api/clinic/bootstrap');
     expect(res.status).toBe(200);
@@ -287,6 +293,8 @@ describe('T-009: new owner signs up, sets up the clinic, lands on an empty recep
         body: onboardingBody(`Test Multi ${n}`),
       });
       expect(ok.status).toBe(201);
+      await s.control`UPDATE clinics_to_open SET opened_at = now()
+        WHERE clinic_id = ${ok.body.clinic.id}`;
     }
     const fourth = await owner.call('/api/onboarding/complete', {
       body: onboardingBody('Test Multi 4'),

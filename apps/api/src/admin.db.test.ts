@@ -146,6 +146,8 @@ describe('T-010: Super Admin API + Live Dock Switchboard + Scribe Gate', () => {
     });
     expect(onboard.status).toBe(201);
     onboardedClinicId = onboard.body.clinic.id;
+    // Its price is set and its owner has agreed: agreement.db.test.ts.
+    await s.control`UPDATE clinics_to_open SET opened_at = now() WHERE clinic_id = ${onboardedClinicId}`;
 
     // Non-admin is refused.
     expect((await clinicBrowser.call('/api/admin/overview')).status).toBe(403);

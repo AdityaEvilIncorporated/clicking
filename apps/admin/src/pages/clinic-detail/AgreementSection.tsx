@@ -189,9 +189,11 @@ export function AgreementSection({ clinicId }: { clinicId: string }) {
       ? data.deal_changed
         ? 'The deal was saved again after the owner agreed. If the price or features changed, ask again.'
         : 'The owner has agreed to this deal.'
-      : data.first
-        ? 'Not asked yet. Ask before the owner signs in for the first time: the clinic then opens when they have agreed.'
-        : 'Not asked yet. This clinic already has an owner, so it keeps working while they read.';
+      : data.to_open
+        ? 'The clinic’s owner added it, and it is closed. Save its price above, then ask. It opens when they have agreed.'
+        : data.first
+          ? 'Not asked yet. Ask before the owner signs in for the first time: the clinic then opens when they have agreed.'
+          : 'Not asked yet. This clinic already has an owner, so it keeps working while they read.';
 
   return (
     <section aria-label="Agreement" className="flex flex-col gap-4 bg-soma-wash p-4">
@@ -285,7 +287,9 @@ export function AgreementSection({ clinicId }: { clinicId: string }) {
                 onClick={() =>
                   void act(
                     () => takeAgreementBack(clinicId),
-                    'Taken back. The owner is not asked now.',
+                    data.to_open
+                      ? 'Taken back. The clinic stays closed until you ask again and the owner agrees.'
+                      : 'Taken back. The owner is not asked now.',
                   )
                 }
               >
