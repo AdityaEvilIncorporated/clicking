@@ -185,4 +185,84 @@ describe('multi-clinic workspaces summary and credential sync', () => {
     });
     expect(refused.status).toBe(403);
   });
+
+  describe('"Multiple clinics" (T-184)', () => {
+    const body = (clinic_name: string) => ({ clinic_name });
+    const flip = (clinicId: string, enabled: boolean) => s.control`
+      INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source)
+      VALUES (${clinicId}, 'multi-location', ${enabled}, 'override')
+      ON CONFLICT (clinic_id, dock_id) DO UPDATE SET enabled = EXCLUDED.enabled`;
+
+    it('off stops adding clinics only: the ones there stay reachable, and on brings it back', async () => {
+      const owner = new Browser(`t184-${randomUUID()}@example.test`);
+      await owner.signIn();
+      const mayAdd = async () => (await owner.call('GET', '/api/me')).body.mayAddClinic === true;
+      // The first clinic never needs the switch; nothing offers to add one to a person without any.
+      expect(await mayAdd()).toBe(false);
+      const first = await owner.call('POST', '/api/onboarding/complete', body('Test One'));
+      const second = await owner.call('POST', '/api/onboarding/complete', body('Test Two'));
+      expect([first.status, second.status]).toEqual([201, 201]);
+      expect([first.body.opens_later, second.body.opens_later]).toEqual([false, true]);
+      const [one, two] = [first.body.clinic.id as string, second.body.clinic.id as string];
+
+      // The first one stays open. The second is closed, and so are its public pages.
+      expect((await owner.call('GET', '/api/me')).body.activeClinicId).toBe(one);
+      expect((await owner.call('GET', '/api/patients')).status).toBe(200);
+      const closed = (await owner.call('GET', '/api/workspaces/summary')).body.clinics.map(
+        (c: { clinic_id: string; opens_after: string | null }) => [c.clinic_id, c.opens_after],
+      );
+      expect(new Map(closed)).toEqual(
+        new Map([
+          [one, null],
+          [two, 'price'],
+        ]),
+      );
+      await owner.call('POST', '/api/workspaces/select', { clinic_id: two });
+      const stopped = await owner.call('GET', '/api/patients');
+      expect([stopped.status, stopped.body.clinicAccess.reason]).toEqual([402, 'price']);
+      const docksOn = async (id: string) => {
+        const [r] = await s.control<{ n: number }[]>`
+          SELECT jsonb_array_length(app.mirror_snapshot(${id}) -> 'docks') AS n`;
+        return r?.n ?? 0;
+      };
+      expect(await docksOn(one)).toBeGreaterThan(0);
+      expect(await docksOn(two)).toBe(0);
+      await s.control`UPDATE clinics_to_open SET opened_at = now() WHERE clinic_id = ${two}`;
+      expect(await docksOn(two)).toBeGreaterThan(0);
+
+      // On in one of the two is enough.
+      await flip(one, false);
+      expect(await mayAdd()).toBe(true);
+      await flip(two, false);
+      expect(await mayAdd()).toBe(false);
+      const refused = await owner.call('POST', '/api/onboarding/complete', body('Test Three'));
+      expect(refused).toMatchObject({ status: 409, body: { code: 'ADD_CLINIC_OFF' } });
+      expect((await owner.call('GET', '/api/workspaces/summary')).body).toMatchObject({
+        owned_count: 2,
+        may_add_clinic: false,
+      });
+      for (const id of [one, two]) {
+        expect((await owner.call('POST', '/api/workspaces/select', { clinic_id: id })).status).toBe(
+          200,
+        );
+        expect((await owner.call('GET', '/api/clinic/bootstrap')).body.clinic.id).toBe(id);
+      }
+
+      // A clinic that is stopped does not count, even with the switch on.
+      await flip(one, true);
+      expect(await mayAdd()).toBe(true);
+      await s.control`UPDATE clinic_subscriptions SET status = 'paused' WHERE clinic_id = ${one}`;
+      expect(await mayAdd()).toBe(false);
+      await s.control`UPDATE clinic_subscriptions SET status = 'active' WHERE clinic_id = ${one}`;
+      expect(
+        (await owner.call('POST', '/api/onboarding/complete', body('Test Three'))).status,
+      ).toBe(201);
+      // Three is the most.
+      expect(await mayAdd()).toBe(false);
+    });
+
+    it('is never offered to somebody who only works in a clinic', async () => {
+      expect((await multiDoc.call('GET', '/api/me')).body.mayAddClinic).toBeUndefined();
+    });
+  });
 });

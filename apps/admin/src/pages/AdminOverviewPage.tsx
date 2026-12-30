@@ -84,6 +84,35 @@ export function AdminOverviewPage({
             />
           </div>
 
+          {data.clinics_to_open && data.clinics_to_open.length > 0 && (
+            <section aria-label="Clinics not open yet" className="flex flex-col gap-1">
+              <Heading>Clinics not open yet</Heading>
+              <Rows
+                label="Clinics not open yet"
+                items={data.clinics_to_open}
+                itemKey={(x) => x.clinic_id}
+              >
+                {(clinic) => (
+                  <>
+                    <WordAction
+                      className="mr-auto"
+                      onClick={() => onNavigate(`/clinics/${clinic.clinic_id}`)}
+                    >
+                      {clinic.clinic_name}
+                    </WordAction>
+                    {clinic.waiting_for === 'price' ? (
+                      <span className="text-soma-amber">
+                        Set its price and ask its owner to agree, under Deal and billing.
+                      </span>
+                    ) : (
+                      <span className="text-soma-muted">Waiting for its owner to agree.</span>
+                    )}
+                  </>
+                )}
+              </Rows>
+            </section>
+          )}
+
           {data.dues && data.dues.length > 0 && (
             <section aria-label="Payments due" className="flex flex-col gap-1">
               <Heading

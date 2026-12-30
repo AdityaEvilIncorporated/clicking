@@ -17,7 +17,12 @@ import {
   ownerRegistrations,
   users,
 } from '@clinic-os/db/schema';
-import { DoctorProfileSchema, type DoctorProfile, type Role } from '@clinic-os/schemas';
+import {
+  ERROR_MESSAGES,
+  DoctorProfileSchema,
+  type DoctorProfile,
+  type Role,
+} from '@clinic-os/schemas';
 
 const LETTERHEAD_FIELDS = {
   mode: z.enum(['blank', 'preprinted']),
@@ -102,7 +107,8 @@ export const CompleteOnboardingSchema = z.strictObject({
 });
 export type CompleteOnboardingInput = z.infer<typeof CompleteOnboardingSchema>;
 
-export type OnboardingErrorCode = 'CLINIC_LIMIT' | 'NOT_OWNER' | 'PATIENT_DB_UNAVAILABLE';
+export type OnboardingErrorCode =
+  'CLINIC_LIMIT' | 'ADD_CLINIC_OFF' | 'NOT_OWNER' | 'PATIENT_DB_UNAVAILABLE';
 
 export class OnboardingError extends Error {
   override readonly name = 'OnboardingError';
@@ -291,6 +297,9 @@ export async function completeClinicOnboarding(
       const { code, hint } = pgCode(err);
       if (code === '23514' && hint === 'clinic_limit') {
         throw new OnboardingError('CLINIC_LIMIT', 'This account already owns 3 clinics');
+      }
+      if (code === '23514' && hint === 'add_clinic_off') {
+        throw new OnboardingError('ADD_CLINIC_OFF', ERROR_MESSAGES.ADD_CLINIC_OFF);
       }
       throw err;
     }

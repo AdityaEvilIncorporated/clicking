@@ -113,6 +113,10 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
                 ]
               : [],
           quota_alerts: [],
+          clinics_to_open: [
+            { clinic_id: CLINIC_ID, clinic_name: 'Test Clinic South', waiting_for: 'price' },
+            { clinic_id: 'c-east', clinic_name: 'Test Clinic East', waiting_for: 'agreement' },
+          ],
           plans: [
             {
               id: PLAN_ID,
@@ -361,6 +365,10 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   // B2: Overview KPIs.
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await expect(page.getByText('Active clinics')).toBeVisible();
+  // T-184: a clinic that its owner added waits for its price, then for the owner.
+  const toOpen = page.getByRole('region', { name: 'Clinics not open yet' });
+  await expect(toOpen).toContainText('Set its price and ask its owner to agree');
+  await expect(toOpen).toContainText('Waiting for its owner to agree');
 
   // B3a: Clinics directory.
   await page.getByRole('link', { name: 'Clinics' }).click();

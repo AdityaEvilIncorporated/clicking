@@ -15,6 +15,7 @@ import {
 } from '@clinic-os/db/schema';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
+import { clinicsWaiting } from '../agreements';
 import { clinicAccounts } from './payments';
 import { currentPeriodStart, handleError, needControlDb, type AdminRouter } from './shared';
 
@@ -161,8 +162,15 @@ export function registerOverviewRoutes(r: AdminRouter): void {
 
         const dues = (await clinicAccounts(tx)).filter((a) => a.overdue_paise > 0 || a.due_soon);
 
+        const waiting = await clinicsWaiting(tx);
+
         return {
           dues,
+          clinics_to_open: [...waiting].map(([clinic_id, waiting_for]) => ({
+            clinic_id,
+            clinic_name: clinicById.get(clinic_id)?.name ?? 'Clinic',
+            waiting_for,
+          })),
           kpis: {
             total_clinics: clinicRows.length,
             active_clinics: activeSubs.length,

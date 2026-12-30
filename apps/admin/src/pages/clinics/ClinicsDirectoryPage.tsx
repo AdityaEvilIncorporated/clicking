@@ -199,7 +199,7 @@ export function ClinicsDirectoryPage({
               cell: (cl) => (
                 <span
                   className={
-                    cl.subscription_status === 'past_due'
+                    cl.waiting_for === 'price' || cl.subscription_status === 'past_due'
                       ? 'text-soma-amber'
                       : cl.subscription_status === 'paused' ||
                           cl.subscription_status === 'cancelled'
@@ -207,7 +207,11 @@ export function ClinicsDirectoryPage({
                         : ''
                   }
                 >
-                  {STATUS_WORDS[cl.subscription_status] ?? 'No plan'}
+                  {cl.waiting_for === 'price'
+                    ? 'Closed, set its price'
+                    : cl.waiting_for === 'agreement'
+                      ? 'Closed until its owner agrees'
+                      : (STATUS_WORDS[cl.subscription_status] ?? 'No plan')}
                 </span>
               ),
             },

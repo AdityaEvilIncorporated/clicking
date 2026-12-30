@@ -29,6 +29,8 @@ export interface AgreementFacts {
   features: { id: string; name: string }[];
   request: AgreementRequest | null;
   has_owner: boolean;
+  /** Added by its owner, and closed until they have agreed (T-184). */
+  to_open: boolean;
 }
 
 /** null: not this clinic's owner and not a Super Admin. The database decides. */
@@ -37,6 +39,14 @@ export async function agreementFacts(tx: Tx, clinicId: string): Promise<Agreemen
     sql`SELECT app.agreement_facts(${clinicId}::uuid) AS facts`,
   );
   return row?.facts ?? null;
+}
+
+/** For the admin: the clinics that are closed until their owner agrees, longest wait first. */
+export async function clinicsWaiting(tx: Tx): Promise<Map<string, 'price' | 'agreement'>> {
+  const rows = await tx.execute<{ clinic_id: string; asked: boolean }>(
+    sql`SELECT clinic_id, asked FROM app.clinics_waiting()`,
+  );
+  return new Map(rows.map((r) => [r.clinic_id, r.asked ? 'agreement' : 'price']));
 }
 
 /** Without the discount: composeAgreement shows that on a line of its own. */

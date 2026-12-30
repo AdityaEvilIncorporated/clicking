@@ -11,6 +11,7 @@ export interface AdminClinicListItem {
   data_region: 'ap-mumbai-1' | 'ap-hyderabad-1';
   created_at: string;
   subscription_status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | 'none';
+  waiting_for?: 'price' | 'agreement' | null;
   subscription_ends_at?: string | null;
   notice_sent_at?: string | null;
   plan_id: string | null;

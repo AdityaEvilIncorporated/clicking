@@ -21,6 +21,7 @@ import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { inviteMailer, startInviteEmail } from '../invite-email';
 import { writeAudit } from './audit';
+import { clinicsWaiting } from '../agreements';
 import { resolveClinicEnabledDocks } from './enabled-docks';
 import { evalRunSummary } from './eval-summary';
 import { deliverFromAdmin } from './invite-email';
@@ -119,6 +120,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           }
         }
 
+        const waiting = await clinicsWaiting(tx);
         const now = new Date();
         return clinicRows.map((cl) => {
           const sub = subByClinic.get(cl.id);
@@ -148,6 +150,8 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           return {
             ...cl,
             subscription_status: sub?.status ?? 'none',
+            /** Closed until its price is set, or until its owner has agreed. */
+            waiting_for: waiting.get(cl.id) ?? null,
             subscription_ends_at: sub?.ends_at ?? null,
             notice_sent_at: sub?.notice_sent_at ?? null,
             plan_id: deal?.template_plan_id ?? null,

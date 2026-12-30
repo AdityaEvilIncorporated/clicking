@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { onSignOut } from '../lib/auth-client';
+import { onLeaveClinic, onSignOut } from '../lib/auth-client';
 import { ConsultApiError } from '../lib/consult-api';
 
 /*
@@ -76,6 +76,17 @@ export function clearPdfSaves(): void {
   running.clear();
   for (const tell of listeners) tell();
 }
+
+// A PDF that is being saved belongs to this clinic, so it is waited for. One that failed is offered
+// again when its prescription is opened.
+onLeaveClinic(async () => {
+  await Promise.race([
+    Promise.all(running.values()),
+    new Promise((resolve) => {
+      setTimeout(resolve, 10_000);
+    }),
+  ]);
+});
 
 onSignOut(async () => {
   clearPdfSaves();

@@ -33,6 +33,8 @@ export interface AdminClinicAgreement {
   missing: 'details' | 'price' | null;
   /** The clinic can't be used before its owner has agreed. */
   first: boolean;
+  /** Its owner added it, and it is closed already. */
+  to_open?: boolean;
   request: (AgreementTerms & { asked_at: string }) | null;
   preview: AgreementDocument | null;
   deal_changed: boolean;
