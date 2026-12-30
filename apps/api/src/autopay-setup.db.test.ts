@@ -38,6 +38,9 @@ let who: { id: string; clinic?: ClinicWorld };
 /** How Razorpay answers a question about keys or an approval. */
 let answers: number | 'down' = 200;
 const asked: string[] = [];
+/** The way to Razorpay from our own server: without it nothing there can be reached (T-180). */
+const RELAY = { origin: 'https://web.example.test', key: 'made-up' };
+const ways: unknown[] = [];
 const PAGE = 'https://rzp.io/i/made-up';
 
 const razorpay: FetchLike = async (input, init) => {
@@ -50,11 +53,13 @@ class TestRegistry extends IntegrationRegistry {
   override resolveAutopayProvider(
     ...[env, snapshot, o]: Parameters<IntegrationRegistry['resolveAutopayProvider']>
   ) {
+    ways.push(env.RAZORPAY_RELAY);
     return super.resolveAutopayProvider(env, snapshot, { ...o, fetch: razorpay });
   }
   override checkAutopayKeys(
     ...[env, snapshot]: Parameters<IntegrationRegistry['checkAutopayKeys']>
   ) {
+    ways.push(env.RAZORPAY_RELAY);
     return super.checkAutopayKeys(env, snapshot, razorpay);
   }
 }
@@ -86,6 +91,10 @@ beforeAll(async () => {
   registerAutopayRoutes(app as unknown as AdminRouter, {
     emit: async () => undefined,
     getEncryptionKey: () => DEV_CLINIC_DB_ENCRYPTION_KEY,
+    getEnv: () => ({
+      CLINIC_DB_ENCRYPTION_KEY: DEV_CLINIC_DB_ENCRYPTION_KEY,
+      RAZORPAY_RELAY: RELAY,
+    }),
   });
   registerAutopayPublicRoutes(app as never, {
     getEnv: () => ({
@@ -274,7 +283,9 @@ describe('the keys', () => {
     expect(await overview()).toMatchObject({ connection: 'none', keys_state: null });
     await saveKeys('live');
     answers = 401;
+    ways.length = 0;
     expect(await overview()).toMatchObject({ connection: 'live_off', keys_state: 'refused' });
+    expect(ways).toEqual([RELAY, RELAY]);
     answers = 'down';
     expect((await overview()).keys_state).toBe('unreachable');
     answers = 200;

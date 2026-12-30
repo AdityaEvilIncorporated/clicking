@@ -75,6 +75,7 @@ beforeAll(async () => {
   registerAutopayRoutes(app as unknown as AdminRouter, {
     emit: async () => undefined,
     getEncryptionKey: () => undefined,
+    getEnv: () => ({}),
   });
   registerAutopayPublicRoutes(app as never, {
     getEnv: () => ({ WEB_ORIGIN: 'https://web.example.test' }),

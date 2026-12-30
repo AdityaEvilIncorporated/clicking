@@ -177,10 +177,7 @@ const max = (...days: (string | null)[]) =>
     .at(-1) as string;
 
 export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
-  const connection = (c: C) => {
-    const key = deps.getEncryptionKey(c);
-    return autopayConnection(c, needControlDb(c), key ? { CLINIC_DB_ENCRYPTION_KEY: key } : {});
-  };
+  const connection = (c: C) => autopayConnection(c, needControlDb(c), deps.getEnv(c));
 
   /**
    * Asks the company about the saved keys, if it has not said yes to them yet. So a saved or
@@ -199,11 +196,7 @@ export function registerAutopayRoutes(r: AdminRouter, deps: AdminDeps): void {
     const version = snapshot?.configs.find((x) => x.kind === 'payments')?.version;
     if (!registry || !snapshot || !keys || version !== keys.version) return;
     if (keysStateOf(live, keys) === 'ok') return;
-    const key = deps.getEncryptionKey(c);
-    const state = await registry.checkAutopayKeys(
-      key ? { CLINIC_DB_ENCRYPTION_KEY: key } : {},
-      snapshot,
-    );
+    const state = await registry.checkAutopayKeys(deps.getEnv(c), snapshot);
     if (state) await db.execute(sql`SELECT app.autopay_save_keys_state(${version}, ${state})`);
   };
 

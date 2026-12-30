@@ -309,3 +309,5 @@
 2026-12-30 20:50 IST | HQ | T-180 | Tried with the owner's Razorpay test keys on the local copy: one-time payment and autopay approval work; approval lookup fixed; v1.3.1 replaces v1.3.0 (never deployed), owner note msgs/to-owner/20261230-ready-v1.3.1.md
 2026-12-30 21:14 IST | HQ | release | v1.3.1 tagged and put live by the owner (Deploy production run 52783308614 green); home page, film, app, admin and API answer
 2026-12-30 21:45 IST | HQ | T-180 | The live server can't reach Razorpay (IPv6 only); its calls go through the clinic site; v1.3.2 prepared, owner note msgs/to-owner/20261230-ready-v1.3.2.md
+2026-12-30 22:20 IST | HQ | release | v1.3.2 put live by the owner (Deploy production run 52792450169 green); live keys accepted, webhook enabled, real money turned on at the owner's word
+2026-12-30 22:30 IST | HQ | T-180 | The admin's payment routes get the way to Razorpay too; v1.3.3 prepared
