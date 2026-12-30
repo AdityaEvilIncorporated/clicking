@@ -107,7 +107,11 @@ export function registerOnlinePaymentRoutes<E extends { Variables: Variables }>(
         const payment = row?.payment;
         if (!payment) break;
         if (!isWith(provider, payment)) {
-          // Made with keys that are no longer in use: nobody can be sent to it any more.
+          // Real money may have come in that these keys can't show. It waits for the live keys.
+          if (payment.live) {
+            return fail(c, 409, 'NOT_CONNECTED', 'Online payment is off. Contact us to pay.');
+          }
+          // A practice payment: no money was in it.
           await savePayment(db, payment.id, {
             status: 'closed',
             amountPaise: payment.amount_paise,

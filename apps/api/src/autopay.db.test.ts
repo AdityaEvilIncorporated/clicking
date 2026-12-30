@@ -11,7 +11,12 @@ import {
   type ClinicWorld,
   type World,
 } from '@clinic-os/db/testing';
-import { createFakeAutopayProvider, createFakeCompany } from '@clinic-os/station/autopay';
+import {
+  AutopayError,
+  createFakeAutopayProvider,
+  createFakeCompany,
+  type AutopayProvider,
+} from '@clinic-os/station/autopay';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerAutopayRoutes } from './admin/autopay';
@@ -418,6 +423,60 @@ describe('charges', () => {
     expect(await actions(c)).toContain('autopay.charge_failed');
   });
 
+  describe('at a company that waits to be told to take the money', () => {
+    /** The charge has come due there, and nothing but `collectCharge` takes it. */
+    const waits = (change: Partial<AutopayProvider> = {}) => {
+      const taken: string[] = [];
+      const waiting: AutopayProvider = {
+        ...provider,
+        getCharge: async (ref, id) => company.mandates.get(ref)?.charges.get(id) ?? null,
+        collectCharge: async (_, id) => void taken.push(id),
+        ...change,
+      };
+      const go = () => runAutopayJob(env, new Date().setUTCMinutes(7, 0, 0), { provider: waiting });
+      return { taken, go };
+    };
+    const down = async () => {
+      throw new AutopayError('unavailable');
+    };
+
+    it('takes it', async () => {
+      const c = await active();
+      const { taken, go } = waits();
+      await go();
+      expect(taken).toContain((await charges(c))[0]?.id);
+    });
+
+    it('never takes it from a clinic that stopped or paid, also if it can’t be called off', async () => {
+      const [stopped, paid] = [await active(), await active()];
+      await run();
+      company.down = true;
+      await owner(stopped, 'POST', '/stop');
+      company.down = false;
+      await s.control`INSERT INTO clinic_payments (clinic_id, amount_paise, paid_on, method, created_by)
+        VALUES (${paid.clinicId}, 500000, ${today}, 'cash', ${w.superAdminId})`;
+      const { taken, go } = waits({ cancelCharge: down });
+      await go();
+      for (const c of [stopped, paid]) {
+        expect(taken).not.toContain((await charges(c))[0]?.id);
+        expect((await charges(c)).map((x) => x.status)).toEqual(['scheduled']);
+      }
+    });
+
+    it('takes nothing while a payment by the clinic itself can’t be read', async () => {
+      const c = await active();
+      await run();
+      await s.control`INSERT INTO clinic_online_payments (clinic_id, provider, live, amount_paise)
+        VALUES (${c.clinicId}, 'fake', false, 500000)`;
+      const unread = waits({ getPayment: down });
+      await unread.go();
+      expect(unread.taken).not.toContain((await charges(c))[0]?.id);
+      const read = waits();
+      await read.go();
+      expect(read.taken).toContain((await charges(c))[0]?.id);
+    });
+  });
+
   it('charges nothing it could not announce in time', async () => {
     const c = await quiet();
     company.down = true;
@@ -553,6 +612,26 @@ describe('paying by oneself', () => {
     settle((await made(c))[0]?.id ?? '');
     await run();
     expect(await payments(c)).toMatchObject([{ amount_paise: 500000, method: 'online' }]);
+  });
+
+  it('writes the amount that came in, so that the rest stays owed', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await pay(c, 'POST');
+    const id = (await made(c))[0]?.id ?? '';
+    settle(id);
+    Object.assign(company.payments.get(id) ?? {}, { amountPaise: 200000 });
+    await run();
+    expect(await payments(c)).toMatchObject([{ amount_paise: 200000, method: 'online' }]);
+    expect((await pay(c)).body.due.amount_paise).toBe(300000);
+  });
+
+  it('never puts away a real payment that the keys in use can’t show', async () => {
+    const c = await clinic();
+    await s.control`INSERT INTO clinic_online_payments (clinic_id, provider, live, amount_paise)
+      VALUES (${c.clinicId}, 'razorpay', true, 500000)`;
+    expect((await pay(c, 'POST')).body.code).toBe('NOT_CONNECTED');
+    expect(await made(c)).toMatchObject([{ status: 'open' }]);
   });
 
   it('asks for the new amount when what is owed has changed, and closes the old page', async () => {

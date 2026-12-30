@@ -174,11 +174,13 @@ export async function syncItem(
 
   for (const c of now.charges.filter(isOpen)) {
     let known = await provider.getCharge(ref, c.id);
-    if (known?.status === 'scheduled' && !letRun && (stopped || isPaidAnyway(now, c))) {
+    const unwanted = !letRun && (stopped || isPaidAnyway(now, c));
+    if (known?.status === 'scheduled' && unwanted) {
       await provider.cancelCharge(ref, c.id).catch(() => undefined);
       known = await provider.getCharge(ref, c.id);
     }
-    if (known?.status === 'scheduled' && options.collect && provider.collectCharge) {
+    // Could not be called off just now? Then it waits for the next run, and is never taken.
+    if (known?.status === 'scheduled' && !unwanted && options.collect && provider.collectCharge) {
       try {
         await provider.collectCharge(ref, c.id);
         known = (await provider.getCharge(ref, c.id)) ?? known;
@@ -365,10 +367,13 @@ export async function runAutopayJob(
         return false;
       }
     }
+    /** Clinics that may just have paid by themselves: nothing is taken until we know. */
+    const unclear = new Set<string>();
     for (const payment of open) {
       try {
         await syncPayment(db, provider, payment);
       } catch {
+        unclear.add(payment.clinic_id);
         safeLog('error', { code: 'AUTOPAY_CLINIC_FAILED' });
       }
     }
@@ -378,7 +383,9 @@ export async function runAutopayJob(
     for (const item of work.items) {
       if (!isWith(provider, item.autopay)) continue;
       try {
-        await syncItem(db, provider, item, today, { collect: true });
+        await syncItem(db, provider, item, today, {
+          collect: !unclear.has(item.autopay.clinic_id),
+        });
         if (first?.yes && item.autopay.mandate_ref) {
           await check(db, provider, item.autopay.mandate_ref);
         }

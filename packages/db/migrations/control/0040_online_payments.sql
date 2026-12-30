@@ -96,7 +96,7 @@ AS $$
 $$;
 
 -- What the payment company says. A payment is written once. Money that came in is always written,
--- also after 'closed'.
+-- also after 'closed', and with the amount that came in: what is missing stays owed.
 CREATE FUNCTION app.online_payment_result(
   p_id uuid, p_status text, p_amount integer, p_paid_on date, p_reference text
 ) RETURNS text
@@ -114,14 +114,14 @@ BEGIN
   SELECT * INTO v FROM public.clinic_online_payments x WHERE x.id = p_id FOR UPDATE;
   IF NOT FOUND OR v.status = 'paid' THEN RETURN v.status; END IF;
   IF p_status = 'paid' THEN
-    IF p_amount IS DISTINCT FROM v.amount_paise THEN RETURN 'amount_differs'; END IF;
+    v.amount_paise := coalesce(p_amount, v.amount_paise);
     INSERT INTO public.clinic_payments (clinic_id, amount_paise, paid_on, method, reference, note)
     VALUES (v.clinic_id, v.amount_paise, least(coalesce(p_paid_on, v_today), v_today), 'online',
             left(nullif(btrim(p_reference), ''), 100),
             CASE WHEN NOT v.live THEN 'Practice payment. No money was taken.' END)
     RETURNING id INTO v_payment;
     UPDATE public.clinic_online_payments
-       SET status = 'paid', payment_id = v_payment, updated_at = now() WHERE id = v.id;
+       SET status = 'paid', amount_paise = v.amount_paise, payment_id = v_payment, updated_at = now() WHERE id = v.id;
     INSERT INTO public.platform_audit_events (actor_user_id, action, target, metadata)
     VALUES (v.created_by, 'payment.online', 'clinic:' || v.clinic_id,
             jsonb_build_object('after', jsonb_build_object('amount_paise', v.amount_paise),
