@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Page } from '@playwright/test';
 
 test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential sync', async ({
@@ -148,8 +149,8 @@ async function asOwner(
   {
     clinics = 1,
     mayAdd = true,
-    blocked = false,
-  }: { clinics?: 1 | 2; mayAdd?: boolean; blocked?: boolean },
+    blocked = null,
+  }: { clinics?: 1 | 2; mayAdd?: boolean; blocked?: 'paused' | 'price' | null },
 ) {
   const chosen: string[] = [];
   const created: unknown[] = [];
@@ -184,7 +185,7 @@ async function asOwner(
             activeRole: 'owner',
             ...(mayAdd ? { mayAddClinic: true } : {}),
             ...(blocked && active === CLINIC_A
-              ? { clinicAccess: { kind: 'blocked', status: 'paused', reason: 'paused' } }
+              ? { clinicAccess: { kind: 'blocked', status: 'active', reason: blocked } }
               : {}),
           },
         });
@@ -200,7 +201,24 @@ async function asOwner(
             owned_count: clinics,
             max_owned_clinics: 3,
             may_add_clinic: mayAdd,
-            clinics: memberships.map((m) => ({ ...m, state: null, doctor_profile_summary: null })),
+            clinics: memberships
+              .map((m) => ({ ...m, state: null, doctor_profile_summary: null }))
+              .concat(
+                created.length < 2
+                  ? []
+                  : [
+                      {
+                        clinic_slug: 'new',
+                        city: null as unknown as string,
+                        role: 'owner',
+                        clinic_id: CLINIC_B,
+                        clinic_name: 'New',
+                        state: null,
+                        doctor_profile_summary: null,
+                        ...{ opens_after: 'price' },
+                      },
+                    ],
+              ),
           },
         });
       }
@@ -217,7 +235,11 @@ async function asOwner(
             })
           : route.fulfill({
               status: 201,
-              json: { ok: true, clinic: { id: CLINIC_B, name: 'New', slug: 'new' } },
+              json: {
+                ok: true,
+                clinic: { id: CLINIC_B, name: 'New', slug: 'new' },
+                opens_later: true,
+              },
             });
       }
       return route.fulfill({ json: { ok: true } });
@@ -236,12 +258,14 @@ test('an owner of one clinic adds a clinic from the menu, and a retry never make
   await expect(page.getByLabel('Clinic name')).toHaveCount(0);
   await page.getByRole('link', { name: 'Add a clinic' }).click();
   await page.getByLabel('Clinic name').fill('New');
-  await page.getByRole('button', { name: 'Create clinic' }).click();
+  await page.getByRole('button', { name: 'Add clinic', exact: true }).click();
   await expect(page.getByText('Clinic created, try again.')).toBeVisible();
-  // The page still shows the first clinic, so the server is back in it.
-  expect(chosen).toEqual([CLINIC_A]);
-  await page.getByRole('button', { name: 'Create clinic' }).click();
-  await page.waitForURL(/\/reception/);
+  await page.getByRole('button', { name: 'Add clinic', exact: true }).click();
+  // It opens later, so the person stays where they are.
+  await expect(page.getByRole('status').filter({ hasText: 'New is added.' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /New/ })).toContainText('Not open yet');
+  await expect(page.getByLabel('Clinic name')).toHaveCount(0);
+  expect(chosen).toEqual([]);
   expect(created).toHaveLength(2);
   expect(created[0]).not.toHaveProperty('clinic_id');
   expect(created[1]).toMatchObject({ clinic_id: CLINIC_B });
@@ -280,9 +304,21 @@ test('a recording in any tab keeps the clinic open', async ({ page, context }) =
 });
 
 test('a paused clinic does not lock its owner out of the other one', async ({ page }) => {
-  const { chosen } = await asOwner(page, { clinics: 2, blocked: true });
+  const { chosen } = await asOwner(page, { clinics: 2, blocked: 'paused' });
   await page.goto('/reception');
   await expect(page.getByRole('heading', { name: 'Clinic access paused' })).toBeVisible();
+  await page.getByRole('button', { name: /Beta Health/ }).click();
+  await expect(page.getByRole('button', { name: /Switch clinic/ })).toContainText('Beta Health');
+  expect(chosen).toEqual([CLINIC_B]);
+});
+
+test('a clinic without a price says what it waits for, and the other one stays in reach', async ({
+  page,
+}) => {
+  const { chosen } = await asOwner(page, { clinics: 2, blocked: 'price' });
+  await page.goto('/reception');
+  await expect(page.getByRole('heading', { name: 'Alpha Care is not open yet' })).toBeVisible();
+  await expect(page.getByText(/AnAtom sets its price first/)).toBeVisible();
   await page.getByRole('button', { name: /Beta Health/ }).click();
   await expect(page.getByRole('button', { name: /Switch clinic/ })).toContainText('Beta Health');
   expect(chosen).toEqual([CLINIC_B]);
@@ -331,18 +367,29 @@ test('live: no patient or unsaved work crosses from one clinic to the other', as
   await expect(page.getByLabel('6-digit code from the email')).toHaveCount(0);
   await post('/api/onboarding/complete', { clinic_name: 'Test North', city: 'Pune' });
 
-  // The second clinic is added from the menu, and opens empty.
+  // The second clinic is added from the menu. It is closed at first, and the first one stays open.
   await page.goto('/reception-queue');
   await shot('1-one-clinic');
   await page.getByRole('link', { name: 'Add a clinic' }).click();
   await page.getByLabel('Clinic name').fill('Test South');
   await page.getByLabel('City').fill('Mumbai');
   await shot('2-add-a-clinic');
-  await page.getByRole('button', { name: 'Create clinic' }).click();
-  await expect(switcher).toContainText('Test South');
-
-  await switchTo('Test North');
+  await page.getByRole('button', { name: 'Add clinic', exact: true }).click();
+  await expect(page.getByText('Test South is added.')).toBeVisible();
   await expect(switcher).toContainText('Test North');
+  await shot('7-added');
+  await switchTo('Test South');
+  await expect(page.getByRole('heading', { name: 'Test South is not open yet' })).toBeVisible();
+  await shot('8-not-open-yet');
+  await page.getByRole('button', { name: /Test North/ }).click();
+  await expect(switcher).toContainText('Test North');
+  // agreement.db.test.ts covers the price and the agreement. Here only the end of them matters.
+  execFileSync('psql', [
+    process.env.E2E_CONTROL_URL ??
+      'postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev',
+    '-qc',
+    'UPDATE clinics_to_open SET opened_at = now() WHERE opened_at IS NULL',
+  ]);
   await page.goto('/reception-queue');
   await page.getByLabel('Phone or name').fill(`98${run}`);
   await page.getByLabel('Name', { exact: true }).fill(patient);

@@ -534,7 +534,13 @@ function Pages({
     }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
     if (is('/my-clinics')) {
-      return <MyClinicsPage addAsked={addAsked} onNavigate={navigate} />;
+      return (
+        <MyClinicsPage
+          addAsked={addAsked}
+          onAdded={() => refreshAccessRef.current?.()}
+          onNavigate={navigate}
+        />
+      );
     }
 
     const dockPath = is('/templates') ? '/templates-formulary' : pathname;
@@ -563,21 +569,32 @@ function Pages({
   const otherClinics = memberships.length > 1 && (
     <section aria-label="Other clinics" className="w-full border-t border-soma-line pt-3">
       <h2 className="font-semibold text-soma-ink">Open another clinic</h2>
-      <ClinicList memberships={memberships} activeClinicId={activeClinicId} />
+      <ClinicList
+        memberships={memberships.filter((m) => m.clinic_id !== activeClinicId)}
+        activeClinicId={activeClinicId}
+      />
     </section>
   );
 
-  if (blocked && clinicAccess.reason === 'agreement') {
-    if (effectiveRole === 'owner') {
+  if (blocked && (clinicAccess.reason === 'agreement' || clinicAccess.reason === 'price')) {
+    const priceFirst = clinicAccess.reason === 'price';
+    if (effectiveRole === 'owner' && !priceFirst) {
       return <AgreementPage onContinue={openAgain} onSignOut={leave} otherClinics={otherClinics} />;
     }
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6 font-soma">
         <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
-          <h1 className="text-soma-lg font-semibold text-soma-ink">Your clinic opens soon</h1>
+          <h1 className="text-soma-lg font-semibold text-soma-ink">
+            {priceFirst
+              ? `${names.clinicName ?? 'This clinic'} is not open yet`
+              : 'Your clinic opens soon'}
+          </h1>
           <p className="text-soma-ink">
-            The clinic’s owner has to sign in and agree to the terms first. Then everybody can
-            start.
+            {!priceFirst
+              ? 'The clinic’s owner has to sign in and agree to the terms first. Then everybody can start.'
+              : effectiveRole === 'owner'
+                ? 'AnAtom sets its price first. Then you read and accept the agreement here, and the clinic opens.'
+                : 'AnAtom sets its price first. Then the clinic’s owner accepts the agreement, and everybody can start.'}
           </p>
           {otherClinics}
           <div className="flex flex-wrap items-center gap-4">
@@ -603,7 +620,7 @@ function Pages({
           ? 'Access for this clinic has been cancelled. Contact Soma support for help.'
           : 'Access for this clinic stopped after the payment due period ended. Contact Soma support to resume.';
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6 font-soma">
         <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
           <div className="flex flex-col gap-2">
             <h1 className="text-soma-lg font-semibold text-soma-ink">{title}</h1>

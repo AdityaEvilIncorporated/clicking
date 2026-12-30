@@ -73,7 +73,7 @@ export interface WorkspaceMembershipDto {
 export interface ClinicAccessDto {
   kind: 'ok' | 'due_notice' | 'blocked';
   status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | null;
-  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement';
+  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement' | 'price';
   ends_at: string | null;
   ends_on: string | null;
   days_left: number | null;
@@ -281,6 +281,8 @@ export interface WorkspaceSummaryItemDto {
   city: string | null;
   state: string | null;
   role: Role;
+  /** Closed until AnAtom has set its price, or until its owner has agreed. */
+  opens_after?: 'price' | 'agreement' | null;
   doctor_profile_summary: DoctorProfileSummaryDto | null;
   waiting_count: number | null;
   in_consult_count: number | null;

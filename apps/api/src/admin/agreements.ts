@@ -49,7 +49,9 @@ async function view(tx: Tx, clinicId: string, asked?: z.infer<typeof TermsSchema
     details: facts.provider,
     missing: missingFor(facts),
     /** Nobody owns the clinic yet, so its owner will have to agree before anyone can use it. */
-    first: facts.request?.must_agree_first ?? !facts.has_owner,
+    first: facts.request?.must_agree_first ?? (facts.to_open || !facts.has_owner),
+    /** Its owner added it, and it is closed already. */
+    to_open: facts.to_open,
     request: facts.request && {
       price_fixed_months: facts.request.price_fixed_months,
       medicine_details_signed: facts.request.medicine_details_signed,

@@ -36,6 +36,12 @@ export interface AdminOverviewResponse {
     percent: number;
   }>;
   plans: AdminPlan[];
+  /** Clinics that are closed until AnAtom sets their price, or until their owner agrees. */
+  clinics_to_open?: {
+    clinic_id: string;
+    clinic_name: string;
+    waiting_for: 'price' | 'agreement';
+  }[];
   /** Clinics with money overdue or due soon. */
   dues?: AdminClinicAccount[];
 }

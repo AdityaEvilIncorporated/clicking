@@ -133,7 +133,7 @@ type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_le
     sub_ends_at: string | Date | null;
     sub_notice_sent_at: string | Date | null;
     sub_notice_note: string | null;
-    agreement: 'first' | 'asked' | null;
+    agreement: 'first' | 'price' | 'asked' | null;
     may_add_clinic: boolean;
   };
 
@@ -212,10 +212,13 @@ export async function getAuthenticatedContext(
         notice_note: activeRow.sub_notice_note,
       })
     : undefined;
-  // Nobody works in a new clinic before its owner has agreed. A pause or cancellation says more.
+  // Nobody works in a new clinic before its owner has agreed, and an added one needs its price first.
+  // A pause or cancellation says more.
+  const closed = { first: 'agreement', price: 'price', asked: null } as const;
+  const reason = activeRow?.agreement ? closed[activeRow.agreement] : null;
   const clinicAccess: ClinicAccessState | undefined =
-    subscriptionAccess && activeRow?.agreement === 'first' && subscriptionAccess.kind !== 'blocked'
-      ? { ...subscriptionAccess, kind: 'blocked', reason: 'agreement' }
+    subscriptionAccess && reason && subscriptionAccess.kind !== 'blocked'
+      ? { ...subscriptionAccess, kind: 'blocked', reason }
       : subscriptionAccess;
   if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
     await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
@@ -235,7 +238,9 @@ export async function getAuthenticatedContext(
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
     ...(clinicAccess ? { clinicAccess } : {}),
-    ...(activeRow?.agreement && active?.role === 'owner' ? { agreementAsked: true } : {}),
+    ...(activeRow?.agreement && activeRow.agreement !== 'price' && active?.role === 'owner'
+      ? { agreementAsked: true }
+      : {}),
     ...(first.may_add_clinic && memberships.some((m) => m.role === 'owner')
       ? { mayAddClinic: true }
       : {}),

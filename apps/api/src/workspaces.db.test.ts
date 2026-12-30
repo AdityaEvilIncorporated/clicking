@@ -202,7 +202,33 @@ describe('multi-clinic workspaces summary and credential sync', () => {
       const first = await owner.call('POST', '/api/onboarding/complete', body('Test One'));
       const second = await owner.call('POST', '/api/onboarding/complete', body('Test Two'));
       expect([first.status, second.status]).toEqual([201, 201]);
+      expect([first.body.opens_later, second.body.opens_later]).toEqual([false, true]);
       const [one, two] = [first.body.clinic.id as string, second.body.clinic.id as string];
+
+      // The first one stays open. The second is closed, and so are its public pages.
+      expect((await owner.call('GET', '/api/me')).body.activeClinicId).toBe(one);
+      expect((await owner.call('GET', '/api/patients')).status).toBe(200);
+      const closed = (await owner.call('GET', '/api/workspaces/summary')).body.clinics.map(
+        (c: { clinic_id: string; opens_after: string | null }) => [c.clinic_id, c.opens_after],
+      );
+      expect(new Map(closed)).toEqual(
+        new Map([
+          [one, null],
+          [two, 'price'],
+        ]),
+      );
+      await owner.call('POST', '/api/workspaces/select', { clinic_id: two });
+      const stopped = await owner.call('GET', '/api/patients');
+      expect([stopped.status, stopped.body.clinicAccess.reason]).toEqual([402, 'price']);
+      const docksOn = async (id: string) => {
+        const [r] = await s.control<{ n: number }[]>`
+          SELECT jsonb_array_length(app.mirror_snapshot(${id}) -> 'docks') AS n`;
+        return r?.n ?? 0;
+      };
+      expect(await docksOn(one)).toBeGreaterThan(0);
+      expect(await docksOn(two)).toBe(0);
+      await s.control`UPDATE clinics_to_open SET opened_at = now() WHERE clinic_id = ${two}`;
+      expect(await docksOn(two)).toBeGreaterThan(0);
 
       // On in one of the two is enough.
       await flip(one, false);

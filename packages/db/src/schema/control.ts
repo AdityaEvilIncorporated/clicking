@@ -324,6 +324,18 @@ export const agreementProvider = pgTable('agreement_provider', {
   updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
+/** Clinics closed until their owner has agreed (control 0044). Only the database's functions use it. */
+export const clinicsToOpen = pgTable('clinics_to_open', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  added_by: uuid('added_by')
+    .notNull()
+    .references(() => users.id),
+  added_at: tz('added_at').notNull().defaultNow(),
+  opened_at: tz('opened_at'),
+});
+
 /** Written by the database's own functions only, like the agreements below. */
 export const clinicAgreementRequests = pgTable('clinic_agreement_requests', {
   id: id(),
@@ -814,6 +826,7 @@ export const controlTables = {
   clinic_bills: clinicBills,
   clinic_bill_numbers: clinicBillNumbers,
   agreement_provider: agreementProvider,
+  clinics_to_open: clinicsToOpen,
   clinic_agreement_requests: clinicAgreementRequests,
   clinic_agreements: clinicAgreements,
   clinic_autopays: clinicAutopays,

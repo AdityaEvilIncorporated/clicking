@@ -238,6 +238,7 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
             state: clinics.state,
             role: clinicMemberships.role,
             doctor_profile: clinicMemberships.doctor_profile,
+            agreement: sql<string | null>`app.agreement_state(${clinics.id})`,
           })
           .from(clinicMemberships)
           .innerJoin(clinics, eq(clinics.id, clinicMemberships.clinic_id))
@@ -306,6 +307,9 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
           city: m.city,
           state: m.state,
           role: m.role,
+          /** Closed until its price is set ('price') or its owner has agreed ('agreement'). */
+          opens_after:
+            m.agreement === 'price' ? 'price' : m.agreement === 'first' ? 'agreement' : null,
           doctor_profile_summary:
             m.role === 'doctor' ? summarizeDoctorProfile(m.doctor_profile) : null,
           waiting_count,
@@ -362,6 +366,19 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
   });
 
   r.post('/api/onboarding/complete', async (c) => {
+    /** The clinic to open next: the new one, or the one that was open if the new one is closed. */
+    const goOn = async (made: string): Promise<boolean> => {
+      const s = assertSignedIn(c.get('session') ?? null);
+      const [row] = await withUser(needDbs(c).control.db, { userId: s.user.id }, (tx) =>
+        tx.execute<{ closed: boolean }>(
+          sql`SELECT app.agreement_state(${made}::uuid) IS NOT NULL AS closed`,
+        ),
+      );
+      const closed = row?.closed === true;
+      const open = closed ? s.activeClinicId : made;
+      if (open) c.header('Set-Cookie', clinicCookie(c, open));
+      return closed;
+    };
     try {
       const s = assertSignedIn(c.get('session') ?? null);
       const dbs = needDbs(c);
@@ -373,12 +390,10 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
         owned,
         body,
       );
-      c.header('Set-Cookie', clinicCookie(c, result.clinic.id));
-      return c.json({ ok: true, ...result }, 201);
+      const opens_later = await goOn(result.clinic.id);
+      return c.json({ ok: true, ...result, opens_later }, 201);
     } catch (err) {
-      if (err instanceof OnboardingError && err.clinicId) {
-        c.header('Set-Cookie', clinicCookie(c, err.clinicId));
-      }
+      if (err instanceof OnboardingError && err.clinicId) await goOn(err.clinicId);
       return handle(c, err);
     }
   });
