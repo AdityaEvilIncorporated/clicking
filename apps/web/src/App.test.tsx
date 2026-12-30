@@ -39,7 +39,7 @@ describe('web App', () => {
     const step3Html = renderToString(<AuthOnboardingPage initialStep={3} skipSessionCheck />);
     expect(step3Html).toContain('Your letterhead');
     expect(step3Html).toContain('Dolo 650');
-    expect(step3Html).toContain('Open my clinic');
+    expect(step3Html).toContain('Save my clinic');
   });
 
   it('renders /reception with empty queue state', () => {

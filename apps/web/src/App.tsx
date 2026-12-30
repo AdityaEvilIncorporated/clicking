@@ -593,15 +593,33 @@ function Pages({
             {!priceFirst
               ? 'The clinic’s owner has to sign in and agree to the terms first. Then everybody can start.'
               : effectiveRole === 'owner'
-                ? 'AnAtom sets its price first. Then you read and accept the agreement here, and the clinic opens.'
+                ? 'Your details are saved. AnAtom sets the price next. Then you read and accept the agreement here, and the clinic opens. Come back and press Check again to see if it is ready.'
                 : 'AnAtom sets its price first. Then the clinic’s owner accepts the agreement, and everybody can start.'}
           </p>
           {otherClinics}
           <div className="flex flex-wrap items-center gap-4">
             <FilledButton onClick={openAgain}>Check again</FilledButton>
+            <WordAction
+              onClick={() => {
+                setReportInit({});
+                setReportOpen(true);
+              }}
+            >
+              Report a problem
+            </WordAction>
             <WordAction onClick={leave}>Sign out</WordAction>
           </div>
         </main>
+        <ReportProblemDialog
+          open={reportOpen}
+          pagePath={pathname}
+          initialRef={reportInit.ref ?? null}
+          initialSummary={reportInit.summary ?? null}
+          onClose={() => {
+            setReportOpen(false);
+            setReportInit({});
+          }}
+        />
       </div>
     );
   }

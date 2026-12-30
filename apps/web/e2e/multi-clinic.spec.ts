@@ -322,7 +322,7 @@ test('a clinic without a price says what it waits for, and the other one stays i
   const { chosen } = await asOwner(page, { clinics: 2, blocked: 'price' });
   await page.goto('/reception');
   await expect(page.getByRole('heading', { name: 'Alpha Care is not open yet' })).toBeVisible();
-  await expect(page.getByText(/AnAtom sets its price first/)).toBeVisible();
+  await expect(page.getByText(/AnAtom sets the price next/)).toBeVisible();
   await page.getByRole('button', { name: /Beta Health/ }).click();
   await expect(page.getByRole('button', { name: /Switch clinic/ })).toContainText('Beta Health');
   expect(chosen).toEqual([CLINIC_B]);
@@ -351,6 +351,14 @@ test('live: no patient or unsaved work crosses from one clinic to the other', as
     });
     expect(res.ok(), path).toBe(true);
   };
+  // agreement.db.test.ts covers the price and the agreement. Here only the end of them matters.
+  const openClinics = () =>
+    execFileSync('psql', [
+      process.env.E2E_CONTROL_URL ??
+        'postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev',
+      '-qc',
+      'UPDATE clinics_to_open SET opened_at = now() WHERE opened_at IS NULL',
+    ]);
   const switcher = page.getByRole('button', { name: /Switch clinic|Hide clinics/ });
   const switchTo = async (name: string) => {
     await switcher.click();
@@ -370,6 +378,7 @@ test('live: no patient or unsaved work crosses from one clinic to the other', as
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByLabel('6-digit code from the email')).toHaveCount(0);
   await post('/api/onboarding/complete', { clinic_name: 'Test North', city: 'Pune' });
+  openClinics();
 
   // The second clinic is added from the menu. It is closed at first, and the first one stays open.
   await page.goto('/reception-queue');
@@ -387,13 +396,7 @@ test('live: no patient or unsaved work crosses from one clinic to the other', as
   await shot('8-not-open-yet');
   await page.getByRole('button', { name: /Test North/ }).click();
   await expect(switcher).toContainText('Test North');
-  // agreement.db.test.ts covers the price and the agreement. Here only the end of them matters.
-  execFileSync('psql', [
-    process.env.E2E_CONTROL_URL ??
-      'postgres://clinic_dev:dev_only_not_secret@127.0.0.1:5432/clinic_os_dev',
-    '-qc',
-    'UPDATE clinics_to_open SET opened_at = now() WHERE opened_at IS NULL',
-  ]);
+  openClinics();
   await page.goto('/reception-queue');
   await page.getByLabel('Phone or name').fill(`98${run}`);
   await page.getByLabel('Name', { exact: true }).fill(patient);

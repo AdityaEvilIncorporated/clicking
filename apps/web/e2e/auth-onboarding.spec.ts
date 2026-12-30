@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const LIVE_DB = process.env.E2E_LIVE_DB === '1';
 
 test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
-  test('new owner signs up via OTP, completes 3-step setup, and lands on the overview', async ({
+  test('new owner signs up via OTP, completes 3-step setup, and is told when it opens', async ({
     page,
   }) => {
     const externalCdnRequests: string[] = [];
@@ -16,6 +16,7 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
 
     const ownerEmail = 'test.owner.a1@example.test';
     const syntheticOtp = '482910';
+    const sent: unknown[] = [];
     let signedIn = false;
     let createdClinicName = '';
     let createdCity = '';
@@ -64,6 +65,9 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
                 : [],
               activeClinicId: createdClinicName ? '00000000-0000-4000-8000-0000000009a1' : null,
               activeRole: createdClinicName ? 'owner' : null,
+              ...(createdClinicName
+                ? { clinicAccess: { kind: 'blocked', status: 'active', reason: 'price' } }
+                : {}),
             }),
           });
           return;
@@ -105,6 +109,15 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
             clinic_name: string;
             city: string | null;
           };
+          sent.push(payload);
+          if (sent.length === 1) {
+            await route.fulfill({
+              status: 503,
+              contentType: 'application/json',
+              body: JSON.stringify({ ok: false, error: 'Try again.', clinic_id: 'made-once' }),
+            });
+            return;
+          }
           createdClinicName = payload.clinic_name;
           createdCity = payload.city ?? '';
           await route.fulfill({
@@ -250,10 +263,20 @@ test.describe('Auth & 3-minute clinic onboarding (a1)', () => {
       .evaluate((el) => getComputedStyle(el).paddingTop);
     expect(paddingTop).toBe('40px');
 
-    // Finish onboarding: the owner lands on the overview
-    await page.getByRole('button', { name: 'Open my clinic' }).click();
-    await expect(page).toHaveURL(/\/overview$/);
-    await expect(page.getByRole('heading', { name: 'Last 7 days' })).toBeVisible();
+    // Finish. A second try finishes the same clinic, and the owner reads what happens next.
+    const save = page.getByRole('button', { name: 'Save my clinic' });
+    await save.click();
+    if (!LIVE_DB) {
+      await expect(page.getByRole('alert')).toContainText('Try again.');
+      await save.click();
+      await expect.poll(() => sent.length).toBe(2);
+      expect(sent[1]).toMatchObject({ clinic_id: 'made-once' });
+    }
+    await expect(
+      page.getByRole('heading', { name: 'Test Swasthya Clinic is not open yet' }),
+    ).toBeVisible();
+    await expect(page.getByText(/AnAtom sets the price next/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check again' })).toBeVisible();
 
     expect(externalCdnRequests).toEqual([]);
   });
