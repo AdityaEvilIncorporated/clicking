@@ -675,6 +675,17 @@ const ROUTES: Record<string, RouteCase> = {
       return { path: `${base}/${body.id}/reverse`, body: { reason: 'Test wrong entry' } };
     },
   },
+  'POST /api/admin/clinics/:id/payments/:paymentId/bill-email': {
+    levels: SUPER,
+    change: async () => {
+      const body = payment();
+      const base = `/api/admin/clinics/${w.a.clinicId}/payments`;
+      await boss.browser.call('POST', base, body);
+      // A new bill is on its way by itself: this one has been sent.
+      await s.control`UPDATE clinic_bills SET mail = NULL WHERE payment_id = ${body.id}`;
+      return { path: `${base}/${body.id}/bill-email`, body: {} };
+    },
+  },
   'PUT /api/admin/agreement-details': {
     levels: SUPER,
     change: async () => ({ path: '/api/admin/agreement-details', body: agreementDetails() }),

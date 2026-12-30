@@ -84,6 +84,7 @@ export const ERROR_MESSAGES = {
   AUTOPAY_NOT_CONNECTED: 'Autopay: clinics have autopay, but no payment company is connected.',
   AUTOPAY_CLINIC_FAILED: 'Autopay: one clinic could not be updated. The next run tries again.',
   AUTOPAY_RUN_FAILED: 'Autopay: the run failed and will retry in an hour.',
+  BILL_EMAIL_FAILED: 'Bills: an email did not go out and will be tried again.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

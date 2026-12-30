@@ -11,6 +11,7 @@ import {
 } from '../lib/owner-api';
 import { webDocks } from '../docks.gen';
 import { AutopaySection } from './AutopaySection';
+import { BillsSection } from './BillsSection';
 import { PaySection } from './PaySection';
 import { RequestDialog, type RequestTarget } from './RequestDialog';
 import { SectionTitle } from './SectionTitle';
@@ -215,6 +216,7 @@ export function FeaturesSection({ initialPlan, notify, onNavigate }: FeaturesSec
         <>
           <PaySection />
           <AutopaySection />
+          <BillsSection />
           <div>
             <WordAction onClick={() => onNavigate('/agreement')}>
               Your agreement with AnAtom

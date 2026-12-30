@@ -266,6 +266,32 @@ export const clinicPayments = pgTable('clinic_payments', {
   created_at: createdAt(),
 });
 
+/** The bill for each payment (control 0043, T-183). Only the database's own functions touch these. */
+export const clinicBills = pgTable('clinic_bills', {
+  id: id(),
+  clinic_id: clinicId(),
+  payment_id: uuid('payment_id')
+    .notNull()
+    .unique()
+    .references(() => clinicPayments.id),
+  number: text('number').notNull().unique(),
+  issued_on: date('issued_on').notNull(),
+  clinic_name: text('clinic_name').notNull(),
+  clinic_address: text('clinic_address'),
+  seller: jsonb('seller'),
+  mail: text('mail', { enum: ['bill', 'cancelled'] }),
+  mail_tries: integer('mail_tries').notNull().default(0),
+  mail_tried_at: tz('mail_tried_at'),
+  mailed_at: tz('mailed_at'),
+  created_at: createdAt(),
+});
+
+/** The last bill number of each financial year. */
+export const clinicBillNumbers = pgTable('clinic_bill_numbers', {
+  year: text('year').primaryKey(),
+  last: integer('last').notNull(),
+});
+
 /** A payment that a clinic made itself (control 0040, T-180). Written by the database only. */
 export const clinicOnlinePayments = pgTable('clinic_online_payments', {
   id: id(),
@@ -785,6 +811,8 @@ export const controlTables = {
   clinic_deal_notes: clinicDealNotes,
   clinic_payments: clinicPayments,
   clinic_online_payments: clinicOnlinePayments,
+  clinic_bills: clinicBills,
+  clinic_bill_numbers: clinicBillNumbers,
   agreement_provider: agreementProvider,
   clinic_agreement_requests: clinicAgreementRequests,
   clinic_agreements: clinicAgreements,

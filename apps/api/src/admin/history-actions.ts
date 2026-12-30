@@ -17,6 +17,7 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
   'plan.copied': { label: 'Copied a template', groups: ['prices'] },
   'payment.recorded': { label: 'Recorded a payment', groups: ['prices', 'clinics'] },
   'payment.online': { label: 'A clinic paid online', groups: ['prices', 'clinics'] },
+  'payment.bill_sent_again': { label: 'Sent a bill again', groups: ['prices', 'clinics'] },
   'payment.reversed': { label: 'Reversed a payment', groups: ['prices', 'clinics'] },
   ...Object.fromEntries(
     Object.entries({

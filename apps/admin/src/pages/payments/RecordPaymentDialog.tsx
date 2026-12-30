@@ -36,7 +36,7 @@ export function RecordPaymentDialog({ clinicId, onClose, onDone }: RecordPayment
         reference: reference.trim() || null,
         note: note.trim() || null,
       });
-      onDone(`${rupees(paise)} recorded.`);
+      onDone(`${rupees(paise)} recorded. The clinic’s owner gets a bill for it.`);
     } catch (err) {
       setProblem(err instanceof Error ? err.message : 'Unable to save the payment');
     } finally {
@@ -101,6 +101,9 @@ export function RecordPaymentDialog({ clinicId, onClose, onDone }: RecordPayment
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
+        <p className="text-soma-muted">
+          The clinic’s owner gets a bill by email. The reference is on it, the note is not.
+        </p>
         {problem && (
           <p role="alert" className="font-semibold text-soma-red">
             {problem}
