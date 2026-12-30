@@ -43,6 +43,8 @@ Ask for no patient data. A clinic that mostly treats children is not a good firs
 
 ### 2. Agreement, signed before any real patient
 
+The clinic can agree online instead (T-182): do step 3, and skip the maker and the signatures below. What the clinic is told stays the same.
+
 - Make it with the agreement maker (`clinic-agreement-maker.html` in the project's files). It works offline.
 - Terms: no free trial, monthly price from day one, the price is confidential, terms may change with notice, the clinic can download its data and leave.
 - The doctor initials what Soma does **not** check until a pharmacist has signed the list: allergy by group (a penicillin allergy raises no alert for Augmentin), highest daily dose, legal schedule, one medicine under two salt names.
@@ -55,6 +57,7 @@ Ask for no patient data. A clinic that mostly treats children is not a good firs
 1. **Clinics → Add clinic**: name, city, owner's name and email, base plan, starting features.
 2. Open the clinic. **Deal and billing**: its own price. Put **Billing and Invoices** in the deal if it needs split payments, refunds or bills.
 3. **Features**: front desk, billing, templates, vitals, QR check-in, follow-ups; appointments or lab only if they asked. Keep **Voice prescription**, **Quick Dictation** and automatic WhatsApp off.
+   Then, on the same page, **Agreement**: read what the owner will see and press **Ask the owner to agree** before the owner signs in for the first time. The clinic opens when they have agreed (T-182). This takes the place of the printed agreement for clinics that agree online.
 4. **Team**: the invitation goes to the clinic's owner by email. The doctor-owner then invites the front desk from **Settings → Team**. That is the only way a front desk account is made.
 
 ### 4. The clinic's own part (30 minutes, together)

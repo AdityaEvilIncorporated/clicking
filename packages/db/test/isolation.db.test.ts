@@ -303,6 +303,50 @@ const CONTROL_TABLES: TableCase[] = [
     touch: 'amount_paise',
   },
   {
+    table: 'clinic_agreement_requests',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'price_fixed_months',
+        'medicine_details_signed',
+        'must_agree_first',
+        'asked_by',
+      ],
+      vals: [x.b.clinicId, 12, false, false, x.a.ownerId],
+    }),
+    touch: 'price_fixed_months',
+  },
+  {
+    table: 'clinic_agreements',
+    insertB: (x) => ({
+      cols: [
+        'clinic_id',
+        'request_id',
+        'deal_id',
+        'text_version',
+        'document',
+        'sha256',
+        'user_id',
+        'email',
+        'full_name',
+        'clinic_address',
+      ],
+      vals: [
+        x.b.clinicId,
+        randomUUID(),
+        randomUUID(),
+        'test-v1',
+        {},
+        '0'.repeat(64),
+        x.a.ownerId,
+        'owner@example.test',
+        'Test Owner',
+        'Test Street 1',
+      ],
+    }),
+    touch: 'full_name',
+  },
+  {
     table: 'clinic_online_payments',
     insertB: (x) => ({
       cols: ['clinic_id', 'provider', 'live', 'amount_paise'],

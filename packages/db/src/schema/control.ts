@@ -282,6 +282,64 @@ export const clinicOnlinePayments = pgTable('clinic_online_payments', {
   updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
+// A clinic's owner agrees to the price and terms online (control 0042, T-182).
+export const agreementProvider = pgTable('agreement_provider', {
+  id: integer('id').primaryKey().default(1),
+  owner_name: text('owner_name').notNull(),
+  address: text('address').notNull(),
+  contact_number: text('contact_number').notNull(),
+  email: text('email').notNull(),
+  courts: text('courts').notNull(),
+  support_hours: text('support_hours').notNull(),
+  gstin: text('gstin'),
+  updated_by: uuid('updated_by')
+    .notNull()
+    .references(() => users.id),
+  updated_at: tz('updated_at').notNull().defaultNow(),
+});
+
+/** Written by the database's own functions only, like the agreements below. */
+export const clinicAgreementRequests = pgTable('clinic_agreement_requests', {
+  id: id(),
+  clinic_id: clinicId(),
+  price_fixed_months: integer('price_fixed_months').notNull(),
+  medicine_details_signed: boolean('medicine_details_signed').notNull(),
+  must_agree_first: boolean('must_agree_first').notNull(),
+  asked_by: uuid('asked_by')
+    .notNull()
+    .references(() => users.id),
+  asked_at: tz('asked_at').notNull().defaultNow(),
+  closed_at: tz('closed_at'),
+});
+
+/** What was agreed, whole. A row never changes, except for its emailed copy. */
+export const clinicAgreements = pgTable('clinic_agreements', {
+  id: id(),
+  clinic_id: clinicId(),
+  request_id: uuid('request_id')
+    .notNull()
+    .references(() => clinicAgreementRequests.id),
+  deal_id: uuid('deal_id')
+    .notNull()
+    .references(() => clinicDeals.id),
+  text_version: text('text_version').notNull(),
+  document: jsonb('document').$type<Record<string, unknown>>().notNull(),
+  sha256: text('sha256').notNull(),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  email: text('email').notNull(),
+  full_name: text('full_name').notNull(),
+  clinic_address: text('clinic_address').notNull(),
+  voice_outside_india: boolean('voice_outside_india'),
+  ip_address: text('ip_address'),
+  browser: text('browser'),
+  agreed_at: tz('agreed_at').notNull().defaultNow(),
+  copy_tried_at: tz('copy_tried_at'),
+  copy_tries: integer('copy_tries').notNull().default(0),
+  copy_emailed_at: tz('copy_emailed_at'),
+});
+
 export const AUTOPAY_PERIODS = ['monthly', 'quarterly', 'half_yearly', 'yearly'] as const;
 
 /** One set of autopay terms of a clinic (control 0018, T-113). */
@@ -727,6 +785,9 @@ export const controlTables = {
   clinic_deal_notes: clinicDealNotes,
   clinic_payments: clinicPayments,
   clinic_online_payments: clinicOnlinePayments,
+  agreement_provider: agreementProvider,
+  clinic_agreement_requests: clinicAgreementRequests,
+  clinic_agreements: clinicAgreements,
   clinic_autopays: clinicAutopays,
   clinic_autopay_charges: clinicAutopayCharges,
   clinic_autopay_differences: clinicAutopayDifferences,

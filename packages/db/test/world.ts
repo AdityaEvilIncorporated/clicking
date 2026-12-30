@@ -226,6 +226,18 @@ export async function makeClinic(
           VALUES (${c.clinicId}, ${autopayId}, '2020-01-01', '2020-02-01', '2020-01-01', 100, 'skipped')`;
   await o`UPDATE clinic_autopays SET status = 'ended', end_reason = 'admin', ended_at = now(),
             provider_closed_at = now() WHERE id = ${autopayId}`;
+  // Asked and agreed long ago (control 0042).
+  const [deal] = await o<{ id: string }[]>`
+          SELECT id FROM clinic_deals WHERE clinic_id = ${c.clinicId} ORDER BY version DESC LIMIT 1`;
+  const [asked] = await o<{ id: string }[]>`
+          INSERT INTO clinic_agreement_requests (clinic_id, price_fixed_months, medicine_details_signed,
+                                                 must_agree_first, asked_by, closed_at)
+          VALUES (${c.clinicId}, 12, false, false, ${c.ownerId}, now()) RETURNING id`;
+  await o`INSERT INTO clinic_agreements (clinic_id, request_id, deal_id, text_version, document, sha256,
+                                         user_id, email, full_name, clinic_address,
+                                         voice_outside_india, agreed_at)
+          VALUES (${c.clinicId}, ${asked?.id ?? ''}, ${deal?.id ?? ''}, 'test-v1', '{}', ${'0'.repeat(64)},
+                  ${c.ownerId}, 'owner@example.test', 'Test Owner', 'Test Street 1', true, '2020-01-01')`;
   await o`INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
           VALUES (${c.clinicId}, 'ambient-scribe', 'consults', '2026-12-01', 3)`;
   await o`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)
