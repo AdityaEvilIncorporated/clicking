@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-31 00:50 IST by HQ (T-181, T-182, one-tap WhatsApp and the home page Sign in link in dev; ready for v1.3.4; v1.3.3 is live)
+updated: 2026-12-31 01:03 IST by HQ (T-183 in dev, for v1.3.5; v1.3.4 is on main and waits for the owner's deploy; v1.3.3 is live)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
