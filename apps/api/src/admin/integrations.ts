@@ -382,6 +382,7 @@ export function registerIntegrationsRoutes(
             ...(env.APP_ENV ? { appEnv: env.APP_ENV } : {}),
             ...(fetchImpl ? { fetch: fetchImpl } : {}),
             ...(env.REALTIME_HUB ? { realtimeHub: env.REALTIME_HUB } : {}),
+            ...(env.RAZORPAY_RELAY ? { razorpayRelay: env.RAZORPAY_RELAY } : {}),
             pingPostgres: async () => {
               await control.execute(sql`SELECT 1`);
             },

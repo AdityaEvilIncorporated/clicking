@@ -203,12 +203,16 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
 
         {(phase === 'totp' || phase === 'enroll') && (
           <form onSubmit={(e) => void handleVerifyTotp(e)} className="flex flex-col gap-4">
-            {phase === 'enroll' && (
+            {enrollSecret && (
               <div className="bg-soma-band p-3">
                 <p className="font-semibold">Set up an authenticator app (needed)</p>
                 <p>Add this key to the app, then enter the 6-digit code it shows.</p>
-                {enrollSecret && <p className="select-all break-all font-bold">{enrollSecret}</p>}
+                <p className="select-all break-all font-bold">{enrollSecret}</p>
               </div>
+            )}
+            {/* Signed in, but the last code is over 12 hours old. */}
+            {phase === 'enroll' && !enrollSecret && (
+              <p>It is time for a new code. Enter the one your authenticator app shows now.</p>
             )}
             <fieldset>
               <legend className="text-soma-sm text-soma-muted">6-digit authenticator code</legend>
@@ -234,6 +238,19 @@ export function AdminLoginPage({ initialPhase = 'email', onAuthenticated }: Admi
             <FilledButton type="submit" busy={busy} busyLabel="Checking">
               Sign in
             </FilledButton>
+            {phase === 'enroll' && !enrollSecret && (
+              <WordAction
+                onClick={() => {
+                  void signOutAdmin().then(() => {
+                    setPhase('email');
+                    setOtp('');
+                    setError(null);
+                  });
+                }}
+              >
+                Start again with an emailed code
+              </WordAction>
+            )}
           </form>
         )}
 

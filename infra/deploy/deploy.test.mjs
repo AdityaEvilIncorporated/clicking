@@ -12,7 +12,7 @@ import {
   withBindings,
 } from './api-config.mjs';
 import { bucketProblems, checkFilesBucket } from './check-files-bucket.mjs';
-import { pagesConfig, PROXY, SERVER_PROXY } from './pages-site.mjs';
+import { pagesConfig, PROXY, RAZORPAY_RELAY, SERVER_PROXY } from './pages-site.mjs';
 
 const ids = Object.fromEntries(HYPERDRIVES.map((h) => [h.id, `id-${h.binding}`]));
 const good = (h) => ({ caching: { disabled: true }, origin: { user: h.user, database: h.db } });
@@ -171,6 +171,55 @@ describe('sites', () => {
     });
     const down = await onRequest({ env, request: new Request('https://site.test/api/x') });
     assert.equal(down.status, 502);
+  });
+
+  it('passes the server’s calls on to Razorpay, and nobody else’s', async (t) => {
+    const { onRequest } = await import(
+      `data:text/javascript,${encodeURIComponent(RAZORPAY_RELAY)}`
+    );
+    const seen = [];
+    t.mock.method(globalThis, 'fetch', async (url, init) => {
+      seen.push(new Request(url, init));
+      return Response.json({ id: 1 }, { status: 401, headers: { 'set-cookie': 'a=b' } });
+    });
+    const env = { API_PROXY_KEY: 'secret' };
+    const call = (path, headers, body) =>
+      onRequest({
+        env,
+        request: new Request(`https://site.test/relay/razorpay/${path}`, {
+          headers,
+          ...(body ? { method: 'POST', body } : {}),
+        }),
+      });
+    for (const headers of [{}, { 'x-soma-proxy-key': 'wrong' }]) {
+      assert.equal((await call('orders', headers)).status, 403);
+    }
+    const open = await onRequest({
+      env: {},
+      request: new Request('https://site.test/relay/razorpay/orders'),
+    });
+    assert.deepEqual([open.status, seen.length], [403, 0]);
+
+    const key = { 'x-soma-proxy-key': 'secret', authorization: 'Basic x', cookie: 'a=b' };
+    const answer = await call('orders?receipt=1', key, '{"a":1}');
+    assert.equal(answer.status, 401);
+    assert.equal(answer.headers.get('x-soma-relay'), 'razorpay');
+    assert.equal(answer.headers.get('set-cookie'), null);
+    const [r] = seen;
+    assert.deepEqual(
+      [r.method, r.url, await r.text()],
+      ['POST', 'https://api.razorpay.com/v1/orders?receipt=1', '{"a":1}'],
+    );
+    assert.deepEqual(
+      ['authorization', 'x-soma-proxy-key', 'cookie'].map((h) => r.headers.get(h)),
+      ['Basic x', null, null],
+    );
+
+    t.mock.method(globalThis, 'fetch', async () => {
+      throw new Error('down');
+    });
+    const down = await call('orders', key);
+    assert.deepEqual([down.status, down.headers.get('x-soma-relay')], [502, null]);
   });
 });
 
