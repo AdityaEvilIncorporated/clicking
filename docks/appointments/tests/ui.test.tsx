@@ -1,10 +1,25 @@
+import jsQR from 'jsqr';
 import { DockProvider, DockRoute } from '@clinic-os/dock-sdk/react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
 import { ui } from '../ui';
-import { buildQrSvg, QUIET_ZONE } from '../ui/qr';
+import { buildQrSvg } from '../ui/qr';
+
+/** Paints the squares into pixels, as a phone's camera sees them, and reads them. */
+function readQr(path: string, size: number): string | undefined {
+  const scale = 4;
+  const side = size * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  for (const [, x, y] of path.matchAll(/M(\d+) (\d+)h1v1h-1z/g)) {
+    for (let dy = 0; dy < scale; dy++) {
+      const i = ((Number(y) * scale + dy) * side + Number(x) * scale) * 4;
+      for (let dx = 0; dx < scale; dx++) pixels.fill(0, i + dx * 4, i + dx * 4 + 3);
+    }
+  }
+  return jsQR(pixels, side, side)?.data;
+}
 
 async function html(enabled: string[]): Promise<string> {
   const { prelude } = await prerender(
@@ -47,14 +62,16 @@ describe('appointments ui', () => {
     expect(source).toContain('onChange={(e) => setPatientPhone(e.target.value)}');
   });
 
-  it('builds a valid offline QR SVG with quiet zone for long booking URLs with doctor UUID', () => {
-    const longUrl =
-      'https://soma.anatomlabs.in/p/book/sample-care-clinic-mumbai?doctor=00000000-0000-4000-8000-000000000001';
-    const qr = buildQrSvg(longUrl);
-    expect(qr.size).toBeGreaterThanOrEqual(21 + QUIET_ZONE * 2);
-    expect(qr.path).toContain('h1v1h-1z');
-    expect(qr.svg).toContain('shape-rendering="crispEdges"');
-    expect(qr.svg).toContain(`viewBox="0 0 ${qr.size} ${qr.size}"`);
-    expect(qr.svg).not.toContain('http://api.');
+  it('draws booking codes that read back as the exact address', () => {
+    for (const url of [
+      'https://soma.example.test/p/book/care',
+      'https://soma.example.test/p/book/sample-care-clinic-mumbai?doctor=00000000-0000-4000-8000-000000000001',
+      `https://soma.example.test/p/book/${'long-name-'.repeat(9)}x?doctor=00000000-0000-4000-8000-000000000001`,
+    ]) {
+      const qr = buildQrSvg(url);
+      expect(readQr(qr.path, qr.size)).toBe(url);
+      expect(qr.svg).toContain(qr.path);
+      expect(qr.svg).toContain(`viewBox="0 0 ${qr.size} ${qr.size}"`);
+    }
   });
 });

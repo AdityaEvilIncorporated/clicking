@@ -11,7 +11,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   completeOnboarding,
   fetchWorkspacesSummary,
-  selectWorkspace,
+  startInClinic,
+  switchClinic,
   syncDoctorProfileAcrossClinics,
   type WorkspaceSummaryItemDto,
   type WorkspacesSummaryDto,
@@ -20,7 +21,6 @@ import { landingPath } from '../lib/post-sign-in-path';
 
 export interface MyClinicsPageProps {
   onNavigate: (path: string) => void;
-  onClinicSwitched?: (clinicId: string, role: Role) => void;
 }
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -31,7 +31,7 @@ const ROLE_LABELS: Record<Role, string> = {
   lab: 'Lab',
 };
 
-export function MyClinicsPage({ onNavigate, onClinicSwitched }: MyClinicsPageProps) {
+export function MyClinicsPage({ onNavigate }: MyClinicsPageProps) {
   const [summary, setSummary] = useState<WorkspacesSummaryDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,15 +65,16 @@ export function MyClinicsPage({ onNavigate, onClinicSwitched }: MyClinicsPagePro
   }, []);
 
   const handleOpenClinic = async (clinic: WorkspaceSummaryItemDto) => {
+    if (clinic.clinic_id === summary?.activeClinicId) {
+      onNavigate(landingPath(clinic.role));
+      return;
+    }
     setSwitchingId(clinic.clinic_id);
     setError(null);
     try {
-      await selectWorkspace(clinic.clinic_id);
-      if (onClinicSwitched) onClinicSwitched(clinic.clinic_id, clinic.role);
-      onNavigate(landingPath(clinic.role));
+      await switchClinic(clinic.clinic_id, landingPath(clinic.role));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not switch clinic.');
-    } finally {
       setSwitchingId(null);
     }
   };
@@ -106,7 +107,7 @@ export function MyClinicsPage({ onNavigate, onClinicSwitched }: MyClinicsPagePro
     setCreating(true);
     setCreateError(null);
     try {
-      const res = await completeOnboarding({
+      await completeOnboarding({
         clinic_name: clinicName.trim(),
         city: city.trim() || null,
         state: stateName.trim() || null,
@@ -125,8 +126,7 @@ export function MyClinicsPage({ onNavigate, onClinicSwitched }: MyClinicsPagePro
       setClinicName('');
       setCity('');
       setStateName('');
-      if (onClinicSwitched) onClinicSwitched(res.clinic.id, 'owner');
-      onNavigate('/reception');
+      startInClinic('/reception');
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Could not create clinic.');
     } finally {

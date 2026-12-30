@@ -33,6 +33,7 @@ export function WebsiteEmbedDialog({
   const [tab, setTab] = useState<ShareTab>('link');
   const [doctorId, setDoctorId] = useState<string>('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [printBlocked, setPrintBlocked] = useState(false);
 
   const selectedDoctor = useMemo(
     () => doctors.find((d) => d.id === doctorId) ?? null,
@@ -75,6 +76,7 @@ window.addEventListener("message",function(e){
 
   function handlePrintPoster() {
     const popup = window.open('', '_blank', 'width=640,height=840');
+    setPrintBlocked(!popup);
     if (!popup) return;
     const doctorLine = selectedDoctor
       ? `<p style="margin:6px 0 0;font-size:18px;color:#445;">${escapeHtml(selectedDoctor.name)}${selectedDoctor.specialty ? ` · ${escapeHtml(selectedDoctor.specialty)}` : ''}</p>`
@@ -86,9 +88,11 @@ window.addEventListener("message",function(e){
       <p style="margin:20px 0 24px;font-size:18px;">Scan to book your appointment online</p>
       <div style="width:280px;height:280px;margin:0 auto;">${qr.svg}</div>
       <p style="margin:24px 0 0;font-size:14px;color:#445;word-break:break-all;">${escapeHtml(bookingUrl)}</p>
-      <script>window.print();</script>
     </body></html>`);
     popup.document.close();
+    // From here, not from a script in the poster: the site's own rules refuse inline scripts.
+    popup.focus();
+    popup.print();
   }
 
   const tabs: ReadonlyArray<{ id: ShareTab; label: string }> = [
@@ -234,6 +238,11 @@ window.addEventListener("message",function(e){
             </svg>
             <p className="max-w-sm break-all text-soma-sm text-soma-muted">{bookingUrl}</p>
             <FilledButton onClick={handlePrintPoster}>Print QR poster</FilledButton>
+            {printBlocked && (
+              <MessageLine tone="warn" lead="The poster could not open.">
+                Allow pop-ups for this site, then press Print QR poster again.
+              </MessageLine>
+            )}
           </div>
         )}
       </div>

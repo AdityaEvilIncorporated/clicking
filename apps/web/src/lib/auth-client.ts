@@ -132,6 +132,38 @@ export async function selectWorkspace(clinicId: string): Promise<void> {
   }
 }
 
+const CLINIC_CHANGED = 'soma.clinic-changed';
+
+/**
+ * Opens a page in the clinic that is now chosen, by loading the app again: patients, features and
+ * live updates of the clinic before it are all forgotten. Other tabs share the choice of clinic, so
+ * they are told to do the same.
+ */
+export function startInClinic(path: string): void {
+  try {
+    window.localStorage.setItem(CLINIC_CHANGED, String(Date.now()));
+  } catch {
+    // No storage: only this tab changes.
+  }
+  window.location.assign(path);
+}
+
+/** Runs `changed` when another tab of this browser opened another clinic. */
+export function onClinicChangedElsewhere(changed: () => void): () => void {
+  const listener = (e: StorageEvent) => {
+    if (e.key === CLINIC_CHANGED && e.newValue) changed();
+  };
+  window.addEventListener('storage', listener);
+  return () => window.removeEventListener('storage', listener);
+}
+
+/** From one clinic to another: unfinished work is saved first, in the clinic it belongs to. */
+export async function switchClinic(clinicId: string, path: string): Promise<void> {
+  await Promise.all([...beforeSignOut].map((run) => run()));
+  await selectWorkspace(clinicId);
+  startInClinic(path);
+}
+
 export async function completeOnboarding(payload: OnboardingPayload): Promise<{
   clinic: { id: string; name: string; slug: string };
 }> {

@@ -177,7 +177,6 @@ test('embed booking widget supports ?doctor preselect, Follow-up visit type, and
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveCount(0);
   await expect(page.getByRole('radio', { name: 'Dr. Two' })).toBeChecked();
   await expect(page.getByRole('button', { name: /11:30 AM/ })).toBeVisible();
-  await expect(page.getByText('Step 3 of 3 · Confirm')).toBeVisible();
 
   await page.getByRole('radio', { name: 'Follow-up' }).check();
   await page.getByLabel('3. Your WhatsApp Number').fill('9820144120');

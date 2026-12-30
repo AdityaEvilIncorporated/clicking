@@ -592,3 +592,15 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-153 A machine with Node 22 can't install since the move to Node 24
 → `pnpm install` stops on `engines`. On a Mac: `nvm install` (reads `.nvmrc`). A cloud session ships Node 22: download `node-v<.nvmrc>-linux-x64.tar.xz` from nodejs.org, check it against the sum in `infra/server/build-api.mjs`, unpack it outside the repo, put its `bin` first on `PATH`, then `corepack enable --install-directory <that bin>`.
+
+### L-154 A QR code must be read back in a test, not only drawn (T-169, T-176)
+→ Two home-made encoders passed tests on size and corner squares, and no phone could read them. Use `qrcode-generator`, and decode the result with `jsqr`.
+
+### L-155 Cloudflare Pages joins a header set by two matching `_headers` rules (T-168, T-176)
+→ With two content rules the stricter one wins. Remove the first with `! Content-Security-Policy` in the later rule. Check with `wrangler pages dev <dist>` and `curl -I`.
+
+### L-156 A window the app opens keeps the app's content rules (T-169, T-176)
+→ An inline `<script>window.print()</script>` in it never runs. Call `popup.print()` from the app. The dev server doesn't send the rules, so it looks fine there.
+
+### L-157 Changing clinic must load the app again (T-167, T-176)
+→ Doctor and owner land on the page they were on, so nothing is fetched again. Use `switchClinic` or `startInClinic` in `auth-client.ts`.
