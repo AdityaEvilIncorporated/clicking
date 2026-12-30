@@ -193,7 +193,17 @@ describe('T-163: custom-prefix Patient ID, full record, and multi-doctor core', 
     expect(queued.status).toBe(201);
     const encId = String(queued.body.encounter.id);
 
+    // Only doctors a visit can be given to are offered: not an owner who doesn't see patients.
+    const open = await call(doctorCookie, 'GET', `/api/consult/${encId}`);
+    expect(open.status).toBe(200);
+    const offered = open.body.workspace.doctors.map((d: { id: string }) => d.id);
+    expect(offered).toEqual(expect.arrayContaining([w.a.doctorId, secondDoctorId]));
+    expect(offered).not.toContain(w.a.ownerId);
+
     // Reassign to second doctor with cabin.
+    await s.patient`UPDATE encounters SET status = 'in_consult', queue_position = NULL,
+             doctor_id = ${w.a.doctorId}
+       WHERE id = ${encId}`;
     const reassigned = await call(doctorCookie, 'PATCH', `/api/consult/${encId}/doctor`, {
       doctor_id: secondDoctorId,
     });
@@ -204,6 +214,12 @@ describe('T-163: custom-prefix Patient ID, full record, and multi-doctor core', 
       doctor_name: 'Dr. Second Synthetic',
       doctor_cabin: 'Cabin 2',
     });
+
+    // The patient waits for the new doctor, who may have someone in the cabin: a visit left in
+    // consultation would be closed unseen when that doctor calls the next patient.
+    const [moved] = await s.patient<{ status: string }[]>`
+      SELECT status FROM encounters WHERE id = ${encId}`;
+    expect(moved?.status).toBe('waiting');
 
     // Foreign doctor is rejected.
     const badDoc = await call(doctorCookie, 'PATCH', `/api/consult/${encId}/doctor`, {

@@ -142,6 +142,7 @@ test('public booking embed route allows framing while standalone booking stays l
   const embed = await page.goto(`${sites.public}/p/embed/book/x`);
   const embedHeaders = embed?.headers() ?? {};
   expect(embedHeaders['content-security-policy'] ?? '').toContain('frame-ancestors https:');
+  expect(embedHeaders['content-security-policy'] ?? '').not.toContain("frame-ancestors 'none'");
   expect(embedHeaders['x-frame-options']).toBeUndefined();
 
   const host = createServer((_req, res) => {

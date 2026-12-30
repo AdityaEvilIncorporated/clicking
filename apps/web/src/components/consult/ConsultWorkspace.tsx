@@ -55,7 +55,10 @@ export function ConsultWorkspace({
   const [dictating, setDictating] = useState<VoicePhase>('idle');
   const clinicDoctors = workspace.doctors ?? [];
   const canRefer =
-    clinicDoctors.length > 1 &&
+    clinicDoctors.some((d) => d.id !== workspace.encounter.doctor_id) &&
+    // A running recording belongs to this visit's doctor.
+    recording === 'idle' &&
+    dictating === 'idle' &&
     workspace.encounter.status !== 'completed' &&
     workspace.encounter.status !== 'cancelled';
 

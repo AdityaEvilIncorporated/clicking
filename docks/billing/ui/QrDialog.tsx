@@ -17,7 +17,7 @@ function UpiQrSvg({ value, label }: { value: string; label: string }) {
     return { size: matrix.length, path: qrMatrixToSvgPath(matrix) };
   }, [value]);
 
-  const quiet = 2;
+  const quiet = 4; // the QR standard asks for at least four white modules
   const viewBox = `${-quiet} ${-quiet} ${size + quiet * 2} ${size + quiet * 2}`;
   return (
     <svg

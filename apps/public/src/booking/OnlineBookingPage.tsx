@@ -261,8 +261,6 @@ export function OnlineBookingPage({
     URL.revokeObjectURL(url);
   }
 
-  const currentStep = !selectedDate ? 1 : !activeSlot ? 2 : 3;
-
   return (
     <div
       ref={containerRef}
@@ -345,10 +343,6 @@ export function OnlineBookingPage({
                     ? `${primaryDoctor.name} · ${primaryDoctor.specialty}`
                     : primaryDoctor.name
                   : clinicDisplayName}
-              </p>
-              <p className="mt-1 text-soma-sm text-soma-muted tabular-nums">
-                Step {currentStep} of 3 ·{' '}
-                {currentStep === 1 ? 'Date' : currentStep === 2 ? 'Time' : 'Confirm'}
               </p>
             </div>
 

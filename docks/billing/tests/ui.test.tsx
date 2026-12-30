@@ -1,3 +1,4 @@
+import jsQR from 'jsqr';
 import { DockProvider, DockRoute } from '@clinic-os/dock-sdk/react';
 import { prerender } from 'react-dom/static';
 import { describe, expect, it } from 'vitest';
@@ -145,6 +146,23 @@ const SAMPLE_SUMMARY: BillingSummaryDto = {
   ],
 };
 
+/** Paints the squares into pixels, as a phone's camera sees them, and reads them. */
+function readQr(matrix: readonly (readonly boolean[])[]): string | undefined {
+  const [scale, quiet] = [4, 4];
+  const side = (matrix.length + quiet * 2) * scale;
+  const pixels = new Uint8ClampedArray(side * side * 4).fill(255);
+  matrix.forEach((row, r) =>
+    row.forEach((dark, c) => {
+      if (!dark) return;
+      for (let dy = 0; dy < scale; dy++) {
+        const i = (((r + quiet) * scale + dy) * side + (c + quiet) * scale) * 4;
+        for (let dx = 0; dx < scale; dx++) pixels.fill(0, i + dx * 4, i + dx * 4 + 3);
+      }
+    }),
+  );
+  return jsQR(pixels, side, side)?.data;
+}
+
 describe('billing ui', () => {
   it('shows the LockedFeatureCard when the clinic lacks the dock', async () => {
     const out = await html(
@@ -202,23 +220,17 @@ describe('billing ui', () => {
     expect(out).not.toMatch(/\b(?:src|href)="https?:\/\//);
   });
 
-  it('generates offline QR matrices with valid dimensions and finder patterns', () => {
-    const uri = 'upi://pay?pa=arogyacare%40upi&pn=Arogya+Care&am=944.00&cu=INR&tn=INV-0001';
-    const matrix = generateQrMatrix(uri);
-    expect(matrix.length).toBeGreaterThanOrEqual(21);
-    expect((matrix.length - 21) % 4).toBe(0);
-    // Top-left finder corners are dark.
-    expect(matrix[0]?.[0]).toBe(true);
-    expect(matrix[0]?.[6]).toBe(true);
-    expect(matrix[6]?.[0]).toBe(true);
-    expect(matrix[6]?.[6]).toBe(true);
-    expect(matrix[3]?.[3]).toBe(true);
-    // Center quiet pixel inside finder ring is light.
-    expect(matrix[1]?.[1]).toBe(false);
-    // SVG path contains drawable rect commands.
-    const path = qrMatrixToSvgPath(matrix);
-    expect(path.startsWith('M')).toBe(true);
-    expect(path.length).toBeGreaterThan(100);
+  it('draws UPI codes that read back exactly, for short and long clinic names', () => {
+    for (const name of [
+      'Arogya+Care',
+      'Shri+Ganesh+Multispeciality+Hospital+and+Research+Centre',
+    ]) {
+      for (const extra of [0, 20, 40, 60]) {
+        const uri = `upi://pay?pa=arogyacare%40upi&pn=${name}&am=944.00&cu=INR&tn=INV-${'0'.repeat(extra)}1`;
+        expect(readQr(generateQrMatrix(uri))).toBe(uri);
+      }
+    }
+    expect(qrMatrixToSvgPath([[true, false]])).toBe('M0,0h1v1h-1z');
   });
 
   it('works out the change, and records the bill amount instead of the cash handed over', () => {

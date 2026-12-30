@@ -84,15 +84,23 @@ export function pageHeaders(folder: string): Record<string, string> {
   return Object.fromEntries(rule.entries.filter((e) => !e.remove).map((e) => [e.name, e.value]));
 }
 
-/** Evaluates `_headers` rules matching `pathname` with Cloudflare Pages `! Header` removal. */
+/**
+ * The headers Cloudflare Pages sends for `pathname`. A header set by two matching rules is sent
+ * with both values, unless the later rule removes the first with `! Header`.
+ */
 export function pageHeadersFor(folder: string, pathname: string): Record<string, string> {
   const out = new Map<string, { name: string; value: string }>();
   for (const rule of parseHeaderRules(folder)) {
     if (!matchesPattern(rule.pattern, pathname)) continue;
+    for (const entry of rule.entries) if (entry.remove) out.delete(entry.name.toLowerCase());
     for (const entry of rule.entries) {
+      if (entry.remove) continue;
       const key = entry.name.toLowerCase();
-      if (entry.remove) out.delete(key);
-      else out.set(key, { name: entry.name, value: entry.value });
+      const before = out.get(key);
+      out.set(key, {
+        name: entry.name,
+        value: before ? `${before.value}, ${entry.value}` : entry.value,
+      });
     }
   }
   return Object.fromEntries([...out.values()].map((e) => [e.name, e.value]));
