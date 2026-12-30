@@ -252,7 +252,8 @@ export function registerAutopayPublicRoutes<E extends { Variables: Variables }>(
       });
     } catch (err) {
       if (err instanceof AutopayError) {
-        return fail(c, 503, 'PAYMENT_COMPANY', 'The payment company did not answer. Try again.');
+        const error = 'The payment company did not answer. Try again.';
+        return c.json({ ok: false, code: 'PAYMENT_COMPANY', error, why: err.why }, 503);
       }
       return handleError(c, err);
     }

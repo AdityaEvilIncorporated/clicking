@@ -15,9 +15,10 @@ import {
  *
  * Autopay uses Recurring Payments, not Subscriptions: a clinic's price can change and a charge can
  * be less than the usual amount, and Subscriptions charge a fixed plan by themselves.
- *   - Approval: a registration link, which is an invoice on Razorpay's own page. Our name for the
- *     approval is its receipt. Paying ₹1 there makes the token that later charges use. No script
- *     of theirs runs on a page of ours.
+ *   - Approval: a registration link, which is an invoice on Razorpay's own page, with an order.
+ *     Paying ₹1 there makes the token that later charges use. No script of theirs runs on a page of
+ *     ours. Their list of invoices leaves these links out (seen with test keys on 2026-12-30), so we
+ *     find the order by its receipt, our name for the approval, and keep the link's id in its notes.
  *   - Charge: an order that carries `notification`. Razorpay then tells the clinic, and takes
  *     nothing until we ask, once the notice period is over. Until then the charge can be called
  *     off, which an order without `notification` does not allow. Razorpay does not retry these.
@@ -118,26 +119,29 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
 
   /** null = Razorpay has no such thing. */
   async function call(method: string, path: string, body?: object): Promise<Json | null> {
+    const what = `${method} ${path.replace(/\?.*$/, '').replace(/[a-z]+_[A-Za-z0-9]{14}/g, ':id')}`;
     let res: Response;
     try {
       res = await send(method, path, body);
     } catch {
-      throw new AutopayError('unavailable');
+      throw new AutopayError('unavailable', `${what} no answer`);
     }
     const answer = (await res.json().catch(() => null)) as unknown;
     if (res.ok) {
       // Only a deletion may answer with nothing.
-      if (answer === null && method !== 'DELETE') throw new AutopayError('unavailable');
+      if (answer === null && method !== 'DELETE') {
+        throw new AutopayError('unavailable', `${what} empty`);
+      }
       return object(answer);
     }
     if (res.status === 404) return null;
     // Wrong keys and too many calls say nothing about the request itself.
     if (res.status >= 500 || [401, 403, 408, 409, 429].includes(res.status)) {
-      throw new AutopayError('unavailable');
+      throw new AutopayError('unavailable', `${what} ${res.status}`);
     }
     // An unknown id is a 400 here, told apart only by this sentence.
     if (/does not exist/i.test(text(object(object(answer).error).description))) return null;
-    throw new AutopayError('refused');
+    throw new AutopayError('refused', `${what} ${res.status}`);
   }
 
   const must = async (...args: Parameters<typeof call>) => {
@@ -147,8 +151,8 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
   };
   const id = (v: unknown) => encodeURIComponent(text(v));
   const receiptOf = (ref: string) => ref.replace(/^soma-/, '');
-  const byReceipt = async (kind: 'orders' | 'invoices', receipt: string) =>
-    list((await must('GET', `/${kind}?receipt=${id(receipt)}`)).items).find(
+  const byReceipt = async (receipt: string) =>
+    list((await must('GET', `/orders?receipt=${id(receipt)}`)).items).find(
       (x) => x.receipt === receipt,
     ) ?? null;
   const paymentsOf = async (orderId: unknown) =>
@@ -156,20 +160,26 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
 
   /** The approval as far as it got: its page, and its token once the clinic approved. */
   async function mandate(ref: string) {
-    const invoice = await byReceipt('invoices', receiptOf(ref));
-    if (!invoice) return null;
-    const payment = (await paymentsOf(invoice.order_id)).find(
+    const order = await byReceipt(receiptOf(ref));
+    if (!order) return null;
+    const payment = (await paymentsOf(order.id)).find(
       (p) => (RECEIVED.includes(text(p.status)) || p.status === 'authorized') && text(p.token_id),
     );
-    if (!payment) return { invoice, token: null };
-    return {
-      invoice,
-      token: {
+    if (payment) {
+      const token = {
         id: text(payment.token_id),
-        customer: text(payment.customer_id) || text(invoice.customer_id),
+        customer: text(payment.customer_id),
         method: text(payment.method),
-      },
-    };
+      };
+      return { token, link: null, over: false };
+    }
+    const linkId = object(order.notes).link;
+    const link = linkId ? await must('GET', `/invoices/${id(linkId)}`) : null;
+    // Without its link we still know when the page stops working.
+    const over = link
+      ? INVOICE_OVER.includes(text(link.status))
+      : now() > Number(order.created_at) + APPROVE_WITHIN_SECONDS;
+    return { token: null, link, over };
   }
 
   /** What came of an order. Its notes are ours: see raiseCharge. */
@@ -257,33 +267,47 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
         expire_by: now() + APPROVE_WITHIN_SECONDS,
         notes: { ref: r.ref },
       });
+      // Only for coming back to the page, or withdrawing it, before anyone has approved.
+      await call('PATCH', `/orders/${id(made.order_id)}`, {
+        notes: { ref: r.ref, link: text(made.id) },
+      }).catch(() => null);
       return approvalPage(made);
     },
     async resumeApproval(ref) {
       const found = await mandate(ref);
       if (!found) throw new AutopayError('refused');
-      return found.token ? { kind: 'done' } : approvalPage(found.invoice);
+      if (found.token) return { kind: 'done' };
+      if (!found.link) throw new AutopayError('unavailable', 'approval page unknown');
+      return approvalPage(found.link);
     },
     async getMandate(ref) {
       const found = await mandate(ref);
       if (!found) return 'missing';
-      if (!found.token) {
-        return INVOICE_OVER.includes(text(found.invoice.status)) ? 'ended' : 'waiting';
-      }
+      if (!found.token) return found.over ? 'ended' : 'waiting';
       const token = await call(
         'GET',
         `/customers/${id(found.token.customer)}/tokens/${id(found.token.id)}`,
       );
       if (!token) return 'ended';
-      const state = TOKEN_STATES[text(object(token.recurring_details).status)];
-      if (!state) throw new AutopayError('unavailable');
+      const theirs = text(object(token.recurring_details).status);
+      const state = TOKEN_STATES[theirs];
+      if (!state) {
+        const word = /^[a-z_]{0,30}$/.test(theirs) ? theirs : 'other';
+        throw new AutopayError(
+          'unavailable',
+          `token "${word}" recurring ${token.recurring === true}`,
+        );
+      }
       return state;
     },
     async cancelMandate(ref) {
       const found = await mandate(ref);
       if (!found) return;
       if (!found.token) {
-        await call('POST', `/invoices/${id(found.invoice.id)}/cancel`);
+        if (found.over) return;
+        // Asked again later, until the page stops working by itself.
+        if (!found.link) throw new AutopayError('unavailable', 'approval page unknown');
+        await call('POST', `/invoices/${id(found.link.id)}/cancel`);
         return;
       }
       const token = `/customers/${id(found.token.customer)}/tokens/${id(found.token.id)}`;
@@ -292,7 +316,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     },
 
     async raiseCharge(c) {
-      if (await byReceipt('orders', c.chargeId)) return;
+      if (await byReceipt(c.chargeId)) return;
       const token = (await mandate(c.ref))?.token;
       if (!token) throw new AutopayError('refused');
       const after = seconds(`${c.chargeOn}${TAKEN_AT}`);
@@ -314,11 +338,11 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
       });
     },
     async getCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       return order && chargeOf(order);
     },
     async cancelCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       if (!order || (await chargeOf(order)).status !== 'scheduled') return;
       if ((await paymentsOf(order.id)).length > 0) throw new AutopayError('refused');
       await must('PATCH', `/orders/${id(order.id)}`, {
@@ -326,7 +350,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
       });
     },
     async collectCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       if (!order) return;
       const notes = object(order.notes);
       const after = Number(notes.after);
@@ -352,7 +376,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     async listCharges(_ref, known) {
       const out: (ChargeState & { chargeId: string })[] = [];
       for (const chargeId of known) {
-        const order = await byReceipt('orders', chargeId);
+        const order = await byReceipt(chargeId);
         if (order) out.push({ chargeId, ...(await chargeOf(order)) });
       }
       return out;

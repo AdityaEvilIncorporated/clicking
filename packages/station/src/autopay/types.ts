@@ -116,7 +116,11 @@ export interface AutopayProvider {
  */
 export class AutopayError extends Error {
   override readonly name = 'AutopayError';
-  constructor(readonly code: 'refused' | 'unavailable') {
+  constructor(
+    readonly code: 'refused' | 'unavailable',
+    /** For whoever looks into it: which call, and its status. Ids and their words never get in. */
+    readonly why = '',
+  ) {
     super(code);
   }
 }
