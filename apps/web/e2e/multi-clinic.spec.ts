@@ -299,6 +299,10 @@ test('a recording in any tab keeps the clinic open', async ({ page, context }) =
   await expect(page.getByRole('button', { name: 'Switch anyway' })).toHaveCount(0);
   expect(chosen).toEqual([]);
   await other.close();
+  // The browser lets go of a closed tab's lock a moment after the tab is gone.
+  await expect
+    .poll(() => page.evaluate(async () => (await navigator.locks.query()).held?.length))
+    .toBe(0);
   await page.getByRole('button', { name: /Beta Health/ }).click();
   await expect.poll(() => chosen).toEqual([CLINIC_B]);
 });
