@@ -955,7 +955,25 @@ export default function AppointmentsPage() {
         data-dock-page="appointments"
         className="flex-1 bg-white p-5 font-soma text-soma-md text-soma-ink"
       >
-        <p className="text-soma-lg">The front desk books and changes appointments.</p>
+        <h1 className="font-soma-head text-soma-title">My appointment hours</h1>
+        <p className="mt-2">
+          Set the days and times patients can book you, in each clinic you work in.
+        </p>
+        <p className="text-soma-muted">The front desk books and changes appointments.</p>
+        <FilledButton className="my-4" onClick={() => setHoursOpen(true)}>
+          Set my hours
+        </FilledButton>
+        {hoursSavedFor && <MessageLine lead={`Hours saved for ${hoursSavedFor}.`} />}
+        {hoursOpen && (
+          <HoursDialog
+            initialDoctorId=""
+            onClose={() => setHoursOpen(false)}
+            onSaved={(name) => {
+              setHoursOpen(false);
+              setHoursSavedFor(name);
+            }}
+          />
+        )}
         <a
           href="/consult"
           className="inline-flex min-h-[44px] items-center font-semibold text-soma-pen underline-offset-4 hover:underline"

@@ -46,6 +46,8 @@ export interface AuthenticatedContext {
   activeRole: Role | null;
   /** Live subscription access state for the active clinic (T-156). */
   clinicAccess?: ClinicAccessState;
+  /** AnAtom asks the owner of the active clinic to agree to the terms (T-182). */
+  agreementAsked?: boolean;
   /** When THIS session last completed a TOTP verification (ISO timestamp, null if never). */
   totp_verified_at?: string | null;
   /** When THIS session began, which is when its code was entered (ISO timestamp). */
@@ -114,7 +116,8 @@ const rightsQuery = (userId: string) => sql`
   SELECT app.is_super_admin() AS is_super_admin, app.admin_level() AS admin_level,
          m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role,
          sub.status AS sub_status, sub.ends_at AS sub_ends_at,
-         sub.notice_sent_at AS sub_notice_sent_at, sub.notice_note AS sub_notice_note
+         sub.notice_sent_at AS sub_notice_sent_at, sub.notice_note AS sub_notice_note,
+         app.agreement_state(m.clinic_id) AS agreement
     FROM (SELECT 1) AS one
     LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
       ON m.user_id = ${userId}::uuid AND m.active
@@ -127,6 +130,7 @@ type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_le
     sub_ends_at: string | Date | null;
     sub_notice_sent_at: string | Date | null;
     sub_notice_note: string | null;
+    agreement: 'first' | 'asked' | null;
   };
 
 /** The database refused a query (SQLSTATE), as opposed to not being reachable. */
@@ -196,7 +200,7 @@ export async function getAuthenticatedContext(
     : memberships.length === 1
       ? memberships[0]
       : undefined;
-  const clinicAccess = activeRow
+  const subscriptionAccess = activeRow
     ? evaluateClinicAccess({
         status: activeRow.sub_status,
         ends_at: activeRow.sub_ends_at,
@@ -204,6 +208,11 @@ export async function getAuthenticatedContext(
         notice_note: activeRow.sub_notice_note,
       })
     : undefined;
+  // Nobody works in a new clinic before its owner has agreed. A pause or cancellation says more.
+  const clinicAccess: ClinicAccessState | undefined =
+    subscriptionAccess && activeRow?.agreement === 'first' && subscriptionAccess.kind !== 'blocked'
+      ? { ...subscriptionAccess, kind: 'blocked', reason: 'agreement' }
+      : subscriptionAccess;
   if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
     await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
   }
@@ -222,6 +231,7 @@ export async function getAuthenticatedContext(
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
     ...(clinicAccess ? { clinicAccess } : {}),
+    ...(activeRow?.agreement && active?.role === 'owner' ? { agreementAsked: true } : {}),
     totp_verified_at: totpVerifiedAt,
     signed_in_at: Number.isNaN(signedInAt.getTime()) ? null : signedInAt.toISOString(),
   };

@@ -6,3 +6,4 @@ export * from './motion';
 export * from './soma';
 export { cn } from './utils/cn';
 export * from './save-errors';
+export * from './whatsapp';

@@ -1,6 +1,7 @@
 // One file per admin section. Import from here, never from a section file directly.
 export { ApiClientError, formatInrPaise } from './client';
 export * from './access';
+export * from './agreements';
 export * from './ai-ops';
 export * from './auth';
 export * from './autopay';

@@ -10,9 +10,13 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { DoctorHoursInputSchema, normalizeSlotTime } from './schemas';
 
-/** Days and times each doctor takes appointments. Only an owner changes them (T-175). */
+/**
+ * Days and times each doctor takes appointments. An owner sets everyone's (T-175), a doctor only
+ * their own (T-181).
+ */
 export function registerHoursRoutes(r: Hono<DockEnv>): void {
-  r.get('/hours', requireRole('owner'), async (c) => {
+  r.get('/hours', requireRole('owner', 'doctor'), async (c) => {
+    const onlyId = c.get('role') === 'owner' ? null : c.get('clinic')?.userId;
     const people = (await c.get('clinicPeople')?.()) ?? [];
     const { ids, rows } = await clinicTx(c, async (tx) => ({
       ids: await clinicDoctorIds(tx),
@@ -32,7 +36,7 @@ export function registerHoursRoutes(r: Hono<DockEnv>): void {
     return c.json({
       ok: true,
       doctors: people
-        .filter((p) => ids.has(p.id))
+        .filter((p) => ids.has(p.id) && (onlyId === null || p.id === onlyId))
         .map((p) => {
           const own = rows.filter((row) => row.doctor_id === p.id);
           return {
@@ -49,13 +53,15 @@ export function registerHoursRoutes(r: Hono<DockEnv>): void {
     });
   });
 
-  r.put('/hours/:doctorId', requireRole('owner'), async (c) => {
+  r.put('/hours/:doctorId', requireRole('owner', 'doctor'), async (c) => {
     const ctx = c.get('clinic');
     if (!ctx) return c.json({ error: 'unauthenticated' }, 401);
     const doctorId = z.uuid().safeParse(c.req.param('doctorId'));
     const body = DoctorHoursInputSchema.safeParse(await c.req.json().catch(() => null));
     if (!doctorId.success || !body.success)
       return c.json({ ok: false, error: 'invalid_body' }, 400);
+    if (c.get('role') !== 'owner' && doctorId.data !== ctx.userId)
+      return c.json({ ok: false, error: 'not_own_hours' }, 403);
 
     const people: readonly ClinicPerson[] = (await c.get('clinicPeople')?.()) ?? [];
     const doctor = people.find((p) => p.id === doctorId.data);

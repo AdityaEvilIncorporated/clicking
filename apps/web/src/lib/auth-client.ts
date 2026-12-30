@@ -31,7 +31,7 @@ export interface WorkspaceMembershipDto {
 export interface ClinicAccessDto {
   kind: 'ok' | 'due_notice' | 'blocked';
   status: 'trialing' | 'active' | 'past_due' | 'paused' | 'cancelled' | null;
-  reason?: 'paused' | 'cancelled' | 'past_due_expired';
+  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement';
   ends_at: string | null;
   ends_on: string | null;
   days_left: number | null;
@@ -52,6 +52,8 @@ export interface MeResponseDto {
   activeClinicId: string | null;
   activeRole: Role | null;
   clinicAccess?: ClinicAccessDto;
+  /** The clinic's owner is asked to agree to the price and terms (T-182). */
+  agreementAsked?: boolean;
 }
 
 export interface OnboardingPayload {

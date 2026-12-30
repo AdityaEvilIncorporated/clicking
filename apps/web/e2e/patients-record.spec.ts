@@ -6,6 +6,7 @@ const ENC_1 = '00000000-0000-4000-8000-0000000000e1';
 const ENC_2 = '00000000-0000-4000-8000-0000000000e2';
 const DOC_1 = '00000000-0000-4000-8000-0000000000d1';
 const DOC_2 = '00000000-0000-4000-8000-0000000000d2';
+const WHATSAPP_URL = 'https://wa.me/919000044120?text=ready';
 
 test('Patient ID display, full-width record, history search, doctor filter, and edit details', async ({
   page,
@@ -107,14 +108,28 @@ test('Patient ID display, full-width record, history search, doctor filter, and 
         patient = { ...patient, ...savedPatch };
         return route.fulfill({ json: { ok: true, patient } });
       }
+      if (path.endsWith('/share') && method === 'POST') {
+        return route.fulfill({ status: 201, json: { ok: true, whatsappUrl: WHATSAPP_URL } });
+      }
       return route.fulfill({ json: { ok: true } });
     },
   );
+  await page.context().route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }));
 
   await page.goto('/patients');
   await expect(page.getByText('ID: SHC-0042')).toBeVisible();
   await expect(page.getByText('Doctor: Dr. One (Cabin 1)')).toBeVisible();
   await expect(page.getByText('Doctor: Dr. Two (Cabin 2)')).toBeVisible();
+
+  // One tap to the patient's chat, and one to send an old prescription's link.
+  await expect(page.getByRole('link', { name: 'Message on WhatsApp' })).toHaveAttribute(
+    'href',
+    'https://wa.me/919000044120',
+  );
+  const chat = page.waitForEvent('popup');
+  await page.getByRole('button', { name: 'WhatsApp', exact: true }).click();
+  await (await chat).waitForURL(WHATSAPP_URL);
+  await (await chat).close();
 
   // Open full-width record and back to directory.
   await page.getByRole('button', { name: 'Full record' }).click();

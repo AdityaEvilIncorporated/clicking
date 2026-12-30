@@ -9,6 +9,7 @@ import {
   Table,
   Tabs,
   WordAction,
+  whatsAppTab,
 } from '@clinic-os/ui';
 import { deliveryWords } from '@clinic-os/station/messaging/delivery';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -199,13 +200,12 @@ export default function FollowupRemindersPage({
   const handleDispatch = async (item: ReminderQueueItem, mode: 'auto' | 'wa_me') => {
     setBusyId(item.id);
     setErrorMsg(null);
+    const chat = whatsAppTab();
     try {
       const res = await dispatchReminderItem(item.id, { mode, language }, fetcher);
       if (res.wa_me_url) {
         setLastWaUrlById((prev) => ({ ...prev, [item.id]: res.wa_me_url ?? '' }));
-        if (typeof window !== 'undefined') {
-          window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
-        }
+        chat.open(res.wa_me_url);
       }
       showToast(
         res.channel === 'meta_cloud'
@@ -232,6 +232,7 @@ export default function FollowupRemindersPage({
         setErrorMsg(language === 'hi' ? 'रिमाइंडर भेजा नहीं जा सका।' : 'Could not dispatch reminder.');
       }
     } finally {
+      chat.close();
       setBusyId(null);
     }
   };

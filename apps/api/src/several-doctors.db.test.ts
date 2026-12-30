@@ -278,6 +278,22 @@ describe('appointment hours for each doctor', () => {
     expect((await put(owner, secondId, good)).status).toBe(200);
   });
 
+  it('are also set by a doctor, but only their own (T-181)', async () => {
+    const body = { slotMins: 15, windows: everyDay('10:00', '10:30') };
+    const list = (await call(doctor, clinic(), 'GET', HOURS)).body.doctors;
+    expect(list.map((d: { id: string }) => d.id)).toEqual([w.a.doctorId]);
+    expect((await call(doctor, clinic(), 'PUT', `${HOURS}/${w.a.doctorId}`, body)).status).toBe(
+      200,
+    );
+    for (const other of [secondId, w.a.ownerId]) {
+      const res = await call(doctor, clinic(), 'PUT', `${HOURS}/${other}`, body);
+      expect([res.status, res.body.error]).toEqual([403, 'not_own_hours']);
+    }
+    expect((await call(reception, clinic(), 'GET', HOURS)).status).toBe(403);
+    // Not a member of clinic B, so its hours stay closed whatever clinic the request names.
+    expect((await call(doctor, w.b.clinicId, 'GET', HOURS)).status).toBeGreaterThanOrEqual(400);
+  });
+
   it('stop being offered, here and online, when the doctor leaves', async () => {
     const ids = async () => new Set((await online()).map((r) => r.doctor_id));
     expect((await ids()).has(secondId)).toBe(true);

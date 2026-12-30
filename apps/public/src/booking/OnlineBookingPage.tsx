@@ -1,10 +1,12 @@
 import { Choice, Field, FilledButton, MessageLine, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  clinicPlace,
   formatBookingDateChip,
   formatClinicNameFromBookSlug,
   getTodayIstIso,
   isValidWhatsAppMobile,
+  type PublicBookingClinic,
   type PublicBookingConfirmation,
   type PublicBookingMeta,
 } from './format';
@@ -35,6 +37,15 @@ function resolveDoctorKey(meta: PublicBookingMeta, requestedId: string | null): 
   return match ? (match.id ?? match.name) : 'all';
 }
 
+/** The clinics to offer. A link for one doctor offers only the clinics that doctor works in. */
+function clinicsToOffer(meta: PublicBookingMeta): PublicBookingClinic[] {
+  const all = meta.clinics ?? [];
+  const doctor = readDoctorQueryParam();
+  const forOneDoctor = doctor !== null && meta.doctors.some((d) => d.id === doctor);
+  const list = forOneDoctor ? all.filter((c) => c.doctorIds.includes(doctor)) : all;
+  return list.length > 1 ? list : [];
+}
+
 export function OnlineBookingPage({
   slug,
   embedded = false,
@@ -43,6 +54,13 @@ export function OnlineBookingPage({
 }: OnlineBookingPageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [meta, setMeta] = useState<PublicBookingMeta | null>(initialMeta ?? null);
+  /** Kept from the first answer, so the choice stays the same whichever clinic is chosen. */
+  const [clinics, setClinics] = useState<PublicBookingClinic[]>(() =>
+    initialMeta ? clinicsToOffer(initialMeta) : [],
+  );
+  /** The clinic being opened after a tap, until its times are here. */
+  const [openingSlug, setOpeningSlug] = useState<string | null>(null);
+  const latestTap = useRef(0);
   const [loading, setLoading] = useState(!initialMeta);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -73,14 +91,34 @@ export function OnlineBookingPage({
 
   const todayIso = useMemo(() => getTodayIstIso(), []);
   const clinicDisplayName = meta?.clinic.name ?? formatClinicNameFromBookSlug(slug);
-  const primaryDoctor = meta?.doctors[0] ?? null;
+  const bookSlug = meta?.clinic.slug ?? slug;
+  const chosenClinic = clinics.find((c) => c.slug === (openingSlug ?? bookSlug)) ?? null;
   const multipleDoctors = (meta?.doctors.length ?? 0) > 1;
+  /** The one doctor this booking is with. null: several, and none is chosen yet. */
+  const primaryDoctor =
+    (multipleDoctors
+      ? meta?.doctors.find((d) => (d.id ?? d.name) === selectedDoctorKey)
+      : meta?.doctors[0]) ?? null;
+
+  const showMeta = useCallback((body: PublicBookingMeta, wantedDoctor: string | null) => {
+    setMeta(body);
+    const docKey = resolveDoctorKey(body, wantedDoctor);
+    setSelectedDoctorKey(docKey);
+    const fits = (s: PublicBookingMeta['slots'][number]) =>
+      docKey === 'all' || (s.doctorId ?? s.doctorName) === docKey;
+    // The first day this doctor sits here, not the first day anyone does.
+    const firstSlot = body.slots.find(fits);
+    setSelectedDate(firstSlot?.slotDate ?? body.days[0] ?? '');
+    setSelectedSlotKey(
+      firstSlot ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}` : '',
+    );
+  }, []);
 
   const loadMeta = useCallback(
-    async (isCancelled: () => boolean = () => false) => {
+    async (fromSlug: string, isCancelled: () => boolean = () => false) => {
       setLoading(true);
       try {
-        const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/info`);
+        const res = await fetch(`/api/public/book/${encodeURIComponent(fromSlug)}/info`);
         if (isCancelled()) return;
         if (!res.ok) {
           setUnavailable(true);
@@ -88,38 +126,25 @@ export function OnlineBookingPage({
         }
         const body = (await res.json()) as PublicBookingMeta;
         if (isCancelled()) return;
-        setMeta(body);
-        const docKey = resolveDoctorKey(body, readDoctorQueryParam());
-        setSelectedDoctorKey(docKey);
-        const firstDay = body.days[0] ?? '';
-        setSelectedDate(firstDay);
-        const firstSlot = body.slots.find(
-          (s) =>
-            s.slotDate === firstDay &&
-            (docKey === 'all' || (s.doctorId ?? s.doctorName) === docKey),
-        );
-        setSelectedSlotKey(
-          firstSlot
-            ? `${firstSlot.slotDate}|${firstSlot.slotTime}|${firstSlot.doctorId ?? ''}`
-            : '',
-        );
+        setClinics((current) => (current.length > 0 ? current : clinicsToOffer(body)));
+        showMeta(body, readDoctorQueryParam());
       } catch {
         if (!isCancelled()) setUnavailable(true);
       } finally {
         if (!isCancelled()) setLoading(false);
       }
     },
-    [slug],
+    [showMeta],
   );
 
   useEffect(() => {
     if (initialMeta) return;
     let active = true;
-    void loadMeta(() => !active);
+    void loadMeta(slug, () => !active);
     return () => {
       active = false;
     };
-  }, [initialMeta, loadMeta]);
+  }, [initialMeta, loadMeta, slug]);
 
   useEffect(() => {
     if (!embedded || typeof window === 'undefined' || window.parent === window) return;
@@ -156,6 +181,30 @@ export function OnlineBookingPage({
     [slotsForDate, selectedSlotKey],
   );
 
+  async function handleSelectClinic(nextSlug: string) {
+    if (nextSlug === (openingSlug ?? bookSlug)) return;
+    const tap = ++latestTap.current;
+    setError(null);
+    if (nextSlug === bookSlug) {
+      setOpeningSlug(null);
+      return;
+    }
+    setOpeningSlug(nextSlug);
+    try {
+      const res = await fetch(`/api/public/book/${encodeURIComponent(nextSlug)}/info`);
+      if (!res.ok) throw new Error('not available');
+      const body = (await res.json()) as PublicBookingMeta;
+      if (tap !== latestTap.current) return;
+      // The same doctor at the other clinic, also when they were the only one here.
+      showMeta(body, primaryDoctor?.id ?? readDoctorQueryParam());
+    } catch {
+      // What was typed stays, and so does the clinic that was open.
+      if (tap === latestTap.current) setError('Could not open that clinic. Please try again.');
+    } finally {
+      if (tap === latestTap.current) setOpeningSlug(null);
+    }
+  }
+
   function handleSelectDoctor(docKey: string) {
     setSelectedDoctorKey(docKey);
     setError(null);
@@ -184,7 +233,7 @@ export function OnlineBookingPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!activeSlot) {
+    if (!activeSlot || openingSlug) {
       setError('Please choose an available date and time slot.');
       return;
     }
@@ -203,7 +252,7 @@ export function OnlineBookingPage({
           : 'Follow-up'
         : trimmedReason;
     try {
-      const res = await fetch(`/api/public/book/${encodeURIComponent(slug)}/submit`, {
+      const res = await fetch(`/api/public/book/${encodeURIComponent(bookSlug)}/submit`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
@@ -245,6 +294,7 @@ export function OnlineBookingPage({
     const ics = buildBookingIcs({
       bookingId: conf.bookingId,
       clinicName: conf.clinicName,
+      ...(chosenClinic ? { place: clinicPlace(chosenClinic) } : {}),
       doctorName: conf.doctorName,
       slotDate: conf.slotDate,
       slotTime: conf.slotTime,
@@ -277,7 +327,7 @@ export function OnlineBookingPage({
             <span aria-current="page" className="inline-flex items-center font-semibold">
               Book
             </span>
-            <a href={`/p/privacy/${encodeURIComponent(slug)}`} className={LINK}>
+            <a href={`/p/privacy/${encodeURIComponent(bookSlug)}`} className={LINK}>
               Privacy
             </a>
           </nav>
@@ -307,6 +357,7 @@ export function OnlineBookingPage({
           <p className="font-semibold">Appointment booked</p>
           <div className="bg-soma-band p-5">
             <h1 className={TITLE}>{confirmation.clinicName}</h1>
+            {chosenClinic && <p>{clinicPlace(chosenClinic)}</p>}
             <p>{confirmation.doctorName}</p>
             <p className="text-[22px] font-semibold tabular-nums">
               {`${formatBookingDateChip(confirmation.slotDate, todayIso)} · ${confirmation.slotTimeLabel}`}
@@ -325,7 +376,7 @@ export function OnlineBookingPage({
                 setSelectedSlotKey('');
                 setVisitType('new');
                 setReason('');
-                void loadMeta();
+                void loadMeta(bookSlug);
               }}
             >
               Book another appointment
@@ -346,7 +397,21 @@ export function OnlineBookingPage({
               </p>
             </div>
 
-            {loading ? (
+            {clinics.length > 0 && (
+              <div>
+                <Choice
+                  label="Clinic"
+                  value={openingSlug ?? bookSlug}
+                  onChange={(next) => void handleSelectClinic(next)}
+                  options={clinics.map((c) => ({ value: c.slug, label: c.name }))}
+                />
+                {chosenClinic && clinicPlace(chosenClinic) && (
+                  <p className="text-soma-sm text-soma-muted">{clinicPlace(chosenClinic)}</p>
+                )}
+              </div>
+            )}
+
+            {loading || openingSlug ? (
               <SkeletonRows rows={3} label="Loading open slots…" />
             ) : visibleDays.length === 0 ? (
               <p>No open appointment slots in the next 7 days.</p>
@@ -455,7 +520,7 @@ export function OnlineBookingPage({
               className="min-h-[52px] w-full"
               busy={submitting}
               busyLabel="Confirming…"
-              disabled={!activeSlot}
+              disabled={!activeSlot || openingSlug !== null}
             >
               Book
             </FilledButton>

@@ -66,6 +66,16 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     label: 'Changed a clinic’s deal',
     groups: ['prices', 'features', 'clinics'],
   },
+  'agreement.details_saved': {
+    label: 'Changed AnAtom’s details in agreements',
+    groups: ['prices', 'clinics'],
+  },
+  'agreement.asked': { label: 'Asked a clinic to agree', groups: ['prices', 'clinics'] },
+  'agreement.withdrawn': {
+    label: 'Took an agreement back before it was agreed',
+    groups: ['prices', 'clinics'],
+  },
+  'agreement.agreed': { label: 'A clinic agreed to the terms', groups: ['prices', 'clinics'] },
   'clinic.dock_updated': {
     label: 'Changed a feature for a clinic',
     groups: ['features', 'clinics'],

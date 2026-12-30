@@ -79,7 +79,8 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/appointments/bookings': FRONT_DESK,
   'POST /api/d/appointments/bookings/:id/check-in': FRONT_DESK,
   'PATCH /api/d/appointments/bookings/:id': FRONT_DESK,
-  'PUT /api/d/appointments/hours/:doctorId': OWNER,
+  // A doctor sets only their own hours: several-doctors.db.test.ts.
+  'PUT /api/d/appointments/hours/:doctorId': { roles: ['owner', 'doctor'] },
   // Money
   'POST /api/d/fee-tally/entries': FRONT_DESK,
   'POST /api/d/billing/invoices': BILLING,
@@ -163,6 +164,9 @@ const CHANGES: Record<string, Rule | typeof NO_ROLE> = {
   'POST /api/d/teleconsult/items': EVERYONE,
   // The clinic itself
   'POST /api/clinic-export': OWNER,
+  'GET /api/agreement': OWNER,
+  'POST /api/agreement': OWNER,
+  'POST /api/agreement/email': OWNER,
   'GET /api/clinic-export/parts/:part': OWNER,
   'GET /api/clinic-export/files': OWNER,
   'GET /api/clinic-export/files/:id': OWNER,
@@ -307,7 +311,8 @@ describe('every route that changes something', () => {
     .filter(
       (r) =>
         !['GET', 'ALL', 'HEAD'].includes(r.method) ||
-        (r.method === 'GET' && /^\/api\/(consult\/|clinic-export\/|owner\/overview$)/.test(r.path)),
+        (r.method === 'GET' &&
+          /^\/api\/(consult\/|clinic-export\/|agreement$|owner\/overview$)/.test(r.path)),
     )
     .map((r) => `${r.method} ${r.path}`);
   const admin = [...new Set(registered)].filter((r) => r.includes(' /api/admin/'));

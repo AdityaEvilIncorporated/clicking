@@ -4,6 +4,8 @@
 export interface BookingIcsInput {
   bookingId: string;
   clinicName: string;
+  /** The street address, when the patient chose between clinics. */
+  place?: string;
   doctorName: string;
   slotDate: string; // YYYY-MM-DD (Asia/Kolkata)
   slotTime: string; // HH:MM (or HH:MM:SS) in Asia/Kolkata
@@ -42,7 +44,9 @@ export function buildBookingIcs(input: BookingIcsInput): string {
   const endMs = startMs + duration * 60_000;
   const uidSafe = input.bookingId.replace(/[^a-zA-Z0-9._-]/g, '') || 'booking';
   const summary = escapeIcsText(`Appointment with ${input.doctorName} — ${input.clinicName}`);
-  const location = escapeIcsText(input.clinicName);
+  const location = escapeIcsText(
+    input.place ? `${input.clinicName}, ${input.place}` : input.clinicName,
+  );
   const description = escapeIcsText(
     `Please arrive 10 minutes before your appointment at ${input.clinicName}.`,
   );

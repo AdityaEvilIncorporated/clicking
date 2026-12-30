@@ -9,6 +9,7 @@ import {
   Tabs,
   WordAction,
   comesFrom,
+  whatsAppTab,
 } from '@clinic-os/ui';
 import {
   callNextEncounter,
@@ -285,8 +286,13 @@ export function ReceptionQueueDesk({
   };
 
   const handleWhatsApp = async (prescriptionId: string) => {
-    const { whatsappUrl } = await createRxLink(prescriptionId);
-    window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
+    const chat = whatsAppTab();
+    try {
+      const { whatsappUrl } = await createRxLink(prescriptionId);
+      chat.open(whatsappUrl);
+    } finally {
+      chat.close();
+    }
     await sendPrescriptionWhatsApp(prescriptionId);
     await refreshState();
     say('WhatsApp opened with the patient’s link.');

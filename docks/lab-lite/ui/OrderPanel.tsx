@@ -1,4 +1,4 @@
-import { Field, FilledButton, WordAction } from '@clinic-os/ui';
+import { Field, FilledButton, WordAction, whatsAppTab } from '@clinic-os/ui';
 import { deliveryWords } from '@clinic-os/station/messaging/delivery';
 import { useState, type FormEvent } from 'react';
 import type { LabOrderDetail, LabPermissions, LabResultVersion } from '../api/schemas';
@@ -48,13 +48,15 @@ export function OrderPanel({ order, can, onSaved, onRefused }: OrderPanelProps) 
     }
   };
 
-  const share = (byHand: boolean) =>
-    run(async () => {
+  const share = (byHand: boolean) => {
+    const chat = whatsAppTab();
+    return run(async () => {
       const res = await shareOrder(order.id, byHand);
       setWaUrl(res.wa_me_url);
-      if (res.wa_me_url) window.open(res.wa_me_url, '_blank', 'noopener,noreferrer');
+      if (res.wa_me_url) chat.open(res.wa_me_url);
       return res;
-    }, 'Could not open the WhatsApp message.');
+    }, 'Could not open the WhatsApp message.').finally(chat.close);
+  };
 
   const isOutside = order.fulfillment === 'outside';
   const current = order.results[0];

@@ -20,6 +20,10 @@ test('home page: samples, contact dialog, no prices, zero external requests, pho
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'One token. The whole visit.' })).toBeVisible();
   await expect(page.getByText('Ramesh Verma · 48M')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+    'href',
+    'https://app.soma.anatomlabs.in/login',
+  );
   await page.getByRole('radio', { name: 'Acidity' }).click();
   await expect(page.getByText('Meena Iyer · 36F')).toBeVisible();
   await expect(page.getByText('1. Pan 40')).toBeVisible();

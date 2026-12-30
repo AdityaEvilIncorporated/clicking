@@ -28,6 +28,7 @@ import {
 } from './lib/auth-client';
 import { getLastApiError, subscribeApiError } from './lib/error-context';
 import { landingPath, resolvePostSignInPath } from './lib/post-sign-in-path';
+import { AgreementPage } from './pages/AgreementPage';
 import { AuthOnboardingPage } from './pages/AuthOnboardingPage';
 import { ConsultPage } from './pages/ConsultPage';
 import { DevRecorderPage } from './pages/DevRecorderPage';
@@ -143,6 +144,9 @@ const BEFORE_CLINIC = ['/', '/login', '/onboarding'];
 /** Pages for building Soma. They need no sign-in. */
 const DEVELOPER_PAGES = ['ui-kit', 'dev'];
 
+/** "Not now" lasts until the browser tab is closed, for one clinic. */
+const laterKey = (clinicId: string) => `soma-agreement-later:${clinicId}`;
+
 /** A session can run out while Soma is open: how old an answer may be when another page opens. */
 const ASK_AGAIN_MS = 5 * 60_000;
 
@@ -172,6 +176,9 @@ function Pages({
   const [names, setNames] = useState<FrameNames>({});
   const [doctorsFrontDesk, setDoctorsFrontDesk] = useState(false);
   const [clinicAccess, setClinicAccess] = useState<ClinicAccessDto | null>(null);
+  const [agreementAsked, setAgreementAsked] = useState(false);
+  /** The agreement is shown in place of the first page. Never later, in the middle of work. */
+  const [agreementFirst, setAgreementFirst] = useState(false);
   const [meRole, setMeRole] = useState<Role | null>(null);
   const refreshAccessRef = useRef<(() => void) | null>(null);
 
@@ -341,6 +348,17 @@ function Pages({
             return;
           }
           sentToChoose.current = false;
+          const asked = me.agreementAsked === true;
+          setAgreementAsked(asked);
+          if (askedAt.current === 0) {
+            const page = window.location.pathname.split('/')[1];
+            setAgreementFirst(
+              asked &&
+                page !== 'consult' &&
+                page !== 'agreement' &&
+                window.sessionStorage.getItem(laterKey(me.activeClinicId)) === null,
+            );
+          }
           askedAt.current = Date.now();
           setMeRole(me.activeRole);
           setClinicAccess(me.clinicAccess ?? null);
@@ -363,6 +381,8 @@ function Pages({
       askedAt.current = 0;
       setNames({});
       setClinicAccess(null);
+      setAgreementAsked(false);
+      setAgreementFirst(false);
       setMeRole(null);
       setMemberships([]);
       setActiveClinicId(null);
@@ -410,6 +430,12 @@ function Pages({
     (devMode ?? import.meta.env.DEV)
       ? webDocks
       : webDocks.filter((d) => !SAMPLE_DOCKS.has(d.manifest.id));
+
+  // After agreeing, everything this person may open is asked for again.
+  const openAgain = () => window.location.assign('/');
+  const leave = () => {
+    void signOut().finally(() => replace('/login'));
+  };
 
   const clinicPage = () => {
     if (is('/reception')) {
@@ -485,6 +511,19 @@ function Pages({
       }
       return <OwnerOverviewPage onNavigate={navigate} />;
     }
+    if (is('/agreement')) {
+      const role = clinicRole ?? meRole;
+      if (role && role !== 'owner') {
+        return (
+          <NotYourPage
+            words="This page is for the clinic's owner."
+            back="Back"
+            onBack={() => navigate(landingPath(role))}
+          />
+        );
+      }
+      return <AgreementPage onContinue={openAgain} />;
+    }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
     if (is('/my-clinics')) {
       return <MyClinicsPage onNavigate={navigate} />;
@@ -511,6 +550,27 @@ function Pages({
   const effectiveRole = clinicRole ?? meRole;
   const blocked = clinicAccess?.kind === 'blocked';
   const showDueBanner = clinicAccess?.kind === 'due_notice' && !is('/consult');
+
+  if (blocked && clinicAccess.reason === 'agreement') {
+    if (effectiveRole === 'owner') {
+      return <AgreementPage onContinue={openAgain} onSignOut={leave} />;
+    }
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-soma-wash p-6">
+        <main className="flex w-full max-w-lg flex-col gap-5 bg-soma-band p-6">
+          <h1 className="text-soma-lg font-semibold text-soma-ink">Your clinic opens soon</h1>
+          <p className="text-soma-ink">
+            The clinic’s owner has to sign in and agree to the terms first. Then everybody can
+            start.
+          </p>
+          <div className="flex flex-wrap items-center gap-4">
+            <FilledButton onClick={openAgain}>Check again</FilledButton>
+            <WordAction onClick={leave}>Sign out</WordAction>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   if (blocked) {
     const title =
@@ -549,13 +609,7 @@ function Pages({
             >
               Report a problem
             </WordAction>
-            <WordAction
-              onClick={() => {
-                void signOut().finally(() => replace('/login'));
-              }}
-            >
-              Sign out
-            </WordAction>
+            <WordAction onClick={leave}>Sign out</WordAction>
           </div>
         </main>
         <ReportProblemDialog
@@ -569,6 +623,19 @@ function Pages({
           }}
         />
       </div>
+    );
+  }
+
+  if (agreementFirst && activeClinicId) {
+    return (
+      <AgreementPage
+        onContinue={openAgain}
+        onLater={() => {
+          window.sessionStorage.setItem(laterKey(activeClinicId), '1');
+          setAgreementFirst(false);
+        }}
+        onSignOut={leave}
+      />
     );
   }
 
@@ -667,6 +734,13 @@ function Pages({
               lead={clinicAccess?.status === 'cancelled' ? 'Access ending:' : 'Payment due:'}
             >
               {dueBannerText}
+            </MessageLine>
+          </div>
+        )}
+        {agreementAsked && !is('/consult') && !is('/agreement') && (
+          <div className="px-4 pt-3">
+            <MessageLine lead="Your agreement with AnAtom is ready.">
+              <WordAction onClick={() => navigate('/agreement')}>Read and agree</WordAction>
             </MessageLine>
           </div>
         )}

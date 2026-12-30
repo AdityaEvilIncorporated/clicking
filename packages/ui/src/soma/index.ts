@@ -1,3 +1,4 @@
+export { AgreementText, type AgreementTextBlock, type AgreementTextPart } from './AgreementText';
 export { Area, type AreaProps, type AreaTone } from './Area';
 export { FilledButton, WordAction, type ButtonProps } from './Button';
 export { Choice, type ChoiceOption, type ChoiceProps } from './Choice';

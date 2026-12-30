@@ -14,7 +14,7 @@ export interface ClinicAccessState {
   kind: 'ok' | 'due_notice' | 'blocked';
   status: SubscriptionStatus | null;
   /** Reason when blocked. */
-  reason?: 'paused' | 'cancelled' | 'past_due_expired';
+  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement';
   /** ISO timestamp when access stops (or stopped). */
   ends_at: string | null;
   /** YYYY-MM-DD in IST when access stops (or stopped). */
@@ -184,6 +184,9 @@ export function clinicBlockedMessage(access: ClinicAccessState): string {
   }
   if (access.reason === 'cancelled') {
     return 'Access for this clinic has been cancelled. Contact Soma support for help.';
+  }
+  if (access.reason === 'agreement') {
+    return 'The clinic’s owner has to agree to the terms first.';
   }
   return 'Access for this clinic stopped after the payment due period ended. Contact Soma support to resume.';
 }

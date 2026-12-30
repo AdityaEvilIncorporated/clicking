@@ -14,6 +14,16 @@ export interface PublicBookingSlot {
   durationMins: number;
 }
 
+/** One of the clinics the patient can choose between, all of one owner. */
+export interface PublicBookingClinic {
+  name: string;
+  slug: string;
+  city: string | null;
+  address: string | null;
+  /** The doctors who can be booked both here and in another clinic of the list. */
+  doctorIds: string[];
+}
+
 export interface PublicBookingMeta {
   clinic: {
     name: string;
@@ -21,6 +31,8 @@ export interface PublicBookingMeta {
     city: string | null;
     state: string | null;
   };
+  /** Empty or missing: there is only this clinic. */
+  clinics?: PublicBookingClinic[];
   doctors: PublicBookingDoctor[];
   days: string[];
   slots: PublicBookingSlot[];
@@ -44,6 +56,14 @@ export function formatClinicNameFromBookSlug(slug: string): string {
     .filter((w) => w.length > 0)
     .map((w) => (w[0]?.toUpperCase() ?? '') + w.slice(1));
   return words.length > 0 ? words.join(' ') : 'Clinic';
+}
+
+/** Street and city, without saying the city twice. Empty when neither is known. */
+export function clinicPlace(clinic: { address: string | null; city: string | null }): string {
+  const { address, city } = clinic;
+  if (!address) return city ?? '';
+  if (!city || address.toLowerCase().includes(city.toLowerCase())) return address;
+  return `${address}, ${city}`;
 }
 
 export function formatBookingDateChip(isoDate: string, todayIso?: string): string {

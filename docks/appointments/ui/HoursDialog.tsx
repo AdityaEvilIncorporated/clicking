@@ -1,19 +1,31 @@
 import { Dialog, FilledButton, SelectField, SkeletonRows, WordAction } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import {
-  fetchDoctorHours,
+  fetchHoursClinics,
   saveDoctorHours,
-  type DoctorHours,
+  type HoursClinic,
   type HoursWindow,
 } from './api-client';
-import { fromWindows, NO_DAY, toWindows, WEEK, type DayTimes, type Week } from './hours';
+import {
+  clashWith,
+  fromWindows,
+  NO_DAY,
+  toWindows,
+  WEEK,
+  weekInWords,
+  type DayTimes,
+  type Week,
+} from './hours';
 
 const LENGTHS = [5, 10, 15, 20, 30, 45, 60];
 
 const timeBox =
   'min-h-[44px] w-[6.6rem] border-0 border-b border-soma-field bg-transparent tabular-nums focus:border-soma-pen focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-soma-pen md:min-h-[40px]';
 
-/** The owner sets the days and times one doctor takes appointments: two sittings a day at most. */
+/**
+ * The days and times one doctor takes appointments: two sittings a day at most. An owner sets them
+ * for every doctor, a doctor for themselves, in each clinic they belong to.
+ */
 export function HoursDialog({
   initialDoctorId,
   onClose,
@@ -23,15 +35,25 @@ export function HoursDialog({
   onClose: () => void;
   onSaved: (name: string) => void;
 }) {
-  const [doctors, setDoctors] = useState<DoctorHours[] | null>(null);
+  const [clinics, setClinics] = useState<HoursClinic[] | null>(null);
+  const [unread, setUnread] = useState<string[]>([]);
+  const [clinicIndex, setClinicIndex] = useState(0);
   const [doctorId, setDoctorId] = useState(initialDoctorId);
   const [week, setWeek] = useState<Week>({});
   const [slotMins, setSlotMins] = useState(15);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const choose = (all: readonly DoctorHours[], id: string) => {
-    const doctor = all.find((d) => d.id === id) ?? all[0];
+  const doctors = clinics?.[clinicIndex]?.doctors;
+  const elsewhere = (clinics ?? []).flatMap((clinic, i) => {
+    const same = i === clinicIndex ? undefined : clinic.doctors.find((d) => d.id === doctorId);
+    return same && same.windows.length > 0 ? [{ name: clinic.name, windows: same.windows }] : [];
+  });
+
+  const choose = (all: readonly HoursClinic[], index: number, id: string) => {
+    const list = all[index]?.doctors ?? [];
+    const doctor = list.find((d) => d.id === id) ?? list[0];
+    setClinicIndex(index);
     if (!doctor) return;
     setDoctorId(doctor.id);
     setWeek(fromWindows(doctor.windows));
@@ -41,11 +63,12 @@ export function HoursDialog({
 
   useEffect(() => {
     let open = true;
-    fetchDoctorHours().then(
-      (all) => {
+    fetchHoursClinics().then(
+      (loaded) => {
         if (!open) return;
-        setDoctors(all);
-        choose(all, initialDoctorId);
+        setClinics(loaded.clinics);
+        setUnread(loaded.unread);
+        choose(loaded.clinics, 0, initialDoctorId);
       },
       () => open && setError('Could not load the hours. Close this and try again.'),
     );
@@ -67,7 +90,8 @@ export function HoursDialog({
 
   const save = async () => {
     const doctor = doctors?.find((d) => d.id === doctorId);
-    if (!doctor) return;
+    const clinic = clinics?.[clinicIndex];
+    if (!doctor || !clinic) return;
     let windows: HoursWindow[];
     try {
       windows = toWindows(week, slotMins);
@@ -75,11 +99,16 @@ export function HoursDialog({
       setError(err instanceof Error ? err.message : 'Check the times.');
       return;
     }
+    const clash = clashWith(windows, elsewhere);
+    if (clash) {
+      setError(clash);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await saveDoctorHours(doctor.id, { slotMins, windows });
-      onSaved(doctor.name);
+      await saveDoctorHours(clinic.id, doctor.id, { slotMins, windows });
+      onSaved(clinicIndex === 0 ? doctor.name : `${doctor.name} at ${clinic.name}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The hours were not saved. Try again.');
       setSaving(false);
@@ -119,14 +148,28 @@ export function HoursDialog({
       }
     >
       <div className="flex flex-col gap-3">
-        {doctors === null && !error && <SkeletonRows rows={4} label="Loading the hours" />}
-        {doctors && (
+        {clinics === null && !error && <SkeletonRows rows={4} label="Loading the hours" />}
+        {clinics && doctors && (
           <>
             <div className="flex flex-wrap gap-5">
+              {clinics.length > 1 && (
+                <SelectField
+                  label="Clinic"
+                  value={String(clinicIndex)}
+                  onChange={(e) => choose(clinics, Number(e.target.value), doctorId)}
+                  className="flex-[2]"
+                >
+                  {clinics.map((clinic, i) => (
+                    <option key={clinic.id ?? i} value={i}>
+                      {clinic.name}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
               <SelectField
                 label="Doctor"
                 value={doctorId}
-                onChange={(e) => choose(doctors, e.target.value)}
+                onChange={(e) => choose(clinics, clinicIndex, e.target.value)}
                 className="flex-[2]"
               >
                 {doctors.map((d) => (
@@ -154,6 +197,17 @@ export function HoursDialog({
               Leave a day empty when the doctor does not sit. The second pair is for an evening
               sitting.
             </p>
+            {elsewhere.map((clinic) => (
+              <p key={clinic.name} className="bg-soma-wash p-3 text-soma-sm">
+                <strong className="font-semibold">At {clinic.name}:</strong>{' '}
+                {weekInWords(clinic.windows)}.
+              </p>
+            ))}
+            {unread.length > 0 && (
+              <p className="text-soma-sm text-soma-muted">
+                Hours at {unread.join(' and ')} can’t be seen here. Appointments may be off there.
+              </p>
+            )}
             {WEEK.map(({ day, name }) => (
               <div
                 key={day}
