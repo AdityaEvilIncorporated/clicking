@@ -38,6 +38,9 @@ function Terms({ terms }: { terms: OwnerAutopayTermsDto }) {
   );
 }
 
+const LOOK_EVERY_MS = 10_000;
+const LOOK_FOR_MS = 10 * 60_000;
+
 /** Autopay for the clinic's owner: approve it, see the next charge, stop it (T-113). */
 export function AutopaySection() {
   const formId = useId();
@@ -69,15 +72,25 @@ export function AutopaySection() {
     };
   }, [attempt]);
 
-  // Back from the payment company's page: ask again what came of it.
+  // Back from the payment company's page: ask again what came of it. Razorpay can take a minute
+  // before it finds what it just made, so once is not enough.
+  const approving = page !== null || data?.waiting?.status === 'approving';
   useEffect(() => {
-    if (!page) return;
+    if (!approving) return;
     const look = () => {
       if (document.visibilityState === 'visible') setAttempt((n) => n + 1);
     };
+    const until = Date.now() + LOOK_FOR_MS;
+    const timer = setInterval(() => {
+      if (Date.now() < until) look();
+      else clearInterval(timer);
+    }, LOOK_EVERY_MS);
     document.addEventListener('visibilitychange', look);
-    return () => document.removeEventListener('visibilitychange', look);
-  }, [page]);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
+  }, [approving]);
   const waits = data?.waiting != null;
   useEffect(() => {
     if (!page || waits) return;
