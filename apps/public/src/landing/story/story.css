@@ -1,0 +1,154 @@
+/* The home page's scenes. Everything is finished and readable without JavaScript motion:
+   motion.ts only plays the way there, and only moves transform and opacity. */
+.st-big {
+  font-size: clamp(50px, 6.9vw, 108px);
+  line-height: 0.96;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.st-h {
+  font-size: clamp(34px, 4.7vw, 66px);
+  line-height: 1.02;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.st-wrap {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding-left: clamp(24px, 5vw, 72px);
+  padding-right: clamp(24px, 5vw, 72px);
+}
+.st-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 48px clamp(40px, 7vw, 112px);
+  align-items: center;
+}
+@media (min-width: 900px) {
+  .st-two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.st-token {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* The dispenser. Tokens come out under the slot and fall on a pile at the foot of the page. */
+.st-dispenser {
+  --tw: clamp(150px, 21vw, 290px);
+  position: relative;
+  height: calc(var(--tw) * 2.05);
+}
+.st-slot {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: calc(var(--tw) * 1.36);
+  height: 14px;
+  margin-left: calc(var(--tw) * -0.68);
+  background: #14171f;
+}
+.st-feed {
+  position: absolute;
+  inset: 7px -40% 0;
+  overflow: hidden;
+}
+.st-hang,
+.st-fallen {
+  position: absolute;
+  left: 50%;
+  width: var(--tw);
+  margin-left: calc(var(--tw) / -2);
+}
+.st-hang {
+  top: 0;
+  z-index: 1;
+}
+.st-fallen {
+  bottom: calc(var(--tw) * -0.72);
+}
+
+.st-digit {
+  display: inline-block;
+  overflow: hidden;
+  height: 0.8em;
+  vertical-align: top;
+}
+.st-digit > span {
+  display: block;
+  line-height: 0.86;
+}
+
+.st-wave {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 72px;
+}
+.st-wave i {
+  display: block;
+  width: 5px;
+  background: #1d3fa8;
+}
+.st-line {
+  position: relative;
+  width: fit-content;
+}
+.st-line > i {
+  position: absolute;
+  inset: 0;
+  background: #1d3fa8;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+.st-street {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(8px, 1.2vw, 18px);
+  height: clamp(190px, 25vw, 330px);
+  overflow: hidden;
+}
+.st-shop {
+  position: relative;
+  flex: 1 0 clamp(96px, 13vw, 190px);
+  overflow: hidden;
+  background: #2b3040;
+}
+.st-shop > .st-sign {
+  position: relative;
+  z-index: 1;
+  height: clamp(34px, 3.6vw, 48px);
+  background: #3a4052;
+}
+.st-shutter {
+  position: absolute;
+  inset: clamp(34px, 3.6vw, 48px) 0 0;
+  background: repeating-linear-gradient(#262b39 0 9px, #1f2430 9px 11px);
+}
+
+/* The one token that follows the visit down the page (wide screens, when motion is allowed). */
+.st-traveller {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  width: 240px;
+  transform-origin: 0 0;
+  pointer-events: none;
+  will-change: transform;
+}
+/* The same token on white paper lies on top, for where the ground is blue. */
+.st-traveller > :last-child {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.st-travelling [data-stop] > svg {
+  opacity: 0;
+}
