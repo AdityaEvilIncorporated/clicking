@@ -31,6 +31,8 @@ import { City } from './story/Visit';
 import './story/story.css';
 
 const WRAP = 'st-wrap';
+/** Where doctors and clinic staff sign in: the clinic app, not this site. */
+const SIGN_IN_URL = 'https://app.soma.anatomlabs.in/login';
 const H2 = 'mb-6 font-soma-head text-[clamp(28px,3vw,40px)] font-bold leading-[1.1]';
 
 function Rows({ rows }: { rows: readonly Row[] }) {
@@ -202,6 +204,9 @@ export function LandingPage({ initialContent }: { initialContent?: SiteContent }
             </a>
             <a href="#privacy" className={LINK}>
               Privacy
+            </a>
+            <a href={SIGN_IN_URL} className={LINK}>
+              Sign in
             </a>
           </nav>
         </header>
