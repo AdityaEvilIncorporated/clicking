@@ -90,7 +90,7 @@ test('C3 waiting-room TV board renders 16:9 Stitch layout and updates live via S
   await expect(page.getByText('अब आपकी बारी है')).toBeVisible();
   await expect(page.getByTestId('now-serving-token')).toHaveText('A-15');
   await expect(page.getByText('A-16')).toBeVisible();
-  await expect(page.getByText('QR: /p/checkin/arogya-care-clinic')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'QR code for self check-in' })).toBeVisible();
 
   const hasOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth,
@@ -164,4 +164,52 @@ test('multi-doctor TV board shows all active cabins in a grid', async ({ page })
   await expect(page.getByTestId('now-serving-grid')).toBeVisible();
   await expect(page.getByText('Dr. One · Cabin 1')).toBeVisible();
   await expect(page.getByText('Dr. Two · Cabin 2').first()).toBeVisible();
+});
+
+test('a called token rolls over in place, and only the new number is left', async ({ page }) => {
+  let token = 9;
+  await page.route(`**/api/public/tv/${DEVICE_CODE}`, (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        deviceCode: DEVICE_CODE,
+        clinic: { name: 'Test Clinic', slug: null, cabinLabel: 'Cabin 1', doctorDisplay: null },
+        settings: {
+          showPatientName: false,
+          showQrFooter: false,
+          qrCheckinPath: null,
+          tokenPrefix: 'A',
+        },
+        nowServing: {
+          token: `A-${String(token).padStart(2, '0')}`,
+          tokenNumber: token,
+          displayName: null,
+          cabinLabel: 'Cabin 1',
+        },
+        nextTokens: [],
+      },
+    }),
+  );
+  let call = () => {};
+  const called = new Promise<void>((done) => (call = done));
+  await page.route(`**/api/public/tv/${DEVICE_CODE}/stream`, async (route) => {
+    await called;
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream; charset=utf-8',
+      body: 'event: queue.updated\ndata: {}\n\n',
+    });
+  });
+  await page.goto(`/p/tv/${DEVICE_CODE}`);
+  const now = page.getByTestId('now-serving-token');
+  await expect(now).toHaveText('A-09');
+  const place = await now.boundingBox();
+  token = 10;
+  call();
+  // While it rolls, the moving copy is hidden from screen readers and the real text is there.
+  await expect(now.locator('[aria-hidden]').first()).toBeAttached();
+  await expect(now.locator('span').first().locator('span').first()).toHaveText('A-10');
+  await expect(now).toHaveText('A-10');
+  await expect(now.locator('[aria-hidden]')).toHaveCount(0);
+  expect((await now.boundingBox())?.y).toBe(place?.y);
 });

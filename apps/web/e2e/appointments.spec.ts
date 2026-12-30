@@ -204,8 +204,8 @@ test('Website & Share dialog switches doctor scope, generates embed code, and re
   );
 
   await page.goto('/appointments?docks=appointments');
-  await page.getByRole('button', { name: 'Website & Share' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Website & Share' });
+  await page.getByRole('button', { name: 'Website and sharing' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Website and sharing' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('https://soma.anatomlabs.in/p/book/test-clinic')).toBeVisible();
 

@@ -6,7 +6,7 @@ import {
   Table,
   WordAction,
 } from '@clinic-os/ui';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import {
   fetchOwnerAutopay,
   fetchOwnerOverview,
@@ -231,13 +231,18 @@ export function OwnerOverviewPage({ initialState, onNavigate }: OwnerOverviewPag
               <section className="min-w-0 flex-[1_1_300px]">
                 <h2 className="pb-3 text-soma-h2 font-semibold">Patients each day</h2>
                 <ul className="flex h-[220px] items-end gap-3">
-                  {dailyVolume.map((day) => (
+                  {dailyVolume.map((day, i) => (
                     <li key={day.date} className="flex flex-1 flex-col items-center gap-1">
                       <span>{day.count}</span>
                       <span
                         aria-hidden="true"
-                        className="w-full max-w-[44px] bg-soma-pen"
-                        style={{ height: Math.round((day.count / maxDailyCount) * 160) }}
+                        className="soma-grow w-full max-w-[44px] bg-soma-pen"
+                        style={
+                          {
+                            height: Math.round((day.count / maxDailyCount) * 160),
+                            '--soma-turn': i,
+                          } as CSSProperties
+                        }
                       />
                       <span className="text-soma-muted">{day.day_label}</span>
                     </li>

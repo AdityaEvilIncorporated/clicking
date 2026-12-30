@@ -1,4 +1,4 @@
-import { cn, FilledButton, Field, WordAction } from '@clinic-os/ui';
+import { cn, FilledButton, Field, TravellingToken, WordAction } from '@clinic-os/ui';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { formatVitalsLine, nameWithAge, vitalsToForm, type VitalsForm } from '../../consult/format';
 import type { ConsultWorkspaceDto } from '../../lib/consult-api';
@@ -44,7 +44,7 @@ export function PatientBand({
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5 font-soma-head text-soma-title">
         <span className="text-soma-pen">
           <span className="sr-only">Token </span>
-          {encounter.token_number}
+          <TravellingToken id={encounter.id}>{String(encounter.token_number)}</TravellingToken>
         </span>
         <h1 className="min-w-0 break-words">{nameWithAge(patient)}</h1>
         {patient.patient_code && (

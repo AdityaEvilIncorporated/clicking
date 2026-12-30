@@ -604,3 +604,9 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-157 Changing clinic must load the app again (T-167, T-176)
 → Doctor and owner land on the page they were on, so nothing is fetched again. Use `switchClinic` or `startInClinic` in `auth-client.ts`.
+
+### L-158 An animation that ends on `transform` must not keep its last frame (T-177)
+→ `fill: both` or `forwards` leaves a transform on the element, and anything `fixed` inside it is then placed against that element. Use `backwards`: the page is already in its final state.
+
+### L-159 A mark that slides between words is measured when it moves, not stored (T-177)
+→ Tab labels change width ("3 waiting" to "4 waiting") without the choice changing, so a stored place is stale. `useGlidingMark` reads both words at the change.

@@ -356,7 +356,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   for (let i = 0; i < 6; i += 1) {
     await page.getByLabel(`Authenticator digit ${i + 1}`).fill(String((i + 1) % 10));
   }
-  await page.getByRole('button', { name: 'Verify & Sign In' }).click();
+  await page.getByRole('button', { name: 'Sign in' }).click();
 
   // B2: Overview KPIs.
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
@@ -418,6 +418,6 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
   // B4: Requests inbox.
   await page.getByRole('link', { name: /Requests/ }).click();
   await expect(page.getByRole('heading', { name: 'Lab Lite Request' })).toBeVisible();
-  await page.getByRole('button', { name: 'Approve Included' }).click();
+  await page.getByRole('button', { name: 'Approve, included' }).click();
   await expect(page.getByText('Switched on for the clinic')).toBeVisible();
 });

@@ -58,7 +58,7 @@ test('every reminder tracking action works and fits a phone', async ({ page }) =
   await expect(page.getByTestId('followup-tracking-strip')).toContainText('50%');
   await expect(page.getByText('BP recheck')).toBeVisible();
   await expect(page.getByText('3 days late')).toBeVisible();
-  await expect(page.getByText('No Consent')).toBeVisible();
+  await expect(page.getByText('Has not agreed to WhatsApp')).toBeVisible();
 
   await page.getByRole('button', { name: 'No answer' }).click();
   await expect(page.getByText('Call outcome saved.')).toBeVisible();
@@ -67,13 +67,13 @@ test('every reminder tracking action works and fits a phone', async ({ page }) =
   await page.getByRole('button', { name: 'Reschedule' }).click();
   await expect(page.getByText('Follow-up date updated.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Mark Done' }).click();
+  await page.getByRole('button', { name: 'Mark as done' }).click();
   await expect(page.getByText('Marked as done.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page.getByText('Reminder skipped.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Schedule Follow-up' }).click();
+  await page.getByRole('button', { name: 'Add follow-up' }).click();
   await page.getByLabel('Search patient (name or phone)').fill('Asha');
   await expect(page.getByLabel('Due Date')).toHaveValue('2026-12-31');
   await expect(page.getByLabel('Internal reason / note')).toBeVisible();

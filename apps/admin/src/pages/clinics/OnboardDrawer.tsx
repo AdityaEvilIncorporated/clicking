@@ -160,7 +160,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
         <>
           <WordAction onClick={onClose}>Cancel</WordAction>
           <FilledButton type="submit" form="add-clinic" busy={submitting} busyLabel="Creating">
-            Create Clinic
+            Create clinic
           </FilledButton>
         </>
       }
@@ -169,7 +169,7 @@ export function OnboardDrawer({ open, plans, onClose, onNavigate }: OnboardDrawe
         <Problem text={error} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
-            label="Clinic Name"
+            label="Clinic name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}

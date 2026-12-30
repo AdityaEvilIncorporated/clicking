@@ -164,7 +164,7 @@ test('desk vitals reach the doctor, and the approved PDF reaches the desk and th
   });
   const patient = await phone.newPage();
   await patient.goto(link);
-  await expect(patient.getByRole('heading', { name: 'Unlock Prescription' })).toBeVisible();
+  await expect(patient.getByRole('heading', { name: 'Open prescription' })).toBeVisible();
   await expect(patient.getByText(name)).toHaveCount(0);
   await shot(patient, '6-patient-pin');
   for (const digit of run.slice(-4)) {

@@ -32,6 +32,9 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 - **Fields** are a label above one underline. No boxes.
 - **Choices** are words; the chosen one is underlined and bold. Switches say On or Off.
 - Rare actions sit behind the word "More".
+- On a phone the menu is one row: where you are, and the word Menu.
+- The menu entry you are on is white, like the page it opens.
+- Labels and headings use sentence case: "Add to queue", not "Add to Queue".
 - Controls are 38 to 42 px high on a computer, and at least 44 px on a phone.
 - No icons, pills, badges, big number tiles or decoration. Words are clearer.
 - Everything works by keyboard, with a visible focus outline.
@@ -44,9 +47,19 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 - Safety checks appear in the admin as always on. Nothing offers to switch them off.
 
 ## Movement
-- Only `transform` and `opacity` move, for about 0.2 s. Nothing loops except the recording bars and loading shapes.
+- Movement explains what just happened: where a token went, which choice is on, what was added. It is never decoration, and nothing waits for it: the page is already in its final state (owner, 2026-12-30: more movement, "fast and reliable").
+- Only `transform` and `opacity` move, for 0.2 to 0.5 s. Nothing loops except the recording bars and loading shapes.
+- Use the shared parts in `packages/ui/src/soma` (`motion.ts`, `Moving.tsx`), on the browser's own animation engine. No animation library.
+  - The mark under a tab, choice or menu entry slides to the new one (`Mark`, `useGlidingMark`).
+  - Rows slide to their new place (`LongList`, `Table`, `useSlidingRows`). Up to ten rows come in one after the other when a list opens.
+  - A token travels: from the "Give token" button to the queue, and from the queue to the cabin (`TravellingToken`).
+  - A number that changes on the waiting-room TV rolls over (`RollingText`).
+  - A medicine is written onto the prescription, and a line is drawn under the doctor's name on approval (`Written`).
+  - A safety warning nudges once.
+- A message about something just done lies over a wide page. It must not push the page down.
 - With reduced motion on, nothing moves and nothing is lost.
 - The recording bars follow the microphone. The timer and bars change their own elements and never redraw the page.
+- The public home page may do more, since it sells: one paper token goes through a visit (`apps/public/src/landing/story`). The same limits hold: only `transform` and `opacity`, nothing loops, a movement ends on a page that was complete without it, and the motion code (anime.js) loads after the text.
 - A page shows its menu at once and pale shapes where the data will be, in the same size, so nothing jumps.
 - A button shows that it is working only when the step takes longer than a moment.
 - **Long lists draw 20 rows, then "Show 20 more".** Only a new row moves. Test: with 300 waiting patients and the processor slowed 4 times, pressing "Call next" never freezes the screen for more than 100 ms. In the design, 300 drawn rows froze it for up to 2.7 s, and 20 rows for 50 ms.

@@ -48,7 +48,7 @@ export function WebsiteEmbedDialog({
     `Book an appointment at ${clinicName}${selectedDoctor ? ` with ${selectedDoctor.name}` : ''}: ${bookingUrl}`,
   )}`;
 
-  const iframeSnippet = `<iframe id="soma-booking-frame" src="${embedUrl}" title="Book Appointment at ${escapeHtml(clinicName)}" style="width:100%;max-width:520px;min-height:620px;border:0;" loading="lazy"></iframe>
+  const iframeSnippet = `<iframe id="soma-booking-frame" src="${embedUrl}" title="Book an appointment at ${escapeHtml(clinicName)}" style="width:100%;max-width:520px;min-height:620px;border:0;" loading="lazy"></iframe>
 <script>
 window.addEventListener("message",function(e){
   if(e.data&&e.data.type==="soma:booking:resize"&&e.data.height){
@@ -58,7 +58,7 @@ window.addEventListener("message",function(e){
 });
 </script>`;
 
-  const floatingButtonSnippet = `<button type="button" onclick="(function(){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';o.innerHTML='<div style=&quot;position:relative;width:100%;max-width:520px;max-height:92vh;background:#fff;overflow:auto;&quot;><button type=&quot;button&quot; aria-label=&quot;Close&quot; style=&quot;position:absolute;top:8px;right:8px;z-index:2;border:0;background:#1D3FA8;color:#fff;padding:6px 10px;cursor:pointer;&quot; onclick=&quot;this.parentNode.parentNode.remove()&quot;>Close</button><iframe src=&quot;${embedUrl}&quot; style=&quot;width:100%;height:640px;border:0;&quot;></iframe></div>';o.onclick=function(e){if(e.target===o)o.remove();};document.body.appendChild(o);})()" style="position:fixed;right:20px;bottom:20px;z-index:99990;background:#1D3FA8;color:#fff;border:0;padding:12px 18px;font:600 15px system-ui,sans-serif;cursor:pointer;">Book Appointment</button>`;
+  const floatingButtonSnippet = `<button type="button" onclick="(function(){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;';o.innerHTML='<div style=&quot;position:relative;width:100%;max-width:520px;max-height:92vh;background:#fff;overflow:auto;&quot;><button type=&quot;button&quot; aria-label=&quot;Close&quot; style=&quot;position:absolute;top:8px;right:8px;z-index:2;border:0;background:#1D3FA8;color:#fff;padding:6px 10px;cursor:pointer;&quot; onclick=&quot;this.parentNode.parentNode.remove()&quot;>Close</button><iframe src=&quot;${embedUrl}&quot; style=&quot;width:100%;height:640px;border:0;&quot;></iframe></div>';o.onclick=function(e){if(e.target===o)o.remove();};document.body.appendChild(o);})()" style="position:fixed;right:20px;bottom:20px;z-index:99990;background:#1D3FA8;color:#fff;border:0;padding:12px 18px;font:600 15px system-ui,sans-serif;cursor:pointer;">Book an appointment</button>`;
 
   const qr = useMemo(
     () => buildQrSvg(bookingUrl, `QR code to book at ${clinicName}`),
@@ -82,7 +82,7 @@ window.addEventListener("message",function(e){
       ? `<p style="margin:6px 0 0;font-size:18px;color:#445;">${escapeHtml(selectedDoctor.name)}${selectedDoctor.specialty ? ` · ${escapeHtml(selectedDoctor.specialty)}` : ''}</p>`
       : '';
     popup.document
-      .write(`<!doctype html><html><head><title>Book Appointment — ${escapeHtml(clinicName)}</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 24px;color:#111;">
+      .write(`<!doctype html><html><head><title>Book an appointment — ${escapeHtml(clinicName)}</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:48px 24px;color:#111;">
       <h1 style="margin:0;font-size:30px;">${escapeHtml(clinicName)}</h1>
       ${doctorLine}
       <p style="margin:20px 0 24px;font-size:18px;">Scan to book your appointment online</p>
@@ -105,7 +105,7 @@ window.addEventListener("message",function(e){
   return (
     <Dialog
       open={open}
-      title="Website & Share"
+      title="Website and sharing"
       onClose={onClose}
       actions={<FilledButton onClick={onClose}>Done</FilledButton>}
     >
@@ -202,8 +202,8 @@ window.addEventListener("message",function(e){
         {tab === 'button' && (
           <div className="flex flex-col gap-3">
             <p className="text-soma-sm text-soma-muted">
-              Adds a floating &ldquo;Book Appointment&rdquo; button to your website that opens the
-              booking form in a clean pop-up.
+              Adds a floating &ldquo;Book an appointment&rdquo; button to your website that opens
+              the booking form in a clean pop-up.
             </p>
             <textarea
               readOnly

@@ -167,7 +167,7 @@ export function RequestsInboxPage({ initialRequests, onResolved }: RequestsInbox
                       disabled={busy}
                       onClick={() => void decide(selected.id, 'approve_included')}
                     >
-                      Approve Included
+                      Approve, included
                     </FilledButton>
                     <WordAction
                       disabled={busy}

@@ -22,7 +22,7 @@ export interface PatientRxPageProps {
 
 const STRINGS = {
   en: {
-    unlockTitle: 'Unlock Prescription',
+    unlockTitle: 'Open prescription',
     unlockSubtitle: 'Enter last 4 digits of your phone or issued PIN',
     clear: 'Clear',
     open: 'Open',
@@ -32,12 +32,12 @@ const STRINGS = {
     afternoon: 'Afternoon',
     night: 'Night',
     testsHeading: 'Investigations',
-    adviceHeading: 'Advice & Follow-up',
+    adviceHeading: 'Advice and follow-up',
     followUpPrefix: 'Review in',
     daysUnit: 'days',
     dayUnit: 'day',
-    addToCalendar: 'Add Follow-up to Calendar',
-    downloadPdf: 'Download Official PDF',
+    addToCalendar: 'Add follow-up to calendar',
+    downloadPdf: 'Download PDF',
     downloadingPdf: 'Downloading PDF…',
     notFoundTitle: 'Prescription link not found',
     notFoundBody: 'Please check the link sent by your clinic or ask the front desk for a new one.',

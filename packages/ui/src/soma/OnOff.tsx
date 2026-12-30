@@ -28,12 +28,16 @@ export function OnOff({ label, checked, onChange, disabled, className }: OnOffPr
     >
       <span>{label}</span>
       <span
-        className={cn(
-          'border-b-2 font-bold',
-          checked ? 'border-soma-pen text-soma-pen' : 'border-transparent text-soma-muted',
-        )}
+        className={cn('relative py-0.5 font-bold', checked ? 'text-soma-pen' : 'text-soma-muted')}
       >
         {checked ? 'On' : 'Off'}
+        <span
+          aria-hidden="true"
+          className={cn(
+            'soma-switch absolute inset-x-0 bottom-0 h-0.5 bg-soma-pen',
+            !checked && 'soma-off',
+          )}
+        />
       </span>
     </button>
   );

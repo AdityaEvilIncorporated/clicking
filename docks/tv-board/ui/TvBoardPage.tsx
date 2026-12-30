@@ -37,7 +37,7 @@ export default function TvBoardPage() {
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
 
-  const [label, setLabel] = useState('Main Waiting TV');
+  const [label, setLabel] = useState('Waiting room');
   const [cabinLabel, setCabinLabel] = useState('Cabin 1');
   const [doctorId, setDoctorId] = useState('');
   const [showPatientName, setShowPatientName] = useState(false);
@@ -159,7 +159,7 @@ export default function TvBoardPage() {
       <OfflineMessage offline={offline} />
       <div className="flex flex-col gap-6 p-6">
         <div>
-          <h1 className="font-soma-head text-[28px] font-bold leading-tight">Waiting Room TV</h1>
+          <h1 className="font-soma-head text-[28px] font-bold leading-tight">Waiting room TV</h1>
           <p className="text-soma-muted">
             Show token numbers on a waiting-room screen. Phone numbers and clinical notes are never
             shown.
@@ -172,7 +172,7 @@ export default function TvBoardPage() {
             onSubmit={onPairSubmit}
             className="flex min-w-0 flex-[1_1_280px] flex-col gap-3 bg-soma-wash p-5 md:max-w-sm"
           >
-            <h2 className="text-soma-h2 font-semibold">Pair New TV Screen</h2>
+            <h2 className="text-soma-h2 font-semibold">Add a TV</h2>
             <Field
               label="Screen name"
               required
@@ -220,7 +220,7 @@ export default function TvBoardPage() {
               onChange={setShowQrFooter}
             />
             <FilledButton type="submit" disabled={!label.trim()} busy={saving} busyLabel="Pairing">
-              Pair TV screen
+              Add TV
             </FilledButton>
           </form>
 

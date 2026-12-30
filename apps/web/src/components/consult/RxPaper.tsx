@@ -1,5 +1,5 @@
 import type { RxApprover, RxDraft } from '@clinic-os/schemas';
-import { cn } from '@clinic-os/ui';
+import { cn, useListIsLive, Written } from '@clinic-os/ui';
 import type { ReactNode } from 'react';
 import { formatDateIst, nameWithAge } from '../../consult/format';
 import {
@@ -55,6 +55,7 @@ function MedicalEmblem({ color, className }: { color: string; className?: string
 /** The prescription as the patient will get it. It is the only part of the page that prints. */
 export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxPaperProps) {
   const { clinic, patient, encounter } = workspace;
+  const live = useListIsLive();
   const t = RX_LABELS[lang];
   const lh = clinic.letterhead;
   const styleKind = resolveStyle(lh.style);
@@ -280,13 +281,17 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
         <ol className="flex flex-col gap-3">
           {rx.medications.map((med, i) => {
             const { text, isPending } = renderMedLine(med, lang);
+            const name = med.brand ?? med.generic_salt ?? '';
             return (
-              <li key={i}>
-                <p className="font-bold">{`${i + 1}. ${med.brand ?? med.generic_salt ?? ''}`}</p>
-                {med.generic_salt && <p className="text-soma-muted">{med.generic_salt}</p>}
-                <p className={cn('tabular-nums', isPending && 'font-semibold text-soma-red')}>
-                  {text}
-                </p>
+              // A medicine added now is written onto the paper; the ones already there stay still.
+              <li key={`${i}-${name}`}>
+                <Written on={live}>
+                  <p className="font-bold">{`${i + 1}. ${name}`}</p>
+                  {med.generic_salt && <p className="text-soma-muted">{med.generic_salt}</p>}
+                  <p className={cn('tabular-nums', isPending && 'font-semibold text-soma-red')}>
+                    {text}
+                  </p>
+                </Written>
               </li>
             );
           })}
@@ -323,12 +328,29 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
             ) : null}
           </div>
           <div className="flex flex-col items-end text-right">
-            {signature && (
-              <img src={signature} alt="Doctor signature" className="max-h-12 object-contain" />
+            {/* Signed at the moment of approval. */}
+            <Written key={approved ? 'approved' : 'draft'} on={approved && live}>
+              {signature && (
+                <img
+                  src={signature}
+                  alt="Doctor signature"
+                  className="ml-auto max-h-12 object-contain"
+                />
+              )}
+              <p className="font-semibold">
+                {isHospital && doctorName ? `(${doctorName})` : doctorName}
+              </p>
+            </Written>
+            {approved && (
+              // On the screen only: the paper has its own signature line.
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'mb-1 mt-0.5 h-0.5 w-full min-w-28 origin-left bg-soma-pen print:hidden',
+                  live && 'soma-sign',
+                )}
+              />
             )}
-            <p className="font-semibold">
-              {isHospital && doctorName ? `(${doctorName})` : doctorName}
-            </p>
             <p className="text-soma-muted">{t.signatureLabel}</p>
           </div>
         </div>

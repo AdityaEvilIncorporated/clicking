@@ -87,7 +87,7 @@ test('C5 online booking: 3-tap Date → Time Slot → WhatsApp flow and Privacy 
   await page.goto('/p/book/arogya-care-clinic');
 
   await expect(page.getByRole('banner').getByText('Arogya Care Clinic')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Book Appointment' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Book an appointment' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Privacy' })).toHaveAttribute(
     'href',
     '/p/privacy/arogya-care-clinic',
@@ -95,9 +95,9 @@ test('C5 online booking: 3-tap Date → Time Slot → WhatsApp flow and Privacy 
 
   await page.getByRole('button', { name: '12:00 PM' }).click();
   await page.getByLabel('3. Your WhatsApp Number').fill('9820144120');
-  await page.getByRole('button', { name: 'Confirm Booking' }).click();
+  await page.getByRole('button', { name: 'Book' }).click();
 
-  await expect(page.getByText('Appointment Confirmed')).toBeVisible();
+  await expect(page.getByText('Appointment booked')).toBeVisible();
   await expect(page.getByText('12:00 PM')).toBeVisible();
 
   const hasOverflow = await page.evaluate(
@@ -180,9 +180,9 @@ test('embed booking widget supports ?doctor preselect, Follow-up visit type, and
 
   await page.getByRole('radio', { name: 'Follow-up' }).check();
   await page.getByLabel('3. Your WhatsApp Number').fill('9820144120');
-  await page.getByRole('button', { name: 'Confirm Booking' }).click();
+  await page.getByRole('button', { name: 'Book' }).click();
 
-  await expect(page.getByText('Appointment Confirmed')).toBeVisible();
+  await expect(page.getByText('Appointment booked')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add to Calendar (.ics)' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Book another appointment' })).toBeVisible();
   expect(submittedBody).toMatchObject({ doctorId: 'doc-2', reason: 'Follow-up' });

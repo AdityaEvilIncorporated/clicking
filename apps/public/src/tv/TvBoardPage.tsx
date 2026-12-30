@@ -1,6 +1,7 @@
-import { SkeletonRows } from '@clinic-os/ui';
+import { RollingText, SkeletonRows, useListIsLive, useSlidingRows } from '@clinic-os/ui';
 import { useEffect, useState } from 'react';
 import { Offline, TITLE } from '../shared/ui';
+import { TvQrCode } from './TvQrCode';
 
 export interface TvBoardToken {
   token: string;
@@ -61,11 +62,20 @@ function formatIstClock(date: Date): string {
   }
 }
 
+/** The cabin, not its token: when the next token is called there, the number changes in place. */
+function cabinKey(item: TvBoardNowServing, all: readonly TvBoardNowServing[]): string {
+  const same = (x: TvBoardNowServing) =>
+    x.doctorName === item.doctorName && x.cabinLabel === item.cabinLabel;
+  return `${item.doctorName ?? ''}-${item.cabinLabel}-${all.filter(same).indexOf(item)}`;
+}
+
 export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
   const [board, setBoard] = useState<TvBoardData | null>(initialBoard ?? null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'disabled' | 'not_found'>(
     initialBoard ? 'ready' : 'loading',
   );
+  const live = useListIsLive();
+  const nextList = useSlidingRows<HTMLUListElement>();
   const [clockLabel, setClockLabel] = useState(() => formatIstClock(new Date()));
 
   useEffect(() => {
@@ -143,24 +153,24 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
     return (
       <main className="flex min-h-screen flex-col items-center justify-center gap-3 bg-white p-8 text-center font-soma text-[24px] text-soma-ink">
         <h1 className={TITLE}>
-          {status === 'not_found' ? 'TV Screen Not Paired' : 'Waiting Room TV Inactive'}
+          {status === 'not_found' ? 'This TV is not connected' : 'The waiting room TV is off'}
         </h1>
         <p>
           {status === 'not_found'
             ? 'This waiting-room TV link is invalid or has been revoked by the clinic.'
-            : 'Waiting Room TV display is currently turned off for this clinic.'}
+            : 'Waiting room TV display is currently turned off for this clinic.'}
         </p>
       </main>
     );
   }
 
-  const clinicName = board?.clinic.name ?? 'Clinic Waiting Room';
+  const clinicName = board?.clinic.name ?? 'Waiting room';
   const cabinLabel = board?.clinic.cabinLabel ?? 'Cabin 1';
   const doctorDisplay = board?.clinic.doctorDisplay ?? null;
   const headerSubtitle = doctorDisplay ? `${doctorDisplay} · ${cabinLabel}` : cabinLabel;
   const showName = board?.settings.showPatientName === true;
   const showQrFooter = board?.settings.showQrFooter ?? true;
-  const qrPath = board?.settings.qrCheckinPath ?? 'Ask Reception';
+  const qrPath = board?.settings.qrCheckinPath ?? null;
   const nowServing = board?.nowServing ?? null;
   const activeCabins =
     board?.nowServingList && board.nowServingList.length > 0
@@ -185,10 +195,17 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
     >
       <main className="contents">
         <section
-          aria-label="Now Serving"
-          className="flex flex-[2] flex-col items-center justify-center bg-soma-pen p-8 text-center text-white"
+          aria-label="Now serving"
+          className="relative flex flex-[2] flex-col items-center justify-center bg-soma-pen p-8 text-center text-white"
         >
-          <span className="text-[36px] leading-tight">Now Serving</span>
+          {nowServing && live && (
+            <span
+              key={nowServing.token}
+              aria-hidden="true"
+              className="soma-call pointer-events-none absolute inset-0 bg-white"
+            />
+          )}
+          <span className="text-[36px] leading-tight">Now serving</span>
           <span lang="hi" className="text-[28px] leading-normal">
             अब आपकी बारी है
           </span>
@@ -198,12 +215,9 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
               className="mt-6 grid w-full max-w-4xl gap-6 sm:grid-cols-2"
             >
               {activeCabins.map((item) => (
-                <div
-                  key={`${item.token}-${item.cabinLabel}`}
-                  className="border-t-2 border-white/40 pt-4"
-                >
-                  <div className="soma-in font-soma-head text-[96px] font-bold leading-none tabular-nums">
-                    {item.token}
+                <div key={cabinKey(item, activeCabins)} className="border-t-2 border-white/40 pt-4">
+                  <div className="font-soma-head text-[96px] font-bold leading-none tabular-nums">
+                    <RollingText>{item.token}</RollingText>
                   </div>
                   <p className="pt-2 text-[28px] leading-tight">{servingCaption(item)}</p>
                 </div>
@@ -212,18 +226,17 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
           ) : (
             <>
               <div
-                key={nowServing?.token ?? 'none'}
                 data-testid="now-serving-token"
-                className="soma-in font-soma-head text-[120px] font-bold leading-none tabular-nums md:text-[240px]"
+                className="font-soma-head text-[120px] font-bold leading-none tabular-nums md:text-[240px]"
               >
-                {nowServing ? nowServing.token : '—'}
+                <RollingText>{nowServing ? nowServing.token : '—'}</RollingText>
               </div>
               <p className="pt-4 text-[36px] leading-tight">
                 {nowServing
                   ? servingCaption(nowServing)
                   : status === 'loading'
                     ? 'Connecting live queue…'
-                    : `Queue Ready · ${cabinLabel}`}
+                    : `${cabinLabel} is ready`}
               </p>
             </>
           )}
@@ -239,20 +252,21 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
 
           <section aria-label="Next in Queue">
             <h2 className="pb-2 text-[28px]">
-              Next in Queue · <span lang="hi">अगले टोकन</span>
+              Next · <span lang="hi">अगले टोकन</span>
             </h2>
             {status === 'loading' ? (
               <SkeletonRows rows={3} label="Loading the queue" />
             ) : nextTokens.length === 0 ? (
               <p className="text-[24px] text-soma-muted">No patients currently waiting</p>
             ) : (
-              <ul className="tabular-nums">
+              <ul ref={nextList} className="tabular-nums">
                 {nextTokens.map((item) => {
                   const sub = [item.doctorName, item.cabinLabel].filter(Boolean).join(' · ');
                   return (
                     <li
                       key={item.token}
-                      className="flex items-center justify-between gap-4 border-t border-soma-row py-3"
+                      data-row={item.token}
+                      className="soma-in flex items-center justify-between gap-4 border-t border-soma-row py-3"
                     >
                       <span className="font-soma-head text-[52px] font-bold leading-none">
                         {item.token}
@@ -271,12 +285,14 @@ export function TvBoardPage({ deviceCode, initialBoard }: TvBoardPageProps) {
           </section>
 
           {showQrFooter ? (
-            <footer className="mt-auto text-[20px]">
+            <footer className="mt-auto flex items-center gap-6 text-[24px] leading-snug">
+              {qrPath && <TvQrCode path={qrPath} />}
               <p>
-                Scan QR at reception desk for self check-in ·{' '}
-                <span lang="hi">रिसेप्शन पर QR स्कैन करें</span>
+                {qrPath ? 'Scan to check in by phone' : 'Check in at the front desk'}
+                <span lang="hi" className="block text-soma-muted">
+                  {qrPath ? 'फ़ोन से चेक-इन के लिए स्कैन करें' : 'रिसेप्शन पर चेक-इन करें'}
+                </span>
               </p>
-              <p className="break-all text-soma-muted">{`QR: ${qrPath}`}</p>
             </footer>
           ) : null}
         </div>

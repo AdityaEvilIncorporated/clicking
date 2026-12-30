@@ -179,7 +179,8 @@ async function queryTvBoardState(
         : null;
     const rowDoctorId = typeof row.doctor_id === 'string' ? row.doctor_id : null;
     const doc = rowDoctorId ? doctorMap.get(rowDoctorId) : undefined;
-    const token = `${tokenPrefix}-${tokenNumber}`;
+    // The same number the front desk calls out and prints: A-02, not A-2.
+    const token = `${tokenPrefix}-${String(tokenNumber).padStart(2, '0')}`;
     if (row.status === 'in_consult') {
       nowServingList.push({
         token,
