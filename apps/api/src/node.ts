@@ -58,6 +58,7 @@ const openStore = (): SqlStorageLike => {
 };
 
 const signInLimits = createServerRateLimitStorage();
+const [clinicSite] = siteOrigins(settings);
 const env: Env = {
   ...settings,
   SIGN_IN_LIMITS: signInLimits,
@@ -67,6 +68,8 @@ const env: Env = {
   AUTH_DATABASE_URL: 'postgres:///auth',
   STORAGE_SWEEPER_DATABASE_URL: 'postgres:///sweeper',
   REALTIME_HUB: createLocalHubNamespace({ openStore }),
+  // This server has IPv6 only and Razorpay IPv4 only: the clinic site passes the calls on (T-180).
+  ...(clinicSite ? { RAZORPAY_RELAY: { origin: clinicSite, key: proxyKey } } : {}),
 };
 if (!process.env.PGHOST?.startsWith('/')) throw new Error('PGHOST must be a socket folder');
 

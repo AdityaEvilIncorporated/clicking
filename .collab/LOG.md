@@ -307,3 +307,5 @@
 2026-12-30 14:52 IST | HQ | release | v1.2.1 tagged and put live by the owner (Deploy production run 52719454416 green; the run before it stopped because the server was not on v1.2.1 yet); embed page opens inside another site, /p/book stays locked, three sites and API answer
 2026-12-30 19:43 IST | HQ | T-177, T-179, T-180 | PRs #247, #248 and #249 on the owner's word (work asked for while PAUSE stands); v1.3.0 prepared, control migration 0040, owner note msgs/to-owner/20261230-ready-v1.3.0.md
 2026-12-30 20:50 IST | HQ | T-180 | Tried with the owner's Razorpay test keys on the local copy: one-time payment and autopay approval work; approval lookup fixed; v1.3.1 replaces v1.3.0 (never deployed), owner note msgs/to-owner/20261230-ready-v1.3.1.md
+2026-12-30 21:14 IST | HQ | release | v1.3.1 tagged and put live by the owner (Deploy production run 52783308614 green); home page, film, app, admin and API answer
+2026-12-30 21:45 IST | HQ | T-180 | The live server can't reach Razorpay (IPv6 only); its calls go through the clinic site; v1.3.2 prepared, owner note msgs/to-owner/20261230-ready-v1.3.2.md
