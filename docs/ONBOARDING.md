@@ -89,7 +89,7 @@ Five working days in a row with: the day close right every evening, no open prob
 |---|---|
 | 1 | Everything under "Before clinic 1" |
 | **2** | **The owner decides first (below)** |
-| 3 | A lawyer's review of the terms, the data agreement and the privacy policy. A decision on a company. A current account in the business's name. **The bigger server `e2-small` (D-059).** Think about autopay (Razorpay, T-177) |
+| 3 | A lawyer's review of the terms, the data agreement and the privacy policy. A decision on a company. A current account in the business's name. **The bigger server `e2-small` (D-059).** Think about autopay (Razorpay, T-180) |
 | 4 | A registered pharmacist signed the medicine sheet, if at all possible. A second person who can answer the phone |
 | 5 | The load test again on a test copy if screens became slower; a look at the month's cost |
 

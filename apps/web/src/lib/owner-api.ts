@@ -275,7 +275,7 @@ export const approveOwnerAutopay = (autopayId: string, phone: string, method: Au
 export const stopOwnerAutopay = () =>
   postAutopay<{ confirmed: boolean }>('stop', {}, 'Autopay was not stopped. Try again.');
 
-/** What the clinic owes AnAtom and can pay online now (T-177). */
+/** What the clinic owes AnAtom and can pay online now (T-180). */
 export interface OwnerPayDto {
   ok: true;
   due: { amount_paise: number; due_on: string | null; late: boolean } | null;

@@ -646,7 +646,7 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = [
     fields: [],
   },
 
-  // ───────────── Clinics paying AnAtom (T-113, T-177) ─────────────
+  // ───────────── Clinics paying AnAtom (T-113, T-180) ─────────────
   {
     kind: 'payments',
     providerId: 'fake',

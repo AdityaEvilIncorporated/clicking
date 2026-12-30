@@ -1,4 +1,4 @@
-// A clinic pays AnAtom itself, by UPI or card, on the payment company's page (T-177). What it owes
+// A clinic pays AnAtom itself, by UPI or card, on the payment company's page (T-180). What it owes
 // is worked out here from its deal, never taken from the browser. The company is always asked
 // before anything is written, as with autopay.
 import { withClinic } from '@clinic-os/db/client';

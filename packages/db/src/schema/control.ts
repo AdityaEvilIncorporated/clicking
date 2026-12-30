@@ -266,7 +266,7 @@ export const clinicPayments = pgTable('clinic_payments', {
   created_at: createdAt(),
 });
 
-/** A payment that a clinic made itself (control 0040, T-177). Written by the database only. */
+/** A payment that a clinic made itself (control 0040, T-180). Written by the database only. */
 export const clinicOnlinePayments = pgTable('clinic_online_payments', {
   id: id(),
   clinic_id: clinicId(),

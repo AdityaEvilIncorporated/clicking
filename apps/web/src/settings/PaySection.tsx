@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { fetchOwnerPay, startOwnerPayment, type OwnerPayDto } from '../lib/owner-api';
 import { day, rupees } from './money';
 
-/** What the clinic owes AnAtom, with one button to pay it by UPI or card (T-177). */
+/** What the clinic owes AnAtom, with one button to pay it by UPI or card (T-180). */
 export function PaySection() {
   const [data, setData] = useState<OwnerPayDto | null>(null);
   const [failed, setFailed] = useState(false);

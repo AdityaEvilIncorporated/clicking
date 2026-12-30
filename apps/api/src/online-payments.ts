@@ -1,4 +1,4 @@
-// Payments that clinics make themselves (T-177): what is owed, and what the payment company says.
+// Payments that clinics make themselves (T-180): what is owed, and what the payment company says.
 import type { Db } from '@clinic-os/db/client';
 import type { ClinicDeal } from '@clinic-os/db/deals';
 import type { clinicOnlinePayments } from '@clinic-os/db/schema';

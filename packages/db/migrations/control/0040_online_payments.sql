@@ -1,4 +1,4 @@
--- T-177 · control 0040: clinics pay AnAtom through Razorpay. Zero PHI.
+-- T-180 · control 0040: clinics pay AnAtom through Razorpay. Zero PHI.
 --
 --   clinic_online_payments  one row per payment that a clinic started itself (UPI, card). At most
 --                           one is open per clinic. The ledger row is written by the function below,
