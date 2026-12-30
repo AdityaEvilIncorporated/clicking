@@ -19,8 +19,10 @@ import { devEnabledDocks } from './dev-docks';
 import { ClinicRoleContext, clinicMenu, menuEntry, useClinicRole } from './lib/clinic-menu';
 import {
   fetchMe,
+  onClinicChangedElsewhere,
   selectWorkspace,
   signOut,
+  switchClinic,
   type ClinicAccessDto,
   type WorkspaceMembershipDto,
 } from './lib/auth-client';
@@ -163,6 +165,7 @@ function Pages({
   const [memberships, setMemberships] = useState<WorkspaceMembershipDto[]>([]);
   const [activeClinicId, setActiveClinicId] = useState<string | null>(null);
   const [switchingClinic, setSwitchingClinic] = useState(false);
+  const [switchFailed, setSwitchFailed] = useState(false);
   const [liveDocks, setLiveDocks] = useState<readonly string[] | null>(null);
   /** The clinic's features were asked for, whatever the answer. Until then no page says "not on". */
   const [docksAsked, setDocksAsked] = useState(false);
@@ -200,6 +203,11 @@ function Pages({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [inClinic]);
+
+  useEffect(() => {
+    if (!inClinic || initialPath || typeof window === 'undefined') return;
+    return onClinicChangedElsewhere(() => window.location.assign('/'));
+  }, [inClinic, initialPath]);
 
   // Replaces the address, so Back does not return to a page that only redirects.
   const replace = useCallback(
@@ -479,18 +487,7 @@ function Pages({
     }
     if (is('/docks')) return <DocksPlanPage onNavigate={navigate} />;
     if (is('/my-clinics')) {
-      return (
-        <MyClinicsPage
-          onNavigate={navigate}
-          onClinicSwitched={(nextId, nextRole) => {
-            setActiveClinicId(nextId);
-            setMeRole(nextRole);
-            onRole(nextRole);
-            askedAt.current = 0;
-            loadMe(true);
-          }}
-        />
-      );
+      return <MyClinicsPage onNavigate={navigate} />;
     }
 
     const dockPath = is('/templates') ? '/templates-formulary' : pathname;
@@ -588,24 +585,14 @@ function Pages({
       : null;
 
   const handleSwitchClinic = async (nextClinicId: string) => {
-    if (!nextClinicId || nextClinicId === activeClinicId || switchingClinic) return;
+    const target = memberships.find((m) => m.clinic_id === nextClinicId);
+    if (!target || nextClinicId === activeClinicId || switchingClinic) return;
     setSwitchingClinic(true);
+    setSwitchFailed(false);
     try {
-      await selectWorkspace(nextClinicId);
-      const target = memberships.find((m) => m.clinic_id === nextClinicId);
-      setActiveClinicId(nextClinicId);
-      if (target) {
-        setMeRole(target.role);
-        onRole(target.role);
-        setNames({
-          clinicName: target.clinic_name,
-          ...(names.who ? { who: names.who } : {}),
-        });
-        navigate(landingPath(target.role));
-      }
-      askedAt.current = 0;
-      loadMe(true);
-    } finally {
+      await switchClinic(target.clinic_id, landingPath(target.role));
+    } catch {
+      setSwitchFailed(true);
       setSwitchingClinic(false);
     }
   };
@@ -626,6 +613,11 @@ function Pages({
             </option>
           ))}
         </select>
+        {switchFailed && (
+          <span role="alert" className="text-soma-sm text-soma-red">
+            Could not open that clinic. Try again.
+          </span>
+        )}
       </div>
     ) : undefined;
 

@@ -786,7 +786,9 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         })
         .sort((a, b) => a.name.localeCompare(b.name));
 
+      let visitDoctorIds = new Set<string>();
       const payload = await dbs.clinicDb.withClinic(ctx, async (tx) => {
+        visitDoctorIds = await clinicDoctorIds(tx);
         let encounterId = rawEncounterId;
         if (!encounterId) {
           const mine = or(isNull(encounters.doctor_id), eq(encounters.doctor_id, ctx.userId));
@@ -999,7 +1001,10 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           doctor_name: doc?.name ?? null,
           doctor_cabin: doc?.cabin ?? null,
         });
-        Object.assign(payload, { doctors });
+        // Only those a visit can be given to: not an owner who doesn't see patients.
+        Object.assign(payload, {
+          doctors: doctors.filter((d) => visitDoctorIds.has(d.id)),
+        });
       }
       const prescription = payload?.prescription;
       // Older prescriptions saved no approver: then that doctor's own current details, never the
@@ -1602,7 +1607,14 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
 
         await tx
           .update(encounters)
-          .set({ doctor_id: targetDoctorId })
+          .set({
+            doctor_id: targetDoctorId,
+            // The patient waits for the new doctor. Left in consultation, the visit would be closed
+            // unseen when that doctor calls the next patient.
+            ...(enc.status === 'in_consult' && enc.doctor_id !== targetDoctorId
+              ? { status: 'waiting' as const, queue_position: null }
+              : {}),
+          })
           .where(and(eq(encounters.clinic_id, ctx.clinicId), eq(encounters.id, encounterId)));
 
         await tx.insert(auditLogs).values({

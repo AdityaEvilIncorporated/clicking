@@ -39,7 +39,7 @@ test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential s
                 role: 'doctor',
               },
             ],
-            activeClinicId: clinicA,
+            activeClinicId: switchedTo ?? clinicA,
             activeRole: 'doctor',
           },
         });
@@ -122,4 +122,13 @@ test('multi-clinic user sees sidebar switcher, /my-clinics hub, and credential s
   await page.getByRole('button', { name: 'Sync my credentials to other clinics' }).click();
   await expect(page.getByText(/Credentials copied to 1 other clinic/)).toBeVisible();
   expect(synced).toBe(true);
+
+  // A mark that only a page loaded again loses.
+  await page.evaluate(() => Object.assign(window, { before: true }));
+  await page.getByRole('combobox', { name: 'Switch clinic' }).selectOption(clinicB);
+  await page.waitForURL(/\/consult$/);
+  await expect(page.getByRole('combobox', { name: 'Switch clinic' })).toHaveValue(clinicB);
+  expect(switchedTo).toBe(clinicB);
+  // Nothing of the clinic before stays in the page: not its patients, features or live updates.
+  expect(await page.evaluate(() => 'before' in window)).toBe(false);
 });
