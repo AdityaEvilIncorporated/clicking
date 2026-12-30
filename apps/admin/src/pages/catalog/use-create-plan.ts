@@ -1,4 +1,4 @@
-// State and submit logic for the Create Plan window.
+// State and submit logic for the Create plan window.
 import { useEffect, useState, type FormEvent } from 'react';
 import { createAdminPlan, type AdminCatalogDock, type AdminCatalogPlan } from '../../lib/admin-api';
 

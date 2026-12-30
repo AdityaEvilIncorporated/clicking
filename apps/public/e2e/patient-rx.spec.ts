@@ -104,7 +104,7 @@ test('C2 PIN gate locks after 5 wrong PINs on 360px mobile viewport', async ({ p
   });
 
   await page.goto(`/p/rx/${TOKEN}`);
-  await expect(page.getByRole('heading', { name: 'Unlock Prescription' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Open prescription' })).toBeVisible();
 
   for (let i = 1; i <= 5; i++) {
     await page.getByRole('button', { name: '0', exact: true }).click();
@@ -198,7 +198,7 @@ test('C2 PIN unlock -> Patient Rx Card with Morning/Afternoon/Night slots, EN/Hi
   // Switch back to English and trigger Download Official PDF.
   await page.getByLabel('Prescription language').selectOption('en');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Official PDF' }).click();
+  await page.getByRole('button', { name: 'Download PDF' }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe('prescription-v1.pdf');
   expect(pdfHeaderPin).toBe('1978');

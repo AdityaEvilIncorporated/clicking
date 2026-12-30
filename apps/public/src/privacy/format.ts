@@ -21,7 +21,7 @@ export interface PrivacyCopy {
  */
 export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
   en: {
-    title: 'Patient Privacy Promise',
+    title: 'Your privacy',
     subtitle: 'Your health data rights under India’s DPDP Act.',
     points: [
       {
@@ -45,7 +45,7 @@ export const PRIVACY_COPY: Record<Language, PrivacyCopy> = {
         text: 'You can withdraw consent or request access to your records at reception anytime.',
       },
     ],
-    printNotice: 'Print Desk Notice',
+    printNotice: 'Print notice',
     footerBrand: 'Soma by AnAtom',
     languageLabel: 'Privacy notice language',
   },

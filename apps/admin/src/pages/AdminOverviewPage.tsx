@@ -136,7 +136,7 @@ export function AdminOverviewPage({
                       busyLabel="Approving"
                       onClick={() => void quickApprove(req.id)}
                     >
-                      Approve Included
+                      Approve, included
                     </WordAction>
                   </>
                 )}

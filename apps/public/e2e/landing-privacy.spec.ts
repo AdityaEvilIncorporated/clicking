@@ -89,7 +89,7 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
 
   // Initial English mode: zero Hindi body copy and zero Devanagari font requests
   await expect(page.getByText('Arogya Care Clinic')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Patient Privacy Promise' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your privacy' })).toBeVisible();
   await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toBeVisible();
   await expect(page.getByText('रोगी गोपनीयता आश्वासन')).toHaveCount(0);
   await page.screenshot({ path: 'test-results/T-038-c5-privacy-en.png', fullPage: true });
@@ -98,7 +98,7 @@ test('C5 privacy card: single-language EN / हिन्दी toggle and lazy D
   await page.getByRole('button', { name: 'हिन्दी' }).click();
   await expect(page.getByRole('heading', { name: 'रोगी गोपनीयता आश्वासन' })).toBeVisible();
   await expect(page.getByText(CONSENT_NOTICES.hi.ambient_recording)).toBeVisible();
-  await expect(page.getByText('Patient Privacy Promise')).toHaveCount(0);
+  await expect(page.getByText('Your privacy')).toHaveCount(0);
   await expect(page.getByText(CONSENT_NOTICES.en.ambient_recording)).toHaveCount(0);
 
   // Confirm no horizontal overflow at 360px

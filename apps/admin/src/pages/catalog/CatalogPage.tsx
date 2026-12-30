@@ -114,7 +114,7 @@ export function CatalogPage({ initialData }: CatalogPageProps) {
     <SomaPage
       title="Plans and features"
       intro="Plans are starting templates. Changing, copying or retiring one does not change existing clinics."
-      action={<FilledButton onClick={openCreateModal}>Create Plan</FilledButton>}
+      action={<FilledButton onClick={openCreateModal}>Create plan</FilledButton>}
     >
       <Saved text={toast} onClose={() => setToast(null)} />
       <Problem text={error} onRetry={() => void refresh()} />

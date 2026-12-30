@@ -169,7 +169,7 @@ describe('web App', () => {
     expect(html).toContain('Allergy: Penicillin');
     expect(html).toContain('Viral Fever');
     expect(html).toContain('Dolo 650');
-    expect(html).toContain('Add to Queue');
+    expect(html).toContain('Add to queue');
     expect(html).toContain('Repeat Rx');
   });
 
@@ -598,7 +598,7 @@ describe('web App', () => {
         />
       </DockProvider>,
     );
-    expect(gatedHtml).not.toContain('Start Recording');
+    expect(gatedHtml).not.toContain('Start recording');
 
     // Open on a test system only (T-125): the screen says so above the recorder.
     const testHtml = (scribe_test_only: boolean) =>
@@ -623,7 +623,7 @@ describe('web App', () => {
       </DockProvider>,
     );
     expect(refusedHtml).toContain('this clinic has reached its monthly voice limit');
-    expect(refusedHtml).not.toContain('Start Recording');
+    expect(refusedHtml).not.toContain('Start recording');
 
     expect(
       safetyAlertKey({

@@ -73,9 +73,9 @@ describe('ambient-scribe ui', () => {
     };
     const old = await browser(false);
     expect(old).toContain(FALLBACK_TEXT.unsupported);
-    expect(old).not.toContain('Start Recording');
+    expect(old).not.toContain('Start recording');
     const current = await browser(true);
-    expect(current).toContain('Start Recording');
+    expect(current).toContain('Start recording');
     expect(current).not.toContain(FALLBACK_TEXT.unsupported);
   });
 

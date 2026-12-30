@@ -1,6 +1,8 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 import { cn } from '../utils/cn';
 import { Logo } from './Logo';
+import { WordAction } from './Button';
+import { useGlidingMark, usePageArrival } from './motion';
 import { controlHeight, focusRing } from './shared';
 
 export interface FrameItem {
@@ -38,7 +40,7 @@ function pageOf(event: MouseEvent<HTMLElement>): string | null {
   return /^\/(?!\/|api\/)/.test(href) ? href : null;
 }
 
-/** Page frame: the menu is at the side on a computer and a row on a phone. */
+/** Page frame: the menu is at the side on a computer and behind the word Menu on a phone. */
 export function Frame({
   items,
   current,
@@ -51,10 +53,14 @@ export function Frame({
   children,
   className,
 }: FrameProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const nav = useGlidingMark<HTMLElement>(items.some((i) => i.id === current) ? current : null);
+  const page = usePageArrival<HTMLDivElement>(current);
   const go = (event: MouseEvent<HTMLElement>) => {
     const href = onNavigate ? pageOf(event) : null;
     if (href === null) return;
     event.preventDefault();
+    setMenuOpen(false);
     onNavigate?.(href);
   };
   return (
@@ -66,17 +72,28 @@ export function Frame({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-col gap-2 bg-soma-side px-2.5 py-3 md:w-44 md:shrink-0 md:py-4 print:hidden">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 px-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 bg-soma-side px-2.5 py-2 md:sticky md:top-0 md:h-screen md:w-44 md:shrink-0 md:flex-col md:flex-nowrap md:items-stretch md:gap-2 md:overflow-y-auto md:py-4 print:hidden">
+        <div className="mr-auto flex flex-wrap items-baseline gap-x-3 px-3 md:mr-0">
           <Logo />
           {clinicName && !clinicSwitcher && (
-            <span className="text-soma-sm text-soma-muted">{clinicName}</span>
+            <span className={cn('text-soma-sm text-soma-muted md:inline', !menuOpen && 'hidden')}>
+              {clinicName}
+            </span>
           )}
         </div>
-        {clinicSwitcher && <div className="px-3">{clinicSwitcher}</div>}
+        {clinicSwitcher && (
+          <div className={cn('w-full px-3 md:block', menuOpen ? 'order-1' : 'hidden')}>
+            {clinicSwitcher}
+          </div>
+        )}
+        {/* On a phone the closed menu shows only where the person is. */}
         <nav
+          ref={nav}
           aria-label={menuLabel}
-          className="flex flex-wrap gap-0.5 p-1 md:flex-col md:flex-nowrap"
+          className={cn(
+            'gap-0.5 p-1 md:flex md:flex-col',
+            menuOpen && 'soma-in order-2 grid w-full grid-cols-2',
+          )}
         >
           {items.map((item) => {
             const on = item.id === current;
@@ -85,20 +102,35 @@ export function Frame({
                 key={item.id}
                 href={item.href}
                 aria-current={on ? 'page' : undefined}
+                data-mark-of={item.id}
                 className={cn(
-                  'flex shrink-0 items-center whitespace-nowrap px-2',
+                  'relative shrink-0 items-center whitespace-nowrap px-2 md:flex',
+                  on || menuOpen ? 'flex' : 'hidden',
                   on ? 'font-bold text-soma-pen' : 'text-soma-ink',
                   controlHeight,
                   focusRing,
                 )}
               >
-                {item.label}
+                {on && <span data-mark aria-hidden="true" className="absolute inset-0 bg-white" />}
+                <span className="relative">{item.label}</span>
               </a>
             );
           })}
         </nav>
+        <WordAction
+          aria-expanded={menuOpen}
+          className="px-2 md:hidden"
+          onClick={() => setMenuOpen(!menuOpen)}
+        >
+          {menuOpen ? 'Close' : 'Menu'}
+        </WordAction>
         {(footer || who) && (
-          <div className="flex flex-col gap-1 px-2 md:mt-auto">
+          <div
+            className={cn(
+              'w-full flex-col gap-1 px-2 md:mt-auto md:flex',
+              menuOpen ? 'order-3 flex' : 'hidden',
+            )}
+          >
             {footer}
             {who && (
               <span className="hidden px-1 text-soma-sm text-soma-muted md:block">{who}</span>
@@ -106,7 +138,9 @@ export function Frame({
           </div>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+      <div ref={page} className="flex min-w-0 flex-1 flex-col">
+        {children}
+      </div>
     </div>
   );
 }

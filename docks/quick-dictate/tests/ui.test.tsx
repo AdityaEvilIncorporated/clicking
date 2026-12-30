@@ -41,7 +41,7 @@ describe('quick-dictate ui', () => {
       </DockProvider>,
     );
     expect(enabledHtml).toContain('data-quick-dictate-slot');
-    expect(enabledHtml).toContain('Quick Dictate');
+    expect(enabledHtml).toContain('Quick dictate');
     expect(enabledHtml).toContain('60s');
     expect(enabledHtml).not.toContain('disabled=""');
     expect(enabledHtml).not.toContain('slot:');
@@ -58,9 +58,9 @@ describe('quick-dictate ui', () => {
     const out = await renderNode(
       <QuickDictateButton encounterId="00000000-0000-4000-8000-0000000020a1" maxSeconds={90} />,
     );
-    expect(out).toContain('Quick Dictate');
+    expect(out).toContain('Quick dictate');
     expect(out).toContain('60s');
-    expect(out).toContain('aria-label="Quick Dictate up to 60 seconds"');
+    expect(out).toContain('aria-label="Quick dictate up to 60 seconds"');
     expect(out).not.toContain('disabled=""');
   });
 

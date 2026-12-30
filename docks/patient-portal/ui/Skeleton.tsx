@@ -1,6 +1,5 @@
-import { TableSkeleton } from '@clinic-os/ui';
+import { SkeletonRows } from '@clinic-os/ui';
 
-// Zero-CLS placeholder while the page chunk loads.
 export function Skeleton() {
-  return <TableSkeleton rows={4} />;
+  return <SkeletonRows rows={2} label="Opening the page" />;
 }

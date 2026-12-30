@@ -22,10 +22,10 @@ export function CheckinActions({ link }: { link: CheckinLinkState }) {
         disabled={link.status !== 'ready'}
         onClick={() => link.status === 'ready' && void copyLink(link.url)}
       >
-        {copied ? 'Link copied' : 'Copy Check-In Link'}
+        {copied ? 'Link copied' : 'Copy check-in link'}
       </WordAction>
       <FilledButton disabled={link.status !== 'ready'} onClick={() => window.print()}>
-        Print Desk QR
+        Print desk QR
       </FilledButton>
     </div>
   );
@@ -47,7 +47,7 @@ export function CheckinCard({ link, onRetry }: { link: CheckinLinkState; onRetry
       {link.status === 'ready' && (
         <>
           <p className="text-soma-muted">{link.clinicName}</p>
-          <h2 className="text-soma-h2">Scan to Check In</h2>
+          <h2 className="text-soma-h2">Scan to check in</h2>
           <QrCode value={link.url} className="h-56 w-56 bg-white p-2" />
           <p className="break-all text-soma-sm text-soma-muted">{link.url}</p>
           <p>Reasons offered: {link.symptomChips.join(', ')}</p>
@@ -57,7 +57,7 @@ export function CheckinCard({ link, onRetry }: { link: CheckinLinkState; onRetry
             rel="noreferrer"
             className="font-semibold text-soma-pen underline-offset-4 hover:underline print:hidden"
           >
-            Open Mobile Form
+            Open the phone form
           </a>
         </>
       )}

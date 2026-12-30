@@ -20,7 +20,7 @@ export interface ActionRowProps {
   hasMore: boolean;
   /** The clinic has Templates and formulary switched on. */
   hasTemplates: boolean;
-  /** The clinic has Quick Dictate switched on. */
+  /** The clinic has Quick dictate switched on. */
   hasDictation: boolean;
 }
 
