@@ -15,9 +15,10 @@ import {
  *
  * Autopay uses Recurring Payments, not Subscriptions: a clinic's price can change and a charge can
  * be less than the usual amount, and Subscriptions charge a fixed plan by themselves.
- *   - Approval: a registration link, which is an invoice on Razorpay's own page. Our name for the
- *     approval is its receipt. Paying ₹1 there makes the token that later charges use. No script
- *     of theirs runs on a page of ours.
+ *   - Approval: a registration link, which is an invoice on Razorpay's own page, with an order.
+ *     Paying ₹1 there makes the token that later charges use. No script of theirs runs on a page of
+ *     ours. Their list of invoices leaves these links out (seen with test keys on 2026-12-30), so we
+ *     find the order by its receipt, our name for the approval, and keep the link's id in its notes.
  *   - Charge: an order that carries `notification`. Razorpay then tells the clinic, and takes
  *     nothing until we ask, once the notice period is over. Until then the charge can be called
  *     off, which an order without `notification` does not allow. Razorpay does not retry these.
@@ -150,8 +151,8 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
   };
   const id = (v: unknown) => encodeURIComponent(text(v));
   const receiptOf = (ref: string) => ref.replace(/^soma-/, '');
-  const byReceipt = async (kind: 'orders' | 'invoices', receipt: string) =>
-    list((await must('GET', `/${kind}?receipt=${id(receipt)}`)).items).find(
+  const byReceipt = async (receipt: string) =>
+    list((await must('GET', `/orders?receipt=${id(receipt)}`)).items).find(
       (x) => x.receipt === receipt,
     ) ?? null;
   const paymentsOf = async (orderId: unknown) =>
@@ -159,20 +160,26 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
 
   /** The approval as far as it got: its page, and its token once the clinic approved. */
   async function mandate(ref: string) {
-    const invoice = await byReceipt('invoices', receiptOf(ref));
-    if (!invoice) return null;
-    const payment = (await paymentsOf(invoice.order_id)).find(
+    const order = await byReceipt(receiptOf(ref));
+    if (!order) return null;
+    const payment = (await paymentsOf(order.id)).find(
       (p) => (RECEIVED.includes(text(p.status)) || p.status === 'authorized') && text(p.token_id),
     );
-    if (!payment) return { invoice, token: null };
-    return {
-      invoice,
-      token: {
+    if (payment) {
+      const token = {
         id: text(payment.token_id),
-        customer: text(payment.customer_id) || text(invoice.customer_id),
+        customer: text(payment.customer_id),
         method: text(payment.method),
-      },
-    };
+      };
+      return { token, link: null, over: false };
+    }
+    const linkId = object(order.notes).link;
+    const link = linkId ? await must('GET', `/invoices/${id(linkId)}`) : null;
+    // Without its link we still know when the page stops working.
+    const over = link
+      ? INVOICE_OVER.includes(text(link.status))
+      : now() > Number(order.created_at) + APPROVE_WITHIN_SECONDS;
+    return { token: null, link, over };
   }
 
   /** What came of an order. Its notes are ours: see raiseCharge. */
@@ -224,65 +231,6 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     url: pageOf(invoice.short_url),
   });
 
-  // PROBE, test keys only, never merged: how Razorpay lists what we made.
-  async function probe(ref: string): Promise<string> {
-    const r = receiptOf(ref);
-    const out: Json = {};
-    const brief = (x: Json) => ({
-      id: x.id,
-      entity: x.entity,
-      type: x.type,
-      status: x.status,
-      mine: x.receipt === r,
-      receiptType: x.receipt === null ? 'null' : typeof x.receipt,
-      order: x.order_id,
-      cust: x.customer_id,
-      token: x.token_id,
-      refNote: object(x.notes).ref === ref,
-      recurring: x.recurring,
-      details: x.recurring_details,
-      method: x.method,
-      invoice: x.invoice_id,
-    });
-    const get = async (path: string) => {
-      try {
-        const res = await send('GET', path);
-        const j = object(await res.json().catch(() => null));
-        const items = list(j.items);
-        out[path.replace(r, 'R')] = res.ok
-          ? Array.isArray(j.items)
-            ? { n: items.length, first: items.slice(0, 3).map(brief) }
-            : brief(j)
-          : { http: res.status, says: object(j.error).description };
-        return Array.isArray(j.items) ? items : [j];
-      } catch {
-        out[path] = 'no answer';
-        return [];
-      }
-    };
-    await get(`/invoices?receipt=${r}`);
-    await get(`/invoices?type=link&receipt=${r}`);
-    await get('/invoices?count=5');
-    await get('/invoices?type=link&count=5');
-    await get(`/orders?receipt=${r}`);
-    const orders = await get('/orders?count=5');
-    const pays = await get('/payments?count=5');
-    const p = pays.find((x) => object(x.notes).ref === ref) ?? pays[0];
-    if (p) {
-      await get(`/payments/${text(p.id)}`);
-      await get(`/orders/${text(p.order_id)}/payments`);
-      await get(`/orders/${text(p.order_id)}`);
-      await get(`/invoices?payment_id=${text(p.id)}`);
-      if (p.invoice_id) await get(`/invoices/${text(p.invoice_id)}`);
-      if (p.customer_id) {
-        await get(`/customers/${text(p.customer_id)}/tokens`);
-        if (p.token_id) await get(`/customers/${text(p.customer_id)}/tokens/${text(p.token_id)}`);
-      }
-    }
-    void orders;
-    return JSON.stringify(out);
-  }
-
   return {
     id: 'razorpay',
     live,
@@ -299,7 +247,6 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     },
 
     async createMandate(r) {
-      if (!live) throw new AutopayError('unavailable', await probe(r.ref));
       const made = await must('POST', '/subscription_registration/auth_links', {
         customer: { name: r.payer.name, email: r.payer.email, contact: r.payer.phone },
         type: 'link',
@@ -320,19 +267,23 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
         expire_by: now() + APPROVE_WITHIN_SECONDS,
         notes: { ref: r.ref },
       });
+      // Only for coming back to the page, or withdrawing it, before anyone has approved.
+      await call('PATCH', `/orders/${id(made.order_id)}`, {
+        notes: { ref: r.ref, link: text(made.id) },
+      }).catch(() => null);
       return approvalPage(made);
     },
     async resumeApproval(ref) {
       const found = await mandate(ref);
       if (!found) throw new AutopayError('refused');
-      return found.token ? { kind: 'done' } : approvalPage(found.invoice);
+      if (found.token) return { kind: 'done' };
+      if (!found.link) throw new AutopayError('unavailable', 'approval page unknown');
+      return approvalPage(found.link);
     },
     async getMandate(ref) {
       const found = await mandate(ref);
       if (!found) return 'missing';
-      if (!found.token) {
-        return INVOICE_OVER.includes(text(found.invoice.status)) ? 'ended' : 'waiting';
-      }
+      if (!found.token) return found.over ? 'ended' : 'waiting';
       const token = await call(
         'GET',
         `/customers/${id(found.token.customer)}/tokens/${id(found.token.id)}`,
@@ -353,7 +304,10 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
       const found = await mandate(ref);
       if (!found) return;
       if (!found.token) {
-        await call('POST', `/invoices/${id(found.invoice.id)}/cancel`);
+        if (found.over) return;
+        // Asked again later, until the page stops working by itself.
+        if (!found.link) throw new AutopayError('unavailable', 'approval page unknown');
+        await call('POST', `/invoices/${id(found.link.id)}/cancel`);
         return;
       }
       const token = `/customers/${id(found.token.customer)}/tokens/${id(found.token.id)}`;
@@ -362,7 +316,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     },
 
     async raiseCharge(c) {
-      if (await byReceipt('orders', c.chargeId)) return;
+      if (await byReceipt(c.chargeId)) return;
       const token = (await mandate(c.ref))?.token;
       if (!token) throw new AutopayError('refused');
       const after = seconds(`${c.chargeOn}${TAKEN_AT}`);
@@ -384,11 +338,11 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
       });
     },
     async getCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       return order && chargeOf(order);
     },
     async cancelCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       if (!order || (await chargeOf(order)).status !== 'scheduled') return;
       if ((await paymentsOf(order.id)).length > 0) throw new AutopayError('refused');
       await must('PATCH', `/orders/${id(order.id)}`, {
@@ -396,7 +350,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
       });
     },
     async collectCharge(_ref, chargeId) {
-      const order = await byReceipt('orders', chargeId);
+      const order = await byReceipt(chargeId);
       if (!order) return;
       const notes = object(order.notes);
       const after = Number(notes.after);
@@ -422,7 +376,7 @@ export function createRazorpayProvider(options: RazorpayOptions): AutopayProvide
     async listCharges(_ref, known) {
       const out: (ChargeState & { chargeId: string })[] = [];
       for (const chargeId of known) {
-        const order = await byReceipt('orders', chargeId);
+        const order = await byReceipt(chargeId);
         if (order) out.push({ chargeId, ...(await chargeOf(order)) });
       }
       return out;
