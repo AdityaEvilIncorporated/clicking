@@ -10,11 +10,13 @@ export interface EmailOtpPayload {
   type: EmailOtpPurpose;
 }
 
-/** A short plain-text email to a member of staff. Never a sign-in code or anything about a patient. */
+/** A short email to a member of staff. Never a sign-in code or anything about a patient. */
 export interface PlainEmail {
   to: string;
   subject: string;
   text: string;
+  /** The same words with a layout. Everything that a person typed must be escaped in it. */
+  html?: string;
 }
 
 /** Sends sign-in codes and staff invitations. Production transport: see integrations/email-adapters.ts. */

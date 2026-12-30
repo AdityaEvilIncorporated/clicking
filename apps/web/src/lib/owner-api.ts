@@ -1,3 +1,4 @@
+import type { OwnerBill } from '@clinic-os/station/bills';
 import type { Role } from '@clinic-os/schemas';
 
 export type OwnerDockTier = 'mvp' | 'v1' | 'v2' | 'shell';
@@ -288,6 +289,15 @@ export async function fetchOwnerPay(): Promise<OwnerPayDto> {
   const res = await fetch('/api/owner/pay', { credentials: 'include' });
   const body = await readJson<OwnerPayDto | { ok: false; error?: string }>(res);
   return assertOk(res, body, 'Your bill did not load') as OwnerPayDto;
+}
+
+/** One bill from AnAtom, with everything that its PDF shows (T-183). */
+export type OwnerBillDto = OwnerBill;
+
+export async function fetchOwnerBills(): Promise<OwnerBillDto[]> {
+  const res = await fetch('/api/owner/bills', { credentials: 'include' });
+  const body = await readJson<{ ok: boolean; bills: OwnerBillDto[]; error?: string }>(res);
+  return (assertOk(res, body, 'Your bills did not load') as { bills: OwnerBillDto[] }).bills;
 }
 
 /** The payment company's page for exactly this amount. */

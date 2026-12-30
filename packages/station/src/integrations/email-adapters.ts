@@ -68,6 +68,7 @@ export class ZeptoMailEmailOtpProvider implements EmailOtpProvider {
         to: [{ email_address: { address: mail.to } }],
         subject: mail.subject,
         textbody: mail.text,
+        ...(mail.html ? { htmlbody: mail.html } : {}),
       }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
@@ -124,6 +125,7 @@ export class BrevoEmailOtpProvider implements EmailOtpProvider {
         to: [{ email: mail.to }],
         subject: mail.subject,
         textContent: mail.text,
+        ...(mail.html ? { htmlContent: mail.html } : {}),
       }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });

@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { autopayConnection } from './admin/autopay';
 import type { IntegrationRouteVariables } from './admin/integrations-shared';
 import { fail, handleError, needControlDb } from './admin/shared';
+import { billsOf } from './bills';
 import {
   amountToPay,
   isWith,
@@ -79,6 +80,21 @@ export function registerOnlinePaymentRoutes<E extends { Variables: Variables }>(
           ? { amount_paise: paid.amount_paise, on: istToday(new Date(paid.updated_at)) }
           : null,
       });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  /** Every bill of the clinic, for its owner to download (T-183). */
+  r.get('/api/owner/bills', async (c) => {
+    try {
+      const ctx = assertClinicRole(c.get('session') ?? null, ['owner']);
+      const all = await withClinic(needControlDb(c), ctx, (tx) => billsOf(tx, ctx.clinicId));
+      // Nothing about emails, and not a bill that AnAtom's details are still missing from.
+      const bills = all
+        .filter((b) => b.seller !== null)
+        .map(({ mail: _mail, mail_tries: _tries, mailed_at: _mailed, ...bill }) => bill);
+      return c.json({ ok: true, bills });
     } catch (err) {
       return handleError(c, err);
     }
