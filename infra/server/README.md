@@ -70,7 +70,7 @@ infra/server/first-admin.sh
 
 It asks for one email address and a `yes`, and gives it the Super Admin level. Then open the admin site, enter that address, type the code from the email and set up an authenticator app. Invite a second Super Admin under **Team** straight away: nobody can reset their own authenticator.
 
-The script stops once a real Super Admin has signed in. Before that it can be run again, for example after a typing mistake. It also takes the level away from the made-up Super Admin of the test data.
+Nobody can remove this first Super Admin or lower their level later, not even another Super Admin. The script stops once a real Super Admin has signed in. Before that it can be run again, for example after a typing mistake. It also takes the level away from the made-up Super Admin of the test data.
 
 ## Afterwards
 

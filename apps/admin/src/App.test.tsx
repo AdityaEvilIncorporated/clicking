@@ -522,7 +522,17 @@ describe('T-070: admin levels, Team, History and Safety', () => {
               email: 'founder@example.test',
               level: 'super_admin',
               two_factor_enabled: true,
+              is_you: false,
+              is_first: true,
+            },
+            {
+              user_id: 'u2',
+              name: 'Test Second',
+              email: 'second@example.test',
+              level: 'super_admin',
+              two_factor_enabled: true,
               is_you: true,
+              is_first: false,
             },
           ],
           invites: [
@@ -540,6 +550,10 @@ describe('T-070: admin levels, Team, History and Safety', () => {
     expect(html).toContain('Invite someone');
     expect(html).toContain('Test Founder');
     expect(html).toContain('Everything except the safety locks');
+    expect(html).toContain('Nobody can remove them');
+    expect(html).toContain('Reset authenticator for Test Founder');
+    expect(html).not.toContain('Change Test Founder');
+    expect(html).toContain('Change Test Second');
     expect(html).toContain('helper@example.test');
   });
 

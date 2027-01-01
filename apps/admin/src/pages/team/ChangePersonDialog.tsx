@@ -20,7 +20,9 @@ export interface ChangePersonDialogProps {
 }
 
 export function ChangePersonDialog({ person, onClose, onDone }: ChangePersonDialogProps) {
-  const [step, setStep] = useState<Step>('level');
+  // The first Super Admin keeps their level, so only the authenticator is left to change.
+  const firstStep: Step = person.is_first ? 'reset' : 'level';
+  const [step, setStep] = useState<Step>(firstStep);
   const [level, setLevel] = useState<AdminLevel>(person.level);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -107,8 +109,8 @@ export function ChangePersonDialog({ person, onClose, onDone }: ChangePersonDial
       onClose={onClose}
       actions={
         <>
-          <WordAction onClick={step === 'level' ? onClose : () => go('level')}>
-            {step === 'level' ? 'Cancel' : 'Back'}
+          <WordAction onClick={step === firstStep ? onClose : () => go(firstStep)}>
+            {step === firstStep ? 'Cancel' : 'Back'}
           </WordAction>
           <FilledButton busy={busy} disabled={now.disabled} onClick={() => void now.confirm()}>
             {now.label}

@@ -6,6 +6,7 @@
 # It asks for an email address and gives that address the Super Admin level. Nobody is signed in by
 # it: the person still needs the code sent to that address, then sets up an authenticator app.
 # It stops once a real Super Admin has signed in. From then on, invite people in the admin (Team).
+# Nobody can remove this Super Admin later, not even another Super Admin (control 0047).
 # If the address had a typing mistake, run it again: the wrong one loses its access.
 # The made-up Super Admin of the test data loses its access too. Recorded in the admin's History.
 # Works with the old bash 3.2 that macOS ships.
@@ -52,6 +53,9 @@ BEGIN
   ON CONFLICT (email) DO UPDATE SET is_super_admin = true, updated_at = now()
   RETURNING id INTO v_user;
   DELETE FROM admin_staff WHERE user_id = v_user;
+  -- From now on nobody can remove this person (control 0047). Before v_old loses the level below.
+  INSERT INTO first_super_admin (user_id) VALUES (v_user)
+  ON CONFLICT (only_one) DO UPDATE SET user_id = EXCLUDED.user_id;
   -- Whatever was open under this address before starts again with a new code.
   DELETE FROM sessions WHERE user_id = v_user;
 

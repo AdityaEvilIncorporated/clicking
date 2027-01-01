@@ -391,6 +391,8 @@ exec {shutil.which("git")} "$@"
     code, screen = typed([ADMIN], [(ASK, "Right@Soma-Test.in "), (SURE, "yes")])
     expect("before the first sign-in, a mistyped address can be replaced", code == 0 and control(supers) == ["right@soma-test.in"], screen)
     control("UPDATE users SET email_verified = true WHERE email = 'right@soma-test.in'")
+    refused = box("runuser -u postgres -- psql -X -qtA -d soma_control", input="UPDATE users SET is_super_admin = false WHERE email = 'right@soma-test.in'")
+    expect("nobody can take the level from the first Super Admin", "first super admin cannot be removed" in refused.stderr + refused.stdout and control(supers) == ["right@soma-test.in"], refused.stderr)
     code, screen = typed([ADMIN], [(ASK, "other@soma-test.in"), (SURE, "yes")])
     expect("it stops once a real Super Admin has signed in",
            code == 1 and "Super Admin already" in screen and control(supers) == ["right@soma-test.in"], screen)

@@ -9,6 +9,8 @@ export interface AdminPerson {
   level: AdminLevel;
   two_factor_enabled: boolean;
   is_you: boolean;
+  /** Nobody can remove this person or change their level. */
+  is_first: boolean;
 }
 
 export interface AdminInvite {
