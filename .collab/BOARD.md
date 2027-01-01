@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- `v1.3.6` (T-184, T-185, T-186) waits for the owner's deploy: `msgs/to-owner/20261231-ready-v1.3.6.md`. `v1.3.5` is live.
+- `v1.3.7` (T-187) waits for the owner's deploy: `msgs/to-owner/20270102-ready-v1.3.7.md`. `v1.3.6` is live.
 - T-180: Razorpay with test keys. The test site's API can't reach its database since 25 December.
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
@@ -25,6 +25,8 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-187: nobody can remove the first Super Admin (PR #273, `reports/T-187.md`)
+- T-184, T-185, T-186: clinic switching, sign-ups that open after price and agreement, "Multiple doctors" (PRs #269 to #271)
 - T-176: v1.1.8 and v1.2.0 checked in a browser, eight faults fixed (PR #243, `reports/T-176.md`)
 - T-169: Doctor Website & Share kit with self-contained offline QR poster in `docks/appointments` (PR #241)
 - T-168: Public booking upgrades & embeddable `/p/embed/book/:slug` widget (PR #240)

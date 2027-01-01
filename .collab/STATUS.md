@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2026-12-31 05:05 IST by HQ (v1.3.6, clinic switching, closed sign-ups and "Multiple doctors" (T-184 to T-186), waits for the owner's deploy; v1.3.5 is live)
+updated: 2027-01-02 05:20 IST by HQ (v1.3.7, nobody can remove the first Super Admin (T-187), waits for the owner's deploy; v1.3.6 is live)
 
 ## Environment (pinned)
 | Tool | Version | Notes |
