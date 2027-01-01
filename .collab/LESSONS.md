@@ -628,3 +628,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-165 Autopay database tests fail between 00:00 and 00:30 India time
 → The tests took `today` as the India date but ran the job at minute 7 of the current UTC hour, which was still the day before. The job now runs at a fixed hour of `today`. Build a test's clock from the same day it uses for its data.
+
+### L-166 A database test failed from the first day of January (T-187)
+→ `packages/db/test/world.ts` counted visits in `2026-12-01`, while the app counts in the current month, so a clinic had two rows from January. Test data for "this month" comes from the clock (India time), not from a fixed date.

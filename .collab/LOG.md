@@ -319,3 +319,5 @@
 2026-12-31 01:20 IST | HQ | release | v1.3.4 put live by the owner (Deploy production run 52825801298 green); home, Sign in link, sign-in pages, API health and new admin/web code seen; signed-in pages not checked
 2026-12-31 01:32 IST | HQ | release | v1.3.5 released to main (#266, T-183); the owner tags and deploys; the note's command now picks the right gcloud account first
 2026-12-31 05:05 IST | HQ | release | v1.3.5 live (Deploy production green on 20bebe0); v1.3.6 prepared (T-184, T-185, T-186); offline use on hold by the owner's word
+2027-01-02 05:18 IST | HQ | release | v1.3.6 is live (Deploy production green on 7980fcb, 31 December 10:17 IST)
+2027-01-02 05:20 IST | HQ | T-187 | PAUSE of 28 December removed and v1.3.7 prepared: the owner, 2 January 05:07 IST: "remove the pause merge and releace"

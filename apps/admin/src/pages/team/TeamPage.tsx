@@ -90,6 +90,11 @@ export function TeamPage({ initialPeople }: { initialPeople?: AdminPeopleRespons
                     <>
                       {LEVEL_WORDS[p.level].name}
                       <span className="block text-soma-muted">{LEVEL_WORDS[p.level].can}</span>
+                      {p.is_first && (
+                        <span className="block text-soma-muted">
+                          The first Super Admin. Nobody can remove them.
+                        </span>
+                      )}
                     </>
                   ),
                 },
@@ -102,14 +107,16 @@ export function TeamPage({ initialPeople }: { initialPeople?: AdminPeopleRespons
                   id: 'change',
                   header: '',
                   numeric: true,
-                  cell: (p) => (
-                    <WordAction
-                      aria-label={`Change ${p.name || p.email}`}
-                      onClick={() => setChanging(p)}
-                    >
-                      Change
-                    </WordAction>
-                  ),
+                  cell: (p) =>
+                    // Nobody resets their own authenticator, so the first one has nothing to change.
+                    p.is_first && p.is_you ? null : (
+                      <WordAction
+                        aria-label={`${p.is_first ? 'Reset authenticator for' : 'Change'} ${p.name || p.email}`}
+                        onClick={() => setChanging(p)}
+                      >
+                        {p.is_first ? 'Reset authenticator' : 'Change'}
+                      </WordAction>
+                    ),
                 },
               ]}
             />
