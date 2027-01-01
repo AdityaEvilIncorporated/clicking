@@ -238,8 +238,10 @@ export async function makeClinic(
                                          voice_outside_india, agreed_at)
           VALUES (${c.clinicId}, ${asked?.id ?? ''}, ${deal?.id ?? ''}, 'test-v1', '{}', ${'0'.repeat(64)},
                   ${c.ownerId}, 'owner@example.test', 'Test Owner', 'Test Street 1', true, '2020-01-01')`;
+  // This month in India, like the app's own meter: a fixed month broke a test in January (T-187).
   await o`INSERT INTO usage_meters (clinic_id, dock_id, meter_key, period_start, used)
-          VALUES (${c.clinicId}, 'ambient-scribe', 'consults', '2026-12-01', 3)`;
+          VALUES (${c.clinicId}, 'ambient-scribe', 'consults',
+                  date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date, 3)`;
   await o`INSERT INTO clinic_dock_overrides (clinic_id, dock_id, enabled, source, reason)
           VALUES (${c.clinicId}, 'tv-board', true, 'override', 'test')`;
   await o`INSERT INTO dock_requests (clinic_id, dock_id, requested_by)

@@ -69,6 +69,7 @@ const REPLIES: Record<string, unknown> = {
         level: 'super_admin',
         two_factor_enabled: true,
         is_you: true,
+        is_first: false,
       },
     ],
     invites: [],
@@ -147,6 +148,45 @@ test('Team, History and Safety fit a phone, and the menu opens by keyboard', asy
   await menu.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('link', { name: 'Clinics' })).toBeVisible();
+});
+
+test('the first Super Admin can only get a new authenticator, and only from someone else', async ({
+  page,
+}) => {
+  const sent = await stand(page);
+  const person = { level: 'super_admin', two_factor_enabled: true };
+  const first = { ...person, user_id: 'u1', name: 'Test Founder', email: 'founder@example.test' };
+  const second = { ...person, user_id: 'u2', name: 'Test Second', email: 'second@example.test' };
+  let you = 'u2';
+  await page.route('**/api/admin/people', (route) =>
+    route.fulfill({
+      json: {
+        ok: true,
+        people: [first, second].map((p) => ({
+          ...p,
+          is_first: p.user_id === 'u1',
+          is_you: p.user_id === you,
+        })),
+        invites: [],
+      },
+    }),
+  );
+  await page.goto('/team');
+  await expect(page.getByText('Nobody can remove them.')).toHaveCount(1);
+  await page.screenshot({ path: test.info().outputPath('t187-team.png') });
+  await page.getByRole('button', { name: 'Reset authenticator for Test Founder' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Remove from the admin')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Change Test Second' }).click();
+  await expect(dialog.getByText('Remove from the admin')).toBeVisible();
+
+  you = 'u1';
+  await page.reload();
+  await expect(page.getByText('Nobody can remove them.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Test Founder/ })).toHaveCount(0);
+  expect(sent).toEqual([]);
 });
 
 test('a clinic’s details and staff can be changed by clicking', async ({ page }) => {

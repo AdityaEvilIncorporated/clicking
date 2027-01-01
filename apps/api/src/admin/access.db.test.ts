@@ -1302,6 +1302,54 @@ describe('admin people', () => {
     expect([own.status, own.body.code]).toEqual([409, 'SELF_RESET']);
   });
 
+  it('nobody can remove or lower the first Super Admin: not another one, not themselves', async () => {
+    const first = await signedIn('super_admin');
+    const other = await signedIn('super_admin');
+    await s.control`INSERT INTO first_super_admin (user_id) VALUES (${first.id})`;
+    try {
+      const path = `/api/admin/people/${first.id}`;
+      const before = await auditCount();
+      for (const { browser } of [other, first]) {
+        const removed = await browser.call('DELETE', path);
+        expect([removed.status, removed.body.code]).toEqual([409, 'FIRST_SUPER_ADMIN']);
+        for (const level of ['editor', 'support']) {
+          const lowered = await browser.call('PUT', `${path}/level`, { level });
+          expect([lowered.status, lowered.body.code]).toEqual([409, 'FIRST_SUPER_ADMIN']);
+        }
+      }
+      expect(await auditCount()).toBe(before);
+      expect(await sessionsOf(first.id)).toBe(1);
+
+      // Nor from behind the API, and the app cannot hand the place to someone else.
+      await expect(s.control`DELETE FROM users WHERE id = ${first.id}`).rejects.toThrow(
+        /first super/,
+      );
+      await expect(
+        s.control`UPDATE users SET is_super_admin = false WHERE id = ${first.id}`,
+      ).rejects.toThrow(/first super/);
+      await asRole(s.controlApp, { userId: other.id, clinicId: null }, async (q) => {
+        for (const [text, params] of [
+          [`DELETE FROM first_super_admin`, []],
+          [`UPDATE first_super_admin SET user_id = $1`, [other.id]],
+          [`SELECT app.remove_admin($1)`, [first.id]],
+        ] as [string, unknown[]][]) {
+          expect([text, (await attempt(q, text, params)).ok]).toEqual([text, false]);
+        }
+      });
+
+      const { people } = (await other.browser.call('GET', '/api/admin/people')).body as {
+        people: { user_id: string; is_first: boolean }[];
+      };
+      expect(people.filter((p) => p.is_first).map((p) => p.user_id)).toEqual([first.id]);
+
+      // A lost phone can still be replaced, and the others can still be removed.
+      expect((await other.browser.call('POST', `${path}/reset-authenticator`)).status).toBe(200);
+      expect((await boss.browser.call('DELETE', `/api/admin/people/${other.id}`)).status).toBe(200);
+    } finally {
+      await s.control`DELETE FROM first_super_admin`;
+    }
+  });
+
   it('the last Super Admin cannot be removed or lowered, also when two leave at once', async () => {
     const others = await s.control<{ id: string }[]>`
       SELECT id FROM users WHERE is_super_admin AND id <> ${boss.id}`;

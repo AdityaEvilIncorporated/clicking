@@ -1,7 +1,13 @@
 // Admin people: invite, set level, reset authenticator, remove (T-070). Super Admin only.
-// The rules (last Super Admin, sessions, invitations) live in control migration 0014.
+// The rules (last Super Admin, sessions, invitations) live in control migrations 0014 and 0047.
 import { withUser, type Tx } from '@clinic-os/db/client';
-import { ADMIN_INVITE_LEVELS, adminInvites, adminStaff, users } from '@clinic-os/db/schema';
+import {
+  ADMIN_INVITE_LEVELS,
+  adminInvites,
+  adminStaff,
+  firstSuperAdmin,
+  users,
+} from '@clinic-os/db/schema';
 import { assertSuperAdmin, type AdminLevel } from '@clinic-os/station/auth';
 import { and, asc, eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -16,6 +22,7 @@ const InviteSchema = z.strictObject({
 const SetLevelSchema = z.strictObject({ level: LevelSchema });
 
 const REFUSALS: Record<string, string> = {
+  first_super_admin: 'Nobody can remove the first Super Admin or change their level.',
   last_super_admin: 'There must always be one Super Admin. Make someone else Super Admin first.',
   self_reset: 'Ask another Super Admin to reset your authenticator.',
   already_admin: 'This person already has access. Change their level instead.',
@@ -75,9 +82,11 @@ export function registerPeopleRoutes(r: AdminRouter): void {
             email: users.email,
             level: levelOf,
             two_factor_enabled: users.two_factor_enabled,
+            is_first: sql<boolean>`${firstSuperAdmin.user_id} IS NOT NULL`,
           })
           .from(users)
           .leftJoin(adminStaff, eq(adminStaff.user_id, users.id))
+          .leftJoin(firstSuperAdmin, eq(firstSuperAdmin.user_id, users.id))
           .where(or(eq(users.is_super_admin, true), isNotNull(adminStaff.user_id)))
           .orderBy(asc(users.created_at), asc(users.id));
         const invites = await tx

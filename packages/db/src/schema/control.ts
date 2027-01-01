@@ -720,6 +720,14 @@ export const adminStaff = pgTable('admin_staff', {
   updated_at: updatedAt(),
 });
 
+/** One row: the Super Admin whom nobody can lower or remove (control 0047, T-187). */
+export const firstSuperAdmin = pgTable('first_super_admin', {
+  only_one: boolean('only_one').primaryKey().default(true),
+  user_id: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+});
+
 export const adminInvites = pgTable('admin_invites', {
   id: id(),
   email: text('email').notNull(),
@@ -851,6 +859,7 @@ export const controlTables = {
   platform_audit_events: platformAuditEvents,
   admin_staff: adminStaff,
   admin_invites: adminInvites,
+  first_super_admin: firstSuperAdmin,
   content_drafts: contentDrafts,
   content_versions: contentVersions,
   support_submissions: supportSubmissions,
