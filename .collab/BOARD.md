@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- `v1.3.7` (T-187) waits for the owner's deploy: `msgs/to-owner/20270102-ready-v1.3.7.md`. `v1.3.6` is live.
+- `v1.3.8` (T-187, T-188, T-189) waits for the owner's deploy: `msgs/to-owner/20270102-ready-v1.3.8.md`. It contains `v1.3.7`. `v1.3.6` is live.
 - T-180: Razorpay with test keys. The test site's API can't reach its database since 25 December.
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)

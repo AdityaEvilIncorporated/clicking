@@ -321,3 +321,4 @@
 2026-12-31 05:05 IST | HQ | release | v1.3.5 live (Deploy production green on 20bebe0); v1.3.6 prepared (T-184, T-185, T-186); offline use on hold by the owner's word
 2027-01-02 05:18 IST | HQ | release | v1.3.6 is live (Deploy production green on 7980fcb, 31 December 10:17 IST)
 2027-01-02 05:20 IST | HQ | T-187 | PAUSE of 28 December removed and v1.3.7 prepared: the owner, 2 January 05:07 IST: "remove the pause merge and releace"
+2027-01-02 06:10 IST | HQ | T-188, T-189 | PR #276 merged; v1.3.8 prepared. The owner, 2 January 05:40 IST: "the doctor payment should be verified before being done"
