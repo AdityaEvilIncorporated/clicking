@@ -36,6 +36,7 @@ import { DocksPlanPage } from './pages/DocksPlanPage';
 import { MyClinicsPage } from './pages/MyClinicsPage';
 import { OwnerOverviewPage } from './pages/OwnerOverviewPage';
 import { PatientsPage } from './pages/PatientsPage';
+import { PayFirstPage } from './pages/PayFirstPage';
 import { ReceptionPage } from './pages/ReceptionPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UiKitPage } from './pages/UiKitPage';
@@ -128,6 +129,8 @@ const ROLE_WORDS: Record<Role, string> = {
   nurse: 'nurse',
   lab: 'lab',
 };
+
+const openFromStart = () => window.location.assign('/');
 
 /** What the frame says about where the person is and who they are. */
 interface FrameNames {
@@ -440,7 +443,7 @@ function Pages({
       : webDocks.filter((d) => !SAMPLE_DOCKS.has(d.manifest.id));
 
   // After agreeing, everything this person may open is asked for again.
-  const openAgain = () => window.location.assign('/');
+  const openAgain = openFromStart;
   const leave = () => {
     void signOut().finally(() => replace('/login'));
   };
@@ -576,7 +579,42 @@ function Pages({
     </section>
   );
 
-  if (blocked && (clinicAccess.reason === 'agreement' || clinicAccess.reason === 'price')) {
+  const reportDialog = (
+    <ReportProblemDialog
+      open={reportOpen}
+      pagePath={pathname}
+      initialRef={reportInit.ref ?? null}
+      initialSummary={reportInit.summary ?? null}
+      onClose={() => {
+        setReportOpen(false);
+        setReportInit({});
+      }}
+    />
+  );
+
+  const payFirst = clinicAccess?.reason === 'payment';
+  if (blocked && payFirst && effectiveRole === 'owner') {
+    return (
+      <>
+        <PayFirstPage
+          clinicName={names.clinicName ?? 'your clinic'}
+          onOpen={openAgain}
+          onReport={() => {
+            setReportInit({});
+            setReportOpen(true);
+          }}
+          onSignOut={leave}
+          otherClinics={otherClinics}
+        />
+        {reportDialog}
+      </>
+    );
+  }
+
+  if (
+    blocked &&
+    (payFirst || clinicAccess.reason === 'agreement' || clinicAccess.reason === 'price')
+  ) {
     const priceFirst = clinicAccess.reason === 'price';
     if (effectiveRole === 'owner' && !priceFirst) {
       return <AgreementPage onContinue={openAgain} onSignOut={leave} otherClinics={otherClinics} />;
@@ -590,11 +628,13 @@ function Pages({
               : 'Your clinic opens soon'}
           </h1>
           <p className="text-soma-ink">
-            {!priceFirst
-              ? 'The clinic’s owner has to sign in and agree to the terms first. Then everybody can start.'
-              : effectiveRole === 'owner'
-                ? 'Your details are saved. AnAtom sets the price next. Then you read and accept the agreement here, and the clinic opens. Come back and press Check again to see if it is ready.'
-                : 'AnAtom sets its price first. Then the clinic’s owner accepts the agreement, and everybody can start.'}
+            {payFirst
+              ? 'AnAtom has to receive the clinic’s first payment. Then everybody can start.'
+              : !priceFirst
+                ? 'The clinic’s owner has to sign in and agree to the terms first. Then everybody can start.'
+                : effectiveRole === 'owner'
+                  ? 'Your details are saved. AnAtom sets the price next. Then you accept the agreement and pay here, and the clinic opens. Come back and press Check again to see if it is ready.'
+                  : 'AnAtom sets its price first. Then the clinic’s owner accepts the agreement and pays, and everybody can start.'}
           </p>
           {otherClinics}
           <div className="flex flex-wrap items-center gap-4">
@@ -610,16 +650,7 @@ function Pages({
             <WordAction onClick={leave}>Sign out</WordAction>
           </div>
         </main>
-        <ReportProblemDialog
-          open={reportOpen}
-          pagePath={pathname}
-          initialRef={reportInit.ref ?? null}
-          initialSummary={reportInit.summary ?? null}
-          onClose={() => {
-            setReportOpen(false);
-            setReportInit({});
-          }}
-        />
+        {reportDialog}
       </div>
     );
   }
@@ -665,16 +696,7 @@ function Pages({
             <WordAction onClick={leave}>Sign out</WordAction>
           </div>
         </main>
-        <ReportProblemDialog
-          open={reportOpen}
-          pagePath={pathname}
-          initialRef={reportInit.ref ?? null}
-          initialSummary={reportInit.summary ?? null}
-          onClose={() => {
-            setReportOpen(false);
-            setReportInit({});
-          }}
-        />
+        {reportDialog}
       </div>
     );
   }
@@ -774,16 +796,7 @@ function Pages({
           {page}
         </PageGuard>
       </Frame>
-      <ReportProblemDialog
-        open={reportOpen}
-        pagePath={pathname}
-        initialRef={reportInit.ref ?? null}
-        initialSummary={reportInit.summary ?? null}
-        onClose={() => {
-          setReportOpen(false);
-          setReportInit({});
-        }}
-      />
+      {reportDialog}
     </DockProvider>
   );
 }

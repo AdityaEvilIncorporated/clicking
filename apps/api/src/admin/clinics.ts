@@ -150,7 +150,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
           return {
             ...cl,
             subscription_status: sub?.status ?? 'none',
-            /** Closed until its price is set, or until its owner has agreed. */
+            /** Closed until its price is set, its owner has agreed, or its first payment is in. */
             waiting_for: waiting.get(cl.id) ?? null,
             subscription_ends_at: sub?.ends_at ?? null,
             notice_sent_at: sub?.notice_sent_at ?? null,
@@ -201,6 +201,7 @@ export function registerClinicsRoutes(r: AdminRouter): void {
         }>;
         const clinic = clinicRows[0];
         if (!clinic) throw new Error('clinic insert returned no row');
+        await tx.execute(sql`SELECT app.new_clinic_pays_first(${clinic.id}::uuid)`);
 
         const selectedPlan = input.plan_id
           ? (await tx.select().from(plans).where(eq(plans.id, input.plan_id)))[0]

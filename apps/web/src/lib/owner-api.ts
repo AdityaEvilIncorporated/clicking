@@ -283,6 +283,10 @@ export interface OwnerPayDto {
   /** No money moves. */
   practice: boolean;
   last_paid: { amount_paise: number; on: string } | null;
+  /** A new clinic: closed until its first payment has come in. */
+  waiting?: boolean;
+  /** The payment page was opened, and the payment company has no payment yet. */
+  started?: boolean;
 }
 
 export async function fetchOwnerPay(): Promise<OwnerPayDto> {

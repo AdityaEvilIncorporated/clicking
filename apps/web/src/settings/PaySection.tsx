@@ -4,7 +4,7 @@ import { fetchOwnerPay, startOwnerPayment, type OwnerPayDto } from '../lib/owner
 import { day, rupees } from './money';
 
 /** What the clinic owes AnAtom, with one button to pay it by UPI or card (T-180). */
-export function PaySection() {
+export function PaySection({ onLoaded }: { onLoaded?: (data: OwnerPayDto) => void } = {}) {
   const [data, setData] = useState<OwnerPayDto | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -16,7 +16,9 @@ export function PaySection() {
     setFailed(false);
     fetchOwnerPay().then(
       (next) => {
-        if (!cancelled) setData(next);
+        if (cancelled) return;
+        setData(next);
+        onLoaded?.(next);
       },
       () => {
         if (!cancelled) setFailed(true);
@@ -25,7 +27,7 @@ export function PaySection() {
     return () => {
       cancelled = true;
     };
-  }, [attempt]);
+  }, [attempt, onLoaded]);
 
   if (failed) {
     return (

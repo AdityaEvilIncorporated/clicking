@@ -28,6 +28,18 @@ export function amountToPay(account: OwnAccount, today: string) {
   return { amount_paise, due_on: late ? owes.overdue_since : owes.next_due_on, late };
 }
 
+/**
+ * What opens a new clinic. Usually the same. A deal that starts later has nothing due yet under it, so
+ * the newest one is then taken as it will be: otherwise there would be nothing to pay, and no way in.
+ */
+export function firstToPay(account: OwnAccount, today: string) {
+  const due = amountToPay(account, today);
+  const newest = account.deals[0];
+  if (due || !newest) return due;
+  const effective_from = `${today}T00:00:00+05:30`;
+  return amountToPay({ ...account, deals: [{ ...newest, effective_from }] }, today);
+}
+
 export const savePayment = (db: Db, id: string, p: PaymentState) =>
   db.execute(
     sql`SELECT app.online_payment_result(${id}::uuid, ${p.status}, ${p.amountPaise}, ${p.paidOn}::date, ${p.reference})`,

@@ -25,6 +25,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-188: a new clinic opens only when its first payment is in (`reports/T-188.md`)
 - T-187: nobody can remove the first Super Admin (PR #273, `reports/T-187.md`)
 - T-184, T-185, T-186: clinic switching, sign-ups that open after price and agreement, "Multiple doctors" (PRs #269 to #271)
 - T-176: v1.1.8 and v1.2.0 checked in a browser, eight faults fixed (PR #243, `reports/T-176.md`)

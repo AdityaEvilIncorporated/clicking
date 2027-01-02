@@ -565,6 +565,8 @@ export function createApp(opts: CreateAppOptions = {}): Hono<ApiEnv> {
     '/api/realtime/stream',
     '/api/clinic-export',
     '/api/agreement',
+    '/api/owner/pay',
+    '/api/owner/bills',
     '/api/public/',
     '/api/support/',
   ] as const;

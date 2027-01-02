@@ -17,6 +17,7 @@ import { fail, handleError, needControlDb } from './admin/shared';
 import { billsOf } from './bills';
 import {
   amountToPay,
+  firstToPay,
   isWith,
   savePayment,
   syncPayment,
@@ -41,9 +42,12 @@ export function registerOnlinePaymentRoutes<E extends { Variables: Variables }>(
 
   const read = (c: C, ctx: ReturnType<typeof assertClinicRole>) =>
     withClinic(needControlDb(c), ctx, async (tx) => {
-      const [row] = await tx.execute<{ account: OwnAccount | null }>(
-        sql`SELECT app.online_payment_account() AS account`,
+      const [row] = await tx.execute<{ account: OwnAccount | null; waiting: boolean | null }>(
+        sql`SELECT app.online_payment_account() AS account,
+                   app.agreement_state(${ctx.clinicId}::uuid) = 'payment' AS waiting`,
       );
+      // A new clinic that is closed until its first payment (T-188).
+      const waiting = row?.waiting === true;
       const recent = await tx
         .select()
         .from(clinicOnlinePayments)
@@ -54,9 +58,11 @@ export function registerOnlinePaymentRoutes<E extends { Variables: Variables }>(
         .from(clinicAutopays)
         .where(eq(clinicAutopays.status, 'active'))
         .limit(1);
-      const due = row?.account ? amountToPay(row.account, istToday()) : null;
+      const due = row?.account
+        ? (waiting ? firstToPay : amountToPay)(row.account, istToday())
+        : null;
       // Autopay takes what falls due next. Only what is late is asked for beside it.
-      return { due: autopay && !due?.late ? null : due, recent };
+      return { due: autopay && !due?.late && !waiting ? null : due, recent, waiting };
     });
 
   r.get('/api/owner/pay', async (c) => {
@@ -75,6 +81,9 @@ export function registerOnlinePaymentRoutes<E extends { Variables: Variables }>(
         ok: true,
         // Without a connection there is nothing to press, so nothing is shown.
         due: provider ? data.due : null,
+        /** The ledger decides, after the payment company was asked. Not the way back to this page. */
+        waiting: data.waiting,
+        started: data.recent.some((p) => p.status === 'open'),
         practice: provider ? !provider.live : false,
         last_paid: paid
           ? { amount_paise: paid.amount_paise, on: istToday(new Date(paid.updated_at)) }

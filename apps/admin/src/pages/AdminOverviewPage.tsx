@@ -105,7 +105,11 @@ export function AdminOverviewPage({
                         Set its price and ask its owner to agree, under Deal and billing.
                       </span>
                     ) : (
-                      <span className="text-soma-muted">Waiting for its owner to agree.</span>
+                      <span className="text-soma-muted">
+                        {clinic.waiting_for === 'payment'
+                          ? 'Its owner has agreed. Waiting for the first payment.'
+                          : 'Waiting for its owner to agree.'}
+                      </span>
                     )}
                   </>
                 )}
