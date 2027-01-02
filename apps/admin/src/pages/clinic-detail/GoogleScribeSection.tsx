@@ -5,10 +5,13 @@ import {
   checkGoogleScribe,
   getGoogleScribe,
   saveGoogleScribe,
+  setClinicCheck,
+  type AdminClinicCheck,
   type AdminGoogleScribe,
   type GoogleScribeSetting,
 } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
+import { offSince, SwitchOffDialog } from './ChecksSection';
 
 const TITLE = 'Voice through paid Google';
 const LIMIT = { min: 50, max: 20_000 };
@@ -21,11 +24,13 @@ interface Line {
   note?: string;
   /** Only the owner knows, so it is ticked by hand. */
   tick?: Tick;
+  /** The voice test: a Super Admin may switch it off for this clinic (D-068). */
+  test?: true;
 }
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-function linesOf(g: AdminGoogleScribe): Line[] {
+function linesOf(g: AdminGoogleScribe, testCheck: AdminClinicCheck | undefined): Line[] {
   return [
     {
       title: 'Paid Google account connected to the server',
@@ -43,7 +48,10 @@ function linesOf(g: AdminGoogleScribe): Line[] {
     {
       title: 'Voice test passed for this clinic with this model',
       done: g.test_passed,
-      note: 'No made-up doses, and at least 92% of medicines right.',
+      note: testCheck?.off
+        ? offSince(testCheck)
+        : 'No made-up doses, and at least 92% of medicines right.',
+      test: true,
     },
     {
       title: 'Clinic agreement signed and in use',
@@ -74,15 +82,20 @@ function linesOf(g: AdminGoogleScribe): Line[] {
 export function GoogleScribeSection({
   clinicId,
   canChange,
+  testCheck,
+  onChecksChanged,
 }: {
   clinicId: string;
   /** Only a Super Admin may see or change this; the server refuses everyone else. */
   canChange: boolean;
+  /** The voice test's own switch, as the clinic's page loaded it. */
+  testCheck: AdminClinicCheck | undefined;
+  onChecksChanged: (checks: AdminClinicCheck[]) => void;
 }) {
   return (
     <section aria-label={TITLE} className="flex flex-col gap-2 bg-soma-wash p-4">
       {canChange ? (
-        <Setting clinicId={clinicId} />
+        <Setting clinicId={clinicId} testCheck={testCheck} onChecksChanged={onChecksChanged} />
       ) : (
         <p>
           <strong className="font-semibold">{TITLE}.</strong> Only a Super Admin can see and change
@@ -93,10 +106,19 @@ export function GoogleScribeSection({
   );
 }
 
-function Setting({ clinicId }: { clinicId: string }) {
+function Setting({
+  clinicId,
+  testCheck,
+  onChecksChanged,
+}: {
+  clinicId: string;
+  testCheck: AdminClinicCheck | undefined;
+  onChecksChanged: (checks: AdminClinicCheck[]) => void;
+}) {
   const loaded = useLoad(useCallback(() => getGoogleScribe(clinicId), [clinicId]));
   const [saved, setSaved] = useState<AdminGoogleScribe | null>(null);
   const [typed, setTyped] = useState<string | null>(null);
+  const [askingOff, setAskingOff] = useState(false);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -115,8 +137,9 @@ function Setting({ clinicId }: { clinicId: string }) {
     /^\d+$/.test(text) && Number(text) >= LIMIT.min && Number(text) <= LIMIT.max
       ? Number(text)
       : null;
-  const lines = linesOf(g);
-  const ready = lines.slice(0, -1).every((l) => l.done);
+  const lines = linesOf(g, testCheck);
+  const testOff = testCheck?.off === true;
+  const ready = lines.slice(0, -1).every((l) => l.done || (l.test && testOff));
 
   async function act(work: () => Promise<string>) {
     setBusy(true);
@@ -164,7 +187,7 @@ function Setting({ clinicId }: { clinicId: string }) {
         Google may handle the sound outside India, and its staff may listen to a recording that its
         checks flag. Switching off stops new recordings at once.
       </p>
-      {g.enabled && (!g.connected || !g.test_passed || g.model_changed) && (
+      {g.enabled && (!g.connected || (!g.test_passed && !testOff) || g.model_changed) && (
         <p className="font-semibold text-soma-amber">
           {g.model_changed
             ? 'The server now uses another model, so voice is refused. Switch off, test it, then switch on.'
@@ -172,13 +195,13 @@ function Setting({ clinicId }: { clinicId: string }) {
         </p>
       )}
       <ol aria-label="Steps before voice through paid Google" className="flex flex-col">
-        {lines.map(({ title, done: ok, note, tick }, i) => (
+        {lines.map(({ title, done: ok, note, tick, test }, i) => (
           <li
             key={title}
             className="flex flex-wrap items-baseline gap-x-6 border-b border-soma-row py-2 md:flex-nowrap"
           >
             <span className={`w-20 shrink-0 font-semibold ${ok ? '' : 'text-soma-amber'}`}>
-              {ok ? 'Done' : 'Not done'}
+              {test && testOff && !ok ? 'Off' : ok ? 'Done' : 'Not done'}
             </span>
             <span className="min-w-0 flex-[1_1_240px]">
               {i + 1}. {title}
@@ -197,6 +220,20 @@ function Setting({ clinicId }: { clinicId: string }) {
                 onClick={() => void save({ [tick]: !ok }, ok ? 'Tick removed.' : 'Marked as done.')}
               >
                 {ok ? 'Not done yet' : 'Mark as done'}
+              </WordAction>
+            )}
+            {test && testCheck && (
+              <WordAction
+                disabled={busy}
+                onClick={() => {
+                  if (!testOff) return setAskingOff(true);
+                  void act(async () => {
+                    onChecksChanged(await setClinicCheck(clinicId, 'voice_test', { off: false }));
+                    return 'This clinic needs the voice test again.';
+                  });
+                }}
+              >
+                {testOff ? 'Switch the test on' : 'Switch the test off'}
               </WordAction>
             )}
             {i === 0 && g.connected && (
@@ -233,6 +270,16 @@ function Setting({ clinicId }: { clinicId: string }) {
         {rupees(g.spent_inr_this_month)}, tax included. This is an estimate; Google’s bill decides.
         At the limit the doctor is told to type.
       </p>
+      <SwitchOffDialog
+        clinicId={clinicId}
+        check={askingOff ? 'voice_test' : null}
+        onClose={() => setAskingOff(false)}
+        onChanged={(checks) => {
+          onChecksChanged(checks);
+          setError(null);
+          setDone('Voice test switched off for this clinic.');
+        }}
+      />
       <Saved text={done} onClose={() => setDone(null)} />
       <Problem text={error} />
     </>

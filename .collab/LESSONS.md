@@ -637,3 +637,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-168 Two database tests failed in a full run and passed alone (T-190)
 → The `front-desk` test asks every route as every role: 16 to 26 seconds by itself, too near the limit of 30 on a busy computer. It now has 120. The `isolation` test on tables without access counted rows that only other test files had left behind, so the order of the files decided. A test adds the rows it needs itself.
+
+### L-169 A rebuilt database function lost a rule that a later migration had added (T-191)
+→ `app.google_scribe_missing` was made in control 0031 and made stricter in 0042. Migration 0050 started from the copy in 0031, so a clinic that said no to Google in its agreement would have been let through. The full database tests on GitHub caught it. Before `CREATE OR REPLACE FUNCTION`, search all migrations for the function's name and start from the newest copy.

@@ -540,6 +540,51 @@ describe('the switch in the database', () => {
     expect((await setSwitch(w.b)).code).toBe('23514');
   });
 
+  it('goes on without a passed test only where a Super Admin switched the test off (T-191)', async () => {
+    const voiceTest = (c: ClinicWorld, off: boolean) =>
+      s.control`INSERT INTO clinic_check_changes (clinic_id, check_id, off, reason, changed_by)
+                VALUES (${c.clinicId}, 'voice_test', ${off}, ${off ? 'A made-up reason' : null},
+                        ${w.superAdminId})`;
+    const status = async () =>
+      (
+        await withClinic(control.db, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (tx) =>
+          getScribeMode(tx, w.a.clinicId),
+        )
+      ).google;
+    await recordTest(w.a, { hallucinated: 1 });
+    expect((await setSwitch(w.a)).code).toBe('23514');
+
+    await voiceTest(w.a, true);
+    // Only this clinic, and only the test: everything else is still needed.
+    await recordTest(w.b, { hallucinated: 1 });
+    expect((await setSwitch(w.b)).code).toBe('23514');
+    for (const over of [
+      { agreement_in_use: false },
+      { consent_in_use: false },
+      { memory_copy_off: false },
+    ]) {
+      expect((await setSwitch(w.a, over)).code).toBe('23514');
+    }
+    expect((await setSwitch(w.a)).ok).toBe(true);
+    expect(await status()).toMatchObject({ refusal: null, startRefusal: null, untested: true });
+    const session = randomUUID();
+    expect((await chunk(w.a, session)).status).toBe(201);
+    expect((await finish(w.a, session)).status).toBe(200);
+    expect(recordings()).toHaveLength(1);
+
+    // A patient who takes the agreement back is still never recorded.
+    await consent(w.a, false);
+    expect((await chunk(w.a, randomUUID())).status).toBe(403);
+    await consent(w.a, true);
+
+    // Needed again: voice stops at once, though the switch is still on.
+    await voiceTest(w.a, false);
+    expect(await status()).toMatchObject({ refusal: 'google_test_missing', untested: true });
+    expect((await begin(w.a)).refusal).toBe('google_test_missing');
+    expect((await chunk(w.a, randomUUID())).status).toBe(403);
+    expect(recordings()).toHaveLength(1);
+  });
+
   it('is on for at most two clinics, also when three ask at the same moment', async () => {
     const more = await Promise.all([8, 9].map((n) => makeClinic(s, `G${n}`, n)));
     const all = [w.a, ...more];
@@ -573,6 +618,7 @@ describe('the switch in the database', () => {
       refusal: null,
       startRefusal: null,
       testOnly: true,
+      untested: false,
     });
     expect(await status(w.b, w.b.ownerId)).toBeNull();
   });

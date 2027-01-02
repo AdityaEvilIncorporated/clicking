@@ -39,7 +39,8 @@ const OFF: Setting = {
 
 /** Why the switch may not go on: the names are the constraints of control 0031. */
 const WHY_NOT: Record<string, string> = {
-  google_agreement_missing: 'Mark the clinic agreement as in use first.',
+  google_agreement_missing:
+    'Mark the clinic agreement as in use first. If the owner agreed online, they must also have allowed Google for voice.',
   google_consent_form_missing: 'Mark the patient notice as in use first.',
   google_memory_on: 'Mark Google’s temporary copy as switched off first.',
   google_test_missing: 'This clinic’s voice test has not passed with this model.',

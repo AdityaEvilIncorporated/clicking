@@ -39,6 +39,7 @@ This runbook covers day-to-day pilot operations for one outpatient clinic runnin
 
 The **Ambient Scribe** (`ambient-scribe` dock) can only run for a clinic when **all three** gates are open:
 1. **Platform Eval Gate (`T-021`):** A verified `pnpm evals --json` report recorded with `infra/server/record-eval.sh <report.json> <clinic id>` in `scribe_eval_runs` (`>= 92%` drug F1, `0%` hallucinated doses).
+   For a clinic on paid Google, a Super Admin can switch this test off with a saved reason (D-068): clinic page → **Features** → **Voice through paid Google** → **Switch the test off**. The doctor then sees that voice is not tested.
 2. **Clinic Dock Switchboard (`T-010`):** Super Admin (`apps/admin`) → **Clinics** → `<Clinic>` → **Dock Switchboard** → toggle `ambient-scribe` **ON** and switch **Ambient Scribe Live** (`#scribe-live-switch`) **ON**. Changes propagate over SSE (`RealtimeBroker`) to the clinic sidebar and `/consult` in `< 1 s`.
 3. **Patient DPDP Consent (`T-011`):** Reception checks **Ambient Recording Consent** during check-in (`ambient_consent_granted = true`).
 

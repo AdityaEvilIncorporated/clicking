@@ -10,6 +10,7 @@ import {
   PATIENT_APP_URL,
   type World,
 } from '@clinic-os/db/testing';
+import { readChecksOff } from '@clinic-os/schemas';
 import { TestOtpInbox, type AdminLevel } from '@clinic-os/station/auth';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../index';
@@ -1504,7 +1505,7 @@ describe('switching a prescription check off', () => {
     // Once more: the first reason stays.
     await put('allergy', { off: true, reason: 'Another reason' });
     const detail = await support.browser.call('GET', `/api/admin/clinics/${w.b.clinicId}`);
-    expect(detail.body.checks).toHaveLength(5);
+    expect(detail.body.checks).toHaveLength(6);
     expect(detail.body.checks[0]).toMatchObject({
       id: 'allergy',
       off: true,
@@ -1530,6 +1531,24 @@ describe('switching a prescription check off', () => {
       [true, 'The clinic asked in writing'],
       [false, null],
     ]);
+  });
+
+  it('covers the voice test, which the doctor’s list of prescription checks leaves out (T-191)', async () => {
+    expect((await put('voice_test', { off: true })).status).toBe(400);
+    expect(
+      (await put('voice_test', { off: true, reason: 'A made-up reason' }, support)).status,
+    ).toBe(403);
+    const res = await put('voice_test', { off: true, reason: 'A made-up reason' });
+    expect(res.status).toBe(200);
+    expect(res.body.checks.at(-1)).toMatchObject({ id: 'voice_test', off: true });
+    expect(readChecksOff(await offFor(w.b.doctorId))).toEqual([]);
+    const safety = await boss.browser.call('GET', '/api/admin/safety');
+    const locks = safety.body.locks as { key: string; state: string; detail: string }[];
+    const voice = locks.find((l) => l.key === 'scribe_gate');
+    expect(voice?.detail).toContain('Test Clinic B');
+    expect(voice?.state).toBe('some_off');
+    expect(locks.find((l) => l.key === 'medicine_checks')?.state).toBe('on');
+    expect((await put('voice_test', { off: false })).status).toBe(200);
   });
 
   it('does not exist for consent or any other lock, in the API or the database', async () => {

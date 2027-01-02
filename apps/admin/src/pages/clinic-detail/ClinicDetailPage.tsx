@@ -220,6 +220,8 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
                   key={`google-${clinicId}`}
                   clinicId={clinicId}
                   canChange={canChange}
+                  testCheck={detail.checks.find((check) => check.id === 'voice_test')}
+                  onChecksChanged={(checks) => setDetail((now) => now && { ...now, checks })}
                 />
                 <WhatsAppSection
                   key={clinicId}

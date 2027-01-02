@@ -82,11 +82,11 @@ export const HISTORY_ACTIONS: Record<string, { label: string; groups: readonly H
     groups: ['features', 'clinics'],
   },
   'clinic.check_switched_off': {
-    label: 'Switched a prescription check off for a clinic',
+    label: 'Switched a safety check off for a clinic',
     groups: ['features', 'clinics'],
   },
   'clinic.check_switched_on': {
-    label: 'Switched a prescription check on again for a clinic',
+    label: 'Switched a safety check on again for a clinic',
     groups: ['features', 'clinics'],
   },
   'clinic.scribe_updated': {
