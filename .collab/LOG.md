@@ -323,3 +323,5 @@
 2027-01-02 05:20 IST | HQ | T-187 | PAUSE of 28 December removed and v1.3.7 prepared: the owner, 2 January 05:07 IST: "remove the pause merge and releace"
 2027-01-02 06:10 IST | HQ | T-188, T-189 | PR #276 merged; v1.3.8 prepared. The owner, 2 January 05:40 IST: "the doctor payment should be verified before being done"
 2027-01-02 06:12 IST | HQ | release | v1.3.7 is live (Deploy production green on 135b57b, 05:28 IST)
+2027-01-02 07:40 IST | HQ | release | v1.3.8 is live (Deploy production green on aa13457, 06:41 and 07:31 IST); the tag v1.3.9 points at the same commit, so the next release is v1.3.10
+2027-01-02 07:45 IST | HQ | T-190 | PR #279, v1.3.10 prepared. The owner said "ok" to the new agreement wording at 07:33 IST
