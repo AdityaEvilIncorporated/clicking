@@ -1,5 +1,5 @@
 // The safety locks and their state (T-070), and one clinic's prescription checks (T-190).
-import type { SwitchableCheck } from '@clinic-os/schemas';
+import type { ClinicCheckId } from '@clinic-os/schemas';
 import { requestJson } from './client';
 
 export interface SafetyLock {
@@ -19,7 +19,7 @@ export function getAdminSafety(): Promise<AdminSafetyResponse> {
 }
 
 export interface AdminClinicCheck {
-  id: SwitchableCheck;
+  id: ClinicCheckId;
   off: boolean;
   reason: string | null;
   changed_at: string | null;
@@ -29,7 +29,7 @@ export interface AdminClinicCheck {
 /** Super Admin only. Off needs a reason. Returns every check as it is now. */
 export async function setClinicCheck(
   clinicId: string,
-  check: SwitchableCheck,
+  check: ClinicCheckId,
   change: { off: true; reason: string } | { off: false },
 ): Promise<AdminClinicCheck[]> {
   const res = await requestJson<{ ok: true; checks: AdminClinicCheck[] }>(

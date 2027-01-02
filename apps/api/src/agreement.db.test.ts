@@ -286,6 +286,10 @@ describe('a clinic that already works', () => {
     expect(await missing()).toBe('google_consent_form_missing');
     await say(false);
     expect(await missing()).toBe('google_agreement_missing');
+    // Switching the voice test off (T-191) lifts the test only, never the owner's no.
+    await s.control`INSERT INTO clinic_check_changes (clinic_id, check_id, off, reason, changed_by)
+      VALUES (${clinicId}, 'voice_test', true, 'A made-up reason', ${w.superAdminId})`;
+    expect(await missing()).toBe('google_agreement_missing');
   });
 });
 

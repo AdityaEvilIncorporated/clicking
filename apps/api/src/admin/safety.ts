@@ -103,9 +103,15 @@ async function readClinicFacts(c: C, userId: string) {
         .map((run) => run.clinic_id),
     );
     const live = voice.filter((v) => v.live).map((v) => v.clinic_id);
-    const off = await tx.execute<{ name: string; missing_dose: boolean; others: boolean }>(sql`
+    const off = await tx.execute<{
+      name: string;
+      missing_dose: boolean;
+      voice_test: boolean;
+      others: boolean;
+    }>(sql`
       SELECT c.name, bool_or(k.check_id = 'missing_dose') AS missing_dose,
-             bool_or(k.check_id <> 'missing_dose') AS others
+             bool_or(k.check_id = 'voice_test') AS voice_test,
+             bool_or(k.check_id NOT IN ('missing_dose', 'voice_test')) AS others
         FROM (SELECT DISTINCT ON (clinic_id, check_id) clinic_id, check_id, off
                 FROM clinic_check_changes
                ORDER BY clinic_id, check_id, changed_at DESC, id DESC) k
@@ -113,6 +119,7 @@ async function readClinicFacts(c: C, userId: string) {
        WHERE k.off GROUP BY c.id, c.name ORDER BY c.name`);
     return {
       missing_dose_off: off.filter((row) => row.missing_dose).map((row) => row.name),
+      voice_test_off: off.filter((row) => row.voice_test).map((row) => row.name),
       medicine_checks_off: off.filter((row) => row.others).map((row) => row.name),
       data_mode: settings?.data_mode ?? null,
       in_india: regions.every(({ region }) => ['ap-mumbai-1', 'ap-hyderabad-1'].includes(region)),
@@ -145,10 +152,14 @@ export function registerSafetyRoutes(r: AdminRouter): void {
         {
           key: 'scribe_gate',
           title: 'Voice only after its accuracy test',
-          ...checked(
-            control.triggers.has('clinic_scribe_settings_gate') && facts.live_without_pass === 0,
-            `A clinic gets voice only with no made-up doses and 92% or more of medicines right. Clinics with voice on now: ${facts.live}.`,
-            'Voice is on somewhere without a passed test, or the rule is missing from the database.',
+          ...withSomeOff(
+            checked(
+              control.triggers.has('clinic_scribe_settings_gate') && facts.live_without_pass === 0,
+              `A clinic gets voice only with no made-up doses and 92% or more of medicines right. Clinics with voice on now: ${facts.live}.`,
+              'Voice is on somewhere without a passed test, or the rule is missing from the database.',
+            ),
+            facts.voice_test_off,
+            'The test is switched off, so voice through paid Google can be on without it, at:',
           ),
         },
         {

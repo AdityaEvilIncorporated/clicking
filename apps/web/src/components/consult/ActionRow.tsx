@@ -58,6 +58,12 @@ export function ActionRow({
           Test data only. Do not record a real patient.
         </p>
       )}
+      {ambient && !refusal && workspace.scribe_untested && (
+        <p role="note" className="font-semibold text-soma-amber">
+          Voice is not tested for this clinic. It can write a wrong medicine or dose, so check every
+          line.
+        </p>
+      )}
       <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
         {ambient && !refusal && workspace.ambient_consent_granted && (
           <div

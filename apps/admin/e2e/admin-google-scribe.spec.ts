@@ -32,6 +32,13 @@ async function mockAdmin(
     ...opts.google,
   };
 
+  let voiceTest: Record<string, unknown> = {
+    id: 'voice_test',
+    off: false,
+    reason: null,
+    changed_at: null,
+    changed_by: null,
+  };
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     const method = route.request().method();
@@ -64,7 +71,7 @@ async function mockAdmin(
           plans: [],
           docks: [],
           members: [],
-          checks: [],
+          checks: [voiceTest],
           requests: [],
           scribe: {
             live: false,
@@ -75,6 +82,16 @@ async function mockAdmin(
           },
         },
       });
+    }
+    if (path === `/api/admin/clinics/${CLINIC_ID}/checks/voice_test`) {
+      const asked = route.request().postDataJSON() as { off: boolean; reason?: string };
+      voiceTest = {
+        ...voiceTest,
+        ...asked,
+        changed_at: '2027-01-02T05:31:00Z',
+        changed_by: 'Test Founder',
+      };
+      return route.fulfill({ json: { ok: true, checks: [voiceTest] } });
     }
     if (path === `/api/admin/clinics/${CLINIC_ID}/google-scribe`) {
       if (method === 'PUT') {
@@ -171,4 +188,45 @@ test('someone who is not a Super Admin gets nothing to change', async ({ page })
   await expect(section(page)).toContainText('Only a Super Admin can see and change this.');
   await expect(toggle(page)).toHaveCount(0);
   expect(reads.filter((p) => /google/.test(p))).toEqual([]);
+});
+
+test('the voice test can be switched off with a reason, and voice then goes on (T-191)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { saves } = await mockAdmin(page, {
+    google: {
+      monthly_limit_inr: 500,
+      agreement_in_use: true,
+      consent_in_use: true,
+      memory_copy_off: true,
+      test_passed: false,
+    },
+  });
+  await page.goto(`/clinics/${CLINIC_ID}`);
+  await expect(toggle(page)).toBeDisabled();
+  await section(page).getByRole('button', { name: 'Switch the test off' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('check every line of a voice draft');
+  await expect(dialog.getByRole('button', { name: 'Switch off' })).toBeDisabled();
+  await dialog.getByLabel(/^Reason/).fill('The doctor tried it and checks every line');
+  await page.screenshot({ path: test.info().outputPath('voice-ask.png') });
+  await dialog.getByRole('button', { name: 'Switch off' }).click();
+  await expect(section(page)).toContainText('Reason: The doctor tried it and checks every line');
+  await expect(toggle(page)).toBeEnabled();
+  // Switching the test off changes nothing by itself.
+  expect(saves).toEqual([]);
+  await toggle(page).click();
+  await expect(toggle(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(section(page)).not.toContainText('voice is refused');
+  await section(page).screenshot({ path: test.info().outputPath('voice-off.png') });
+
+  await page.getByRole('tab', { name: 'Requests and safety' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Safety checks' }).getByRole('switch', { name: /Voice test/ }),
+  ).toHaveAttribute('aria-checked', 'false');
+
+  await page.getByRole('tab', { name: 'Features' }).click();
+  await section(page).getByRole('button', { name: 'Switch the test on' }).click();
+  await expect(section(page)).toContainText('voice is refused for now');
 });

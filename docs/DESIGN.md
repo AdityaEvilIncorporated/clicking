@@ -44,7 +44,7 @@ Red and amber are never decoration, and never the only sign: words say it too. A
 - An allergy or duplicate medicine warning needs the medicine removed or a typed reason.
 - Approve is blocked while recording or writing.
 - Consent boxes always start empty.
-- The prescription checks have switches on a clinic's page in the admin, for Super Admins only, and off needs a reason (D-067). The doctor's page names every check that is off, above the medicines. Consent, approval, the scribe gate and audio deletion appear as always on.
+- The prescription checks have switches on a clinic's page in the admin, for Super Admins only, and off needs a reason (D-067). The doctor's page names every check that is off, above the medicines. The voice test before paid Google has one too (D-068), and the doctor's page then says that voice is not tested. Consent, approval and audio deletion appear as always on.
 
 ## Movement
 - Movement explains what just happened: where a token went, which choice is on, what was added. It is never decoration, and nothing waits for it: the page is already in its final state (owner, 2026-12-30: more movement, "fast and reliable").

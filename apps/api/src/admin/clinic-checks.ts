@@ -1,8 +1,8 @@
-// One clinic: switch a prescription check off or on again (T-190, D-067). Super Admin only, and off
+// One clinic: switch a check off or on again (T-190, D-067; the voice test T-191, D-068). Super Admin only, and off
 // needs a reason. Every change is a new row that nobody can edit, so the reason stays readable.
 import { withUser, type Tx } from '@clinic-os/db/client';
 import { clinicCheckChanges, clinics, users } from '@clinic-os/db/schema';
-import { SWITCHABLE_CHECKS, SwitchableCheckSchema, type SwitchableCheck } from '@clinic-os/schemas';
+import { CLINIC_CHECKS, ClinicCheckSchema, type ClinicCheckId } from '@clinic-os/schemas';
 import { assertSuperAdmin } from '@clinic-os/station/auth';
 import { desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -15,7 +15,7 @@ const ChangeSchema = z.discriminatedUnion('off', [
 ]);
 
 export interface ClinicCheck {
-  id: SwitchableCheck;
+  id: ClinicCheckId;
   off: boolean;
   /** The latest change, or null when nobody ever changed it. */
   reason: string | null;
@@ -41,7 +41,7 @@ export async function readClinicChecks(tx: Tx, clinicId: string): Promise<Clinic
       desc(clinicCheckChanges.changed_at),
       desc(clinicCheckChanges.id),
     );
-  return SWITCHABLE_CHECKS.map(
+  return CLINIC_CHECKS.map(
     (id) =>
       rows.find((row) => row.id === id) ?? {
         id,
@@ -58,7 +58,7 @@ export function registerClinicChecksRoutes(r: AdminRouter): void {
     try {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
       const clinicId = UuidSchema.safeParse(c.req.param('id'));
-      const check = SwitchableCheckSchema.safeParse(c.req.param('check'));
+      const check = ClinicCheckSchema.safeParse(c.req.param('check'));
       if (!clinicId.success) return fail(c, 400, 'VALIDATION_ERROR', 'Invalid clinic id');
       if (!check.success) {
         return fail(c, 400, 'VALIDATION_ERROR', 'This check cannot be switched off');

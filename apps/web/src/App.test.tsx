@@ -613,6 +613,19 @@ describe('web App', () => {
     expect(testHtml(true)).toContain('Test data only. Do not record a real patient.');
     expect(testHtml(false)).not.toContain('Test data only');
 
+    // Voice without a passed test (T-191): the doctor is told, every time.
+    const untestedHtml = (scribe_untested: boolean) =>
+      renderToString(
+        <DockProvider docks={webDocks} enabled={['ambient-scribe']}>
+          <ConsultPage
+            initialWorkspace={{ ...readyWorkspace, scribe_untested }}
+            initialQueue={[]}
+          />
+        </DockProvider>,
+      );
+    expect(untestedHtml(true)).toContain('Voice is not tested for this clinic.');
+    expect(untestedHtml(false)).not.toContain('Voice is not tested');
+
     // Paid Google with something missing (T-095): one sentence and no button that can't work.
     const refusedHtml = renderToString(
       <DockProvider docks={webDocks} enabled={['ambient-scribe', 'quick-dictate']}>

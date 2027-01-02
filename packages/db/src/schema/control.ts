@@ -1,6 +1,6 @@
 // Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
 // ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
-import { DockTierSchema, RoleSchema, SWITCHABLE_CHECKS } from '@clinic-os/schemas';
+import { DockTierSchema, RoleSchema, CLINIC_CHECKS } from '@clinic-os/schemas';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -634,7 +634,7 @@ export const clinicGoogleScribe = pgTable('clinic_google_scribe', {
 export const clinicCheckChanges = pgTable('clinic_check_changes', {
   id: id(),
   clinic_id: clinicId(),
-  check_id: text('check_id', { enum: SWITCHABLE_CHECKS }).notNull(),
+  check_id: text('check_id', { enum: CLINIC_CHECKS }).notNull(),
   off: boolean('off').notNull(),
   reason: text('reason'),
   changed_by: uuid('changed_by')

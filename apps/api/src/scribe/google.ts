@@ -25,6 +25,8 @@ import {
 export interface ClinicScribeState {
   mode: 'ambient' | 'dictation_or_manual';
   testOnly: boolean;
+  /** Voice works here without a passed voice test (D-068). The doctor is told. */
+  untested: boolean;
   /** Set when the clinic is on paid Google. Its sound then goes there or nowhere. */
   google: GoogleScribeState | null;
 }
@@ -64,10 +66,13 @@ export async function readClinicScribe(
   env: AiEnv,
 ): Promise<ClinicScribeState> {
   const info = await getScribeMode(tx, clinicId, { appEnv: env.APP_ENV });
-  if (!info.google) return { mode: info.mode, testOnly: info.testOnly, google: null };
+  if (!info.google) {
+    return { mode: info.mode, testOnly: info.testOnly, untested: false, google: null };
+  }
   return {
     mode: 'ambient',
     testOnly: info.google.testOnly,
+    untested: info.google.untested,
     google: withServerSettings(info.google, env),
   };
 }
