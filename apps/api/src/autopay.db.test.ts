@@ -654,6 +654,44 @@ describe('paying by oneself', () => {
     expect(company.payments.get(old?.id ?? '')?.status).toBe('closed');
   });
 
+  it('keeps a new clinic closed until the company says that the money came in (T-188)', async () => {
+    company.approvesAtOnce = false;
+    const c = await clinic();
+    await s.control`INSERT INTO clinics_to_pay (clinic_id, agreed_at) VALUES (${c.clinicId}, now())`;
+    const closed = async () =>
+      (await s.control`SELECT app.clinic_is_stopped(${c.clinicId}) AS yes`)[0]?.yes;
+    expect((await pay(c)).body).toMatchObject({ waiting: true, started: false });
+
+    // They open the payment page and come back without paying, again and again.
+    expect((await pay(c, 'POST')).status).toBe(200);
+    for (let i = 0; i < 3; i += 1) {
+      expect((await pay(c)).body).toMatchObject({ waiting: true, started: true, last_paid: null });
+      await run();
+      expect(await closed()).toBe(true);
+    }
+    // The company can't be asked: still closed.
+    company.down = true;
+    expect((await pay(c)).body.waiting).toBe(true);
+    company.down = false;
+    expect(await closed()).toBe(true);
+
+    settle((await made(c))[0]?.id ?? '');
+    expect((await pay(c)).body).toMatchObject({
+      waiting: false,
+      started: false,
+      last_paid: { amount_paise: 500000 },
+    });
+    expect(await closed()).toBe(false);
+  });
+
+  it('always has something to pay for a new clinic, also when its deal starts later', async () => {
+    const c = await clinic();
+    await s.control`INSERT INTO clinics_to_pay (clinic_id, agreed_at) VALUES (${c.clinicId}, now())`;
+    await s.control`UPDATE clinic_deals SET effective_from = now() + interval '5 days'
+      WHERE clinic_id = ${c.clinicId}`;
+    expect((await pay(c)).body).toMatchObject({ waiting: true, due: { amount_paise: 500000 } });
+  });
+
   it('leaves the next bill to autopay once that is on', async () => {
     expect((await pay(await active())).body.due).toBeNull();
   });

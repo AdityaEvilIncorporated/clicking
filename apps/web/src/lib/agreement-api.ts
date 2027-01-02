@@ -64,7 +64,7 @@ export const agree = (input: {
   agree: true;
   voice_outside_india: boolean | null;
 }) =>
-  call<{ agreed: AgreedAgreementDto; mail: InviteMail }>(
+  call<{ agreed: AgreedAgreementDto; mail: InviteMail; pay_first?: boolean }>(
     '/api/agreement',
     { method: 'POST', body: JSON.stringify(input) },
     'Your agreement was not saved. Try again.',

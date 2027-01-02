@@ -43,18 +43,30 @@ const AGREED = {
 
 async function stand(
   page: Page,
-  opts: { first: boolean; role?: 'owner' | 'receptionist'; asked?: boolean; changedOnce?: boolean },
+  opts: {
+    first: boolean;
+    role?: 'owner' | 'receptionist';
+    asked?: boolean;
+    changedOnce?: boolean;
+    unpaid?: boolean;
+  },
 ) {
   const { first, role = 'owner' } = opts;
   const state = { asked: opts.asked ?? true, changed: opts.changedOnce ?? false };
+  /** The server's word on the first payment (T-188). */
+  const bill = { waiting: opts.unpaid ?? false, started: false };
   const sent: unknown[] = [];
+  await page.route('https://pay.example.test/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Payment page</h1>' }),
+  );
   await page.route(
     (url) => url.pathname.startsWith('/api/'),
     async (route) => {
       const { pathname } = new URL(route.request().url());
       const post = route.request().method() === 'POST';
       const json = (body: unknown, status = 200) => route.fulfill({ status, json: body });
-      const stopped = first && state.asked;
+      const unpaid = !state.asked && bill.waiting;
+      const stopped = (first && state.asked) || unpaid;
       if (pathname === '/api/docks') {
         return json({ enabled: stopped ? [] : ['reception-queue'], role, front_desk: true });
       }
@@ -68,7 +80,7 @@ async function stand(
           clinicAccess: {
             kind: stopped ? 'blocked' : 'ok',
             status: 'active',
-            ...(stopped ? { reason: 'agreement' } : {}),
+            ...(stopped ? { reason: unpaid ? 'payment' : 'agreement' } : {}),
             ends_at: null,
             ends_on: null,
             days_left: null,
@@ -88,7 +100,7 @@ async function stand(
           );
         }
         state.asked = false;
-        return json({ ok: true, agreed: AGREED, mail: 'sent' }, 201);
+        return json({ ok: true, agreed: AGREED, mail: 'sent', pay_first: bill.waiting }, 201);
       }
       if (pathname === '/api/agreement') {
         return json({
@@ -106,9 +118,14 @@ async function stand(
           me: { full_name: 'Dr Test Owner', email: 'owner@example.test' },
         });
       }
+      if (pathname === '/api/owner/pay' && post) {
+        bill.started = true;
+        return json({ ok: true, url: 'https://pay.example.test/1' });
+      }
       if (pathname === '/api/owner/pay') {
         return json({
           ok: true,
+          ...bill,
           practice: false,
           due: { amount_paise: 2000000, due_on: '2027-01-05', late: false },
           last_paid: null,
@@ -122,10 +139,10 @@ async function stand(
       return json({ ok: true });
     },
   );
-  return sent;
+  return Object.assign(sent, { bill });
 }
 
-test('a new clinic opens after its owner agrees, and the bill comes next', async ({ page }) => {
+test('a clinic with nothing to pay first opens after its owner agrees', async ({ page }) => {
   const sent = await stand(page, { first: true });
   await page.goto('/patients');
   await expect(page.getByRole('heading', { name: DOC.title })).toBeVisible();
@@ -146,7 +163,7 @@ test('a new clinic opens after its owner agrees, and the bill comes next', async
   await expect(page.getByRole('heading', { name: 'Thank you. You have agreed.' })).toBeVisible();
   await expect(page.getByText('A copy is on its way to owner@example.test.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pay ₹20,000' })).toBeVisible();
-  expect(sent).toEqual([
+  expect([...sent]).toEqual([
     {
       request_id: 'request-1',
       sha256: 'a'.repeat(64),
@@ -160,6 +177,47 @@ test('a new clinic opens after its owner agrees, and the bill comes next', async
   await page.getByRole('button', { name: 'Continue to Soma' }).click();
   await expect(page.getByRole('navigation').first()).toBeVisible();
   await expect(page.getByText('Your agreement with AnAtom is ready.')).toHaveCount(0);
+});
+
+test('a new clinic stays closed until the payment is in, also after coming back without paying', async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { bill } = await stand(page, { first: true, unpaid: true });
+  await page.goto('/patients');
+  await page.getByLabel(DOC.statement).check();
+  await page.getByRole('button', { name: 'I agree' }).click();
+  await expect(page.getByText('Soma opens when it is in.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue to Soma' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Continue to payment' }).click();
+
+  const closed = page.getByRole('heading', { name: 'Pay to open Test Clinic' });
+  await expect(closed).toBeVisible();
+  await expect(page.getByText('Your payment has not come in yet.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pay ₹20,000' }).click();
+  await expect(page.getByRole('heading', { name: 'Payment page' })).toBeVisible();
+
+  // Back from the payment page without paying, loaded again, and by typing other pages.
+  for (const path of ['/docks', '/patients', '/consult', '/settings', '/my-clinics']) {
+    await page.goto(path);
+    await expect(closed).toBeVisible();
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+  }
+  await expect(page.getByText('Your payment has not come in yet.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+
+  // The server has the payment: it opens by itself.
+  bill.waiting = false;
+  await page.clock.runFor(11_000);
+  await expect(page.getByRole('navigation').first()).toBeVisible();
+  await expect(closed).toHaveCount(0);
+});
+
+test('staff of a clinic that has not paid wait, without seeing the bill', async ({ page }) => {
+  await stand(page, { first: true, role: 'receptionist', asked: false, unpaid: true });
+  await page.goto('/reception');
+  await expect(page.getByText('AnAtom has to receive the clinic’s first payment.')).toBeVisible();
+  await expect(page.getByText('₹')).toHaveCount(0);
 });
 
 test('staff of a new clinic wait, without seeing the price', async ({ page }) => {

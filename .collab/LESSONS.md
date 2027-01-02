@@ -631,3 +631,6 @@ L-001 to L-012 come from the earlier Build Station (Dec 2026), where these probl
 
 ### L-166 A database test failed from the first day of January (T-187)
 → `packages/db/test/world.ts` counted visits in `2026-12-01`, while the app counts in the current month, so a clinic had two rows from January. Test data for "this month" comes from the clock (India time), not from a fixed date.
+
+### L-167 A bill on the screen is not a lock (T-188)
+→ New clinics opened when their owner agreed, and the bill came on the next page, so nobody had to pay. What must happen before a clinic may work belongs in `app.clinic_is_stopped()` and `app.agreement_state()`, which every route and feature reads, never in the order of the pages.

@@ -40,7 +40,7 @@ export interface AdminOverviewResponse {
   clinics_to_open?: {
     clinic_id: string;
     clinic_name: string;
-    waiting_for: 'price' | 'agreement';
+    waiting_for: 'price' | 'agreement' | 'payment';
   }[];
   /** Clinics with money overdue or due soon. */
   dues?: AdminClinicAccount[];
