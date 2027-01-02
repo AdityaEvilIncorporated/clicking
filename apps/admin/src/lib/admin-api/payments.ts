@@ -41,6 +41,31 @@ export interface AdminPayment {
   } | null;
 }
 
+/** One payment of any clinic: owed, started or made. The server's words are in payment-list.ts. */
+export interface AdminPaymentRow {
+  id: string;
+  clinic_id: string;
+  clinic_name: string;
+  status: 'paid' | 'reversed' | 'late' | 'due' | 'started' | 'not_finished' | 'failed';
+  amount_paise: number;
+  on: string;
+  method: AdminPayment['method'] | null;
+  reference: string | null;
+  practice: boolean;
+  started_on: string | null;
+  closed: boolean;
+}
+
+export interface AdminPaymentList {
+  ok: true;
+  totals: { received_this_month_paise: number; late_paise: number; due_soon_paise: number };
+  payments: AdminPaymentRow[];
+}
+
+export function listEveryPayment(): Promise<AdminPaymentList> {
+  return requestJson('/api/admin/payments/all', { method: 'GET' });
+}
+
 export interface NewPayment {
   id: string;
   amount_paise: number;

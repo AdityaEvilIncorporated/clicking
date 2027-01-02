@@ -1,6 +1,7 @@
 // Money and dates as this section shows them. Paise are never rounded away.
 import type {
   AdminPayment,
+  AdminPaymentRow,
   AutopayConnection,
   AutopayKeysState,
   AutopayPeriod,
@@ -19,6 +20,16 @@ export const METHOD_WORDS: Record<AdminPayment['method'], string> = {
   ...MANUAL_METHOD_WORDS,
   autopay: 'Autopay',
   online: 'Online, Razorpay',
+};
+
+export const PAYMENT_STATUS_WORDS: Record<AdminPaymentRow['status'], string> = {
+  paid: 'Paid',
+  reversed: 'Reversed',
+  late: 'Not paid, late',
+  due: 'Not paid yet',
+  started: 'Started, not paid',
+  not_finished: 'Not paid, given up',
+  failed: 'Autopay failed',
 };
 
 /** Where the email of a bill stands. A bill from before bills existed was never emailed. */

@@ -14,6 +14,7 @@ import { asc, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { billsOf } from '../bills';
 import { writeAudit } from './audit';
+import { paymentList } from './payment-list';
 import { fail, handleError, needControlDb, UuidSchema, type AdminRouter } from './shared';
 
 /** "Due soon" means within this many days, today included. */
@@ -266,6 +267,16 @@ export function registerPaymentsRoutes(r: AdminRouter): void {
       const { userId } = assertSuperAdmin(c.get('session') ?? null);
       const rows = await withUser(needControlDb(c), { userId }, (tx) => clinicAccounts(tx));
       return c.json({ ok: true, clinics: rows });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  });
+
+  r.get('/api/admin/payments/all', async (c) => {
+    try {
+      const { userId } = assertSuperAdmin(c.get('session') ?? null);
+      const list = await withUser(needControlDb(c), { userId }, (tx) => paymentList(tx));
+      return c.json({ ok: true, ...list });
     } catch (err) {
       return handleError(c, err);
     }
