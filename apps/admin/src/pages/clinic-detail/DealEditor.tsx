@@ -244,8 +244,8 @@ export function DealEditor({ detail, initialDeals, onSaved }: DealEditorProps) {
           })}
         </div>
         <p className="text-soma-muted">
-          Allergy, duplicate, schedule and dose checks, the voice accuracy gate, audio deletion and
-          doctor approval are always on. No deal can change them.
+          No deal changes the allergy, duplicate, schedule and dose checks, the voice accuracy gate,
+          audio deletion or doctor approval.
         </p>
 
         <TextArea

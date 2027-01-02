@@ -1,6 +1,7 @@
 // Drizzle schema of the CONTROL PLANE database (D-024, T-018): zero PHI. The SQL in
 // ../../migrations/control is the source of truth; test/schema.db.test.ts fails on drift.
-import { DockTierSchema, RoleSchema } from '@clinic-os/schemas';
+import { DockTierSchema, RoleSchema, SWITCHABLE_CHECKS } from '@clinic-os/schemas';
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -629,6 +630,21 @@ export const clinicGoogleScribe = pgTable('clinic_google_scribe', {
   updated_at: tz('updated_at').notNull().defaultNow(),
 });
 
+/** Every change to a clinic's prescription checks (control 0049, D-067). The newest row counts. */
+export const clinicCheckChanges = pgTable('clinic_check_changes', {
+  id: id(),
+  clinic_id: clinicId(),
+  check_id: text('check_id', { enum: SWITCHABLE_CHECKS }).notNull(),
+  off: boolean('off').notNull(),
+  reason: text('reason'),
+  changed_by: uuid('changed_by')
+    .notNull()
+    .references(() => users.id),
+  changed_at: tz('changed_at')
+    .notNull()
+    .default(sql`clock_timestamp()`),
+});
+
 /** One row per call to Google: how long, which model, how much. Never what or who. */
 export const googleScribeCalls = pgTable('google_scribe_calls', {
   id: id(),
@@ -861,6 +877,7 @@ export const controlTables = {
   scribe_eval_runs: scribeEvalRuns,
   clinic_scribe_settings: clinicScribeSettings,
   clinic_google_scribe: clinicGoogleScribe,
+  clinic_check_changes: clinicCheckChanges,
   google_scribe_calls: googleScribeCalls,
   clinic_invites: clinicInvites,
   clinic_invite_emails: clinicInviteEmails,

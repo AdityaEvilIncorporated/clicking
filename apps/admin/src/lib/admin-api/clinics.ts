@@ -1,4 +1,5 @@
 // Clinics list, onboarding, and one clinic (docks, scribe, subscription).
+import type { AdminClinicCheck } from './safety';
 import { requestJson } from './client';
 import type { AdminEvalRun, AdminPlan } from './common';
 
@@ -151,6 +152,8 @@ export interface AdminClinicDetail {
     email: string;
   }>;
   invites: ClinicInvite[];
+  /** The prescription checks, with what was changed last (D-067). */
+  checks: AdminClinicCheck[];
   requests: Array<{
     id: string;
     dock_id: string;

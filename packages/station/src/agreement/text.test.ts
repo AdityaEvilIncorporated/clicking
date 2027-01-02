@@ -90,7 +90,7 @@ describe('the agreement', () => {
   it('gets a new version when its words change', async () => {
     // Changed on purpose? Raise AGREEMENT_VERSION, then put the new fingerprint here.
     expect([AGREEMENT_VERSION, await agreementFingerprint(composeAgreement(input(), DAY))]).toEqual(
-      ['2027-01-v1', '505b30daa7d29da6985bade795b6230e7f5a048dea31202ebc2efc7677dc570a'],
+      ['2027-01-v2', '3852b8b8fdecf0de437a1367efb2c6ff400e8b21181754ad81f26292fe4f778d'],
     );
   });
 });

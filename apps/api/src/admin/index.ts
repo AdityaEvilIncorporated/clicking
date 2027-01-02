@@ -8,6 +8,7 @@ import { registerAgreementAdminRoutes } from './agreements';
 import { registerAiOpsRoutes } from './ai-ops';
 import { registerAutopayRoutes } from './autopay';
 import { registerCatalogRoutes } from './catalog';
+import { registerClinicChecksRoutes } from './clinic-checks';
 import { registerClinicDetailRoutes } from './clinic-detail';
 import { registerClinicDocksRoutes } from './clinic-docks';
 import { registerClinicScribeRoutes } from './clinic-scribe';
@@ -47,6 +48,7 @@ const SECTIONS: ReadonlyArray<(r: AdminRouter, deps: AdminDeps) => void> = [
   registerClinicsRoutes,
   registerClinicDetailRoutes,
   registerClinicDocksRoutes,
+  registerClinicChecksRoutes,
   registerClinicScribeRoutes,
   registerClinicSubscriptionRoutes,
   registerRequestsRoutes,

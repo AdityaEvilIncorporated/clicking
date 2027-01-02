@@ -12,6 +12,7 @@ import {
 } from '../../lib/admin-api';
 import { useAdminLevel } from '../../lib/admin-level';
 import { BillingTab, type SubscriptionStatus } from './BillingTab';
+import { ChecksSection } from './ChecksSection';
 import { DetailsTab } from './DetailsTab';
 import { GoogleScribeSection } from './GoogleScribeSection';
 import { SafetyTab } from './SafetyTab';
@@ -272,7 +273,21 @@ export function ClinicDetailPage({ clinicId, initialDetail, onNavigate }: Clinic
               />,
             ),
           },
-          { id: 'safety', label: 'Requests and safety', content: <SafetyTab detail={detail} /> },
+          {
+            id: 'safety',
+            label: 'Requests and safety',
+            content: (
+              <div className="flex flex-col gap-6">
+                <ChecksSection
+                  clinicId={clinicId}
+                  checks={detail.checks}
+                  canChange={canChange}
+                  onChanged={(checks) => setDetail((now) => now && { ...now, checks })}
+                />
+                <SafetyTab detail={detail} />
+              </div>
+            ),
+          },
         ]}
       />
     </SomaPage>

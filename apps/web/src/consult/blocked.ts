@@ -1,5 +1,10 @@
 import { needsOverrideReason, type SafetyAlert } from '@clinic-os/safety';
-import { ApprovableRxSchema, missingForApproval, type RxDraft } from '@clinic-os/schemas';
+import {
+  ApprovableRxSchema,
+  missingForApproval,
+  RxDraftSchema,
+  type RxDraft,
+} from '@clinic-os/schemas';
 import { safetyAlertKey } from '../lib/consult-api';
 
 /** The server refuses shorter reasons too. */
@@ -28,10 +33,16 @@ const FIELD_WORDS: Readonly<Record<string, readonly [string, string]>> = {
 /** Why Approve is blocked, in a few words, or null when it is not. */
 export function blockedReason(
   rx: RxDraft,
-  open: { ungrounded: number; repeated: number; alerts: readonly SafetyAlert[] },
+  open: {
+    ungrounded: number;
+    repeated: number;
+    alerts: readonly SafetyAlert[];
+    /** The clinic's check for a missing dose is off (D-067). */
+    missingAllowed?: boolean;
+  },
 ): string | null {
   const parts: string[] = [];
-  const missing = missingForApproval(rx);
+  const missing = open.missingAllowed ? [] : missingForApproval(rx);
   const first = missing[0];
   if (first && missing.every((m) => m.field === first.field)) {
     const [one, many] = FIELD_WORDS[first.field] ?? [
@@ -57,6 +68,7 @@ export function blockedReason(
   if (other > 0) parts.push(plural(other, 'safety override', 'safety overrides'));
 
   if (parts.length > 0) return parts.join(' · ');
-  if (!ApprovableRxSchema.safeParse(rx).success) return 'Complete prescription to approve';
+  const complete = open.missingAllowed ? RxDraftSchema : ApprovableRxSchema;
+  if (!complete.safeParse(rx).success) return 'Complete prescription to approve';
   return null;
 }

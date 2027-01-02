@@ -1,5 +1,5 @@
-// The safety locks and their state now (T-070, D-037). Read only: there is no route that changes
-// one, and none may be added. A lock that the database holds is checked in the database; a lock
+// The safety locks and their state now (T-070). Read only. The prescription checks can be switched
+// off for one clinic (D-067, clinic-checks.ts); no route changes any other lock. A lock that the database holds is checked in the database; a lock
 // that is part of the program's code says so instead of pretending to measure it.
 import { withUser, type Db } from '@clinic-os/db/client';
 import {
@@ -20,8 +20,8 @@ import {
   type C,
 } from './shared';
 
-/** on: checked just now. built_in: part of the code. problem: the check failed. */
-export type LockState = 'on' | 'built_in' | 'problem' | 'unknown';
+/** on: checked just now. some_off: switched off for a clinic. problem: the check failed. */
+export type LockState = 'on' | 'some_off' | 'problem' | 'unknown';
 
 export interface SafetyLock {
   key: string;
@@ -70,6 +70,17 @@ function checked(ok: boolean | null, detail: string, problem: string) {
   return ok ? { state: 'on' as const, detail } : { state: 'problem' as const, detail: problem };
 }
 
+/** A lock that holds, except at the clinics where a Super Admin switched it off. */
+function withSomeOff(
+  lock: Pick<SafetyLock, 'state' | 'detail'>,
+  clinicNames: readonly string[],
+  lead: string,
+): Pick<SafetyLock, 'state' | 'detail'> {
+  return lock.state === 'on' && clinicNames.length > 0
+    ? { state: 'some_off', detail: `${lead} ${clinicNames.join(', ')}.` }
+    : lock;
+}
+
 async function readClinicFacts(c: C, userId: string) {
   return withUser(needControlDb(c), { userId }, async (tx) => {
     const [settings] = await tx
@@ -92,7 +103,17 @@ async function readClinicFacts(c: C, userId: string) {
         .map((run) => run.clinic_id),
     );
     const live = voice.filter((v) => v.live).map((v) => v.clinic_id);
+    const off = await tx.execute<{ name: string; missing_dose: boolean; others: boolean }>(sql`
+      SELECT c.name, bool_or(k.check_id = 'missing_dose') AS missing_dose,
+             bool_or(k.check_id <> 'missing_dose') AS others
+        FROM (SELECT DISTINCT ON (clinic_id, check_id) clinic_id, check_id, off
+                FROM clinic_check_changes
+               ORDER BY clinic_id, check_id, changed_at DESC, id DESC) k
+        JOIN clinics c ON c.id = k.clinic_id
+       WHERE k.off GROUP BY c.id, c.name ORDER BY c.name`);
     return {
+      missing_dose_off: off.filter((row) => row.missing_dose).map((row) => row.name),
+      medicine_checks_off: off.filter((row) => row.others).map((row) => row.name),
       data_mode: settings?.data_mode ?? null,
       in_india: regions.every(({ region }) => ['ap-mumbai-1', 'ap-hyderabad-1'].includes(region)),
       live: live.length,
@@ -133,17 +154,24 @@ export function registerSafetyRoutes(r: AdminRouter): void {
         {
           key: 'unspoken_doses',
           title: 'A dose nobody said stays empty',
-          ...checked(
-            patient && patient.constraints.has('prescriptions_approved_rx_complete'),
-            'The database refuses an approved prescription with a missing dose.',
-            'The rule is missing from the database.',
+          ...withSomeOff(
+            checked(
+              patient && patient.constraints.has('prescriptions_approved_rx_complete'),
+              'Soma never fills it in, and the prescription cannot be approved until the doctor does.',
+              'The rule is missing from the database.',
+            ),
+            facts.missing_dose_off,
+            'Soma never fills it in, but the doctor can approve without it at:',
           ),
         },
         {
           key: 'medicine_checks',
           title: 'Allergy, duplicate, schedule and dose checks',
-          state: 'built_in',
-          detail: 'They run on every prescription. There is no setting for them.',
+          ...withSomeOff(
+            { state: 'on', detail: 'They run on every prescription, at every clinic.' },
+            facts.medicine_checks_off,
+            'At least one of them is switched off at:',
+          ),
         },
         {
           key: 'doctor_approval',

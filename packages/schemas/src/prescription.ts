@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { NonEmptyStringSchema, TimestampSchema, UuidSchema } from './common';
+import { SwitchableCheckSchema } from './checks-off';
 import { ApprovableRxSchema, RxDraftSchema } from './rx';
 
 /**
@@ -72,6 +73,8 @@ export const PrescriptionSchema = z
     safety_overrides: z.array(RxSafetyOverrideSchema).nullable().default(null),
     /** Medicines (places from 0) whose dose was copied and not confirmed yet (T-144). */
     doses_to_confirm: z.array(z.number().int().min(0)).default([]),
+    /** The checks that were switched off for the clinic at the approval (D-067). */
+    checks_off: z.array(SwitchableCheckSchema).default([]),
     created_at: TimestampSchema,
   })
   .superRefine((p, ctx) => {
@@ -95,7 +98,8 @@ export const PrescriptionSchema = z
           path: ['approved_by'],
         });
       const check = ApprovableRxSchema.safeParse(p.structured_rx);
-      if (!check.success) {
+      // RxDraftSchema, above, still asks for the name of every medicine.
+      if (!check.success && !p.checks_off.includes('missing_dose')) {
         for (const issue of check.error.issues) {
           ctx.addIssue({
             code: 'custom',
@@ -108,7 +112,8 @@ export const PrescriptionSchema = z
       p.approved_at !== null ||
       p.approved_by !== null ||
       p.approver !== null ||
-      p.safety_overrides !== null
+      p.safety_overrides !== null ||
+      p.checks_off.length > 0
     ) {
       ctx.addIssue({
         code: 'custom',

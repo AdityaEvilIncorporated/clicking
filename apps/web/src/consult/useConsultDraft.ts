@@ -1,5 +1,10 @@
 import type { SafetyAlert } from '@clinic-os/safety';
-import { RxDraftSchema, type RxDraft, type RxDraftDrug } from '@clinic-os/schemas';
+import {
+  RxDraftSchema,
+  type RxDraft,
+  type RxDraftDrug,
+  type SwitchableCheck,
+} from '@clinic-os/schemas';
 import { ScribeDraftSchema, type ScribeDraft } from '@clinic-os/scribe';
 import {
   useCallback,
@@ -66,6 +71,7 @@ export function useConsultDraft(
     unsaved ? unsaved.ai : initial.prescription.ai_draft_rx,
   );
   const [alerts, setAlerts] = useState<SafetyAlert[]>(initial.safety_alerts);
+  const [checksOff, setChecksOff] = useState<readonly SwitchableCheck[]>(initial.checks_off ?? []);
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [kept, setKept] = useState<ReadonlySet<number>>(NONE);
   const [repeated, setRepeated] = useState<ReadonlySet<number>>(
@@ -108,6 +114,7 @@ export function useConsultDraft(
       try {
         const res = await checkConsultSafety(encounterId, sent);
         if (!alive.current) return false;
+        setChecksOff(res.checks_off ?? []);
         showAlerts(sent.medications, res.alerts);
         return true;
       } catch {
@@ -306,8 +313,9 @@ export function useConsultDraft(
         ungrounded: ungrounded.length,
         repeated: repeated.size,
         alerts: unanswered,
+        missingAllowed: checksOff.includes('missing_dose'),
       }),
-    [rx, ungrounded.length, repeated.size, unanswered],
+    [rx, ungrounded.length, repeated.size, unanswered, checksOff],
   );
 
   const { onApproved } = opts;
@@ -334,6 +342,10 @@ export function useConsultDraft(
         );
       }
     } catch (err) {
+      // The check for a missing dose was switched on again while this page was open.
+      if (err instanceof ConsultApiError && err.code === 'INCOMPLETE_RX') {
+        setChecksOff((now) => now.filter((check) => check !== 'missing_dose'));
+      }
       if (err instanceof ConsultApiError && Array.isArray(err.payload.safety_alerts)) {
         showAlerts(rx.medications, err.payload.safety_alerts as SafetyAlert[]);
       }
@@ -400,6 +412,7 @@ export function useConsultDraft(
     rx,
     aiDraft,
     alerts,
+    checksOff,
     reasons,
     ungrounded,
     repeated,

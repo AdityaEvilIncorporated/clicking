@@ -7,6 +7,17 @@ import { expect, test, type Page } from '@playwright/test';
 
 const CLINIC = 'clinic-1';
 
+const CHECKS_AFTER = [
+  {
+    id: 'allergy',
+    off: true,
+    reason: 'The clinic asked in writing',
+    changed_at: '2027-01-02T06:00:00Z',
+    changed_by: 'Test Founder',
+  },
+  { id: 'missing_dose', off: false, reason: null, changed_at: null, changed_by: null },
+];
+
 const DETAIL = {
   ok: true,
   clinic: {
@@ -45,6 +56,10 @@ const DETAIL = {
       created_at: '2026-12-21T00:00:00Z',
       emailed_at: null,
     },
+  ],
+  checks: [
+    { id: 'allergy', off: false, reason: null, changed_at: null, changed_by: null },
+    { id: 'missing_dose', off: false, reason: null, changed_at: null, changed_by: null },
   ],
   requests: [],
   scribe: {
@@ -115,6 +130,7 @@ async function stand(page: Page) {
         clinic: { id: CLINIC, name: 'Test Clinic Alpha' },
         enabled_docks: [],
         invite_id: 'i2',
+        checks: CHECKS_AFTER,
       };
       return route.fulfill({ status: 200, json: reply });
     }
@@ -265,4 +281,34 @@ test('a page that fails says so, and the menu still works', async ({ page }) => 
   await page.getByRole('link', { name: 'History' }).click();
   await expect(page.getByRole('heading', { name: 'History', exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a prescription check is switched off only with a reason, which then shows (T-190)', async ({
+  page,
+}) => {
+  const sent = await stand(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(`/clinics/${CLINIC}`);
+  await page.getByRole('tab', { name: 'Requests and safety' }).click();
+  const section = page.getByRole('region', { name: 'Prescription checks' });
+  await expect(section.getByRole('switch')).toHaveCount(2);
+  await section.getByRole('switch', { name: 'Allergies' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Tell the clinic in writing first.');
+  await expect(dialog.getByRole('button', { name: 'Switch off' })).toBeDisabled();
+  expect(sent).toEqual([]);
+  await dialog.getByLabel(/^Reason/).fill('The clinic asked in writing');
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('ask.png') });
+  await dialog.getByRole('button', { name: 'Switch off' }).click();
+  await expect(section).toContainText('by Test Founder. Reason: The clinic asked in writing');
+  expect(sent).toEqual([
+    {
+      method: 'PUT',
+      path: `/api/admin/clinics/${CLINIC}/checks/allergy`,
+      body: { off: true, reason: 'The clinic asked in writing' },
+    },
+  ]);
+  expect(await fits(page)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath('off.png') });
 });

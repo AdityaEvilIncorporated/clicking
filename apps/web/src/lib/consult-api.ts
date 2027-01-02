@@ -1,7 +1,7 @@
 import type { SafetyAlert, Schedule } from '@clinic-os/safety';
 import type {
   Allergy,
-  ApprovableRx,
+  SwitchableCheck,
   DoctorProfile,
   Duration,
   EditDiff,
@@ -141,6 +141,8 @@ export interface ConsultWorkspaceDto {
   };
   safety_alerts: SafetyAlert[];
   missing: MissingRxField[];
+  /** Checks switched off for this clinic by AnAtom (D-067). Left out: all are on. */
+  checks_off?: SwitchableCheck[];
   ambient_consent_granted: boolean;
   scribe_mode: 'ambient' | 'dictation_or_manual';
   /** The recorder is open on a test system, for made-up speech only. */
@@ -156,6 +158,7 @@ export interface ConsultSafetyCheckResponseDto {
   missing: MissingRxField[];
   matchedDrugIds: (string | null)[];
   approvable: boolean;
+  checks_off?: SwitchableCheck[];
 }
 
 export interface ConsultSaveDraftResponseDto {
@@ -183,7 +186,8 @@ export interface ConsultApproveResponseDto {
     id: string;
     version: number;
     status: 'approved';
-    structured_rx: ApprovableRx;
+    /** Complete, unless the clinic's check for a missing dose is off. */
+    structured_rx: RxDraft;
     edit_diff: EditDiff | null;
     approved_at: string | null;
     approved_by: string | null;
@@ -475,6 +479,7 @@ export async function checkConsultSafety(
     missing: body.missing ?? [],
     matchedDrugIds: body.matchedDrugIds ?? [],
     approvable: body.approvable ?? false,
+    checks_off: body.checks_off ?? [],
   };
 }
 

@@ -368,6 +368,30 @@ describe('approval needs every required medicine field (D-007, null-dose block)'
     expect((await approve({ medications: [] }, 52)).ok).toBe(true);
   });
 
+  it('accepts a missing dose only when that check was off, and never a nameless medicine', async () => {
+    const approveOff = (rx: unknown, version: number, off: string[]) =>
+      asRole(s.patientApp, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
+        attempt(
+          q,
+          `INSERT INTO prescriptions (clinic_id, encounter_id, version, status, structured_rx, approved_at, approved_by, checks_off)
+           VALUES ($1, $2, $3, 'approved', $4::jsonb, now(), $5, $6::text[])`,
+          [w.a.clinicId, w.a.encounterId, version, rx, w.a.doctorId, off],
+        ),
+      );
+    const missing = { medications: [drug({ dose: null, duration: null })] };
+    expect((await approveOff(missing, 55, ['allergy'])).message).toContain(
+      'prescriptions_approved_rx_complete',
+    );
+    const ok = await approveOff(missing, 55, ['missing_dose']);
+    expect(ok.ok, ok.message).toBe(true);
+    for (const bad of [drug({ dose: ' ' }), drug({ brand: null, generic_salt: null })]) {
+      const r = await approveOff({ medications: [bad] }, 56, ['missing_dose']);
+      expect(r.message).toContain('prescriptions_approved_rx_complete');
+    }
+    const consent = await approveOff({ medications: [drug({})] }, 56, ['consent']);
+    expect(consent.message).toContain('prescriptions_checks_off_valid');
+  });
+
   it('a draft may still hold nulls', async () => {
     const r = await asRole(s.patientApp, { userId: w.a.doctorId, clinicId: w.a.clinicId }, (q) =>
       attempt(
