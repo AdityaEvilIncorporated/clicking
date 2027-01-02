@@ -23,8 +23,9 @@ Read this whole file at the start of every session, before touching code.
    - Every dock table MUST be prefixed `dk_<dock>_*`, include `clinic_id uuid not null`, enable Postgres RLS using `has_dock(clinic_id, '<dock>')`, and ship an automated cross-clinic isolation test proving Clinic A cannot read/write Clinic B rows.
 
 3. **Clinical Safety & Anti-Hallucination Laws:**
-   - The AI Scribe is strictly **extractive documentation only**—never suggest diagnoses, never recommend unspoken drugs, and never guess unspoken doses/frequencies/durations. Unspoken values MUST remain `null` and disable `Approve, Print & Send` until resolved by the doctor.
+   - The AI Scribe is strictly **extractive documentation only**—never suggest diagnoses, never recommend unspoken drugs, and never guess unspoken doses/frequencies/durations. Unspoken values MUST remain `null` and disable `Approve, Print & Send` until resolved by the doctor (the only exception: D-067, below).
    - All allergy, duplicate-salt (FDC), Schedule H/H1/X, and max-daily-dose checks MUST be **100% deterministic TypeScript/SQL**—never LLM-based.
+   - **Switching a check off (D-067):** every check is on by default. Only a Super Admin can switch off the allergy, duplicate, Schedule H1/X, max-dose or missing-dose check, for one clinic, with a saved reason. The doctor sees what is off, and the prescription keeps it. A missing dose then stays `null` and is printed as "Not written", never guessed. Nothing switches off patient consent, the doctor's approval, the scribe gate or the audio wipe.
    - **5-Minute Audio Wipe:** Never persist raw patient audio long-term. Process ephemerally and delete within 5 minutes of consultation finish.
    - **Zero PII/Audio Logging:** Never log patient names, phone numbers, transcripts, prescriptions, or audio buffers to console, Sentry, or Worker traces.
 

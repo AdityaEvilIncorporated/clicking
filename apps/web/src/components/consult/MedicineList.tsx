@@ -1,4 +1,5 @@
 import type { SafetyAlert } from '@clinic-os/safety';
+import { CHECK_NAMES } from '@clinic-os/schemas';
 import { useRef, useState } from 'react';
 import { findReviewForMed } from '../../consult/medicines';
 import type { ConsultDraft } from '../../consult/useConsultDraft';
@@ -40,6 +41,18 @@ export function MedicineList({ draft }: { draft: ConsultDraft }) {
       <h2 ref={heading} tabIndex={-1} className="font-soma-head text-soma-h2 focus:outline-none">
         Medicines
       </h2>
+      {draft.checksOff.length > 0 && (
+        <div data-checks-off className="my-2 bg-soma-wash px-4 py-2">
+          <p className="font-semibold text-soma-amber">
+            Switched off for this clinic. Please check these yourself:
+          </p>
+          <ul>
+            {draft.checksOff.map((check) => (
+              <li key={check}>{CHECK_NAMES[check]}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {meds.length > 0 && (
         <ol>
           {meds.map((med, i) => (

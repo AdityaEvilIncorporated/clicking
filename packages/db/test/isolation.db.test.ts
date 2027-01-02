@@ -470,6 +470,7 @@ const ADMIN_ONLY = [
   'clinic_autopay_differences',
   'clinic_google_scribe',
   'google_scribe_calls',
+  'clinic_check_changes',
 ];
 
 async function snapshot(owner: Sql, table: string, clinicId: string): Promise<string> {
@@ -683,6 +684,12 @@ describe('coverage: every clinic-scoped table is in a suite', () => {
   });
 
   it('clinic_app has no privilege on the mirror and sync tables', async () => {
+    // Only new or added clinics get these rows, and which test file ran first must not decide the
+    // result.
+    await s.control`INSERT INTO clinics_to_open (clinic_id, added_by, opened_at)
+      VALUES (${w.a.clinicId}, ${w.a.ownerId}, now()) ON CONFLICT DO NOTHING`;
+    await s.control`INSERT INTO clinics_to_pay (clinic_id, agreed_at, opened_at)
+      VALUES (${w.a.clinicId}, now(), now()) ON CONFLICT DO NOTHING`;
     for (const [owner, app, tables] of [
       [s.patient, s.patientApp, NO_APP_ACCESS.patient],
       [s.control, s.controlApp, NO_APP_ACCESS.control],

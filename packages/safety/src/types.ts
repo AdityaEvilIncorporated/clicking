@@ -71,10 +71,15 @@ export interface SafetyRules {
   same_medicine?: Readonly<Record<string, SameMedicine>>;
 }
 
+/** A check that is switched off for the clinic (D-067). A missing dose is not checked here. */
+export type CheckOff = 'allergy' | 'duplicate' | 'max_dose' | 'schedule' | 'missing_dose';
+
 export interface SafetyInput {
   patient: SafetyPatient;
   medications: readonly SafetyMed[];
   rules: SafetyRules;
+  /** Left out: every check runs. */
+  off?: readonly CheckOff[];
 }
 
 export type SafetyCode =

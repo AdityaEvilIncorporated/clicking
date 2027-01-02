@@ -232,6 +232,7 @@ test('Super Admin B1-B4: 2FA sign-in, overview, onboard, dock switchboard, scrib
             },
           ],
           members: [],
+          checks: [],
           requests: [],
           scribe: {
             live: false,

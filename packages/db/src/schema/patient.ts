@@ -11,6 +11,7 @@ import {
   SexSchema,
   type RxApprover,
   type RxSafetyOverride,
+  type SwitchableCheck,
 } from '@clinic-os/schemas';
 import { sql } from 'drizzle-orm';
 import {
@@ -140,6 +141,12 @@ export const prescriptions = pgTable('prescriptions', {
   /** Medicines (places from 0) whose dose was copied and not confirmed yet (0032). */
   doses_to_confirm: integer('doses_to_confirm')
     .array()
+    .notNull()
+    .default(sql`'{}'`),
+  /** The checks that were switched off for the clinic at the approval (0039, D-067). */
+  checks_off: text('checks_off')
+    .array()
+    .$type<SwitchableCheck[]>()
     .notNull()
     .default(sql`'{}'`),
   created_at: createdAt(),

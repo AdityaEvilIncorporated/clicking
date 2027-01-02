@@ -44,6 +44,7 @@ async function mockAdmin(
           plans: [],
           docks: [],
           members: [],
+          checks: [],
           requests: [],
           scribe: {
             live: false,

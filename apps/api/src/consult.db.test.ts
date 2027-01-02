@@ -693,6 +693,50 @@ describe('consultation workspace API + Postgres RLS isolation (T-022)', () => {
     expect((await approve(rxOf('Qwxzyltor'))).status).toBe(200);
   });
 
+  it('leaves out only the checks that are off, and keeps them with the prescription (D-067)', async () => {
+    const doctorA = new Browser();
+    await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);
+    const encounterId = randomUUID();
+    await s.patient`
+      INSERT INTO encounters (id, clinic_id, patient_id, doctor_id, token_number, status, queue_position)
+      VALUES (${encounterId}, ${w.a.clinicId}, ${allergyPatientId}, ${w.a.doctorId}, 67, 'waiting', 67)`;
+    const { rx: full } = makeSyntheticDraft({ dose: null });
+    const rx = { ...full, medications: full.medications.slice(0, 1) };
+    const check = async () =>
+      (await doctorA.call(`/api/consult/${encounterId}/safety-check`, { body: { rx } })).body;
+    const approve = () => doctorA.call(`/api/consult/${encounterId}/approve`, { body: { rx } });
+    const turn = (checkId: string, off: boolean) =>
+      s.control`INSERT INTO clinic_check_changes (clinic_id, check_id, off, reason, changed_by)
+                VALUES (${w.a.clinicId}, ${checkId}, ${off}, 'Made-up reason', ${w.superAdminId})`;
+
+    expect(await check()).toMatchObject({ checks_off: [], missing: [{ index: 0, field: 'dose' }] });
+    expect((await approve()).body.code).toBe('INCOMPLETE_RX');
+    try {
+      // The dose may be missing now, but the allergy still blocks.
+      await turn('missing_dose', true);
+      expect(await check()).toMatchObject({ checks_off: ['missing_dose'], missing: [] });
+      expect((await approve()).body.code).toBe('SAFETY_OVERRIDE_REQUIRED');
+
+      await turn('allergy', true);
+      const open = await doctorA.call(`/api/consult/${encounterId}`);
+      expect(open.body.workspace.checks_off).toEqual(['allergy', 'missing_dose']);
+      const codes = ((await check()).alerts as { code: string }[]).map((a) => a.code);
+      expect(codes).not.toContain('ALLERGY');
+      const done = await approve();
+      expect(done.status).toBe(200);
+      // Never filled in.
+      expect(done.body.prescription.structured_rx.medications[0].dose).toBeNull();
+      const [row] = await s.patient`
+        SELECT checks_off FROM prescriptions WHERE id = ${done.body.prescription.id}`;
+      expect(row?.checks_off).toEqual(['allergy', 'missing_dose']);
+    } finally {
+      await turn('missing_dose', false);
+      await turn('allergy', false);
+    }
+    expect((await check()).checks_off).toEqual([]);
+    expect((await approve()).body.code).toBe('INCOMPLETE_RX');
+  });
+
   it('keeps a copied dose marked with the draft, and refuses Approve while one is open (T-144)', async () => {
     const doctorA = new Browser();
     await doctorA.signIn(`doctor-${w.a.doctorId}@example.test`);

@@ -109,8 +109,8 @@ export function SwitchboardTab({
         </section>
 
         <p className="text-soma-sm text-soma-muted">
-          Safety checks, consent, the doctor&apos;s approval, History and access rules are always
-          on. No switch here turns them off.
+          Consent, the doctor&apos;s approval, History and access rules are always on. The
+          prescription checks have their own switches, under Requests and safety.
         </p>
 
         <div className="grid gap-x-8 md:grid-cols-2 tabular-nums">

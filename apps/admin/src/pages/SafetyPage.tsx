@@ -5,18 +5,18 @@ import { useLoad } from '../lib/use-load';
 
 const STATE: Record<SafetyLock['state'], { word: string; tone: string }> = {
   on: { word: 'On', tone: 'text-soma-ink' },
-  built_in: { word: 'Always on', tone: 'text-soma-ink' },
+  some_off: { word: 'Off at a clinic', tone: 'text-soma-amber' },
   problem: { word: 'Needs fixing', tone: 'text-soma-red' },
   unknown: { word: 'Could not check', tone: 'text-soma-amber' },
 };
 
-/** Shows the locks. There is no control here on purpose: nobody can switch one off (D-037). */
+/** Shows the locks. The prescription checks are switched on each clinic's own page (D-067). */
 export function SafetyPage({ initialSafety }: { initialSafety?: AdminSafetyResponse }) {
   const { data, failed, reload } = useLoad(getAdminSafety, initialSafety);
   return (
     <SomaPage
       title="Safety"
-      intro="These rules protect patients. Nobody can switch them off here, not even a Super Admin."
+      intro="These rules protect patients. A Super Admin can switch the prescription checks off for one clinic, under Clinics. Nobody can switch off the others."
     >
       <Loaded label="Checking the locks" data={data} failed={failed} onRetry={() => void reload()}>
         {({ locks }) => (
