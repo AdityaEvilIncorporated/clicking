@@ -661,6 +661,7 @@ const ROUTES: Record<string, RouteCase> = {
     }),
   },
   'GET /api/admin/payments': { levels: SUPER },
+  'GET /api/admin/payments/all': { levels: SUPER },
   'GET /api/admin/clinics/:id/payments': { levels: SUPER },
   'POST /api/admin/clinics/:id/payments': {
     levels: SUPER,

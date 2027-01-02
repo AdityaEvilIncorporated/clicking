@@ -5,7 +5,7 @@ Finished tasks up to T-048: `archive/BOARD-v1.md`. The full list, order and mode
 The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature switches first, then the other large tasks, then the small ones.
 
 ## In progress
-- `v1.3.7` (T-187) waits for the owner's deploy: `msgs/to-owner/20270102-ready-v1.3.7.md`. `v1.3.6` is live.
+- `v1.3.8` (T-188, T-189) waits for the owner's deploy: `msgs/to-owner/20270102-ready-v1.3.8.md`. `v1.3.7` is live.
 - T-180: Razorpay with test keys. The test site's API can't reach its database since 25 December.
 
 ## Waiting for a free place, in this order (D-052: the scribe is in the first launch)
@@ -25,6 +25,7 @@ The owner's order (2026-12-24 12:54 IST): the scribe, WhatsApp and the feature s
 - Publishing the legal pages: the lawyer
 
 ## Done since v1.0.0 planning
+- T-189: every payment in the admin, paid or not (`reports/T-189.md`)
 - T-188: a new clinic opens only when its first payment is in (`reports/T-188.md`)
 - T-187: nobody can remove the first Super Admin (PR #273, `reports/T-187.md`)
 - T-184, T-185, T-186: clinic switching, sign-ups that open after price and agreement, "Multiple doctors" (PRs #269 to #271)
