@@ -26,7 +26,7 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION app.voice_test_off(uuid) FROM PUBLIC;
 
--- As in 0031, but the test may be switched off. The switch, every recording and every call to Google
+-- As in 0042, but the test may be switched off. The switch, every recording and every call to Google
 -- ask this again, so voice stops at once when the test is needed again.
 CREATE OR REPLACE FUNCTION app.google_scribe_missing(g public.clinic_google_scribe) RETURNS text
 LANGUAGE sql STABLE
@@ -34,6 +34,8 @@ SET search_path = pg_catalog
 AS $$
   SELECT CASE
     WHEN NOT g.agreement_in_use THEN 'google_agreement_missing'
+    WHEN (SELECT a.voice_outside_india IS NOT TRUE FROM public.clinic_agreements a
+           WHERE a.clinic_id = g.clinic_id ORDER BY a.agreed_at DESC LIMIT 1) THEN 'google_agreement_missing'
     WHEN NOT g.consent_in_use THEN 'google_consent_form_missing'
     WHEN NOT g.memory_copy_off THEN 'google_memory_on'
     WHEN NOT app.google_scribe_test_passed(g.clinic_id, g.model_id)
