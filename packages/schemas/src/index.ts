@@ -9,6 +9,7 @@ export * from './patient';
 export * from './consent';
 export * from './encounter';
 export * from './vitals';
+export * from './checks-off';
 export * from './rx';
 export * from './prescription';
 export * from './events';

@@ -11,11 +11,15 @@ test.use({
 const approveButton = (page: Page) => page.getByRole('button', { name: 'Approve', exact: true });
 const VOICE = ['ambient-scribe', 'quick-dictate'];
 
-async function open(page: Page, opts: { docks?: string[]; empty?: boolean } = {}) {
+async function open(
+  page: Page,
+  opts: { docks?: string[]; empty?: boolean; checksOff?: string[] } = {},
+) {
   const docks = opts.docks ?? [];
   const api = await mockConsultApi(page, {
     enabledDocks: docks,
     ...(opts.empty ? { empty: true } : {}),
+    ...(opts.checksOff ? { checksOff: opts.checksOff } : {}),
   });
   await page.goto(`/consult/${ENCOUNTER_ID}?docks=${docks.join(',')}&scribe_vad=off`);
   await expect(page.getByRole('heading', { name: 'Test Ramesh Verma · 48M' })).toBeVisible();
@@ -538,6 +542,29 @@ test('a medicine typed by name is approved without its salt, and said to be not 
   await expect(meds.getByRole('button', { name: 'Add salt for Test Tonic' })).toBeVisible();
   await expect(approveButton(page)).toBeEnabled();
   await page.screenshot({ path: testInfo.outputPath('no-salt.png') });
+});
+
+test('a check that is off is named above the medicines, and a missing dose prints as not written (T-190)', async ({
+  page,
+}, testInfo) => {
+  await open(page, { empty: true, checksOff: ['allergy', 'missing_dose'] });
+  const meds = page.getByRole('region', { name: 'Medications' });
+  await expect(meds.getByText('Switched off for this clinic.')).toBeVisible();
+  await expect(meds.getByText('Allergies', { exact: true })).toBeVisible();
+  await expect(meds.getByText('Missing dose, frequency or days')).toBeVisible();
+  await page.getByLabel('Add medicine').fill('Test Tonic');
+  const checked = page.waitForResponse('**/safety-check');
+  await page.getByText('Add “Test Tonic” manually').click();
+  await checked;
+  await expect(meds.getByText(/^Not checked for/)).toBeVisible();
+  // The server's answer to the check says it again, so the line stays and Approve stays open.
+  await expect(meds.getByText('Switched off for this clinic.')).toBeVisible();
+  await expect(approveButton(page)).toBeEnabled();
+  await page.screenshot({ path: testInfo.outputPath('checks-off.png') });
+  await approveButton(page).click();
+  const paper = page.getByLabel('Live prescription preview');
+  await expect(paper.getByText('Not written: dose, how often, number of days')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('not-written.png') });
 });
 
 test('Enter never adds a medicine that only looks like the typed name', async ({ page }) => {

@@ -40,6 +40,7 @@ import {
   type PatientPrescriptionItem,
   type PatientSummary,
 } from '../lib/clinic-api';
+import { formatNotWritten } from '../lib/rx-pdf/format';
 import { openPastRxPdf } from '../lib/rx-pdf/open-past-rx';
 
 export interface PatientsPageProps {
@@ -1479,8 +1480,15 @@ export function PatientsPage({
                     <ul className="mt-2 list-disc pl-5">
                       {reprintRx.structured_rx.medications.map((m, idx) => (
                         <li key={idx}>
-                          {m.brand ?? m.generic_salt} — {m.dose} · {m.frequency} ·{' '}
-                          {formatDuration(m.duration)}
+                          {m.brand ?? m.generic_salt} —{' '}
+                          {[
+                            m.dose,
+                            m.frequency,
+                            formatDuration(m.duration),
+                            formatNotWritten(m, 'en'),
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                         </li>
                       ))}
                     </ul>

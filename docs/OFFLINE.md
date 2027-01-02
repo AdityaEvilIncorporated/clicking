@@ -22,7 +22,7 @@ Two computers cannot see each other offline. A patient added at the front desk d
 2. **Encrypted and small.** Only today's patients, the clinic's medicine list, what printing needs, and unsent work. AES-GCM with a non-extractable key per clinic and user, as in `docks/ambient-scribe/ui/capture/buffer.ts`. No patient data in `localStorage`, `sessionStorage`, the service worker's cache, URLs or logs.
 3. **Nothing is lost or doubled in silence.** Each kept action has an id made on the computer before it is stored. The database makes a repeat harmless. What the server refuses stays on the computer in "Needs attention", with a reason in plain words, until a person settles it.
 4. **The server decides.** Every kept action goes through the same session, role, clinic, feature and safety checks as an online one. "It was made offline" never skips a check.
-5. **An empty dose blocks approval** offline too. The safety checks are `packages/safety`, the same code. Never a second copy, never AI.
+5. **An empty dose blocks approval** offline too, unless a Super Admin switched that check off for the clinic (D-067). The safety checks are `packages/safety`, the same code. Never a second copy, never AI.
 6. **Recording needs internet.** The five-minute deletion of audio does not change. Nothing here touches `docks/ambient-scribe` or `docks/quick-dictate`.
 7. **The words are true.** `OfflineMessage keepsChanges` only on a screen that keeps the change and sends it, with a test (`docs/DESIGN.md`).
 8. **Made-up patients only** in every test. Offline is switched on for no real clinic until the privacy policy and the clinic agreement say that patient data is kept on clinic computers, and the owner says so in their own words.

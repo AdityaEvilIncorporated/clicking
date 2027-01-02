@@ -7,7 +7,7 @@ export const ENCOUNTER_ID = '00000000-0000-4000-8000-0000000e0a01';
 export const ENCOUNTER_2 = '00000000-0000-4000-8000-0000000e0a02';
 const PATIENT_ID = '00000000-0000-4000-8000-0000000000p1';
 
-export function makeWorkspace(opts: { empty?: boolean } = {}) {
+export function makeWorkspace(opts: { empty?: boolean; checksOff?: string[] } = {}) {
   const medications = opts.empty
     ? []
     : [
@@ -190,6 +190,7 @@ export function makeWorkspace(opts: { empty?: boolean } = {}) {
     },
     safety_alerts: safetyAlerts,
     missing: opts.empty ? [] : [{ index: 2, field: 'dose' }],
+    checks_off: opts.checksOff ?? [],
     ambient_consent_granted: true,
     scribe_mode: 'ambient' as const,
     history: [
@@ -229,9 +230,9 @@ export function makeWorkspace(opts: { empty?: boolean } = {}) {
 
 export async function mockConsultApi(
   page: Page,
-  opts: { enabledDocks: string[]; empty?: boolean },
+  opts: { enabledDocks: string[]; empty?: boolean; checksOff?: string[] },
 ) {
-  const workspace = makeWorkspace(opts.empty ? { empty: true } : {});
+  const workspace = makeWorkspace({ empty: opts.empty ?? false, checksOff: opts.checksOff ?? [] });
   let approvedCount = 0;
 
   await page.route('**/api/docks', async (route) => {
@@ -342,6 +343,7 @@ export async function mockConsultApi(
         alerts,
         missing: [],
         matchedDrugIds: meds.map(() => null),
+        checks_off: opts.checksOff ?? [],
         approvable: !alerts.some((a) => a.severity === 'block'),
       },
     });

@@ -2,6 +2,7 @@
 // network, no clock, no randomness, and the input is never mutated. Same input → same output.
 import { shareAWord, withOneName } from './names';
 import type {
+  CheckOff,
   SafetyAlert,
   SafetyCode,
   SafetyInput,
@@ -403,6 +404,34 @@ export function uncheckedWhenTyped(salts: SafetyMed['salts'], rules: SafetyRules
   return doseChecked ? ['allergy', 'schedule'] : ['allergy', 'dose', 'schedule'];
 }
 
+// ───────────── Checks switched off for the clinic (D-067) ─────────────
+
+const CHECK_OF_CODE: Readonly<Partial<Record<SafetyCode, CheckOff>>> = {
+  ALLERGY: 'allergy',
+  MAX_DAILY_DOSE: 'max_dose',
+  DUPLICATE_SALT: 'duplicate',
+  SCHEDULE_H1: 'schedule',
+  SCHEDULE_X: 'schedule',
+};
+const CHECK_OF_FACT: Readonly<Record<UncheckedFact, CheckOff>> = {
+  allergy: 'allergy',
+  dose: 'max_dose',
+  schedule: 'schedule',
+  same_medicine: 'duplicate',
+};
+
+/**
+ * The alert without what a switched-off check would have said. The page names those checks once,
+ * for the whole prescription, so NOT_CHECKED does not repeat them for every medicine.
+ */
+function withoutOff(alert: SafetyAlert, off: ReadonlySet<CheckOff>): SafetyAlert[] {
+  const check = CHECK_OF_CODE[alert.code];
+  if (check && off.has(check)) return [];
+  if (!alert.not_checked) return [alert];
+  const left = alert.not_checked.filter((fact) => !off.has(CHECK_OF_FACT[fact]));
+  return left.length > 0 ? [{ ...alert, not_checked: left }] : [];
+}
+
 // ───────────── Entry point ─────────────
 
 const SEVERITY_RANK: Readonly<Record<SafetySeverity, number>> = { block: 0, warn: 1, info: 2 };
@@ -421,10 +450,11 @@ function compareAlerts(a: SafetyAlert, b: SafetyAlert): number {
 
 /**
  * Runs every deterministic check on a draft prescription. A clean prescription returns `[]`
- * (silence = verified). Alerts come sorted: block, warn, info.
+ * (silence = verified, except for the checks in `off`). Alerts come sorted: block, warn, info.
  */
 export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
   const { patient, medications: meds, rules } = input;
+  const off = new Set(input.off);
   return [
     ...checkAllergies(patient, meds, rules),
     ...checkMaxDailyDose(meds, rules),
@@ -433,7 +463,9 @@ export function runSafetyChecks(input: SafetyInput): SafetyAlert[] {
     ...checkUnchecked(meds, rules),
     ...checkAlikeNames(meds, rules),
     ...checkSchedules(meds),
-  ].sort(compareAlerts);
+  ]
+    .flatMap((alert) => withoutOff(alert, off))
+    .sort(compareAlerts);
 }
 
 /** True when any alert blocks `Approve, Print & Send` (until the doctor overrides with a reason). */

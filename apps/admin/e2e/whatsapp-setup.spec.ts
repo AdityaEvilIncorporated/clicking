@@ -134,6 +134,7 @@ async function stand(page: Page, start: Setup) {
         plans: [],
         docks: [],
         members: [],
+        checks: [],
         requests: [],
         scribe: {
           live: false,

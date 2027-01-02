@@ -132,6 +132,7 @@ const DETAIL: AdminClinicDetail = {
   ],
   members: [],
   invites: [],
+  checks: [],
   requests: [],
   scribe: {
     live: false,
@@ -206,7 +207,7 @@ describe('admin App (T-010, Stitch B1-B4)', () => {
     expect(detailHtml).toContain('Ambient Scribe Live');
     expect(detailHtml).toContain('Voice test not passed.');
     expect(detailHtml).toContain('Clinic menu');
-    expect(detailHtml).toContain('No switch here turns them off.');
+    expect(detailHtml).toContain('The prescription checks have their own switches');
     expect(detailHtml).toContain('disabled=""');
   });
 

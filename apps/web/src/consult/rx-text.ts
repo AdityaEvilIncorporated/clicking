@@ -6,6 +6,7 @@ import type {
   RxSafetyOverride,
 } from '@clinic-os/schemas';
 import { formatDurationLong } from '../lib/consult-api';
+import { formatNotWritten } from '../lib/rx-pdf/format';
 
 /** The words of the prescription paper, in one language at a time. */
 export type PreviewLanguage = 'en' | 'hi';
@@ -113,10 +114,22 @@ export function formatFollowUpForLang(rx: RxDraft, lang: PreviewLanguage): strin
 export function renderMedLine(
   med: RxDraftDrug,
   lang: PreviewLanguage,
+  approved = false,
 ): { text: string; isPending: boolean } {
   const t = RX_LABELS[lang];
   const isPending = med.dose === null || med.frequency === null || med.duration === null;
   const parts: string[] = [];
+
+  if (isPending && approved) {
+    // Final, so nothing is pending: the same words as the PDF.
+    if (med.frequency !== null) parts.push(formatFrequencyForLang(med.frequency, lang));
+    if (med.dose !== null) parts.push(formatDoseForLang(med.dose, lang));
+    const when = formatTimingForLang(med.instructions, lang);
+    if (when) parts.push(when);
+    if (med.duration !== null) parts.push(formatDurationForLang(med.duration, lang));
+    parts.push(formatNotWritten(med, lang) ?? '');
+    return { text: parts.join(' · '), isPending };
+  }
 
   if (med.dose === null || med.frequency === null) {
     parts.push(t.dosePending);

@@ -20,6 +20,7 @@ import {
   formatFollowUp,
   formatFrequency,
   formatInstructions,
+  formatNotWritten,
   formatPatientDemographics,
   formatRxDate,
   formatVitals,
@@ -650,6 +651,7 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
           const instText = formatInstructions(med.instructions, lang);
           const topRight = [med.dose, freqText].filter(Boolean).join(' · ');
           const bottomRight = [instText, durText].filter(Boolean).join(' · ');
+          const notWritten = formatNotWritten(med, lang);
           return (
             <View key={`${idx}-${primaryName}`} style={styles.medRow} wrap={false}>
               <View style={styles.medLeft}>
@@ -668,6 +670,9 @@ export function RxPdfDocument({ input }: { input: RxPdfInput }): ReactElement {
                 ) : null}
                 {bottomRight ? (
                   <MixedText style={styles.medTiming} language={lang} text={bottomRight} />
+                ) : null}
+                {notWritten ? (
+                  <MixedText style={styles.medTiming} language={lang} text={notWritten} />
                 ) : null}
               </View>
             </View>

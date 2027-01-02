@@ -49,13 +49,13 @@ import {
   RxDraftSchema,
   VitalsSchema,
   type Allergy,
-  type ApprovableRx,
   type DoctorProfile,
   type EditDiff,
   type MissingRxField,
   type RxApprover,
   type RxDraft,
   type RxSafetyOverride,
+  type SwitchableCheck,
   type Sex,
   consentStanding,
 } from '@clinic-os/schemas';
@@ -151,6 +151,9 @@ function needDbs(c: C) {
   return dbs;
 }
 
+/** Read with the session on every call, so a change in the admin counts from the next one. */
+const checksOff = (c: C): readonly SwitchableCheck[] => c.get('session')?.checksOff ?? [];
+
 function parseUuid(raw: string | undefined): string | null {
   const r = UuidSchema.safeParse(raw);
   return r.success ? r.data : null;
@@ -241,6 +244,8 @@ export async function evaluateRxSafety(
   rx: RxDraft,
   patient: SafetyPatient,
   doctorId?: string | null,
+  /** Checks a Super Admin switched off for this clinic (D-067). */
+  off: readonly SwitchableCheck[] = [],
 ): Promise<SafetyEvalResult> {
   const rules = await loadSafetyRules(tx);
   const meds: SafetyMed[] = [];
@@ -279,8 +284,8 @@ export async function evaluateRxSafety(
     }
   }
 
-  const alerts = runSafetyChecks({ patient, medications: meds, rules });
-  const missing = missingForApproval(rx);
+  const alerts = runSafetyChecks({ patient, medications: meds, rules, off });
+  const missing = off.includes('missing_dose') ? [] : missingForApproval(rx);
   const hasBlock = alerts.some((a) => a.severity === 'block');
 
   return {
@@ -334,7 +339,7 @@ function collectJsonPointerDiff(
  * (stored in `prescriptions.edit_diff`, matching `EditDiffSchema` and DB array CHECK).
  * Returns `null` when there was no AI draft.
  */
-export function computeRxEditDiff(aiDraft: RxDraft | null, signed: ApprovableRx): EditDiff | null {
+export function computeRxEditDiff(aiDraft: RxDraft | null, signed: RxDraft): EditDiff | null {
   if (!aiDraft) return null;
   const out: EditDiff = [];
   collectJsonPointerDiff(out, '', aiDraft, signed);
@@ -900,6 +905,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             weight_kg: pat.weight_kg,
           },
           ctx.userId,
+          checksOff(c),
         );
 
         const { vitals, unread } = readVitals(enc.vitals);
@@ -975,6 +981,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               },
           safety_alerts: safety.alerts,
           missing: safety.missing,
+          checks_off: checksOff(c),
           ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
           scribe_test_only: controlInfo.scribeMode.testOnly,
@@ -1115,11 +1122,12 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             weight_kg: pat.weight_kg,
           },
           ctx.userId,
+          checksOff(c),
         );
       });
 
       if (!result) return fail(c, 404, 'NOT_FOUND', 'Encounter not found');
-      return c.json({ ok: true, ...result });
+      return c.json({ ok: true, ...result, checks_off: checksOff(c) });
     } catch (err) {
       return handleError(c, err);
     }
@@ -1248,6 +1256,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             weight_kg: pat.weight_kg,
           },
           ctx.userId,
+          checksOff(c),
         );
 
         return { prescription: rxRow, safety };
@@ -1283,7 +1292,11 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
       const body = ApproveBodySchema.parse(await c.req.json());
 
       // 1. Deterministic missing-fields gate (AGENTS A1.3, D-007).
-      const approvableParsed = ApprovableRxSchema.safeParse(body.rx);
+      // Where that check is off, what is missing stays null and is printed as not written (D-067).
+      const off = checksOff(c);
+      const approvableParsed = (
+        off.includes('missing_dose') ? RxDraftSchema : ApprovableRxSchema
+      ).safeParse(body.rx);
       if (!approvableParsed.success) {
         return fail(
           c,
@@ -1293,7 +1306,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           { missing: missingForApproval(body.rx) },
         );
       }
-      const signedRx = approvableParsed.data;
+      const signedRx: RxDraft = approvableParsed.data;
       const dbs = needDbs(c);
       const member = await readApproverMember(dbs.control.db, ctx, ctx.userId);
       if (!member.clinicName?.trim()) {
@@ -1375,6 +1388,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             weight_kg: pat.weight_kg,
           },
           ctx.userId,
+          checksOff(c),
         );
         const toAnswer = safety.alerts.filter(needsOverrideReason);
         const missingOverrides = toAnswer
@@ -1415,6 +1429,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               approved_by: ctx.userId,
               approver: resolved.approver,
               safety_overrides: safetyOverrides,
+              checks_off: [...off],
               doses_to_confirm: [],
             })
             .where(and(eq(prescriptions.clinic_id, ctx.clinicId), eq(prescriptions.id, latest.id)))
@@ -1436,6 +1451,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
               approved_by: ctx.userId,
               approver: resolved.approver,
               safety_overrides: safetyOverrides,
+              checks_off: [...off],
             })
             .returning();
           approvedRow = inserted;
@@ -1491,6 +1507,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
             med_count: signedRx.medications.length,
             override_count: safetyOverrides.length,
             had_ai_draft: baselineAiRx !== null,
+            checks_off: off,
           },
         });
 

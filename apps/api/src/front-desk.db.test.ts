@@ -357,7 +357,8 @@ describe('every route that changes something', () => {
         }
       }
       expect(wrong).toEqual([]);
-    });
+      // Every route for every role: 16 to 26 seconds alone, and each new route adds to it (L-168).
+    }, 120_000);
   }
 });
 

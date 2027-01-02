@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { inviteMailer, startInviteEmail, type InviteEmail } from '../invite-email';
 import { ChangeRoleSchema, InviteStaffSchema, staffRefusal } from '../settings-routes';
 import { writeAudit } from './audit';
+import { readClinicChecks } from './clinic-checks';
 import { deliverFromAdmin } from './invite-email';
 import { evalRunSummary, scribeTestAllowed } from './eval-summary';
 import {
@@ -226,6 +227,7 @@ export function registerClinicDetailRoutes(r: AdminRouter): void {
           members: memberRows,
           invites,
           requests: reqRows,
+          checks: await readClinicChecks(tx, clinicId.data),
           scribe: {
             live: scribeSetting?.live ?? false,
             eval_run_id: scribeSetting?.eval_run_id ?? null,

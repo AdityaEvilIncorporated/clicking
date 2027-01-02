@@ -1,7 +1,13 @@
 // What the owner's download of the whole clinic holds (T-145): one sheet per kind of record, in
 // plain words. A new kind of record that belongs to the clinic is added here, and its table gets
 // app.let_owner_download() if it is a dock's (patient 0034).
-import { readVitals, type Duration, type RxDraft } from '@clinic-os/schemas';
+import {
+  CHECK_NAMES,
+  readChecksOff,
+  readVitals,
+  type Duration,
+  type RxDraft,
+} from '@clinic-os/schemas';
 import { sql, type SQL } from 'drizzle-orm';
 
 /** What DELETE /api/patients/:id puts in place of an erased patient's number. */
@@ -143,7 +149,7 @@ export const EXPORT_PARTS: readonly ExportPart[] = [
       SELECT t.created_at AS _at, t.id AS _id, ${at('coalesce(t.approved_at, t.created_at)')} AS "Date",
              ${PATIENT}, CASE t.status WHEN 'approved' THEN 'Approved' ELSE 'Draft, not approved' END AS "Status",
              t.version AS "Version", t.approved_by AS "Approved by", t.approver, t.structured_rx,
-             t.safety_overrides, t.id AS "Prescription ID", t.encounter_id AS "Visit ID"
+             t.safety_overrides, t.checks_off, t.id AS "Prescription ID", t.encounter_id AS "Visit ID"
         FROM prescriptions t ${join('encounters', 'e', 't.encounter_id')}
              ${join('patients', 'p', 'e.patient_id', 'e')}
        WHERE t.clinic_id = ${c}::uuid`,
@@ -153,7 +159,7 @@ export const EXPORT_PARTS: readonly ExportPart[] = [
         'Prescription ID': id,
         'Visit ID': visit,
         ...row
-      } = without(raw, 'approver', 'structured_rx', 'safety_overrides');
+      } = without(raw, 'approver', 'structured_rx', 'safety_overrides', 'checks_off');
       const rx = (raw.structured_rx ?? {}) as Partial<RxDraft>;
       const approver = raw.approver as { registration_number?: string } | null;
       const overrides = list(raw.safety_overrides).map((o) =>
@@ -170,6 +176,10 @@ export const EXPORT_PARTS: readonly ExportPart[] = [
           'Follow-up': followUpText(rx.follow_up),
           'Other medicines mentioned': lines(rx.prior_meds_mentioned_not_prescribed, 'name'),
           'Warnings overridden': overrides.join('\n') || null,
+          'Checks switched off':
+            readChecksOff(raw.checks_off)
+              .map((check) => CHECK_NAMES[check])
+              .join('\n') || null,
           'Prescription ID': id ?? null,
           'Visit ID': visit ?? null,
         },

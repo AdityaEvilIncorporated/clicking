@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2027-01-02 06:10 IST by HQ (v1.3.8, a new clinic opens only when its first payment is in (T-188) and every payment in the admin (T-189), waits for the owner's deploy; v1.3.7 is live)
+updated: 2027-01-02 07:45 IST by HQ (v1.3.10, a Super Admin can switch off a prescription check for one clinic (T-190), waits for the owner's deploy; v1.3.8 is live)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

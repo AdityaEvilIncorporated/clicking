@@ -1,4 +1,13 @@
-import type { Duration, Frequency, Language, RxDraft, Sex, Vitals } from '@clinic-os/schemas';
+import {
+  RX_REQUIRED_FOR_APPROVAL,
+  type Duration,
+  type Frequency,
+  type Language,
+  type RxDraft,
+  type RxDraftDrug,
+  type Sex,
+  type Vitals,
+} from '@clinic-os/schemas';
 import { resolveStyle } from './letterhead-theme';
 import type { ResolvedPdfMargins, RxPdfInput, RxPdfLetterhead } from './types';
 
@@ -21,6 +30,24 @@ export const DEFAULT_LETTERHEAD: Required<RxPdfLetterhead> = {
   show_drug_count: false,
   valid_days: null,
 };
+
+/**
+ * What an approved prescription leaves out, in words. Only possible where the clinic's check for a
+ * missing dose is off (D-067): the paper then says so instead of showing nothing. Null = complete.
+ * The Hindi words still need a Hindi speaker's check.
+ */
+export function formatNotWritten(
+  med: Pick<RxDraftDrug, 'dose' | 'frequency' | 'duration'>,
+  lang: Language,
+): string | null {
+  const words =
+    lang === 'hi'
+      ? { dose: 'खुराक', frequency: 'कितनी बार', duration: 'कितने दिन' }
+      : { dose: 'dose', frequency: 'how often', duration: 'number of days' };
+  const missing = RX_REQUIRED_FOR_APPROVAL.filter((field) => med[field] === null);
+  if (missing.length === 0) return null;
+  return `${lang === 'hi' ? 'नहीं लिखा' : 'Not written'}: ${missing.map((f) => words[f]).join(', ')}`;
+}
 
 function clamp(val: number, min: number, max: number): number {
   if (!Number.isFinite(val)) return min;
@@ -359,6 +386,7 @@ export function extractRxPdfTextLines(input: RxPdfInput): string[] {
       formatFrequency(med.frequency, input.language),
       formatInstructions(med.instructions, input.language),
       formatDuration(med.duration, input.language),
+      formatNotWritten(med, input.language),
     ].filter((v): v is string => Boolean(v && v.trim()));
     if (scheduleParts.length > 0) {
       lines.push(`   ${scheduleParts.join(' · ')}`);

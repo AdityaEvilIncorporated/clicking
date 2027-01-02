@@ -416,6 +416,20 @@ const ROUTES: Record<string, RouteCase> = {
   'GET /api/admin/overview': { levels: SUPER },
   'GET /api/admin/clinics': { levels: WITH_SUPPORT },
   'GET /api/admin/clinics/:id': { levels: WITH_SUPPORT },
+  'PUT /api/admin/clinics/:id/checks/:check': {
+    levels: SUPER,
+    change: async () => {
+      // Whatever it is now, the other way round.
+      const [row] = await s.control`
+        SELECT off FROM clinic_check_changes
+         WHERE clinic_id = ${w.a.clinicId} AND check_id = 'schedule'
+         ORDER BY changed_at DESC LIMIT 1`;
+      return {
+        path: `/api/admin/clinics/${w.a.clinicId}/checks/schedule`,
+        body: row?.off ? { off: false } : { off: true, reason: 'Made-up reason' },
+      };
+    },
+  },
   'GET /api/admin/clinics/:id/whatsapp': { levels: SUPER },
   'PUT /api/admin/clinics/:id/whatsapp': {
     levels: SUPER,
@@ -1446,10 +1460,14 @@ describe('history and safety', () => {
       const locks = res.body.locks as { key: string; state: string }[];
       return Object.fromEntries(locks.map((lock) => [lock.key, lock.state]));
     };
+    // The route test above may have left one off.
+    await boss.browser.call('PUT', `/api/admin/clinics/${w.a.clinicId}/checks/schedule`, {
+      off: false,
+    });
     expect(await read()).toEqual({
       scribe_gate: expect.any(String),
       unspoken_doses: 'on',
-      medicine_checks: 'built_in',
+      medicine_checks: 'on',
       doctor_approval: 'on',
       audio_deletion: 'problem', // No clean-up login in this test.
       india_only: 'on',
@@ -1463,6 +1481,81 @@ describe('history and safety', () => {
     } finally {
       await s.patient`ALTER TABLE consents ENABLE TRIGGER consents_append_only`;
     }
+  });
+});
+
+// ───────────── Prescription checks of one clinic (T-190, D-067) ─────────────
+
+describe('switching a prescription check off', () => {
+  const put = (check: string, body: unknown, by = boss) =>
+    by.browser.call('PUT', `/api/admin/clinics/${w.b.clinicId}/checks/${check}`, body);
+  const offFor = (userId: string) =>
+    asRole(s.controlApp, { userId, clinicId: w.b.clinicId }, async (q) => {
+      const [row] = await q`SELECT app.checks_off(${w.b.clinicId}::uuid) AS off`;
+      return row?.off as string[];
+    });
+
+  it('needs a reason, keeps it, and shows it to the admin and the clinic', async () => {
+    expect(await offFor(w.b.doctorId)).toEqual([]);
+    expect((await put('allergy', { off: true })).status).toBe(400);
+    expect((await put('allergy', { off: true, reason: '  no ' })).status).toBe(400);
+    const res = await put('allergy', { off: true, reason: 'The clinic asked in writing' });
+    expect(res.status).toBe(200);
+    // Once more: the first reason stays.
+    await put('allergy', { off: true, reason: 'Another reason' });
+    const detail = await support.browser.call('GET', `/api/admin/clinics/${w.b.clinicId}`);
+    expect(detail.body.checks).toHaveLength(5);
+    expect(detail.body.checks[0]).toMatchObject({
+      id: 'allergy',
+      off: true,
+      reason: 'The clinic asked in writing',
+    });
+    expect(await offFor(w.b.doctorId)).toEqual(['allergy']);
+    // Somebody from another clinic learns nothing.
+    expect(await offFor(w.a.doctorId)).toEqual([]);
+
+    const safety = await boss.browser.call('GET', '/api/admin/safety');
+    const lock = (safety.body.locks as { key: string; state: string; detail: string }[]).find(
+      (l) => l.key === 'medicine_checks',
+    );
+    expect(lock).toMatchObject({ state: 'some_off' });
+    expect(lock?.detail).toContain('Test Clinic B');
+
+    expect((await put('allergy', { off: false })).status).toBe(200);
+    expect(await offFor(w.b.doctorId)).toEqual([]);
+    const rows = await s.control`
+      SELECT off, reason FROM clinic_check_changes
+       WHERE clinic_id = ${w.b.clinicId} AND check_id = 'allergy' ORDER BY changed_at`;
+    expect(rows.map((r) => [r.off, r.reason])).toEqual([
+      [true, 'The clinic asked in writing'],
+      [false, null],
+    ]);
+  });
+
+  it('does not exist for consent or any other lock, in the API or the database', async () => {
+    for (const check of ['consent', 'recording_consent', 'scribe_gate', 'doctor_approval']) {
+      expect((await put(check, { off: true, reason: 'A made-up reason' })).status).toBe(400);
+      await expect(
+        s.control`INSERT INTO clinic_check_changes (clinic_id, check_id, off, reason, changed_by)
+                  VALUES (${w.b.clinicId}, ${check}, true, 'A made-up reason', ${boss.id})`,
+      ).rejects.toThrow(/check_id/);
+    }
+  });
+
+  it('is refused by the database for everyone but a Super Admin, and no row can be edited', async () => {
+    const insert = (userId: string) =>
+      asRole(
+        s.controlApp,
+        { userId, clinicId: w.b.clinicId },
+        (q) => q`INSERT INTO clinic_check_changes (clinic_id, check_id, off, reason, changed_by)
+                 VALUES (${w.b.clinicId}, 'duplicate', true, 'A made-up reason', ${userId})`,
+      );
+    await expect(insert(w.b.ownerId)).rejects.toThrow(/row-level security/);
+    await expect(insert(support.id)).rejects.toThrow(/row-level security/);
+    await expect(
+      s.control`UPDATE clinic_check_changes SET reason = 'Something else'`,
+    ).rejects.toThrow(/append-only/);
+    await expect(s.control`DELETE FROM clinic_check_changes`).rejects.toThrow(/append-only/);
   });
 });
 

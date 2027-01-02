@@ -5,7 +5,7 @@
 // first. What a clinic agreed to earlier is stored whole and never changes.
 import { brand, isUnbuiltFeature } from '@clinic-os/schemas';
 
-export const AGREEMENT_VERSION = '2027-01-v1';
+export const AGREEMENT_VERSION = '2027-01-v2';
 
 export type AgreementBlock =
   { p: string } | { list: string[] } | { steps: string[] } | { rows: [string, string][] };
@@ -202,6 +202,7 @@ export function composeAgreement(input: AgreementInput, today: string): Agreemen
             'Medicine warnings are fixed rules. They depend on what was entered and on a medicine list that may be incomplete.',
             'Soma warns when a recorded allergy is written as the same substance or brand as a medicine, and when the same substance is prescribed twice under one name. A doctor who passes a blocking warning must write a reason.',
             `${signed ? 'For medicines whose details no pharmacist has signed, Soma does not check' : 'Until a registered pharmacist signs the medicine details, Soma does not check'} allergy by group, the highest daily dose, the legal schedule, or the same medicine under two salt names. It shows “Not checked” for the first three, and no note for the fourth.`,
+            'AnAtom can switch off a medicine warning, or the block on a missing dose, for your clinic. We tell you in writing first, and the doctor’s screen then names what is off. Patient consent before a recording can’t be switched off.',
           ],
         },
       ],
@@ -316,7 +317,7 @@ export function composeAgreement(input: AgreementInput, today: string): Agreemen
                   'Google Cloud then turns the recording into a draft. This may happen outside India. We use Google’s paid service, which does not train its AI on it.',
                   'Google’s automatic checks may flag a recording or its text. If that happens, Google’s authorised staff may review it, and Google may keep it for up to 90 days, possibly outside India. AnAtom may not be able to have that copy deleted sooner.',
                   'Soma deletes its own copy of the recording when the draft is ready or has failed, and by design within 5 minutes of the end of the visit. If that is ever missed, we delete it as soon as we find it and tell you.',
-                  'The software writes down only what was said. A dose that nobody said stays empty and blocks approval.',
+                  'The software writes down only what was said. A dose that nobody said stays empty and blocks approval, unless that block is switched off for your clinic as section 2 says.',
                   'You can take this permission back at any time by writing to us. We then switch the features off. What was already processed cannot be undone.',
                 ],
               },

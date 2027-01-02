@@ -66,6 +66,7 @@ async function stand(page: Page) {
         docks: [],
         members: [],
         invites: [],
+        checks: [],
         requests: [],
         scribe: {
           live: false,

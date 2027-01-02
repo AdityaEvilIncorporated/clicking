@@ -3,7 +3,7 @@
 // Worker-safe (no node:*). Errors carry codes only, never PII.
 import { sql, type SQLWrapper } from 'drizzle-orm';
 import { readTogether, type Db, type Row } from '@clinic-os/db/client';
-import type { Role } from '@clinic-os/schemas';
+import { readChecksOff, type Role, type SwitchableCheck } from '@clinic-os/schemas';
 import { ADMIN_PERMISSIONS, type AdminLevel, type AdminPermission } from './admin-access';
 import { evaluateClinicAccess, type ClinicAccessState } from './access';
 import type { ClinicAuth } from './better-auth';
@@ -46,6 +46,8 @@ export interface AuthenticatedContext {
   activeRole: Role | null;
   /** Live subscription access state for the active clinic (T-156). */
   clinicAccess?: ClinicAccessState;
+  /** Prescription checks switched off for the active clinic (D-067). Left out: all are on. */
+  checksOff?: SwitchableCheck[];
   /** AnAtom asks the owner of the active clinic to agree to the terms (T-182). */
   agreementAsked?: boolean;
   /** An owner who may add another clinic: "Multiple clinics" is on and the limit not reached (T-184). */
@@ -120,7 +122,7 @@ const rightsQuery = (userId: string) => sql`
          m.clinic_id, c.name AS clinic_name, c.slug AS clinic_slug, c.city, m.role,
          sub.status AS sub_status, sub.ends_at AS sub_ends_at,
          sub.notice_sent_at AS sub_notice_sent_at, sub.notice_note AS sub_notice_note,
-         app.agreement_state(m.clinic_id) AS agreement
+         app.agreement_state(m.clinic_id) AS agreement, app.checks_off(m.clinic_id) AS checks_off
     FROM (SELECT 1) AS one
     LEFT JOIN (clinic_memberships m JOIN clinics c ON c.id = m.clinic_id)
       ON m.user_id = ${userId}::uuid AND m.active
@@ -135,6 +137,7 @@ type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_le
     sub_notice_note: string | null;
     agreement: 'first' | 'price' | 'payment' | 'asked' | null;
     may_add_clinic: boolean;
+    checks_off: unknown;
   };
 
 /** The database refused a query (SQLSTATE), as opposed to not being reachable. */
@@ -221,6 +224,7 @@ export async function getAuthenticatedContext(
     subscriptionAccess && reason && subscriptionAccess.kind !== 'blocked'
       ? { ...subscriptionAccess, kind: 'blocked', reason }
       : subscriptionAccess;
+  const checksOff = readChecksOff(activeRow?.checks_off);
   if (active && alongside && extra.length > 0 && results.length === extra.length + 1) {
     await alongside.use({ userId, clinicId: active.clinic_id }, results.slice(1));
   }
@@ -239,6 +243,7 @@ export async function getAuthenticatedContext(
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
     ...(clinicAccess ? { clinicAccess } : {}),
+    ...(checksOff.length > 0 ? { checksOff } : {}),
     ...((activeRow?.agreement === 'first' || activeRow?.agreement === 'asked') &&
     active?.role === 'owner'
       ? { agreementAsked: true }

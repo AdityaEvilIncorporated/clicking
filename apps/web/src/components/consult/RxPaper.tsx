@@ -280,7 +280,7 @@ export function RxPaper({ workspace, rx, lang, approved = false, approver }: RxP
       ) : (
         <ol className="flex flex-col gap-3">
           {rx.medications.map((med, i) => {
-            const { text, isPending } = renderMedLine(med, lang);
+            const { text, isPending } = renderMedLine(med, lang, approved);
             const name = med.brand ?? med.generic_salt ?? '';
             return (
               // A medicine added now is written onto the paper; the ones already there stay still.
