@@ -147,6 +147,8 @@ export interface ConsultWorkspaceDto {
   scribe_mode: 'ambient' | 'dictation_or_manual';
   /** The recorder is open on a test system, for made-up speech only. */
   scribe_test_only?: boolean;
+  /** Voice works, but this clinic has no passed voice test (D-068). The doctor is told. */
+  scribe_untested?: boolean;
   /** Why a clinic on paid Google can't use voice now (T-095). The doctor sees one sentence. */
   scribe_refusal?: string | null;
   history: ConsultHistoryItemDto[];

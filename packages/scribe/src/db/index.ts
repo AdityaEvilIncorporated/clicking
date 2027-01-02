@@ -262,6 +262,8 @@ export interface ScribeModeInfo {
 export interface GoogleScribeStatus extends GoogleScribeState {
   modelId: string;
   testOnly: boolean;
+  /** Voice works without a passed test, because a Super Admin switched it off (control 0050). */
+  untested: boolean;
 }
 
 interface GoogleStatusJson {
@@ -269,6 +271,7 @@ interface GoogleStatusJson {
   refusal: GoogleRefusal | null;
   start_refusal: GoogleRefusal | null;
   test_only: boolean;
+  untested: boolean;
 }
 
 /**
@@ -339,6 +342,7 @@ export async function getScribeMode(
       refusal: g.refusal,
       startRefusal: g.start_refusal,
       testOnly: g.test_only,
+      untested: g.untested,
     },
   };
 }

@@ -290,7 +290,7 @@ test('a prescription check is switched off only with a reason, which then shows 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(`/clinics/${CLINIC}`);
   await page.getByRole('tab', { name: 'Requests and safety' }).click();
-  const section = page.getByRole('region', { name: 'Prescription checks' });
+  const section = page.getByRole('region', { name: 'Safety checks' });
   await expect(section.getByRole('switch')).toHaveCount(2);
   await section.getByRole('switch', { name: 'Allergies' }).click();
   const dialog = page.getByRole('dialog');

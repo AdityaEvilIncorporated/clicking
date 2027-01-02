@@ -740,6 +740,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
         ).catch(() => ({
           mode: 'dictation_or_manual' as const,
           testOnly: false,
+          untested: false,
           google: null,
         }));
 
@@ -985,6 +986,7 @@ export function registerConsultRoutes<E extends { Variables: AuthRouteVariables 
           ambient_consent_granted: consentStanding(latestConsent) === 'agreed',
           scribe_mode: controlInfo.scribeMode.mode,
           scribe_test_only: controlInfo.scribeMode.testOnly,
+          scribe_untested: controlInfo.scribeMode.untested,
           scribe_refusal: controlInfo.scribeMode.google?.startRefusal ?? null,
           history: historyRows.map((h) => ({
             id: h.id,

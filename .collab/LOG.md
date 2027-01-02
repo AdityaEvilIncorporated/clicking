@@ -325,3 +325,5 @@
 2027-01-02 06:12 IST | HQ | release | v1.3.7 is live (Deploy production green on 135b57b, 05:28 IST)
 2027-01-02 07:40 IST | HQ | release | v1.3.8 is live (Deploy production green on aa13457, 06:41 and 07:31 IST); the tag v1.3.9 points at the same commit, so the next release is v1.3.10
 2027-01-02 07:45 IST | HQ | T-190 | PR #279, v1.3.10 prepared. The owner said "ok" to the new agreement wording at 07:33 IST
+2027-01-02 11:00 IST | HQ | release | v1.3.10 is live (Deploy production green on 29cf17c, 10:54 IST)
+2027-01-02 11:20 IST | HQ | T-191 | the voice test can be switched off per clinic, v1.3.11 prepared. The owner, 11:01 IST: "i wanted to turn of voice test and its not there to turn off turn it off"
