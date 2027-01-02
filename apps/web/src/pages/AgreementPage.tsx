@@ -69,7 +69,7 @@ function AgreeForm({
 }: {
   open: OpenAgreementDto;
   fullName: string;
-  onAgreed: (agreed: AgreedAgreementDto, mail: InviteMail) => void;
+  onAgreed: (agreed: AgreedAgreementDto, mail: InviteMail, payFirst: boolean) => void;
   onChanged: (words: string) => void;
 }) {
   const { document: doc } = open;
@@ -93,7 +93,7 @@ function AgreeForm({
     setBusy(true);
     setError(null);
     try {
-      const { agreed, mail } = await agree({
+      const { agreed, mail, pay_first } = await agree({
         request_id: open.request_id,
         sha256: open.sha256,
         full_name: name.trim(),
@@ -101,7 +101,7 @@ function AgreeForm({
         agree: true,
         voice_outside_india: doc.voice ? voice : null,
       });
-      onAgreed(agreed, mail);
+      onAgreed(agreed, mail, pay_first === true);
     } catch (err) {
       if (err instanceof AgreementChangedError) return onChanged(err.message);
       setError(err instanceof Error ? err.message : 'Your agreement was not saved. Try again.');
@@ -152,11 +152,14 @@ function AgreeForm({
 function AgreedCopy({
   agreed,
   justNow,
+  payFirst = false,
   onContinue,
 }: {
   agreed: AgreedAgreementDto;
   /** What happened to the emailed copy. null: this agreement is from an earlier visit. */
   justNow: InviteMail | null;
+  /** The clinic opens with its first payment, which comes next. */
+  payFirst?: boolean;
   onContinue: () => void;
 }) {
   const [mail, setMail] = useState<InviteMail | null>(justNow);
@@ -188,15 +191,23 @@ function AgreedCopy({
         </p>
         {mail ? <p role="status">{mailWords(mail, agreed.email)}</p> : null}
         {error ? <MessageLine tone="danger" lead={error} /> : null}
+        {payFirst ? (
+          <div className="flex flex-col items-start gap-3 print:hidden">
+            <p>Next is your first payment. Soma opens when it is in.</p>
+            <FilledButton onClick={onContinue}>Continue to payment</FilledButton>
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-x-6 print:hidden">
-          <WordAction onClick={onContinue}>{justNow ? 'Continue to Soma' : 'Back'}</WordAction>
+          {payFirst ? null : (
+            <WordAction onClick={onContinue}>{justNow ? 'Continue to Soma' : 'Back'}</WordAction>
+          )}
           <WordAction busy={busy} busyLabel="Sending" onClick={() => void send()}>
             Email me a copy
           </WordAction>
           <WordAction onClick={() => window.print()}>Print</WordAction>
         </div>
       </div>
-      {justNow ? (
+      {justNow && !payFirst ? (
         <div className="bg-soma-wash p-4 empty:hidden sm:p-6 print:hidden">
           <PaySection />
         </div>
@@ -259,7 +270,11 @@ export function AgreementPage({
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [changed, setChanged] = useState<string | null>(null);
-  const [done, setDone] = useState<{ agreed: AgreedAgreementDto; mail: InviteMail } | null>(null);
+  const [done, setDone] = useState<{
+    agreed: AgreedAgreementDto;
+    mail: InviteMail;
+    payFirst: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -279,7 +294,14 @@ export function AgreementPage({
 
   const content = () => {
     if (done)
-      return <AgreedCopy agreed={done.agreed} justNow={done.mail} onContinue={onContinue} />;
+      return (
+        <AgreedCopy
+          agreed={done.agreed}
+          justNow={done.mail}
+          payFirst={done.payFirst}
+          onContinue={onContinue}
+        />
+      );
     if (failed) {
       return (
         <MessageLine tone="danger" lead="The agreement did not load.">
@@ -325,8 +347,8 @@ export function AgreementPage({
           key={open.sha256}
           open={open}
           fullName={me.full_name}
-          onAgreed={(a, mail) => {
-            setDone({ agreed: a, mail });
+          onAgreed={(a, mail, payFirst) => {
+            setDone({ agreed: a, mail, payFirst });
             window.scrollTo(0, 0);
           }}
           onChanged={(words) => {

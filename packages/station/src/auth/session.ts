@@ -133,7 +133,7 @@ type RightsRow = Pick<AuthenticatedContext['user'], 'is_super_admin' | 'admin_le
     sub_ends_at: string | Date | null;
     sub_notice_sent_at: string | Date | null;
     sub_notice_note: string | null;
-    agreement: 'first' | 'price' | 'asked' | null;
+    agreement: 'first' | 'price' | 'payment' | 'asked' | null;
     may_add_clinic: boolean;
   };
 
@@ -212,9 +212,10 @@ export async function getAuthenticatedContext(
         notice_note: activeRow.sub_notice_note,
       })
     : undefined;
-  // Nobody works in a new clinic before its owner has agreed, and an added one needs its price first.
+  // Nobody works in a new clinic before its owner has agreed and its first payment has come in, and an
+  // added one needs its price first.
   // A pause or cancellation says more.
-  const closed = { first: 'agreement', price: 'price', asked: null } as const;
+  const closed = { first: 'agreement', price: 'price', payment: 'payment', asked: null } as const;
   const reason = activeRow?.agreement ? closed[activeRow.agreement] : null;
   const clinicAccess: ClinicAccessState | undefined =
     subscriptionAccess && reason && subscriptionAccess.kind !== 'blocked'
@@ -238,7 +239,8 @@ export async function getAuthenticatedContext(
     activeClinicId: active?.clinic_id ?? null,
     activeRole: active?.role ?? null,
     ...(clinicAccess ? { clinicAccess } : {}),
-    ...(activeRow?.agreement && activeRow.agreement !== 'price' && active?.role === 'owner'
+    ...((activeRow?.agreement === 'first' || activeRow?.agreement === 'asked') &&
+    active?.role === 'owner'
       ? { agreementAsked: true }
       : {}),
     ...(first.may_add_clinic && memberships.some((m) => m.role === 'owner')

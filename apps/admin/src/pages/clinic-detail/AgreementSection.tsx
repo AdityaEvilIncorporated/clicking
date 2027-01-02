@@ -182,7 +182,7 @@ export function AgreementSection({ clinicId }: { clinicId: string }) {
   const state = request
     ? `Waiting for the clinic’s owner since ${at(request.asked_at)}. ${
         data.first
-          ? 'Nobody can use the clinic until the owner has agreed.'
+          ? 'Nobody can use the clinic until the owner has agreed and paid.'
           : 'The clinic keeps working meanwhile.'
       }`
     : last
@@ -190,9 +190,9 @@ export function AgreementSection({ clinicId }: { clinicId: string }) {
         ? 'The deal was saved again after the owner agreed. If the price or features changed, ask again.'
         : 'The owner has agreed to this deal.'
       : data.to_open
-        ? 'The clinic’s owner added it, and it is closed. Save its price above, then ask. It opens when they have agreed.'
+        ? 'The clinic’s owner added it, and it is closed. Save its price above, then ask. It opens when they have agreed and paid.'
         : data.first
-          ? 'Not asked yet. Ask before the owner signs in for the first time: the clinic then opens when they have agreed.'
+          ? 'Not asked yet. Ask before the owner signs in for the first time: the clinic then opens when they have agreed and paid.'
           : 'Not asked yet. This clinic already has an owner, so it keeps working while they read.';
 
   return (

@@ -3,6 +3,7 @@ import { Loaded, SomaPage } from '../../components/SomaPage';
 import { listClinicAccounts, type AdminClinicAccount } from '../../lib/admin-api';
 import { useLoad } from '../../lib/use-load';
 import { AutopayOverview } from './AutopayOverview';
+import { PaymentList } from './PaymentList';
 import { dayWords, rupees } from './words';
 
 export function Overdue({ account }: { account: AdminClinicAccount }) {
@@ -38,7 +39,9 @@ export function NextDue({ account }: { account: AdminClinicAccount }) {
 export function PaymentsPage({ onOpen }: { onOpen: (clinicId: string) => void }) {
   const { data, failed, reload } = useLoad(listClinicAccounts);
   return (
-    <SomaPage title="Payments" intro="What each clinic owes, worked out from its deal.">
+    <SomaPage title="Payments" intro="What clinics have paid AnAtom, and what they still owe.">
+      <PaymentList onOpen={onOpen} />
+      <h2 className="text-soma-h2 font-semibold">What each clinic owes</h2>
       <Loaded label="Loading payments" data={data} failed={failed} onRetry={() => void reload()}>
         {({ clinics }) =>
           clinics.length === 0 ? (

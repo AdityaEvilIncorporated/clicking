@@ -198,7 +198,7 @@ export function MyClinicsPage({ addAsked = 0, onAdded, onNavigate }: MyClinicsPa
 
       {added && (
         <MessageLine lead={`${added} is added.`}>
-          AnAtom sets its price first. Then open it here to read and accept the agreement, and it
+          AnAtom sets its price first. Then open it here to accept the agreement and pay, and it
           starts.
         </MessageLine>
       )}
@@ -213,8 +213,8 @@ export function MyClinicsPage({ addAsked = 0, onAdded, onNavigate }: MyClinicsPa
           <h2 className="text-soma-h2 font-semibold text-soma-ink">Add a clinic</h2>
           <p>
             It gets its own patients, team, settings and plan. Nothing is copied or shared from this
-            clinic. It opens when AnAtom has set its price and you have accepted the agreement.
-            Until then you keep working here.
+            clinic. It opens when AnAtom has set its price and you have accepted the agreement and
+            paid. Until then you keep working here.
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field
@@ -307,9 +307,13 @@ export function MyClinicsPage({ addAsked = 0, onAdded, onNavigate }: MyClinicsPa
                       <td colSpan={4} className="py-3 pr-4 text-soma-sm">
                         {clinic.opens_after === 'price'
                           ? 'Not open yet. AnAtom sets its price first.'
-                          : clinic.role === 'owner'
-                            ? 'Open it to accept the agreement.'
-                            : 'Opens when its owner has accepted the agreement.'}
+                          : clinic.opens_after === 'payment'
+                            ? clinic.role === 'owner'
+                              ? 'Open it to pay. It opens when the payment is in.'
+                              : 'Opens when its first payment is in.'
+                            : clinic.role === 'owner'
+                              ? 'Open it to accept the agreement.'
+                              : 'Opens when its owner has accepted the agreement.'}
                       </td>
                     ) : (
                       <>

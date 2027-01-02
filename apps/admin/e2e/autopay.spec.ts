@@ -57,12 +57,38 @@ const charge = (id: string, month: string, status: string, reason: string | null
   reason,
 });
 
+const row = (id: string, status: string, more: object = {}) => ({
+  id,
+  clinic_id: CLINIC,
+  clinic_name: 'Test Clinic Alpha',
+  status,
+  amount_paise: 500000,
+  on: '2027-01-01',
+  method: null,
+  reference: null,
+  practice: false,
+  started_on: null,
+  closed: false,
+  ...more,
+});
+const LIST = {
+  ok: true,
+  totals: { received_this_month_paise: 1500000, late_paise: 500000, due_soon_paise: 0 },
+  payments: [
+    row('p1', 'late', { started_on: '2027-01-02', closed: true }),
+    row('p2', 'paid', { amount_paise: 1500000, method: 'online', reference: 'pay_TEST1' }),
+    row('p3', 'not_finished', { method: 'online' }),
+    row('p4', 'paid', { method: 'cash' }),
+  ],
+};
+
 async function stand(page: Page, autopay: object, overview: object = {}, payments: object[] = []) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   const replies: Record<string, unknown> = {
     '/api/admin/whoami': { ok: true, userId: 'admin-1', twoFactor: true, level: 'super_admin' },
     '/api/admin/requests': { ok: true, requests: [] },
     '/api/admin/payments': { ok: true, clinics: [ACCOUNT] },
+    '/api/admin/payments/all': LIST,
     '/api/admin/autopay': {
       ok: true,
       connection: 'practice',
@@ -331,4 +357,26 @@ test('shows where each bill stands and emails one again', async ({ page }) => {
   expect(sent).toEqual([
     { method: 'POST', path: `/api/admin/clinics/${CLINIC}/payments/2/bill-email`, body: {} },
   ]);
+});
+
+test('lists every payment of every clinic, and whether it is paid', async ({ page }) => {
+  await stand(page, EMPTY);
+  await page.goto('/payments');
+  const list = page.getByRole('region', { name: 'Every payment' });
+  await expect(list.getByRole('row')).toHaveCount(5);
+  await expect(list.getByText('Received this month')).toBeVisible();
+  await list.getByRole('radio', { name: 'Not paid (2)' }).click();
+  await expect(list.getByRole('row')).toHaveCount(3);
+  await expect(list.getByText('Payment page opened on 2 Jan 2027, no money came in')).toBeVisible();
+  await expect(list.getByText('Soma is closed until this is paid')).toBeVisible();
+  await expect(list.getByText('pay_TEST1')).toHaveCount(0);
+  await list.getByRole('radio', { name: 'Paid (2)', exact: true }).click();
+  await expect(list.getByText('pay_TEST1')).toBeVisible();
+  if (process.env.SHOT) {
+    await list.getByRole('radio', { name: 'All (4)' }).click();
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: process.env.SHOT });
+  }
+  await list.getByRole('button', { name: 'Test Clinic Alpha' }).first().click();
+  await expect(page).toHaveURL(/\/payments\/clinic-1$/);
 });

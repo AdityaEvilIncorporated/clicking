@@ -1,5 +1,5 @@
 # Status: keep this true (update it in the same PR as the change)
-updated: 2027-01-02 05:20 IST by HQ (v1.3.7, nobody can remove the first Super Admin (T-187), waits for the owner's deploy; v1.3.6 is live)
+updated: 2027-01-02 06:10 IST by HQ (v1.3.8, a new clinic opens only when its first payment is in (T-188) and every payment in the admin (T-189), waits for the owner's deploy; v1.3.7 is live)
 
 ## Environment (pinned)
 | Tool | Version | Notes |

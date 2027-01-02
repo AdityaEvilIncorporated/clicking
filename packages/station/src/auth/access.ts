@@ -14,7 +14,7 @@ export interface ClinicAccessState {
   kind: 'ok' | 'due_notice' | 'blocked';
   status: SubscriptionStatus | null;
   /** Reason when blocked. */
-  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement' | 'price';
+  reason?: 'paused' | 'cancelled' | 'past_due_expired' | 'agreement' | 'price' | 'payment';
   /** ISO timestamp when access stops (or stopped). */
   ends_at: string | null;
   /** YYYY-MM-DD in IST when access stops (or stopped). */
@@ -187,6 +187,9 @@ export function clinicBlockedMessage(access: ClinicAccessState): string {
   }
   if (access.reason === 'price') {
     return 'This clinic is not open yet. AnAtom sets its price first, then its owner accepts the agreement.';
+  }
+  if (access.reason === 'payment') {
+    return 'This clinic opens when AnAtom has received its first payment.';
   }
   if (access.reason === 'agreement') {
     return 'The clinic’s owner has to agree to the terms first.';

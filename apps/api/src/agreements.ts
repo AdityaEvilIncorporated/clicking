@@ -31,7 +31,11 @@ export interface AgreementFacts {
   has_owner: boolean;
   /** Added by its owner, and closed until they have agreed (T-184). */
   to_open: boolean;
+  /** New, and closed from agreeing until its first payment (T-188). */
+  to_pay: boolean;
 }
+
+export type WaitingFor = 'price' | 'agreement' | 'payment';
 
 /** null: not this clinic's owner and not a Super Admin. The database decides. */
 export async function agreementFacts(tx: Tx, clinicId: string): Promise<AgreementFacts | null> {
@@ -41,12 +45,13 @@ export async function agreementFacts(tx: Tx, clinicId: string): Promise<Agreemen
   return row?.facts ?? null;
 }
 
-/** For the admin: the clinics that are closed until their owner agrees, longest wait first. */
-export async function clinicsWaiting(tx: Tx): Promise<Map<string, 'price' | 'agreement'>> {
-  const rows = await tx.execute<{ clinic_id: string; asked: boolean }>(
-    sql`SELECT clinic_id, asked FROM app.clinics_waiting()`,
+/** For the admin: the clinics that are not open yet and what each waits for, longest wait first. */
+export async function clinicsWaiting(tx: Tx): Promise<Map<string, WaitingFor>> {
+  const rows = await tx.execute<{ clinic_id: string; waiting_for: WaitingFor }>(
+    sql`SELECT clinic_id, CASE WHEN paying THEN 'payment' WHEN asked THEN 'agreement' ELSE 'price' END
+               AS waiting_for FROM app.clinics_waiting()`,
   );
-  return new Map(rows.map((r) => [r.clinic_id, r.asked ? 'agreement' : 'price']));
+  return new Map(rows.map((r) => [r.clinic_id, r.waiting_for]));
 }
 
 /** Without the discount: composeAgreement shows that on a line of its own. */

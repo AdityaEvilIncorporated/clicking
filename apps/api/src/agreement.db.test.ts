@@ -82,6 +82,14 @@ const DETAILS = {
   gstin: null,
 };
 const TERMS = { price_fixed_months: 12, medicine_details_signed: false };
+const PAID = {
+  id: randomUUID(),
+  amount_paise: 1600000,
+  paid_on: '2026-12-31',
+  method: 'cash',
+  reference: null,
+  note: null,
+};
 const askPath = (clinicId: string) => `/api/admin/clinics/${clinicId}/agreement`;
 const setPrice = (clinicId: string, paise: number) =>
   s.control`UPDATE clinic_deals SET amount_paise = ${paise} WHERE clinic_id = ${clinicId}`;
@@ -107,7 +115,7 @@ afterAll(async () => {
 });
 
 describe('a new clinic', () => {
-  it('opens for its people only after its owner has agreed to the words on the screen', async () => {
+  it('opens for its people only after its owner has agreed to the words on the screen and paid', async () => {
     const email = `t182-owner-${randomUUID()}@example.test`;
     const [ownerId, colleagueId] = [randomUUID(), randomUUID()];
     const made = await call(boss, 'POST', '/api/admin/clinics', {
@@ -170,7 +178,7 @@ describe('a new clinic', () => {
     const now = (await call(owner, 'GET', '/api/agreement')).body.open;
     inbox.mails.length = 0;
     const done = await call(owner, 'POST', '/api/agreement', answer(now));
-    expect([done.status, done.body.mail]).toEqual([201, 'sent']);
+    expect([done.status, done.body.mail, done.body.pay_first]).toEqual([201, 'sent', true]);
     const [row] = await s.control`SELECT * FROM clinic_agreements
       WHERE clinic_id = ${clinicId} ORDER BY agreed_at DESC LIMIT 1`;
     expect(row).toMatchObject({
@@ -189,9 +197,30 @@ describe('a new clinic', () => {
     expect(inbox.mails[0]?.text).toContain('₹16,000');
     expect(inbox.mails[0]?.text).toContain(now.sha256);
 
-    // Everybody works, a second press changes nothing, and a second copy waits a minute.
+    // Agreed and not paid: closed for everybody, on every page, also after loading again (T-188).
+    for (const who of [owner, colleague, owner]) {
+      const unpaid = await call(who, 'GET', '/api/patients');
+      expect([unpaid.status, unpaid.body.clinicAccess.reason]).toEqual([402, 'payment']);
+      expect((await call(who, 'GET', '/api/docks')).body.enabled).toEqual([]);
+    }
+    // The bill, the agreement and the way out stay open. Only the owner sees the bill.
+    const bill = await call(owner, 'GET', '/api/owner/pay');
+    expect([bill.status, bill.body.waiting]).toEqual([200, true]);
+    expect((await call(owner, 'GET', '/api/owner/overview')).status).toBe(402);
+    expect((await call(colleague, 'GET', '/api/owner/pay')).status).toBe(403);
+    const waits = (await call(boss, 'GET', '/api/admin/clinics')).body.clinics.find(
+      (x: { id: string }) => x.id === clinicId,
+    );
+    expect(waits.waiting_for).toBe('payment');
+
+    // Money that AnAtom records by hand opens it too. Everybody works, a second press changes
+    // nothing, and a second copy waits a minute.
+    expect((await call(boss, 'POST', `/api/admin/clinics/${clinicId}/payments`, PAID)).status).toBe(
+      201,
+    );
     for (const who of [owner, colleague]) {
       expect((await call(who, 'GET', '/api/patients')).status).toBe(200);
+      expect((await call(who, 'GET', '/api/docks')).body.enabled).toContain('fee-tally');
     }
     expect((await call(owner, 'POST', '/api/agreement', answer(now))).status).toBe(409);
     expect((await call(owner, 'POST', '/api/agreement/email')).body.mail).toBe('wait');
@@ -305,6 +334,9 @@ describe('a clinic that somebody adds next to their own (T-184)', () => {
 
     const { open } = (await call(owner, 'GET', '/api/agreement', undefined, id)).body;
     expect((await call(owner, 'POST', '/api/agreement', answer(open), id)).status).toBe(201);
+    expect([await patients(), await inAdmin()]).toEqual([[402, 'payment'], 'payment']);
+    // A free trial, saved meanwhile, lets them in. The money is due when it ends.
+    await s.control`UPDATE clinic_deals SET trial_ends_on = current_date + 30 WHERE clinic_id = ${id}`;
     expect([await patients(), await inAdmin()]).toEqual([[200, undefined], null]);
 
     // Asked again later, it is like any other clinic with an owner: never stopped.
@@ -334,11 +366,40 @@ describe('a clinic that somebody adds next to their own (T-184)', () => {
     expect(closed).toHaveLength(0);
   });
 
+  it('must agree and pay too when its owner had an account already (T-188)', async () => {
+    const { ownerId } = w.b;
+    const [{ email } = { email: '' }] = await s.control<{ email: string }[]>`
+      SELECT email FROM users WHERE id = ${ownerId}`;
+    await call(boss, 'PUT', '/api/admin/agreement-details', DETAILS);
+    const made = await call(boss, 'POST', '/api/admin/clinics', {
+      name: 'Test Linked',
+      owner_email: email,
+    });
+    const id = made.body.clinic.id as string;
+    expect(made.body.owner_linked).toBe(true);
+    await setPrice(id, 900000);
+    const owner = await signIn(ownerId);
+    const reason = async () =>
+      (await call(owner, 'GET', '/api/patients', undefined, id)).body.clinicAccess?.reason;
+    expect(await reason()).toBeUndefined();
+    expect((await call(boss, 'GET', askPath(id))).body.first).toBe(true);
+    await call(boss, 'POST', askPath(id), TERMS);
+    expect(await reason()).toBe('agreement');
+    const { open } = (await call(owner, 'GET', '/api/agreement', undefined, id)).body;
+    await call(owner, 'POST', '/api/agreement', answer(open), id);
+    expect(await reason()).toBe('payment');
+    // Their other clinic is not touched.
+    expect((await call(owner, 'GET', '/api/patients', undefined, w.b.clinicId)).status).toBe(200);
+  });
+
   it('can be read by nobody and opened by nobody but the database', async () => {
     const owner = { userId: w.a.ownerId, clinicId: w.a.clinicId };
     for (const text of [
       'SELECT * FROM clinics_to_open',
       'UPDATE clinics_to_open SET opened_at = now()',
+      'UPDATE clinics_to_pay SET opened_at = now()',
+      `SELECT app.open_if_paid('${w.a.clinicId}')`,
+      `SELECT app.new_clinic_pays_first('${w.a.clinicId}')`,
     ]) {
       expect((await asRole(s.controlApp, owner, (q) => attempt(q, text))).code).toBe('42501');
     }

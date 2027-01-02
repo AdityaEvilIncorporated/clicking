@@ -336,6 +336,15 @@ export const clinicsToOpen = pgTable('clinics_to_open', {
   opened_at: tz('opened_at'),
 });
 
+/** New clinics, closed from agreeing until the first payment (control 0048). As clinics_to_open. */
+export const clinicsToPay = pgTable('clinics_to_pay', {
+  clinic_id: uuid('clinic_id')
+    .primaryKey()
+    .references(() => clinics.id),
+  agreed_at: tz('agreed_at'),
+  opened_at: tz('opened_at'),
+});
+
 /** Written by the database's own functions only, like the agreements below. */
 export const clinicAgreementRequests = pgTable('clinic_agreement_requests', {
   id: id(),
@@ -835,6 +844,7 @@ export const controlTables = {
   clinic_bill_numbers: clinicBillNumbers,
   agreement_provider: agreementProvider,
   clinics_to_open: clinicsToOpen,
+  clinics_to_pay: clinicsToPay,
   clinic_agreement_requests: clinicAgreementRequests,
   clinic_agreements: clinicAgreements,
   clinic_autopays: clinicAutopays,

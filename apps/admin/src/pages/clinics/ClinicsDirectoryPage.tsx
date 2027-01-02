@@ -211,7 +211,9 @@ export function ClinicsDirectoryPage({
                     ? 'Closed, set its price'
                     : cl.waiting_for === 'agreement'
                       ? 'Closed until its owner agrees'
-                      : (STATUS_WORDS[cl.subscription_status] ?? 'No plan')}
+                      : cl.waiting_for === 'payment'
+                        ? 'Closed until its first payment'
+                        : (STATUS_WORDS[cl.subscription_status] ?? 'No plan')}
                 </span>
               ),
             },

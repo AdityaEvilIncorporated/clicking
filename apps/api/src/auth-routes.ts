@@ -307,9 +307,13 @@ export function registerAuthRoutes<E extends { Variables: AuthRouteVariables }>(
           city: m.city,
           state: m.state,
           role: m.role,
-          /** Closed until its price is set ('price') or its owner has agreed ('agreement'). */
+          /** Closed until its price is set, its owner has agreed, or its first payment is in. */
           opens_after:
-            m.agreement === 'price' ? 'price' : m.agreement === 'first' ? 'agreement' : null,
+            m.agreement === 'price' || m.agreement === 'payment'
+              ? m.agreement
+              : m.agreement === 'first'
+                ? 'agreement'
+                : null,
           doctor_profile_summary:
             m.role === 'doctor' ? summarizeDoctorProfile(m.doctor_profile) : null,
           waiting_count,

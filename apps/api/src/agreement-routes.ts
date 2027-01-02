@@ -139,7 +139,11 @@ export function registerAgreementRoutes<E extends { Variables: AuthRouteVariable
           .select()
           .from(clinicAgreements)
           .where(eq(clinicAgreements.id, row.id));
-        return saved ?? null;
+        if (!saved) return null;
+        const [next] = await tx.execute<{ pay: boolean | null }>(
+          sql`SELECT app.agreement_state(${ctx.clinicId}::uuid) = 'payment' AS pay`,
+        );
+        return { saved, payFirst: next?.pay === true };
       });
       if (!agreed) {
         return fail(
@@ -149,8 +153,10 @@ export function registerAgreementRoutes<E extends { Variables: AuthRouteVariable
           'The agreement has changed since you opened it. Read the new one first.',
         );
       }
-      const mail = await emailCopy(c, ctx, agreed).catch(() => 'failed' as const);
-      return c.json({ ok: true, agreed: agreedDto(agreed), mail }, 201);
+      const { saved, payFirst } = agreed;
+      const mail = await emailCopy(c, ctx, saved).catch(() => 'failed' as const);
+      // A new clinic stays closed until its first payment has come in (T-188).
+      return c.json({ ok: true, agreed: agreedDto(saved), mail, pay_first: payFirst }, 201);
     } catch (err) {
       return handleError(c, err);
     }

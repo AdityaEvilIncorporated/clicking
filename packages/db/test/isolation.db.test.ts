@@ -454,7 +454,13 @@ const CONTROL_TABLES: TableCase[] = [
 /** Mirror/sync tables: clinic_app has no privilege on them at all (definer functions only). */
 const NO_APP_ACCESS = {
   patient: ['clinic_docks_cache', 'clinic_members_cache', 'clinic_mirror', 'whatsapp_clinics'],
-  control: ['clinic_bills', 'clinic_invite_emails', 'clinic_sync_state', 'clinics_to_open'],
+  control: [
+    'clinic_bills',
+    'clinic_invite_emails',
+    'clinic_sync_state',
+    'clinics_to_open',
+    'clinics_to_pay',
+  ],
 };
 
 /** Only a Super Admin reads or adds these; a clinic sees none of them, not even its own (T-073). */
